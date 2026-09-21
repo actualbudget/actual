@@ -3,6 +3,7 @@ export type FeatureFlag =
   | 'actionTemplating'
   | 'formulaMode'
   | 'currency'
+  | 'currencyPrecision'
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
@@ -24,6 +25,7 @@ export type SyncedPrefs = Partial<
     | 'currencySymbolPosition'
     | 'currencySpaceBetweenAmountAndSymbol'
     | 'defaultCurrencyCode'
+    | 'amountEncoding'
     | `show-account-${string}-net-worth-chart`
     | `side-nav.show-balance-history-${string}`
     // @deprecated: superseded by `transaction-table-columns-${string}`; only
@@ -91,6 +93,14 @@ export type MetadataPrefs = Partial<{
    * has no `cloudFileId`, even with a server configured.
    */
   isLocalOnly: boolean;
+  amountEncoding: string;
+  amountEncodingTransition: {
+    id: string;
+    sourceGroupId: string;
+    sourceEncoding: string | null;
+    targetEncoding: string | null;
+    targetCurrencyCode: string;
+  };
 }>;
 
 /**
