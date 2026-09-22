@@ -19,6 +19,7 @@ import { getPrefs } from '#server/prefs';
 import { getServer } from '#server/server-config';
 import { batchMessages } from '#server/sync';
 import { undoable, withUndo } from '#server/undo';
+import { getRecordedAmountPrecision } from '#server/util/currency';
 import { isNonProductionEnvironment } from '#shared/environment';
 import { dayFromDate } from '#shared/months';
 import * as monthUtils from '#shared/months';
@@ -580,6 +581,14 @@ async function createAccount({
   accountGroupId?: AccountGroupEntity['id'] | null | undefined;
   newAccountGroupName?: AccountGroupEntity['name'] | undefined;
 }) {
+  const amount =
+    balance != null && balance !== 0
+      ? amountToInteger(balance, getRecordedAmountPrecision())
+      : 0;
+  if (!Number.isSafeInteger(amount)) {
+    throw new Error('Invalid starting balance');
+  }
+
   let id: AccountEntity['id'] | undefined;
 
   await batchMessages(async () => {
@@ -602,12 +611,11 @@ async function createAccount({
       transfer_acct: accountId,
     });
 
-    if (balance != null && balance !== 0) {
+    if (amount !== 0) {
       const payee = await getStartingBalancePayee();
-
       await db.insertTransaction({
         account: accountId,
-        amount: amountToInteger(balance),
+        amount,
         category: offBudget ? null : payee.category,
         payee: payee.id,
         date: monthUtils.currentDay(),
