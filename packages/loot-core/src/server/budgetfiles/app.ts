@@ -48,6 +48,7 @@ import {
   uniqueBudgetName,
   validateBudgetName,
 } from '#server/util/budget-name';
+import { initializeImportedAmountEncoding } from '#server/util/currency';
 import * as Platform from '#shared/platform';
 import type { Budget } from '#types/budget';
 import type { SyncedPrefs } from '#types/prefs';
@@ -702,6 +703,7 @@ async function createBudget({
 
   // Before the upload, so that the file reaches the server with them
   await applyInitialSyncedPrefs(syncedPrefs);
+  await initializeImportedAmountEncoding('');
 
   if (!avoidUpload && !testMode && !isLocalOnly) {
     try {
