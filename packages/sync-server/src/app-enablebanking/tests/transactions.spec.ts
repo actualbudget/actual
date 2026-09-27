@@ -166,7 +166,7 @@ describe('POST /transactions', () => {
         ['OPBD', '1000.00', '2026-03-01'],
         ['CLBD', '900.00', '2026-03-02'],
       ],
-      expected: 90000,
+      expected: '900.00',
     },
     {
       name: 'a closing booked balance before an older opening balance',
@@ -174,7 +174,7 @@ describe('POST /transactions', () => {
         ['CLBD', '900.00', '2026-03-02'],
         ['OPBD', '1000.00', '2026-03-01'],
       ],
-      expected: 90000,
+      expected: '900.00',
     },
     {
       name: 'booked card debt instead of available credit',
@@ -182,7 +182,7 @@ describe('POST /transactions', () => {
         ['ITAV', '5000.00', '2026-03-02'],
         ['ITBD', '-200.00', '2026-03-02'],
       ],
-      expected: -20000,
+      expected: '-200.00',
     },
     {
       name: 'a newer interim booked balance over an older closing balance',
@@ -190,7 +190,7 @@ describe('POST /transactions', () => {
         ['CLBD', '1000.00', '2026-03-01'],
         ['ITBD', '900.00', '2026-03-02'],
       ],
-      expected: 90000,
+      expected: '900.00',
     },
     {
       name: 'a newer closing booked balance over an older interim balance',
@@ -198,7 +198,7 @@ describe('POST /transactions', () => {
         ['ITBD', '1000.00', '2026-03-01'],
         ['CLBD', '900.00', '2026-03-02'],
       ],
-      expected: 90000,
+      expected: '900.00',
     },
     {
       name: 'an interim booked balance when both have the same date',
@@ -206,7 +206,7 @@ describe('POST /transactions', () => {
         ['CLBD', '1000.00', '2026-03-02'],
         ['ITBD', '900.00', '2026-03-02'],
       ],
-      expected: 90000,
+      expected: '900.00',
     },
     {
       name: 'a zero booked balance rather than an opening balance',
@@ -214,7 +214,7 @@ describe('POST /transactions', () => {
         ['OPBD', '1000.00', '2026-03-01'],
         ['CLBD', '0.00', '2026-03-02'],
       ],
-      expected: 0,
+      expected: '0.00',
     },
     {
       name: 'the existing closing available preference when present',
@@ -223,7 +223,7 @@ describe('POST /transactions', () => {
         ['CLBD', '900.00', '2026-03-02'],
         ['CLAV', '875.00', '2026-03-02'],
       ],
-      expected: 87500,
+      expected: '875.00',
     },
     {
       name: 'the existing fallback when no preferred balance is available',
@@ -231,7 +231,7 @@ describe('POST /transactions', () => {
         ['INFO', '900.00', '2026-03-02'],
         ['OPBD', '1000.00', '2026-03-01'],
       ],
-      expected: 90000,
+      expected: '900.00',
     },
   ])('uses $name', async ({ balances, expected }) => {
     vi.spyOn(enableBankingService, 'getBalances').mockResolvedValue({
@@ -254,7 +254,7 @@ describe('POST /transactions', () => {
         balanceType,
         balanceAmount: {
           currency: 'EUR',
-          amount: Math.round(Number(amount) * 100),
+          amount,
         },
         referenceDate,
       })),
@@ -280,7 +280,7 @@ describe('POST /transactions', () => {
       .post('/transactions')
       .send({ accountId: 'acc-1', startDate: '2026-03-01' });
 
-    expect(res.body.data.startingBalance).toBe(90000);
+    expect(res.body.data.startingBalance).toBe('900.00');
   });
 
   it('sends an IPv4-mapped client address to the bank as plain IPv4', async () => {

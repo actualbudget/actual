@@ -10,13 +10,13 @@ describe('getPreferredBalance for SAS EuroBonus Mastercard', () => {
   const balances = [
     {
       balanceType: 'ITAV',
-      balanceAmount: { amount: 7000000, currency: 'NOK' },
+      balanceAmount: { amount: '70000', currency: 'NOK' },
     },
     {
       balanceType: 'XPCD',
-      balanceAmount: { amount: 3000000, currency: 'NOK' },
+      balanceAmount: { amount: '30000', currency: 'NOK' },
     },
-    { balanceType: 'VALU', balanceAmount: { amount: 50000, currency: 'NOK' } },
+    { balanceType: 'VALU', balanceAmount: { amount: '500', currency: 'NOK' } },
   ];
 
   it('routes the Norwegian card through the mapper and preserves transaction handling', () => {
@@ -47,12 +47,12 @@ describe('getPreferredBalance for SAS EuroBonus Mastercard', () => {
     'returns the debt without changing the source balances (country %s)',
     country => {
       const result = getPreferredBalance(balances, { name, country });
-      expect(result?.balanceAmount.amount).toBe(-3000000);
-      expect(balances[1].balanceAmount.amount).toBe(3000000);
+      expect(result?.balanceAmount.amount).toBe('-30000');
+      expect(balances[1].balanceAmount.amount).toBe('30000');
     },
   );
 
-  it.each([0, -3000000])('keeps a nonpositive balance of %i', amount => {
+  it.each(['0', '-30000'])('keeps a nonpositive balance of %s', amount => {
     const card = balances.map(b =>
       b.balanceType === 'XPCD'
         ? { ...b, balanceAmount: { ...b.balanceAmount, amount } }
