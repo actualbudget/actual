@@ -345,7 +345,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       number.end === to &&
       !number.isFactor &&
       SINGLE_NUMBER.test(pasted)
-        ? currencyToAmount(pasted)
+        ? currencyToAmount(pasted, getNumberFormat().thousandsSeparator)
         : null;
     const inserted =
       amount === null
