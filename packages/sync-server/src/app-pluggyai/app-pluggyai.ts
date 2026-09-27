@@ -217,12 +217,15 @@ bankSync.post(
         res.locals.allowGlobalBankSync,
       );
 
-      let startingBalance = parseInt(
-        Math.round(account.balance * 100).toString(),
-      );
-      if (account.type === 'CREDIT') {
-        startingBalance = -startingBalance;
+      if (
+        typeof account.balance !== 'number' ||
+        !Number.isFinite(account.balance)
+      ) {
+        throw new Error('Invalid Pluggy balance');
       }
+      const startingBalance = decimalString(
+        account.type === 'CREDIT' ? -account.balance : account.balance,
+      );
       // The Pluggy API returns `updatedAt` on accounts, but the SDK's
       // `Account` type leaves it out.
       if (!('updatedAt' in account) || !(account.updatedAt instanceof Date)) {
@@ -245,10 +248,12 @@ bankSync.post(
       const booked = [];
       const pending = [];
 
-      for (const trans of Object.values<unknown>(transactions)) {
-        if (!isTransaction(trans)) {
+      for (const providerTrans of Object.values<unknown>(transactions)) {
+        if (!isTransaction(providerTrans)) {
           continue;
         }
+        // The rows are changed below; leave the provider's objects intact.
+        const trans = { ...providerTrans };
 
         const transactionDate = trans.date;
 
@@ -264,8 +269,13 @@ bankSync.post(
           trans.amount *= -1;
         }
 
-        let amountInCurrency = trans.amountInAccountCurrency ?? trans.amount;
-        amountInCurrency = Math.round(amountInCurrency * 100) / 100;
+        const amountInCurrency = trans.amountInAccountCurrency ?? trans.amount;
+        if (
+          typeof amountInCurrency !== 'number' ||
+          !Number.isFinite(amountInCurrency)
+        ) {
+          throw new Error('Invalid Pluggy transaction amount');
+        }
 
         const newTrans = {
           booked: !(trans.status === 'PENDING'),
@@ -273,7 +283,7 @@ bankSync.post(
           payeeName: getPayeeName(trans),
           notes: trans.descriptionRaw || trans.description,
           transactionAmount: {
-            amount: amountInCurrency,
+            amount: decimalString(amountInCurrency),
             currency: trans.currencyCode,
           },
           transactionId: trans.id,
@@ -326,6 +336,23 @@ bankSync.post(
     return;
   }),
 );
+
+// The bank wire takes plain decimal strings, and String() gives exponent form
+// for very small or very large numbers.
+function decimalString(value: number) {
+  const text = String(value);
+  if (!text.includes('e')) return text;
+  const [mantissa, exponent] = text.split('e');
+  const sign = mantissa.startsWith('-') ? '-' : '';
+  const [whole, fraction = ''] = mantissa.replace('-', '').split('.');
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`;
+  if (point >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(point - digits.length)}`;
+  }
+  return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
 
 function getDate(date: Date) {
   return date.toISOString().split('T')[0];
