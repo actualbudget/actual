@@ -13,11 +13,7 @@ import { Input } from '@actual-app/components/input';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import {
-  amountToInteger,
-  integerToAmount,
-  toRelaxedNumber,
-} from '@actual-app/core/shared/util';
+import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { accountGroupQueries } from '#account-groups';
@@ -41,6 +37,7 @@ import { validateAccountName } from '#components/util/accountValidation';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
+import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
@@ -65,6 +62,7 @@ export function CreateLocalAccountModal({
   const { data: accounts = [] } = useAccounts();
   const { data: groups = [] } = useAccountGroups();
   const queryClient = useQueryClient();
+  const format = useFormat();
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(initialOffBudget);
   const [balance, setBalance] = useState('0');
@@ -83,8 +81,6 @@ export function CreateLocalAccountModal({
   const [nameError, setNameError] = useState(null);
   const [balanceError, setBalanceError] = useState(false);
 
-  const validateBalance = balance => !isNaN(parseFloat(balance));
-
   const validateAndSetName = (name: string) => {
     const nameError = validateAccountName(name, '', accounts);
     if (nameError) {
@@ -102,14 +98,15 @@ export function CreateLocalAccountModal({
 
     const nameError = validateAccountName(name, '', accounts);
 
-    const balanceError = !validateBalance(balance);
+    const encodedBalance = format.fromEdit(balance);
+    const balanceError = encodedBalance === null;
     setBalanceError(balanceError);
 
-    if (!nameError && !balanceError) {
+    if (!nameError && encodedBalance !== null) {
       createAccount.mutate(
         {
           name,
-          balance: toRelaxedNumber(balance),
+          balance: integerToAmount(encodedBalance, format.precision),
           offBudget: offbudget,
           accountGroupId:
             isAccountGroupsEnabled && accountGroupId !== PENDING_GROUP_ID
@@ -300,12 +297,17 @@ export function CreateLocalAccountModal({
                 {isCalculatorEnabled ? (
                   <CalculatorAmountInput
                     variant="signed"
-                    value={toRelaxedNumber(balance)}
-                    // Whole cents with two decimals read the same in every
-                    // number format
+                    value={integerToAmount(
+                      format.fromEdit(balance) ?? 0,
+                      format.precision,
+                    )}
+                    // Stored in the edit format, so submitting parses it the
+                    // same way as typed text
                     onChange={amount =>
                       setBalance(
-                        integerToAmount(amountToInteger(amount)).toFixed(2),
+                        format.forEdit(
+                          amountToInteger(amount, format.precision),
+                        ),
                       )
                     }
                     style={{ flex: 1 }}
@@ -319,7 +321,7 @@ export function CreateLocalAccountModal({
                     onUpdate={value => {
                       const balance = value.trim();
                       setBalance(balance);
-                      if (validateBalance(balance) && balanceError) {
+                      if (format.fromEdit(balance) !== null && balanceError) {
                         setBalanceError(false);
                       }
                     }}

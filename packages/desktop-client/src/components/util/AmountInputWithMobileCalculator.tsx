@@ -6,6 +6,7 @@ import { theme } from '@actual-app/components/theme';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
+import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 
 import { AmountInput } from './AmountInput';
@@ -33,6 +34,7 @@ export function AmountInputWithMobileCalculator({
   const { isNarrowWidth } = useResponsive();
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const [resetKey, setResetKey] = useState(0);
+  const precision = useAmountPrecision();
 
   if (!isNarrowWidth || !mobileCalculatorEnabled) {
     return <AmountInput {...props} onUpdate={onUpdate} />;
@@ -47,9 +49,9 @@ export function AmountInputWithMobileCalculator({
       <CalculatorAmountInput
         key={resetKey}
         id={id}
-        value={integerToAmount(Math.abs(value || 0))}
+        value={integerToAmount(Math.abs(value || 0), precision)}
         onChange={amount => {
-          const cents = amountToInteger(amount);
+          const cents = amountToInteger(amount, precision);
           if (cents < 0) {
             // The saved amount may equal the old one, which would leave the
             // negative text in place
@@ -68,8 +70,8 @@ export function AmountInputWithMobileCalculator({
       id={id}
       negate={zeroSign === '-'}
       variant="signed"
-      value={integerToAmount(value || 0)}
-      onChange={amount => onUpdate(amountToInteger(amount))}
+      value={integerToAmount(value || 0, precision)}
+      onChange={amount => onUpdate(amountToInteger(amount, precision))}
       onFocus={scrollAboveKeypad}
       style={{ flex: 1, minWidth: 0, ...style }}
     />
