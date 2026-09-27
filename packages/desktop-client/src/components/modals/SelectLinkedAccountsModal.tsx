@@ -45,6 +45,7 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
@@ -683,7 +684,7 @@ export function externalBalanceToInteger(
   }
   const value = Number(balance);
   const amount =
-    syncSource === 'enableBanking' ? value : amountToInteger(value);
+    syncSource === 'enableBanking' ? value : amountToInteger(value, 2);
   return Number.isInteger(amount) && Math.abs(amount) <= MAX_SAFE_NUMBER
     ? amount
     : null;
@@ -963,10 +964,11 @@ function StartingOptionsFields({
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const precision = useAmountPrecision();
   const setAmount = (amount: IntegerAmount) =>
     onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
   const setCalculatorAmount = (amount: number) =>
-    setAmount(amountToInteger(amount));
+    setAmount(amountToInteger(amount, precision));
 
   if (layout === 'inline') {
     return (
@@ -1044,7 +1046,7 @@ function StartingOptionsFields({
             <CalculatorAmountInput
               variant="signed"
               negate={zeroSign === '-'}
-              value={integerToAmount(customStartingDate.amount ?? 0)}
+              value={integerToAmount(customStartingDate.amount ?? 0, precision)}
               onChange={setCalculatorAmount}
               // Applying an unchanged 0 is still a chosen starting balance
               onEnter={setCalculatorAmount}
