@@ -42,6 +42,7 @@ import { buildAccountSide } from '#components/sidebar/useSidebarAccountTree';
 import type { GroupBucket } from '#components/sidebar/useSidebarAccountTree';
 import { bucketKey } from '#components/sidebar/useSidebarCollapseState';
 import { CellValue, CellValueText } from '#components/spreadsheet/CellValue';
+import { AccountCurrencyFormat } from '#hooks/AccountCurrencyFormat';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useLocalPref } from '#hooks/useLocalPref';
@@ -291,20 +292,30 @@ function AccountListItem({
           >
             {account.name}
           </TextOneLine>
-          <CellValue binding={getBalanceQuery(account.id)} type="financial">
-            {props => (
-              <CellValueText<'account', 'balance'>
-                {...props}
-                style={{
-                  flexShrink: 0,
-                  fontSize: 16,
-                  fontWeight: 400,
-                  color: theme.pageText,
-                }}
-                data-testid="account-balance"
-              />
-            )}
-          </CellValue>
+          {/* A foreign account shows its native balance in its currency. */}
+          <AccountCurrencyFormat account={account}>
+            <CellValue<'account', 'balance' | 'nativeBalance'>
+              binding={
+                account.currency
+                  ? bindings.accountNativeBalance(account.id)
+                  : getBalanceQuery(account.id)
+              }
+              type="financial"
+            >
+              {props => (
+                <CellValueText<'account', 'balance' | 'nativeBalance'>
+                  {...props}
+                  style={{
+                    flexShrink: 0,
+                    fontSize: 16,
+                    fontWeight: 400,
+                    color: theme.pageText,
+                  }}
+                  data-testid="account-balance"
+                />
+              )}
+            </CellValue>
+          </AccountCurrencyFormat>
         </Button>
       )}
     </ListBoxItem>

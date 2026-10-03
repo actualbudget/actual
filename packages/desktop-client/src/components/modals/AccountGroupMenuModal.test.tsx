@@ -220,7 +220,11 @@ describe('AccountGroupMenuModal', () => {
 
     await waitFor(() =>
       expect(store.getState().modals.modalStack).toEqual([
-        { name: 'account-groups', options: { accountId: 'checking' } },
+        {
+          id: expect.any(String),
+          name: 'account-groups',
+          options: { accountId: 'checking' },
+        },
       ]),
     );
   });
