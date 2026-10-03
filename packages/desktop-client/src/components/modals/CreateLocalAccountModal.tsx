@@ -38,6 +38,7 @@ import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/Calc
 import { useCurrencyOptions } from '#components/settings/Currency';
 import { rateInDirection } from '#components/transactions/RateField';
 import { validateAccountName } from '#components/util/accountValidation';
+import { AccountCurrencyFormat } from '#hooks/currencyFormatContext';
 import { useAccounts } from '#hooks/useAccounts';
 import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
@@ -293,23 +294,32 @@ export function CreateLocalAccountModal() {
 
               <InlineField label={t('Balance')} width="100%">
                 {isCalculatorEnabled ? (
-                  <CalculatorAmountInput
-                    variant="signed"
-                    value={integerToAmount(
-                      format.fromEdit(balance) ?? 0,
-                      format.precision,
-                    )}
-                    // Stored in the edit format, so submitting parses it the
-                    // same way as typed text
-                    onChange={amount =>
-                      setBalance(
-                        format.forEdit(
-                          amountToInteger(amount, format.precision),
-                        ),
-                      )
+                  // The calculator rounds to the account currency's precision
+                  <AccountCurrencyFormat
+                    account={
+                      isForeign
+                        ? { currency, currency_precision: format.precision }
+                        : undefined
                     }
-                    style={{ flex: 1 }}
-                  />
+                  >
+                    <CalculatorAmountInput
+                      variant="signed"
+                      value={integerToAmount(
+                        format.fromEdit(balance) ?? 0,
+                        format.precision,
+                      )}
+                      // Stored in the edit format, so submitting parses it the
+                      // same way as typed text
+                      onChange={amount =>
+                        setBalance(
+                          format.forEdit(
+                            amountToInteger(amount, format.precision),
+                          ),
+                        )
+                      }
+                      style={{ flex: 1 }}
+                    />
+                  </AccountCurrencyFormat>
                 ) : (
                   <Input
                     name="balance"
