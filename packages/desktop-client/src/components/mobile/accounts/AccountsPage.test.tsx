@@ -456,6 +456,7 @@ describe('AccountsPage', () => {
 
       expect(store.getState().modals.modalStack).toEqual([
         {
+          id: expect.any(String),
           name: 'account-group-menu',
           options: { groupId: property.id, isOffBudget: true },
         },
@@ -474,7 +475,7 @@ describe('AccountsPage', () => {
       );
 
       expect(store.getState().modals.modalStack).toEqual([
-        { name: 'add-account-menu' },
+        { id: expect.any(String), name: 'add-account-menu' },
       ]);
     });
   });
