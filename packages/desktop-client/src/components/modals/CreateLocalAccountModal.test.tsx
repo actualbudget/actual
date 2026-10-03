@@ -10,6 +10,7 @@ import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 import { CreateLocalAccountModal } from './CreateLocalAccountModal';
 
 const mutate = vi.fn();
+const responsive = vi.hoisted(() => ({ isNarrowWidth: false }));
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -26,6 +27,9 @@ vi.mock('#components/common/Modal', () => ({
   ModalTitle: () => null,
   ModalCloseButton: () => null,
   ModalButtons: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('@actual-app/components/hooks/useResponsive', () => ({
+  useResponsive: () => responsive,
 }));
 vi.mock('#accounts', () => ({
   useCreateAccountMutation: () => ({ mutate }),
@@ -75,7 +79,10 @@ const jpyBudget = {
   }),
 };
 
-beforeEach(() => mutate.mockReset());
+beforeEach(() => {
+  mutate.mockReset();
+  responsive.isNarrowWidth = false;
+});
 
 it('hides the currency picker when multicurrency is unavailable', () => {
   renderModal({ ...jpyBudget, 'flags.currency': 'true' });
@@ -203,4 +210,29 @@ it('displays a saved rate whose reciprocal exceeds the editable rate limit', asy
     },
     expect.anything(),
   );
+});
+
+it("enters a foreign balance in the calculator at the account currency's precision", async () => {
+  responsive.isNarrowWidth = true;
+  initServer({
+    'exchange-rates/resolve': async () => ({ status: 'unavailable' }),
+  });
+  renderModal({
+    ...jpyBudget,
+    'flags.currency': 'true',
+    'flags.multicurrency': 'true',
+    'flags.mobileCalculator': 'true',
+  });
+  const select = currencySelect();
+  assert(select, 'Expected currency select');
+  const user = userEvent.setup();
+  await user.click(select);
+  await user.click(await screen.findByText(/^USD - /));
+
+  const amount = screen.getByTestId('amount-input');
+  fireEvent.focus(amount);
+  for (const key of '1234=') {
+    fireEvent.click(screen.getByText(key));
+  }
+  expect(amount).toHaveValue('12.34');
 });
