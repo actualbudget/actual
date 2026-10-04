@@ -119,11 +119,19 @@ async function buildSessionResult(
         );
       }
 
-      const preferredBalance = getPreferredBalance(balances, session.aspsp);
+      // The displayed balance must be in the account's own currency.
+      const candidates = normalized.currency
+        ? balances.filter(b => b.balanceAmount.currency === normalized.currency)
+        : balances;
+      const preferredBalance = getPreferredBalance(candidates, session.aspsp);
 
       return {
         ...normalized,
-        balance: preferredBalance ? preferredBalance.balanceAmount.amount : '0',
+        balance: preferredBalance
+          ? preferredBalance.balanceAmount.amount
+          : balances.length > 0
+            ? null
+            : '0',
         balances,
       };
     }),
@@ -668,6 +676,8 @@ bankSync.post(
       // Keep missing balances distinct from a bank-reported zero balance.
       const preferredBalance = getPreferredBalance(balances, aspsp);
       const startingBalance = preferredBalance?.balanceAmount.amount ?? null;
+      const startingBalanceCurrency =
+        preferredBalance?.balanceAmount.currency ?? null;
 
       // Fetch all paginated transactions
       const rawTransactions = await enableBankingService.getAllTransactions(
@@ -715,6 +725,7 @@ bankSync.post(
           },
           balances,
           startingBalance,
+          startingBalanceCurrency,
         },
       });
     } catch (error) {
