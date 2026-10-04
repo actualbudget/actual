@@ -67,6 +67,13 @@ const IntegrationBank: IEnableBankingBank = {
       remittanceInformationUnstructured,
       // Holds and scheduled payments have not moved any money yet.
       booked: !['PDNG', 'HOLD', 'SCHD'].includes(effectiveTx.status ?? ''),
+      // Shared shape, so an opening balance can come from the oldest row.
+      ...(effectiveTx.balance_after_transaction && {
+        balanceAfterTransaction: {
+          balanceType: 'interimBooked',
+          balanceAmount: { ...effectiveTx.balance_after_transaction },
+        },
+      }),
     };
   },
 };

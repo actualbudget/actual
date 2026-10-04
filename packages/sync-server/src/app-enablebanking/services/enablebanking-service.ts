@@ -37,6 +37,7 @@ export type EnableBankingTransaction = {
     sub_code?: string | null;
   } | null;
   remittance_information?: string[];
+  balance_after_transaction?: { currency: string; amount: string };
 };
 
 type EnableBankingBalance = {
@@ -82,6 +83,10 @@ export type BankSyncTransaction = EnableBankingTransaction & {
   notes?: string;
   remittanceInformationUnstructured?: string;
   booked: boolean;
+  balanceAfterTransaction?: {
+    balanceType: string;
+    balanceAmount: { currency: string; amount: string };
+  };
 };
 
 type BankSyncBalance = {
