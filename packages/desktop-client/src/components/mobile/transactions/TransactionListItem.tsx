@@ -31,6 +31,7 @@ import {
 
 import { makeAmountFullStyle } from '#components/budget/util';
 import { TransferDirectionIcon } from '#components/common/TransferDirectionIcon';
+import { ExchangeCounterpartLabel } from '#hooks/ExchangeCounterpartLabel';
 import { useAccount } from '#hooks/useAccount';
 import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import { useCachedSchedules } from '#hooks/useCachedSchedules';
@@ -233,6 +234,7 @@ export function TransactionListItem({
                 >
                   {displayPayee || t('(No payee)')}
                 </TextOneLine>
+                <ExchangeCounterpartLabel transactionId={transaction.id} />
               </View>
               {isPreview ? (
                 <Status status={previewStatus} isSplit={isParent || isChild} />
