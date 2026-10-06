@@ -28,6 +28,8 @@ export type ExchangePanelProps = {
   register: AccountEntity;
   other: AccountEntity;
   onPost: (request: ExchangeRequest) => Promise<ExchangePostResult>;
+  /** A fee requires the other amount (scheduled completion). */
+  feeNeedsOtherAmount?: boolean;
   /** Increments to focus the first input. */
   focusToken?: number;
   onCancel?: () => void;
@@ -49,6 +51,7 @@ export function ExchangePanelInner({
   focusToken = 0,
   onCancel,
   cancelButtonRef,
+  feeNeedsOtherAmount,
 }: ExchangePanelProps) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
@@ -87,7 +90,12 @@ export function ExchangePanelInner({
     message,
     busy,
     post: postEntry,
-  } = useExchangeEntry({ transaction, register, other });
+  } = useExchangeEntry({
+    transaction,
+    register,
+    other,
+    feeNeedsOtherAmount,
+  });
   const post = () => postEntry(onPost);
 
   return (
