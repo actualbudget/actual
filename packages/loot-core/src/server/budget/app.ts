@@ -16,6 +16,7 @@ import * as actions from './actions';
 import * as budget from './base';
 import * as cleanupGroupActions from './cleanup-groups';
 import * as cleanupActions from './cleanup-template';
+import { editEffects } from './edit-effects';
 import * as goalActions from './goal-template';
 import { sortCategories } from './sort-categories';
 import type { TemplateNotification } from './template-notification';
@@ -86,6 +87,7 @@ async function setCategoryAutomations(
 
 export type BudgetHandlers = {
   'budget/budget-amount': typeof actions.setBudget;
+  'budget/edit-effects': typeof editEffects;
   'budget/copy-previous-month': typeof actions.copyPreviousMonth;
   'budget/copy-single-month': typeof actions.copySinglePreviousMonth;
   'budget/copy-group-previous-month': typeof actions.copyGroupPreviousMonth;
@@ -140,6 +142,7 @@ export type BudgetHandlers = {
 export const app = createApp<BudgetHandlers>();
 
 app.method('budget/budget-amount', mutator(undoable(actions.setBudget)));
+app.method('budget/edit-effects', editEffects);
 app.method(
   'budget/copy-previous-month',
   mutator(undoable(actions.copyPreviousMonth)),
