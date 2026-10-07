@@ -17,7 +17,10 @@ import type {
 
 import { RateField } from '#components/transactions/RateField';
 import { useExchangeEntry } from '#hooks/useExchangeEntry';
-import type { ExchangePostResult } from '#hooks/useExchangeEntry';
+import type {
+  ExchangeEntryInitial,
+  ExchangePostResult,
+} from '#hooks/useExchangeEntry';
 import type { ExchangeRequest } from '#util/exchange-entry';
 
 export type ExchangePanelProps = {
@@ -34,6 +37,8 @@ export type ExchangePanelProps = {
   focusToken?: number;
   onCancel?: () => void;
   cancelButtonRef?: Ref<HTMLButtonElement>;
+  initial?: ExchangeEntryInitial;
+  submitLabel?: string;
 };
 
 // A label and its inputs stay on one line when the panel wraps.
@@ -52,6 +57,8 @@ export function ExchangePanelInner({
   onCancel,
   cancelButtonRef,
   feeNeedsOtherAmount,
+  initial,
+  submitLabel,
 }: ExchangePanelProps) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
@@ -95,6 +102,7 @@ export function ExchangePanelInner({
     register,
     other,
     feeNeedsOtherAmount,
+    initial,
   });
   const post = () => postEntry(onPost);
 
@@ -228,7 +236,7 @@ export function ExchangePanelInner({
         onPress={() => void post()}
         data-testid="exchange-add-button"
       >
-        <Trans>Add transfer</Trans>
+        {submitLabel ?? <Trans>Add transfer</Trans>}
       </Button>
       {message && (
         <Text
