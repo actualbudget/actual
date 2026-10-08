@@ -37,6 +37,7 @@ import { isAccountFailedSync } from '#accounts/syncStatus';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { MobilePageHeader, Page } from '#components/Page';
+import { PrivacyFilter } from '#components/PrivacyFilter';
 import { computeAccountMove } from '#components/sidebar/redesign/accountTreeMoves';
 import { buildAccountSide } from '#components/sidebar/redesign/useSidebarAccountTree';
 import type { GroupBucket } from '#components/sidebar/redesign/useSidebarAccountTree';
@@ -45,6 +46,7 @@ import { CellValue, CellValueText } from '#components/spreadsheet/CellValue';
 import { AccountCurrencyFormat } from '#hooks/AccountCurrencyFormat';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
+import { useCurrentEstimateLines } from '#hooks/useCurrentEstimateLines';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -91,6 +93,10 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
   onPress,
 }: AccountHeaderProps<SheetFieldName>) {
   const navigate = useNavigate();
+  // On and off budget sections show their converted total at current rates.
+  const [estimate] = useCurrentEstimateLines({
+    accountId: id === 'onbudget' || id === 'offbudget' ? id : 'none',
+  });
 
   const isToggle = isExpanded != null;
   const ToggleCheveron = isExpanded ? SvgCheveronDown : SvgCheveronRight;
@@ -146,19 +152,21 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
           />
         )}
       </View>
-      <CellValue binding={amount} type="financial">
-        {props => (
-          <CellValueText<'account', SheetFieldName>
-            {...props}
-            style={{
-              flexShrink: 0,
-              fontSize: 16,
-              fontWeight: 600,
-              color: theme.pageText,
-            }}
-          />
-        )}
-      </CellValue>
+      <View style={{ flexShrink: 0, alignItems: 'flex-end' }}>
+        <CellValue binding={amount} type="financial">
+          {props => (
+            <CellValueText<'account', SheetFieldName>
+              {...props}
+              style={{
+                fontSize: 16,
+                fontWeight: 600,
+                color: theme.pageText,
+              }}
+            />
+          )}
+        </CellValue>
+        {estimate && <EstimateText>{estimate}</EstimateText>}
+      </View>
     </Button>
   );
 }
@@ -240,6 +248,7 @@ function AccountListItem({
   ...props
 }: AccountListItemProps) {
   const { value: account } = props;
+  const [estimate] = useCurrentEstimateLines({ account });
 
   if (!account) {
     return null;
@@ -293,33 +302,51 @@ function AccountListItem({
           >
             {account.name}
           </TextOneLine>
-          {/* A foreign account shows its native balance in its currency. */}
-          <AccountCurrencyFormat account={account}>
-            <CellValue<'account', 'balance' | 'nativeBalance'>
-              binding={
-                account.currency
-                  ? bindings.accountNativeBalance(account.id)
-                  : getBalanceQuery(account.id)
-              }
-              type="financial"
-            >
-              {props => (
-                <CellValueText<'account', 'balance' | 'nativeBalance'>
-                  {...props}
-                  style={{
-                    flexShrink: 0,
-                    fontSize: 16,
-                    fontWeight: 400,
-                    color: theme.pageText,
-                  }}
-                  data-testid="account-balance"
-                />
-              )}
-            </CellValue>
-          </AccountCurrencyFormat>
+          {/* A foreign account shows its native balance in its currency,
+              with its current-rate estimate beneath. */}
+          <View style={{ flexShrink: 0, alignItems: 'flex-end' }}>
+            <AccountCurrencyFormat account={account}>
+              <CellValue<'account', 'balance' | 'nativeBalance'>
+                binding={
+                  account.currency
+                    ? bindings.accountNativeBalance(account.id)
+                    : getBalanceQuery(account.id)
+                }
+                type="financial"
+              >
+                {props => (
+                  <CellValueText<'account', 'balance' | 'nativeBalance'>
+                    {...props}
+                    style={{
+                      fontSize: 16,
+                      fontWeight: 400,
+                      color: theme.pageText,
+                    }}
+                    data-testid="account-balance"
+                  />
+                )}
+              </CellValue>
+            </AccountCurrencyFormat>
+            {estimate && <EstimateText>{estimate}</EstimateText>}
+          </View>
         </Button>
       )}
     </ListBoxItem>
+  );
+}
+
+function EstimateText({ children }: { children: string }) {
+  return (
+    <Text
+      style={{
+        fontSize: 12,
+        color: theme.pageTextSubdued,
+        maxWidth: '50vw',
+        textAlign: 'right',
+      }}
+    >
+      <PrivacyFilter>{children}</PrivacyFilter>
+    </Text>
   );
 }
 
