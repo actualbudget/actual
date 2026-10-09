@@ -57,9 +57,17 @@ import type {
   TransactionEntity,
 } from '#types/models';
 
+import {
+  correctAccountCurrency,
+  previewCurrencyCorrection,
+} from './currency-correction';
 import { getCurrentEstimates } from './current-estimates';
 import * as link from './link';
 import { getStartingBalancePayee } from './payees';
+import {
+  previewRecalculateRecordedValues,
+  recalculateRecordedValues,
+} from './recalculate-recorded';
 import * as bankSync from './sync';
 
 // Shared base type for link account parameters
@@ -84,6 +92,10 @@ export type AccountHandlers = {
   'accounts-get': typeof getAccounts;
   'account-balance': typeof getAccountBalance;
   'accounts/current-estimates': typeof getCurrentEstimates;
+  'accounts/currency-correction-preview': typeof previewCurrencyCorrection;
+  'accounts/correct-currency': typeof correctAccountCurrency;
+  'accounts/recalculate-recorded-preview': typeof previewRecalculateRecordedValues;
+  'accounts/recalculate-recorded': typeof recalculateRecordedValues;
   'account-properties': typeof getAccountProperties;
   'gocardless-accounts-link': typeof linkGoCardlessAccount;
   'simplefin-accounts-link': typeof linkSimpleFinAccount;
@@ -2009,6 +2021,13 @@ app.method('account-update', mutator(undoable(updateAccount)));
 app.method('accounts-get', getAccounts);
 app.method('account-balance', getAccountBalance);
 app.method('accounts/current-estimates', getCurrentEstimates);
+app.method('accounts/currency-correction-preview', previewCurrencyCorrection);
+app.method('accounts/correct-currency', mutator(correctAccountCurrency));
+app.method(
+  'accounts/recalculate-recorded-preview',
+  previewRecalculateRecordedValues,
+);
+app.method('accounts/recalculate-recorded', mutator(recalculateRecordedValues));
 app.method('account-properties', getAccountProperties);
 app.method('gocardless-accounts-link', linkGoCardlessAccount);
 app.method('simplefin-accounts-link', linkSimpleFinAccount);
