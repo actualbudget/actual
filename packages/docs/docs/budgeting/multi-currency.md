@@ -72,6 +72,18 @@ If no rate is saved for today, the dialog adds **Base amount** and says: "No exc
 
 The BNP Paribas account then shows €2,000.00. Its register lists the starting balance as a 2,000.00 deposit. **All accounts** in the sidebar counts the $2,200.00 dollar amount. The peso account uses $, so its 5,000.00 peso balance looks like $5,000.00. That row is pesos. **All accounts** is dollars.
 
+## Change the account's currency
+
+Open the account menu and choose **Change currency…**. The dialog says: "BNP Paribas uses EUR. Every transaction in its history changes with it." Choose **USD - US Dollar ($)**.
+
+**Keep the numbers** is selected. It says: "Each amount keeps its number in the new currency; budget amounts are recalculated at each date's rate." The preview says: "Transactions that change: 1." That row is the starting balance. Under it: "This change cannot be undone."
+
+**Convert existing amounts** says: "Each budget amount stays the same; amounts in the new currency are calculated at each date's rate." The preview still counts 1 transaction. **Cancel** leaves the account in euros.
+
+<img width="520" alt="Change currency for BNP Paribas, keeping the numbers and moving the account to US dollars" src="/img/budgeting/multi-currency-correction@2x.png" />
+
+If another device added transactions in an earlier currency, the account shows how many use its previous currency, and **Repair…**. **Repair transactions** says another device added or edited transactions in the account using an earlier currency, and repair makes them use the current currency. **Convert existing amounts** is selected there. **Change currency…** is left out of the menu until those transactions are repaired. On a phone, the account menu has **Change currency…** as well.
+
 ## Enter a payment
 
 Open the BNP Paribas account and click **Add New**. Enter the payee **Résidences Saint-Martin SARL** and a payment of 950.00. That amount is euros. **Add** opens **Convert to budget currency**.
