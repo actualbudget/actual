@@ -248,6 +248,10 @@ The preview shows -€950.00 for the October 31 rent, with -$1,045.00 under it, 
 
 <img width="860" alt="Import preview of a 950 euro rent payment to Résidences Saint-Martin SARL, with -$1,045.00 under the euro amount" src="/img/budgeting/multi-currency-import@2x.png" />
 
+A CSV can also name the currency of each row. Set **Currency** to that column. Rows marked EUR stay in the preview, and a blank currency is read as euros. A file with the October 31 rent, a €5.00 cafe payment with no currency, and a 1,500.00 peso row keeps the first two. The rent is -€950.00, with -$1,045.00 under it. The cafe payment is -€5.00, with -$5.50 under it. The peso row is listed under "Rows left out because of their currency:" as "10/31/2026 · Elena García · -1500.00 Currency MXN does not match this account's EUR." **Import** offers **Import 2 transactions**.
+
+<img width="860" alt="CSV import into BNP Paribas with the Currency column set, keeping the euro rows and leaving out a peso row" src="/img/budgeting/multi-currency-csv-currency@2x.png" />
+
 If a date in the file has no rate, the dialog says: "No exchange rate is available for 2026-10-30. Enter a rate to use for these days in this operation only." The rate field takes dollars per 1 euro, with a swap button for the reverse. **Use rate** converts those rows for this import. Actual does not save it as a fallback, so a later import on that day asks again.
 
 <img width="860" alt="Import dialog asking for a euro rate for 2026-10-30 in this import only, with two 950 euro rent rows" src="/img/budgeting/multi-currency-import-rate@2x.png" />
