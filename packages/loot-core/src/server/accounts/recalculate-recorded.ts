@@ -7,6 +7,7 @@ import {
 } from '#server/exchange-rates/app';
 import type { OperationRate } from '#server/exchange-rates/app';
 import { batchMessages } from '#server/sync';
+import { effectiveEncoding, pairEncoding } from '#server/sync/coupled-cells';
 import {
   liveMappedCategory,
   preflightTransactionWrites,
@@ -34,6 +35,7 @@ type StoredRow = {
   category: string | null;
   transferred_id: string | null;
   transfer_acct: string | null;
+  amount_pair: string | null;
 };
 
 type Amounts = { amount: number; transaction_amount: number | null };
@@ -126,9 +128,10 @@ export async function previewRecalculateRecordedValues({
     id: string;
     currency: string | null;
     currency_precision: number | null;
+    encoding: string | null;
     closed: number;
   }>(
-    'SELECT id, currency, currency_precision, closed FROM accounts WHERE id = ? AND tombstone = 0',
+    'SELECT id, currency, currency_precision, encoding, closed FROM accounts WHERE id = ? AND tombstone = 0',
     [accountId],
   );
   if (!account) throw new Error('account-not-found');
@@ -145,7 +148,7 @@ export async function previewRecalculateRecordedValues({
 
   const stored = await db.all<StoredRow>(
     `SELECT t.id, t.date, t.amount, t.transaction_amount, t.isParent, t.isChild,
-       t.parent_id, t.reconciled, t.category, t.transferred_id,
+       t.parent_id, t.reconciled, t.category, t.transferred_id, t.amount_pair,
        p.transfer_acct
        FROM transactions t
        LEFT JOIN payees p ON p.id = t.description
@@ -153,6 +156,21 @@ export async function previewRecalculateRecordedValues({
        ORDER BY t.id`,
     [accountId],
   );
+
+  // Refuse while rows from another device in a previous currency are pending.
+  const currentStamp = effectiveEncoding(
+    account.encoding,
+    account.currency,
+    account.currency_precision,
+  );
+  if (
+    stored.some(row => {
+      const stamp = pairEncoding(row.amount_pair);
+      return stamp !== undefined && stamp !== currentStamp;
+    })
+  ) {
+    throw new Error('correction-stale-rows-pending');
+  }
 
   const liveParents = new Set(stored.filter(r => r.isParent).map(r => r.id));
   const childrenOf = new Map<string, StoredRow[]>();
@@ -421,7 +439,13 @@ export async function recalculateRecordedValues({
   fingerprint,
   ...input
 }: RecalculateRecordedInput & { fingerprint: string }) {
-  const proposal = await previewRecalculateRecordedValues(input);
+  let proposal;
+  try {
+    proposal = await previewRecalculateRecordedValues(input);
+  } catch (error) {
+    if (error instanceof Error) return { status: 'stale' as const };
+    throw error;
+  }
   if (proposal.fingerprint !== fingerprint) return { status: 'stale' as const };
   const failed = proposal.rows.find(r => r.error);
   if (failed) throw new Error(failed.error);

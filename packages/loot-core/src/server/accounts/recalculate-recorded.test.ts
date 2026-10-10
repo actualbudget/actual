@@ -5,7 +5,11 @@ import {
   app as exchangeRatesApp,
 } from '#server/exchange-rates/app';
 import * as prefs from '#server/prefs';
-import { exchangeRateSpec } from '#server/sync/coupled-cells';
+import {
+  amountPair,
+  encodingOf,
+  exchangeRateSpec,
+} from '#server/sync/coupled-cells';
 import { loadRules } from '#server/transactions/transaction-rules';
 import { undo } from '#server/undo';
 import { utcMidnight } from '#shared/exchange-rate';
@@ -338,5 +342,20 @@ describe('recalculate recorded values', () => {
         to: '2026-01-15',
       }),
     ).rejects.toThrow('account-closed');
+  });
+
+  it('refuses when the account has pending stale-encoded rows', async () => {
+    row('stale', 'eur', -1000, -800, { date: 20260110 });
+    db.runQuery('UPDATE transactions SET amount_pair = ? WHERE id = ?', [
+      amountPair(-1000, -800, 'eur', encodingOf('JPY', 0)),
+      'stale',
+    ]);
+    await expect(
+      previewRecalculateRecordedValues({
+        account: 'eur',
+        from: '2026-01-10',
+        to: '2026-01-10',
+      }),
+    ).rejects.toThrow('correction-stale-rows-pending');
   });
 });
