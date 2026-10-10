@@ -96,6 +96,51 @@ export function baseToNative(
   );
 }
 
+/**
+ * The reciprocal of a rate (1 / rate), rounded half-even to the 15 decimal
+ * places a rate can hold. Throws `rate-invalid` when the reciprocal rounds to
+ * zero or exceeds the largest storable rate.
+ */
+export function invertRate(rate: string): string {
+  const { numerator, denominator } = rateFraction(rate);
+  const digits = roundEven(denominator * 10n ** 15n, numerator)
+    .toString()
+    .padStart(16, '0');
+  return parseRate(`${digits.slice(0, -15)}.${digits.slice(-15)}`);
+}
+
+/**
+ * The shortest decimal representation (up to 15 fractional places) of
+ * `1 / rate` whose own 15-decimal reciprocal equals `parseRate(rate)`.
+ * Strips quantization tails such as `1.499999999999999` for stored
+ * `0.666666666666667` (entered as `1.5`), falling back to `invertRate(rate)`
+ * when no shorter decimal round-trips identically.
+ */
+export function invertRateForDisplay(rate: string): string {
+  const canonical = parseRate(rate);
+  const raw = invertRate(canonical);
+  const [whole, fraction = ''] = raw.split('.');
+  if (fraction.length === 0) return raw;
+  const scaled = BigInt(whole + fraction.padEnd(15, '0'));
+  for (let decimals = 0; decimals < 15; decimals++) {
+    const step = 10n ** BigInt(15 - decimals);
+    const rounded = roundEven(scaled, step);
+    if (rounded === 0n) continue;
+    const base = rounded.toString().padStart(decimals + 1, '0');
+    const candidate =
+      decimals === 0
+        ? base
+        : `${base.slice(0, -decimals)}.${base.slice(-decimals)}`;
+    try {
+      const formatted = parseRate(candidate);
+      if (invertRate(formatted) === canonical) return formatted;
+    } catch {
+      continue;
+    }
+  }
+  return raw;
+}
+
 export function isValidDate(date: unknown): date is string {
   if (typeof date !== 'string' || !DATE_PATTERN.test(date)) {
     return false;

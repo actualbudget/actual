@@ -1,6 +1,8 @@
 import {
   addUtcDays,
   baseToNative,
+  invertRate,
+  invertRateForDisplay,
   isCanonicalTimestamp,
   isValidDate,
   nativeToBase,
@@ -103,6 +105,36 @@ describe('conversion', () => {
 
   it('supports reviewed precisions beyond 0, 2 and 3', () => {
     expect(nativeToBase(12345678, 8, 4, '1')).toBe(1235);
+  });
+});
+
+describe('invertRate', () => {
+  it('returns the reciprocal rounded to 15 places', () => {
+    expect(invertRate('0.0063')).toBe('158.73015873015873');
+    expect(invertRate('158.73015873015873')).toBe('0.0063');
+    expect(invertRate('4')).toBe('0.25');
+    expect(invertRate('0.5')).toBe('2');
+  });
+
+  it('handles the smallest and largest reciprocals', () => {
+    expect(invertRate('999999999999')).toBe('0.000000000001');
+    expect(() => invertRate('0.000000000000001')).toThrow('rate-invalid');
+  });
+});
+
+describe('invertRateForDisplay', () => {
+  it('strips quantization tails when a shorter decimal round-trips identically', () => {
+    expect(invertRateForDisplay(invertRate('1.5'))).toBe('1.5');
+    expect(invertRateForDisplay(invertRate('3'))).toBe('3');
+    expect(invertRateForDisplay(invertRate('1.4'))).toBe('1.4');
+    expect(invertRateForDisplay(invertRate('1.171767'))).toBe('1.171767');
+    expect(invertRateForDisplay(invertRate('60501'))).toBe('60501');
+    expect(invertRateForDisplay('0.5')).toBe('2');
+  });
+
+  it('keeps the full 15-decimal reciprocal when no shorter decimal round-trips', () => {
+    expect(invertRateForDisplay('150')).toBe('0.006666666666667');
+    expect(invertRateForDisplay('1.5')).toBe('0.666666666666667');
   });
 });
 
