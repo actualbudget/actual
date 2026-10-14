@@ -273,3 +273,19 @@ If the bank does not report a balance in that currency, the link dialog says: "T
 Downloaded transactions in some other currency are left out. Actual reports the count: "downloaded transactions were in another currency and were skipped."
 
 If a download needs a rate that is not saved, Actual says: "An exchange rate is needed before these transactions can be added." **Add exchange rate** opens the same form as import, naming each day without a rate. The rate field takes budget-currency units per 1 account-currency unit. **Use rate** downloads again with that rate for those days. Actual does not save it as a fallback.
+
+## FX changes in To Budget
+
+The figures in this section are for the two starting balances only, before the rent, gifts, remittances, and transfers above. Those payments stay booked at the rate in use when you enter them, and they change the FX total.
+
+On the rate screen, replace the euro fallback for October 31 with 1.25 dollars per euro. The register keeps the booked amounts: BNP Paribas stays $2,200.00, and BBVA México stays $250.00. The account list then estimates BNP Paribas at about $2,500.00, "1 EUR = 1.25 USD, manual fallback for 2026-10-31", and the recorded base stays $2,200.00. **All accounts** stays $4,950.00 and adds "≈ $5,250.00 at current rates."
+
+On the **Budget** page for October, **FX changes (included)** is $300.00. **To Budget** is $5,250.00. That is the booked $4,950.00 plus the $300.00. November lists FX changes of $0.00, and its To Budget stays $5,250.00.
+
+**FX details** opens **FX valuation details for October 2026**. The monthly FX change is $300.00. The dialog says: "FX changes are already included in To Budget." A separate included total appears only when it differs from the monthly figure.
+
+The calculated valuation is opening valuation $0.00, transaction activity $2,450.00, monthly FX changes $300.00, brought-forward FX $0.00, and closing valuation $2,750.00.
+
+BNP Paribas books $2,200.00 and closes at $2,500.00. Its monthly FX change is $300.00. The closing formula for 10/31/2026 is 1 EUR = 1.25 USD. BBVA México books $250.00 and closes at $250.00, so its FX change is $0.00. Its closing formula is 1 MXN = 0.05 USD.
+
+<img width="620" alt="FX valuation details for October 2026, with $300.00 included in To Budget and BNP Paribas closing at $2,500.00" src="/img/budgeting/multi-currency-fx-details@2x.png" />
