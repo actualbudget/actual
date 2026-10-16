@@ -151,6 +151,89 @@ function budget(today = '2026-02-14', budgetCurrency = 'USD', bp = 2) {
   return api;
 }
 
+it('looks up saved rates only for selected currencies on transaction dates', () => {
+  const result = budget()
+    .account('yen')
+    .account('other-yen')
+    .account('dinar', 'KWD')
+    .flow('first', 'yen', '2026-01-04', 100, 100)
+    .flow('same-day', 'yen', '2026-01-04', -20, -20)
+    .flow('fallback', 'yen', '2026-01-06', -20, -20)
+    .flow('missing', 'yen', '2026-01-20', -20, -20)
+    .flow('unselected', 'other-yen', '2026-01-08', 100, 100)
+    .flow('excluded-currency', 'dinar', '2026-01-10', 1000, 300)
+    .flow('outside-month', 'yen', '2026-02-01', 100, 100)
+    .rate('JPY', '100', '2026-01-04', 'fetched')
+    .rate('JPY', '101', '2026-01-21', 'fetched')
+    .rate('KWD', '0.31', '2026-01-10', 'fetched')
+    .run({
+      endMonth: '2026-01',
+      accountIds: ['yen', 'dinar'],
+      currencies: ['JPY'],
+    });
+
+  expect(result.rateHistory).toEqual([
+    {
+      currency: 'JPY',
+      points: [
+        {
+          date: '2026-01-04',
+          rate: expect.objectContaining({ rate: '100', fallback: false }),
+        },
+        {
+          date: '2026-01-06',
+          rate: expect.objectContaining({ rate: '100', fallback: true }),
+        },
+        { date: '2026-01-20', rate: null },
+      ],
+    },
+  ]);
+});
+
+it('compares the weighted booked rate for selected transactions with the current reference rate', () => {
+  const result = budget()
+    .account('yen')
+    .account('other-yen')
+    .flow('income', 'yen', '2026-01-04', 100, 100)
+    .row({
+      id: 'split',
+      account: 'yen',
+      date: '2026-01-06',
+      native: -300,
+      amount: -600,
+      isParent: true,
+    })
+    .row({
+      id: 'part-1',
+      account: 'yen',
+      date: '2026-01-06',
+      native: -100,
+      amount: -200,
+      parentId: 'split',
+    })
+    .row({
+      id: 'part-2',
+      account: 'yen',
+      date: '2026-01-06',
+      native: -200,
+      amount: -400,
+      parentId: 'split',
+    })
+    .flow('excluded', 'other-yen', '2026-01-10', 100, 800)
+    .transfer('2026-01-11', ['out', 'other-yen', -20], ['in', 'yen', 20], 40)
+    .rate('JPY', '80', '2026-02-14', 'fetched')
+    .run({ accountIds: ['yen'] });
+
+  const stats = result.months[0].currencies[0].transactions;
+  expect(stats.count).toBe(2);
+  expect(stats.averageBookedRate).toBeCloseTo(0.0175);
+  expect(stats.todayRate).toMatchObject({ rate: '80', fallback: false });
+  expect(result.months[1].currencies[0].transactions).toMatchObject({
+    count: 0,
+    averageBookedRate: null,
+  });
+});
+
 const monthOf = (result: FxImpactResult, month: string) => {
   const found = result.months.find(m => m.month === month);
   if (!found) throw new Error(`no month ${month}`);
@@ -1211,6 +1294,35 @@ describe('exchanges and every fee location', () => {
     checkIdentities(b.s, result);
   });
 
+  it('E1 explains a spread unknown for a missing exchange-date rate', () => {
+    const b = usdToJpy(200, 0);
+    b.s.rates = [];
+    b.rate('JPY', '100', '2026-01-10');
+    for (const accountIds of [null, ['usd'], ['J']]) {
+      const result = b.run({ endMonth: '2026-01', accountIds });
+      expect(monthOf(result, '2026-01').exchanges).toEqual([
+        expect.objectContaining({
+          value: 10000,
+          spread: null,
+          source: expect.objectContaining({ referenceRate: null, reasons: [] }),
+          destination: expect.objectContaining({
+            native: 10000,
+            realized: 0,
+            referenceRate: null,
+            reasons: [{ reason: 'rate-unavailable', since: '2026-01-02' }],
+          }),
+        }),
+      ]);
+    }
+    // The close resolves its rate, so the account itself has no reason.
+    expect(closing(b.run({ endMonth: '2026-01' }), 'J')).toMatchObject({
+      value: 10000,
+    });
+    expect(
+      accountOf(b.run({ endMonth: '2026-01' }), '2026-01', 'J').reasons,
+    ).toEqual([]);
+  });
+
   it('E2 destination fee removes its basis without realizing', () => {
     const b = usdToJpy(0, 100);
     b.s.rates = [];
@@ -2204,7 +2316,12 @@ describe('Sol inspection round 1', () => {
       value: 10000,
       spread: null,
       source: { accountId: 'usd', native: -10000 },
-      destination: { accountId: 'J', native: null, referenceRate: null },
+      destination: {
+        accountId: 'J',
+        native: null,
+        referenceRate: null,
+        reasons: [{ reason: 'precision-unavailable', since: '2026-01-02' }],
+      },
     });
     expect(accountOf(result, '2026-01', 'J').reasons).toContainEqual({
       reason: 'precision-unavailable',
@@ -2225,8 +2342,11 @@ describe('Sol inspection round 1', () => {
         expect.objectContaining({
           value: 10000,
           spread: null,
-          source: expect.objectContaining({ native: -10000 }),
-          destination: expect.objectContaining({ native: null }),
+          source: expect.objectContaining({ native: -10000, reasons: [] }),
+          destination: expect.objectContaining({
+            native: null,
+            reasons: [{ reason, since: '2026-01-02' }],
+          }),
         }),
       ]);
       expect(accountOf(result, '2026-01', 'J').reasons).toContainEqual({
@@ -2632,8 +2752,22 @@ describe('Sol inspection round 2', () => {
       expect(exchangeOf(result)).toMatchObject({
         value: 1000,
         spread: 0,
-        source: { accountId: 'A', native: -1000, fee: null, feeBooked: null },
-        destination: { accountId: 'usd', native: 1000, fee: 0, feeBooked: 0 },
+        source: {
+          accountId: 'A',
+          native: -1000,
+          fee: null,
+          feeBooked: null,
+          reasons: [
+            { reason: 'exchange-family-ambiguous', since: '2026-01-05' },
+          ],
+        },
+        destination: {
+          accountId: 'usd',
+          native: 1000,
+          fee: 0,
+          feeBooked: 0,
+          reasons: [],
+        },
       });
       expect(monthOf(result, '2026-01').diagnostics.fees).toBeNull();
       if (accountIds?.[0] === 'A') {
