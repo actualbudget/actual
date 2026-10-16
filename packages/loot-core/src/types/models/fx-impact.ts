@@ -86,6 +86,8 @@ export type FxExchangeEnd = {
   realized: number | null;
   feeRealized: number | null;
   referenceRate: FxRateUsed | null;
+  /** Why this endpoint has an unknown figure or reference rate; empty when none. */
+  reasons: FxImpactAccountReason[];
 };
 
 export type FxExchange = {
@@ -143,7 +145,17 @@ export type FxImpactMonth = {
   openDate: string;
   closeDate: string;
   accounts: FxAccountMonth[];
-  currencies: Array<FxTotal & { currency: string }>;
+  currencies: Array<
+    FxTotal & {
+      currency: string;
+      transactions: {
+        count: number;
+        /** Budget currency per unit of account currency, weighted by native amount. */
+        averageBookedRate: number | null;
+        todayRate: FxRateUsed | null;
+      };
+    }
+  >;
   budgetCurrencyFeeExpense: number | null;
   /** Selected scope, includes budgetCurrencyFeeExpense in feeExpense. */
   total: FxTotal;
@@ -172,5 +184,10 @@ export type FxImpactResult = {
   }>;
   unknownAccountIds: string[];
   createdMonths: { first: string; last: string } | null;
+  /** Saved reference rates applicable to selected foreign transaction dates. */
+  rateHistory: Array<{
+    currency: string;
+    points: Array<{ date: string; rate: FxRateUsed | null }>;
+  }>;
   months: FxImpactMonth[];
 };
