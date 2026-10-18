@@ -34,6 +34,7 @@ import { css } from '@emotion/css';
 
 import { useMoveAccountMutation, useSyncAndDownloadMutation } from '#accounts';
 import { isAccountFailedSync } from '#accounts/syncStatus';
+import { ConvertedCellValue } from '#components/currency/ConvertedCellValue';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { MobilePageHeader, Page } from '#components/Page';
@@ -44,6 +45,7 @@ import { bucketKey } from '#components/sidebar/redesign/useSidebarCollapseState'
 import { CellValue, CellValueText } from '#components/spreadsheet/CellValue';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
+import { useCurrencyFormatter } from '#hooks/useCurrencyFormatter';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -78,6 +80,9 @@ type AccountHeaderProps<SheetFieldName extends SheetFields<'account'>> = {
   amount: Binding<'account', SheetFieldName>;
   isSummary?: boolean;
   isExpanded?: boolean;
+  // The accounts that `amount` adds up, so balances in other currencies
+  // can be converted first
+  totalAccounts: AccountEntity[];
   onPress?: () => void;
 };
 
@@ -87,6 +92,7 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
   amount,
   isSummary = false,
   isExpanded,
+  totalAccounts,
   onPress,
 }: AccountHeaderProps<SheetFieldName>) {
   const navigate = useNavigate();
@@ -145,7 +151,11 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
           />
         )}
       </View>
-      <CellValue binding={amount} type="financial">
+      <ConvertedCellValue<'account', SheetFieldName>
+        binding={amount}
+        accounts={totalAccounts}
+        type="financial"
+      >
         {props => (
           <CellValueText<'account', SheetFieldName>
             {...props}
@@ -157,7 +167,7 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
             }}
           />
         )}
-      </CellValue>
+      </ConvertedCellValue>
     </Button>
   );
 }
@@ -239,6 +249,7 @@ function AccountListItem({
   ...props
 }: AccountListItemProps) {
   const { value: account } = props;
+  const { formatAmount, getAccountCurrency } = useCurrencyFormatter();
 
   if (!account) {
     return null;
@@ -296,6 +307,9 @@ function AccountListItem({
             {props => (
               <CellValueText<'account', 'balance'>
                 {...props}
+                formatter={value =>
+                  formatAmount(value ?? 0, getAccountCurrency(account))
+                }
                 style={{
                   flexShrink: 0,
                   fontSize: 16,
@@ -469,12 +483,14 @@ function AllAccountList({
               name={t('All accounts')}
               amount={getAllAccountsBalance()}
               isSummary
+              totalAccounts={[...onBudgetAccounts, ...offBudgetAccounts]}
             />
             {onBudgetAccounts.length > 0 && (
               <AccountHeader
                 id="onbudget"
                 name={t('On budget')}
                 amount={getOnBudgetBalance()}
+                totalAccounts={onBudgetAccounts}
               />
             )}
             <AccountSide
@@ -492,6 +508,7 @@ function AllAccountList({
                 id="offbudget"
                 name={t('Off budget')}
                 amount={getOffBudgetBalance()}
+                totalAccounts={offBudgetAccounts}
               />
             )}
             <AccountSide
@@ -511,6 +528,7 @@ function AllAccountList({
                 onPress={onToggleClosedAccounts}
                 amount={getClosedAccountsBalance()}
                 isExpanded={showClosedAccounts === true}
+                totalAccounts={closedAccounts}
               />
             )}
             {showClosedAccounts && (
@@ -598,6 +616,7 @@ function AccountSide({
                 bucket.group.id,
                 side === 'off',
               )}
+              totalAccounts={bucket.accounts}
               accountCount={bucket.accounts.length}
               isOpen={isOpen}
               onToggle={() => setOpenState({ ...openState, [key]: !isOpen })}
@@ -635,6 +654,9 @@ function AccountSide({
 type AccountGroupRowProps = {
   name: string;
   amount: Binding<'account', `account-group-balance-${string}`>;
+  // The accounts that `amount` adds up, so balances in other currencies
+  // can be converted first
+  totalAccounts: AccountEntity[];
   accountCount: number;
   isOpen: boolean;
   onToggle: () => void;
@@ -644,6 +666,7 @@ type AccountGroupRowProps = {
 function AccountGroupRow({
   name,
   amount,
+  totalAccounts,
   accountCount,
   isOpen,
   onToggle,
@@ -721,14 +744,18 @@ function AccountGroupRow({
         </Text>
       )}
       <View style={{ flex: 1, minWidth: spacing.sm }} />
-      <CellValue binding={amount} type="financial">
+      <ConvertedCellValue<'account', `account-group-balance-${string}`>
+        binding={amount}
+        accounts={totalAccounts}
+        type="financial"
+      >
         {props => (
           <CellValueText<'account', `account-group-balance-${string}`>
             {...props}
             style={{ ...textStyle, flexShrink: 0 }}
           />
         )}
-      </CellValue>
+      </ConvertedCellValue>
     </View>
   );
 }
