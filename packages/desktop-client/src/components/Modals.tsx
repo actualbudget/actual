@@ -90,6 +90,7 @@ import { TrackingBudgetMonthMenuModal } from './modals/TrackingBudgetMonthMenuMo
 import { TrackingBudgetSummaryModal } from './modals/TrackingBudgetSummaryModal';
 import { TrackingGroupBudgetMenuModal } from './modals/TrackingGroupBudgetMenuModal';
 import { TransactionTableColumnsModal } from './modals/TransactionTableColumnsModal';
+import { TransferAmountModal } from './modals/TransferAmountModal';
 import { TransferModal } from './modals/TransferModal';
 import { TransferOwnership } from './modals/TransferOwnership';
 import { UnmigrateBudgetAutomationsModal } from './modals/UnmigrateBudgetAutomationsModal';
@@ -174,6 +175,9 @@ export function Modals() {
 
         case 'confirm-transaction-edit':
           return <ConfirmTransactionEditModal key={key} {...modal.options} />;
+
+        case 'transfer-amount':
+          return <TransferAmountModal key={key} {...modal.options} />;
 
         case 'transaction-table-columns':
           return <TransactionTableColumnsModal key={key} {...modal.options} />;
