@@ -216,6 +216,7 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
               )}
               <SidebarBalance
                 binding={bindings.accountBalance(account.id)}
+                account={account}
                 style={{
                   fontSize: 12,
                   color:
