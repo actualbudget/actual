@@ -24,12 +24,14 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
+import { getDecimalPlaces } from '@actual-app/core/shared/currencies';
 import { isIOS } from '@actual-app/core/shared/platform';
 import {
   amountToInteger,
   appendDecimals,
   currencyToInteger,
   getNumberFormat,
+  integerToCurrencyForEdit,
 } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
@@ -93,6 +95,9 @@ export type CalculatorAmountInputProps = {
   autoFocusDelay?: number;
   autoFocusIndirect?: boolean;
   disabled?: boolean;
+  // The currency of the amount when it isn't the default one: the amount is
+  // then shown with the decimal places of that currency
+  currencyCode?: string;
 };
 
 const placeholderClassName = css({
@@ -127,6 +132,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   onEnter,
   variant = 'normal',
   keyboardHeader,
+  currencyCode,
   ...props
 }: CalculatorAmountInputProps) {
   const { t } = useTranslation();
@@ -141,13 +147,22 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const format = useFormat();
   const [hideFraction] = useSyncedPref('hideFraction');
+  // Hiding the fraction is chosen for the default currency, so an amount in
+  // another currency keeps the decimal places of its own
   const autoDecimals =
-    String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
+    currencyCode === undefined
+      ? String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0
+      : getDecimalPlaces(currencyCode) !== 0;
   // Thousands are grouped with a space in some number formats, which reads as
   // a gap between two numbers in an expression
   const formatInteger = useCallback(
-    (integer: number) => removeSpaces(format.forEdit(integer)),
-    [format],
+    (integer: number) =>
+      removeSpaces(
+        currencyCode === undefined
+          ? format.forEdit(integer)
+          : integerToCurrencyForEdit(integer, currencyCode),
+      ),
+    [format, currencyCode],
   );
   const formatAmount = useCallback(
     (amount: number) =>
@@ -331,8 +346,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   };
 
   const valueRef = useRef(value);
-  if (value !== valueRef.current) {
+  const currencyCodeRef = useRef(currencyCode);
+  if (value !== valueRef.current || currencyCode !== currencyCodeRef.current) {
     valueRef.current = value;
+    currencyCodeRef.current = currencyCode;
     revertToValue();
   }
 
