@@ -62,6 +62,7 @@ type CreateAccountPayload = {
   offBudget: boolean;
   accountGroupId?: AccountGroupEntity['id'] | null;
   newAccountGroupName?: AccountGroupEntity['name'];
+  currency?: AccountEntity['currency'];
 };
 
 export function useCreateAccountMutation() {
@@ -76,6 +77,7 @@ export function useCreateAccountMutation() {
       offBudget,
       accountGroupId,
       newAccountGroupName,
+      currency,
     }: CreateAccountPayload) => {
       const id = await send('account-create', {
         name,
@@ -83,6 +85,7 @@ export function useCreateAccountMutation() {
         offBudget,
         accountGroupId,
         newAccountGroupName,
+        currency,
       });
       return id;
     },
@@ -181,6 +184,34 @@ export function useUpdateAccountMutation() {
       dispatchErrorNotification(
         dispatch,
         t('There was an error updating the account. Please try again.'),
+        error,
+      );
+    },
+  });
+}
+
+type SetAccountsCurrencyPayload = {
+  ids: Array<AccountEntity['id']>;
+  currency: AccountEntity['currency'];
+};
+
+export function useSetAccountsCurrencyMutation() {
+  const queryClient = useQueryClient();
+  const dispatch = useDispatch();
+  const { t } = useTranslation();
+
+  return useMutation({
+    mutationFn: async ({ ids, currency }: SetAccountsCurrencyPayload) => {
+      await send('accounts-set-currency', { ids, currency });
+    },
+    onSuccess: () => invalidateQueries(queryClient),
+    onError: error => {
+      console.error('Error setting the currency of accounts:', error);
+      dispatchErrorNotification(
+        dispatch,
+        t(
+          'There was an error setting the currency of the accounts. Please try again.',
+        ),
         error,
       );
     },

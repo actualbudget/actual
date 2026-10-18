@@ -18,6 +18,7 @@ import { AccountGroupMenuModal } from './modals/AccountGroupMenuModal';
 import { AccountGroupsModal } from './modals/AccountGroupsModal';
 import { AccountMenuModal } from './modals/AccountMenuModal';
 import { AccountReconcileModal } from './modals/AccountReconcileModal';
+import { AccountSettingsModal } from './modals/AccountSettingsModal';
 import { AddAccountMenuModal } from './modals/AddAccountMenuModal';
 import { AkahuInitialiseModal } from './modals/AkahuInitialiseModal';
 import { AllAccountsMenuModal } from './modals/AllAccountsMenuModal';
@@ -162,6 +163,9 @@ export function Modals() {
 
         case 'add-account-menu':
           return <AddAccountMenuModal key={key} />;
+
+        case 'account-settings':
+          return <AccountSettingsModal key={key} {...modal.options} />;
 
         case 'close-account':
           return <CloseAccountModal key={key} {...modal.options} />;

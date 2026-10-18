@@ -94,6 +94,12 @@ export type Modal =
       name: 'add-account-menu';
     }
   | {
+      name: 'account-settings';
+      options: {
+        accountId: AccountEntity['id'];
+      };
+    }
+  | {
       name: 'close-account';
       options: {
         account: AccountEntity;
