@@ -26,6 +26,9 @@ type FeatureToggleProps = {
   children: ReactNode;
   feedbackLink?: string;
   note?: ReactNode;
+  isSubFeature?: boolean;
+  subFeatures?: ReactNode;
+  onDisable?: () => void;
 };
 
 function FeatureToggle({
@@ -35,6 +38,9 @@ function FeatureToggle({
   error,
   children,
   note,
+  isSubFeature = false,
+  subFeatures,
+  onDisable,
 }: FeatureToggleProps) {
   const enabled = useFeatureFlag(flagName);
   const [_, setFlagPref] = useSyncedPref(`flags.${flagName}`);
@@ -44,6 +50,7 @@ function FeatureToggle({
     <SettingsRow
       htmlFor={id}
       title={children}
+      isNested={isSubFeature}
       description={
         (note || (disableToggle && error)) && (
           <FeatureDetails note={note} error={disableToggle ? error : null} />
@@ -56,13 +63,18 @@ function FeatureToggle({
             checked={enabled}
             onChange={() => {
               setFlagPref(String(!enabled));
+              if (enabled) {
+                onDisable?.();
+              }
             }}
             disabled={disableToggle}
             style={{ marginRight: 0 }}
           />
         </FeatureControl>
       }
-    />
+    >
+      {subFeatures}
+    </SettingsRow>
   );
 }
 
@@ -147,6 +159,9 @@ function ServerFeatureToggle({
 
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
+  const currencyEnabled = useFeatureFlag('currency');
+  const multiCurrencyEnabled = useFeatureFlag('multiCurrency');
+  const [, setMultiCurrencyPref] = useSyncedPref('flags.multiCurrency');
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
@@ -185,6 +200,24 @@ export function ExperimentalFeatures() {
       <FeatureToggle
         flag="currency"
         feedbackLink="https://github.com/actualbudget/actual/issues/5191"
+        onDisable={() => {
+          // Only saved when it was on, so the budget's preferences stay as
+          // they were for anyone who never used multiple currencies
+          if (multiCurrencyEnabled) {
+            setMultiCurrencyPref('false');
+          }
+        }}
+        subFeatures={
+          currencyEnabled && (
+            <FeatureToggle
+              flag="multiCurrency"
+              feedbackLink="https://github.com/actualbudget/actual/issues/5191"
+              isSubFeature
+            >
+              <Trans>Multiple currencies</Trans>
+            </FeatureToggle>
+          )
+        }
       >
         <Trans>Currency support</Trans>
       </FeatureToggle>
