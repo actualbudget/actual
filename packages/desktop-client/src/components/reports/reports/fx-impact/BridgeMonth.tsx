@@ -8,6 +8,7 @@ import { BridgeAccountRow } from '#components/reports/reports/fx-impact/BridgeAc
 import { FxAmount } from '#components/reports/reports/fx-impact/FxAmount';
 import { MonthName } from '#components/reports/reports/fx-impact/MonthName';
 import { Note } from '#components/reports/reports/fx-impact/Note';
+import { ReservationsRow } from '#components/reports/reports/fx-impact/ReservationsRow';
 import { Toggle } from '#components/reports/reports/fx-impact/Toggle';
 
 import { cellStyle, rowHeaderStyle } from './styles';
@@ -74,6 +75,12 @@ export function BridgeMonth({
         bridge?.accounts.map(row => (
           <BridgeAccountRow key={row.accountId} row={row} accounts={accounts} />
         ))}
+      {bridge?.reservations && (
+        <ReservationsRow
+          month={month.month}
+          reservations={bridge.reservations}
+        />
+      )}
     </>
   );
 }
