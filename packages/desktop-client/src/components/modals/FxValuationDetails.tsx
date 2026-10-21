@@ -12,6 +12,8 @@ import {
   ModalHeader,
 } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
+import { ReservationCurrency } from '#components/fx/ReservationCurrency';
+import { ReservationsSummary } from '#components/fx/ReservationDetails';
 import { RateDetails } from '#components/modals/RateDetails';
 import { ValuationAmounts } from '#components/modals/ValuationAmounts';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -140,6 +142,21 @@ export function FxValuationDetails({ month }: { month: string }) {
                       this month.
                     </Trans>
                   </Text>
+                )}
+                {bridge.reservations && (
+                  <>
+                    <ReservationsSummary
+                      reservations={bridge.reservations}
+                      amount={amount}
+                    />
+                    {bridge.reservations.currencies.map(currency => (
+                      <ReservationCurrency
+                        key={currency.currency}
+                        currency={currency}
+                        amount={amount}
+                      />
+                    ))}
+                  </>
                 )}
                 {bridge.accounts.map(account => (
                   <View
