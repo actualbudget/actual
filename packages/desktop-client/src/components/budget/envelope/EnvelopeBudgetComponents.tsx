@@ -17,6 +17,8 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { css } from '@emotion/css';
 
 import { BalanceWithCarryover } from '#components/budget/BalanceWithCarryover';
+import { GroupAmount } from '#components/budget/GroupAmount';
+import type { GroupTotals } from '#components/budget/pocketDisplay';
 import { makeAmountGrey } from '#components/budget/util';
 import { NotesButton } from '#components/NotesButton';
 import { CellValue, CellValueText } from '#components/spreadsheet/CellValue';
@@ -144,6 +146,7 @@ export const ExpenseGroupMonth = memo(function ExpenseGroupMonth({
   month,
   group,
   onBudgetAction,
+  totals,
 }: CategoryGroupMonthProps) {
   const { t } = useTranslation();
   const { id } = group;
@@ -179,6 +182,10 @@ export const ExpenseGroupMonth = memo(function ExpenseGroupMonth({
 
   return (
     <View
+      {...(totals && {
+        role: 'group',
+        'aria-label': t('{{group}} totals', { group: group.name }),
+      })}
       style={{
         flex: 1,
         flexDirection: 'row',
@@ -263,41 +270,53 @@ export const ExpenseGroupMonth = memo(function ExpenseGroupMonth({
             </Popover>
           </View>
         )}
+        {totals ? (
+          <GroupTotalField name="budgeted" total={totals.budgeted} />
+        ) : (
+          <EnvelopeSheetCell
+            name="budgeted"
+            width="flex"
+            textAlign="right"
+            style={{ fontWeight: 600, ...styles.tnum }}
+            valueProps={{
+              binding: envelopeBudget.groupBudgeted(id),
+              type: 'financial',
+            }}
+          />
+        )}
+      </View>
+      {totals ? (
+        <GroupTotalField name="spent" total={totals.spent} />
+      ) : (
         <EnvelopeSheetCell
-          name="budgeted"
+          name="spent"
           width="flex"
           textAlign="right"
           style={{ fontWeight: 600, ...styles.tnum }}
           valueProps={{
-            binding: envelopeBudget.groupBudgeted(id),
+            binding: envelopeBudget.groupSumAmount(id),
             type: 'financial',
           }}
         />
-      </View>
-      <EnvelopeSheetCell
-        name="spent"
-        width="flex"
-        textAlign="right"
-        style={{ fontWeight: 600, ...styles.tnum }}
-        valueProps={{
-          binding: envelopeBudget.groupSumAmount(id),
-          type: 'financial',
-        }}
-      />
-      <EnvelopeSheetCell
-        name="balance"
-        width="flex"
-        textAlign="right"
-        style={{
-          fontWeight: 600,
-          paddingRight: styles.monthRightPadding,
-          ...styles.tnum,
-        }}
-        valueProps={{
-          binding: envelopeBudget.groupBalance(id),
-          type: 'financial',
-        }}
-      />
+      )}
+      {totals ? (
+        <GroupTotalField name="balance" total={totals.balance} />
+      ) : (
+        <EnvelopeSheetCell
+          name="balance"
+          width="flex"
+          textAlign="right"
+          style={{
+            fontWeight: 600,
+            paddingRight: styles.monthRightPadding,
+            ...styles.tnum,
+          }}
+          valueProps={{
+            binding: envelopeBudget.groupBalance(id),
+            type: 'financial',
+          }}
+        />
+      )}
     </View>
   );
 });
@@ -798,3 +817,25 @@ export function IncomeCategoryMonth({
 }
 
 export { BudgetSummary } from './budgetsummary/BudgetSummary';
+
+/** A pocket group's total, which its categories' readers sum client side. */
+function GroupTotalField({
+  name,
+  total,
+}: {
+  name: 'budgeted' | 'spent' | 'balance';
+  total: GroupTotals[typeof name];
+}) {
+  return (
+    <Field
+      name={name}
+      width="flex"
+      style={{
+        textAlign: 'right',
+        ...(name === 'balance' && { paddingRight: styles.monthRightPadding }),
+      }}
+    >
+      <GroupAmount total={total} style={{ fontWeight: 600 }} />
+    </Field>
+  );
+}
