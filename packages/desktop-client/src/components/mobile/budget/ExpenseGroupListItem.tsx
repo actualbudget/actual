@@ -19,6 +19,7 @@ import type {
 import { css } from '@emotion/css';
 import { AutoTextSize } from 'auto-text-size';
 
+import { usePocketGroupTotals } from '#components/budget/pocketDisplay';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
@@ -28,6 +29,7 @@ import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 import { getColumnWidth, ROW_HEIGHT } from './BudgetTable';
 import { ExpenseCategoryList } from './ExpenseCategoryList';
 import { GroupBudgetCell } from './GroupBudgetCell';
+import { PocketGroupCells } from './PocketGroupCells';
 
 type ExpenseGroupListItemProps = ComponentPropsWithoutRef<
   typeof GridListItem<CategoryGroupEntity>
@@ -291,6 +293,8 @@ function ExpenseGroupCells({
 }: ExpenseGroupCellsProps) {
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const format = useFormat();
+  // A group with pocket categories shows the sum of what they display.
+  const pocketTotals = usePocketGroupTotals(group, month);
 
   const columnWidth = getColumnWidth({ show3Columns });
 
@@ -317,6 +321,19 @@ function ExpenseGroupCells({
     budgetType === 'tracking'
       ? trackingBudget.groupBalance(group.id)
       : envelopeBudget.groupBalance(group.id);
+
+  if (pocketTotals) {
+    return (
+      <PocketGroupCells
+        group={group}
+        month={month}
+        totals={pocketTotals}
+        onBudgetAction={onBudgetAction}
+        show3Columns={show3Columns}
+        showBudgetedColumn={showBudgetedColumn}
+      />
+    );
+  }
 
   return (
     <View

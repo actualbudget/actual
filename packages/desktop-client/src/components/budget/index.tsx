@@ -34,6 +34,7 @@ import { AutoSizingBudgetTable } from './DynamicBudgetTable';
 import * as envelopeBudget from './envelope/EnvelopeBudgetComponents';
 import { EnvelopeBudgetProvider } from './envelope/EnvelopeBudgetContext';
 import { clampMonth } from './MonthsContext';
+import type { GroupTotals } from './pocketDisplay';
 import * as trackingBudget from './tracking/TrackingBudgetComponents';
 import { TrackingBudgetProvider } from './tracking/TrackingBudgetContext';
 import { prewarmAllMonths, prewarmMonth } from './util';
@@ -281,6 +282,8 @@ export type CategoryGroupMonthProps = {
   month: string;
   group: CategoryGroupEntity;
   onBudgetAction?: CategoryMonthProps['onBudgetAction'];
+  /** Shown in place of the group's cells when it has pocket categories. */
+  totals?: GroupTotals;
 };
 
 export type BudgetComponents = {
