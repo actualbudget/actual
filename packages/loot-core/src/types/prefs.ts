@@ -151,6 +151,11 @@ export type LocalPrefs = Partial<{
    */
   'bankSync.lastAutomaticRun': number;
   'goalTemplates.skippedNotice': string;
+  /**
+   * The day this device last reminded the user of missing exchange rates,
+   * so the reminder shows at most once a day.
+   */
+  'exchangeRates.lastReminder': string;
 }>;
 
 export type Theme = 'light' | 'dark' | 'auto' | 'midnight' | string;

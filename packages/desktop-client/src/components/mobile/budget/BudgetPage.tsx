@@ -47,6 +47,7 @@ import {
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
 import { clampMonth } from '#components/budget/MonthsContext';
 import { prewarmMonth } from '#components/budget/util';
+import { BudgetMissingRatesBanner } from '#components/currency/MissingRatesBanner';
 import { FinancialText } from '#components/FinancialText';
 import { MobilePageHeader, Page } from '#components/Page';
 import { SyncRefresh } from '#components/SyncRefresh';
@@ -591,6 +592,7 @@ export function BudgetPage() {
         >
           {({ onRefresh }) => (
             <>
+              <BudgetMissingRatesBanner style={{ margin: '10px 10px 0' }} />
               <Banners month={startMonth} onBudgetAction={onBudgetAction} />
               <BudgetTable
                 // This key forces the whole table rerender when the number

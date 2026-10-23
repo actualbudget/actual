@@ -23,6 +23,7 @@ import {
   useSaveCategoryMutation,
   useSortCategoriesMutation,
 } from '#budget';
+import { BudgetMissingRatesBanner } from '#components/currency/MissingRatesBanner';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useCategoryCurrencies } from '#hooks/useCategoryCurrencies';
@@ -282,6 +283,7 @@ export function Budget() {
           overflow: 'hidden',
         }}
       >
+        <BudgetMissingRatesBanner style={{ marginTop: 8 }} />
         <View style={{ flex: 1 }}>{table}</View>
       </View>
     </SheetNameProvider>
