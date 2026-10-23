@@ -105,6 +105,7 @@
     "#components/util/betweenRange": "./src/components/util/betweenRange.ts",
     "#components/util/countries": "./src/components/util/countries.ts",
     "#components/util/localeToCountry": "./src/components/util/localeToCountry.ts",
+    "#components/modals/pocket-actions/useStatusMessage": "./src/components/modals/pocket-actions/useStatusMessage.ts",
     "#components/*": "./src/components/*.tsx",
     "#hooks/currencyFormatContext": "./src/hooks/currencyFormatContext.tsx",
     "#hooks/useCachedSchedules": "./src/hooks/useCachedSchedules.tsx",

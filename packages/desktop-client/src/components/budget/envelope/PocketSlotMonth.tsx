@@ -5,6 +5,7 @@ import { View } from '@actual-app/components/view';
 import type { PocketMonth } from '@actual-app/core/server/budget/pocket-readers';
 
 import { NativeAmount } from '#components/budget/NativeAmount';
+import { PocketBudgetInput } from '#components/budget/PocketBudgetInput';
 import {
   useOpenPocket,
   usePocketLabels,
@@ -53,7 +54,7 @@ export function PocketSlotMonth({
           }}
         >
           <PocketLabels labels={labels} />
-          {native(pocket.budgeted)}
+          <PocketBudgetInput pocket={pocket} month={month} name={name} />
         </View>
       </Field>
       <Field name="spent" width="flex" style={fieldStyle('spent')}>

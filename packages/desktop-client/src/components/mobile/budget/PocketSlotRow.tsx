@@ -11,6 +11,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
 import { NativeAmount } from '#components/budget/NativeAmount';
+import { PocketBudgetInput } from '#components/budget/PocketBudgetInput';
 import {
   useOpenPocket,
   usePocketLabels,
@@ -69,10 +70,9 @@ export function PocketSlotRow({
     />
   );
   return (
-    <Button
-      variant="bare"
-      aria-label={t('Details and actions for {{name}}', { name })}
-      onPress={() => openPocket(category.id, pocket.id, month)}
+    <View
+      role="group"
+      aria-label={name}
       style={{
         ...childRowStyle(month),
         width: '100%',
@@ -87,11 +87,18 @@ export function PocketSlotRow({
       <AmountColumns
         {...columns}
         amounts={[
-          native(pocket.budgeted),
+          <PocketBudgetInput pocket={pocket} month={month} name={name} />,
           native(pocket.spent),
-          native(pocket.balance),
+          <Button
+            variant="bare"
+            aria-label={t('Details and actions for {{name}}', { name })}
+            onPress={() => openPocket(category.id, pocket.id, month)}
+            style={{ padding: 0, justifyContent: 'flex-end' }}
+          >
+            {native(pocket.balance)}
+          </Button>,
         ]}
       />
-    </Button>
+    </View>
   );
 }
