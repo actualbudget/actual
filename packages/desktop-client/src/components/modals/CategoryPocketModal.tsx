@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
+import { spacing } from '@actual-app/components/tokens';
+import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 
 import { MobileSheet } from '#components/mobile/MobileSheet';
@@ -12,6 +14,8 @@ import {
   usePocketBacking,
 } from '#hooks/useCategoryPockets';
 import type { Modal as ModalType } from '#modals/modalsSlice';
+
+import { PocketActions } from './PocketActions';
 
 type CategoryPocketModalProps = Extract<
   ModalType,
@@ -48,6 +52,14 @@ export function CategoryPocketModal({
         pocket && (
           <>
             <PocketDetails pocket={pocket} backing={backing} />
+            <View style={{ padding: `0 ${spacing.lg}px` }}>
+              <PocketActions
+                pocket={pocket}
+                categoryId={categoryId}
+                month={month}
+                onDone={close}
+              />
+            </View>
             <MobileSheetSection>
               <MobileSheetRow
                 label={pocket.hidden ? t('Show currency') : t('Hide currency')}
