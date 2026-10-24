@@ -11,12 +11,13 @@ import { CoverForm } from '#components/modals/pocket-actions/CoverForm';
 import { TransferForm } from '#components/modals/pocket-actions/TransferForm';
 
 import type { PocketActionsProps } from './pocket-actions/types';
+import { PocketRepairs } from './PocketRepairs';
 
 /**
  * A currency slot's actions (MC-10.5): its native budget, rollover from
  * this month, transfers, covering overspending and finalizing pending
- * budget-currency equivalents. Every native amount is sent with the
- * encoding the slot was read at.
+ * budget-currency equivalents, then its deletion and repairs (MC-10.6).
+ * Every native amount is sent with the encoding the slot was read at.
  */
 export function PocketActions({
   pocket,
@@ -80,6 +81,12 @@ export function PocketActions({
           )}
         </Text>
       )}
+      <PocketRepairs
+        pocket={pocket}
+        categoryId={categoryId}
+        month={month}
+        onDone={onDone}
+      />
     </View>
   );
 }

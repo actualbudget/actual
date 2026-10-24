@@ -2,10 +2,9 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
-import { SlotSidebar } from '#components/budget/envelope/SlotSidebar';
+import { BaseSlotSidebar } from '#components/budget/envelope/BaseSlotSidebar';
 import { RenderMonths } from '#components/budget/RenderMonths';
 import { Row } from '#components/table';
-import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useBudgetComponents } from '..';
 
 type BaseSlotRowProps = {
@@ -27,12 +26,11 @@ export function BaseSlotRow({
   onBudgetAction,
   onShowActivity,
 }: BaseSlotRowProps) {
-  const [budgetCurrency = ''] = useSyncedPref('defaultCurrencyCode');
   const { ExpenseCategoryComponent: MonthComponent } = useBudgetComponents();
   return (
     <Row collapsed style={{ backgroundColor: theme.budgetCurrentMonth }}>
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        <SlotSidebar label={budgetCurrency} />
+        <BaseSlotSidebar />
         <RenderMonths>
           {({ month }) => (
             <MonthComponent
