@@ -18,6 +18,9 @@ export function MissingRatesStatus() {
   return (
     <SettingsRow
       title={t('Fetched rates')}
+      description={t(
+        'Daily rates come from the public exchange-api mirrors on jsDelivr and Cloudflare. They receive the currency codes, the dates and your IP address. No sync server is needed.',
+      )}
       control={
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Button

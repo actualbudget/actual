@@ -497,6 +497,13 @@ export function ExchangeRateSettings() {
             })}
           </Text>
         )}
+        {rows.some(row => row.kind === 'fetched') && (
+          <Text style={styles.smallText}>
+            <Trans>
+              A removed fetched rate is fetched again by the next update.
+            </Trans>
+          </Text>
+        )}
         {listError && (
           <Text style={{ ...styles.smallText, color: theme.errorText }}>
             {listError}
