@@ -1,10 +1,12 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import type { ExchangeRateProviderSettings } from '#types/prefs';
 
+import { EXCHANGE_API, lookupExchangeApi } from './exchange-api';
 import type { ProviderSettingValues, RateProvider } from './rate-provider';
 
-// Empty until the first adapter lands: every id resolves to null, as None does.
-const BUILT_IN: RateProvider[] = [];
+const BUILT_IN: RateProvider[] = [
+  { ...EXCHANGE_API, lookup: lookupExchangeApi },
+];
 
 export type ReadyProvider = {
   provider: RateProvider;
