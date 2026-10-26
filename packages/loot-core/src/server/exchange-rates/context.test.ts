@@ -127,7 +127,7 @@ it('keeps direct-fetch work when the server or sign-in changes', async () => {
   await auth.handlers['subscribe-sign-out']();
   expect(controller.signal.aborted).toBe(false);
   expect(await isFxContextCurrent(captured)).toBe(true);
-  expect(captured.providerId).toBe('none');
+  expect(captured.providerId).toBe('exchange-api');
 });
 
 it('publishes the new context before prefs-updated after an encoding commit', async () => {
