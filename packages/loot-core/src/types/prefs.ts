@@ -11,7 +11,8 @@ export type FeatureFlag =
   | 'sankeyReport'
   | 'mobileCalculator'
   | 'monteCarloReport'
-  | 'nativeAppFeatures';
+  | 'nativeAppFeatures'
+  | 'futureBufferMode';
 
 /**
  * Cross-device preferences. These sync across devices when they are changed.
