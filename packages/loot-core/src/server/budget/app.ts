@@ -19,6 +19,7 @@ import * as budget from './base';
 import * as cleanupGroupActions from './cleanup-groups';
 import * as cleanupActions from './cleanup-template';
 import { freezeClosedMonths } from './freeze';
+import { setFutureBufferMode } from './future-buffer-mode';
 import * as goalActions from './goal-template';
 import { sortCategories } from './sort-categories';
 import type { TemplateNotification } from './template-notification';
@@ -114,6 +115,7 @@ export type BudgetHandlers = {
   'budget/copy-group-until-year-end': typeof actions.copyGroupUntilYearEnd;
   'budget/set-carryover': typeof actions.setCategoryCarryover;
   'budget/reset-income-carryover': typeof actions.resetIncomeCarryover;
+  'budget/set-future-buffer-mode': typeof setFutureBufferMode;
   'get-categories': typeof getCategories;
   'get-budget-bounds': typeof getBudgetBounds;
   'envelope-budget-month': typeof envelopeBudgetMonth;
@@ -213,6 +215,8 @@ app.method(
   'budget/reset-income-carryover',
   mutator(undoable(actions.resetIncomeCarryover)),
 );
+// Not undoable: see setFutureBufferMode
+app.method('budget/set-future-buffer-mode', mutator(setFutureBufferMode));
 app.method('get-categories', getCategories);
 app.method('get-budget-bounds', getBudgetBounds);
 app.method('envelope-budget-month', envelopeBudgetMonth);
