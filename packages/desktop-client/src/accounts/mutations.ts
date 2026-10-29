@@ -63,6 +63,8 @@ type CreateAccountPayload = {
   accountGroupId?: AccountGroupEntity['id'] | null;
   newAccountGroupName?: AccountGroupEntity['name'];
   currency?: string | null;
+  /** Base amount for a foreign starting balance when no rate applies. */
+  startingBalanceBase?: number;
 };
 
 export function useCreateAccountMutation() {
@@ -78,6 +80,7 @@ export function useCreateAccountMutation() {
       accountGroupId,
       newAccountGroupName,
       currency,
+      startingBalanceBase,
     }: CreateAccountPayload) => {
       const id = await send('account-create', {
         name,
@@ -86,6 +89,7 @@ export function useCreateAccountMutation() {
         accountGroupId,
         newAccountGroupName,
         currency,
+        startingBalanceBase,
       });
       return id;
     },
