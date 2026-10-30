@@ -124,6 +124,7 @@
     "#hooks/CounterpartAmount": "./src/hooks/CounterpartAmount.tsx",
     "#hooks/BudgetCounterpartAmount": "./src/hooks/BudgetCounterpartAmount.tsx",
     "#hooks/BaseAmountLabels": "./src/hooks/BaseAmountLabels.tsx",
+    "#hooks/ExchangeRateDetails": "./src/hooks/ExchangeRateDetails.tsx",
     "#hooks/*": "./src/hooks/*.ts",
     "#auth/AuthProvider": "./src/auth/AuthProvider.tsx",
     "#auth/ProtectedRoute": "./src/auth/ProtectedRoute.tsx",

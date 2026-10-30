@@ -1,5 +1,6 @@
-import { createContext, useEffect, useMemo } from 'react';
+import { createContext, useEffect, useMemo, useState } from 'react';
 
+import { send } from '@actual-app/core/platform/client/connection';
 import { q } from '@actual-app/core/shared/query';
 import type {
   AccountEntity,
@@ -9,13 +10,22 @@ import type {
 import { useTransactions } from '#hooks/useTransactions';
 import { encodingKey } from '#util/account-encoding';
 
-type Counterpart = {
+export type Counterpart = {
   account: AccountEntity;
   /** The other leg's amount in its account's encoding. */
   amount: number;
+  /** This row's leg, for the rate the two stored amounts imply. */
+  ownAccount: AccountEntity;
+  ownAmount: number;
+  date: string;
 };
 
-type Leg = { rowId: string; account: string; transferId: string };
+type Leg = {
+  rowId: string;
+  legId: string;
+  account: string;
+  transferId: string;
+};
 
 export const ExchangeCounterpartsContext = createContext<
   ReadonlyMap<string, Counterpart>
@@ -73,17 +83,22 @@ export function useExchangeCounterparts(
           .filter(t => t.transfer_id && !t.is_parent)
           .map(t => ({
             rowId: t.id,
+            legId: t.id,
             account: t.account,
             transferId: t.transfer_id as string,
           })),
         ...children.map(child => ({
           rowId: child.parent_id as string,
+          legId: child.id,
           account: child.account,
           transferId: child.transfer_id as string,
         })),
       ]
     : [];
-  const transferKey = legs.map(leg => leg.transferId).join(',');
+  // Both legs are read as stored: a register may show rows converted.
+  const transferKey = legs
+    .flatMap(leg => [leg.transferId, leg.legId])
+    .join(',');
   const othersQuery = useMemo(
     () =>
       q('transactions')
@@ -94,7 +109,7 @@ export function useExchangeCounterparts(
   );
   const { transactions: others = [] } = useTransactions({
     query: othersQuery,
-    options: { pageSize: Math.max(legs.length, 1) },
+    options: { pageSize: Math.max(legs.length * 2, 1) },
   });
 
   const othersById = new Map(others.map(other => [other.id, other]));
@@ -102,10 +117,12 @@ export function useExchangeCounterparts(
   const counterparts = new Map<string, Counterpart>();
   for (const leg of legs) {
     const other = othersById.get(leg.transferId);
+    const ownLeg = othersById.get(leg.legId);
     const own = accountsById.get(leg.account);
     const otherAccount = other && accountsById.get(other.account);
     if (
       !other ||
+      !ownLeg ||
       other.transfer_id == null ||
       !own ||
       !otherAccount ||
@@ -116,7 +133,51 @@ export function useExchangeCounterparts(
     counterparts.set(leg.rowId, {
       account: otherAccount,
       amount: other.transaction_amount ?? other.amount,
+      ownAccount: own,
+      ownAmount: ownLeg.transaction_amount ?? ownLeg.amount,
+      date: ownLeg.date,
     });
   }
   return counterparts;
+}
+
+/** A rate between two currencies, to six significant digits. */
+export function shownRate(rate: number) {
+  return String(Number(rate.toPrecision(6)));
+}
+
+/**
+ * The market rate between the two legs' currencies on a date, as this leg's
+ * units per one unit of the other leg's currency: undefined while loading,
+ * null when either currency has no saved rate.
+ */
+export function useMarketRate(
+  ownCurrency: string | null,
+  otherCurrency: string | null,
+  date: string,
+) {
+  const [rate, setRate] = useState<number | null>();
+  useEffect(() => {
+    let cancelled = false;
+    // Rates are quote units per base unit; the base itself is 1.
+    const perBase = (currency: string | null) =>
+      currency
+        ? send('exchange-rates/resolve', {
+            quoteCurrency: currency,
+            date,
+          }).then(result =>
+            result.status === 'resolved' ? Number(result.rate) : null,
+          )
+        : Promise.resolve(1);
+    void Promise.all([perBase(ownCurrency), perBase(otherCurrency)])
+      .then(([own, other]) => (own && other ? own / other : null))
+      .catch(() => null)
+      .then(result => {
+        if (!cancelled) setRate(result);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownCurrency, otherCurrency, date]);
+  return rate;
 }
