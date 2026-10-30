@@ -1,12 +1,15 @@
 import { use } from 'react';
 
+import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
+import { Tooltip } from '@actual-app/components/tooltip';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 
 import { BudgetCounterpartAmount } from '#hooks/BudgetCounterpartAmount';
 import { CounterpartAmount } from '#hooks/CounterpartAmount';
 import { CurrencyFormatProvider } from '#hooks/currencyFormatContext';
+import { ExchangeRateDetails } from '#hooks/ExchangeRateDetails';
 import { ExchangeCounterpartsContext } from '#hooks/useExchangeCounterparts';
 
 /** The other leg's amount, in its account's currency, after a transfer payee. */
@@ -30,16 +33,23 @@ export function ExchangeCounterpartLabel({
       <BudgetCounterpartAmount amount={amount} />
     );
   return (
-    <Text
-      data-testid="exchange-counterpart"
-      style={{
-        color: theme.pageTextSubdued,
-        marginLeft: 4,
-        whiteSpace: 'nowrap',
-        flexShrink: 0,
-      }}
+    <Tooltip
+      content={<ExchangeRateDetails counterpart={counterpart} />}
+      style={styles.tooltip}
+      placement="bottom start"
+      triggerProps={{ delay: 300 }}
     >
-      · {label}
-    </Text>
+      <Text
+        data-testid="exchange-counterpart"
+        style={{
+          color: theme.pageTextSubdued,
+          marginLeft: 4,
+          whiteSpace: 'nowrap',
+          flexShrink: 0,
+        }}
+      >
+        · {label}
+      </Text>
+    </Tooltip>
   );
 }

@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react';
 
+import { initServer } from '@actual-app/core/platform/client/connection';
 import type {
   AccountEntity,
   TransactionEntity,
 } from '@actual-app/core/types/models';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
+import { CurrencyFormatProvider } from '#hooks/currencyFormatContext';
 import { createTestAppStore, TestProviders } from '#mocks';
 import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
@@ -14,6 +17,11 @@ import {
   ExchangeCounterpartsProvider,
   useExchangeCounterparts,
 } from './useExchangeCounterparts';
+
+vi.mock(
+  '@actual-app/core/platform/client/connection',
+  () => import('#mocks/connection'),
+);
 
 const rows = vi.hoisted(() => ({
   value: [] as Array<Record<string, unknown>>,
@@ -85,7 +93,11 @@ function Labels({
   );
 }
 
-function renderLabels(transactions: TransactionEntity[], ids: string[]) {
+function renderLabels(
+  transactions: TransactionEntity[],
+  ids: string[],
+  wrap: (children: ReactNode) => ReactNode = children => children,
+) {
   const store = createTestAppStore();
   store.dispatch(
     mergeSyncedPrefs({
@@ -99,13 +111,15 @@ function renderLabels(transactions: TransactionEntity[], ids: string[]) {
   );
   render(
     <TestProviders store={store}>
-      <Labels transactions={transactions}>
-        {ids.map(id => (
-          <div key={id} data-testid={`row-${id}`}>
-            <ExchangeCounterpartLabel transactionId={id} />
-          </div>
-        ))}
-      </Labels>
+      {wrap(
+        <Labels transactions={transactions}>
+          {ids.map(id => (
+            <div key={id} data-testid={`row-${id}`}>
+              <ExchangeCounterpartLabel transactionId={id} />
+            </div>
+          ))}
+        </Labels>,
+      )}
     </TestProviders>,
   );
 }
@@ -206,4 +220,104 @@ it('finds the fee parent child behind an ordinary split with many transfers', as
   await waitFor(() =>
     expect(screen.getByTestId('row-parent').textContent).toMatch(/14,000/),
   );
+});
+
+describe('rate details on hover', () => {
+  beforeEach(() => {
+    rows.value = [
+      {
+        id: 'usd-leg',
+        account: 'usd',
+        amount: -10000,
+        date: '2026-03-10',
+        transfer_id: 'jpy-leg',
+      },
+      {
+        id: 'jpy-leg',
+        account: 'jpy',
+        amount: 10000,
+        transaction_amount: 15000,
+        date: '2026-03-10',
+        transfer_id: 'usd-leg',
+      },
+    ];
+  });
+
+  async function hover(
+    id = 'usd-leg',
+    wrap?: (children: ReactNode) => ReactNode,
+  ) {
+    renderLabels(
+      [
+        {
+          id,
+          account: id === 'usd-leg' ? 'usd' : 'jpy',
+          transfer_id: id === 'usd-leg' ? 'jpy-leg' : 'usd-leg',
+        },
+      ] as TransactionEntity[],
+      [id],
+      wrap,
+    );
+    await userEvent.hover(await screen.findByTestId('exchange-counterpart'));
+    return screen.findByTestId('exchange-rate-details');
+  }
+
+  it.each(['usd-leg', 'jpy-leg'])(
+    'shows foreign-first transfer and saved rates from %s',
+    async id => {
+      const resolve = vi.fn(async () => ({
+        status: 'resolved' as const,
+        rate: '149',
+        kind: 'dated' as const,
+        source: 'manual',
+        timestamp: null,
+        fallback: false,
+      }));
+      initServer({ 'exchange-rates/resolve': resolve });
+      const details = await hover(id);
+      expect(details).toHaveTextContent(
+        'Rate of this transfer: 1 JPY = 0.00666667 USD',
+      );
+      await waitFor(() =>
+        expect(details).toHaveTextContent(
+          'Exchange rate on 03/10/2026: 1 JPY = 0.00671141 USD',
+        ),
+      );
+      expect(resolve).toHaveBeenCalledWith({
+        quoteCurrency: 'JPY',
+        date: '2026-03-10',
+      });
+    },
+  );
+
+  it('formats budget-currency amounts at the budget precision inside a foreign register', async () => {
+    initServer({
+      'exchange-rates/resolve': async () => ({
+        status: 'unavailable' as const,
+      }),
+    });
+    const details = await hover('jpy-leg', children => (
+      <CurrencyFormatProvider currencyCode="JPY" precision={0}>
+        {children}
+      </CurrencyFormatProvider>
+    ));
+    expect(details).toHaveTextContent(/100\.00 .*left usd/);
+    expect(details).toHaveTextContent(
+      'Rate of this transfer: 1 JPY = 0.00666667 USD',
+    );
+  });
+
+  it('says when no rate is saved for the date', async () => {
+    initServer({
+      'exchange-rates/resolve': async () => ({
+        status: 'unavailable' as const,
+      }),
+    });
+    const details = await hover();
+    await waitFor(() =>
+      expect(details).toHaveTextContent(
+        'No exchange rate saved for 03/10/2026',
+      ),
+    );
+  });
 });
