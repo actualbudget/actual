@@ -100,6 +100,12 @@ Under the €1,050.00 balance, Actual shows what that balance is worth at the cu
 
 **All accounts** adds a line under the total: "≈ $3,905.00 at current rates." Hold the pointer over the BNP Paribas balance in the sidebar and it shows the same two lines. On a phone, the account list shows only the first line. **On budget** says "≈ $3,905.00 at current rates." Under BNP Paribas the line is the euro estimate above. Under BBVA México it says "≈ $250.00 at the current rate (1 MXN = 0.05 USD, manual fallback for 2026-10-31)." Hold the pointer over an account group's total in the sidebar to see the same kind of line for the accounts in that group.
 
+## Balance chart
+
+Open the BBVA México account menu and choose **Show balance chart**. This uses the five-month family history. The filled area charts the recorded dollar balance, and the blue line charts the native peso balance. Hold the pointer over a month to read both amounts. October 2026 shows $20.25 recorded in dollars and $250.00 held in pesos (the peso symbol is also $), after five monthly remittances and gifts. The dollar amount is the stored booked balance, rather than the current market estimate shown above the chart. The curves use different scales, so compare their direction and hover values. The menu item then says **Hide balance chart**. An account in dollars charts only its dollar balance.
+
+<img width="1040" alt="BBVA México balance history with five months of remittances and gifts, showing October booked balance $20.25 and native balance 250 pesos" src="/img/budgeting/family-bbva-balance-history.png" />
+
 ## Change a saved amount
 
 Click the 950.00 rent payment and change it to 1,000.00. **Edit foreign amount** opens with -1,000.00. The line under it is "-$1,100.00 at 1 EUR = 1.1 USD (fallback, manual, 2026-10-31)", and the rate field starts at 1.1. Leave **Base amount** empty and the rate as it is, then click **Save**. The payment is 1,000.00. BNP Paribas is €1,000.00. **All accounts** is $3,850.00.
