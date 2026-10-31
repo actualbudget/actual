@@ -190,9 +190,14 @@ function AdvancedAbout() {
 type SettingsSectionsProps = {
   title: string;
   children: ReactNode;
+  fullWidth?: boolean;
 };
 
-function SettingsSections({ title, children }: SettingsSectionsProps) {
+function SettingsSections({
+  title,
+  children,
+  fullWidth = false,
+}: SettingsSectionsProps) {
   const { isNarrowWidth } = useResponsive();
 
   const sections = (
@@ -201,7 +206,7 @@ function SettingsSections({ title, children }: SettingsSectionsProps) {
       style={{
         marginTop: isNarrowWidth ? 10 : 0,
         flexShrink: 0,
-        maxWidth: 640,
+        maxWidth: fullWidth ? undefined : 640,
         width: '100%',
         gap: spacing.xl,
         paddingBottom: MOBILE_NAV_HEIGHT,
@@ -305,7 +310,6 @@ export function GeneralSettings() {
       {!isNarrowWidth && <SidebarSettings />}
       <FormatSettings />
       <CurrencySettings />
-      <ExchangeRateSettings />
       <LanguageSettings />
       <SettingsGroup title={t('Budget')}>
         <BudgetTypeSettings />
@@ -332,6 +336,17 @@ export function GeneralSettings() {
           <ExportBudget />
         </View>
       </SettingsGroup>
+    </SettingsSections>
+  );
+}
+
+export function ExchangeRatesSettings() {
+  const { t } = useTranslation();
+
+  // The section hides itself without multicurrency.
+  return (
+    <SettingsSections title={t('Exchange rates')} fullWidth>
+      <ExchangeRateSettings />
     </SettingsSections>
   );
 }
