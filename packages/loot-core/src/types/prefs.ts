@@ -32,6 +32,7 @@ export type SyncedPrefs = Partial<
     | 'amountEncoding'
     | 'multicurrencyBaseCurrency'
     | 'exchange-rates-provider'
+    | 'exchange-rates-auto-update'
     | `show-account-${string}-net-worth-chart`
     | `side-nav.show-balance-history-${string}`
     // @deprecated: superseded by `transaction-table-columns-${string}`; only
