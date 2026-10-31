@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { Tab, TabList, Tabs } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { SvgAdd } from '@actual-app/components/icons/v1';
 import { Input } from '@actual-app/components/input';
 import { Select } from '@actual-app/components/select';
 import { styles } from '@actual-app/components/styles';
@@ -11,14 +13,15 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { listen, send } from '@actual-app/core/platform/client/connection';
 import { isReviewedCurrency } from '@actual-app/core/shared/amount-encoding';
-import { currencies } from '@actual-app/core/shared/currencies';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   HistoryFilter,
   HistoryRow,
 } from '@actual-app/core/types/models/exchange-rate-history';
+import { css } from '@emotion/css';
 import type { TFunction } from 'i18next';
 
+import { Modal, ModalButtons, ModalHeader } from '#components/common/Modal';
 import {
   RateField,
   rateInDirection,
@@ -82,7 +85,6 @@ function errorText(error: unknown, t: (key: string) => string): string {
 
 function describeResolution(
   resolution: RateResolution | null,
-  direction: RateDirection,
   t: TFunction,
 ): string {
   if (resolution == null) return t('Loading…');
@@ -90,7 +92,7 @@ function describeResolution(
   if (resolution.status !== 'resolved') return t('No rate');
   const date = resolution.timestamp?.slice(0, 10) ?? '';
   const values = {
-    rate: rateInDirection(resolution.rate, direction) ?? '',
+    rate: rateInDirection(resolution.rate, 'base-per-foreign') ?? '',
     date,
     source: rateSourceName(resolution.source),
   };
@@ -110,6 +112,27 @@ function historyFilter(quote: string): HistoryFilter {
   return quote ? { quoteCurrency: quote } : {};
 }
 
+const ratesTable = css({
+  ...styles.smallText,
+  width: '100%',
+  borderCollapse: 'collapse',
+  '& th, & td': {
+    padding: `${spacing.xs}px ${spacing.sm}px`,
+    textAlign: 'start',
+  },
+  '& th': {
+    backgroundColor: theme.tableHeaderBackground,
+    color: theme.tableHeaderText,
+    fontWeight: 600,
+  },
+  '& td': {
+    borderTop: `1px solid ${theme.tableBorder}`,
+  },
+  '& th:last-child, & td:last-child': {
+    textAlign: 'end',
+  },
+});
+
 export function ExchangeRateSettings() {
   const { t } = useTranslation();
   const available = useMulticurrencyAvailable();
@@ -121,7 +144,13 @@ export function ExchangeRateSettings() {
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [version, setVersion] = useState(0);
   const [chosenQuote, setQuote] = useState('');
-  const [quoteFilter, setQuoteFilter] = useState('');
+  // Each pair with the budget currency is a tab: account currencies, then
+  // currencies with saved rates, then ones added here this visit.
+  const [pairs, setPairs] = useState<{
+    accounts: string[];
+    saved: string[];
+  } | null>(null);
+  const [added, setAdded] = useState<string[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [unpageableCount, setUnpageableCount] = useState(0);
   const [invalidCount, setInvalidCount] = useState(0);
@@ -135,6 +164,7 @@ export function ExchangeRateSettings() {
     accepted: boolean;
   } | null>(null);
   const [today, setToday] = useState(monthUtils.currentDay);
+  const [entryQuote, setEntryQuote] = useState('');
   const [date, setDate] = useState(monthUtils.currentDay);
   const [rate, setRate] = useState('');
   const [direction, setDirection] = useState<RateDirection>('base-per-foreign');
@@ -155,9 +185,9 @@ export function ExchangeRateSettings() {
     setRowsBase(baseCurrency);
     setRows([]);
     setQuote('');
-    setQuoteFilter('');
-    setDate(monthUtils.currentDay());
-    setRate('');
+    setAdded([]);
+    setPairs(null);
+    setEntryQuote('');
     setError(null);
     setDuplicate(null);
   }
@@ -166,12 +196,18 @@ export function ExchangeRateSettings() {
     ([code]) =>
       code !== '' && code !== baseCurrency && isReviewedCurrency(code),
   );
-  // A choice that became the budget currency (or unreviewed) is cleared.
-  const quote = quoteOptions.some(([code]) => code === chosenQuote)
-    ? chosenQuote
-    : '';
+  const reviewed = (code: string) =>
+    quoteOptions.some(([option]) => option === code);
+  const tabs = [
+    ...new Set([...(pairs?.accounts ?? []), ...(pairs?.saved ?? []), ...added]),
+  ].filter(reviewed);
+  // The chosen tab, or the first one; a choice that became the budget
+  // currency (or unreviewed) falls back the same way.
+  const quote = reviewed(chosenQuote) ? chosenQuote : (tabs[0] ?? '');
+  // The saved rates and history tools follow the selected pair.
+  const quoteFilter = quote;
 
-  // Today follows the local day while the screen stays open.
+  // The rate in use follows the local day while the screen stays open.
   useEffect(() => {
     const timer = setInterval(() => setToday(monthUtils.currentDay()), 60_000);
     return () => clearInterval(timer);
@@ -214,6 +250,22 @@ export function ExchangeRateSettings() {
       pageRequest.current = null;
     };
   }, [available, baseCurrency, quoteFilter, version, fx.epoch]);
+
+  useEffect(() => {
+    if (!available || !baseCurrency) return;
+    let cancelled = false;
+    void send('exchange-rates/pairs').then(
+      result => {
+        if (!cancelled) setPairs(result);
+      },
+      () => {
+        if (!cancelled) setPairs({ accounts: [], saved: [] });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [available, baseCurrency, version]);
 
   useEffect(() => {
     listMounted.current = true;
@@ -265,8 +317,8 @@ export function ExchangeRateSettings() {
   }
 
   async function save(replace = false) {
-    if (!quote || !date || rate.trim() === '') {
-      setError(t('Choose a currency, a date, and a rate.'));
+    if (!entryQuote || !date || rate.trim() === '') {
+      setError(t('Enter a date and a rate.'));
       setDuplicate(null);
       return;
     }
@@ -275,7 +327,7 @@ export function ExchangeRateSettings() {
     const savedBase = baseCurrency;
     try {
       const result = await send('exchange-rates/save', {
-        quoteCurrency: quote,
+        quoteCurrency: entryQuote,
         rate: originalRate ?? storedRate(rate, direction),
         date,
         replace,
@@ -285,8 +337,7 @@ export function ExchangeRateSettings() {
         setDuplicate({ rate: result.existing.rate });
         return;
       }
-      setDuplicate(null);
-      setRate('');
+      setEntryQuote('');
       setVersion(value => value + 1);
     } catch (caught) {
       if (currentBase.current === savedBase) setError(errorText(caught, t));
@@ -333,7 +384,6 @@ export function ExchangeRateSettings() {
 
   async function remove(row: HistoryRow) {
     setBusy(true);
-    setError(null);
     setListError(null);
     try {
       if (row.kind === 'fetched') {
@@ -361,249 +411,430 @@ export function ExchangeRateSettings() {
         }
         return;
       }
-      if (row.kind !== 'dated') return;
       await send('exchange-rates/remove', {
         quoteCurrency: row.quote_currency,
         date: utcDay(row.timestamp),
       });
       setVersion(value => value + 1);
     } catch (caught) {
-      setError(errorText(caught, t));
+      setListError(errorText(caught, t));
     } finally {
       setBusy(false);
     }
   }
 
-  const currencyName = new Map(
-    currencies.map(currency => [currency.code, currency.name]),
+  /** Selects a pair, adding a tab for it when it has none yet. */
+  function addTab(code: string) {
+    setAdded(current =>
+      current.includes(code) ? current : [...current, code],
+    );
+    setQuote(code);
+    clearStatus();
+  }
+
+  function openManualRate(code: string, row?: HistoryRow) {
+    const displayedRate = row && rateInDirection(row.rate, 'base-per-foreign');
+    setEntryQuote(code);
+    setDate(row ? utcDay(row.timestamp) : monthUtils.currentDay());
+    setRate(displayedRate ?? row?.rate ?? '');
+    setDirection(
+      row && !displayedRate ? 'foreign-per-base' : 'base-per-foreign',
+    );
+    setOriginalRate(row?.rate);
+    clearStatus();
+  }
+
+  // A currency without an account gets a tab for saving its rates.
+  const addPair = (
+    <Select
+      id="exchange-rate-add-pair"
+      aria-label={t('Add a currency pair')}
+      disabled={busy}
+      value=""
+      defaultLabel={t('Add currency…')}
+      onChange={code => {
+        if (code) addTab(code);
+      }}
+      options={quoteOptions.filter(([code]) => !tabs.includes(code))}
+    />
+  );
+
+  const panel = (
+    <View>
+      {quote && (
+        <SettingsRow
+          title={t('Rate in use today')}
+          description={
+            <Text data-testid="exchange-rate-preview">
+              {describeResolution(resolution, t)}
+            </Text>
+          }
+        />
+      )}
+      <SettingsRow
+        title={t('Saved rates')}
+        description={
+          listLoaded && rows.length === 0
+            ? t('No exchange rates saved yet.')
+            : undefined
+        }
+      >
+        {unpageableCount > 0 && (
+          <Text style={styles.smallText}>
+            {t(
+              'Saved rates that cannot be listed because their stored values cannot be read: {{count}}.',
+              { count: unpageableCount },
+            )}
+          </Text>
+        )}
+        {invalidCount > 0 && (
+          <Text style={styles.smallText}>
+            {t('Invalid saved rates left out of the list: {{count}}.', {
+              count: invalidCount,
+            })}
+          </Text>
+        )}
+        {listError && (
+          <Text style={{ ...styles.smallText, color: theme.errorText }}>
+            {listError}
+          </Text>
+        )}
+        {rows.length > 0 && (
+          <View style={{ ...styles.tableContainer, overflowX: 'auto' }}>
+            <table aria-label={t('Saved rates')} className={ratesTable}>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <Trans>Date</Trans>
+                  </th>
+                  <th scope="col">
+                    {quote
+                      ? t('Rate ({{base}} per 1 {{quote}})', {
+                          base: baseCurrency,
+                          quote,
+                        })
+                      : t('Rate')}
+                  </th>
+                  <th scope="col">
+                    <Trans>Source</Trans>
+                  </th>
+                  <th scope="col">
+                    <Trans>Actions</Trans>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(row => {
+                  const foreign = row.quote_currency;
+                  const displayedRate = rateInDirection(
+                    row.rate,
+                    'base-per-foreign',
+                  );
+                  return (
+                    <tr key={row.id}>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <time dateTime={utcDay(row.timestamp)}>
+                          {utcDay(row.timestamp)}
+                        </time>
+                      </td>
+                      <td style={{ ...styles.tnum, overflowWrap: 'anywhere' }}>
+                        {displayedRate === undefined
+                          ? t('1 {{base}} = {{rate}} {{foreign}}', {
+                              base: baseCurrency,
+                              rate: row.rate,
+                              foreign,
+                            })
+                          : foreign === quote
+                            ? displayedRate
+                            : t('1 {{foreign}} = {{rate}} {{base}}', {
+                                base: baseCurrency,
+                                rate: displayedRate,
+                                foreign,
+                              })}
+                      </td>
+                      <td style={{ overflowWrap: 'anywhere' }}>
+                        {row.kind === 'dated'
+                          ? t('Manual fallback')
+                          : rateSourceName(row.source)}
+                      </td>
+                      <td>
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'flex-end',
+                            flexWrap: 'wrap',
+                            gap: spacing.xs,
+                          }}
+                        >
+                          {row.kind === 'dated' && (
+                            <Button
+                              isDisabled={busy}
+                              onPress={() => {
+                                addTab(foreign);
+                                openManualRate(foreign, row);
+                              }}
+                            >
+                              <Trans>Edit</Trans>
+                            </Button>
+                          )}
+                          <Button
+                            isDisabled={busy}
+                            onPress={() => {
+                              void remove(row);
+                            }}
+                          >
+                            <Trans>Remove</Trans>
+                          </Button>
+                        </View>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </View>
+        )}
+        {nextCursor && (
+          <Button
+            onPress={() => {
+              void loadMore();
+            }}
+          >
+            <Trans>Load more</Trans>
+          </Button>
+        )}
+      </SettingsRow>
+      <ExchangeRateHistory
+        fx={fx}
+        filter={historyFilter(quoteFilter)}
+        onRatesChanged={() => {
+          setVersion(value => value + 1);
+        }}
+      />
+    </View>
   );
 
   return (
     <View data-testid="exchange-rates">
       <SettingsGroup
-        title={t('Exchange rates')}
         description={t(
           'A fallback rate applies to its day only. A fetched rate for that day comes first; a fallback comes before an earlier fetched rate.',
         )}
       >
-        <SettingsRow
-          title={t('Currency')}
-          htmlFor="exchange-rate-quote"
-          control={
-            <Select
-              id="exchange-rate-quote"
-              disabled={busy}
-              value={quote}
-              onChange={value => {
-                setQuote(value);
-                clearStatus();
-              }}
-              options={[['', t('Choose a currency')], ...quoteOptions]}
-              style={{ maxWidth: '100%' }}
-            />
-          }
-        />
-        <SettingsRow
-          title={t('Date')}
-          htmlFor="exchange-rate-date"
-          control={
-            <Input
-              id="exchange-rate-date"
-              type="date"
-              disabled={busy}
-              value={date}
-              onChangeValue={value => {
-                setDate(value);
-                clearStatus();
-              }}
-            />
-          }
-        />
-        <SettingsRow
-          title={t('Rate:')}
-          htmlFor="exchange-rate-value"
-          control={
-            <RateField
-              id="exchange-rate-value"
-              name="exchange-rate-value"
-              currencyCode={quote}
-              value={rate}
-              disabled={busy}
-              direction={direction}
-              resolvedRate={originalRate}
-              onChange={(value, nextDirection, edited) => {
-                setRate(value);
-                setDirection(nextDirection);
-                if (edited !== false) setOriginalRate(undefined);
-                clearStatus();
-              }}
-            />
-          }
-        />
-        <SettingsRow
-          title={t('Rate in use today')}
-          description={
-            quote ? undefined : t('Choose a currency to see the rate it uses.')
-          }
-          control={
-            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-              {duplicate && (
-                <Button
-                  isDisabled={busy}
-                  onPress={() => {
-                    void save(true);
-                  }}
-                >
-                  <Trans>Replace saved rate</Trans>
-                </Button>
-              )}
+        <Tabs
+          selectedKey={quote}
+          onSelectionChange={key => {
+            setQuote(String(key));
+            clearStatus();
+          }}
+          isDisabled={busy}
+        >
+          <View
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: spacing.sm,
+              padding: `${spacing.sm}px ${spacing.lg}px`,
+            }}
+          >
+            {tabs.length > 0 && (
+              <TabList
+                aria-label={t('Currency pairs')}
+                style={{ display: 'flex', flexWrap: 'wrap', gap: spacing.xs }}
+              >
+                {tabs.map(code => (
+                  <Tab
+                    key={code}
+                    id={code}
+                    style={({ isSelected, isFocusVisible }) => ({
+                      padding: '4px 10px',
+                      cursor: 'pointer',
+                      color: theme.pageText,
+                      fontWeight: isSelected ? 600 : 400,
+                      borderBottom: `2px solid ${isSelected ? theme.pageTextPositive : 'transparent'}`,
+                      outline: isFocusVisible
+                        ? `2px solid ${theme.buttonPrimaryBackground}`
+                        : 'none',
+                    })}
+                  >
+                    {t('{{quote}} to {{base}}', {
+                      base: baseCurrency,
+                      quote: code,
+                    })}
+                  </Tab>
+                ))}
+              </TabList>
+            )}
+            {addPair}
+            {quote && (
               <Button
                 variant="primary"
                 isDisabled={busy}
-                onPress={() => {
-                  void save(false);
-                }}
+                style={{ marginInlineStart: 'auto' }}
+                onPress={() => openManualRate(quote)}
               >
-                <Trans>Save fallback</Trans>
+                <SvgAdd
+                  width={10}
+                  height={10}
+                  style={{ marginInlineEnd: spacing.xs }}
+                />
+                <Trans>Add manual entry</Trans>
               </Button>
-            </View>
-          }
-        >
-          {quote && (
-            <Text data-testid="exchange-rate-preview" style={styles.smallText}>
-              <Trans>New transactions and valuations today use:</Trans>{' '}
-              {describeResolution(resolution, direction, t)}
-            </Text>
-          )}
-          {duplicate && (
-            <Text style={{ ...styles.smallText, color: theme.warningText }}>
-              {t(
-                'A fallback of {{rate}} {{base}} per 1 {{foreign}} is already saved for this date.',
-                {
-                  rate: Number((1 / Number(duplicate.rate)).toPrecision(15)),
-                  base: baseCurrency,
-                  foreign: quote,
-                },
-              )}
-            </Text>
-          )}
-          {error && (
-            <Text style={{ ...styles.smallText, color: theme.errorText }}>
-              {error}
-            </Text>
-          )}
-        </SettingsRow>
-        <SettingsRow
-          title={t('Saved rates')}
-          htmlFor="exchange-rate-filter-quote"
-          description={
-            listLoaded && rows.length === 0
-              ? t('No exchange rates saved yet.')
+            )}
+          </View>
+        </Tabs>
+        {pairs && tabs.length === 0 && (
+          <Text
+            style={{
+              ...styles.smallText,
+              padding: `${spacing.sm}px ${spacing.lg}px`,
+            }}
+          >
+            <Trans>
+              Accounts in other currencies get a tab here. To save rates for
+              another currency, add it.
+            </Trans>
+          </Text>
+        )}
+        {/* One panel follows the selected tab, so adding the first tab (for
+            example by an import) keeps the history tools and their results. */}
+        <View
+          role={quote ? 'tabpanel' : undefined}
+          aria-label={
+            quote
+              ? t('{{quote}} to {{base}}', { base: baseCurrency, quote })
               : undefined
           }
-          control={
-            <Select
-              id="exchange-rate-filter-quote"
-              value={quoteFilter}
-              onChange={value => {
-                setQuoteFilter(value);
-              }}
-              options={[['', t('All currencies')], ...quoteOptions]}
-              style={{ maxWidth: '100%' }}
-            />
-          }
         >
-          {unpageableCount > 0 && (
-            <Text style={styles.smallText}>
-              {t(
-                'Saved rates that cannot be listed because their stored values cannot be read: {{count}}.',
-                { count: unpageableCount },
-              )}
-            </Text>
-          )}
-          {invalidCount > 0 && (
-            <Text style={styles.smallText}>
-              {t('Invalid saved rates left out of the list: {{count}}.', {
-                count: invalidCount,
-              })}
-            </Text>
-          )}
-          {listError && (
-            <Text style={{ ...styles.smallText, color: theme.errorText }}>
-              {listError}
-            </Text>
-          )}
-          {rows.length > 0 && (
-            <View style={{ gap: spacing.sm }}>
-              {rows.map(row => (
-                <View
-                  key={row.id}
-                  style={{
-                    flexDirection: 'row',
-                    gap: spacing.sm,
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <Text style={{ ...styles.smallText, flex: 1 }}>
-                    {row.quote_currency}
-                    {currencyName.get(row.quote_currency)
-                      ? ` (${currencyName.get(row.quote_currency)})`
-                      : ''}
-                    {': '}
-                    {row.rate}{' '}
-                    {row.kind === 'dated' ? t('fallback') : t('fetched')}{' '}
-                    {utcDay(row.timestamp)}
-                    {row.source !== 'manual'
-                      ? ` (${rateSourceName(row.source)})`
-                      : ''}
+          {panel}
+        </View>
+      </SettingsGroup>
+      {entryQuote && (
+        <Modal
+          name="manual-exchange-rate"
+          ariaLabelledBy="manual-exchange-rate-title"
+          isDismissable={!busy}
+          isKeyboardDismissDisabled={busy}
+          onClose={() => setEntryQuote('')}
+          containerProps={{ style: { minWidth: 0, width: 'min(420px, 90vw)' } }}
+        >
+          {({ state }) => (
+            <>
+              <ModalHeader
+                title={
+                  <Text
+                    id="manual-exchange-rate-title"
+                    style={{ fontSize: 25, fontWeight: 700 }}
+                  >
+                    <Trans>Manual rate</Trans>
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                    {row.kind === 'dated' && (
-                      <Button
-                        isDisabled={busy}
-                        onPress={() => {
-                          setQuote(row.quote_currency);
-                          setDate(utcDay(row.timestamp));
-                          setRate(rateInDirection(row.rate, direction) ?? '');
-                          setOriginalRate(row.rate);
-                          clearStatus();
-                        }}
-                      >
-                        <Trans>Edit</Trans>
-                      </Button>
-                    )}
+                }
+              />
+              <form
+                onSubmit={event => {
+                  event.preventDefault();
+                  if (!duplicate) void save();
+                }}
+              >
+                <SettingsRow
+                  title={t('Date')}
+                  htmlFor="exchange-rate-date"
+                  control={
+                    <Input
+                      id="exchange-rate-date"
+                      type="date"
+                      disabled={busy}
+                      value={date}
+                      onChangeValue={value => {
+                        setDate(value);
+                        clearStatus();
+                      }}
+                    />
+                  }
+                />
+                <SettingsRow title={t('Rate')} htmlFor="exchange-rate-value">
+                  <RateField
+                    id="exchange-rate-value"
+                    name="exchange-rate-value"
+                    currencyCode={entryQuote}
+                    value={rate}
+                    disabled={busy}
+                    direction={direction}
+                    resolvedRate={originalRate}
+                    style={{ margin: 0 }}
+                    inputStyle={{ minWidth: 0 }}
+                    onChange={(value, nextDirection, edited) => {
+                      setRate(value);
+                      setDirection(nextDirection);
+                      if (edited !== false) setOriginalRate(undefined);
+                      clearStatus();
+                    }}
+                  />
+                  <Text
+                    style={{
+                      ...styles.smallText,
+                      color: theme.pageTextSubdued,
+                    }}
+                  >
+                    <Trans>
+                      Applies on this date if there is no fetched rate for that
+                      day.
+                    </Trans>
+                  </Text>
+                  {duplicate && (
+                    <Text
+                      role="status"
+                      style={{ ...styles.smallText, color: theme.warningText }}
+                    >
+                      {t(
+                        'A fallback of {{rate}} {{base}} per 1 {{foreign}} is already saved for this date.',
+                        {
+                          rate: Number(
+                            (1 / Number(duplicate.rate)).toPrecision(15),
+                          ),
+                          base: baseCurrency,
+                          foreign: entryQuote,
+                        },
+                      )}
+                    </Text>
+                  )}
+                  {error && (
+                    <Text
+                      role="alert"
+                      style={{ ...styles.smallText, color: theme.errorText }}
+                    >
+                      {error}
+                    </Text>
+                  )}
+                </SettingsRow>
+                <ModalButtons
+                  style={{ gap: spacing.sm, marginTop: spacing.md }}
+                >
+                  <Button isDisabled={busy} onPress={() => state.close()}>
+                    <Trans>Cancel</Trans>
+                  </Button>
+                  {duplicate ? (
                     <Button
+                      variant="primary"
                       isDisabled={busy}
                       onPress={() => {
-                        void remove(row);
+                        void save(true);
                       }}
                     >
-                      <Trans>Remove</Trans>
+                      <Trans>Replace saved rate</Trans>
                     </Button>
-                  </View>
-                </View>
-              ))}
-            </View>
+                  ) : (
+                    <Button type="submit" variant="primary" isDisabled={busy}>
+                      <Trans>Save fallback</Trans>
+                    </Button>
+                  )}
+                </ModalButtons>
+              </form>
+            </>
           )}
-          {nextCursor && (
-            <Button
-              onPress={() => {
-                void loadMore();
-              }}
-            >
-              <Trans>Load more</Trans>
-            </Button>
-          )}
-        </SettingsRow>
-        <ExchangeRateHistory
-          fx={fx}
-          filter={historyFilter(quoteFilter)}
-          onRatesChanged={() => {
-            setVersion(value => value + 1);
-          }}
-        />
-      </SettingsGroup>
+        </Modal>
+      )}
     </View>
   );
 }

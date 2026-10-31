@@ -47,7 +47,7 @@ async function openRateSettings(page: Page): Promise<SettingsPage> {
   await dialog.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await settings.enableExperimentalFeature('Multiple currencies');
-  await settings.goToSection('General');
+  await settings.goToSection('Exchange rates');
   await expect(page.getByTestId('exchange-rates')).toBeVisible();
   await expect(page.getByText('No exchange rates saved yet.')).toBeVisible();
   return settings;
@@ -59,10 +59,21 @@ async function saveFallback(
   date: string,
   rate: string,
 ) {
-  await chooseMenu(page, '#exchange-rate-quote', currency);
-  await setInput(page.locator('#exchange-rate-date'), date);
+  // A pair with a tab is selected there; another is added first.
+  const tab = page.getByRole('tab', {
+    name: `${currency.slice(0, 3)} to USD`,
+    exact: true,
+  });
+  if (await tab.isVisible()) {
+    await tab.click();
+  } else {
+    await chooseMenu(page, '#exchange-rate-add-pair', currency);
+  }
+  await page.getByRole('button', { name: 'Add manual entry' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manual rate' });
+  await setInput(dialog.locator('#exchange-rate-date'), date);
   // Rates here are quote per 1 USD, but entry starts as USD per 1 quote.
-  const value = page.locator('#exchange-rate-value');
+  const value = dialog.locator('#exchange-rate-value');
   const label = `Rate in ${currency.slice(0, 3)} per 1 USD`;
   await setInput(value, '');
   if ((await value.getAttribute('aria-label')) !== label) {
@@ -73,16 +84,20 @@ async function saveFallback(
   }
   await expect(value).toHaveAttribute('aria-label', label);
   await setInput(value, rate);
-  await page.getByRole('button', { name: 'Save fallback' }).click();
+  await dialog.getByRole('button', { name: 'Save fallback' }).click();
+  await expect(dialog).not.toBeVisible();
 }
 
-function rateRow(currency: string, name: string, rate: string, date: string) {
-  return `${currency} (${name}): ${rate} fallback ${date}`;
+function rateRow(page: Page, date: string, rate: string) {
+  return page
+    .getByRole('table', { name: 'Saved rates' })
+    .getByRole('row')
+    .filter({ has: page.getByRole('cell', { name: date, exact: true }) })
+    .filter({ has: page.getByRole('cell', { name: rate, exact: true }) });
 }
 
-async function removeListedRate(page: Page, text: string) {
-  const row = page.getByText(text, { exact: true });
-  await row.locator('..').getByRole('button', { name: 'Remove' }).click();
+async function removeListedRate(row: Locator) {
+  await row.getByRole('button', { name: 'Remove' }).click();
   await expect(row).not.toBeVisible();
 }
 
@@ -108,14 +123,10 @@ test.describe('Exchange rate history', () => {
 
   test('exports live manual rows and re-imports that file as unchanged', async () => {
     await saveFallback(page, 'EUR - Euro (€)', '2026-02-28', '0.92');
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.92', '2026-02-28')),
-    ).toBeVisible();
+    await expect(rateRow(page, '2026-02-28', '1.08695652173913')).toBeVisible();
     await saveFallback(page, 'EUR - Euro (€)', '2026-02-20', '0.80');
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.8', '2026-02-20')),
-    ).toBeVisible();
-    await removeListedRate(page, rateRow('EUR', 'Euro', '0.8', '2026-02-20'));
+    await expect(rateRow(page, '2026-02-20', '1.25')).toBeVisible();
+    await removeListedRate(rateRow(page, '2026-02-20', '1.25'));
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export rates' }).click();
@@ -142,16 +153,12 @@ test.describe('Exchange rate history', () => {
     await expect(
       page.getByText('Rates written: 0. Replaced: 0. Kept unchanged: 0.'),
     ).toBeVisible();
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.92', '2026-02-28')),
-    ).toBeVisible();
+    await expect(rateRow(page, '2026-02-28', '1.08695652173913')).toBeVisible();
   });
 
   test('classifies the approved X1 file as unchanged and skipped fetched', async () => {
     await saveFallback(page, 'EUR - Euro (€)', '2026-02-28', '0.92');
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.92', '2026-02-28')),
-    ).toBeVisible();
+    await expect(rateRow(page, '2026-02-28', '1.08695652173913')).toBeVisible();
     await chooseCsv(page, join(dataDir, 'exchange-rates-x1.csv'));
     await expect(page.getByText('Unchanged: 1')).toBeVisible();
     await expect(page.getByText('Fetched rates skipped: 1')).toBeVisible();
@@ -168,9 +175,9 @@ test.describe('Exchange rate history', () => {
     await saveFallback(page, 'EUR - Euro (€)', '2026-02-27', '0.88');
     await saveFallback(page, 'EUR - Euro (€)', '2026-02-26', '0.85');
     await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.9', '2026-02-28')),
+      rateRow(page, '2026-02-28', '1.111111111111111'),
     ).toBeVisible();
-    await removeListedRate(page, rateRow('EUR', 'Euro', '0.88', '2026-02-27'));
+    await removeListedRate(rateRow(page, '2026-02-27', '1.136363636363636'));
 
     const file = join(dataDir, 'exchange-rates-m1.csv');
     await chooseCsv(page, file);
@@ -184,14 +191,12 @@ test.describe('Exchange rate history', () => {
       page.getByText('Rates written: 2. Replaced: 0. Kept unchanged: 1.'),
     ).toBeVisible();
     await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.9', '2026-02-28')),
+      rateRow(page, '2026-02-28', '1.111111111111111'),
     ).toBeVisible();
     await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.88', '2026-02-27')),
+      rateRow(page, '2026-02-27', '1.136363636363636'),
     ).toBeVisible();
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.84', '2026-02-25')),
-    ).toBeVisible();
+    await expect(rateRow(page, '2026-02-25', '1.19047619047619')).toBeVisible();
 
     await chooseCsv(page, file);
     await expect(
@@ -208,12 +213,10 @@ test.describe('Exchange rate history', () => {
     await expect(
       page.getByText('Rates written: 1. Replaced: 1. Kept unchanged: 0.'),
     ).toBeVisible();
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.92', '2026-02-28')),
-    ).toBeVisible();
-    await expect(
-      page.getByText(rateRow('EUR', 'Euro', '0.9', '2026-02-28')),
-    ).toHaveCount(0);
+    await expect(rateRow(page, '2026-02-28', '1.08695652173913')).toBeVisible();
+    await expect(rateRow(page, '2026-02-28', '1.111111111111111')).toHaveCount(
+      0,
+    );
   });
 
   test('leaves both in-file conflicts unwritten', async () => {
@@ -242,18 +245,18 @@ test.describe('Exchange rate history', () => {
       page.getByText('Rates written: 250. Replaced: 0. Kept unchanged: 0.'),
     ).toBeVisible();
 
-    const newest = rateRow('EUR', 'Euro', '1.5', '2024-09-06');
-    const oldest = rateRow('EUR', 'Euro', '1.5', '2024-01-01');
+    const newest = rateRow(page, '2024-09-06', '0.666666666666667');
+    const oldest = rateRow(page, '2024-01-01', '0.666666666666667');
     const loadMore = page.getByRole('button', { name: 'Load more' });
-    await expect(page.getByText(newest)).toBeVisible();
-    await expect(page.getByText(oldest)).toHaveCount(0);
+    await expect(newest).toBeVisible();
+    await expect(oldest).toHaveCount(0);
     await expect(loadMore).toBeVisible();
     await loadMore.click();
-    await expect(page.getByText(oldest)).toHaveCount(0);
+    await expect(oldest).toHaveCount(0);
     await expect(loadMore).toBeVisible();
     await loadMore.click();
-    await expect(page.getByText(oldest)).toBeVisible();
-    await expect(page.getByText(newest)).toBeVisible();
+    await expect(oldest).toBeVisible();
+    await expect(newest).toBeVisible();
     await expect(loadMore).toHaveCount(0);
   });
 
@@ -263,7 +266,7 @@ test.describe('Exchange rate history', () => {
     // replaces it for the close of the selected month (today).
     await saveFallback(page, 'JPY - Japanese Yen (¥)', '2017-01-01', '150');
     await expect(
-      page.getByText(rateRow('JPY', 'Japanese Yen', '150', '2017-01-01')),
+      rateRow(page, '2017-01-01', '0.006666666666667'),
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Add account' }).click();
@@ -305,7 +308,7 @@ test.describe('Exchange rate history', () => {
       document.documentElement.dataset.fx22Stay = '1';
     });
     const settings = await navigation.goToSettingsPage();
-    await settings.goToSection('General');
+    await settings.goToSection('Exchange rates');
     await chooseCsv(page, join(dataDir, 'exchange-rates-v2.csv'));
     await expect(
       page.getByText('Different from a saved rate: 1'),

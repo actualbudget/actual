@@ -84,11 +84,58 @@ function setup(prefs: Record<string, string> = fxPrefs) {
   return { server, store, wrapper };
 }
 
-function rowText(text: RegExp) {
-  return screen.queryByText(text);
-}
-
 describe('ExchangeRateSettings', () => {
+  it('preserves the exact stored rate through an unedited reciprocal and flip', async () => {
+    const { server, wrapper } = setup();
+    server.on('exchange-rates/history-page', () => page([historyRow()]));
+    server.on('exchange-rates/save', () => ({
+      status: 'saved' as const,
+      id: 'r1',
+    }));
+    render(<ExchangeRateSettings />, { wrapper });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(
+      screen.getByRole('textbox', { name: 'Rate in USD per 1 JPY' }),
+    ).toHaveValue('0.006666666666667');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Swap rate direction' }),
+    );
+    expect(
+      screen.getByRole('textbox', { name: 'Rate in JPY per 1 USD' }),
+    ).toHaveValue('150');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save fallback' }),
+    );
+    await waitFor(() =>
+      expect(server.sent('exchange-rates/save')).toContainEqual(
+        expect.objectContaining({ rate: '150' }),
+      ),
+    );
+  });
+
+  it('converts a typed foreign-first settings rate to quote-per-base storage', async () => {
+    const { server, wrapper } = setup();
+    server.on('exchange-rates/history-page', () => page([historyRow()]));
+    server.on('exchange-rates/save', () => ({
+      status: 'saved' as const,
+      id: 'r1',
+    }));
+    render(<ExchangeRateSettings />, { wrapper });
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const input = screen.getByRole('textbox', {
+      name: 'Rate in USD per 1 JPY',
+    });
+    await userEvent.clear(input);
+    await userEvent.type(input, '0.008');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Save fallback' }),
+    );
+    await waitFor(() =>
+      expect(server.sent('exchange-rates/save')).toContainEqual(
+        expect.objectContaining({ rate: '125' }),
+      ),
+    );
+  });
   it('gates itself without multicurrency', async () => {
     const { server, wrapper } = setup({
       ...fxPrefs,
@@ -104,7 +151,7 @@ describe('ExchangeRateSettings', () => {
     const { server, wrapper } = setup();
     server.on('exchange-rates/history-page', () => page([historyRow()]));
     render(<ExchangeRateSettings />, { wrapper });
-    await screen.findByText(/JPY \(Japanese Yen\): 150/);
+    await screen.findByText('1 JPY = 0.006666666666667 USD');
     expect(server.sent('exchange-rates/history-page')).toEqual([{}]);
     expect(server.names().filter(name => networkCalls.includes(name))).toEqual(
       [],
@@ -118,7 +165,7 @@ describe('ExchangeRateSettings', () => {
     (await server.next('exchange-rates/history-page'))(
       page([historyRow()], { nextCursor: 'c1', unpageableCount: 2 }),
     );
-    await screen.findByText(/JPY \(Japanese Yen\): 150/);
+    await screen.findByText('1 JPY = 0.006666666666667 USD');
     expect(
       screen.getByText(
         'Saved rates that cannot be listed because their stored values cannot be read: 2.',
@@ -140,8 +187,10 @@ describe('ExchangeRateSettings', () => {
         }),
       ]),
     );
-    await screen.findByText(/JPY \(Japanese Yen\): 140/);
-    expect(screen.getByText(/JPY \(Japanese Yen\): 150/)).toBeInTheDocument();
+    await screen.findByText('1 JPY = 0.007142857142857 USD');
+    expect(
+      screen.getByText('1 JPY = 0.006666666666667 USD'),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
     expect(server.sent('exchange-rates/history-page')).toEqual([
       {},
@@ -155,27 +204,27 @@ describe('ExchangeRateSettings', () => {
     server.hold('exchange-rates/history-page');
     render(<ExchangeRateSettings />, { wrapper });
     (await server.next('exchange-rates/history-page'))(page([]));
-    await chooseOption('exchange-rate-filter-quote', 'Euro');
+    await chooseOption('exchange-rate-add-pair', 'Euro');
     (await server.next('exchange-rates/history-page'))(
       page([historyRow({ id: 'e1', quote_currency: 'EUR', rate: '0.92' })], {
         nextCursor: 'e1',
       }),
     );
-    await screen.findByText(/EUR \(Euro\): 0.92/);
+    await screen.findByText('1.08695652173913');
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     const eurPage2 = await server.next('exchange-rates/history-page');
-    await chooseOption('exchange-rate-filter-quote', 'Japanese Yen');
+    await chooseOption('exchange-rate-add-pair', 'Japanese Yen');
     (await server.next('exchange-rates/history-page'))(
       page([historyRow({ id: 'j1' })], { nextCursor: 'j1' }),
     );
-    await screen.findByText(/JPY \(Japanese Yen\): 150/);
+    await screen.findByText('0.006666666666667');
     eurPage2(
       page([historyRow({ id: 'e2', quote_currency: 'EUR', rate: '0.93' })], {
         nextCursor: 'e2',
       }),
     );
     await new Promise(resolve => setTimeout(resolve, 20));
-    expect(rowText(/EUR \(Euro\)/)).toBeNull();
+    expect(screen.queryByText('1.075268817204301')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     expect(server.sent('exchange-rates/history-page')).toEqual([
       {},
@@ -196,7 +245,11 @@ describe('ExchangeRateSettings', () => {
     deliver(page([historyRow()]));
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(errors).not.toHaveBeenCalled();
-    expect(server.names()).toEqual(['exchange-rates/history-page']);
+    errors.mockRestore();
+    expect(server.names()).toEqual([
+      'exchange-rates/history-page',
+      'exchange-rates/pairs',
+    ]);
   });
 
   it('drops a Load more page that arrives after the list unmounts', async () => {
@@ -206,7 +259,7 @@ describe('ExchangeRateSettings', () => {
     (await server.next('exchange-rates/history-page'))(
       page([historyRow()], { nextCursor: 'c1' }),
     );
-    await screen.findByText(/JPY \(Japanese Yen\): 150/);
+    await screen.findByText('1 JPY = 0.006666666666667 USD');
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     const deliver = await server.next('exchange-rates/history-page');
     unmount();
@@ -241,8 +294,9 @@ describe('ExchangeRateSettings', () => {
         }) satisfies Reply<'exchange-rates/remove-fetched'>,
     );
     render(<ExchangeRateSettings />, { wrapper });
-    await screen.findByText(/EUR \(Euro\): 0.91 fetched 2026-02-25 \(fxtest\)/);
+    await screen.findByText('1 EUR = 1.098901098901099 USD');
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save fallback' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await waitFor(() =>
       expect(server.sent('exchange-rates/remove-fetched')).toEqual([
@@ -316,12 +370,12 @@ describe('ExchangeRateSettings', () => {
     (await server.next('exchange-rates/history-page'))(
       page([historyRow()], { nextCursor: 'c1' }),
     );
-    await screen.findByText(/JPY \(Japanese Yen\): 150/);
+    await screen.findByText('1 JPY = 0.006666666666667 USD');
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     const oldPage2 = await server.next('exchange-rates/history-page');
     act(() => serverPush('fx-provider-context', { context: contextB }));
     await waitFor(() =>
-      expect(rowText(/JPY \(Japanese Yen\): 150/)).toBeNull(),
+      expect(screen.queryByText('1 JPY = 0.006666666666667 USD')).toBeNull(),
     );
     const fresh = await server.next('exchange-rates/history-page');
     oldPage2(page([historyRow({ id: 'old', rate: '1' })]));
@@ -330,8 +384,8 @@ describe('ExchangeRateSettings', () => {
       page([historyRow({ id: 'stale', rate: '2' })], { context: contextA }),
     );
     await new Promise(resolve => setTimeout(resolve, 20));
-    expect(rowText(/JPY \(Japanese Yen\): 1 /)).toBeNull();
-    expect(rowText(/JPY \(Japanese Yen\): 2 /)).toBeNull();
+    expect(screen.queryByText('1 JPY = 1 USD')).toBeNull();
+    expect(screen.queryByText('1 JPY = 0.5 USD')).toBeNull();
   });
 
   it('names the source of a fetched rate in use', async () => {
@@ -339,9 +393,9 @@ describe('ExchangeRateSettings', () => {
     server.on('exchange-rates/history-page', () => page([historyRow()]));
     server.on('exchange-rates/resolve', () => fetchedResolution);
     render(<ExchangeRateSettings />, { wrapper });
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await chooseOption('exchange-rate-add-pair', 'Japanese Yen');
     expect(
-      await screen.findByTestId('exchange-rate-preview'),
+      await screen.findByText(/fetched rate .* from 2026-03-01/),
     ).toHaveTextContent(
       'fetched rate 0.006622516556291 from 2026-03-01 (fxtest)',
     );
@@ -356,7 +410,10 @@ describe('ExchangeRateSettings', () => {
     await userEvent.click(
       screen.getByRole('button', { name: 'Save fallback' }),
     );
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Save fallback' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(screen.getByDisplayValue('0.006666666666667')).toBeDisabled();
     (await server.next('exchange-rates/save'))({ status: 'saved', id: 'r1' });
     await waitFor(() =>
@@ -386,7 +443,7 @@ describe('ExchangeRateSettings', () => {
         }),
       );
     });
-    expect(rowText(/JPY \(Japanese Yen\): 150/)).toBeNull();
+    expect(screen.queryByText('1 JPY = 0.006666666666667 USD')).toBeNull();
     expect(screen.queryByDisplayValue('150')).toBeNull();
     (await server.next('exchange-rates/save'))({
       status: 'duplicate',
@@ -402,10 +459,11 @@ describe('ExchangeRateSettings', () => {
         tombstone: 0,
       },
     });
+    // The JPY pair belonged to the old budget currency, so its form is gone.
     await waitFor(() =>
       expect(
-        screen.getByRole('button', { name: 'Save fallback' }),
-      ).toBeEnabled(),
+        screen.queryByRole('button', { name: 'Save fallback' }),
+      ).toBeNull(),
     );
     expect(
       screen.queryByRole('button', { name: 'Replace saved rate' }),
@@ -413,55 +471,68 @@ describe('ExchangeRateSettings', () => {
     expect(server.sent('exchange-rates/save')).toHaveLength(1);
   });
 
-  it('preserves an unedited stored rate through a reciprocal display and flip', async () => {
+  it('opens a tab per account currency, then saved currencies, scoped to that pair', async () => {
     const { server, wrapper } = setup();
-    server.on('exchange-rates/history-page', () => page([historyRow()]));
-    server.on('exchange-rates/save', () => ({
-      status: 'saved' as const,
-      id: 'r1',
-    }));
+    server.on(
+      'exchange-rates/pairs',
+      () =>
+        ({
+          accounts: ['JPY'],
+          saved: ['EUR'],
+        }) satisfies Reply<'exchange-rates/pairs'>,
+    );
     render(<ExchangeRateSettings />, { wrapper });
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    expect(
-      screen.getByRole('textbox', { name: 'Rate in USD per 1 JPY' }),
-    ).toHaveValue('0.006666666666667');
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Swap rate direction' }),
-    );
-    expect(
-      screen.getByRole('textbox', { name: 'Rate in JPY per 1 USD' }),
-    ).toHaveValue('150');
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Save fallback' }),
-    );
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map(tab => tab.textContent)).toEqual([
+      'JPY to USD',
+      'EUR to USD',
+    ]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     await waitFor(() =>
-      expect(server.sent('exchange-rates/save')).toContainEqual(
-        expect.objectContaining({ rate: '150' }),
-      ),
+      expect(server.sent('exchange-rates/history-page')).toContainEqual({
+        quoteCurrency: 'JPY',
+      }),
     );
+    expect(
+      screen.getByRole('button', { name: 'Add manual entry' }),
+    ).toBeVisible();
+
+    await userEvent.click(tabs[1]);
+    await waitFor(() =>
+      expect(server.sent('exchange-rates/history-page')).toContainEqual({
+        quoteCurrency: 'EUR',
+      }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Add manual entry' }),
+    ).toBeVisible();
   });
-  it('converts a typed foreign-first settings rate before saving', async () => {
+
+  it('opens a blank manual rate dialog for a newly added pair', async () => {
     const { server, wrapper } = setup();
-    server.on('exchange-rates/history-page', () => page([historyRow()]));
-    server.on('exchange-rates/save', () => ({
-      status: 'saved' as const,
-      id: 'r1',
-    }));
     render(<ExchangeRateSettings />, { wrapper });
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
-    const input = screen.getByRole('textbox', {
-      name: 'Rate in USD per 1 JPY',
-    });
-    await userEvent.clear(input);
-    await userEvent.type(input, '0.008');
+    expect(
+      await screen.findByText(/Accounts in other currencies get a tab here/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save fallback' })).toBeNull();
+    await chooseOption('exchange-rate-add-pair', 'Euro');
+    expect(
+      await screen.findByRole('tab', { name: 'EUR to USD' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('textbox', { name: /Rate in/ })).toBeNull();
     await userEvent.click(
-      screen.getByRole('button', { name: 'Save fallback' }),
+      screen.getByRole('button', { name: 'Add manual entry' }),
     );
-    await waitFor(() =>
-      expect(server.sent('exchange-rates/save')).toContainEqual(
-        expect.objectContaining({ rate: '125' }),
-      ),
-    );
+    expect(screen.getByRole('dialog', { name: 'Manual rate' })).toBeVisible();
+    expect(
+      screen.getByRole('textbox', { name: 'Rate in USD per 1 EUR' }),
+    ).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(server.sent('exchange-rates/save')).toEqual([]);
+    expect(server.sent('exchange-rates/history-page')).toContainEqual({
+      quoteCurrency: 'EUR',
+    });
   });
 });
 
