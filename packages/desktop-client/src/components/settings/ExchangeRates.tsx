@@ -633,6 +633,7 @@ export function ExchangeRateSettings() {
       >
         {(providerPref || DEFAULT_RATE_PROVIDER) !== 'none' && (
           <MissingRatesStatus
+            fx={fx}
             extraCurrencies={[...new Set([...(pairs?.saved ?? []), ...added])]}
           />
         )}
