@@ -632,7 +632,7 @@ export function ExchangeRateSettings() {
         )}
       >
         {(providerPref || DEFAULT_RATE_PROVIDER) !== 'none' && (
-          <MissingRatesStatus />
+          <MissingRatesStatus fx={fx} />
         )}
         <Tabs
           selectedKey={quote}

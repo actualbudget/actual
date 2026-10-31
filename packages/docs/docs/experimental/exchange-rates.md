@@ -8,13 +8,15 @@ When Multiple currencies is on, Settings has an **Exchange rates** page. The pag
 
 Each tab is one currency paired with the budget currency. An account in another currency gets a tab, and so does any other currency with saved rates. To save rates for a currency that has no account yet, choose it from **Add currency…**. The tab shows that pair's saved rates and its import and export tools.
 
-Above the tabs, **Fetched rates** says where fetched rates come from and offers **Get missing rates**. See [Fetched rates](#fetched-rates).
+Above the tabs, **Fetched rates** says where fetched rates come from, offers **Get missing rates**, holds the automatic updates setting and shows the last update. See [Fetched rates](#fetched-rates) and [Automatic updates](#automatic-updates).
 
 Choose **Add manual entry** to open the **Manual rate** dialog for the selected tab. The rate input takes dollars per 1 unit of the tab's currency. Use the swap button to enter the reverse. **Save fallback** saves a manual fallback for that date only. If the date already has a manual fallback, the dialog offers **Replace saved rate**.
 
-On **EUR to USD**, enter 1.10 for 10/31/2026 and click **Save fallback**. **Rate in use today** shows the manual fallback. The **Saved rates** table shows the date, rate in dollars per euro, and source. **Edit** opens the manual rate in the dialog. **Remove** deletes the row. When the table has another page, **Load more** appears.
+For 10/31/2026, automatic updates have already fetched the euro rate. On **EUR to USD**, **Rate in use today** shows 1.11619968 dollars per euro from exchange-api. The **Saved rates** table shows the date, rate and source. **Edit** opens a manual fallback in the dialog, and **Remove** deletes a row. When the table has another page, **Load more** appears.
 
-<img width="672" alt="Exchange rates with Fetched rates and Get missing rates above the EUR to USD tab, which has a fallback of 1.10 dollars per euro for 2026-10-31" src="/img/budgeting/multi-currency-rates@2x.png" />
+The screenshot shows a manual fallback with automatic updates turned on.
+
+<img width="672" alt="The EUR to USD rate history with a manual fallback and automatic updates enabled" src="/img/budgeting/multi-currency-rates@2x.png" />
 
 ## Which rate Actual uses
 
@@ -35,15 +37,15 @@ Changing a saved rate does not change the recorded budget-currency amounts of tr
 
 **Export rates** downloads the selected tab's rates. On **EUR to USD** it saved `exchange-rates-USD-2026-10-31.csv` and said: "Rates exported: 1. Invalid rates left out: 0."
 
-The file is UTF-8. The header is `base_currency`, `quote_currency`, `rate`, `kind`, `date`, `source`, and `timestamp`. Each rate is in units per 1 dollar, and a manual fallback has the kind `dated`. Rates that cannot be exported are counted and left out.
+The file is UTF-8. The header is `base_currency`, `quote_currency`, `rate`, `kind`, `date`, `source`, and `timestamp`. Each rate is in units per 1 dollar. A manual fallback has the kind `dated`, and a fetched rate has the kind `fetched`. Rates that cannot be exported are counted and left out.
 
 ## Import
 
 **Choose file** reads a CSV of manual fallbacks. The header needs `quote_currency`, `rate`, `kind`, and `date`. A `base_currency` column is accepted when every value is the budget currency. Any other column is ignored. A row whose kind is `fetched` is skipped.
 
-The preview covers every currency in the file, including rates for other tabs. A file with a euro fallback of 0.85 euros per dollar for 2026-10-15 and the peso fallback already saved showed **New: 1** and **Unchanged: 1**. The other counts were 0. The preview listed "Line 3: already saved. MXN 20 dated 2026-10-31". New rows are counted and are not listed. **Keep existing** is the selected choice. **Import** was not clicked.
+The preview covers every currency in the file, including rates for other tabs. A file with a euro fallback of 0.85 euros per dollar for 2026-10-15 and a peso fallback of 20 pesos per dollar for 2026-10-31 showed **New: 2**. The other counts were 0. New rows are counted and are not listed. A fallback that matches a saved one counts as **Unchanged**, and the preview lists it by line. **Keep existing** is the selected choice. **Import** was not clicked.
 
-<img width="672" alt="Export of one euro rate and an import preview with one new euro fallback and one unchanged peso fallback" src="/img/budgeting/multi-currency-rate-history@2x.png" />
+<img width="672" alt="Export of one euro rate and an import preview with two new fallbacks" src="/img/budgeting/multi-currency-rate-history@2x.png" />
 
 **Keep existing** leaves a saved fallback in place. **Replace existing** asks you to confirm how many saved rates differ, then overwrites those rates. The confirmation says you can undo the import. If the saved rates change after the preview, or the preview is no longer available, choose the file again.
 
@@ -58,3 +60,11 @@ Actual reads each daily snapshot from jsDelivr (`cdn.jsdelivr.net`), then from C
 **Get missing rates** fills the daily history that accounts in other currencies need. An open account needs every day from its first transaction through today. A closed account needs its days through its last transaction, or through today while it still holds a balance. Today, month ends and transaction dates are fetched first.
 
 **Add account** fetches today's rate when none is saved for an account in another currency. Posting a schedule by hand first tries the saved rates. When a rate is missing, Actual fetches the rate for that date and retries before it opens the conversion dialog.
+
+## Automatic Updates
+
+**Fetch missing daily rates automatically** is on by default. While a budget is open, Actual runs the same update as **Get missing rates** when the budget opens, about two seconds after accounts, transactions, rates or settings change on this or another device, and when the local day changes. A run that failed or left recent days missing is tried again an hour later. Automatic runs skip days the provider did not publish; **Get missing rates** asks for them again.
+
+The line under **Get missing rates** shows the current run, such as "Updating exchange rates…" and then "Exchange rates updated: 3 added, 1 not published, 0 failed." When the provider limits requests, it says when Actual will ask again. After five failed lookups in a row, the run stops and automatic runs wait an hour.
+
+**Stop** ends the current run. Automatic runs then wait until the budget opens again, the day changes, or the setting is turned back on. **Get missing rates** still works. Turning the setting off stops an automatic run in progress. History is then filled only when you click **Get missing rates**; adding an account or posting a schedule still fetches the one rate it needs.
