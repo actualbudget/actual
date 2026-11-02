@@ -4,7 +4,7 @@ import * as db from '#server/db';
 import { repairSync as _repairSync } from './repair';
 import { resetSync as _resetSync } from './reset';
 
-import { fullSync, getIsInSyncWithServer, waitForPostSyncWork } from '.';
+import { fullSync, getIsInSyncWithServer } from '.';
 
 export type SyncHandlers = {
   sync: typeof sync;
@@ -20,9 +20,7 @@ app.method('sync-repair', repairSync);
 app.method('sync-message-count', getMessageCount);
 
 async function sync() {
-  const result = await fullSync();
-  await waitForPostSyncWork();
-  return result;
+  return await fullSync();
 }
 
 async function resetSync() {
