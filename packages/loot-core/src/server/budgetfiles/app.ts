@@ -816,7 +816,8 @@ async function _loadBudget(id: Budget['id']): Promise<{
     | 'storage-migration-failed'
     | 'storage-unavailable'
     | 'opfs-unavailable'
-    | 'storage-lost';
+    | 'storage-lost'
+    | 'clock-drift';
   // What the user calls the budget, where it got as far as its
   // preferences, for the client to say which one this is about
   budgetName?: string;
@@ -1014,7 +1015,12 @@ async function _loadBudget(id: Budget['id']): Promise<{
       // don't open the file. It's retried on the next load.
       captureException(e);
       await closeBudget();
-      return { error: 'loading-budget' };
+      return {
+        error:
+          e instanceof CRDT.Timestamp.ClockDriftError
+            ? 'clock-drift'
+            : 'loading-budget',
+      };
     }
   }
 
