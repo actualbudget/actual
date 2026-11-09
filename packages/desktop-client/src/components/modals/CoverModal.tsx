@@ -18,6 +18,7 @@ import { CalculatorAmountInput } from '#components/mobile/transactions/Calculato
 import { AmountInput } from '#components/util/AmountInput';
 import { useCategories } from '#hooks/useCategories';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
+import { useBudgetLine } from '#hooks/useCategoryCurrencies';
 import { useInitialMount } from '#hooks/useInitialMount';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
@@ -35,6 +36,8 @@ export function CoverModal({
   onSubmit,
 }: CoverModalProps) {
   const { t } = useTranslation();
+  // A currency line's amounts are in its currency
+  const { currencyCode } = useBudgetLine(categoryId ?? '');
   const [hideFraction] = useSyncedPref('hideFraction');
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
 
@@ -65,6 +68,7 @@ export function CoverModal({
           options: {
             categoryGroups,
             month,
+            showOwnBalances: true,
             onSelect: categoryId => {
               setFromCategoryId(categoryId);
             },
@@ -116,11 +120,18 @@ export function CoverModal({
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
           <View>
-            <FieldLabel title={t('Cover this amount:')} />
+            <FieldLabel
+              title={
+                currencyCode
+                  ? t('Cover this amount ({{currencyCode}}):', { currencyCode })
+                  : t('Cover this amount:')
+              }
+            />
             {mobileCalculatorEnabled ? (
               <CalculatorAmountInput
                 variant="signed"
                 value={integerToAmount(amount)}
+                currencyCode={currencyCode}
                 autoFocus
                 autoFocusDelay={150}
                 style={{ ...amountStyle, height: styles.mobileMinHeight }}
@@ -131,6 +142,7 @@ export function CoverModal({
               <InitialFocus>
                 <AmountInput
                   value={amount}
+                  currencyCode={currencyCode}
                   autoDecimals={String(hideFraction) !== 'true'}
                   style={amountStyle}
                   inputStyle={{
