@@ -10,7 +10,8 @@ export type FeatureFlag =
   | 'budgetAnalysisReport'
   | 'sankeyReport'
   | 'mobileCalculator'
-  | 'nativeAppFeatures';
+  | 'nativeAppFeatures'
+  | 'reviewNewTransactions';
 
 /**
  * Cross-device preferences. These sync across devices when they are changed.
