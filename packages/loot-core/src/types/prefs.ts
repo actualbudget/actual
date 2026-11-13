@@ -7,7 +7,8 @@ export type FeatureFlag =
   | 'customThemes'
   | 'budgetAnalysisReport'
   | 'mobileCalculator'
-  | 'nativeAppFeatures';
+  | 'nativeAppFeatures'
+  | 'reviewNewTransactions';
 
 /**
  * Cross-device preferences. These sync across devices when they are changed.
