@@ -8,6 +8,7 @@ import createDebug from 'debug';
 
 import { applyFileEnv } from './config-file-env';
 import { validateOAuthClients } from './oauth-clients';
+import type { OAuthClient } from './oauth-clients';
 import { parseAllowedNetwork } from './util/ssrf';
 
 const require = createRequire(import.meta.url);
@@ -331,7 +332,7 @@ const configSchema = convict({
     clients: {
       doc: 'Registered OAuth clients allowed to request budget access.',
       format: 'oauthClients',
-      default: /** @type {import('./oauth-clients').OAuthClient[]} */ ([]),
+      default: [] as OAuthClient[],
       env: 'ACTUAL_OAUTH_CLIENTS',
     },
   },

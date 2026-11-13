@@ -9,6 +9,7 @@ import {
   getUserByUsername,
   transferAllFilesFromUser,
 } from '#services/user-service';
+import { hashBrowserNonce } from '#util/oauth-browser-session';
 import { TOKEN_EXPIRATION_NEVER } from '#util/validate-user';
 
 import { checkPassword } from './password';
@@ -154,6 +155,7 @@ async function connectToProvider(auth) {
 export async function loginWithOpenIdSetup(
   returnUrl,
   firstTimeLoginPassword = '',
+  browserAuthorization?: { query: string; nonceHash: string },
 ) {
   if (!returnUrl) {
     return { error: 'return-url-missing' };
@@ -190,8 +192,15 @@ export async function loginWithOpenIdSetup(
     [now_time],
   );
   accountDb.mutate(
-    'INSERT INTO pending_openid_requests (state, code_verifier, return_url, expiry_time) VALUES (?, ?, ?, ?)',
-    [state, code_verifier, returnUrl, expiry_time],
+    'INSERT INTO pending_openid_requests (state, code_verifier, return_url, expiry_time, oauth_query, browser_nonce_hash) VALUES (?, ?, ?, ?, ?, ?)',
+    [
+      state,
+      code_verifier,
+      returnUrl,
+      expiry_time,
+      browserAuthorization?.query ?? null,
+      browserAuthorization?.nonceHash ?? null,
+    ],
   );
 
   const url = client.authorizationUrl({
@@ -202,26 +211,27 @@ export async function loginWithOpenIdSetup(
     code_challenge_method: 'S256',
   });
 
-  return { url };
+  return { url, state };
 }
 
 // A browser can request the same callback twice: on Android, a sign-in that
 // started in the mobile app is handed to an installed copy of the web app,
 // which requests it again a moment after the browser did. The provider's code
-// works only once, so a repeat within ten seconds gets the first answer.
+// works only once, so a repeat within ten seconds gets the first answer. The
+// browser nonce is part of the key, so another browser never gets that answer.
 const recentCallbacks = new Map<
   string,
   ReturnType<typeof finalizeOpenIdLogin>
 >();
 
-export function loginWithOpenIdFinalize(body) {
+export function loginWithOpenIdFinalize(body, browserNonce?: string) {
   if (typeof body.code !== 'string' || typeof body.state !== 'string') {
-    return finalizeOpenIdLogin(body);
+    return finalizeOpenIdLogin(body, browserNonce);
   }
-  const key = `${body.state} ${body.code}`;
+  const key = JSON.stringify([body.state, body.code, browserNonce ?? null]);
   let result = recentCallbacks.get(key);
   if (!result) {
-    result = finalizeOpenIdLogin(body);
+    result = finalizeOpenIdLogin(body, browserNonce);
     recentCallbacks.set(key, result);
     // Not a later attempt's entry, made after this one failed.
     const forget = () =>
@@ -233,7 +243,7 @@ export function loginWithOpenIdFinalize(body) {
   return result;
 }
 
-async function finalizeOpenIdLogin(body) {
+async function finalizeOpenIdLogin(body, browserNonce?: string) {
   if (!body.code) {
     return { error: 'missing-authorization-code' };
   }
@@ -252,12 +262,20 @@ async function finalizeOpenIdLogin(body) {
   }
 
   const pendingRequest = accountDb.first(
-    'SELECT code_verifier, return_url FROM pending_openid_requests WHERE state = ? AND expiry_time > ?',
+    'SELECT code_verifier, return_url, oauth_query, browser_nonce_hash FROM pending_openid_requests WHERE state = ? AND expiry_time > ?',
     [body.state, Date.now()],
   );
 
   if (!pendingRequest) {
     return { error: 'invalid-or-expired-state' };
+  }
+
+  if (
+    pendingRequest.oauth_query !== null &&
+    (!browserNonce ||
+      hashBrowserNonce(browserNonce) !== pendingRequest.browser_nonce_hash)
+  ) {
+    return { error: 'invalid-browser-login' };
   }
 
   // A login state is good for one attempt only.
@@ -385,6 +403,12 @@ async function finalizeOpenIdLogin(body) {
 
     clearExpiredSessions();
 
+    if (pendingRequest.oauth_query !== null) {
+      return {
+        browserSessionToken: token,
+        url: `/oauth/authorize${pendingRequest.oauth_query}`,
+      };
+    }
     return { url: `${return_url}/openid-cb?token=${token}` };
   } catch (error) {
     console.error('OpenID grant failed');
