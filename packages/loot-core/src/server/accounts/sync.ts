@@ -37,6 +37,7 @@ import type {
 
 import { getStartingBalancePayee } from './payees';
 import { title } from './title';
+import { linkImportedTransfers } from './transfer-detection';
 
 function BankSyncError(type: string, code: string, details?: object) {
   return { type: 'BankSyncError', category: type, code, details };
@@ -1205,6 +1206,7 @@ async function processBankSyncDownload(
   initialSync = false,
   customStartingBalance?: number,
   customStartingDate?: string,
+  detectTransfers = true,
 ) {
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
@@ -1305,9 +1307,14 @@ async function processBankSyncDownload(
         strictIdChecking: useStrictIdChecking,
         updateDates,
       });
+      // The other side of a new transfer was updated too
+      const linked = detectTransfers
+        ? await linkImportedTransfers(result.added)
+        : [];
       return {
         ...result,
         added: initialId === null ? result.added : [initialId, ...result.added],
+        updated: [...result.updated, ...linked],
       };
     });
   }
@@ -1332,7 +1339,11 @@ async function processBankSyncDownload(
       await updateAccountBalance(id, currentBalance);
     }
 
-    return result;
+    // The other side of a new transfer was updated too
+    const linked = detectTransfers
+      ? await linkImportedTransfers(result.added)
+      : [];
+    return { ...result, updated: [...result.updated, ...linked] };
   });
 }
 
@@ -1472,7 +1483,15 @@ export async function simpleFinBatchSync(
     }
 
     promises.push(
-      processBankSyncDownload(download, account.id, acctRow, newAccount)
+      processBankSyncDownload(
+        download,
+        account.id,
+        acctRow,
+        newAccount,
+        undefined,
+        undefined,
+        false,
+      )
         .then(res => ({
           accountId: account.id,
           res,
@@ -1487,5 +1506,37 @@ export async function simpleFinBatchSync(
     );
   }
 
-  return await Promise.all(promises);
+  const results = await Promise.all(promises);
+  // Detect transfers only after every account in the batch has reconciled so
+  // competing transactions from the same download are visible to each other.
+  const allAdded = results.flatMap(r => ('added' in r.res ? r.res.added : []));
+  if (allAdded.length > 0) {
+    const linked = await runMutator(() => linkImportedTransfers(allAdded));
+    if (linked.length > 0) {
+      const rows = await db.all<Pick<db.DbTransaction, 'id' | 'acct'>>(
+        `SELECT id, acct FROM transactions WHERE id IN (${linked.map(() => '?').join(',')})`,
+        linked,
+      );
+      const linkedByAccount = new Map<string, string[]>();
+      for (const row of rows) {
+        const list = linkedByAccount.get(row.acct) ?? [];
+        list.push(row.id);
+        linkedByAccount.set(row.acct, list);
+      }
+      for (const result of results) {
+        const matched = linkedByAccount.get(result.accountId);
+        if (matched && 'updated' in result.res) {
+          result.res.updated = [...result.res.updated, ...matched];
+          linkedByAccount.delete(result.accountId);
+        }
+      }
+      const remaining = [...linkedByAccount.values()].flat();
+      const firstOk = results.find(r => 'updated' in r.res);
+      if (remaining.length > 0 && firstOk && 'updated' in firstOk.res) {
+        firstOk.res.updated = [...firstOk.res.updated, ...remaining];
+      }
+    }
+  }
+
+  return results;
 }
