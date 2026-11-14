@@ -94,6 +94,7 @@ import {
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useLinkExistingTransfer } from '#hooks/useLinkExistingTransfer';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useLocationPermission } from '#hooks/useLocationPermission';
 import { useNavigate } from '#hooks/useNavigate';
@@ -618,7 +619,7 @@ type TransactionEditInnerProps = {
   payees: PayeeEntity[];
   dateFormat: string;
   transactions: TransactionEntity[];
-  onSave: (transactions: TransactionEntity[]) => void;
+  onSave: (transactions: TransactionEntity[]) => void | Promise<boolean>;
   onUpdate: <Field extends keyof TransactionEntity>(
     transaction: TransactionEntity,
     field: Field,
@@ -739,8 +740,20 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       [categories, isBudgetTransfer, t],
     );
 
+    const isMountedRef = useRef(false);
+    const isSavingRef = useRef(false);
+    useEffect(() => {
+      isMountedRef.current = true;
+      return () => {
+        isMountedRef.current = false;
+      };
+    }, []);
+
     const onSaveInner = useCallback(async () => {
       const onConfirmSave = () => {
+        if (isSavingRef.current) {
+          return;
+        }
         let transactionsToSave = unserializedTransactions;
         if (isAdding) {
           transactionsToSave = realizeTempTransactions(
@@ -748,8 +761,22 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           );
         }
 
-        onSave(transactionsToSave);
-        void navigate(-1);
+        const result = onSave(transactionsToSave);
+        if (result instanceof Promise) {
+          isSavingRef.current = true;
+          void result
+            .then(saved => {
+              if (saved !== false && isMountedRef.current) {
+                void navigate(-1);
+              }
+            })
+            .catch(() => false)
+            .finally(() => {
+              isSavingRef.current = false;
+            });
+        } else if (isMountedRef.current) {
+          void navigate(-1);
+        }
       };
 
       if (unserializedTransactions.some(t => t.reconciled)) {
@@ -1614,6 +1641,7 @@ function TransactionEditUnconnected({
   const dispatch = useDispatch();
   const updatePayeeLocationMutation = useSavePayeeLocationMutation();
   const navigate = useNavigate();
+  const linkExistingTransfer = useLinkExistingTransfer();
   const [transactions, setTransactions] = useState<TransactionEntity[]>([]);
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
@@ -1901,35 +1929,54 @@ function TransactionEditUnconnected({
   );
 
   const onSave = useCallback(
-    async (newTransactions: TransactionEntity[]) => {
+    (newTransactions: TransactionEntity[]) => {
       const changes = diffItems(fetchedTransactions || [], newTransactions);
-      if (
+      const hasChanges =
         changes.added.length > 0 ||
         changes.updated.length > 0 ||
-        changes.deleted.length
-      ) {
-        const _remoteUpdates = await send('transactions-batch-update', {
-          added: changes.added,
-          deleted: changes.deleted,
-          updated: changes.updated,
-          learnCategories: isLearnCategoriesEnabled,
+        changes.deleted.length > 0;
+
+      const commit = async (
+        diff: Awaited<ReturnType<typeof linkExistingTransfer>>,
+      ) => {
+        if (hasChanges && diff) {
+          await send('transactions-batch-update', {
+            ...diff,
+            learnCategories: isLearnCategoriesEnabled,
+          });
+        }
+
+        if (isAdding.current) {
+          // The first one is always the "parent" and the only one we care
+          // about
+          dispatch(setLastTransaction({ transaction: newTransactions[0] }));
+        }
+      };
+
+      if (!hasChanges) {
+        void commit(changes);
+        return;
+      }
+
+      const diffOrPromise = linkExistingTransfer(changes, newTransactions);
+      if (diffOrPromise instanceof Promise) {
+        return diffOrPromise.then(async diff => {
+          if (!diff) {
+            return false;
+          }
+          await commit(diff);
+          return true;
         });
-
-        // if (onTransactionsChange) {
-        //   onTransactionsChange({
-        //     ...changes,
-        //     updated: changes.updated.concat(remoteUpdates),
-        //   });
-        // }
       }
 
-      if (isAdding.current) {
-        // The first one is always the "parent" and the only one we care
-        // about
-        dispatch(setLastTransaction({ transaction: newTransactions[0] }));
-      }
+      void commit(diffOrPromise);
     },
-    [dispatch, fetchedTransactions, isLearnCategoriesEnabled],
+    [
+      dispatch,
+      fetchedTransactions,
+      isLearnCategoriesEnabled,
+      linkExistingTransfer,
+    ],
   );
 
   const onDelete = useCallback(

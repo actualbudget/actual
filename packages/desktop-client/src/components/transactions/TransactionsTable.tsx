@@ -2687,7 +2687,7 @@ type TransactionTableInnerProps = {
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onCloseAddTransaction: () => void;
-  onAdd: (transactions: TransactionEntity[]) => void;
+  onAdd: (transactions: TransactionEntity[]) => void | Promise<boolean>;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
   style?: CSSProperties;
   onNavigateToTransferAccount: NavigateToTransferAccount;
@@ -2717,6 +2717,7 @@ type TransactionTableInnerProps = {
   onDistributeRemainder: (id: TransactionEntity['id']) => void;
   onToggleSplit: (id: TransactionEntity['id']) => void;
   onManagePayees: (id?: PayeeEntity['id']) => void;
+  isAddPending?: boolean;
 
   onSort: (field: string, ascDesc: 'asc' | 'desc') => void;
   showHiddenCategories?: boolean;
@@ -2982,6 +2983,7 @@ function TransactionTableInner({
 
         {props.isAdding && (
           <View
+            style={props.isAddPending ? { pointerEvents: 'none' } : undefined}
             {...newNavigator.getNavigatorProps({
               onKeyDown: (e: KeyboardEvent) => props.onCheckNewEnter(e),
             })}
@@ -3007,7 +3009,11 @@ function TransactionTableInner({
               onAddSplit={props.onAddSplit}
               onToggleSplit={props.onToggleSplit}
               onSplit={props.onSplit}
-              onEdit={newNavigator.onEdit}
+              onEdit={(id, field) => {
+                if (!props.isAddPending) {
+                  newNavigator.onEdit(id, field);
+                }
+              }}
               onSave={props.onSave}
               onDelete={props.onDelete}
               onManagePayees={props.onManagePayees}
@@ -3108,7 +3114,7 @@ export type TransactionTableProps = {
     onlyIfLastChildWithRemainder?: boolean,
   ) => TransactionEntity['id'] | undefined;
   onCloseAddTransaction: () => void;
-  onAdd: (transactions: TransactionEntity[]) => void;
+  onAdd: (transactions: TransactionEntity[]) => void | Promise<boolean>;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
   style?: CSSProperties;
   onNavigateToTransferAccount: NavigateToTransferAccount;
@@ -3403,6 +3409,9 @@ export const TransactionTable = forwardRef(
     });
     const savePending = useRef(false);
     const afterSaveFunc = useRef<null | (() => void)>(null);
+    const addFormGeneration = useRef(0);
+    const inFlightAddGeneration = useRef<number | null>(null);
+    const [isAddPending, setIsAddPending] = useState(false);
     const [_, forceRerender] = useState({});
     const selectedItems = useSelectedItems();
     // Fields the user explicitly emptied while entering the new transaction,
@@ -3423,6 +3432,9 @@ export const TransactionTable = forwardRef(
 
     // Derive new transactions from the `isAdding` prop
     if (prevIsAdding !== props.isAdding) {
+      addFormGeneration.current += 1;
+      inFlightAddGeneration.current = null;
+      setIsAddPending(false);
       if (!prevIsAdding && props.isAdding) {
         clearedFields.current.clear();
         setNewTransactions(
@@ -3436,7 +3448,9 @@ export const TransactionTable = forwardRef(
     }
 
     if (shouldAdd.current || shouldAddAndClose.current) {
-      if (newTransactions?.[0] && newTransactions[0].account == null) {
+      if (inFlightAddGeneration.current === addFormGeneration.current) {
+        // Ignore repeated Add actions while this form's submission is pending
+      } else if (newTransactions?.[0] && newTransactions[0].account == null) {
         dispatch(
           addNotification({
             notification: {
@@ -3448,23 +3462,48 @@ export const TransactionTable = forwardRef(
         newNavigator.onEdit('temp', 'account');
       } else {
         const transactions = latestState.current.newTransactions;
+        const closing = shouldAddAndClose.current;
+        const generation = addFormGeneration.current;
 
-        if (shouldAddAndClose.current) {
-          props.onAdd(transactions);
-          props.onCloseAddTransaction();
+        const finishAdd = () => {
+          addFormGeneration.current += 1;
+          if (closing) {
+            props.onCloseAddTransaction();
+          } else {
+            const lastDate =
+              transactions.length > 0 ? transactions[0].date : null;
+            clearedFields.current.clear();
+            setNewTransactions(
+              makeTemporaryTransactions(
+                props.currentAccountId,
+                props.currentCategoryId,
+                lastDate,
+              ),
+            );
+            newNavigator.onEdit('temp', 'date');
+          }
+        };
+
+        const result = props.onAdd(transactions);
+        if (result instanceof Promise) {
+          inFlightAddGeneration.current = generation;
+          setIsAddPending(true);
+          newNavigator.onEdit(null);
+          void result
+            .then(saved => {
+              if (saved !== false && addFormGeneration.current === generation) {
+                finishAdd();
+              }
+            })
+            .catch(() => false)
+            .finally(() => {
+              if (inFlightAddGeneration.current === generation) {
+                inFlightAddGeneration.current = null;
+                setIsAddPending(false);
+              }
+            });
         } else {
-          const lastDate =
-            transactions.length > 0 ? transactions[0].date : null;
-          clearedFields.current.clear();
-          setNewTransactions(
-            makeTemporaryTransactions(
-              props.currentAccountId,
-              props.currentCategoryId,
-              lastDate,
-            ),
-          );
-          newNavigator.onEdit('temp', 'date');
-          props.onAdd(transactions);
+          finishAdd();
         }
       }
       shouldAdd.current = false;
@@ -3658,6 +3697,9 @@ export const TransactionTable = forwardRef(
     }
 
     function onCheckNewEnter(e: KeyboardEvent) {
+      if (inFlightAddGeneration.current === addFormGeneration.current) {
+        return;
+      }
       if (e.key === 'Enter') {
         if ((e.metaKey || e.ctrlKey) && e.shiftKey) {
           const current = latestState.current.newTransactions[0];
@@ -3776,6 +3818,13 @@ export const TransactionTable = forwardRef(
         subtransactions: TransactionEntity[] | null = null,
         updatedFieldName: keyof TransactionEntity | null = null,
       ) => {
+        if (
+          isTemporaryId(transaction.id) &&
+          inFlightAddGeneration.current === addFormGeneration.current
+        ) {
+          return;
+        }
+
         savePending.current = true;
 
         let groupedTransaction = subtransactions
@@ -3806,7 +3855,8 @@ export const TransactionTable = forwardRef(
           // Future refactor: we shouldn't need to iterate through the entire
           // transaction list to ungroup, just the new transactions.
           setNewTransactions(newTrans =>
-            // The form may have been cancelled while rules were running
+            // The form may have been cancelled or submitted while rules were running
+            inFlightAddGeneration.current !== addFormGeneration.current &&
             newTrans.some(t => t.id === groupedTransaction.id)
               ? ungroupTransactions(
                   updateTransaction(newTrans, groupedTransaction).data,
@@ -3825,6 +3875,9 @@ export const TransactionTable = forwardRef(
         const temporary = isTemporaryId(id);
 
         if (temporary) {
+          if (inFlightAddGeneration.current === addFormGeneration.current) {
+            return;
+          }
           const newTrans = latestState.current.newTransactions;
 
           if (id === newTrans[0].id) {
@@ -4151,6 +4204,7 @@ export const TransactionTable = forwardRef(
             onDistributeRemainder={onDistributeRemainder}
             onCloseAddTransaction={onCloseAddTransaction}
             onToggleSplit={onToggleSplit}
+            isAddPending={isAddPending}
             newTransactions={newTransactions ?? []}
             tableNavigator={tableNavigator}
             newNavigator={newNavigator}
