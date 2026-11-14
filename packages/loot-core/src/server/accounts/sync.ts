@@ -73,6 +73,12 @@ async function updateAccountBalance(id: AccountEntity['id'], balance: number) {
   await db.update('accounts', { id, balance_current: balance });
 }
 
+// Synced preferences store booleans as the strings 'true' / 'false'.
+async function readBoolPref(id: string, defaultValue: boolean) {
+  const data = await aqlQuery(q('preferences').filter({ id }).select('value'));
+  return String(data?.data?.[0]?.value ?? defaultValue) === 'true';
+}
+
 async function getAccountOldestTransaction(id): Promise<TransactionEntity> {
   return (
     await aqlQuery(
@@ -359,11 +365,7 @@ async function downloadAkahuTransactions(
 }
 
 function getImportPending(id: string): Promise<boolean> {
-  return aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-pending-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  return readBoolPref(`sync-import-pending-${id}`, true);
 }
 
 async function downloadEnableBankingTransactions(
@@ -534,11 +536,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
         .select('value'),
     ).then(data => data?.data?.[0]?.value),
     getImportPending(acctId),
-    aqlQuery(
-      q('preferences')
-        .filter({ id: `sync-import-notes-${acctId}` })
-        .select('value'),
-    ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true'),
+    readBoolPref(`sync-import-notes-${acctId}`, true),
   ]);
 
   const mappings = customMappingsRaw
@@ -861,11 +859,7 @@ export async function matchTransactions(
   const reimportDeleted =
     reimportDeletedOverride !== undefined
       ? reimportDeletedOverride
-      : await aqlQuery(
-          q('preferences')
-            .filter({ id: `sync-reimport-deleted-${acctId}` })
-            .select('value'),
-        ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+      : await readBoolPref(`sync-reimport-deleted-${acctId}`, true);
 
   const hasMatched = new Set();
   const exactMatchedParentIds = new Set<db.DbViewTransaction['id']>();
@@ -1146,23 +1140,17 @@ async function processBankSyncDownload(
   // that account sync sources can give two different transaction IDs even though it's the same transaction.
   const useStrictIdChecking = !acctRow.account_sync_source;
 
-  const importTransactions = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-transactions-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  const importTransactions = await readBoolPref(
+    `sync-import-transactions-${id}`,
+    true,
+  );
 
-  const isReviewTagEnabled = await aqlQuery(
-    q('preferences')
-      .filter({ id: 'flags.reviewNewTransactions' })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'false') === 'true');
+  const isReviewTagEnabled = await readBoolPref(
+    'flags.reviewNewTransactions',
+    false,
+  );
 
-  const updateDates = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-update-dates-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'false') === 'true');
+  const updateDates = await readBoolPref(`sync-update-dates-${id}`, false);
 
   /** Starting balance is actually the current balance of the account. */
   const {
