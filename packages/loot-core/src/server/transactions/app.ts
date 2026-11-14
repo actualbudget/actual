@@ -5,6 +5,7 @@ import { mutator } from '#server/mutators';
 import { undoable } from '#server/undo';
 import { q, Query } from '#shared/query';
 import type { QueryState } from '#shared/query';
+import { validForTransfer } from '#shared/transfer';
 import type {
   AccountEntity,
   CategoryGroupEntity,
@@ -16,6 +17,7 @@ import { exportQueryToCSV, exportToCSV } from './export/export-to-csv';
 import { parseFile } from './import/parse-file';
 import type { ParseFileOptions } from './import/parse-file';
 import { mergeTransactions } from './merge';
+import { linkTransfer } from './transfer';
 
 import { batchUpdateTransactions } from '.';
 
@@ -29,6 +31,7 @@ export type TransactionHandlers = {
   'transactions-export': typeof exportTransactions;
   'transactions-export-query': typeof exportTransactionsQuery;
   'transactions-merge': typeof mergeTransactions;
+  'transactions-link-transfer': typeof linkTransactionsAsTransfer;
   'get-earliest-transaction': typeof getEarliestTransaction;
   'get-latest-transaction': typeof getLatestTransaction;
 };
@@ -49,6 +52,34 @@ async function handleBatchUpdateTransactions({
   });
 
   return result;
+}
+
+async function linkTransactionsAsTransfer({
+  ids,
+}: {
+  ids: [TransactionEntity['id'], TransactionEntity['id']];
+}) {
+  if (ids?.length !== 2 || ids[0] === ids[1]) {
+    throw new Error(
+      'Linking a transfer is only possible with 2 distinct transactions, but found ' +
+        JSON.stringify(ids),
+    );
+  }
+  const [from, to] = await Promise.all(ids.map(id => db.getTransaction(id)));
+  if (!from || !to) {
+    throw new Error('Transaction not found: ' + (from ? ids[1] : ids[0]));
+  }
+  // A split transfers through its children, never through the parent
+  if (from.is_parent || to.is_parent) {
+    throw new Error('A split parent cannot be linked as a transfer');
+  }
+  if (!validForTransfer(from, to)) {
+    throw new Error(
+      'Transactions must be in different accounts, have opposite amounts, and not already be transfers',
+    );
+  }
+  await linkTransfer(from, to);
+  return {};
 }
 
 async function addTransaction(transaction: TransactionEntity) {
@@ -157,6 +188,10 @@ app.method(
   mutator(undoable(handleBatchUpdateTransactions)),
 );
 app.method('transactions-merge', mutator(undoable(mergeTransactions)));
+app.method(
+  'transactions-link-transfer',
+  mutator(undoable(linkTransactionsAsTransfer)),
+);
 
 app.method('transaction-add', mutator(addTransaction));
 app.method('transaction-update', mutator(updateTransaction));
