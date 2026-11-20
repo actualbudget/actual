@@ -15,6 +15,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
+import { getCoverSourceName } from '#components/budget/util';
 import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
 import { useCategoriesById } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
@@ -354,7 +355,10 @@ export function ExpenseCategoryListItem({
                   {
                     amount: format(amount, 'financial'),
                     toCategoryName: category.name,
-                    fromCategoryName: categoriesById[fromCategoryId].name,
+                    fromCategoryName: getCoverSourceName(
+                      fromCategoryId,
+                      categoriesById,
+                    ),
                   },
                 ),
               });

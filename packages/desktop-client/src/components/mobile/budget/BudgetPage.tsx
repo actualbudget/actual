@@ -48,7 +48,7 @@ import {
 } from '#budget';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
 import { clampMonth } from '#components/budget/MonthsContext';
-import { prewarmMonth } from '#components/budget/util';
+import { getCoverSourceName, prewarmMonth } from '#components/budget/util';
 import { FinancialText } from '#components/FinancialText';
 import { MobilePageHeader, Page } from '#components/Page';
 import { SyncRefresh } from '#components/SyncRefresh';
@@ -870,10 +870,10 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
                     `Covered {{toCategoryName}} overspending from {{fromCategoryName}}.`,
                     {
                       toCategoryName: category.name,
-                      fromCategoryName:
-                        fromCategoryId === 'to-budget'
-                          ? t('To Budget')
-                          : categoriesById[fromCategoryId].name,
+                      fromCategoryName: getCoverSourceName(
+                        fromCategoryId,
+                        categoriesById,
+                      ),
                     },
                   ),
                 });
