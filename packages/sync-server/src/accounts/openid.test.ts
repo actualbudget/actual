@@ -19,12 +19,17 @@ const provider = vi.hoisted(() => ({
   discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
+  clientCreated: vi.fn(),
+  metadata: {} as Record<string, unknown>,
 }));
 
 vi.mock('openid-client', async importOriginal => {
   const actual = await importOriginal<typeof OpenIdClient>();
   class Client {
     redirect_uris = ['https://actual.example/openid/callback'];
+    constructor(options: Record<string, unknown>) {
+      provider.clientCreated(options);
+    }
     callback = provider.callback;
     userinfo = provider.userinfo;
     authorizationUrl(params: Record<string, string>) {
@@ -36,13 +41,15 @@ vi.mock('openid-client', async importOriginal => {
     Issuer: {
       discover: async () => {
         await provider.discover();
-        return { Client };
+        return { Client, metadata: provider.metadata };
       },
     },
   };
 });
 
 beforeEach(() => {
+  provider.metadata = {};
+  provider.clientCreated.mockReset();
   getAccountDb().mutate("DELETE FROM sessions WHERE auth_method = 'openid'");
   getAccountDb().mutate(
     'INSERT INTO auth (method, active, extra_data) VALUES (?, 1, ?)',
@@ -269,3 +276,36 @@ it('rejects a login state reused with a different code', async () => {
     await loginWithOpenIdFinalize({ code: 'different-code', state }),
   ).toEqual({ error: 'invalid-or-expired-state' });
 });
+
+it.each([
+  ['the provider does not list algorithms', undefined, 'RS256'],
+  ['the provider lists only RS256', ['RS256'], 'RS256'],
+  [
+    'the provider lists RS256 after another algorithm',
+    ['ES256', 'RS256'],
+    'RS256',
+  ],
+  ['the provider lists only ES256', ['ES256'], 'ES256'],
+  ['the provider lists only EdDSA', ['EdDSA'], 'EdDSA'],
+  [
+    'the provider lists several non-RS256 algorithms',
+    ['ES384', 'ES256'],
+    'ES384',
+  ],
+  ['the provider lists only none', ['none'], 'RS256'],
+  ['the provider lists none and ES256', ['none', 'ES256'], 'ES256'],
+])(
+  'signs ID tokens with the right algorithm when %s',
+  async (_name, algs, expected) => {
+    provider.metadata = algs
+      ? { id_token_signing_alg_values_supported: algs }
+      : {};
+
+    const result = await loginWithOpenIdSetup('https://actual.example');
+
+    expect(result.error).toBeUndefined();
+    expect(provider.clientCreated).toHaveBeenCalledWith(
+      expect.objectContaining({ id_token_signed_response_alg: expected }),
+    );
+  },
+);
