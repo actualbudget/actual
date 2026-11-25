@@ -117,14 +117,11 @@ export function SelectedTransactionsButton({
     );
   }, [types.preview, selectedIds, getTransaction]);
 
-  // shortcut: only rows loaded in the table are checked; the review filter
-  // always loads the rows that have suggestions, so it is fine there
+  // Rows not loaded in the table count as having no suggestions
   const isSuggestionsEnabled = useFeatureFlag('transactionSuggestions');
-  const hasSuggestions = useMemo(
-    () =>
-      isSuggestionsEnabled &&
-      selectedIds.some(id => getTransaction(id)?.suggestions),
-    [isSuggestionsEnabled, selectedIds, getTransaction],
+  const allHaveSuggestions = useMemo(
+    () => selectedIds.every(id => getTransaction(id)?.suggestions),
+    [selectedIds, getTransaction],
   );
 
   const twoTransactions: [TransactionEntity, TransactionEntity] | undefined =
@@ -294,12 +291,40 @@ export function SelectedTransactionsButton({
     hotKeyOptions,
     [onEdit, selectedIds],
   );
-  // merge
+  // merge, otherwise accept suggestions
   useHotkeys(
     'g',
-    () => canMerge && onMergeTransactions(selectedIds),
+    () => {
+      if (canMerge) {
+        onMergeTransactions(selectedIds);
+      } else if (isSuggestionsEnabled && allHaveSuggestions) {
+        onAcceptSuggestions(selectedIds);
+      }
+    },
     hotKeyOptions,
-    [onMergeTransactions, selectedIds],
+    [
+      onMergeTransactions,
+      onAcceptSuggestions,
+      selectedIds,
+      canMerge,
+      isSuggestionsEnabled,
+      allHaveSuggestions,
+    ],
+  );
+  // dismiss suggestions
+  useHotkeys(
+    'i',
+    () =>
+      isSuggestionsEnabled &&
+      allHaveSuggestions &&
+      onDismissSuggestions(selectedIds),
+    hotKeyOptions,
+    [
+      onDismissSuggestions,
+      selectedIds,
+      isSuggestionsEnabled,
+      allHaveSuggestions,
+    ],
   );
   // make transfer
   useHotkeys(
@@ -376,15 +401,20 @@ export function SelectedTransactionsButton({
                     } as const,
                   ]),
 
-              ...(hasSuggestions
+              ...(isSuggestionsEnabled
                 ? [
                     {
                       name: 'accept-suggestions',
                       text: t('Accept suggestions'),
+                      // G merges when merging is possible
+                      key: canMerge ? undefined : 'G',
+                      disabled: !allHaveSuggestions,
                     } as const,
                     {
                       name: 'dismiss-suggestions',
                       text: t('Dismiss suggestions'),
+                      key: 'I',
+                      disabled: !allHaveSuggestions,
                     } as const,
                   ]
                 : []),
