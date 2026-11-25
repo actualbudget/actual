@@ -55,7 +55,6 @@ import type { TableRef } from './Account';
 import { Balances } from './Balance';
 import { BalanceHistoryGraph } from './BalanceHistoryGraph';
 import { ReconcileMenu, ReconcilingMessage } from './Reconcile';
-import { ReviewSuggestionsButton } from './ReviewSuggestionsButton';
 
 type AccountHeaderProps = {
   tableRef: TableRef;
@@ -380,11 +379,6 @@ export function AccountHeader({
             {/* @ts-expect-error fix me */}
             <FilterButton onApply={onApplyFilter} />
           </View>
-          <ReviewSuggestionsButton
-            accountId={accountId}
-            showReconciled={showReconciled}
-            onApplyFilter={onApplyFilter}
-          />
           <View style={{ flex: 1 }} />
 
           <Search
