@@ -12,14 +12,14 @@ To turn it on, go to **Settings → Experimental** and check **Transaction sugge
 
 ## Reviewing suggestions
 
-Suggested values show in the register in purple italics. When the field already has a value, the current value is shown struck through, followed by the suggestion. Each row with suggestions has two buttons in the category column:
+Suggested values show in the register in purple italics. A value for an empty field has a lightbulb in front of it. When the field already has a value, the current value is shown struck through, then an arrow, then the suggestion. Each row with suggestions has two buttons in the category column:
 
 - **✓** applies all of the row's suggestions
 - **✕** dismisses them
 
 Editing a field by hand replaces that field's suggestion. Accepting a suggestion on a reconciled transaction asks for confirmation first, like any other edit to a reconciled transaction.
 
-When an account has suggestions, its header shows **Review suggestions · N**. Clicking it filters the register to the transactions with suggestions; the same filter is available as **Has suggestions** in the filter menu. To handle many at once, select them and choose **Accept suggestions** or **Dismiss suggestions** from the selection menu.
+To see only the transactions with suggestions, add the **Has suggestions** filter from the filter menu. To handle many at once, select them and choose **Accept suggestions** (<kbd>G</kbd>) or **Dismiss suggestions** (<kbd>I</kbd>) from the selection menu. Both are disabled unless every selected transaction has a suggestion. When the two selected transactions can be merged, <kbd>G</kbd> merges them instead.
 
 Undo works for accepting and dismissing, as for any other edit.
 
@@ -43,7 +43,7 @@ When **Category learning** is on, Actual creates a rule after you categorize a p
 
 ## Trying it in the demo budget
 
-The demo budget (**Try the demo** on the welcome screen) contains one example of each kind of suggestion, plus two demo rules that use `suggest`. Experimental features are set per budget, so open the demo budget first, turn the feature on in its **Settings → Experimental**, then open **All accounts** and click **Review suggestions**.
+The demo budget (**Try the demo** on the welcome screen) contains one example of each kind of suggestion, plus two demo rules that use `suggest`. Experimental features are set per budget, so open the demo budget first, turn the feature on in its **Settings → Experimental**, then open **All accounts** and add the **Has suggestions** filter.
 
 ## Limitations
 
