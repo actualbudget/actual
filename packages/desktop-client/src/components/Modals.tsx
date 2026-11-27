@@ -13,9 +13,11 @@ import { useDispatch } from '#redux';
 
 import { EditSyncAccount } from './banksync/EditSyncAccount';
 import { AccountAutocompleteModal } from './modals/AccountAutocompleteModal';
+import { AccountGroupMenuModal } from './modals/AccountGroupMenuModal';
 import { AccountGroupsModal } from './modals/AccountGroupsModal';
 import { AccountMenuModal } from './modals/AccountMenuModal';
 import { AccountReconcileModal } from './modals/AccountReconcileModal';
+import { AddAccountMenuModal } from './modals/AddAccountMenuModal';
 import { AkahuInitialiseModal } from './modals/AkahuInitialiseModal';
 import { AllAccountsMenuModal } from './modals/AllAccountsMenuModal';
 import { ApiKeyModal } from './modals/ApiKeyModal';
@@ -149,10 +151,16 @@ export function Modals() {
           return <CreateLocalAccountModal key={key} {...modal.options} />;
 
         case 'new-account-group':
-          return <NewAccountGroupModal key={key} />;
+          return <NewAccountGroupModal key={key} {...modal.options} />;
 
         case 'account-groups':
           return <AccountGroupsModal key={key} {...modal.options} />;
+
+        case 'account-group-menu':
+          return <AccountGroupMenuModal key={key} {...modal.options} />;
+
+        case 'add-account-menu':
+          return <AddAccountMenuModal key={key} />;
 
         case 'close-account':
           return <CloseAccountModal key={key} {...modal.options} />;
