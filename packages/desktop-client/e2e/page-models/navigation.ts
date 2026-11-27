@@ -187,8 +187,4 @@ export class Navigation {
       .getByRole('navigation', { name: 'Sidebar' })
       .getByRole('row', { name: new RegExp(`^${accountName}`) });
   }
-
-  async rightClickBudgetName() {
-    await this.page.getByTestId('budget-name').click({ button: 'right' });
-  }
 }
