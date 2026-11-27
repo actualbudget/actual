@@ -34,7 +34,7 @@ import { CollapseChevron } from './CollapseChevron';
 import { CountPill } from './CountPill';
 import { DragHandle } from './DragHandle';
 import { SidebarBalance } from './SidebarBalance';
-import { dropZoneStyle, groupLabelStyle } from './styles';
+import { dropZoneStyle, focusRingStyle, groupLabelStyle } from './styles';
 import { SyncErrorRollup } from './SyncErrorRollup';
 import { useTreeItemEditing } from './treeItemEditing';
 import { treeKeys } from './treeKeys';
@@ -128,6 +128,7 @@ export function AccountGroupHeader({
               '[data-hovered] > &, [data-focus-visible] > &': {
                 backgroundColor: theme.sidebarItemBackgroundHover,
               },
+              '[data-focus-visible] > &': focusRingStyle,
             })}
           >
             <Button

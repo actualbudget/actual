@@ -25,6 +25,7 @@ import { isTouchDevice } from '#util/isTouchDevice';
 import { AccountHoverCard } from './AccountHoverCard';
 import { DragHandle } from './DragHandle';
 import { SidebarBalance } from './SidebarBalance';
+import { focusRingStyle } from './styles';
 import { SyncDot, useSyncDotLabel } from './SyncDot';
 import type { SyncDotStatus } from './SyncDot';
 import { useTreeItemEditing } from './treeItemEditing';
@@ -137,6 +138,7 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
             ? theme.sidebarItemBackgroundSelected
             : theme.sidebarItemBackgroundHover,
         },
+        '&[data-focus-visible]': focusRingStyle,
         '&[data-dragging]': { opacity: 0.5 },
       })}
     >
