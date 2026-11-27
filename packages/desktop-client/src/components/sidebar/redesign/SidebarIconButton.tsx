@@ -15,6 +15,7 @@ type SidebarIconButtonProps = {
     | ComponentType<SVGProps<SVGSVGElement>>;
   label: string;
   isToggledOn?: boolean;
+  isMenuOpen?: boolean;
   isDisabled?: boolean;
   onPress: ComponentProps<typeof Button>['onPress'];
 };
@@ -23,9 +24,13 @@ export function SidebarIconButton({
   Icon,
   label,
   isToggledOn,
+  isMenuOpen,
   isDisabled,
   onPress,
 }: SidebarIconButtonProps) {
+  const opensMenu = isMenuOpen != null;
+  const isActive = isToggledOn === true || isMenuOpen === true;
+
   return (
     <Tooltip
       content={label}
@@ -36,14 +41,16 @@ export function SidebarIconButton({
       <Button
         variant="bare"
         aria-label={label}
-        aria-pressed={isToggledOn}
+        aria-pressed={opensMenu ? undefined : isToggledOn}
+        aria-haspopup={opensMenu ? 'menu' : undefined}
+        aria-expanded={opensMenu ? isMenuOpen : undefined}
         isDisabled={isDisabled}
         onPress={onPress}
         className={css({
-          color: isToggledOn
+          color: isActive
             ? theme.sidebarItemTextSelected
             : theme.sidebarTextSubdued,
-          backgroundColor: isToggledOn
+          backgroundColor: isActive
             ? theme.sidebarControlBackground
             : 'transparent',
           '&[data-hovered], &[data-focus-visible]': {
