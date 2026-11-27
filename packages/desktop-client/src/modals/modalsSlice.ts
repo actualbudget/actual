@@ -4,6 +4,7 @@ import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { File } from '@actual-app/core/types/file';
 import type {
   AccountEntity,
+  AccountGroupEntity,
   BankSyncCredentialSource,
   CategoryEntity,
   CategoryGroupEntity,
@@ -59,10 +60,19 @@ export type Modal =
       name: 'add-account';
       options: {
         upgradingAccountId?: string;
+        accountGroupId?: AccountGroupEntity['id'];
+        offBudget?: boolean;
       };
     }
   | {
       name: 'add-local-account';
+      options?: {
+        accountGroupId?: AccountGroupEntity['id'];
+        offBudget?: boolean;
+      };
+    }
+  | {
+      name: 'new-account-group';
     }
   | {
       name: 'account-groups';
