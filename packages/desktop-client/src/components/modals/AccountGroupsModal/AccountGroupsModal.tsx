@@ -124,6 +124,7 @@ export function AccountGroupsModal({ accountId }: AccountGroupsModalProps) {
                 <AccountGroupAutocomplete
                   key={selectedGroupId ?? 'none'}
                   groups={groups}
+                  allowCreate
                   value={null}
                   inputProps={{
                     placeholder: t('Find or create a group…'),

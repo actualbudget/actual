@@ -13,6 +13,7 @@ import { useDispatch } from '#redux';
 
 import { EditSyncAccount } from './banksync/EditSyncAccount';
 import { AccountAutocompleteModal } from './modals/AccountAutocompleteModal';
+import { AccountGroupAutocompleteModal } from './modals/AccountGroupAutocompleteModal';
 import { AccountGroupsModal } from './modals/AccountGroupsModal';
 import { AccountMenuModal } from './modals/AccountMenuModal';
 import { AccountReconcileModal } from './modals/AccountReconcileModal';
@@ -243,6 +244,9 @@ export function Modals() {
           return (
             <CategoryGroupAutocompleteModal key={key} {...modal.options} />
           );
+
+        case 'account-group-autocomplete':
+          return <AccountGroupAutocompleteModal key={key} {...modal.options} />;
 
         case 'account-autocomplete':
           return <AccountAutocompleteModal key={key} {...modal.options} />;
