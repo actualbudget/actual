@@ -93,7 +93,7 @@ export function SidebarShell({
                 transition: 'opacity .25s, width .25s',
                 width: hasWindowButtons || isFloating ? null : 0,
               } as CSSProperties,
-              '&:hover .float': {
+              '&:hover .float, & .float:focus-within': {
                 opacity: 1,
                 width: hasWindowButtons ? null : 'auto',
               } as CSSProperties,
