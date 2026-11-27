@@ -44,7 +44,6 @@ import { bucketKey } from '#components/sidebar/redesign/useSidebarCollapseState'
 import { CellValue, CellValueText } from '#components/spreadsheet/CellValue';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -404,9 +403,7 @@ function AllAccountList({
   const closedAccounts = accounts.filter(account => account.closed === 1);
   const hasLinkedAccounts = accounts.some(account => account.bank != null);
 
-  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
-  const { data: accountGroups = [] } = useAccountGroups();
-  const groups = isAccountGroupsEnabled ? accountGroups : [];
+  const { data: groups = [] } = useAccountGroups();
   const groupIds = new Set(groups.map(group => group.id));
   const onBudget = buildAccountSide(onBudgetAccounts, groups);
   const offBudget = buildAccountSide(offBudgetAccounts, groups);
@@ -438,15 +435,9 @@ function AllAccountList({
           rightContent={
             <Button
               variant="bare"
-              aria-label={
-                isAccountGroupsEnabled
-                  ? t('Add account or group')
-                  : t('Add account')
-              }
+              aria-label={t('Add account or group')}
               style={{ margin: 10 }}
-              onPress={
-                isAccountGroupsEnabled ? onAddAccountOrGroup : onAddAccount
-              }
+              onPress={onAddAccountOrGroup}
             >
               <SvgAdd width={20} height={20} />
             </Button>

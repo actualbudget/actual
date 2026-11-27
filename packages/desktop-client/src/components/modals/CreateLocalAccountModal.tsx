@@ -61,7 +61,6 @@ export function CreateLocalAccountModal({
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const isUsingServer = useSyncServerStatus() !== 'no-server';
-  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const { data: accounts = [] } = useAccounts();
   const { data: groups = [] } = useAccountGroups();
   const queryClient = useQueryClient();
@@ -112,11 +111,9 @@ export function CreateLocalAccountModal({
           balance: toRelaxedNumber(balance),
           offBudget: offbudget,
           accountGroupId:
-            isAccountGroupsEnabled && accountGroupId !== PENDING_GROUP_ID
-              ? accountGroupId
-              : null,
+            accountGroupId !== PENDING_GROUP_ID ? accountGroupId : null,
           newAccountGroupName:
-            isAccountGroupsEnabled && accountGroupId === PENDING_GROUP_ID
+            accountGroupId === PENDING_GROUP_ID
               ? (newGroupName ?? undefined)
               : undefined,
         },
@@ -262,39 +259,37 @@ export function CreateLocalAccountModal({
                 </View>
               </View>
 
-              {isAccountGroupsEnabled && (
-                <InlineField label={t('Group')} width="100%">
-                  <View style={{ flex: 1 }}>
-                    <AccountGroupAutocomplete
-                      groups={groupOptions}
-                      value={accountGroupId}
-                      inputProps={{
-                        'aria-label': t('Account group'),
-                        placeholder: t('None'),
-                      }}
-                      onSelect={(groupId, rawValue) => {
-                        if (
-                          groupId === NEW_ACCOUNT_GROUP_ID &&
-                          rawValue.trim() !== ''
-                        ) {
-                          setNewGroupName(rawValue.trim());
-                          setAccountGroupId(PENDING_GROUP_ID);
-                          return;
-                        }
-                        if (groupId === PENDING_GROUP_ID) {
-                          return;
-                        }
-                        setNewGroupName(null);
-                        setAccountGroupId(
-                          groupId && groupId !== NEW_ACCOUNT_GROUP_ID
-                            ? groupId
-                            : null,
-                        );
-                      }}
-                    />
-                  </View>
-                </InlineField>
-              )}
+              <InlineField label={t('Group')} width="100%">
+                <View style={{ flex: 1 }}>
+                  <AccountGroupAutocomplete
+                    groups={groupOptions}
+                    value={accountGroupId}
+                    inputProps={{
+                      'aria-label': t('Account group'),
+                      placeholder: t('None'),
+                    }}
+                    onSelect={(groupId, rawValue) => {
+                      if (
+                        groupId === NEW_ACCOUNT_GROUP_ID &&
+                        rawValue.trim() !== ''
+                      ) {
+                        setNewGroupName(rawValue.trim());
+                        setAccountGroupId(PENDING_GROUP_ID);
+                        return;
+                      }
+                      if (groupId === PENDING_GROUP_ID) {
+                        return;
+                      }
+                      setNewGroupName(null);
+                      setAccountGroupId(
+                        groupId && groupId !== NEW_ACCOUNT_GROUP_ID
+                          ? groupId
+                          : null,
+                      );
+                    }}
+                  />
+                </View>
+              </InlineField>
 
               <InlineField label={t('Balance')} width="100%">
                 {isCalculatorEnabled ? (
