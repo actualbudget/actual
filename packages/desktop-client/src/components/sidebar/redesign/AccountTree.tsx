@@ -16,7 +16,6 @@ type AccountTreeProps = {
   label: string;
   side: AccountTreeSide;
   buckets: GroupBucket[];
-  showSyncDot: boolean;
   isDragDisabled: boolean;
   isBucketOpen?: (bucket: GroupBucket) => boolean;
   onToggleBucket?: (bucket: GroupBucket) => void;
@@ -26,7 +25,6 @@ export function AccountTree({
   label,
   side,
   buckets,
-  showSyncDot,
   isDragDisabled,
   isBucketOpen,
   onToggleBucket,
@@ -64,14 +62,13 @@ export function AccountTree({
         dragAndDropHooks={dragAndDropHooks}
         className={css({ outline: 'none' })}
       >
-        {buckets.map(bucket =>
+        {buckets.map((bucket, index) =>
           bucket.group == null ? (
             bucket.accounts.map(account => (
               <AccountRow
                 key={treeKeys.account(account.id)}
                 account={account}
                 isClosed={side === 'closed'}
-                showSyncDot={showSyncDot}
               />
             ))
           ) : (
@@ -81,7 +78,7 @@ export function AccountTree({
               side={side === 'off' ? 'off' : 'on'}
               accounts={bucket.accounts}
               failedCount={bucket.failedCount}
-              showSyncDot={showSyncDot}
+              hasTopGap={index > 0}
               isDropZoneActive={isGroupDropZoneActive(bucket.group.id)}
             />
           ),

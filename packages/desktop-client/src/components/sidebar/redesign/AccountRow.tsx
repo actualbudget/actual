@@ -33,14 +33,9 @@ import { treeKeys } from './treeKeys';
 type AccountRowProps = {
   account: AccountEntity;
   isClosed?: boolean;
-  showSyncDot?: boolean;
 };
 
-export function AccountRow({
-  account,
-  isClosed,
-  showSyncDot,
-}: AccountRowProps) {
+export function AccountRow({ account, isClosed }: AccountRowProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const location = useLocation();
@@ -100,7 +95,7 @@ export function AccountRow({
     ],
   });
 
-  let status: SyncDotStatus = 'unlinked';
+  let status: SyncDotStatus | null = null;
   if (!isClosed && account.bank) {
     if (isAccountFailedSync(account)) {
       status = 'error';
@@ -146,7 +141,7 @@ export function AccountRow({
       })}
     >
       <TreeItemContent>
-        {({ level, isHovered, isFocusVisible }) => (
+        {({ isHovered, isFocusVisible }) => (
           <AccountHoverCard
             account={account}
             isDisabled={isContextMenuOpen || isEditing}
@@ -158,9 +153,8 @@ export function AccountRow({
                 gap: spacing.xs,
                 paddingBlock: spacing.xs,
                 paddingRight: spacing.sm,
-                paddingLeft: level > 1 ? spacing.xs + spacing.sm : spacing.xs,
+                paddingLeft: spacing.xs + spacing.sm,
                 fontSize: 13,
-                textDecoration: isClosed ? 'line-through' : 'none',
               }}
             >
               <View
@@ -170,7 +164,7 @@ export function AccountRow({
                   alignItems: 'center',
                 }}
               >
-                {showSyncDot && <SyncDot status={status} />}
+                {status != null && <SyncDot status={status} />}
               </View>
               {isEditing ? (
                 <InitialFocus>
@@ -196,7 +190,9 @@ export function AccountRow({
                   {account.name}
                 </Text>
               )}
-              <Text style={styles.visuallyHidden}>{statusLabel}</Text>
+              {statusLabel != null && (
+                <Text style={styles.visuallyHidden}>{statusLabel}</Text>
+              )}
               <SidebarBalance
                 binding={bindings.accountBalance(account.id)}
                 style={{

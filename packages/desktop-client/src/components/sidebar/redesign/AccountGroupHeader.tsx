@@ -44,7 +44,7 @@ type AccountGroupHeaderProps = {
   side: 'on' | 'off';
   accounts: AccountEntity[];
   failedCount: number;
-  showSyncDot: boolean;
+  hasTopGap: boolean;
   isDropZoneActive: boolean;
 };
 
@@ -53,7 +53,7 @@ export function AccountGroupHeader({
   side,
   accounts,
   failedCount,
-  showSyncDot,
+  hasTopGap,
   isDropZoneActive,
 }: AccountGroupHeaderProps) {
   const { t } = useTranslation();
@@ -108,6 +108,7 @@ export function AccountGroupHeader({
         outline: 'none',
         borderRadius: radius.sm,
         marginBottom: spacing.xxs,
+        marginTop: hasTopGap ? spacing.sm : 0,
         ...(isDropZoneActive && dropZoneStyle),
         '&[data-dragging]': { opacity: 0.5 },
       })}
@@ -192,11 +193,7 @@ export function AccountGroupHeader({
         )}
       </TreeItemContent>
       {accounts.map(account => (
-        <AccountRow
-          key={treeKeys.account(account.id)}
-          account={account}
-          showSyncDot={showSyncDot}
-        />
+        <AccountRow key={treeKeys.account(account.id)} account={account} />
       ))}
     </TreeItem>
   );
