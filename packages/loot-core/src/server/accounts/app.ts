@@ -559,16 +559,27 @@ async function createAccount({
   balance = 0,
   offBudget = false,
   closed = false,
+  accountGroupId,
+  newAccountGroupName,
 }: {
   name: string;
   balance?: number | undefined;
   offBudget?: boolean | undefined;
   closed?: boolean | undefined;
+  accountGroupId?: AccountGroupEntity['id'] | null | undefined;
+  newAccountGroupName?: AccountGroupEntity['name'] | undefined;
 }) {
+  const groupName = newAccountGroupName?.trim();
+  const groupId =
+    groupName != null && groupName !== ''
+      ? await db.insertAccountGroup({ name: groupName })
+      : accountGroupId;
+
   const id: AccountEntity['id'] = await db.insertAccount({
     name,
     offbudget: offBudget ? 1 : 0,
     closed: closed ? 1 : 0,
+    ...(groupId != null && { account_group_id: groupId }),
   });
 
   await db.insertPayee({
