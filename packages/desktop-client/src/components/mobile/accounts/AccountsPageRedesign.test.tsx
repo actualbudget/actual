@@ -7,7 +7,6 @@ import type {
   AccountEntity,
   AccountGroupEntity,
 } from '@actual-app/core/types/models';
-import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -24,7 +23,7 @@ import {
 import { setPrefs } from '#prefs/prefsSlice';
 import * as bindings from '#spreadsheet/bindings';
 
-import { AccountsPage } from './AccountsPage';
+import { AccountsPageRedesign } from './AccountsPageRedesign';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -109,13 +108,11 @@ function CurrentPath() {
 type RenderOptions = {
   accounts?: AccountEntity[];
   groups?: AccountGroupEntity[];
-  syncedPrefs?: SyncedPrefs;
 };
 
 function renderAccountsPage({
   accounts = defaultAccounts,
   groups = [everyday, property],
-  syncedPrefs = {},
 }: RenderOptions = {}) {
   initServer({
     'create-query': async () => 'ok',
@@ -130,14 +127,14 @@ function renderAccountsPage({
   queryClient.setQueryData(accountGroupQueries.list().queryKey, groups);
   const store = configureTestAppStore({ queryClient });
   store.dispatch(
-    setPrefs({ local: { id: BUDGET_ID }, global: {}, synced: syncedPrefs }),
+    setPrefs({ local: { id: BUDGET_ID }, global: {}, synced: {} }),
   );
 
   render(
     <TestProviders queryClient={queryClient} store={store}>
       <SpreadsheetProvider>
         <MemoryRouter initialEntries={['/accounts']}>
-          <AccountsPage />
+          <AccountsPageRedesign />
           <CurrentPath />
         </MemoryRouter>
       </SpreadsheetProvider>
@@ -154,7 +151,7 @@ function accountNames(listName: string) {
     .map(name => name.textContent);
 }
 
-describe('AccountsPage', () => {
+describe('AccountsPageRedesign', () => {
   const scrollIntoView = vi.fn();
 
   beforeEach(() => {
@@ -342,8 +339,7 @@ describe('AccountsPage', () => {
     expect(unlinkedRow.childElementCount).toBe(linkedRow.childElementCount);
   });
 
-  describe('with the new sidebar enabled', () => {
-    const syncedPrefs: SyncedPrefs = { 'flags.newSidebarUI': 'true' };
+  describe('with account groups', () => {
     const everydayKey = bucketKey('on', {
       group: everyday,
       accounts: [checking, creditCard],
@@ -351,7 +347,7 @@ describe('AccountsPage', () => {
     });
 
     it('lists accounts under their group with the group total', async () => {
-      renderAccountsPage({ syncedPrefs });
+      renderAccountsPage();
 
       const everydayRow = await screen.findByRole('button', {
         name: /Everyday.*1,049\.75/,
@@ -367,7 +363,7 @@ describe('AccountsPage', () => {
 
     it('collapses a group to its total and account count', async () => {
       const user = userEvent.setup();
-      renderAccountsPage({ syncedPrefs });
+      renderAccountsPage();
 
       const everydayRow = await screen.findByRole('button', {
         name: /Everyday/,
@@ -385,7 +381,7 @@ describe('AccountsPage', () => {
 
     it('saves the collapse state where the sidebar reads it', async () => {
       const user = userEvent.setup();
-      renderAccountsPage({ syncedPrefs });
+      renderAccountsPage();
 
       await user.click(await screen.findByRole('button', { name: /Everyday/ }));
 
@@ -399,7 +395,7 @@ describe('AccountsPage', () => {
         OPEN_STATE_KEY,
         JSON.stringify({ [everydayKey]: false }),
       );
-      renderAccountsPage({ syncedPrefs });
+      renderAccountsPage();
 
       expect(
         await screen.findByRole('button', { name: /Everyday/ }),
@@ -416,24 +412,11 @@ describe('AccountsPage', () => {
         OPEN_STATE_KEY,
         JSON.stringify({ [everydayKey]: false }),
       );
-      renderAccountsPage({ syncedPrefs });
+      renderAccountsPage();
 
       await user.click(await screen.findByRole('button', { name: /Everyday/ }));
 
       expect(accountNames('Everyday')).toEqual(['Checking', 'Credit Card']);
     });
-  });
-
-  it('lists grouped accounts in their section while the new sidebar is off', async () => {
-    renderAccountsPage();
-
-    await screen.findByRole('option', { name: /Checking/ });
-
-    expect(accountNames('On budget accounts')).toEqual([
-      'Checking',
-      'Savings',
-      'Credit Card',
-    ]);
-    expect(accountNames('Off budget accounts')).toEqual(['Mortgage', 'House']);
   });
 });
