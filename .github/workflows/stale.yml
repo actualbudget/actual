@@ -42,6 +42,7 @@ jobs:
           stale-pr-message: ':wave: Hi! It looks like this PR has had failing CI for a day now. Please push a fix or leave a comment, or this will be closed in 2 days.'
           close-pr-message: 'This PR was closed because it has had failing CI with no activity for 3 days. If you would like to resume working on this, please open a new PR and reference this one.'
           days-before-stale: 1
+          stale-pr-label: 'Stale: failing CI'
           any-of-labels: ':x: failing CI'
           days-before-close: 2
           days-before-issue-stale: -1
@@ -55,6 +56,7 @@ jobs:
           stale-pr-message: ':wave: Hi! It looks like changes were requested on this PR a week ago and it has not been updated since. Please push the changes or leave a comment, or this will be closed in 7 days.'
           close-pr-message: 'This PR was closed because it has had changes requested with no activity for 14 days. If you would like to resume working on this, please open a new PR and reference this one.'
           days-before-stale: 7
+          stale-pr-label: 'Stale: changes requested'
           any-of-labels: ':warning: changes requested'
           days-before-close: 7
           days-before-issue-stale: -1
