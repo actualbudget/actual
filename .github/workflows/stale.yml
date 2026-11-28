@@ -37,6 +37,16 @@ jobs:
       pull-requests: write
     runs-on: depot-ubuntu-latest
     steps:
+      # actions/stale skips PRs without the trigger label, so it never removes
+      # its own stale label once CI is fixed. Do that here.
+      - name: Remove stale label from PRs that no longer have failing CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --search 'label:"Stale: failing CI" -label:":x: failing CI"' \
+            --json number --jq '.[].number' |
+            xargs -I{} gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/{}/labels/Stale%3A%20failing%20CI"
       - uses: actions/stale@b5d41d4e1d5dceea10e7104786b73624c18a190f # v10.2.0
         with:
           stale-pr-message: ':wave: Hi! It looks like this PR has had failing CI for a day now. Please push a fix or leave a comment, or this will be closed in 2 days.'
@@ -51,6 +61,15 @@ jobs:
       pull-requests: write
     runs-on: depot-ubuntu-latest
     steps:
+      # Same cleanup as above, for PRs whose requested changes were addressed.
+      - name: Remove stale label from PRs that no longer have changes requested
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh pr list --repo "$GITHUB_REPOSITORY" --limit 100 \
+            --search 'label:"Stale: changes requested" -label:":warning: changes requested"' \
+            --json number --jq '.[].number' |
+            xargs -I{} gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/{}/labels/Stale%3A%20changes%20requested"
       - uses: actions/stale@b5d41d4e1d5dceea10e7104786b73624c18a190f # v10.2.0
         with:
           stale-pr-message: ':wave: Hi! It looks like changes were requested on this PR a week ago and it has not been updated since. Please push the changes or leave a comment, or this will be closed in 7 days.'
