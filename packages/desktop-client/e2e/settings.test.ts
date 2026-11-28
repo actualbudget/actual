@@ -124,8 +124,9 @@ test.describe('Settings', () => {
       await page.setViewportSize({ width, height: 900 });
       if (width === 375) {
         await expect(
-          page.getByRole('navigation', { name: 'Settings' }),
-        ).toBeVisible();
+          page.getByRole('navigation', { name: 'Sidebar' }),
+        ).toBeHidden();
+        await expect(page.getByRole('navigation')).toBeVisible();
       }
       await indicator.scrollIntoViewIfNeeded();
       await page.screenshot({
