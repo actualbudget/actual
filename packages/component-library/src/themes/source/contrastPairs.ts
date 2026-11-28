@@ -98,6 +98,8 @@ export const contrastPairs: ContrastPair[] = [
     'sidebarBackground',
   ),
   text('sidebarBudgetName', 'sidebarBackground'),
+  secondary('sidebarTextSubdued', 'sidebarBackground'),
+  secondary('sidebarTextMuted', 'sidebarBackground'),
 
   text('settingsCardText', 'settingsCardBackground'),
   secondary('settingsCardTextSubdued', 'settingsCardBackground'),
