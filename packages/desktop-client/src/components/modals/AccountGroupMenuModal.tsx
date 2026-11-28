@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -13,7 +13,7 @@ import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { buildAccountSide } from '#components/sidebar/redesign/useSidebarAccountTree';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
-import { replaceModal } from '#modals/modalsSlice';
+import { collapseModals, replaceModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
@@ -28,7 +28,7 @@ export function AccountGroupMenuModal({
 }: AccountGroupMenuModalProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
-  const { data: groups = [] } = useAccountGroups();
+  const { data: groups = [], isPlaceholderData } = useAccountGroups();
   const { data: accounts = [] } = useAccounts();
   const updateGroup = useUpdateAccountGroupMutation();
   const moveGroup = useMoveAccountGroupMutation();
@@ -36,6 +36,13 @@ export function AccountGroupMenuModal({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   const group = groups.find(item => item.id === groupId);
+  const isGroupGone = !isPlaceholderData && group == null;
+  useEffect(() => {
+    if (isGroupGone) {
+      dispatch(collapseModals({ rootModalName: 'account-group-menu' }));
+    }
+  }, [dispatch, isGroupGone]);
+
   if (!group) {
     return null;
   }

@@ -20,7 +20,9 @@ import {
   ModalTitle,
 } from '#components/common/Modal';
 import { useAccountGroups } from '#hooks/useAccountGroups';
+import { collapseModals } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
+import { useDispatch } from '#redux';
 
 type NewAccountGroupModalProps = NonNullable<
   Extract<ModalType, { name: 'new-account-group' }>['options']
@@ -28,6 +30,7 @@ type NewAccountGroupModalProps = NonNullable<
 
 export function NewAccountGroupModal({ accountId }: NewAccountGroupModalProps) {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const { data: groups = [] } = useAccountGroups();
   const createGroup = useCreateAccountGroupMutation();
   const updateAccount = useUpdateAccountMutation();
@@ -61,12 +64,14 @@ export function NewAccountGroupModal({ accountId }: NewAccountGroupModalProps) {
             { name: name.trim() },
             {
               onSuccess: groupId => {
-                if (accountId != null) {
-                  updateAccount.mutate({
-                    account: { id: accountId, account_group_id: groupId },
-                  });
+                if (accountId == null) {
+                  state.close();
+                  return;
                 }
-                state.close();
+                updateAccount.mutate({
+                  account: { id: accountId, account_group_id: groupId },
+                });
+                dispatch(collapseModals({ rootModalName: 'account-groups' }));
               },
             },
           );

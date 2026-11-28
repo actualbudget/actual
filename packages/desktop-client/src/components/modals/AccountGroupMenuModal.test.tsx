@@ -14,6 +14,7 @@ import {
   createTestQueryClient,
   TestProviders,
 } from '#mocks';
+import { pushModal } from '#modals/modalsSlice';
 
 import { AccountGroupMenuModal } from './AccountGroupMenuModal';
 
@@ -189,6 +190,39 @@ describe('AccountGroupMenuModal', () => {
 
     expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
     expect(sent).toEqual([]);
+  });
+
+  it('closes itself when its group no longer exists', async () => {
+    initServer({
+      'account-groups-get': async () => groups,
+      'accounts-get': async () => accounts,
+    });
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(accountGroupQueries.list().queryKey, groups);
+    queryClient.setQueryData(accountQueries.list().queryKey, accounts);
+    const store = configureTestAppStore({ queryClient });
+    store.dispatch(
+      pushModal({
+        modal: { name: 'account-groups', options: { accountId: 'checking' } },
+      }),
+    );
+    store.dispatch(
+      pushModal({
+        modal: { name: 'account-group-menu', options: { groupId: 'gone' } },
+      }),
+    );
+
+    render(
+      <TestProviders queryClient={queryClient} store={store}>
+        <AccountGroupMenuModal groupId="gone" />
+      </TestProviders>,
+    );
+
+    await waitFor(() =>
+      expect(store.getState().modals.modalStack).toEqual([
+        { name: 'account-groups', options: { accountId: 'checking' } },
+      ]),
+    );
   });
 
   it('starts a new account in the group on the same side', async () => {

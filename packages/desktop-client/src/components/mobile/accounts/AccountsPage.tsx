@@ -787,7 +787,11 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
     };
 
     const { dragAndDropHooks } = useDragAndDrop({
-      getItems: keys => [...keys].map(key => ({ [dragType]: String(key) })),
+      getItems: keys =>
+        [...keys].map(key => ({
+          [dragType]: String(key),
+          'text/plain': String(key),
+        })),
       acceptedDragTypes: [dragType],
       renderDropIndicator: target => {
         return (
