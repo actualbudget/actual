@@ -114,7 +114,7 @@ export function AccountGroupHeader({
       })}
     >
       <TreeItemContent>
-        {({ isExpanded }) => (
+        {({ isExpanded, isHovered, isFocusVisible }) => (
           <View
             className={css({
               flexDirection: 'row',
@@ -125,10 +125,10 @@ export function AccountGroupHeader({
               paddingRight: spacing.sm,
               borderRadius: radius.sm,
               cursor: 'pointer',
-              '[data-hovered] > &, [data-focus-visible] > &': {
+              ...((isHovered || isFocusVisible) && {
                 backgroundColor: theme.sidebarItemBackgroundHover,
-              },
-              '[data-focus-visible] > &': focusRingStyle,
+              }),
+              ...(isFocusVisible && focusRingStyle),
             })}
           >
             <Button
@@ -147,6 +147,8 @@ export function AccountGroupHeader({
                 color: 'inherit',
                 cursor: 'pointer',
                 outline: 'none',
+                borderRadius: radius.sm,
+                '&[data-focus-visible]': focusRingStyle,
               })}
             >
               <CollapseChevron isOpen={isExpanded} />
