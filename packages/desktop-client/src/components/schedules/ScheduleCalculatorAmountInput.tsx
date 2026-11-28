@@ -4,14 +4,13 @@ import { View } from '@actual-app/components/view';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
-
-type BetweenAmount = { num1: number; num2: number };
+import type { AmountRange } from '#components/util/betweenRange';
 
 type ScheduleCalculatorAmountInputProps = {
   id?: string;
   /** A single amount, or a range for the "is between" operator */
-  amount: null | number | BetweenAmount;
-  onChange: (amount: number | BetweenAmount) => void;
+  amount: null | number | AmountRange;
+  onChange: (amount: number | AmountRange) => void;
 };
 
 const inputStyle = { flex: 1, minWidth: 0 };

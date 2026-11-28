@@ -75,7 +75,8 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
         transform: isOpenDebounced ? 'translateY(0)' : 'translateY(100%)',
         transitionProperty: 'transform',
         transitionDuration: '100ms',
-        zIndex: 10,
+        // Above sticky table headers and the mobile nav, below modals
+        zIndex: 300,
         ...styles.shadowLarge,
       }}
     >

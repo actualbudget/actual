@@ -84,6 +84,16 @@ export function TransferModal({
 
   const toCategory = categories.find(c => c.id === toCategoryId);
 
+  const amountStyle = {
+    marginLeft: styles.mobileEditingPadding,
+    marginRight: styles.mobileEditingPadding,
+  };
+  const onAmountEnter = () => {
+    if (!toCategoryId) {
+      openCategoryModal();
+    }
+  };
+
   return (
     <Modal
       name="transfer"
@@ -105,35 +115,21 @@ export function TransferModal({
                   value={integerToAmount(amount)}
                   autoFocus
                   autoFocusDelay={150}
-                  style={{
-                    marginLeft: styles.mobileEditingPadding,
-                    marginRight: styles.mobileEditingPadding,
-                  }}
+                  style={amountStyle}
                   onChange={newAmount => setAmount(amountToInteger(newAmount))}
-                  onEnter={() => {
-                    if (!toCategoryId) {
-                      openCategoryModal();
-                    }
-                  }}
+                  onEnter={onAmountEnter}
                 />
               ) : (
                 <InitialFocus>
                   <AmountInput
                     value={amount}
                     autoDecimals={String(hideFraction) !== 'true'}
-                    style={{
-                      marginLeft: styles.mobileEditingPadding,
-                      marginRight: styles.mobileEditingPadding,
-                    }}
+                    style={amountStyle}
                     inputStyle={{
                       height: styles.mobileMinHeight,
                     }}
                     onUpdate={setAmount}
-                    onEnter={() => {
-                      if (!toCategoryId) {
-                        openCategoryModal();
-                      }
-                    }}
+                    onEnter={onAmountEnter}
                   />
                 </InitialFocus>
               )}

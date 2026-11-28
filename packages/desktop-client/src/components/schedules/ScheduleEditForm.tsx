@@ -569,8 +569,6 @@ export function ScheduleEditForm({
             fields={['date', 'payee', 'notes', 'amount']}
             style={{
               ...styles.tableContainer,
-              // Keeps the sticky table header beneath the mobile calculator
-              isolation: 'isolate',
               marginTop: 5,
               maxHeight: 200,
             }}
