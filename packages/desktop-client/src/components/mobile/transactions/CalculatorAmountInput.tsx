@@ -225,8 +225,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   }
 
   const toggleSign = () => {
-    setIsNegative(!isNegative);
-    onChangeAmount(-liveValue);
+    const newAmount = -liveValue;
+    // An expression can leave the amount's sign differing from the chosen
+    // one, so follow the amount; a zero has only the chosen sign to go by
+    setIsNegative(newAmount === 0 ? !isNegative : newAmount < 0);
+    onChangeAmount(newAmount);
   };
 
   useLayoutEffect(() => {

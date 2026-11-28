@@ -94,6 +94,16 @@ describe('CalculatorAmountInput signed variant', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('switches to the opposite of a sign that an expression produced', () => {
+    const { input, onChange, type } = setup({ value: 12.5 });
+    type('10-15');
+    fireEvent.click(screen.getByText('+ / -'));
+    expect(input).toHaveValue('5.00');
+    expect(positiveSign()).toBeInTheDocument();
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(5);
+  });
+
   it('follows the sign key of the calculator', () => {
     const { input, onChange, type } = setup({ value: 12.5 });
     type('20');
