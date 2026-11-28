@@ -72,6 +72,7 @@ export function AccountGroupAutocompleteModal({
             )}
             <View style={{ flex: 1 }}>
               <AccountGroupAutocomplete
+                allowCreate={false}
                 focused
                 embedded
                 closeOnBlur={false}

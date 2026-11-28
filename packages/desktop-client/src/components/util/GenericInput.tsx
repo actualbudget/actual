@@ -319,6 +319,7 @@ export const GenericInput = ({
         case 'account_group':
           content = (
             <AccountGroupAutocomplete
+              allowCreate={false}
               {...multiProps}
               openOnFocus={!isNarrowWidth}
               updateOnValueChange={isNarrowWidth}

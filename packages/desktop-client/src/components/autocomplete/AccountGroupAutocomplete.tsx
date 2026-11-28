@@ -97,7 +97,7 @@ type AccountGroupAutocompleteProps = ComponentProps<
 
 export function AccountGroupAutocomplete({
   groups,
-  allowCreate = false,
+  allowCreate = true,
   embedded,
   renderAccountGroupItem,
   ...props
