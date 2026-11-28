@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { SvgExclamationSolid } from '@actual-app/components/icons/v1';
 import { styles } from '@actual-app/components/styles';
-import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
@@ -12,6 +11,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { CustomReportEntity } from '@actual-app/core/types/models';
 
 import { DateRange } from '#components/reports/DateRange';
+import { getLiveRange } from '#components/reports/getLiveRange';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
 import { calculateHasWarning } from '#components/reports/util';
@@ -133,6 +133,21 @@ function CustomReportListCardsInner({
     );
   };
 
+  let startDate = report.startDate;
+  let endDate = report.endDate;
+
+  if (!report.isDateStatic) {
+    const [dateStart, dateEnd] = getLiveRange(
+      report.dateRange,
+      earliestTransaction,
+      latestTransaction,
+      report.includeCurrentInterval,
+      firstDayOfWeekIdx,
+    );
+    startDate = dateStart || report.startDate;
+    endDate = dateEnd || report.endDate;
+  }
+
   return (
     <ReportCard
       widgetId={widgetId}
@@ -141,10 +156,12 @@ function CustomReportListCardsInner({
       to={`/reports/custom/${report.id}`}
       onRename={() => setNameMenuOpen(true)}
     >
-      <View style={{ flex: 1, padding: 10 }}>
+      <View style={{ flex: 1 }}>
         <View
           style={{
+            flexDirection: 'row',
             flexShrink: 0,
+            padding: 20,
             paddingBottom: 5,
           }}
         >
@@ -155,26 +172,22 @@ function CustomReportListCardsInner({
               onChange={onSaveName}
               onClose={() => setNameMenuOpen(false)}
             />
-            {report.isDateStatic ? (
-              <DateRange start={report.startDate} end={report.endDate} />
-            ) : (
-              <Text style={{ color: theme.pageTextSubdued }}>
-                {t(report.dateRange)}
-              </Text>
-            )}
+            <DateRange start={startDate} end={endDate} />
           </View>
         </View>
-        <GetCardData
-          report={report}
-          payees={payees}
-          accounts={accounts}
-          categories={categories}
-          tags={tags}
-          earliestTransaction={earliestTransaction}
-          latestTransaction={latestTransaction}
-          firstDayOfWeekIdx={firstDayOfWeekIdx}
-          showTooltip={!isEditing}
-        />
+        <View style={{ flex: 1, padding: 10, paddingTop: 0 }}>
+          <GetCardData
+            report={report}
+            payees={payees}
+            accounts={accounts}
+            categories={categories}
+            tags={tags}
+            earliestTransaction={earliestTransaction}
+            latestTransaction={latestTransaction}
+            firstDayOfWeekIdx={firstDayOfWeekIdx}
+            showTooltip={!isEditing}
+          />
+        </View>
       </View>
       {hasWarning && (
         <View style={{ padding: 5, position: 'absolute', bottom: 0 }}>
