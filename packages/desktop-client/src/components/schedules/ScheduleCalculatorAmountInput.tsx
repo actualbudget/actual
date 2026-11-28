@@ -28,6 +28,7 @@ export function ScheduleCalculatorAmountInput({
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <CalculatorAmountInput
           negate
+          variant="signed"
           value={integerToAmount(amount.num1)}
           onChange={num1 =>
             onChange({ ...amount, num1: amountToInteger(num1) })
@@ -37,6 +38,7 @@ export function ScheduleCalculatorAmountInput({
         <View style={{ margin: '0 5px' }}>{t('and')}</View>
         <CalculatorAmountInput
           negate
+          variant="signed"
           value={integerToAmount(amount.num2)}
           onChange={num2 =>
             onChange({ ...amount, num2: amountToInteger(num2) })
@@ -51,6 +53,7 @@ export function ScheduleCalculatorAmountInput({
     <CalculatorAmountInput
       id={id}
       negate
+      variant="signed"
       value={integerToAmount(typeof amount === 'number' ? amount : 0)}
       onChange={newAmount => onChange(amountToInteger(newAmount))}
       style={inputStyle}

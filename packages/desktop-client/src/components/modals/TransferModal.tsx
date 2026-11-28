@@ -112,10 +112,11 @@ export function TransferModal({
               <FieldLabel title={t('Transfer this amount:')} />
               {mobileCalculatorEnabled ? (
                 <CalculatorAmountInput
+                  variant="signed"
                   value={integerToAmount(amount)}
                   autoFocus
                   autoFocusDelay={150}
-                  style={amountStyle}
+                  style={{ ...amountStyle, height: styles.mobileMinHeight }}
                   onChange={newAmount => setAmount(amountToInteger(newAmount))}
                   onEnter={onAmountEnter}
                 />
