@@ -15,6 +15,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { UPCOMING_LENGTH_PRESET_OPTIONS } from '@actual-app/core/shared/schedules';
+import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import type {
   RecurConfig,
   ScheduleEntity,
@@ -22,6 +23,7 @@ import type {
 } from '@actual-app/core/types/models';
 
 import { Checkbox, FormField, FormLabel } from '#components/forms';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { OpSelect } from '#components/rules/RuleEditor';
 import { CustomUpcomingLength } from '#components/schedules/CustomUpcomingLength';
 import { DateSelect } from '#components/select/DateSelect';
@@ -31,6 +33,7 @@ import { SimpleTransactionsTable } from '#components/transactions/SimpleTransact
 import { AmountInput, BetweenAmountInput } from '#components/util/AmountInput';
 import { GenericInput } from '#components/util/GenericInput';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocale } from '#hooks/useLocale';
 import { SelectedProvider } from '#hooks/useSelected';
 import type { Actions } from '#hooks/useSelected';
@@ -121,6 +124,54 @@ export function ScheduleEditForm({
   const { t } = useTranslation();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { isNarrowWidth } = useResponsive();
+  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const amount = fields.amount;
+
+  // Scheduled amounts are stored in cents; the calculator works in currency
+  function renderCalculatorAmount(
+    value: number,
+    onChange: (value: number) => void,
+    id?: string,
+  ) {
+    return (
+      <CalculatorAmountInput
+        id={id}
+        negate
+        value={integerToAmount(value)}
+        onChange={newValue => onChange(amountToInteger(newValue))}
+        style={{ flex: 1, minWidth: 0 }}
+      />
+    );
+  }
+
+  function renderCalculatorAmounts() {
+    if (typeof amount === 'object' && amount) {
+      return (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {renderCalculatorAmount(amount.num1, num1 =>
+            dispatch({
+              type: 'set-field',
+              field: 'amount',
+              value: { ...amount, num1 },
+            }),
+          )}
+          <View style={{ margin: '0 5px' }}>{t('and')}</View>
+          {renderCalculatorAmount(amount.num2, num2 =>
+            dispatch({
+              type: 'set-field',
+              field: 'amount',
+              value: { ...amount, num2 },
+            }),
+          )}
+        </View>
+      );
+    }
+    return renderCalculatorAmount(
+      typeof amount === 'number' ? amount : 0,
+      value => dispatch({ type: 'set-field', field: 'amount', value }),
+      'amount-field',
+    );
+  }
 
   return (
     <>
@@ -215,7 +266,9 @@ export function ScheduleEditForm({
                 }
               />
             </SpaceBetween>
-            {fields.amountOp === 'isbetween' ? (
+            {isNarrowWidth && mobileCalculatorEnabled ? (
+              renderCalculatorAmounts()
+            ) : fields.amountOp === 'isbetween' ? (
               <BetweenAmountInput
                 // @ts-expect-error fix me
                 defaultValue={fields.amount}
@@ -558,6 +611,8 @@ export function ScheduleEditForm({
             fields={['date', 'payee', 'notes', 'amount']}
             style={{
               ...styles.tableContainer,
+              // Keeps the sticky table header beneath the mobile calculator
+              isolation: 'isolate',
               marginTop: 5,
               maxHeight: 200,
             }}

@@ -42,6 +42,7 @@ export const calculatorAmountNormalStyle = {
 };
 
 export type CalculatorAmountInputProps = {
+  id?: string;
   value: number;
   variant?: 'normal' | 'large';
   negate?: boolean;
@@ -188,6 +189,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       <div ref={blurRef} tabIndex={-1} />
       <input
         ref={inputRef}
+        id={props.id}
         data-testid="amount-input"
         type="text"
         value={expression}
