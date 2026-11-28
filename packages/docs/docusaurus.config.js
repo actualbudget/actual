@@ -187,6 +187,10 @@ module.exports = {
             to: '/docs/community/',
           },
           {
+            from: '/docs/experimental/redesigned-sidebar',
+            to: '/docs/tour/sidebar',
+          },
+          {
             from: '/docs/actual-server-repo-move',
             to: '/docs/install/',
           },

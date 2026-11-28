@@ -1,8 +1,6 @@
-# Redesigned Sidebar
+# The Sidebar
 
-<ExperimentalFeatureWarning issueId="9007" />
-
-The redesigned sidebar replaces the navigation panel on the left of the screen. It's based on the winning entry from the [sidenav design competition](../../blog/sidenav-design-winner) and adds:
+The sidebar is the navigation panel on the left of the screen. It links to the main pages of Actual and lists your accounts. Its design is based on the winning entry from the [sidenav design competition](../../blog/sidenav-design-winner), and it has:
 
 - Account groups, such as "Checking", "Savings" or "Retirement"
 - Drag and drop reordering of accounts and groups
@@ -10,18 +8,7 @@ The redesigned sidebar replaces the navigation panel on the left of the screen. 
 - Collapsible sections and groups
 - Bank sync status for each account
 
-![The redesigned sidebar next to the budget page](/img/experimental/redesigned-sidebar/redesigned-sidebar-overview@2x.webp)
-
-## Turning On the Redesigned Sidebar
-
-The redesigned sidebar is an experimental feature, so it's switched off until you enable it:
-
-1. Open **Settings** from the sidebar.
-2. Click **Show advanced settings**.
-3. Open **Experimental features** and acknowledge the warning.
-4. Tick **Redesigned sidebar**.
-
-To switch back to the classic sidebar, untick the same setting. Your account groups are not deleted.
+![The sidebar next to the budget page](/img/experimental/redesigned-sidebar/redesigned-sidebar-overview@2x.webp)
 
 ## A Quick Tour
 

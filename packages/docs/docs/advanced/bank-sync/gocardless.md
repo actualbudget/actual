@@ -31,7 +31,7 @@ From July 2025 onwards, GoCardless has stopped accepting new Bank Account Data a
 
    ![Screenshot of GoCardless API secret after successful creation](/img/connecting-your-bank/connecting-your-bank-gocardless-04.webp)
 
-6. Back in Actual, click on "+ Add account" at the bottom of the sidebar.
+6. Back in Actual, click the **+** button next to the **Accounts** heading in the sidebar and choose **Add account**.
 
    <img width="240" alt="The sidebar with the Add account button at the bottom highlighted" src="/img/advanced/bank-sync/bank-sync-add-account@2x.webp" />
 
@@ -54,7 +54,7 @@ From July 2025 onwards, GoCardless has stopped accepting new Bank Account Data a
 
      <img width="297" alt="The account menu with Link account highlighted" src="/img/advanced/bank-sync/bank-sync-link-account-menu@2x.webp" />
 
-   - **_To create a new account with bank syncing click on the '+ Add account' link in the left menu at the bottom, then click Set up bank sync_**
+   - **_To create a new account with bank syncing click the + button next to the Accounts heading in the sidebar, choose Add account, then click Set up bank sync_**
 
      <img width="240" alt="The sidebar with the Add account button at the bottom highlighted" src="/img/advanced/bank-sync/bank-sync-add-account@2x.webp" />
 

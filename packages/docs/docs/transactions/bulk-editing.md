@@ -20,7 +20,7 @@ There are various components of a transaction that can be changed through bulk e
 
 <img width="224" alt="The selection menu, with the fields that can be edited listed under Edit field" src="/img/transactions/bulk-editing-fields@2x.webp" />
 
-To Access this drop down first go to "All accounts" so that you can see all transactions.
+To access this drop down, first click **Accounts** in the sidebar so that you can see all transactions.
 
 <img width="240" alt="The sidebar with All accounts highlighted" src="/img/elements/sidebar/sidebar-all-accounts@2x.webp" />
 

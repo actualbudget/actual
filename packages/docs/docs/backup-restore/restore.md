@@ -7,10 +7,8 @@ zip export, you can restore this backup by importing it using the Import File bu
 
 ### Steps to Restore a Backup:
 
-1. Close your current budget by clicking on the budget name in the top left
-   corner of the screen and choosing the option to _Switch file_.
-
-   <img width="224" alt="The budget name menu with Switch file highlighted" src="/img/backup-restore/restore-switch-file@2x.webp" />
+1. Close your current budget by clicking the **Switch file** button next to
+   the budget name at the top of the sidebar.
 
 2. In the _Budget Selection Screen_, or File Screen that appears, click on _Import file_.
 
