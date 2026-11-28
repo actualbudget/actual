@@ -1,6 +1,6 @@
 export { BudgetPage as Budget } from '#components/mobile/budget/BudgetPage';
 
-export { AccountsPage as Accounts } from '#components/mobile/accounts/AccountsPage';
+export { AccountsPageRoute as Accounts } from '#components/mobile/accounts/AccountsPageRoute';
 export { AccountPage as Account } from '#components/mobile/accounts/AccountPage';
 
 export { MobileRulesPage as Rules } from '#components/mobile/rules/MobileRulesPage';
