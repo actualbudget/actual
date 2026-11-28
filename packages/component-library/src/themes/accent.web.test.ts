@@ -50,7 +50,7 @@ describe('deriveAccentCss', () => {
         deriveAccentCss('light', `:root { --color-accent: ${accent}; }`),
       );
       expect(
-        wcagContrast(derived.sidebarItemAccentSelected, palette.navy900),
+        wcagContrast(derived.sidebarItemAccentSelected, palette.white),
         accent,
       ).toBeGreaterThanOrEqual(4.5);
     }
@@ -58,11 +58,11 @@ describe('deriveAccentCss', () => {
 
   it('works out the sidebar selection against a sidebar the theme sets', () => {
     const derived = declarations(
-      deriveAccentCss('light', ':root { --color-sidebarBackground: #ffffff; }'),
+      deriveAccentCss('light', ':root { --color-sidebarBackground: #102a43; }'),
     );
 
     expect(
-      wcagContrast(derived.sidebarItemAccentSelected, '#ffffff'),
+      wcagContrast(derived.sidebarItemAccentSelected, '#102a43'),
     ).toBeGreaterThanOrEqual(7);
   });
 
