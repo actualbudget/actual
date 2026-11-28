@@ -1,73 +1,47 @@
-import { forwardRef, Fragment, useCallback, useRef } from 'react';
+import { forwardRef, useCallback, useRef } from 'react';
 import type { ComponentPropsWithoutRef, CSSProperties } from 'react';
-import type { ItemDropTarget } from 'react-aria';
+import type { DragItem } from 'react-aria';
 import {
   DropIndicator,
   ListBox,
   ListBoxItem,
   useDragAndDrop,
-  VisuallyHidden,
 } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 import { Navigate, useLocation } from 'react-router';
 
 import { Button } from '@actual-app/components/button';
-import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import {
   SvgAdd,
   SvgCheveronDown,
   SvgCheveronRight,
-  SvgExclamationSolid,
   SvgPiggyBank,
 } from '@actual-app/components/icons/v1';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { TextOneLine } from '@actual-app/components/text-one-line';
 import { theme } from '@actual-app/components/theme';
-import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
-import type {
-  AccountEntity,
-  AccountGroupEntity,
-} from '@actual-app/core/types/models';
+import type { AccountEntity } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 
 import { useMoveAccountMutation, useSyncAndDownloadMutation } from '#accounts';
 import { isAccountFailedSync } from '#accounts/syncStatus';
+import { makeAmountFullStyle } from '#components/budget/util';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { MobilePageHeader, Page } from '#components/Page';
-import { computeAccountMove } from '#components/sidebar/redesign/accountTreeMoves';
-import { buildAccountSide } from '#components/sidebar/redesign/useSidebarAccountTree';
-import type { GroupBucket } from '#components/sidebar/redesign/useSidebarAccountTree';
-import { bucketKey } from '#components/sidebar/redesign/useSidebarCollapseState';
 import { CellValue, CellValueText } from '#components/spreadsheet/CellValue';
-import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncedPref } from '#hooks/useSyncedPref';
-import { pushModal, replaceModal } from '#modals/modalsSlice';
+import { replaceModal } from '#modals/modalsSlice';
 import { useDispatch, useSelector } from '#redux';
 import type { Binding, SheetFields } from '#spreadsheet';
 import * as bindings from '#spreadsheet/bindings';
 
-const ROW_HEIGHT = 52;
-const SUMMARY_ROW_HEIGHT = 56;
-const GROUP_ROW_HEIGHT = 44;
-const GUTTER_WIDTH = 14;
-const SYNC_DOT_SIZE = 8;
-
-const rowClassName = css({
-  backgroundColor: theme.tableBackground,
-  '&[data-pressed]': { backgroundColor: theme.tableRowBackgroundHover },
-});
-
-const sectionRowClassName = css({
-  backgroundColor: 'transparent',
-  '&[data-pressed]': { backgroundColor: theme.tableRowBackgroundHover },
-});
+const ROW_HEIGHT = 60;
 
 // Virtual account id for the all-accounts transaction list (/accounts/all)
 export const ALL_ACCOUNTS_ID = 'all';
@@ -76,8 +50,8 @@ type AccountHeaderProps<SheetFieldName extends SheetFields<'account'>> = {
   id: string;
   name: string;
   amount: Binding<'account', SheetFieldName>;
-  isSummary?: boolean;
-  isExpanded?: boolean;
+  style?: CSSProperties;
+  showCheveronDown?: boolean;
   onPress?: () => void;
 };
 
@@ -85,76 +59,56 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
   id,
   name,
   amount,
-  isSummary = false,
-  isExpanded,
+  style = {},
+  showCheveronDown = false,
   onPress,
 }: AccountHeaderProps<SheetFieldName>) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
-  const isToggle = isExpanded != null;
-  const ToggleCheveron = isExpanded ? SvgCheveronDown : SvgCheveronRight;
+  const Cheveron = showCheveronDown ? SvgCheveronDown : SvgCheveronRight;
 
   return (
     <Button
       variant="bare"
-      aria-expanded={isExpanded}
+      aria-label={t('View {{name}} transactions', { name })}
       onPress={onPress ? onPress : () => navigate(`/accounts/${id}`)}
-      className={isSummary ? rowClassName : sectionRowClassName}
       style={{
-        flexShrink: 0,
+        height: ROW_HEIGHT,
         width: '100%',
-        minHeight: isSummary ? SUMMARY_ROW_HEIGHT : styles.mobileMinHeight,
-        justifyContent: 'space-between',
-        gap: spacing.sm,
-        padding: `${spacing.sm}px ${spacing.lg}px`,
-        borderRadius: 0,
-        borderBottom: `1px solid ${theme.tableBorder}`,
+        padding: '0 18px',
+        color: theme.pageTextLight,
+        ...style,
       }}
+      // to match the feel of the other account buttons
+      className={css([
+        {
+          '&[data-pressed], &[data-hovered]': {
+            backgroundColor: 'transparent',
+            transform: 'translateY(1px)',
+          },
+        },
+      ])}
     >
-      {isToggle && (
-        <ToggleCheveron
-          style={{ flexShrink: 0, color: theme.pageTextLight }}
-          width={GUTTER_WIDTH}
-          height={GUTTER_WIDTH}
-        />
-      )}
-      <View
-        style={{
-          flex: 1,
-          minWidth: 0,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing.xs,
-        }}
-      >
-        <TextOneLine
-          style={{
-            ...styles.smallText,
-            fontWeight: 600,
-            color: theme.pageTextLight,
-          }}
-          data-testid="name"
-        >
+      <View style={{ flex: 1, alignItems: 'center', flexDirection: 'row' }}>
+        <Text size="extra-large" data-testid="name">
           {name}
-        </TextOneLine>
-        {!isToggle && (
-          <SvgCheveronRight
-            style={{ flexShrink: 0, color: theme.pageTextLight }}
-            width={GUTTER_WIDTH}
-            height={GUTTER_WIDTH}
-          />
-        )}
+        </Text>
+        <Cheveron
+          style={{
+            flexShrink: 0,
+            color: theme.pageTextLight,
+            marginLeft: 5,
+          }}
+          width={styles.text.fontSize}
+          height={styles.text.fontSize}
+        />
       </View>
       <CellValue binding={amount} type="financial">
         {props => (
           <CellValueText<'account', SheetFieldName>
             {...props}
-            style={{
-              flexShrink: 0,
-              fontSize: isSummary ? 20 : 13,
-              fontWeight: 600,
-              color: theme.pageText,
-            }}
+            style={{ ...styles.text }}
           />
         )}
       </CellValue>
@@ -162,66 +116,13 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
   );
 }
 
-type SyncIndicatorProps = {
-  account: AccountEntity;
-  isPending: boolean;
-};
-
-function SyncIndicator({ account, isPending }: SyncIndicatorProps) {
-  const { t } = useTranslation();
-
-  if (account.bank == null) {
-    return null;
-  }
-
-  let label = t('Synced');
-  let indicator = (
-    <View
-      aria-hidden
-      style={{
-        width: SYNC_DOT_SIZE,
-        height: SYNC_DOT_SIZE,
-        borderRadius: SYNC_DOT_SIZE,
-        backgroundColor: theme.sidebarItemBackgroundPositive,
-      }}
-    />
-  );
-  if (isPending) {
-    label = t('Syncing');
-    indicator = (
-      <AnimatedLoading
-        aria-hidden
-        width={GUTTER_WIDTH}
-        height={GUTTER_WIDTH}
-        style={{ color: theme.pageTextLight }}
-      />
-    );
-  } else if (isAccountFailedSync(account)) {
-    label = t('Sync error');
-    indicator = (
-      <SvgExclamationSolid
-        aria-hidden
-        width={GUTTER_WIDTH}
-        height={GUTTER_WIDTH}
-        style={{ color: theme.errorText }}
-      />
-    );
-  }
-
-  return (
-    <View data-testid="account-sync-status">
-      {indicator}
-      <VisuallyHidden>{label}</VisuallyHidden>
-    </View>
-  );
-}
-
 type AccountListItemProps = ComponentPropsWithoutRef<
   typeof ListBoxItem<AccountEntity>
 > & {
   isUpdated: boolean;
+  isConnected: boolean;
   isPending: boolean;
-  hasGutter: boolean;
+  isFailed: boolean;
   getBalanceQuery: (
     accountId: AccountEntity['id'],
   ) => Binding<'account', 'balance'>;
@@ -230,8 +131,9 @@ type AccountListItemProps = ComponentPropsWithoutRef<
 
 function AccountListItem({
   isUpdated,
+  isConnected,
   isPending,
-  hasGutter,
+  isFailed,
   getBalanceQuery,
   onSelect,
   ...props
@@ -247,58 +149,71 @@ function AccountListItem({
       textValue={account.name}
       className={css({
         borderBottom: `1px solid ${theme.tableBorder}`,
+        '&:last-child': {
+          borderBottom: 'none',
+        },
       })}
       {...props}
     >
       {itemProps => (
         <Button
           {...itemProps}
-          variant="bare"
-          className={rowClassName}
           style={{
-            minHeight: ROW_HEIGHT,
+            height: ROW_HEIGHT,
             width: '100%',
-            justifyContent: 'space-between',
-            gap: spacing.sm,
-            padding: `${spacing.sm}px ${spacing.lg}px`,
+            backgroundColor: theme.tableBackground,
+            border: 'none',
             borderRadius: 0,
+            paddingLeft: 8,
           }}
           data-testid="account-list-item"
           onPress={() => onSelect(account)}
         >
-          {hasGutter && (
-            <View
-              style={{
-                flexShrink: 0,
-                width: GUTTER_WIDTH,
-                alignItems: 'center',
-              }}
-            >
-              <SyncIndicator account={account} isPending={isPending} />
-            </View>
-          )}
-          <TextOneLine
+          <View
             style={{
               flex: 1,
-              textAlign: 'left',
-              fontSize: 16,
-              fontWeight: isUpdated ? 700 : 400,
-              color: theme.pageText,
+              alignItems: 'center',
+              flexDirection: 'row',
             }}
-            data-testid="account-name"
           >
-            {account.name}
-          </TextOneLine>
+            <View
+              style={{
+                backgroundColor: isPending
+                  ? theme.sidebarItemBackgroundPending
+                  : isFailed
+                    ? theme.sidebarItemBackgroundFailed
+                    : theme.sidebarItemBackgroundPositive,
+                marginRight: '6px',
+                width: 8,
+                flexShrink: 0,
+                height: 8,
+                borderRadius: 8,
+                opacity: isConnected ? 1 : 0,
+              }}
+            />
+            <TextOneLine
+              style={{
+                ...styles.text,
+                fontSize: 17,
+                fontWeight: 600,
+                color: isUpdated ? theme.mobileAccountText : theme.pillText,
+              }}
+              data-testid="account-name"
+            >
+              {account.name}
+            </TextOneLine>
+          </View>
           <CellValue binding={getBalanceQuery(account.id)} type="financial">
             {props => (
               <CellValueText<'account', 'balance'>
                 {...props}
                 style={{
-                  flexShrink: 0,
                   fontSize: 16,
-                  fontWeight: 500,
-                  color:
-                    props.value > 0 ? theme.numberPositive : theme.pageText,
+                  ...makeAmountFullStyle(props.value, {
+                    positiveColor: theme.numberPositive,
+                    negativeColor: theme.numberNegative,
+                    zeroColor: theme.numberNeutral,
+                  }),
                 }}
                 data-testid="account-balance"
               />
@@ -375,7 +290,6 @@ type AllAccountListProps = {
   getOffBudgetBalance: () => Binding<'account', 'offbudget-accounts-balance'>;
   getClosedAccountsBalance: () => Binding<'account', 'closed-accounts-balance'>;
   onAddAccount: () => void;
-  onAddAccountOrGroup: () => void;
   onOpenAccount: (account: AccountEntity) => void;
   onSync: () => Promise<void>;
 };
@@ -388,7 +302,6 @@ function AllAccountList({
   getOffBudgetBalance,
   getClosedAccountsBalance,
   onAddAccount,
-  onAddAccountOrGroup,
   onOpenAccount,
   onSync,
 }: AllAccountListProps) {
@@ -400,14 +313,6 @@ function AllAccountList({
     account => account.offbudget === 1 && account.closed === 0,
   );
   const closedAccounts = accounts.filter(account => account.closed === 1);
-  const hasLinkedAccounts = accounts.some(account => account.bank != null);
-
-  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
-  const { data: accountGroups = [] } = useAccountGroups();
-  const groups = isAccountGroupsEnabled ? accountGroups : [];
-  const groupIds = new Set(groups.map(group => group.id));
-  const onBudget = buildAccountSide(onBudgetAccounts, groups);
-  const offBudget = buildAccountSide(offBudgetAccounts, groups);
 
   const closedAccountsRef = useRef<HTMLDivElement | null>(null);
   const [showClosedAccounts, setShowClosedAccountsPref] = useLocalPref(
@@ -436,15 +341,9 @@ function AllAccountList({
           rightContent={
             <Button
               variant="bare"
-              aria-label={
-                isAccountGroupsEnabled
-                  ? t('Add account or group')
-                  : t('Add account')
-              }
+              aria-label={t('Add account')}
               style={{ margin: 10 }}
-              onPress={
-                isAccountGroupsEnabled ? onAddAccountOrGroup : onAddAccount
-              }
+              onPress={onAddAccount}
             >
               <SvgAdd width={20} height={20} />
             </Button>
@@ -458,7 +357,6 @@ function AllAccountList({
       ) : (
         <PullToRefresh onRefresh={onSync}>
           <View
-            role="region"
             aria-label={t('Account list')}
             style={{ paddingBottom: MOBILE_NAV_HEIGHT }}
           >
@@ -466,7 +364,6 @@ function AllAccountList({
               id={ALL_ACCOUNTS_ID}
               name={t('All accounts')}
               amount={getAllAccountsBalance()}
-              isSummary
             />
             {onBudgetAccounts.length > 0 && (
               <AccountHeader
@@ -475,13 +372,9 @@ function AllAccountList({
                 amount={getOnBudgetBalance()}
               />
             )}
-            <AccountSide
+            <AccountList
               aria-label={t('On budget accounts')}
-              side="on"
-              buckets={onBudget.buckets}
-              accounts={accounts}
-              groupIds={groupIds}
-              showSyncDot={hasLinkedAccounts}
+              accounts={onBudgetAccounts}
               getAccountBalance={getAccountBalance}
               onOpenAccount={onOpenAccount}
             />
@@ -492,13 +385,9 @@ function AllAccountList({
                 amount={getOffBudgetBalance()}
               />
             )}
-            <AccountSide
+            <AccountList
               aria-label={t('Off budget accounts')}
-              side="off"
-              buckets={offBudget.buckets}
-              accounts={accounts}
-              groupIds={groupIds}
-              showSyncDot={hasLinkedAccounts}
+              accounts={offBudgetAccounts}
               getAccountBalance={getAccountBalance}
               onOpenAccount={onOpenAccount}
             />
@@ -508,17 +397,14 @@ function AllAccountList({
                 name={t('Closed')}
                 onPress={onToggleClosedAccounts}
                 amount={getClosedAccountsBalance()}
-                isExpanded={showClosedAccounts === true}
+                style={{ marginTop: 30 }}
+                showCheveronDown={showClosedAccounts}
               />
             )}
             {showClosedAccounts && (
               <AccountList
                 aria-label={t('Closed accounts')}
                 accounts={closedAccounts}
-                allAccounts={accounts}
-                groupIds={groupIds}
-                dragType={accountDragType('closed')}
-                showSyncDot={hasLinkedAccounts}
                 getAccountBalance={getAccountBalance}
                 onOpenAccount={onOpenAccount}
                 ref={el => {
@@ -533,212 +419,9 @@ function AllAccountList({
   );
 }
 
-function accountDragType(section: 'on' | 'off' | 'closed') {
-  return `actual/account-${section}`;
-}
-
-type AccountSideProps = {
-  'aria-label': string;
-  side: 'on' | 'off';
-  buckets: GroupBucket[];
-  accounts: AccountEntity[];
-  groupIds: ReadonlySet<AccountGroupEntity['id']>;
-  showSyncDot: boolean;
-  getAccountBalance: (
-    accountId: AccountEntity['id'],
-  ) => Binding<'account', 'balance'>;
-  onOpenAccount: (account: AccountEntity) => void;
-};
-
-function AccountSide({
-  'aria-label': ariaLabel,
-  side,
-  buckets,
-  accounts,
-  groupIds,
-  showSyncDot,
-  getAccountBalance,
-  onOpenAccount,
-}: AccountSideProps) {
-  const dispatch = useDispatch();
-  const [openState = {}, setOpenState] = useLocalPref(
-    'sidebar.accountsOpenState',
-  );
-  const dragType = accountDragType(side);
-
-  return (
-    <>
-      {buckets.map(bucket => {
-        if (bucket.group == null) {
-          return (
-            <AccountList
-              key="ungrouped"
-              aria-label={ariaLabel}
-              accounts={bucket.accounts}
-              allAccounts={accounts}
-              groupIds={groupIds}
-              dragType={dragType}
-              showSyncDot={showSyncDot}
-              getAccountBalance={getAccountBalance}
-              onOpenAccount={onOpenAccount}
-            />
-          );
-        }
-
-        const key = bucketKey(side, bucket);
-        const isOpen = openState[key] ?? true;
-        const groupId = bucket.group.id;
-        return (
-          <Fragment key={groupId}>
-            <AccountGroupRow
-              name={bucket.group.name}
-              amount={bindings.accountGroupBalance(
-                bucket.group.id,
-                side === 'off',
-              )}
-              accountCount={bucket.accounts.length}
-              isOpen={isOpen}
-              onToggle={() => setOpenState({ ...openState, [key]: !isOpen })}
-              onOpenMenu={() =>
-                dispatch(
-                  pushModal({
-                    modal: {
-                      name: 'account-group-menu',
-                      options: { groupId, isOffBudget: side === 'off' },
-                    },
-                  }),
-                )
-              }
-            />
-            {isOpen && (
-              <AccountList
-                aria-label={bucket.group.name}
-                accounts={bucket.accounts}
-                allAccounts={accounts}
-                groupIds={groupIds}
-                dragType={dragType}
-                isIndented
-                showSyncDot={showSyncDot}
-                getAccountBalance={getAccountBalance}
-                onOpenAccount={onOpenAccount}
-              />
-            )}
-          </Fragment>
-        );
-      })}
-    </>
-  );
-}
-
-type AccountGroupRowProps = {
-  name: string;
-  amount: Binding<'account', `account-group-balance-${string}`>;
-  accountCount: number;
-  isOpen: boolean;
-  onToggle: () => void;
-  onOpenMenu: () => void;
-};
-
-function AccountGroupRow({
-  name,
-  amount,
-  accountCount,
-  isOpen,
-  onToggle,
-  onOpenMenu,
-}: AccountGroupRowProps) {
-  const { t } = useTranslation();
-  const Cheveron = isOpen ? SvgCheveronDown : SvgCheveronRight;
-  const textStyle: CSSProperties = {
-    fontSize: 15,
-    fontWeight: 600,
-    color: theme.pageText,
-  };
-
-  return (
-    <View
-      data-testid="account-group"
-      onClick={onToggle}
-      style={{
-        flexShrink: 0,
-        flexDirection: 'row',
-        alignItems: 'center',
-        minHeight: GROUP_ROW_HEIGHT,
-        paddingRight: spacing.lg,
-        backgroundColor: theme.tableBackground,
-        borderBottom: `1px solid ${theme.tableBorder}`,
-      }}
-    >
-      <Button
-        variant="bare"
-        aria-expanded={isOpen}
-        aria-label={
-          isOpen
-            ? t('Collapse {{group}}', { group: name })
-            : t('Expand {{group}}', { group: name })
-        }
-        onPress={onToggle}
-        style={{
-          flexShrink: 0,
-          alignSelf: 'stretch',
-          paddingLeft: spacing.lg,
-          paddingRight: spacing.sm,
-          borderRadius: 0,
-        }}
-      >
-        <Cheveron
-          style={{ flexShrink: 0, color: theme.pageTextLight }}
-          width={GUTTER_WIDTH}
-          height={GUTTER_WIDTH}
-        />
-      </Button>
-      <Button
-        variant="bare"
-        aria-haspopup="dialog"
-        onPress={onOpenMenu}
-        style={{
-          flexShrink: 1,
-          minWidth: 0,
-          alignSelf: 'stretch',
-          padding: 0,
-          borderRadius: 0,
-        }}
-      >
-        <TextOneLine style={textStyle}>{name}</TextOneLine>
-      </Button>
-      {!isOpen && (
-        <Text
-          style={{
-            ...styles.smallText,
-            flexShrink: 0,
-            marginLeft: spacing.sm,
-            color: theme.pageTextLight,
-          }}
-        >
-          {t('{{count}} accounts', { count: accountCount })}
-        </Text>
-      )}
-      <View style={{ flex: 1, minWidth: spacing.sm }} />
-      <CellValue binding={amount} type="financial">
-        {props => (
-          <CellValueText<'account', `account-group-balance-${string}`>
-            {...props}
-            style={{ ...textStyle, flexShrink: 0 }}
-          />
-        )}
-      </CellValue>
-    </View>
-  );
-}
-
 type AccountListProps = {
   'aria-label': string;
   accounts: AccountEntity[];
-  allAccounts: AccountEntity[];
-  groupIds: ReadonlySet<AccountGroupEntity['id']>;
-  dragType: string;
-  isIndented?: boolean;
-  showSyncDot: boolean;
   getAccountBalance: (
     accountId: AccountEntity['id'],
   ) => Binding<'account', 'balance'>;
@@ -750,11 +433,6 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
     {
       'aria-label': ariaLabel,
       accounts,
-      allAccounts,
-      groupIds,
-      dragType,
-      isIndented = false,
-      showSyncDot,
       getAccountBalance: getBalanceBinding,
       onOpenAccount,
     }: AccountListProps,
@@ -767,32 +445,14 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
 
     const moveAccount = useMoveAccountMutation();
 
-    const onMove = (draggedId: AccountEntity['id'], target: ItemDropTarget) => {
-      if (target.dropPosition === 'on') {
-        return;
-      }
-      const move = computeAccountMove({
-        accounts: allAccounts,
-        liveGroupIds: groupIds,
-        draggedId,
-        target: {
-          kind: 'account',
-          accountId: String(target.key),
-          position: target.dropPosition,
-        },
-      });
-      if (move != null) {
-        moveAccount.mutate(move);
-      }
-    };
-
     const { dragAndDropHooks } = useDragAndDrop({
       getItems: keys =>
-        [...keys].map(key => ({
-          [dragType]: String(key),
-          'text/plain': String(key),
-        })),
-      acceptedDragTypes: [dragType],
+        [...keys].map(
+          key =>
+            ({
+              'text/plain': key as AccountEntity['id'],
+            }) as DragItem,
+        ),
       renderDropIndicator: target => {
         return (
           <DropIndicator
@@ -810,12 +470,35 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
       },
       onReorder: e => {
         const [key] = e.keys;
-        onMove(String(key), e.target);
-      },
-      onInsert: async e => {
-        const [item] = e.items;
-        if (item?.kind === 'text') {
-          onMove(await item.getText(dragType), e.target);
+        const accountIdToMove = key as AccountEntity['id'];
+        const targetAccountId = e.target.key as AccountEntity['id'];
+
+        if (e.target.dropPosition === 'before') {
+          moveAccount.mutate({
+            id: accountIdToMove,
+            targetId: targetAccountId,
+          });
+        } else if (e.target.dropPosition === 'after') {
+          const targetAccountIndex = accounts.findIndex(
+            account => account.id === e.target.key,
+          );
+          if (targetAccountIndex === -1) {
+            throw new Error(
+              `Internal error: account with ID ${targetAccountId} not found.`,
+            );
+          }
+
+          const nextToTargetAccount = accounts[targetAccountIndex + 1];
+
+          moveAccount.mutate({
+            id: accountIdToMove,
+            // Due to the way `moveAccount` works, we use the account next to the
+            // actual target account here because `moveAccount` always shoves the
+            // account *before* the target account.
+            // On the other hand, using `null` as `targetId`moves the account
+            // to the end of the list.
+            targetId: nextToTargetAccount?.id || null,
+          });
         }
       },
     });
@@ -823,12 +506,16 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
       <ListBox
         aria-label={ariaLabel}
         items={accounts}
-        dependencies={[syncingAccountIds, updatedAccounts, showSyncDot]}
+        dependencies={[syncingAccountIds, updatedAccounts]}
         dragAndDropHooks={dragAndDropHooks}
         ref={ref}
         style={{
           display: 'flex',
           flexDirection: 'column',
+          margin: '0 8px',
+          border: `1px solid ${theme.tableBorder}`,
+          borderRadius: 8,
+          overflow: 'hidden',
         }}
       >
         {account => (
@@ -837,8 +524,9 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
             id={account.id}
             value={account}
             isUpdated={updatedAccounts && updatedAccounts.includes(account.id)}
+            isConnected={!!account.bank}
             isPending={syncingAccountIds.includes(account.id)}
-            hasGutter={isIndented || showSyncDot}
+            isFailed={isAccountFailedSync(account)}
             getBalanceQuery={getBalanceBinding}
             onSelect={onOpenAccount}
           />
@@ -869,10 +557,6 @@ export function AccountsPage() {
 
   const onAddAccount = useCallback(() => {
     dispatch(replaceModal({ modal: { name: 'add-account', options: {} } }));
-  }, [dispatch]);
-
-  const onAddAccountOrGroup = useCallback(() => {
-    dispatch(pushModal({ modal: { name: 'add-account-menu' } }));
   }, [dispatch]);
 
   const syncAndDownload = useSyncAndDownloadMutation();
@@ -906,7 +590,6 @@ export function AccountsPage() {
         getOffBudgetBalance={bindings.offBudgetAccountBalance}
         getClosedAccountsBalance={bindings.closedAccountBalance}
         onAddAccount={onAddAccount}
-        onAddAccountOrGroup={onAddAccountOrGroup}
         onOpenAccount={onOpenAccount}
         onSync={onSync}
       />
