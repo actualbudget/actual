@@ -169,12 +169,24 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
     setFocused(false);
     setExpression(formatAmount(isSigned ? Math.abs(liveValue) : liveValue));
+    // An expression can cancel out the chosen sign ("10-15" on a negative)
+    if (hasSeparateSign && liveValue !== 0) {
+      setIsNegative(liveValue < 0);
+    }
     if (value === liveValue) {
       return true;
     }
     onChange?.(liveValue);
     return true;
-  }, [setExpression, value, liveValue, onChange, inputRef, isSigned]);
+  }, [
+    setExpression,
+    value,
+    liveValue,
+    onChange,
+    inputRef,
+    isSigned,
+    hasSeparateSign,
+  ]);
 
   const onChangeAmount = useCallback(
     (amount: number) => {
