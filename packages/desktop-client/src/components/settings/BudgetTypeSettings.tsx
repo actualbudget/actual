@@ -7,6 +7,7 @@ import { spacing } from '@actual-app/components/tokens';
 import { send } from '@actual-app/core/platform/client/connection';
 
 import { Link } from '#components/common/Link';
+import { Checkbox } from '#components/forms';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import { SettingsRow } from './SettingsRow';
@@ -14,6 +15,7 @@ import { SettingsRow } from './SettingsRow';
 export function BudgetTypeSettings() {
   const { t } = useTranslation();
   const [budgetType = 'envelope', setBudgetType] = useSyncedPref('budgetType');
+  const [spendingOnly, setSpendingOnly] = useSyncedPref('trackingSpendingOnly');
   const [isLoading, setIsLoading] = useState(false);
 
   async function onSwitchType() {
@@ -75,6 +77,29 @@ export function BudgetTypeSettings() {
           )}
         </ButtonWithLoading>
       }
-    />
+    >
+      {budgetType === 'tracking' && (
+        <SettingsRow
+          isNested
+          htmlFor="settings-trackingSpendingOnly"
+          title={t('Track spending only')}
+          description={
+            <Trans>
+              Hide budgeted amounts and balances, and show only what was spent
+              and received each month. Budgeted amounts already entered are kept
+              and come back if this is turned off.
+            </Trans>
+          }
+          control={
+            <Checkbox
+              id="settings-trackingSpendingOnly"
+              checked={String(spendingOnly) === 'true'}
+              onChange={e => setSpendingOnly(String(e.currentTarget.checked))}
+              style={{ marginRight: 0 }}
+            />
+          }
+        />
+      )}
+    </SettingsRow>
   );
 }

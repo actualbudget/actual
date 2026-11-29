@@ -20,6 +20,7 @@ import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSheetValue } from '#hooks/useSheetValue';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import { useUndo } from '#hooks/useUndo';
 import { collapseModals, pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -126,6 +127,7 @@ function ExpenseCategoryCells({
     isSidebar: false,
   });
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const spendingOnly = useTrackingSpendingOnly();
 
   const budgeted =
     budgetType === 'tracking'
@@ -184,6 +186,7 @@ function ExpenseCategoryCells({
       </View>
       <View
         style={{
+          ...(spendingOnly && { display: 'none' }),
           width: columnWidth,
           justifyContent: 'center',
           alignItems: 'flex-end',

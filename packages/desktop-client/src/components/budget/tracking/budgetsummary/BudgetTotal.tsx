@@ -9,6 +9,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
 import { CellValue } from '#components/spreadsheet/CellValue';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import type { Binding, SheetFields } from '#spreadsheet';
 
 type BudgetTotalProps<
@@ -31,6 +32,8 @@ export function BudgetTotal<
   ProgressComponent,
   style,
 }: BudgetTotalProps<CurrentField, TargetField>) {
+  const spendingOnly = useTrackingSpendingOnly();
+
   return (
     <View
       style={{
@@ -41,26 +44,32 @@ export function BudgetTotal<
         ...style,
       }}
     >
-      <ProgressComponent current={current} target={target} />
+      {!spendingOnly && <ProgressComponent current={current} target={target} />}
 
-      <View style={{ marginLeft: 10, ...styles.tnum }}>
+      <View style={{ marginLeft: spendingOnly ? 0 : 10, ...styles.tnum }}>
         <View>
           <Text style={{ color: theme.pageTextLight }}>{title}</Text>
         </View>
 
         <Text>
-          <Trans
-            i18nKey="<allocatedAmount /> <italic>of <totalAmount /></italic>"
-            components={{
-              allocatedAmount: <CellValue binding={current} type="financial" />,
-              italic: (
-                <Text
-                  style={{ color: theme.pageTextLight, fontStyle: 'italic' }}
-                />
-              ),
-              totalAmount: <CellValue binding={target} type="financial" />,
-            }}
-          />
+          {spendingOnly ? (
+            <CellValue binding={current} type="financial" />
+          ) : (
+            <Trans
+              i18nKey="<allocatedAmount /> <italic>of <totalAmount /></italic>"
+              components={{
+                allocatedAmount: (
+                  <CellValue binding={current} type="financial" />
+                ),
+                italic: (
+                  <Text
+                    style={{ color: theme.pageTextLight, fontStyle: 'italic' }}
+                  />
+                ),
+                totalAmount: <CellValue binding={target} type="financial" />,
+              }}
+            />
+          )}
         </Text>
       </View>
     </View>

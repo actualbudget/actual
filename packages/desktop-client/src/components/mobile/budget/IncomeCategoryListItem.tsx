@@ -14,6 +14,7 @@ import type { CategoryEntity } from '@actual-app/core/types/models';
 
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
@@ -104,6 +105,7 @@ function IncomeCategoryCells({
   const { t } = useTranslation();
   const columnWidth = getColumnWidth();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const spendingOnly = useTrackingSpendingOnly();
 
   const budgeted =
     budgetType === 'tracking'
@@ -123,7 +125,7 @@ function IncomeCategoryCells({
         alignItems: 'center',
       }}
     >
-      {budgetType === 'tracking' && (
+      {budgetType === 'tracking' && !spendingOnly && (
         <View
           style={{
             width: columnWidth,

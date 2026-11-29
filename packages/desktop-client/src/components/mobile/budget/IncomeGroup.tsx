@@ -20,6 +20,7 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
 import { getColumnWidth, ROW_HEIGHT } from './BudgetTable';
@@ -49,6 +50,7 @@ export function IncomeGroup({
   const { t } = useTranslation();
   const columnWidth = getColumnWidth();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const spendingOnly = useTrackingSpendingOnly();
 
   const categories = useMemo(
     () =>
@@ -77,7 +79,7 @@ export function IncomeGroup({
           marginRight: 15,
         }}
       >
-        {budgetType === 'tracking' && (
+        {budgetType === 'tracking' && !spendingOnly && (
           <Label title={t('Budgeted')} style={{ width: columnWidth }} />
         )}
         <Label title={t('Received')} style={{ width: columnWidth }} />
@@ -240,10 +242,13 @@ type IncomeGroupCellsProps = {
 
 function IncomeGroupCells({ group }: IncomeGroupCellsProps) {
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const spendingOnly = useTrackingSpendingOnly();
   const format = useFormat();
 
   const budgeted =
-    budgetType === 'tracking' ? trackingBudget.groupBudgeted(group.id) : null;
+    budgetType === 'tracking' && !spendingOnly
+      ? trackingBudget.groupBudgeted(group.id)
+      : null;
 
   const balance =
     budgetType === 'tracking'

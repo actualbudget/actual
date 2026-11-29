@@ -15,14 +15,19 @@ import { makeAmountFullStyle } from '#components/budget/util';
 import { FinancialText } from '#components/FinancialText';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useFormat } from '#hooks/useFormat';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import { trackingBudget } from '#spreadsheet/bindings';
 
 type SavedProps = {
   projected: boolean;
   style?: CSSProperties;
 };
-export function Saved({ projected, style }: SavedProps) {
+export function Saved({ projected: isProjectedMonth, style }: SavedProps) {
   const { t } = useTranslation();
+  const spendingOnly = useTrackingSpendingOnly();
+  // Projected savings come from budgeted amounts, which spending-only mode
+  // does not use, so it always shows what was actually saved.
+  const projected = isProjectedMonth && !spendingOnly;
   const budgetedSaved =
     useTrackingSheetValue(trackingBudget.totalBudgetedSaved) || 0;
   const totalSaved = useTrackingSheetValue(trackingBudget.totalSaved) || 0;
@@ -67,7 +72,7 @@ export function Saved({ projected, style }: SavedProps) {
         }
         placement="bottom"
         triggerProps={{
-          isDisabled: Boolean(projected),
+          isDisabled: Boolean(projected) || spendingOnly,
         }}
       >
         <View

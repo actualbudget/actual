@@ -23,6 +23,7 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
 import { getColumnWidth, ROW_HEIGHT } from './BudgetTable';
@@ -280,6 +281,7 @@ function ExpenseGroupCells({
   showBudgetedColumn,
 }: ExpenseGroupCellsProps) {
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const spendingOnly = useTrackingSpendingOnly();
   const format = useFormat();
 
   const columnWidth = getColumnWidth({ show3Columns });
@@ -371,27 +373,29 @@ function ExpenseGroupCells({
           )}
         </CellValue>
       </View>
-      <CellValue<'envelope-budget' | 'tracking-budget', 'group-leftover'>
-        binding={balance}
-        type="financial"
-      >
-        {({ type, value }) => (
-          <View>
-            <PrivacyFilter>
-              <AutoTextSize
-                key={value}
-                as={Text}
-                minFontSizePx={6}
-                maxFontSizePx={12}
-                mode="oneline"
-                style={amountStyle}
-              >
-                {format(value, type)}
-              </AutoTextSize>
-            </PrivacyFilter>
-          </View>
-        )}
-      </CellValue>
+      {!spendingOnly && (
+        <CellValue<'envelope-budget' | 'tracking-budget', 'group-leftover'>
+          binding={balance}
+          type="financial"
+        >
+          {({ type, value }) => (
+            <View>
+              <PrivacyFilter>
+                <AutoTextSize
+                  key={value}
+                  as={Text}
+                  minFontSizePx={6}
+                  maxFontSizePx={12}
+                  mode="oneline"
+                  style={amountStyle}
+                >
+                  {format(value, type)}
+                </AutoTextSize>
+              </PrivacyFilter>
+            </View>
+          )}
+        </CellValue>
+      )}
     </View>
   );
 }

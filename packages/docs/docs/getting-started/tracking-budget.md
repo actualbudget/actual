@@ -15,6 +15,19 @@ The **Tracking Budget** feature can be enabled from the Settings page by clickin
 
 <img width="638" alt="The Budget type setting with the Switch to tracking budgeting button highlighted" src="/img/getting-started/tracking-budget-settings@2x.webp" />
 
+## Tracking Spending Only
+
+If you only want to see where your money went, without setting budgeted amounts at all, turn on **Track spending only** under the Budget type setting (it appears once the tracking budget is enabled).
+
+In this mode:
+
+- The **Budgeted** and **Balance** columns are hidden, leaving **Spent** for expenses and **Received** for income.
+- The monthly summary shows only the actual **Income** and **Expenses**, without the budgeted amounts or the progress pies.
+- Every month shows **Saved** or **Overspent** from your actual income minus actual expenses, including the current month, instead of **Projected Savings**.
+- The menus for setting budgeted amounts are hidden, and the mobile budget page no longer warns about overspent categories.
+
+Budgeted amounts you have already entered are kept. Turning the option off brings them back.
+
 ## Creating a Budget
 
 Below is a view of what the budget page of a **Tracking Budget** looks like.

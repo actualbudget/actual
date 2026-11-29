@@ -28,6 +28,7 @@ import { useFormat } from '#hooks/useFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useSheetValue } from '#hooks/useSheetValue';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 import type { Binding } from '#spreadsheet';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
@@ -146,8 +147,16 @@ type SavedProps = {
   show3Columns: boolean;
 };
 
-function Saved({ projected, onPress, show3Columns }: SavedProps) {
+function Saved({
+  projected: isProjectedMonth,
+  onPress,
+  show3Columns,
+}: SavedProps) {
   const { t } = useTranslation();
+  // Projected savings come from budgeted amounts, which spending-only mode
+  // does not use, so it always shows what was actually saved.
+  const spendingOnly = useTrackingSpendingOnly();
+  const projected = isProjectedMonth && !spendingOnly;
   const binding = projected
     ? trackingBudget.totalBudgetedSaved
     : trackingBudget.totalSaved;
@@ -346,16 +355,22 @@ export function BudgetTable({
   onEditCategory,
 }: BudgetTableProps) {
   const { width } = useResponsive();
-  const show3Columns = width >= 300;
+  const spendingOnly = useTrackingSpendingOnly();
+  // Spending-only mode has a single amount column: Spent.
+  const show3Columns = width >= 300 && !spendingOnly;
 
   // let editMode = false; // neuter editMode -- sorry, not rewriting drag-n-drop right now
 
-  const [showSpentColumn = false, setShowSpentColumnPref] = useLocalPref(
+  const [showSpentColumnPref = false, setShowSpentColumnPref] = useLocalPref(
     'mobile.showSpentColumn',
   );
+  const showSpentColumn = spendingOnly || showSpentColumnPref;
 
   function toggleSpentColumn() {
-    setShowSpentColumnPref(!showSpentColumn);
+    if (spendingOnly) {
+      return;
+    }
+    setShowSpentColumnPref(!showSpentColumnPref);
   }
 
   const [showHiddenCategories = false] = useLocalPref(
@@ -421,6 +436,8 @@ function BudgetTableHeader({
   const { t } = useTranslation();
   const format = useFormat();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
+  const spendingOnly = useTrackingSpendingOnly();
+  const canToggleColumns = !show3Columns && !spendingOnly;
   const buttonStyle = {
     padding: 0,
     backgroundColor: 'transparent',
@@ -495,7 +512,7 @@ function BudgetTableHeader({
             {({ type: formatType, value }) => (
               <Button
                 variant="bare"
-                isDisabled={show3Columns}
+                isDisabled={!canToggleColumns}
                 onPress={toggleSpentColumn}
                 style={{
                   ...buttonStyle,
@@ -504,7 +521,7 @@ function BudgetTableHeader({
               >
                 <View style={{ flex: 1, alignItems: 'flex-end' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    {!show3Columns && (
+                    {canToggleColumns && (
                       <SvgViewShow
                         width={12}
                         height={12}
@@ -563,7 +580,7 @@ function BudgetTableHeader({
             {({ type, value }) => (
               <Button
                 variant="bare"
-                isDisabled={show3Columns}
+                isDisabled={!canToggleColumns}
                 onPress={toggleSpentColumn}
                 style={{
                   ...buttonStyle,
@@ -572,7 +589,7 @@ function BudgetTableHeader({
               >
                 <View style={{ flex: 1, alignItems: 'flex-end' }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    {!show3Columns && (
+                    {canToggleColumns && (
                       <SvgViewShow
                         width={12}
                         height={12}
@@ -616,45 +633,47 @@ function BudgetTableHeader({
             )}
           </CellValue>
         )}
-        <CellValue<'envelope-budget' | 'tracking-budget', 'total-leftover'>
-          binding={
-            budgetType === 'tracking'
-              ? trackingBudget.totalLeftover
-              : envelopeBudget.totalBalance
-          }
-          type="financial"
-        >
-          {({ type, value }) => (
-            <View style={{ width: columnWidth }}>
-              <View style={{ flex: 1, alignItems: 'flex-end !important' }}>
-                <View>
-                  <AutoTextSize
-                    as={Label}
-                    minFontSizePx={6}
-                    maxFontSizePx={12}
-                    mode="oneline"
-                    title={t('Balance')}
-                    style={{ color: theme.formInputText }}
-                  />
-                </View>
-                <View>
-                  <PrivacyFilter>
+        {!spendingOnly && (
+          <CellValue<'envelope-budget' | 'tracking-budget', 'total-leftover'>
+            binding={
+              budgetType === 'tracking'
+                ? trackingBudget.totalLeftover
+                : envelopeBudget.totalBalance
+            }
+            type="financial"
+          >
+            {({ type, value }) => (
+              <View style={{ width: columnWidth }}>
+                <View style={{ flex: 1, alignItems: 'flex-end !important' }}>
+                  <View>
                     <AutoTextSize
-                      key={value}
-                      as={Text}
+                      as={Label}
                       minFontSizePx={6}
                       maxFontSizePx={12}
                       mode="oneline"
-                      style={amountStyle}
-                    >
-                      {format(value, type)}
-                    </AutoTextSize>
-                  </PrivacyFilter>
+                      title={t('Balance')}
+                      style={{ color: theme.formInputText }}
+                    />
+                  </View>
+                  <View>
+                    <PrivacyFilter>
+                      <AutoTextSize
+                        key={value}
+                        as={Text}
+                        minFontSizePx={6}
+                        maxFontSizePx={12}
+                        mode="oneline"
+                        style={amountStyle}
+                      >
+                        {format(value, type)}
+                      </AutoTextSize>
+                    </PrivacyFilter>
+                  </View>
                 </View>
               </View>
-            </View>
-          )}
-        </CellValue>
+            )}
+          </CellValue>
+        )}
       </View>
     </View>
   );
