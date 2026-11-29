@@ -12,7 +12,9 @@ import {
   accountEncoding,
   preflightTransactionWrites,
   sameEncoding,
+  transferTarget,
 } from './foreign-guard';
+import type { ForeignEdit, ForeignEditExpected } from './foreign-guard';
 import { runRules } from './transaction-rules';
 
 export type ExchangeTransferInput = {
@@ -44,6 +46,12 @@ export type ExchangeTransferInput = {
    * account's top-level row (its fee parent when it has a fee).
    */
   schedule?: string;
+  /** Converts this saved transaction in place on the initiating side. */
+  existing?: {
+    id: string;
+    payee: string | null;
+    expected: ForeignEditExpected;
+  };
 };
 
 type Row = {
@@ -234,6 +242,32 @@ export async function postExchangeTransfer(
   if (sourceAccount.closed || destinationAccount.closed) {
     throw new Error('account-closed');
   }
+  const conversion = input.existing;
+  const existing = conversion ? await db.getTransaction(conversion.id) : null;
+  if (conversion) {
+    const { expected } = conversion;
+    if (
+      !existing ||
+      existing.is_parent ||
+      existing.is_child ||
+      existing.transfer_id ||
+      existing.starting_balance_flag ||
+      existing.account !== input.initiatingAccount ||
+      existing.account !== expected.account ||
+      existing.date !== input.date ||
+      existing.date !== expected.date ||
+      existing.amount !== expected.amount ||
+      (existing.transaction_amount ?? null) !== expected.transaction_amount ||
+      (existing.payee ?? null) !== conversion.payee ||
+      (expected.category !== undefined &&
+        (existing.category ?? null) !== expected.category) ||
+      (expected.reconciled !== undefined &&
+        !!existing.reconciled !== expected.reconciled) ||
+      (existing.payee && (await transferTarget(existing.payee)))
+    ) {
+      throw new Error('exchange-conversion-stale');
+    }
+  }
   const sourceEncoding = await accountEncoding(sourceAccount.id);
   const destinationEncoding = await accountEncoding(destinationAccount.id);
   if (sameEncoding(sourceEncoding, destinationEncoding)) {
@@ -251,6 +285,15 @@ export async function postExchangeTransfer(
   const values = await exchangeValues(input, source, destination);
   if (values.status !== 'ok') return values;
   const { legs, value, sourceFeeBase, destinationFeeBase } = values;
+  const fromDestination = input.initiatingAccount === destinationAccount.id;
+  const fromSource = !fromDestination;
+  if (
+    existing &&
+    (existing.transaction_amount ?? existing.amount) !==
+      (fromDestination ? legs.net : -(legs.principal + legs.sourceFee))
+  ) {
+    throw new Error('exchange-conversion-stale');
+  }
 
   const pairOn =
     (foreign: boolean) => (amount: number, native: number, sign: 1 | -1) => ({
@@ -268,8 +311,12 @@ export async function postExchangeTransfer(
   const feeCategory = (account: Pick<db.DbAccount, 'offbudget'>) =>
     account.offbudget ? null : (input.feeCategory ?? null);
 
-  const sourceLegId = uuidv4();
-  const destinationLegId = uuidv4();
+  const sourceLegId =
+    fromSource && existing && !legs.sourceFee ? existing.id : uuidv4();
+  const destinationLegId =
+    fromDestination && existing && !legs.destinationFee
+      ? existing.id
+      : uuidv4();
   const shared = { date: input.date };
 
   if (
@@ -279,8 +326,6 @@ export async function postExchangeTransfer(
   ) {
     throw new Error('account-not-found');
   }
-  const fromDestination = input.initiatingAccount === destinationAccount.id;
-
   const sourceDraft = {
     ...shared,
     id: sourceLegId,
@@ -304,12 +349,12 @@ export async function postExchangeTransfer(
   // leg keeps only rule notes and cleared; payees its rules name are never
   // created.
   const entered = {
-    notes: input.notes ?? null,
-    cleared: input.cleared ?? false,
+    notes: (existing ? existing.notes : input.notes) ?? null,
+    cleared: !!(existing ? existing.cleared : input.cleared),
   };
   const otherDraft = {
     ...(fromDestination ? sourceDraft : destinationDraft),
-    notes: input.notes ?? null,
+    notes: entered.notes,
     cleared: false,
   };
   const ruled = await runRules(otherDraft, undefined, undefined, async () =>
@@ -325,12 +370,12 @@ export async function postExchangeTransfer(
     ...(fromDestination ? entered : other),
   };
 
-  const fromSource = !fromDestination;
+  const schedule = existing ? existing.schedule : input.schedule;
   const link = (initiating: boolean) =>
-    initiating && input.schedule ? { schedule: input.schedule } : {};
+    initiating && schedule ? { schedule } : {};
   const rows: Row[] = [];
   if (legs.sourceFee > 0) {
-    const parentId = uuidv4();
+    const parentId = fromSource && existing ? existing.id : uuidv4();
     rows.push(
       {
         ...shared,
@@ -366,7 +411,7 @@ export async function postExchangeTransfer(
     rows.push({ ...sourceLeg, ...link(fromSource) });
   }
   if (legs.destinationFee > 0) {
-    const parentId = uuidv4();
+    const parentId = fromDestination && existing ? existing.id : uuidv4();
     rows.push(
       {
         ...shared,
@@ -398,15 +443,38 @@ export async function postExchangeTransfer(
     rows.push({ ...destinationLeg, ...link(fromDestination) });
   }
 
-  // Everything is validated before undo is recorded; only inserts follow.
+  const updated = conversion
+    ? rows.find(row => row.id === conversion.id)
+    : undefined;
+  const added = rows.filter(row => row !== updated);
+  const foreignEdits = new Map<string, ForeignEdit>();
+  if (updated && conversion) {
+    foreignEdits.set(updated.id, {
+      action: 'update',
+      expected: conversion.expected,
+      final: {
+        account: updated.account,
+        amount: updated.amount,
+        transaction_amount: updated.transaction_amount ?? null,
+        structure: {
+          is_parent: !!updated.is_parent,
+          is_child: false,
+          parent_id: null,
+          transfer_id: updated.transfer_id ?? null,
+        },
+      },
+    });
+  }
+  const options = { validatedTransfer: true, foreignEdits };
   await preflightTransactionWrites(
-    { added: rows },
-    { validatedTransfer: true },
+    { added, updated: updated ? [updated] : [] },
+    options,
   );
   await withUndo(() =>
     batchMessages(async () => {
-      for (const row of rows) {
-        await db.insertTransaction(row, { validatedTransfer: true });
+      if (updated) await db.updateTransaction(updated, options);
+      for (const row of added) {
+        await db.insertTransaction(row, options);
       }
     }),
   );
