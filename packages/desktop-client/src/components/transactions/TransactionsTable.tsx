@@ -149,7 +149,10 @@ import { getPayeesById } from '#payees';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch } from '#redux';
 import { encodingKey, incompatibleAccountIds } from '#util/account-encoding';
-import { exchangeOtherAccount } from '#util/exchange-entry';
+import {
+  canConvertToExchange,
+  exchangeOtherAccount,
+} from '#util/exchange-entry';
 import type { ExchangeRequest } from '#util/exchange-entry';
 import { getStatusLabel } from '#util/schedule';
 import {
@@ -708,15 +711,13 @@ function PayeeCell({
 
   const transferAccount = transferAccountsByTransaction[transaction.id];
 
-  // Only a new, unsplit transaction can become an exchange transfer (through
-  // the inline exchange panel); other rows offer transfers within their own
-  // currency.
   // The accounts prop leaves out the row's own account, so encodings come
   // from the full list.
   const { data: allAccounts = [] } = useAccounts();
   const rowAccount = allAccounts.find(acct => acct.id === transaction.account);
   const selectablePayees =
-    isTemporaryId(id) && !transaction.is_child
+    (isTemporaryId(id) && !transaction.is_child) ||
+    (!transferAccount && canConvertToExchange(transaction))
       ? payees
       : payees.filter(p => {
           const target = p.transfer_acct
@@ -1373,6 +1374,16 @@ const Transaction = memo(function Transaction({
         originalTransaction,
         precision,
       );
+      // Keep the saved payee displayed while the inline conversion is open.
+      if (
+        name === 'payee' &&
+        canConvertToExchange(originalTransaction) &&
+        !transferAccountsByTransaction[id] &&
+        exchangeOtherAccount(deserialized, payees, accounts)
+      ) {
+        onSave(deserialized, subtransactions, name);
+        return;
+      }
       // Run the transaction through the formatting so that we know
       // it's always showing the formatted result
       setTransaction(

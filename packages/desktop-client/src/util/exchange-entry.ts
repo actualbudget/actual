@@ -2,7 +2,14 @@ import {
   baseToNative,
   nativeToBase,
 } from '@actual-app/core/shared/exchange-rate';
-import type { AccountEntity } from '@actual-app/core/types/models';
+import {
+  isPreviewId,
+  isTemporaryId,
+} from '@actual-app/core/shared/transactions';
+import type {
+  AccountEntity,
+  TransactionEntity,
+} from '@actual-app/core/types/models';
 
 import { encodingKey } from './account-encoding';
 
@@ -10,6 +17,18 @@ type EntryAccount = Pick<
   AccountEntity,
   'id' | 'currency' | 'currency_precision' | 'offbudget'
 >;
+
+export function canConvertToExchange(transaction: TransactionEntity) {
+  return (
+    !isTemporaryId(transaction.id) &&
+    !isPreviewId(transaction.id) &&
+    !transaction.is_parent &&
+    !transaction.is_child &&
+    !transaction.transfer_id &&
+    !transaction.starting_balance_flag &&
+    (transaction.transaction_amount ?? transaction.amount) !== 0
+  );
+}
 
 /** The other account when a new transaction is an exchange transfer. */
 export function exchangeOtherAccount<Account extends EntryAccount>(
