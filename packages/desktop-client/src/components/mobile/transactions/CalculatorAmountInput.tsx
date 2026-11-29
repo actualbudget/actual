@@ -22,6 +22,7 @@ import {
   amountToInteger,
   appendDecimals,
   currencyToInteger,
+  getNumberFormat,
 } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
@@ -400,7 +401,8 @@ function findNumber(text: string, from: number, to: number) {
 }
 
 // Operator and parenthesis edits leave the numbers around them as they are,
-// unless deleting an operator joined two numbers into one
+// unless deleting an operator joined two amounts into something that isn't a
+// number ("1.00+2.00" to "1.002.00"). A valid join ("10+20" to "1020") stays.
 function isNumberEdit(before: string, after: string) {
   let start = 0;
   while (start < before.length && before[start] === after[start]) start++;
@@ -417,10 +419,13 @@ function isNumberEdit(before: string, after: string) {
   if (NUMBER_CHAR.test(removed + inserted)) {
     return true;
   }
+  if (inserted !== '') {
+    return false;
+  }
+  const joined = findNumber(after, start, start);
+  const { decimalSeparator } = getNumberFormat();
   return (
-    inserted === '' &&
-    NUMBER_CHAR.test(after[start - 1] ?? '') &&
-    NUMBER_CHAR.test(after[start] ?? '')
+    after.slice(joined.start, joined.end).split(decimalSeparator).length > 2
   );
 }
 
