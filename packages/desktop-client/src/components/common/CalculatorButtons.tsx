@@ -44,9 +44,9 @@ export function CalculatorButtons({
       return;
     }
 
-    // The caret is placed before the change event, so the input's owner can
-    // see where the edit happened and move the caret if it reformats the value.
-    // Focus comes first, so the owner's focus handler runs before the edit.
+    // Focus first, so the owner's focus handler runs before the edit. The
+    // caret is placed before the input event, so the owner can see where the
+    // edit happened if it reformats the value.
     focusInput();
     setNativeInputValue(input, nextExpression, caretPosition, inputType);
   };
@@ -63,7 +63,6 @@ export function CalculatorButtons({
 
   const backspace = () => {
     const { currentExpression, start, end } = getSelection();
-    // Without a selection, delete the character before the caret
     const from = start === end ? Math.max(start - 1, 0) : start;
 
     updateExpression(
@@ -347,8 +346,6 @@ function setNativeInputValue(
   )?.set;
 
   nativeSetter?.call(input, value);
-  // Setting the value moves the caret to the end
   input.setSelectionRange(caretPosition, caretPosition);
-  // The input type tells the owner whether the key deleted or inserted text
   input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
 }

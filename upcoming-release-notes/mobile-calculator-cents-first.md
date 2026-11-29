@@ -3,4 +3,4 @@ category: Enhancements
 authors: [MatissJanis]
 ---
 
-Fill in amounts from the cents as you type in the experimental mobile calculator
+Enter amounts cents-first in the experimental mobile calculator: type 123 for 1.23

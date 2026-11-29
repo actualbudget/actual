@@ -195,7 +195,9 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     (text: string) => {
       setIosInitialInteraction(true);
       setExpression(text);
-      const amount = text.trim() === '' ? 0 : evalArithmetic(text);
+      // An expression ending in an operator ("1.00+") totals what comes before
+      const complete = text.replace(TRAILING_OPERATORS, '');
+      const amount = complete.trim() === '' ? 0 : evalArithmetic(complete);
       if (amount === null) {
         return;
       }
@@ -210,7 +212,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     inputType: string,
   ) => {
     const edit =
-      autoDecimals && caret !== null
+      autoDecimals && caret !== null && isNumberEdit(expression, rawText)
         ? formatNumberAtCaret(rawText, caret, inputType)
         : null;
     if (edit) {
@@ -356,11 +358,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 const NUMBER_BEFORE = /[^-+*/^()]*$/;
 const NUMBER_END = /[-+*/^()]|$/;
 const SINGLE_NUMBER = /^-?[^-+*/^()]+$/;
+const TRAILING_OPERATORS = /[-+*/^(\s]+$/;
+const NUMBER_CHAR = /[^-+*/^() ]/;
 
 // Typed digits fill in from the cents, like the amount input this replaces:
-// 1, 2, 3 reads 1.23. Only the number at the caret is reformatted. A number
-// right after * or / is left as typed, so "* 2" doubles instead of
-// multiplying by 0.02.
+// 1, 2, 3 reads 1.23. A number right after * or / is left as typed, so "* 2"
+// doubles instead of multiplying by 0.02.
 function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const { start, end, isFactor } = findNumber(text, caret, caret);
   if (isFactor) {
@@ -368,9 +371,16 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   }
 
   const digits = text.slice(start, end).replace(/\D/g, '');
-  // Deleting the last digit clears the number rather than leaving "0.00"
-  const isCleared = inputType.startsWith('delete') && Number(digits) === 0;
-  const formatted = digits === '' || isCleared ? '' : appendDecimals(digits);
+  const isZeroed = inputType.startsWith('delete') && Number(digits) === 0;
+  // Deleting a number's last digit clears it. Inside an expression it stays
+  // 0.00 instead, so the expression still adds up.
+  const isLast = text.slice(end).trim() === '';
+  const formatted =
+    isZeroed && !isLast
+      ? appendDecimals('0')
+      : digits === '' || isZeroed
+        ? ''
+        : appendDecimals(digits);
   const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 
   return {
@@ -379,7 +389,6 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   };
 }
 
-// The number around the text from `from` to `to`
 function findNumber(text: string, from: number, to: number) {
   const start = text.slice(0, from).search(NUMBER_BEFORE);
   return {
@@ -388,6 +397,31 @@ function findNumber(text: string, from: number, to: number) {
     // A minus right after * or / is the factor's sign, not a subtraction
     isFactor: /[*/]\s*-?\s*$/.test(text.slice(0, start)),
   };
+}
+
+// Operator and parenthesis edits leave the numbers around them as they are,
+// unless deleting an operator joined two numbers into one
+function isNumberEdit(before: string, after: string) {
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  ) {
+    end++;
+  }
+  const removed = before.slice(start, before.length - end);
+  const inserted = after.slice(start, after.length - end);
+  if (NUMBER_CHAR.test(removed + inserted)) {
+    return true;
+  }
+  return (
+    inserted === '' &&
+    NUMBER_CHAR.test(after[start - 1] ?? '') &&
+    NUMBER_CHAR.test(after[start] ?? '')
+  );
 }
 
 function isNegativeAmount(value: number) {
