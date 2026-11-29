@@ -510,6 +510,69 @@ describe('posting exchange transfers', () => {
 });
 
 describe('existing exchange legs', () => {
+  it('converts a saved foreign deposit in place with a fee and preserves its import metadata', async () => {
+    const oldPayee = await db.insertPayee({ name: 'Imported exchange' });
+    await db.insertTransaction({
+      id: 'imported-deposit',
+      account: 'jpy',
+      date,
+      amount: 9950,
+      transaction_amount: 15000,
+      payee: oldPayee,
+      imported_id: 'bank-reference',
+      notes: 'Keep this note',
+      cleared: true,
+    });
+    const request = {
+      date,
+      sourceAccount: 'usd',
+      destinationAccount: 'jpy',
+      sourceAmount: 10100,
+      destinationAmount: 15000,
+      destinationFee: 100,
+      initiatingAccount: 'jpy',
+      existing: {
+        id: 'imported-deposit',
+        payee: oldPayee,
+        expected: {
+          account: 'jpy',
+          date,
+          amount: 9950,
+          transaction_amount: 15000,
+        },
+      },
+    };
+    const result = await post(request);
+    if (result.status !== 'ok') throw new Error(result.status);
+    expect(result.destinationId).toBe('imported-deposit');
+    expect(row(result.destinationId)).toMatchObject({
+      transaction_amount: 15000,
+      notes: 'Keep this note',
+      cleared: 1,
+      isParent: 1,
+    });
+    expect(await db.getTransaction(result.destinationId)).toMatchObject({
+      imported_id: 'bank-reference',
+    });
+    const source = row(result.sourceId);
+    const destination = rows('jpy').find(r => r.id === source?.transferred_id);
+    expect(destination).toMatchObject({
+      amount: 10100,
+      transferred_id: result.sourceId,
+      parent_id: result.destinationId,
+    });
+    await expect(post(request)).rejects.toThrow('exchange-conversion-stale');
+    expect(rows()).toHaveLength(4);
+    await undo();
+    expect(rows()).toHaveLength(1);
+    expect(row(result.destinationId)).toMatchObject({
+      amount: 9950,
+      transaction_amount: 15000,
+      description: oldPayee,
+      isParent: 0,
+    });
+  });
+
   async function exchange(extra = {}) {
     const result = await post({
       date,

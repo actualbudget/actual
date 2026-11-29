@@ -12,7 +12,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
 
 import { theme } from '@actual-app/components/theme';
-import { send } from '@actual-app/core/platform/client/connection';
+import { send, sendCatch } from '@actual-app/core/platform/client/connection';
 import {
   addSplitTransaction,
   applyTransactionDiff,
@@ -47,6 +47,10 @@ import { pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 import { encodingKey } from '#util/account-encoding';
+import {
+  canConvertToExchange,
+  exchangeOtherAccount,
+} from '#util/exchange-entry';
 import type { ExchangeRequest } from '#util/exchange-entry';
 import {
   isExchangeRow,
@@ -58,6 +62,7 @@ import {
 import { postForeignEntry } from '#util/post-foreign-entry';
 
 import { applyRulesToTransaction } from './applyRulesToTransaction';
+import { ExchangePanel } from './ExchangePanel';
 import type { ExchangePostResult } from './ExchangePanel';
 import { InlineForeignSplit } from './InlineForeignSplit';
 import type { InlineForeignSplitDraft } from './InlineForeignSplit';
@@ -253,9 +258,54 @@ export function TransactionList({
     id: TransactionEntity['id'];
     onSaved: () => void;
   } | null>(null);
+  const [exchangeConversion, setExchangeConversion] = useState<{
+    transaction: TransactionEntity;
+    register: AccountEntity;
+    other: AccountEntity;
+  } | null>(null);
+  const onConvertExchange = async (
+    conversion: NonNullable<typeof exchangeConversion>,
+    request: ExchangeRequest,
+  ): Promise<ExchangePostResult> => {
+    const { transaction } = conversion;
+    const { data, error } = await sendCatch(
+      'transactions/post-exchange-transfer',
+      {
+        ...request,
+        existing: {
+          id: transaction.id,
+          payee: transaction.payee ?? null,
+          expected: {
+            account: transaction.account,
+            date: transaction.date,
+            amount: transaction._baseAmount ?? transaction.amount,
+            transaction_amount: transaction.transaction_amount ?? null,
+            category: transaction.category ?? null,
+            reconciled: !!transaction.reconciled,
+          },
+        },
+      },
+    );
+    if (error) {
+      return error.message === 'exchange-conversion-stale'
+        ? {
+            status: 'stale',
+            message: t('This transaction changed. Cancel and try again.'),
+          }
+        : { status: 'error', error: error.message ?? '' };
+    }
+    if (data.status === 'ok') {
+      setExchangeConversion(current =>
+        current === conversion ? null : current,
+      );
+      onRefetch();
+    }
+    return data;
+  };
   useEffect(
     () =>
-      setInlineExchangeEdit((id, onSaved) =>
+      setInlineExchangeEdit((id, onSaved) => {
+        setExchangeConversion(null);
         setExchangeEdit({
           id,
           // The register reloads its rows too: a caller outside it, such as
@@ -264,8 +314,8 @@ export function TransactionList({
             onSaved();
             onRefetch();
           },
-        }),
-      ),
+        });
+      }),
     [onRefetch],
   );
 
@@ -410,6 +460,39 @@ export function TransactionList({
     const stored = transactionsLatest.current.find(
       r => r.id === transaction.id,
     );
+    if (
+      stored &&
+      stored.payee !== transaction.payee &&
+      canConvertToExchange(stored)
+    ) {
+      const register = accounts.find(
+        candidate => candidate.id === stored.account,
+      );
+      const other = exchangeOtherAccount(transaction, payees, accounts);
+      if (
+        register &&
+        other &&
+        !payees.some(payee => payee.id === stored.payee && payee.transfer_acct)
+      ) {
+        if (splitDraft) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t(
+                  'Save or cancel the split edits before making a transfer.',
+                ),
+              },
+            }),
+          );
+          return;
+        }
+        setExchangeEdit(null);
+        setExchangeConversion({ transaction: stored, register, other });
+        tableRef.current?.edit(null);
+        return;
+      }
+    }
     if (splitDraft && stored && transaction.account !== stored.account) {
       dispatch(
         addNotification({
@@ -780,21 +863,47 @@ export function TransactionList({
       onAdd={onAdd}
       onAddExchange={account ? onAddExchange : undefined}
       rowDetails={
-        splitDraft && splitAccount
+        exchangeConversion
           ? {
-              id: splitDraft.id,
+              id: exchangeConversion.transaction.id,
               content: (
-                <InlineForeignSplit
-                  key={splitDraft.id}
-                  draft={splitDraft}
-                  account={splitAccount}
-                  onBusyChange={setSplitSaving}
-                  onCancel={cancelSplitDraft}
-                  onSaved={cancelSplitDraft}
+                <ExchangePanel
+                  key={JSON.stringify([
+                    exchangeConversion.transaction.id,
+                    exchangeConversion.other.id,
+                  ])}
+                  transaction={{
+                    ...exchangeConversion.transaction,
+                    amount:
+                      exchangeConversion.transaction.transaction_amount ??
+                      exchangeConversion.transaction.amount,
+                  }}
+                  register={exchangeConversion.register}
+                  other={exchangeConversion.other}
+                  focusToken={1}
+                  submitLabel={t('Make transfer')}
+                  onCancel={() => setExchangeConversion(null)}
+                  onPost={request =>
+                    onConvertExchange(exchangeConversion, request)
+                  }
                 />
               ),
             }
-          : undefined
+          : splitDraft && splitAccount
+            ? {
+                id: splitDraft.id,
+                content: (
+                  <InlineForeignSplit
+                    key={splitDraft.id}
+                    draft={splitDraft}
+                    account={splitAccount}
+                    onBusyChange={setSplitSaving}
+                    onCancel={cancelSplitDraft}
+                    onSaved={cancelSplitDraft}
+                  />
+                ),
+              }
+            : undefined
       }
       exchangeEdit={exchangeEdit}
       onCloseExchangeEdit={() => setExchangeEdit(null)}
