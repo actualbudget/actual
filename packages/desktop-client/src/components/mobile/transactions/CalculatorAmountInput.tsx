@@ -26,7 +26,7 @@ import {
 import { css, cx } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
-import { useDigitCaret } from '#hooks/useDigitCaret';
+import { getInputType, useDigitCaret } from '#hooks/useDigitCaret';
 import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
@@ -203,31 +203,44 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const onTypeExpression = (
     rawText: string,
     caret: number | null,
-    isDeleting: boolean,
+    inputType: string,
   ) => {
     const edit =
       autoDecimals && caret !== null && rawText !== expression
-        ? formatNumberAtCaret(rawText, caret, isDeleting)
+        ? formatNumberAtCaret(rawText, caret, inputType.startsWith('delete'))
         : null;
     if (edit) {
-      keepCaret(edit.digitsAfterCaret, edit.tail);
+      keepCaret(edit.digitsAfterCaret, {
+        head: edit.head,
+        tail: edit.tail,
+        isForward: inputType === 'deleteContentForward',
+      });
     }
     onChangeExpression(edit?.text ?? rawText);
   };
 
-  // Pasted amounts and expressions go in as they are, not as typed digits
+  // Pasting over a whole amount enters that amount ("12.5" reads 12.50).
+  // Anywhere else, including a factor, the pasted text goes in as it is.
   const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault();
     const input = e.currentTarget;
+    const text = input.value;
+    const from = input.selectionStart ?? text.length;
+    const to = input.selectionEnd ?? from;
     const pasted = e.clipboardData.getData('text').trim();
-    const amount = /^-?[^-+*/^()]+$/.test(pasted)
-      ? currencyToAmount(pasted)
-      : null;
-    const inserted = amount === null ? pasted : formatAmount(amount);
-    const start = input.selectionStart ?? input.value.length;
-    const after = input.value.slice(input.selectionEnd ?? start);
-    keepCaret(0, after.length);
-    onChangeExpression(input.value.slice(0, start) + inserted + after);
+    const number = findNumber(text, from, to);
+    const amount =
+      number.start === from &&
+      number.end === to &&
+      !number.isFactor &&
+      /^-?[^-+*/^()]+$/.test(pasted)
+        ? currencyToAmount(pasted)
+        : null;
+    const inserted =
+      amount === null ? pasted : format.forEdit(amountToInteger(amount));
+    const after = text.slice(to);
+    keepCaret(0, { head: from + inserted.length, tail: after.length });
+    onChangeExpression(text.slice(0, from) + inserted + after);
   };
 
   const valueRef = useRef(value);
@@ -257,8 +270,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           onTypeExpression(
             e.target.value,
             e.target.selectionEnd,
-            e.nativeEvent instanceof InputEvent &&
-              e.nativeEvent.inputType.startsWith('delete'),
+            getInputType(e.nativeEvent),
           )
         }
         onPaste={onPaste}
@@ -351,10 +363,8 @@ const NUMBER_END = /[-+*/^()]|$/;
 // right after * or / is left as typed, so "* 2" doubles instead of
 // multiplying by 0.02.
 function formatNumberAtCaret(text: string, caret: number, isDeleting: boolean) {
-  const start = text.slice(0, caret).search(NUMBER_BEFORE);
-  const end = caret + text.slice(caret).search(NUMBER_END);
-  // A minus right after * or / is the factor's sign, not a subtraction
-  if (/[*/]\s*-?\s*$/.test(text.slice(0, start))) {
+  const { start, end, isFactor } = findNumber(text, caret, caret);
+  if (isFactor) {
     return null;
   }
 
@@ -368,7 +378,19 @@ function formatNumberAtCaret(text: string, caret: number, isDeleting: boolean) {
   return {
     text: text.slice(0, start) + formatted + text.slice(end),
     digitsAfterCaret: text.slice(caret, end).replace(/\D/g, '').length,
+    head: start,
     tail: text.length - end,
+  };
+}
+
+// The number around the text from `from` to `to`
+function findNumber(text: string, from: number, to: number) {
+  const start = text.slice(0, from).search(NUMBER_BEFORE);
+  return {
+    start,
+    end: to + text.slice(to).search(NUMBER_END),
+    // A minus right after * or / is the factor's sign, not a subtraction
+    isFactor: /[*/]\s*-?\s*$/.test(text.slice(0, start)),
   };
 }
 

@@ -21,7 +21,7 @@ import {
 import { css } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
-import { useDigitCaret } from '#hooks/useDigitCaret';
+import { getInputType, useDigitCaret } from '#hooks/useDigitCaret';
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -134,9 +134,13 @@ const AmountInput = memo(function AmountInput({
     props.onChangeValue?.(text);
   };
 
-  const onChangeText = (rawText: string, caret: number | null) => {
+  const onChangeText = (
+    rawText: string,
+    caret: number | null,
+    isForward: boolean,
+  ) => {
     if (caret !== null) {
-      keepCaret(rawText.slice(caret).replace(/\D/g, '').length);
+      keepCaret(rawText.slice(caret).replace(/\D/g, '').length, { isForward });
     }
     let text = rawText;
     if (format.currency.decimalPlaces === 0) {
@@ -174,7 +178,13 @@ const AmountInput = memo(function AmountInput({
       value={inputValue}
       inputMode="decimal"
       autoCapitalize="none"
-      onChange={e => onChangeText(e.target.value, e.target.selectionEnd)}
+      onChange={e =>
+        onChangeText(
+          e.target.value,
+          e.target.selectionEnd,
+          getInputType(e.nativeEvent) === 'deleteContentForward',
+        )
+      }
       onPaste={onPaste}
       onFocus={onFocus}
       onBlur={onBlur}
