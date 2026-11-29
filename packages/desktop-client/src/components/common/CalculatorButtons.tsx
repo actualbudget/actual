@@ -33,7 +33,11 @@ export function CalculatorButtons({
     return { currentExpression, start, end };
   };
 
-  const updateExpression = (nextExpression: string, caretPosition: number) => {
+  const updateExpression = (
+    nextExpression: string,
+    caretPosition: number,
+    inputType: 'insertText' | 'deleteContentBackward',
+  ) => {
     const input = inputRef.current;
 
     if (!input) {
@@ -44,7 +48,7 @@ export function CalculatorButtons({
     // see where the edit happened and move the caret if it reformats the value.
     // Focus comes first, so the owner's focus handler runs before the edit.
     focusInput();
-    setNativeInputValue(input, nextExpression, caretPosition);
+    setNativeInputValue(input, nextExpression, caretPosition, inputType);
   };
 
   const insertExpression = (value: string) => {
@@ -53,6 +57,7 @@ export function CalculatorButtons({
     updateExpression(
       currentExpression.slice(0, start) + value + currentExpression.slice(end),
       start + value.length,
+      'insertText',
     );
   };
 
@@ -63,18 +68,20 @@ export function CalculatorButtons({
       updateExpression(
         currentExpression.slice(0, start) + currentExpression.slice(end),
         start,
+        'deleteContentBackward',
       );
       return;
     }
 
     if (start === 0) {
-      updateExpression(currentExpression, start);
+      updateExpression(currentExpression, start, 'deleteContentBackward');
       return;
     }
 
     updateExpression(
       currentExpression.slice(0, start - 1) + currentExpression.slice(start),
       start - 1,
+      'deleteContentBackward',
     );
   };
 
@@ -342,6 +349,7 @@ function setNativeInputValue(
   input: HTMLInputElement,
   value: string,
   caretPosition: number,
+  inputType: string,
 ) {
   // Use the native setter so React-controlled inputs receive the change.
   // oxlint-disable-next-line typescript-eslint/unbound-method
@@ -353,5 +361,6 @@ function setNativeInputValue(
   nativeSetter?.call(input, value);
   // Setting the value moves the caret to the end
   input.setSelectionRange(caretPosition, caretPosition);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  // The input type tells the owner whether the key deleted or inserted text
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
 }

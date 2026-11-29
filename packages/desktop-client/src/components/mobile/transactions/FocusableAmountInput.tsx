@@ -1,10 +1,4 @@
-import React, {
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import type {
   ComponentPropsWithRef,
   CSSProperties,
@@ -27,6 +21,7 @@ import {
 import { css } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
+import { useDigitCaret } from '#hooks/useDigitCaret';
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -55,7 +50,7 @@ const AmountInput = memo(function AmountInput({
   const [text, setText] = useState('');
   const [value, setValue] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const caretFromEnd = useRef<number | null>(null);
+  const keepCaret = useDigitCaret(inputRef);
   const [hideFraction] = useSyncedPref('hideFraction');
   const format = useFormat();
 
@@ -81,23 +76,6 @@ const AmountInput = memo(function AmountInput({
     setText('');
     setValue(initialValue);
   }, [initialValue]);
-
-  // Reformatting moves the caret to the end; put it back before the same
-  // number of digits it had in front of it.
-  useLayoutEffect(() => {
-    const input = inputRef.current;
-    const digitsAfterCaret = caretFromEnd.current;
-    caretFromEnd.current = null;
-    if (!input || digitsAfterCaret === null) return;
-
-    let caret = input.value.length;
-    let digits = 0;
-    while (caret > 0 && digits < digitsAfterCaret) {
-      caret--;
-      if (/\d/.test(input.value[caret])) digits++;
-    }
-    input.setSelectionRange(caret, caret);
-  }, [text]);
 
   const onKeyUp: HTMLProps<HTMLInputElement>['onKeyUp'] = e => {
     if (e.key === 'Backspace' && text === '') {
@@ -157,8 +135,9 @@ const AmountInput = memo(function AmountInput({
   };
 
   const onChangeText = (rawText: string, caret: number | null) => {
-    caretFromEnd.current =
-      caret === null ? null : rawText.slice(caret).replace(/\D/g, '').length;
+    if (caret !== null) {
+      keepCaret(rawText.slice(caret).replace(/\D/g, '').length);
+    }
     let text = rawText;
     if (format.currency.decimalPlaces === 0) {
       // Typed digits are whole units, whatever the hideFraction setting

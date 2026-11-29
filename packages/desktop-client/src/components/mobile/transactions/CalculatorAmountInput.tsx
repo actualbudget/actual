@@ -5,17 +5,28 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { CSSProperties, FocusEvent, ReactNode, RefObject } from 'react';
+import type {
+  ClipboardEvent,
+  CSSProperties,
+  FocusEvent,
+  ReactNode,
+  RefObject,
+} from 'react';
 
 import { defaultInputClassName } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import { isIOS } from '@actual-app/core/shared/platform';
-import { amountToCurrency } from '@actual-app/core/shared/util';
+import {
+  amountToInteger,
+  appendDecimals,
+  currencyToAmount,
+} from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
+import { useDigitCaret } from '#hooks/useDigitCaret';
 import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
@@ -88,16 +99,22 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     isIOS ? !(autoFocusIndirect && value === 0) : true,
   );
 
+  const format = useFormat();
+  const [hideFraction] = useSyncedPref('hideFraction');
+  const autoDecimals =
+    String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
+  const formatAmount = useCallback(
+    (amount: number) =>
+      amount === 0 ? '' : format.forEdit(amountToInteger(amount)),
+    [format],
+  );
+  const keepCaret = useDigitCaret(inputRef);
+
   const [liveValue, setLiveValue] = useState(() => value);
   const [expression, setExpression] = useState(() => formatAmount(liveValue));
   const valueIsNegative = () =>
     isNegativeAmount(negate && value === 0 ? -value : value);
   const isNegative = useRef(valueIsNegative());
-
-  const format = useFormat();
-  const [hideFraction] = useSyncedPref('hideFraction');
-  const autoDecimals =
-    String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
 
   const blurRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState(false);
@@ -137,7 +154,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }, 0);
 
     setFocused(true);
-  }, [inputRef, setExpression, negate, isNegative, value, setFocused]);
+  }, [
+    inputRef,
+    setExpression,
+    negate,
+    isNegative,
+    value,
+    setFocused,
+    formatAmount,
+  ]);
 
   const onInputBlur = useCallback(() => {
     if (isKeepingFocusRef.current) {
@@ -152,38 +177,19 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
     onChange?.(liveValue);
     return true;
-  }, [setExpression, value, liveValue, onChange, inputRef]);
+  }, [setExpression, value, liveValue, onChange, inputRef, formatAmount]);
 
   const onChangeAmount = useCallback(
     (amount: number) => {
       setLiveValue(amount);
       setExpression(formatAmount(negate ? Math.abs(amount) : amount));
     },
-    [setExpression, setLiveValue, negate],
+    [setExpression, setLiveValue, negate, formatAmount],
   );
 
   const onChangeExpression = useCallback(
-    (rawText: string, caret?: number | null) => {
+    (text: string) => {
       setIosInitialInteraction(true);
-
-      let text = rawText;
-      if (autoDecimals) {
-        const result = applyAutoDecimals(
-          rawText,
-          caret ?? rawText.length,
-          rawText.length < expression.length,
-        );
-        text = result.text;
-        // Write the reformatted text straight to the input so the caret can
-        // be placed now; React then finds nothing left to update. A plain
-        // assignment, not the keypad's native setter: React has to record it.
-        const input = inputRef.current;
-        if (input && text !== rawText) {
-          input.value = text;
-          input.setSelectionRange(result.caret, result.caret);
-        }
-      }
-
       setExpression(text);
       const amount = text.trim() === '' ? 0 : evalArithmetic(text);
       if (amount === null) {
@@ -191,17 +197,38 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       }
       setLiveValue(negate && isNegative.current ? -amount : amount);
     },
-    [
-      setExpression,
-      setLiveValue,
-      setIosInitialInteraction,
-      negate,
-      isNegative,
-      autoDecimals,
-      expression,
-      inputRef,
-    ],
+    [setExpression, setLiveValue, setIosInitialInteraction, negate, isNegative],
   );
+
+  const onTypeExpression = (
+    rawText: string,
+    caret: number | null,
+    isDeleting: boolean,
+  ) => {
+    const edit =
+      autoDecimals && caret !== null && rawText !== expression
+        ? formatNumberAtCaret(rawText, caret, isDeleting)
+        : null;
+    if (edit) {
+      keepCaret(edit.digitsAfterCaret, edit.tail);
+    }
+    onChangeExpression(edit?.text ?? rawText);
+  };
+
+  // Pasted amounts and expressions go in as they are, not as typed digits
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const input = e.currentTarget;
+    const pasted = e.clipboardData.getData('text').trim();
+    const amount = /^-?[^-+*/^()]+$/.test(pasted)
+      ? currencyToAmount(pasted)
+      : null;
+    const inserted = amount === null ? pasted : formatAmount(amount);
+    const start = input.selectionStart ?? input.value.length;
+    const after = input.value.slice(input.selectionEnd ?? start);
+    keepCaret(0, after.length);
+    onChangeExpression(input.value.slice(0, start) + inserted + after);
+  };
 
   const valueRef = useRef(value);
   if (value !== valueRef.current) {
@@ -227,8 +254,14 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
         value={expression}
         placeholder="0.00"
         onChange={e =>
-          onChangeExpression(e.target.value, e.target.selectionEnd)
+          onTypeExpression(
+            e.target.value,
+            e.target.selectionEnd,
+            e.nativeEvent instanceof InputEvent &&
+              e.nativeEvent.inputType.startsWith('delete'),
+          )
         }
+        onPaste={onPaste}
         onFocus={e => {
           onInputFocus();
           onFocus?.(e);
@@ -314,47 +347,29 @@ const NUMBER_BEFORE = /[^-+*/^()]*$/;
 const NUMBER_END = /[-+*/^()]|$/;
 
 // Typed digits fill in from the cents, like the amount input this replaces:
-// 1, 2, 3 reads 1.23. Only the number at the caret is reformatted.
-// ponytail: a number right after * or / is left as typed, so "* 2" doubles
-// instead of multiplying by 0.02. A factor anywhere else ("2 * 1.50",
-// "1.50 * (2") still needs the 2 typed as 200.
-function applyAutoDecimals(text: string, caret: number, isDeleting: boolean) {
+// 1, 2, 3 reads 1.23. Only the number at the caret is reformatted. A number
+// right after * or / is left as typed, so "* 2" doubles instead of
+// multiplying by 0.02.
+function formatNumberAtCaret(text: string, caret: number, isDeleting: boolean) {
   const start = text.slice(0, caret).search(NUMBER_BEFORE);
   const end = caret + text.slice(caret).search(NUMBER_END);
   // A minus right after * or / is the factor's sign, not a subtraction
   if (/[*/]\s*-?\s*$/.test(text.slice(0, start))) {
-    return { text, caret };
+    return null;
   }
 
   const digits = text.slice(start, end).replace(/\D/g, '');
-  const cents = Number(digits);
+  let formatted = digits === '' ? '' : appendDecimals(digits);
   // Deleting the last digit clears the number rather than leaving "0.00"
-  const formatted =
-    digits === '' || (isDeleting && cents === 0)
-      ? ''
-      : amountToCurrency(cents / 100);
-
-  const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
-  let offset = formatted.length;
-  let seen = 0;
-  while (offset > 0 && seen < digitsAfterCaret) {
-    offset--;
-    if (/\d/.test(formatted[offset])) seen++;
-  }
-  // Keep the caret against the digit before it, so backspace removes that
-  // digit rather than a separator that would only be put back
-  while (offset > 0 && /\D/.test(formatted[offset - 1])) {
-    offset--;
+  if (isDeleting && currencyToAmount(formatted) === 0) {
+    formatted = '';
   }
 
   return {
     text: text.slice(0, start) + formatted + text.slice(end),
-    caret: start + offset,
+    digitsAfterCaret: text.slice(caret, end).replace(/\D/g, '').length,
+    tail: text.length - end,
   };
-}
-
-function formatAmount(value: number) {
-  return value === 0 ? '' : amountToCurrency(value);
 }
 
 function isNegativeAmount(value: number) {
