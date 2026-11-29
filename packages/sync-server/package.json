@@ -130,6 +130,11 @@
     "vite": "^8.3.4",
     "vitest": "^5.0.4"
   },
+  "allowScripts": {
+    "argon2": true,
+    "bcrypt": true,
+    "better-sqlite3": true
+  },
   "engines": {
     "node": ">=22.19.0"
   }
