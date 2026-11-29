@@ -7,12 +7,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestProviders } from '#mocks';
+import type * as Mutations from '#reports/mutations';
 
 import { CustomReportListCards } from './CustomReportListCards';
 
 vi.mock('@actual-app/core/platform/client/connection', () => ({
   send: vi.fn(),
-  listen: vi.fn(() => () => {}),
+  listen: vi.fn(() => vi.fn()),
 }));
 
 vi.mock('#hooks/useAccounts', () => ({
@@ -36,7 +37,7 @@ vi.mock('#hooks/useSyncedPref', () => ({
 }));
 
 vi.mock('#reports/mutations', async importOriginal => {
-  const actual = await importOriginal<typeof import('#reports/mutations')>();
+  const actual = await importOriginal<typeof Mutations>();
   return {
     ...actual,
     useUpdateReportMutation: () => ({ mutate: vi.fn() }),
@@ -86,8 +87,8 @@ describe('CustomReportListCards', () => {
         observe() {
           this.cb([{ isIntersecting: true }]);
         }
-        unobserve() {}
-        disconnect() {}
+        unobserve = vi.fn();
+        disconnect = vi.fn();
       },
     );
 
