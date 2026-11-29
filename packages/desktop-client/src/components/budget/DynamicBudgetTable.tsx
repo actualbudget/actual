@@ -10,14 +10,26 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useGlobalPref } from '#hooks/useGlobalPref';
+import { useTrackingSpendingOnly } from '#hooks/useTrackingSpendingOnly';
 
 import { useBudgetMonthCount } from './BudgetMonthCountContext';
 import { BudgetPageHeader } from './BudgetPageHeader';
 import { BudgetTable } from './BudgetTable';
 import { clampMonth } from './MonthsContext';
 
-function getNumPossibleMonths(width: number, categoryWidth: number) {
-  const estimatedTableWidth = width - categoryWidth;
+// Widest a month column gets. A spending-only tracking budget shows one
+// amount per row instead of three, so its months can be much narrower.
+const MONTH_WIDTH = 500;
+const SPENDING_ONLY_MONTH_WIDTH = 300;
+
+function getNumPossibleMonths(
+  width: number,
+  categoryWidth: number,
+  monthWidth: number,
+) {
+  // The thresholds below are for MONTH_WIDTH; scale narrower months to them.
+  const estimatedTableWidth =
+    (width - categoryWidth) * (MONTH_WIDTH / monthWidth);
 
   if (estimatedTableWidth < 500) {
     return 1;
@@ -55,13 +67,13 @@ const DynamicBudgetTable = ({
   const [categoryExpandedStatePref] = useGlobalPref('categoryExpandedState');
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
   const categoryExpandedState = categoryExpandedStatePref ?? 0;
+  const spendingOnly = useTrackingSpendingOnly();
+  const monthWidth = spendingOnly ? SPENDING_ONLY_MONTH_WIDTH : MONTH_WIDTH;
+  const categoryWidth = 200 + 100 * categoryExpandedState;
 
-  const numPossible = getNumPossibleMonths(
-    width,
-    200 + 100 * categoryExpandedState,
-  );
+  const numPossible = getNumPossibleMonths(width, categoryWidth, monthWidth);
   const numMonths = Math.min(numPossible, maxMonths);
-  const maxWidth = 200 + 100 * categoryExpandedState + 500 * numMonths;
+  const maxWidth = categoryWidth + monthWidth * numMonths;
 
   // Every displayed column must stay inside the bounds, so the first
   // column can go no later than `numMonths - 1` months before the end.
