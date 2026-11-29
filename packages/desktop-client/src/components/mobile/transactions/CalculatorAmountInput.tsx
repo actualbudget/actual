@@ -21,12 +21,16 @@ import { isIOS } from '@actual-app/core/shared/platform';
 import {
   amountToInteger,
   appendDecimals,
-  currencyToAmount,
+  currencyToInteger,
 } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
-import { getInputType, useDigitCaret } from '#hooks/useDigitCaret';
+import {
+  caretBeforeDigits,
+  getInputType,
+  useCaretAfterRender,
+} from '#hooks/useCaretAfterRender';
 import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
@@ -108,7 +112,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       amount === 0 ? '' : format.forEdit(amountToInteger(amount)),
     [format],
   );
-  const keepCaret = useDigitCaret(inputRef);
+  const setCaret = useCaretAfterRender(inputRef);
 
   const [liveValue, setLiveValue] = useState(() => value);
   const [expression, setExpression] = useState(() => formatAmount(liveValue));
@@ -206,15 +210,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     inputType: string,
   ) => {
     const edit =
-      autoDecimals && caret !== null && rawText !== expression
-        ? formatNumberAtCaret(rawText, caret, inputType.startsWith('delete'))
+      autoDecimals && caret !== null
+        ? formatNumberAtCaret(rawText, caret, inputType)
         : null;
     if (edit) {
-      keepCaret(edit.digitsAfterCaret, {
-        head: edit.head,
-        tail: edit.tail,
-        isForward: inputType === 'deleteContentForward',
-      });
+      setCaret(edit.caret);
     }
     onChangeExpression(edit?.text ?? rawText);
   };
@@ -233,14 +233,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       number.start === from &&
       number.end === to &&
       !number.isFactor &&
-      /^-?[^-+*/^()]+$/.test(pasted)
-        ? currencyToAmount(pasted)
+      SINGLE_NUMBER.test(pasted)
+        ? currencyToInteger(pasted)
         : null;
-    const inserted =
-      amount === null ? pasted : format.forEdit(amountToInteger(amount));
-    const after = text.slice(to);
-    keepCaret(0, { head: from + inserted.length, tail: after.length });
-    onChangeExpression(text.slice(0, from) + inserted + after);
+    const inserted = amount === null ? pasted : format.forEdit(amount);
+    setCaret(from + inserted.length);
+    onChangeExpression(text.slice(0, from) + inserted + text.slice(to));
   };
 
   const valueRef = useRef(value);
@@ -357,29 +355,27 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 // A number runs up to the nearest operator or parenthesis on either side
 const NUMBER_BEFORE = /[^-+*/^()]*$/;
 const NUMBER_END = /[-+*/^()]|$/;
+const SINGLE_NUMBER = /^-?[^-+*/^()]+$/;
 
 // Typed digits fill in from the cents, like the amount input this replaces:
 // 1, 2, 3 reads 1.23. Only the number at the caret is reformatted. A number
 // right after * or / is left as typed, so "* 2" doubles instead of
 // multiplying by 0.02.
-function formatNumberAtCaret(text: string, caret: number, isDeleting: boolean) {
+function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const { start, end, isFactor } = findNumber(text, caret, caret);
   if (isFactor) {
     return null;
   }
 
   const digits = text.slice(start, end).replace(/\D/g, '');
-  let formatted = digits === '' ? '' : appendDecimals(digits);
   // Deleting the last digit clears the number rather than leaving "0.00"
-  if (isDeleting && currencyToAmount(formatted) === 0) {
-    formatted = '';
-  }
+  const isCleared = inputType.startsWith('delete') && Number(digits) === 0;
+  const formatted = digits === '' || isCleared ? '' : appendDecimals(digits);
+  const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 
   return {
     text: text.slice(0, start) + formatted + text.slice(end),
-    digitsAfterCaret: text.slice(caret, end).replace(/\D/g, '').length,
-    head: start,
-    tail: text.length - end,
+    caret: start + caretBeforeDigits(formatted, digitsAfterCaret, inputType),
   };
 }
 

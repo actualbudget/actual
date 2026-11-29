@@ -21,7 +21,11 @@ import {
 import { css } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
-import { getInputType, useDigitCaret } from '#hooks/useDigitCaret';
+import {
+  caretBeforeDigits,
+  getInputType,
+  useCaretAfterRender,
+} from '#hooks/useCaretAfterRender';
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -50,7 +54,7 @@ const AmountInput = memo(function AmountInput({
   const [text, setText] = useState('');
   const [value, setValue] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const keepCaret = useDigitCaret(inputRef);
+  const setCaret = useCaretAfterRender(inputRef);
   const [hideFraction] = useSyncedPref('hideFraction');
   const format = useFormat();
 
@@ -137,11 +141,8 @@ const AmountInput = memo(function AmountInput({
   const onChangeText = (
     rawText: string,
     caret: number | null,
-    isForward: boolean,
+    inputType: string,
   ) => {
-    if (caret !== null) {
-      keepCaret(rawText.slice(caret).replace(/\D/g, '').length, { isForward });
-    }
     let text = rawText;
     if (format.currency.decimalPlaces === 0) {
       // Typed digits are whole units, whatever the hideFraction setting
@@ -151,6 +152,10 @@ const AmountInput = memo(function AmountInput({
         reapplyThousandSeparators(text),
         String(hideFraction) === 'true',
       );
+    }
+    if (caret !== null) {
+      const digitsAfter = rawText.slice(caret).replace(/\D/g, '').length;
+      setCaret(caretBeforeDigits(text, digitsAfter, inputType));
     }
     updateText(text);
   };
@@ -182,7 +187,7 @@ const AmountInput = memo(function AmountInput({
         onChangeText(
           e.target.value,
           e.target.selectionEnd,
-          getInputType(e.nativeEvent) === 'deleteContentForward',
+          getInputType(e.nativeEvent),
         )
       }
       onPaste={onPaste}

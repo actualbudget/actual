@@ -63,24 +63,12 @@ export function CalculatorButtons({
 
   const backspace = () => {
     const { currentExpression, start, end } = getSelection();
-
-    if (start !== end) {
-      updateExpression(
-        currentExpression.slice(0, start) + currentExpression.slice(end),
-        start,
-        'deleteContentBackward',
-      );
-      return;
-    }
-
-    if (start === 0) {
-      updateExpression(currentExpression, start, 'deleteContentBackward');
-      return;
-    }
+    // Without a selection, delete the character before the caret
+    const from = start === end ? Math.max(start - 1, 0) : start;
 
     updateExpression(
-      currentExpression.slice(0, start - 1) + currentExpression.slice(start),
-      start - 1,
+      currentExpression.slice(0, from) + currentExpression.slice(end),
+      from,
       'deleteContentBackward',
     );
   };
