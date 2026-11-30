@@ -153,6 +153,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const blurRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<HTMLDivElement>(null);
+  const signedFieldRef = useRef<HTMLDivElement>(null);
   // Keyboard focus can move between the input and the open keypad's actions
   // without ending the edit
   const isInKeyboard = (target: Element | null) =>
@@ -218,18 +219,16 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       return;
     }
     if (isKeepingFocusRef.current) {
-      // Focus moving to another control (a form's submit button) ends the
-      // edit, so that control acts on the amount shown. The sign button is
-      // part of the input.
-      const isLeaving =
-        e.relatedTarget !== null &&
-        !(
-          isSigned && inputRef.current?.parentElement?.contains(e.relatedTarget)
-        );
-      if (!isLeaving) {
+      // The sign button is part of the input
+      if (
+        e.relatedTarget === null ||
+        signedFieldRef.current?.contains(e.relatedTarget)
+      ) {
         inputRef.current?.focus();
         return;
       }
+      // Focus moved to another control (a form's submit button): end the
+      // edit, so that control acts on the amount shown
       stopKeepFocus();
     }
 
@@ -427,6 +426,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       <div ref={blurRef} tabIndex={-1} />
       {isSigned ? (
         <View
+          innerRef={signedFieldRef}
           style={{
             ...baseInputStyle,
             padding: 0,

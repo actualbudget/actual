@@ -963,11 +963,10 @@ function StartingOptionsFields({
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const setAmount = (amount: IntegerAmount) =>
+    onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
   const setCalculatorAmount = (amount: number) =>
-    onSetCustomStartingDate(accountId, {
-      ...customStartingDate,
-      amount: amountToInteger(amount),
-    });
+    setAmount(amountToInteger(amount));
 
   if (layout === 'inline') {
     return (
@@ -991,12 +990,7 @@ function StartingOptionsFields({
           <AmountInput
             value={customStartingDate.amount ?? 0}
             zeroSign={zeroSign}
-            onUpdate={amount =>
-              onSetCustomStartingDate(accountId, {
-                ...customStartingDate,
-                amount,
-              })
-            }
+            onUpdate={setAmount}
             style={{ width: '100%' }}
           />
         </Field>
@@ -1060,12 +1054,7 @@ function StartingOptionsFields({
             <AmountInput
               value={customStartingDate.amount ?? 0}
               zeroSign={zeroSign}
-              onUpdate={amount =>
-                onSetCustomStartingDate(accountId, {
-                  ...customStartingDate,
-                  amount,
-                })
-              }
+              onUpdate={setAmount}
               style={{ width: '100%' }}
             />
           )}

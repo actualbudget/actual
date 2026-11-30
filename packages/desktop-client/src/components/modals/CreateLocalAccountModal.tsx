@@ -49,7 +49,8 @@ export function CreateLocalAccountModal() {
   const [offbudget, setOffbudget] = useState(false);
   const [balance, setBalance] = useState('0');
   const { isNarrowWidth } = useResponsive();
-  const useCalculator = useFeatureFlag('mobileCalculator') && isNarrowWidth;
+  const isCalculatorEnabled =
+    useFeatureFlag('mobileCalculator') && isNarrowWidth;
 
   const [nameError, setNameError] = useState(null);
   const [balanceError, setBalanceError] = useState(false);
@@ -97,7 +98,7 @@ export function CreateLocalAccountModal() {
       name="add-local-account"
       wrapperProps={{
         // Keeps the whole form, down to its buttons, above the open keypad
-        style: useCalculator
+        style: isCalculatorEnabled
           ? { paddingBottom: CALCULATOR_KEYBOARD_HEIGHT }
           : undefined,
       }}
@@ -221,7 +222,7 @@ export function CreateLocalAccountModal() {
               </View>
 
               <InlineField label={t('Balance')} width="100%">
-                {useCalculator ? (
+                {isCalculatorEnabled ? (
                   <CalculatorAmountInput
                     variant="signed"
                     value={toRelaxedNumber(balance)}
