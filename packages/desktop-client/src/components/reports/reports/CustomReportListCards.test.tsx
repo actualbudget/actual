@@ -113,6 +113,17 @@ describe('CustomReportListCards header', () => {
     expect(await screen.findByText('Jan 2026 - Mar 2026')).toBeInTheDocument();
   });
 
+  it('shows a valid range for a budget with no transactions', async () => {
+    mocks.send.mockResolvedValue(null);
+
+    renderCard(makeReport({ dateRange: 'All time' }));
+
+    expect(await screen.findByText('January 2017')).toBeInTheDocument();
+    expect(
+      screen.queryByText('There was a problem loading your date range'),
+    ).not.toBeInTheDocument();
+  });
+
   it.each(['This week', 'Last week'])(
     'keeps the name of the "%s" range, which months cannot express',
     async dateRange => {
