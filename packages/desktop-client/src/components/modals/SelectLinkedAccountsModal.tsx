@@ -12,7 +12,11 @@ import { spacing } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import { currentDay, subDays } from '@actual-app/core/shared/months';
-import { amountToInteger, MAX_SAFE_NUMBER } from '@actual-app/core/shared/util';
+import {
+  amountToInteger,
+  integerToAmount,
+  MAX_SAFE_NUMBER,
+} from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
@@ -36,11 +40,13 @@ import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import type { AutocompleteItem } from '#components/autocomplete/Autocomplete';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
@@ -956,6 +962,7 @@ function StartingOptionsFields({
   layout,
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
+  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
 
   if (layout === 'inline') {
     return (
@@ -1034,17 +1041,32 @@ function StartingOptionsFields({
           >
             <Trans>Balance on that date:</Trans>
           </Text>
-          <AmountInput
-            value={customStartingDate.amount ?? 0}
-            zeroSign={zeroSign}
-            onUpdate={amount =>
-              onSetCustomStartingDate(accountId, {
-                ...customStartingDate,
-                amount,
-              })
-            }
-            style={{ width: '100%' }}
-          />
+          {mobileCalculatorEnabled ? (
+            <CalculatorAmountInput
+              variant="signed"
+              negate={zeroSign === '-'}
+              value={integerToAmount(customStartingDate.amount ?? 0)}
+              onChange={amount =>
+                onSetCustomStartingDate(accountId, {
+                  ...customStartingDate,
+                  amount: amountToInteger(amount),
+                })
+              }
+              style={{ width: '100%' }}
+            />
+          ) : (
+            <AmountInput
+              value={customStartingDate.amount ?? 0}
+              zeroSign={zeroSign}
+              onUpdate={amount =>
+                onSetCustomStartingDate(accountId, {
+                  ...customStartingDate,
+                  amount,
+                })
+              }
+              style={{ width: '100%' }}
+            />
+          )}
         </View>
       </View>
     </View>

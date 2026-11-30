@@ -6,6 +6,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { FormError } from '@actual-app/components/form-error';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { InlineField } from '@actual-app/components/inline-field';
 import { Input } from '@actual-app/components/input';
@@ -24,8 +25,11 @@ import {
   ModalTitle,
 } from '#components/common/Modal';
 import { Checkbox } from '#components/forms';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
+import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/CalculatorKeyboard';
 import { validateAccountName } from '#components/util/accountValidation';
 import { useAccounts } from '#hooks/useAccounts';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
@@ -40,6 +44,10 @@ export function CreateLocalAccountModal() {
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(false);
   const [balance, setBalance] = useState('0');
+  // The calculator works in amounts instead of typed text
+  const [balanceAmount, setBalanceAmount] = useState(0);
+  const { isNarrowWidth } = useResponsive();
+  const useCalculator = useFeatureFlag('mobileCalculator') && isNarrowWidth;
 
   const [nameError, setNameError] = useState(null);
   const [balanceError, setBalanceError] = useState(false);
@@ -63,14 +71,14 @@ export function CreateLocalAccountModal() {
 
     const nameError = validateAccountName(name, '', accounts);
 
-    const balanceError = !validateBalance(balance);
+    const balanceError = !useCalculator && !validateBalance(balance);
     setBalanceError(balanceError);
 
     if (!nameError && !balanceError) {
       createAccount.mutate(
         {
           name,
-          balance: toRelaxedNumber(balance),
+          balance: useCalculator ? balanceAmount : toRelaxedNumber(balance),
           offBudget: offbudget,
         },
         {
@@ -83,7 +91,15 @@ export function CreateLocalAccountModal() {
     }
   };
   return (
-    <Modal name="add-local-account">
+    <Modal
+      name="add-local-account"
+      wrapperProps={{
+        // Keeps the whole form, down to its buttons, above the open keypad
+        style: useCalculator
+          ? { paddingBottom: CALCULATOR_KEYBOARD_HEIGHT }
+          : undefined,
+      }}
+    >
       {({ state }) => (
         <>
           <ModalHeader
@@ -203,20 +219,29 @@ export function CreateLocalAccountModal() {
               </View>
 
               <InlineField label={t('Balance')} width="100%">
-                <Input
-                  name="balance"
-                  inputMode="decimal"
-                  value={balance}
-                  onChangeValue={setBalance}
-                  onUpdate={value => {
-                    const balance = value.trim();
-                    setBalance(balance);
-                    if (validateBalance(balance) && balanceError) {
-                      setBalanceError(false);
-                    }
-                  }}
-                  style={{ flex: 1 }}
-                />
+                {useCalculator ? (
+                  <CalculatorAmountInput
+                    variant="signed"
+                    value={balanceAmount}
+                    onChange={setBalanceAmount}
+                    style={{ flex: 1 }}
+                  />
+                ) : (
+                  <Input
+                    name="balance"
+                    inputMode="decimal"
+                    value={balance}
+                    onChangeValue={setBalance}
+                    onUpdate={value => {
+                      const balance = value.trim();
+                      setBalance(balance);
+                      if (validateBalance(balance) && balanceError) {
+                        setBalanceError(false);
+                      }
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                )}
               </InlineField>
               {balanceError && (
                 <FormError style={{ marginLeft: 75 }}>
