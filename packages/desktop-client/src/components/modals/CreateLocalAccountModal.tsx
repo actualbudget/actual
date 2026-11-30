@@ -13,7 +13,11 @@ import { Input } from '@actual-app/components/input';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { toRelaxedNumber } from '@actual-app/core/shared/util';
+import {
+  amountToInteger,
+  integerToAmount,
+  toRelaxedNumber,
+} from '@actual-app/core/shared/util';
 
 import { useCreateAccountMutation } from '#accounts';
 import { Link } from '#components/common/Link';
@@ -221,8 +225,13 @@ export function CreateLocalAccountModal() {
                   <CalculatorAmountInput
                     variant="signed"
                     value={toRelaxedNumber(balance)}
-                    // Two decimals read the same in every number format
-                    onChange={amount => setBalance(amount.toFixed(2))}
+                    // Whole cents with two decimals read the same in every
+                    // number format
+                    onChange={amount =>
+                      setBalance(
+                        integerToAmount(amountToInteger(amount)).toFixed(2),
+                      )
+                    }
                     style={{ flex: 1 }}
                   />
                 ) : (

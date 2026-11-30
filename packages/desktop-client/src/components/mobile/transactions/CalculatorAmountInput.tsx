@@ -218,8 +218,19 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       return;
     }
     if (isKeepingFocusRef.current) {
-      inputRef.current?.focus();
-      return;
+      // Focus moving to another control (a form's submit button) ends the
+      // edit, so that control acts on the amount shown. The sign button is
+      // part of the input.
+      const isLeaving =
+        e.relatedTarget !== null &&
+        !(
+          isSigned && inputRef.current?.parentElement?.contains(e.relatedTarget)
+        );
+      if (!isLeaving) {
+        inputRef.current?.focus();
+        return;
+      }
+      stopKeepFocus();
     }
 
     setFocused(false);
