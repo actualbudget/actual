@@ -85,6 +85,9 @@ describe('gocardless-poll-web-token', () => {
       );
     expect(polledIds.length).toBeGreaterThan(0);
     expect(polledIds.every(id => id === 'second')).toBe(true);
-    expect(first).toBeUndefined();
+    expect(first).toEqual({
+      error: 'unknown',
+      message: 'Linking was restarted',
+    });
   });
 });

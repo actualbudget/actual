@@ -806,7 +806,20 @@ async function pollGoCardlessWebToken({
 
   stopPolling = false;
   const pollId = ++currentPollId;
-  const isCancelled = () => stopPolling || pollId !== currentPollId;
+  // A stopped poll (modal closed) ends silently. A poll replaced by a newer one
+  // still reports back, so whoever is waiting on it is never left hanging.
+  const endIfCancelled = (
+    cb: (data: { status: 'unknown'; message?: string }) => void,
+  ) => {
+    if (stopPolling) {
+      return true;
+    }
+    if (pollId !== currentPollId) {
+      cb({ status: 'unknown', message: 'Linking was restarted' });
+      return true;
+    }
+    return false;
+  };
 
   // There is deliberately no overall timeout: some banks take longer than any
   // fixed limit to answer GoCardless. The user can stop the wait by closing the
@@ -818,7 +831,7 @@ async function pollGoCardlessWebToken({
         | { status: 'success'; data: GoCardlessToken },
     ) => void,
   ) {
-    if (isCancelled()) {
+    if (endIfCancelled(cb)) {
       return;
     }
 
@@ -839,7 +852,7 @@ async function pollGoCardlessWebToken({
         },
       );
     } catch (error) {
-      if (isCancelled()) {
+      if (endIfCancelled(cb)) {
         return;
       }
 
@@ -855,7 +868,7 @@ async function pollGoCardlessWebToken({
 
     // The user may have closed the modal or started a new attempt while the
     // request was in flight.
-    if (isCancelled()) {
+    if (endIfCancelled(cb)) {
       return;
     }
 
