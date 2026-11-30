@@ -11,12 +11,21 @@ vi.mock('#server/server-config', () => ({ getServer: vi.fn() }));
 const TEN_MINUTES = 1000 * 60 * 10;
 
 describe('gocardless-poll-web-token', () => {
-  beforeEach(() => {
+  const startAttempt = () =>
+    app.handlers['gocardless-create-web-token']({
+      institutionId: 'bank',
+      accessValidForDays: 90,
+    });
+
+  beforeEach(async () => {
     vi.useFakeTimers();
     vi.mocked(asyncStorage.getItem).mockResolvedValue('token');
     vi.mocked(getServer).mockReturnValue({
       GOCARDLESS_SERVER: 'http://gocardless',
     } as ReturnType<typeof getServer>);
+    // Every real linking attempt begins with creating the web token.
+    await startAttempt();
+    vi.mocked(post).mockReset();
   });
 
   afterEach(() => {
@@ -89,5 +98,30 @@ describe('gocardless-poll-web-token', () => {
       error: 'unknown',
       message: 'Linking was restarted',
     });
+  });
+
+  it('does not poll when the modal was closed before polling started', async () => {
+    vi.mocked(post).mockResolvedValue(null);
+
+    await app.handlers['gocardless-poll-web-token-stop']();
+    void poll();
+    await vi.advanceTimersByTimeAsync(9000);
+
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('polls again once a new linking attempt starts after a close', async () => {
+    vi.mocked(post).mockResolvedValue(null);
+
+    await app.handlers['gocardless-poll-web-token-stop']();
+    await startAttempt();
+    void poll();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(post).toHaveBeenCalledWith(
+      'http://gocardless/get-accounts',
+      { requisitionId: 'req' },
+      expect.anything(),
+    );
   });
 });

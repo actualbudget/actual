@@ -804,7 +804,6 @@ async function pollGoCardlessWebToken({
   const userToken = await asyncStorage.getItem('user-token');
   if (!userToken) return { error: 'unknown' };
 
-  stopPolling = false;
   const pollId = ++currentPollId;
   // A stopped poll (modal closed) ends silently. A poll replaced by a newer one
   // still reports back, so whoever is waiting on it is never left hanging.
@@ -1295,6 +1294,11 @@ async function createGoCardlessWebToken({
   accessValidForDays: number;
   returnToApp?: boolean;
 }) {
+  // A new linking attempt starts here. Clearing the stop flag at this point
+  // (rather than when polling starts) keeps a close that arrives while this
+  // request is pending, so the poll that follows does not run.
+  stopPolling = false;
+
   const userToken = await asyncStorage.getItem('user-token');
 
   if (!userToken) {
