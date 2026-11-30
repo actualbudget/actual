@@ -98,7 +98,10 @@ function CategoryList({
         {splitTransaction &&
           (() => {
             const splitButtonProps = getItemProps
-              ? getItemProps({ item: splitTransaction })
+              ? getItemProps({
+                  item: splitTransaction,
+                  index: splitTransaction.highlightedIndex,
+                } as { item: typeof splitTransaction })
               : {};
             const { onClick, ...restSplitButtonProps } = splitButtonProps;
             return renderSplitTransactionButton({
@@ -131,7 +134,12 @@ function CategoryList({
                   },
                 })}
               {renderCategoryItem({
-                ...(getItemProps ? getItemProps({ item }) : {}),
+                ...(getItemProps
+                  ? getItemProps({
+                      item,
+                      index: item.highlightedIndex,
+                    } as { item: typeof item })
+                  : {}),
                 item,
                 highlighted: highlightedIndex === item.highlightedIndex,
                 embedded,
