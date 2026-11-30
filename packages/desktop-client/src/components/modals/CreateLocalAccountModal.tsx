@@ -44,8 +44,6 @@ export function CreateLocalAccountModal() {
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(false);
   const [balance, setBalance] = useState('0');
-  // The calculator works in amounts instead of typed text
-  const [balanceAmount, setBalanceAmount] = useState(0);
   const { isNarrowWidth } = useResponsive();
   const useCalculator = useFeatureFlag('mobileCalculator') && isNarrowWidth;
 
@@ -71,14 +69,14 @@ export function CreateLocalAccountModal() {
 
     const nameError = validateAccountName(name, '', accounts);
 
-    const balanceError = !useCalculator && !validateBalance(balance);
+    const balanceError = !validateBalance(balance);
     setBalanceError(balanceError);
 
     if (!nameError && !balanceError) {
       createAccount.mutate(
         {
           name,
-          balance: useCalculator ? balanceAmount : toRelaxedNumber(balance),
+          balance: toRelaxedNumber(balance),
           offBudget: offbudget,
         },
         {
@@ -222,8 +220,9 @@ export function CreateLocalAccountModal() {
                 {useCalculator ? (
                   <CalculatorAmountInput
                     variant="signed"
-                    value={balanceAmount}
-                    onChange={setBalanceAmount}
+                    value={toRelaxedNumber(balance)}
+                    // Two decimals read the same in every number format
+                    onChange={amount => setBalance(amount.toFixed(2))}
                     style={{ flex: 1 }}
                   />
                 ) : (

@@ -78,7 +78,8 @@ export type CalculatorAmountInputProps = {
   style?: CSSProperties;
   inputRef?: RefObject<HTMLInputElement | null>;
   keyboardHeader?: ReactNode;
-  onEnter?: () => void;
+  /** Called with the amount being applied, even if it did not change */
+  onEnter?: (value: number) => void;
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
@@ -320,7 +321,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const apply = () => {
     stopKeepFocus();
     blurRef.current?.focus();
-    onEnter?.();
+    onEnter?.(liveValue);
   };
 
   useLayoutEffect(() => {

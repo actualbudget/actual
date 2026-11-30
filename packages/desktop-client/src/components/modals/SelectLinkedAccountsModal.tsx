@@ -963,6 +963,11 @@ function StartingOptionsFields({
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const setCalculatorAmount = (amount: number) =>
+    onSetCustomStartingDate(accountId, {
+      ...customStartingDate,
+      amount: amountToInteger(amount),
+    });
 
   if (layout === 'inline') {
     return (
@@ -1046,12 +1051,9 @@ function StartingOptionsFields({
               variant="signed"
               negate={zeroSign === '-'}
               value={integerToAmount(customStartingDate.amount ?? 0)}
-              onChange={amount =>
-                onSetCustomStartingDate(accountId, {
-                  ...customStartingDate,
-                  amount: amountToInteger(amount),
-                })
-              }
+              onChange={setCalculatorAmount}
+              // Applying an unchanged 0 is still a chosen starting balance
+              onEnter={setCalculatorAmount}
               style={{ width: '100%' }}
             />
           ) : (
