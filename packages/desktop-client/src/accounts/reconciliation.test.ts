@@ -133,13 +133,25 @@ describe('createReconciliationTransaction', () => {
 
   test('can add an adjustment again after a save fails', async () => {
     vi.mocked(aqlQuery).mockResolvedValue({ data: 3000, dependencies: [] });
-    vi.mocked(send).mockRejectedValueOnce(new Error('save failed'));
+    // Rules still run; only the first save of the batch fails
+    let hasSaveFailed = false;
+    vi.mocked(send).mockImplementation(async (name: string, args?: unknown) => {
+      if (name === 'rules-run') {
+        return (args as { transaction: TransactionEntity }).transaction;
+      }
+      if (!hasSaveFailed) {
+        hasSaveFailed = true;
+        throw new Error('save failed');
+      }
+      return undefined;
+    });
 
     await expect(
       createReconciliationTransaction('account-1', 10000),
     ).rejects.toThrow('save failed');
     await createReconciliationTransaction('account-1', 10000);
 
-    expect(savedBatches()).toHaveLength(1);
+    // The failed attempt and the retry both reached the save
+    expect(savedBatches()).toHaveLength(2);
   });
 });
