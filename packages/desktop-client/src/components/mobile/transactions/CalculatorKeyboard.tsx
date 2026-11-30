@@ -56,6 +56,8 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 
   return (
     <View
+      // A closed keypad sits off screen; keep it out of reach of assistive tech
+      inert={!isOpenDebounced}
       style={{
         background: theme.modalBackground,
         borderColor: theme.tooltipBorder,
@@ -143,6 +145,8 @@ function NonFocusableButton({
   return (
     <Button
       variant={variant}
+      // Hardware keyboards type into the input; Tab should skip the keypad
+      excludeFromTabOrder
       style={{
         flex: 1,
         height: styles.mobileMinHeight,

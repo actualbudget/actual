@@ -302,6 +302,8 @@ function CalculatorButton({
   return (
     <Button
       variant="normal"
+      // Hardware keyboards type into the input; Tab should skip the keypad
+      excludeFromTabOrder
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();

@@ -232,6 +232,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     onChangeAmount(newAmount);
   };
 
+  const apply = () => {
+    stopKeepFocus();
+    blurRef.current?.focus();
+    onEnter?.();
+  };
+
   useLayoutEffect(() => {
     if (autoFocus) {
       inputRef.current?.focus();
@@ -247,6 +253,13 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       value={expression}
       placeholder="0.00"
       onChange={e => onChangeExpression(e.target.value)}
+      onKeyDown={e => {
+        // A hardware Enter does what the keypad's Apply button does
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          apply();
+        }
+      }}
       onFocus={e => {
         onInputFocus();
         onFocus?.(e);
@@ -366,11 +379,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
             blurRef.current?.focus();
           }, 0);
         }}
-        onApply={() => {
-          stopKeepFocus();
-          blurRef.current?.focus();
-          onEnter?.();
-        }}
+        onApply={apply}
       />
     </>
   );
