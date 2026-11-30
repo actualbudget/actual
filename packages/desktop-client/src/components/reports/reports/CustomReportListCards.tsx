@@ -3,6 +3,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { SvgExclamationSolid } from '@actual-app/components/icons/v1';
 import { styles } from '@actual-app/components/styles';
+import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
@@ -14,6 +15,7 @@ import { DateRange } from '#components/reports/DateRange';
 import { getLiveRange } from '#components/reports/getLiveRange';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
+import { ReportOptions } from '#components/reports/ReportOptions';
 import { calculateHasWarning } from '#components/reports/util';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
@@ -102,6 +104,10 @@ function CustomReportListCardsInner({
     void run();
   }, []);
 
+  const isWeekRange =
+    !report.isDateStatic &&
+    ReportOptions.dateRangeType.get(report.dateRange) === 'Week';
+
   let startDate = report.startDate;
   let endDate = report.endDate;
   if (!report.isDateStatic) {
@@ -172,7 +178,15 @@ function CustomReportListCardsInner({
               onChange={onSaveName}
               onClose={() => setNameMenuOpen(false)}
             />
-            <DateRange start={startDate} end={endDate} />
+            {isWeekRange ? (
+              // DateRange only shows months, so a week that spans two months
+              // would read like a two-month range. Keep the range's name.
+              <Text style={{ color: theme.pageTextSubdued }}>
+                {t(report.dateRange)}
+              </Text>
+            ) : (
+              <DateRange start={startDate} end={endDate} />
+            )}
           </View>
         </View>
         <GetCardData
