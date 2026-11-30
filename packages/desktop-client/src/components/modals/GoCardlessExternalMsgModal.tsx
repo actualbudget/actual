@@ -167,7 +167,9 @@ export function GoCardlessExternalMsgModal({
     boolean | null
   >(null);
   const data = useRef<GoCardlessToken | null>(null);
-  // Bumped on every linking attempt so the slow-linking notice starts over.
+  // Counts linking attempts. The newest attempt wins: results from an earlier
+  // attempt are ignored, and the notice timer restarts with each attempt.
+  const attemptRef = useRef(0);
   const [linkingAttempt, setLinkingAttempt] = useState(0);
 
   const {
@@ -182,11 +184,17 @@ export function GoCardlessExternalMsgModal({
   } = useGoCardlessStatus();
 
   async function onJump() {
+    const attempt = attemptRef.current + 1;
+    attemptRef.current = attempt;
+    setLinkingAttempt(attempt);
     setError(null);
-    setLinkingAttempt(attempt => attempt + 1);
     setWaiting('browser');
 
     const res = await onMoveExternal({ institutionId });
+    if (attempt !== attemptRef.current) {
+      return;
+    }
+
     if ('error' in res) {
       setError({
         code: res.error,

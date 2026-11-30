@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+
 import { sendCatch } from '@actual-app/core/platform/client/connection';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -336,7 +338,11 @@ describe('GoCardlessExternalMsgModal - Slow linking', () => {
     vi.clearAllMocks();
   });
 
-  async function startLinking(onMoveExternal: () => Promise<never>) {
+  async function startLinking(
+    onMoveExternal: ComponentProps<
+      typeof GoCardlessExternalMsgModal
+    >['onMoveExternal'],
+  ) {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(
       <TestProviders>
@@ -402,5 +408,36 @@ describe('GoCardlessExternalMsgModal - Slow linking', () => {
     expect(
       screen.queryByText(/taking longer than expected/),
     ).not.toBeInTheDocument();
+  });
+
+  it('ignores the result of an attempt that a retry replaced', async () => {
+    let settleFirst:
+      | ((result: { error: 'unknown'; message: string }) => void)
+      | undefined;
+    const onMoveExternal = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            settleFirst = resolve;
+          }),
+      )
+      .mockImplementation(
+        () =>
+          new Promise<never>(() => {
+            // never settles: the newest attempt is still waiting
+          }),
+      );
+    const user = await startLinking(onMoveExternal);
+
+    await user.click(screen.getByText(/Account linking not opening/));
+    expect(onMoveExternal).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      settleFirst?.({ error: 'unknown', message: 'first attempt failed' });
+    });
+
+    expect(screen.queryByText(/first attempt failed/)).not.toBeInTheDocument();
+    expect(screen.getByText('Waiting on GoCardless...')).toBeInTheDocument();
   });
 });

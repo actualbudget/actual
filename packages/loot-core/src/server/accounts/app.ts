@@ -793,6 +793,8 @@ async function checkSecret(name: string) {
 }
 
 let stopPolling = false;
+// Identifies the newest polling loop, so starting a new one ends the old one.
+let currentPollId = 0;
 
 async function pollGoCardlessWebToken({
   requisitionId,
@@ -803,6 +805,8 @@ async function pollGoCardlessWebToken({
   if (!userToken) return { error: 'unknown' };
 
   stopPolling = false;
+  const pollId = ++currentPollId;
+  const isCancelled = () => stopPolling || pollId !== currentPollId;
 
   // There is deliberately no overall timeout: some banks take longer than any
   // fixed limit to answer GoCardless. The user can stop the wait by closing the
@@ -814,7 +818,7 @@ async function pollGoCardlessWebToken({
         | { status: 'success'; data: GoCardlessToken },
     ) => void,
   ) {
-    if (stopPolling) {
+    if (isCancelled()) {
       return;
     }
 
@@ -835,6 +839,10 @@ async function pollGoCardlessWebToken({
         },
       );
     } catch (error) {
+      if (isCancelled()) {
+        return;
+      }
+
       // Without a timeout, a failed request must end the wait instead of
       // leaving the modal spinning forever.
       logger.error('Failed polling gocardless account linking:', error);
@@ -842,6 +850,12 @@ async function pollGoCardlessWebToken({
         status: 'unknown',
         message: error instanceof Error ? error.message : undefined,
       });
+      return;
+    }
+
+    // The user may have closed the modal or started a new attempt while the
+    // request was in flight.
+    if (isCancelled()) {
       return;
     }
 

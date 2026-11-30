@@ -62,4 +62,29 @@ describe('gocardless-poll-web-token', () => {
       message: 'network-failure',
     });
   });
+
+  it('ends an earlier poll when a new one starts', async () => {
+    vi.mocked(post).mockResolvedValue(null);
+
+    let first: unknown;
+    void app.handlers['gocardless-poll-web-token']({
+      requisitionId: 'first',
+    }).then(r => (first = r));
+    await vi.advanceTimersByTimeAsync(0);
+
+    void app.handlers['gocardless-poll-web-token']({ requisitionId: 'second' });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.mocked(post).mockClear();
+
+    await vi.advanceTimersByTimeAsync(9000);
+
+    const polledIds = vi
+      .mocked(post)
+      .mock.calls.map(
+        call => (call[1] as { requisitionId: string }).requisitionId,
+      );
+    expect(polledIds.length).toBeGreaterThan(0);
+    expect(polledIds.every(id => id === 'second')).toBe(true);
+    expect(first).toBeUndefined();
+  });
 });
