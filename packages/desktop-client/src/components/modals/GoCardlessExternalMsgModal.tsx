@@ -167,6 +167,8 @@ export function GoCardlessExternalMsgModal({
     boolean | null
   >(null);
   const data = useRef<GoCardlessToken | null>(null);
+  // Bumped on every linking attempt so the slow-linking notice starts over.
+  const [linkingAttempt, setLinkingAttempt] = useState(0);
 
   const {
     data: bankOptions,
@@ -181,6 +183,7 @@ export function GoCardlessExternalMsgModal({
 
   async function onJump() {
     setError(null);
+    setLinkingAttempt(attempt => attempt + 1);
     setWaiting('browser');
 
     const res = await onMoveExternal({ institutionId });
@@ -368,7 +371,9 @@ export function GoCardlessExternalMsgModal({
                         : null}
                 </View>
 
-                {waiting === 'browser' && <SlowLinkingNotice />}
+                {waiting === 'browser' && (
+                  <SlowLinkingNotice key={linkingAttempt} />
+                )}
 
                 {waiting === 'browser' && (
                   <Link

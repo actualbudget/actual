@@ -823,15 +823,27 @@ async function pollGoCardlessWebToken({
       throw new Error('Failed to get server config.');
     }
 
-    const data = await post(
-      serverConfig.GOCARDLESS_SERVER + '/get-accounts',
-      {
-        requisitionId,
-      },
-      {
-        'X-ACTUAL-TOKEN': userToken,
-      },
-    );
+    let data;
+    try {
+      data = await post(
+        serverConfig.GOCARDLESS_SERVER + '/get-accounts',
+        {
+          requisitionId,
+        },
+        {
+          'X-ACTUAL-TOKEN': userToken,
+        },
+      );
+    } catch (error) {
+      // Without a timeout, a failed request must end the wait instead of
+      // leaving the modal spinning forever.
+      logger.error('Failed polling gocardless account linking:', error);
+      cb({
+        status: 'unknown',
+        message: error instanceof Error ? error.message : undefined,
+      });
+      return;
+    }
 
     if (data) {
       if (data.error_code) {

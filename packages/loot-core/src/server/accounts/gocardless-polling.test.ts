@@ -53,4 +53,13 @@ describe('gocardless-poll-web-token', () => {
       message: 'Boom',
     });
   });
+
+  it('ends the wait when a poll request fails', async () => {
+    vi.mocked(post).mockRejectedValue(new Error('network-failure'));
+
+    await expect(poll()).resolves.toEqual({
+      error: 'unknown',
+      message: 'network-failure',
+    });
+  });
 });

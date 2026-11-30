@@ -356,6 +356,7 @@ describe('GoCardlessExternalMsgModal - Slow linking', () => {
     await user.click(
       screen.getByRole('button', { name: /Link bank in browser/ }),
     );
+    return user;
   }
 
   it('keeps waiting and shows a notice after the delay', async () => {
@@ -381,5 +382,25 @@ describe('GoCardlessExternalMsgModal - Slow linking', () => {
     expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument();
     expect(screen.getByText('Waiting on GoCardless...')).toBeInTheDocument();
     expect(screen.queryByText(/Timed out/)).not.toBeInTheDocument();
+  });
+
+  it('restarts the notice delay when the user retries linking', async () => {
+    const user = await startLinking(
+      () =>
+        new Promise<never>(() => {
+          // never settles: GoCardless is still waiting on the bank
+        }),
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(SLOW_LINKING_NOTICE_DELAY_MS + 1000);
+    });
+    expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument();
+
+    await user.click(screen.getByText(/Account linking not opening/));
+
+    expect(
+      screen.queryByText(/taking longer than expected/),
+    ).not.toBeInTheDocument();
   });
 });
