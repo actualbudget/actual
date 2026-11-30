@@ -2,9 +2,7 @@
 
 ## 👱 Human Summary
 
-<!-- Written by you, in your own words - not by an AI tool. A sentence or two is enough: why do we need this change? What problem is it solving for you? -->
-
-<!-- If you didn't use AI tools to write this PR description, you may remove the line below. -->
+ when i skipped next payment schedule the budget template still put the amount into this month however the bill skipped, so the template should save the next real date
 
 > 🤖 The sections below this line are mostly written by AI tools.
 
