@@ -202,7 +202,7 @@
     "extensionless": "^2.0.6",
     "fzf": "^0.5.2",
     "hyperformula": "^3.5.0",
-    "i18next": "^26.4.4",
+    "i18next": "^26.4.5",
     "i18next-parser": "^9.4.0",
     "i18next-resources-to-backend": "^1.2.3",
     "jsdom": "^30.1.2",
