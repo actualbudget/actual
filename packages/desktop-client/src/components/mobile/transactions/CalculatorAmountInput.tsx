@@ -63,7 +63,7 @@ export type CalculatorAmountInputProps = {
   onEnter?: () => void;
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
-  onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLElement>) => void;
   autoFocus?: boolean;
   autoFocusDelay?: number;
   autoFocusIndirect?: boolean;
@@ -122,6 +122,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const [isNegative, setIsNegative] = useState(valueIsNegative);
 
   const blurRef = useRef<HTMLDivElement>(null);
+  const keyboardRef = useRef<HTMLDivElement>(null);
+  // Keyboard focus can move between the input and the open keypad's actions
+  // without ending the edit
+  const isInKeyboard = (target: EventTarget | null) =>
+    target instanceof Node && !!keyboardRef.current?.contains(target);
   const [focused, setFocused] = useState(false);
   const isKeepingFocusRef = useRef(false);
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -232,6 +237,13 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     onChangeAmount(newAmount);
   };
 
+  const evaluate = () => {
+    onChangeAmount(liveValue);
+    if (hasSeparateSign) {
+      setIsNegative(isNegativeAmount(liveValue));
+    }
+  };
+
   const apply = () => {
     stopKeepFocus();
     blurRef.current?.focus();
@@ -254,17 +266,26 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       placeholder="0.00"
       onChange={e => onChangeExpression(e.target.value)}
       onKeyDown={e => {
-        // A hardware Enter does what the keypad's Apply button does
+        // Hardware Enter and = do what the keypad's Apply and = buttons do
         if (e.key === 'Enter') {
           e.preventDefault();
           apply();
+        } else if (e.key === '=') {
+          e.preventDefault();
+          evaluate();
         }
       }}
       onFocus={e => {
+        if (isInKeyboard(e.relatedTarget)) {
+          return;
+        }
         onInputFocus();
         onFocus?.(e);
       }}
       onBlur={e => {
+        if (isInKeyboard(e.relatedTarget)) {
+          return;
+        }
         if (onInputBlur()) {
           onBlur?.(e);
         }
@@ -352,17 +373,13 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       )}
 
       <CalculatorKeyboard
+        keyboardRef={keyboardRef}
         inputRef={inputRef}
         header={keyboardHeader}
         isOpen={focused}
         initialTransitionDelay={autoFocusDelay}
         onInteractionStart={keepFocus}
-        onEquals={() => {
-          onChangeAmount(liveValue);
-          if (hasSeparateSign) {
-            setIsNegative(isNegativeAmount(liveValue));
-          }
-        }}
+        onEquals={evaluate}
         onClear={() => {
           onChangeExpression('');
         }}
@@ -380,6 +397,17 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           }, 0);
         }}
         onApply={apply}
+        onBlur={e => {
+          if (
+            e.relatedTarget === inputRef.current ||
+            isInKeyboard(e.relatedTarget)
+          ) {
+            return;
+          }
+          if (onInputBlur()) {
+            onBlur?.(e);
+          }
+        }}
       />
     </>
   );
