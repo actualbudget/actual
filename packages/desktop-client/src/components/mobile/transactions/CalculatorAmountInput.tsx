@@ -271,6 +271,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
         if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
           return;
         }
+        // Leave shortcuts such as Ctrl+= (zoom) to the browser. Shift stays
+        // allowed: some layouts need it to type =
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+          return;
+        }
         // Hardware Enter and = do what the keypad's Apply and = buttons do
         if (e.key === 'Enter') {
           e.preventDefault();
