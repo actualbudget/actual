@@ -120,6 +120,33 @@ describe('createReconciliationTransaction', () => {
     expect(savedBatches()).toHaveLength(1);
   });
 
+  test('adds nothing when called again while the first save is still pending', async () => {
+    vi.mocked(aqlQuery).mockResolvedValue({ data: 3000, dependencies: [] });
+    // The save stays pending until the test lets it finish
+    let finishSave: (() => void) | undefined;
+    vi.mocked(send).mockImplementation(async (name: string, args?: unknown) => {
+      if (name === 'rules-run') {
+        return (args as { transaction: TransactionEntity }).transaction;
+      }
+      await new Promise<void>(resolve => {
+        finishSave = resolve;
+      });
+      return undefined;
+    });
+
+    const firstCall = createReconciliationTransaction('account-1', 10000);
+    await vi.waitFor(() => expect(savedBatches()).toHaveLength(1));
+
+    const secondCall = createReconciliationTransaction('account-1', 10000);
+    await secondCall;
+    expect(savedBatches()).toHaveLength(1);
+
+    finishSave?.();
+    await Promise.all([firstCall, secondCall]);
+
+    expect(savedBatches()).toHaveLength(1);
+  });
+
   test('does not hold back a different account', async () => {
     vi.mocked(aqlQuery).mockResolvedValue({ data: 3000, dependencies: [] });
 
