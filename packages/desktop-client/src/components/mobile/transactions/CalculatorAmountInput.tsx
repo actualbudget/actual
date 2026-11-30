@@ -266,6 +266,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       placeholder="0.00"
       onChange={e => onChangeExpression(e.target.value)}
       onKeyDown={e => {
+        // Leave keys that confirm an IME composition to the IME (Safari
+        // reports them with keyCode 229 instead of isComposing)
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+          return;
+        }
         // Hardware Enter and = do what the keypad's Apply and = buttons do
         if (e.key === 'Enter') {
           e.preventDefault();
