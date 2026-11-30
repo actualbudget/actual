@@ -288,6 +288,8 @@ function CalculatorButton({
   return (
     <Button
       variant="normal"
+      // Every key here can be typed into the input, so Tab skips them
+      excludeFromTabOrder
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();

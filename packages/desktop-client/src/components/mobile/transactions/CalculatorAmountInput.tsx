@@ -12,10 +12,17 @@ import type {
   ReactNode,
   RefObject,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { defaultInputClassName } from '@actual-app/components/input';
+import { Button } from '@actual-app/components/button';
+import { SvgAdd, SvgSubtract } from '@actual-app/components/icons/v1';
+import {
+  baseInputStyle,
+  defaultInputClassName,
+} from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
+import { View } from '@actual-app/components/view';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import { isIOS } from '@actual-app/core/shared/platform';
 import {
@@ -60,8 +67,13 @@ export const calculatorAmountNormalStyle = {
 };
 
 export type CalculatorAmountInputProps = {
+  id?: string;
   value: number;
-  variant?: 'normal' | 'large';
+  /**
+   * `signed` looks like the regular form amount field: a +/- button in front
+   * of the unsigned amount, in the standard input colors.
+   */
+  variant?: 'normal' | 'large' | 'signed';
   negate?: boolean;
   style?: CSSProperties;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -69,7 +81,7 @@ export type CalculatorAmountInputProps = {
   onEnter?: () => void;
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
-  onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLElement>) => void;
   autoFocus?: boolean;
   autoFocusDelay?: number;
   autoFocusIndirect?: boolean;
@@ -81,6 +93,17 @@ const placeholderClassName = css({
     color: 'transparent',
   },
   '::placeholder': { color: theme.pageTextSubdued },
+});
+
+const signedInputClassName = css({
+  width: '100%',
+  flex: 1,
+  '&, &[data-focused]': {
+    border: 0,
+    backgroundColor: 'transparent',
+    boxShadow: 'none',
+    color: 'inherit',
+  },
 });
 
 export const CalculatorAmountInput = memo(function CalculatorAmountInput({
@@ -98,6 +121,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   keyboardHeader,
   ...props
 }: CalculatorAmountInputProps) {
+  const { t } = useTranslation();
+  const isSigned = variant === 'signed';
+  // The sign is tracked apart from the typed, unsigned amount
+  const hasSeparateSign = negate || isSigned;
   const internalInputRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? internalInputRef;
   const [iosInitialInteraction, setIosInitialInteraction] = useState(
@@ -116,12 +143,19 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const setCaret = useCaretAfterRender(inputRef);
 
   const [liveValue, setLiveValue] = useState(() => value);
-  const [expression, setExpression] = useState(() => formatAmount(liveValue));
+  const formatSettled = (amount: number) =>
+    formatAmount(isSigned ? Math.abs(amount) : amount);
+  const [expression, setExpression] = useState(() => formatSettled(liveValue));
   const valueIsNegative = () =>
     isNegativeAmount(negate && value === 0 ? -value : value);
-  const isNegative = useRef(valueIsNegative());
+  const [isNegative, setIsNegative] = useState(valueIsNegative);
 
   const blurRef = useRef<HTMLDivElement>(null);
+  const keyboardRef = useRef<HTMLDivElement>(null);
+  // Keyboard focus can move between the input and the open keypad's actions
+  // without ending the edit
+  const isInKeyboard = (target: Element | null) =>
+    !!keyboardRef.current?.contains(target);
   const [focused, setFocused] = useState(false);
   const isKeepingFocusRef = useRef(false);
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -149,7 +183,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       return;
     }
 
-    if (negate && isNegative.current) {
+    if (hasSeparateSign && isNegative) {
       setExpression(formatAmount(-value));
     }
     setTimeout(() => {
@@ -162,34 +196,46 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   }, [
     inputRef,
     setExpression,
-    negate,
+    hasSeparateSign,
     isNegative,
     value,
     setFocused,
     formatAmount,
   ]);
 
-  const onInputBlur = useCallback(() => {
+  // An expression can cancel out the chosen sign ("10-15" on a negative). A
+  // zero has no sign of its own, so it keeps the chosen one
+  const followAmountSign = () => {
+    if (hasSeparateSign && liveValue !== 0) {
+      setIsNegative(liveValue < 0);
+    }
+  };
+
+  // The edit ends once focus has left both the input and the keypad
+  const onEditBlur = (e: FocusEvent<HTMLElement>) => {
+    if (e.relatedTarget === inputRef.current || isInKeyboard(e.relatedTarget)) {
+      return;
+    }
     if (isKeepingFocusRef.current) {
       inputRef.current?.focus();
-      return false;
+      return;
     }
 
     setFocused(false);
-    setExpression(formatAmount(liveValue));
-    if (value === liveValue) {
-      return true;
+    setExpression(formatSettled(liveValue));
+    followAmountSign();
+    if (value !== liveValue) {
+      onChange?.(liveValue);
     }
-    onChange?.(liveValue);
-    return true;
-  }, [setExpression, value, liveValue, onChange, inputRef, formatAmount]);
+    onBlur?.(e);
+  };
 
   const onChangeAmount = useCallback(
     (amount: number) => {
       setLiveValue(amount);
-      setExpression(formatAmount(negate ? Math.abs(amount) : amount));
+      setExpression(formatAmount(hasSeparateSign ? Math.abs(amount) : amount));
     },
-    [setExpression, setLiveValue, negate, formatAmount],
+    [setExpression, setLiveValue, hasSeparateSign, formatAmount],
   );
 
   const onChangeExpression = useCallback(
@@ -202,9 +248,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       if (amount === null) {
         return;
       }
-      setLiveValue(negate && isNegative.current ? -amount : amount);
+      setLiveValue(hasSeparateSign && isNegative ? -amount : amount);
     },
-    [setExpression, setLiveValue, setIosInitialInteraction, negate, isNegative],
+    [
+      setExpression,
+      setLiveValue,
+      setIosInitialInteraction,
+      hasSeparateSign,
+      isNegative,
+    ],
   );
 
   const onTypeExpression = (
@@ -247,10 +299,29 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const valueRef = useRef(value);
   if (value !== valueRef.current) {
     valueRef.current = value;
-    isNegative.current = valueIsNegative();
+    setIsNegative(valueIsNegative());
     setLiveValue(value);
-    setExpression(formatAmount(value));
+    setExpression(formatSettled(value));
   }
+
+  const toggleSign = () => {
+    const newAmount = -liveValue;
+    // An expression can leave the amount's sign differing from the chosen
+    // one, so follow the amount; a zero has only the chosen sign to go by
+    setIsNegative(newAmount === 0 ? !isNegative : newAmount < 0);
+    onChangeAmount(newAmount);
+  };
+
+  const evaluate = () => {
+    onChangeAmount(liveValue);
+    followAmountSign();
+  };
+
+  const apply = () => {
+    stopKeepFocus();
+    blurRef.current?.focus();
+    onEnter?.();
+  };
 
   useLayoutEffect(() => {
     if (autoFocus) {
@@ -258,98 +329,156 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
   }, [inputRef, autoFocus]);
 
+  const SignIcon = isNegative ? SvgSubtract : SvgAdd;
+
+  const input = (
+    <input
+      ref={inputRef}
+      id={props.id}
+      data-testid="amount-input"
+      type="text"
+      value={expression}
+      placeholder="0.00"
+      onChange={e =>
+        onTypeExpression(
+          e.target.value,
+          e.target.selectionEnd,
+          getInputType(e.nativeEvent),
+        )
+      }
+      onPaste={onPaste}
+      onKeyDown={e => {
+        // Leave keys that confirm an IME composition to the IME (Safari
+        // reports them with keyCode 229 instead of isComposing)
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+          return;
+        }
+        // Leave shortcuts such as Ctrl+= (zoom) to the browser. Shift stays
+        // allowed: some layouts need it to type =
+        if (e.ctrlKey || e.metaKey || e.altKey) {
+          return;
+        }
+        // Hardware Enter and = do what the keypad's Apply and = buttons do
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          apply();
+        } else if (e.key === '=') {
+          e.preventDefault();
+          evaluate();
+        }
+      }}
+      onFocus={e => {
+        if (isInKeyboard(e.relatedTarget)) {
+          return;
+        }
+        onInputFocus();
+        onFocus?.(e);
+      }}
+      onBlur={onEditBlur}
+      inputMode="none"
+      autoCapitalize="none"
+      className={cx(
+        variant !== 'large' && defaultInputClassName,
+        isSigned ? signedInputClassName : placeholderClassName,
+      )}
+      style={
+        isSigned
+          ? { scrollMarginTop: 100, outline: 0, ...styles.tnum }
+          : {
+              ...makeAmountFullStyle(liveValue, {
+                positiveColor: theme.numberPositive,
+                negativeColor: theme.numberNegative,
+                zeroColor: theme.pageTextSubdued,
+              }),
+              scrollMarginTop: 100,
+              ...(variant === 'large'
+                ? calculatorAmountLargeStyle
+                : calculatorAmountNormalStyle),
+              ...style,
+            }
+      }
+      disabled={props.disabled}
+      {...{
+        ...(focused &&
+          iosInitialInteraction && {
+            'data-focused': true,
+          }),
+        ...(props.disabled && {
+          'data-disabled': true,
+        }),
+      }}
+    />
+  );
+
   return (
     <>
       <div ref={blurRef} tabIndex={-1} />
-      <input
-        ref={inputRef}
-        data-testid="amount-input"
-        type="text"
-        value={expression}
-        placeholder="0.00"
-        onChange={e =>
-          onTypeExpression(
-            e.target.value,
-            e.target.selectionEnd,
-            getInputType(e.nativeEvent),
-          )
-        }
-        onPaste={onPaste}
-        onFocus={e => {
-          onInputFocus();
-          onFocus?.(e);
-        }}
-        onBlur={e => {
-          if (onInputBlur()) {
-            onBlur?.(e);
-          }
-        }}
-        inputMode="none"
-        autoCapitalize="none"
-        className={cx(
-          variant === 'normal' && defaultInputClassName,
-          placeholderClassName,
-        )}
-        style={{
-          ...makeAmountFullStyle(liveValue, {
-            positiveColor: theme.numberPositive,
-            negativeColor: theme.numberNegative,
-            zeroColor: theme.pageTextSubdued,
-          }),
-          scrollMarginTop: 100,
-          ...(variant === 'large'
-            ? calculatorAmountLargeStyle
-            : calculatorAmountNormalStyle),
-          ...style,
-        }}
-        disabled={props.disabled}
-        {...{
-          ...(focused &&
-            iosInitialInteraction && {
-              'data-focused': true,
+      {isSigned ? (
+        <View
+          style={{
+            ...baseInputStyle,
+            padding: 0,
+            flexDirection: 'row',
+            alignItems: 'stretch',
+            ...(focused && {
+              boxShadow: '0 0 0 1px ' + theme.formInputShadowSelected,
             }),
-          ...(props.disabled && {
-            'data-disabled': true,
-          }),
-        }}
-      />
+            ...style,
+          }}
+        >
+          <Button
+            variant="bare"
+            isDisabled={props.disabled}
+            aria-label={isNegative ? t('Make positive') : t('Make negative')}
+            style={{ padding: '0 7px' }}
+            onPointerDown={e => {
+              // Keep the calculator open while the sign is switched
+              e.preventDefault();
+              if (focused) {
+                keepFocus();
+              }
+            }}
+            onPress={() => {
+              toggleSign();
+              if (!focused) {
+                onChange?.(-liveValue);
+              }
+            }}
+          >
+            <SignIcon style={{ width: 8, height: 8, color: 'inherit' }} />
+          </Button>
+          {input}
+        </View>
+      ) : (
+        input
+      )}
 
       <CalculatorKeyboard
+        keyboardRef={keyboardRef}
         inputRef={inputRef}
         header={keyboardHeader}
         isOpen={focused}
         initialTransitionDelay={autoFocusDelay}
         onInteractionStart={keepFocus}
-        onEquals={() => {
-          onChangeAmount(liveValue);
-          if (negate) {
-            isNegative.current = isNegativeAmount(liveValue);
-          }
-        }}
+        onEquals={evaluate}
         onClear={() => {
           onChangeExpression('');
         }}
-        onToggleSign={() => {
-          isNegative.current = !isNegative.current;
-          onChangeAmount(-liveValue);
-        }}
+        onToggleSign={toggleSign}
         onReset={() => {
           onChangeAmount(value);
-          isNegative.current = valueIsNegative();
+          setIsNegative(valueIsNegative());
         }}
         onDismiss={() => {
           stopKeepFocus();
           setLiveValue(value);
-          isNegative.current = valueIsNegative();
+          setIsNegative(valueIsNegative());
           setTimeout(() => {
             blurRef.current?.focus();
           }, 0);
         }}
-        onApply={() => {
-          stopKeepFocus();
-          blurRef.current?.focus();
-          onEnter?.();
-        }}
+        onApply={apply}
+        onBlur={onEditBlur}
       />
     </>
   );
