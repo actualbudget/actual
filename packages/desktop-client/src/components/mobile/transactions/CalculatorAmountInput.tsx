@@ -363,8 +363,8 @@ const TRAILING_OPERATORS = /[-+*/^(\s]+$/;
 const NUMBER_CHAR = /[^-+*/^() ]/;
 
 // Typed digits fill in from the cents, like the amount input this replaces:
-// 1, 2, 3 reads 1.23. A number right after * or / is left as typed, so "* 2"
-// doubles instead of multiplying by 0.02.
+// 1, 2, 3 reads 1.23. A number right after *, / or ^ is left as typed, so
+// "* 2" doubles instead of multiplying by 0.02.
 function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const { start, end, isFactor } = findNumber(text, caret, caret);
   if (isFactor) {
@@ -395,8 +395,8 @@ function findNumber(text: string, from: number, to: number) {
   return {
     start,
     end: to + text.slice(to).search(NUMBER_END),
-    // A minus right after * or / is the factor's sign, not a subtraction
-    isFactor: /[*/]\s*-?\s*$/.test(text.slice(0, start)),
+    // A minus right after *, / or ^ is the operand's sign, not a subtraction
+    isFactor: /[*/^]\s*-?\s*$/.test(text.slice(0, start)),
   };
 }
 
