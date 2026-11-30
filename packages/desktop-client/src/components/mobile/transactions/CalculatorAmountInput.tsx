@@ -239,8 +239,9 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const evaluate = () => {
     onChangeAmount(liveValue);
-    if (hasSeparateSign) {
-      setIsNegative(isNegativeAmount(liveValue));
+    // A zero has no sign of its own, so it keeps the chosen one
+    if (hasSeparateSign && liveValue !== 0) {
+      setIsNegative(liveValue < 0);
     }
   };
 
