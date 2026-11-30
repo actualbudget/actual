@@ -54,7 +54,8 @@ describe('CalculatorAmountInput signed variant', () => {
 
   it('keeps the payment sign after evaluating zero', () => {
     const { input, onChange, type } = setup({ negate: true });
-    type('5-5');
+    // Negating a negative-zero result gives +0 even on a payment.
+    type('0/-1');
     fireEvent.keyDown(input, { key: '=' });
     expect(input).toHaveValue('');
     expect(negativeSign()).toBeInTheDocument();
