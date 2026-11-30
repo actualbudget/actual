@@ -1,0 +1,174 @@
+import { setNumberFormat } from '@actual-app/core/shared/util';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createTestAppStore, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+
+import { CalculatorAmountInput } from './CalculatorAmountInput';
+import type { CalculatorAmountInputProps } from './CalculatorAmountInput';
+
+function setup(prefs: Parameters<typeof mergeSyncedPrefs>[0] = {}) {
+  const store = createTestAppStore();
+  store.dispatch(mergeSyncedPrefs(prefs));
+  render(
+    <TestProviders store={store}>
+      <CalculatorAmountInput value={0} autoFocus />
+    </TestProviders>,
+  );
+  const input = screen.getByTestId<HTMLInputElement>('amount-input');
+  const press = (keys: string) => {
+    for (const key of keys) {
+      const name = key === '<' ? '⌫' : key === '*' ? '×' : key;
+      fireEvent.click(screen.getByText(name));
+    }
+  };
+  return { input, press };
+}
+
+describe('CalculatorAmountInput', () => {
+  it('enters amounts cents-first but leaves a multiplier as typed', () => {
+    const { input, press } = setup();
+    press('123+2.5*2');
+    expect(input).toHaveValue('1.23+0.25*2');
+    press('=');
+    expect(input).toHaveValue('1.73');
+  });
+
+  it('backspaces one digit at a time down to empty', () => {
+    const { input, press } = setup();
+    press('12<');
+    expect(input).toHaveValue('0.01');
+    press('<');
+    expect(input).toHaveValue('');
+  });
+
+  it('pastes a replacement as an amount, not a sequence of digits', async () => {
+    const user = userEvent.setup();
+    const { input, press } = setup();
+    press('123');
+    input.select();
+    await user.paste('12.5');
+    expect(input).toHaveValue('12.50');
+  });
+
+  it('replaces a selected operand with zero', () => {
+    const { input, press } = setup();
+    press('123+45');
+    input.setSelectionRange(5, input.value.length);
+    press('0=');
+    expect(input).toHaveValue('1.23');
+  });
+
+  it('takes digits as typed when fractions are hidden', () => {
+    const { input, press } = setup({ hideFraction: 'true' });
+    press('123');
+    expect(input).toHaveValue('123');
+  });
+
+  it('keeps a JPY result in whole units when entry continues after equals', () => {
+    const { input, press } = setup({ defaultCurrencyCode: 'JPY' });
+    press('123=4');
+    expect(input).toHaveValue('1234');
+  });
+});
+
+function setupSigned(props: Partial<CalculatorAmountInputProps> = {}) {
+  const onChange = vi.fn();
+  render(
+    <TestProviders store={createTestAppStore()}>
+      <CalculatorAmountInput
+        variant="signed"
+        value={0}
+        onChange={onChange}
+        {...props}
+      />
+    </TestProviders>,
+  );
+  const input = screen.getByRole('textbox');
+  const type = (text: string) => {
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: text } });
+  };
+  return { input, onChange, type };
+}
+
+// The sign button is labelled with what pressing it does
+const negativeSign = () =>
+  screen.queryByRole('button', { name: 'Make positive' });
+const positiveSign = () =>
+  screen.queryByRole('button', { name: 'Make negative' });
+
+describe('CalculatorAmountInput signed variant', () => {
+  beforeEach(() => {
+    setNumberFormat({ format: 'comma-dot', hideFraction: false });
+  });
+
+  it('keeps the sign of the amount being replaced', () => {
+    const { input, onChange, type } = setupSigned({ value: -12.5 });
+    type('20.00');
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(-20);
+    expect(input).toHaveValue('20.00');
+    expect(negativeSign()).toBeInTheDocument();
+  });
+
+  it('starts an empty amount as positive', () => {
+    const { input, onChange, type } = setupSigned();
+    expect(positiveSign()).toBeInTheDocument();
+    type('5.00');
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(5);
+  });
+
+  it('keeps the payment sign after evaluating zero', () => {
+    const { input, onChange, type } = setupSigned({ negate: true });
+    // Negating a negative-zero result gives +0 even on a payment.
+    type('0/-1');
+    fireEvent.keyDown(input, { key: '=' });
+    expect(input).toHaveValue('');
+    expect(negativeSign()).toBeInTheDocument();
+    type('5.00');
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(-5);
+  });
+
+  it('switches the sign from the button and saves it straight away', async () => {
+    const { input, onChange } = setupSigned({ value: -12.5 });
+    expect(input).toHaveValue('12.50');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Make positive' }),
+    );
+    expect(onChange).toHaveBeenCalledWith(12.5);
+    expect(input).toHaveValue('12.50');
+    expect(positiveSign()).toBeInTheDocument();
+  });
+
+  it('shows the sign of the result when an expression cancels the chosen one', () => {
+    const { input, onChange, type } = setupSigned({ value: 5 });
+    fireEvent.focus(input);
+    fireEvent.click(screen.getByText('+ / -'));
+    type('10.00-15.00');
+    fireEvent.blur(input);
+    expect(input).toHaveValue('5.00');
+    expect(positiveSign()).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('switches to the opposite of a sign that an expression produced', () => {
+    const { input, onChange, type } = setupSigned({ value: 12.5 });
+    type('10.00-15.00');
+    fireEvent.click(screen.getByText('+ / -'));
+    expect(input).toHaveValue('5.00');
+    expect(positiveSign()).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(onChange).toHaveBeenCalledWith(5);
+  });
+
+  it('disables the sign button with the input', () => {
+    setupSigned({ value: 12.5, disabled: true });
+    expect(positiveSign()).toBeDisabled();
+  });
+});
