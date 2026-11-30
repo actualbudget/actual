@@ -13,9 +13,6 @@ type ScheduleCalculatorAmountInputProps = {
   onChange: (amount: number | AmountRange) => void;
 };
 
-const inputStyle = { flex: 1, minWidth: 0 };
-
-// Scheduled amounts are stored in cents; the calculator works in currency
 export function ScheduleCalculatorAmountInput({
   id,
   amount,
@@ -26,36 +23,45 @@ export function ScheduleCalculatorAmountInput({
   if (typeof amount === 'object' && amount !== null) {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <CalculatorAmountInput
-          negate
-          variant="signed"
-          value={integerToAmount(amount.num1)}
-          onChange={num1 =>
-            onChange({ ...amount, num1: amountToInteger(num1) })
-          }
-          style={inputStyle}
+        <CentsAmountInput
+          cents={amount.num1}
+          onChange={num1 => onChange({ ...amount, num1 })}
         />
         <View style={{ margin: '0 5px' }}>{t('and')}</View>
-        <CalculatorAmountInput
-          negate
-          variant="signed"
-          value={integerToAmount(amount.num2)}
-          onChange={num2 =>
-            onChange({ ...amount, num2: amountToInteger(num2) })
-          }
-          style={inputStyle}
+        <CentsAmountInput
+          cents={amount.num2}
+          onChange={num2 => onChange({ ...amount, num2 })}
         />
       </View>
     );
   }
 
   return (
+    <CentsAmountInput
+      id={id}
+      cents={typeof amount === 'number' ? amount : 0}
+      onChange={onChange}
+    />
+  );
+}
+
+type CentsAmountInputProps = {
+  id?: string;
+  cents: number;
+  onChange: (cents: number) => void;
+};
+
+const inputStyle = { flex: 1, minWidth: 0 };
+
+// Scheduled amounts are stored in cents; the calculator works in currency
+function CentsAmountInput({ id, cents, onChange }: CentsAmountInputProps) {
+  return (
     <CalculatorAmountInput
       id={id}
       negate
       variant="signed"
-      value={integerToAmount(typeof amount === 'number' ? amount : 0)}
-      onChange={newAmount => onChange(amountToInteger(newAmount))}
+      value={integerToAmount(cents)}
+      onChange={amount => onChange(amountToInteger(amount))}
       style={inputStyle}
     />
   );

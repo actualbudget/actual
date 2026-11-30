@@ -125,8 +125,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const keyboardRef = useRef<HTMLDivElement>(null);
   // Keyboard focus can move between the input and the open keypad's actions
   // without ending the edit
-  const isInKeyboard = (target: EventTarget | null) =>
-    target instanceof Node && !!keyboardRef.current?.contains(target);
+  const isInKeyboard = (target: Element | null) =>
+    !!keyboardRef.current?.contains(target);
   const [focused, setFocused] = useState(false);
   const isKeepingFocusRef = useRef(false);
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -166,32 +166,32 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     setFocused(true);
   }, [inputRef, setExpression, hasSeparateSign, isNegative, value, setFocused]);
 
-  const onInputBlur = useCallback(() => {
-    if (isKeepingFocusRef.current) {
-      inputRef.current?.focus();
-      return false;
-    }
-
-    setFocused(false);
-    setExpression(formatAmount(isSigned ? Math.abs(liveValue) : liveValue));
-    // An expression can cancel out the chosen sign ("10-15" on a negative)
+  // An expression can cancel out the chosen sign ("10-15" on a negative). A
+  // zero has no sign of its own, so it keeps the chosen one
+  const followAmountSign = () => {
     if (hasSeparateSign && liveValue !== 0) {
       setIsNegative(liveValue < 0);
     }
-    if (value === liveValue) {
-      return true;
+  };
+
+  // The edit ends once focus has left both the input and the keypad
+  const onEditBlur = (e: FocusEvent<HTMLElement>) => {
+    if (e.relatedTarget === inputRef.current || isInKeyboard(e.relatedTarget)) {
+      return;
     }
-    onChange?.(liveValue);
-    return true;
-  }, [
-    setExpression,
-    value,
-    liveValue,
-    onChange,
-    inputRef,
-    isSigned,
-    hasSeparateSign,
-  ]);
+    if (isKeepingFocusRef.current) {
+      inputRef.current?.focus();
+      return;
+    }
+
+    setFocused(false);
+    setExpression(formatSettled(liveValue));
+    followAmountSign();
+    if (value !== liveValue) {
+      onChange?.(liveValue);
+    }
+    onBlur?.(e);
+  };
 
   const onChangeAmount = useCallback(
     (amount: number) => {
@@ -239,10 +239,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const evaluate = () => {
     onChangeAmount(liveValue);
-    // A zero has no sign of its own, so it keeps the chosen one
-    if (hasSeparateSign && liveValue !== 0) {
-      setIsNegative(liveValue < 0);
-    }
+    followAmountSign();
   };
 
   const apply = () => {
@@ -256,6 +253,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       inputRef.current?.focus();
     }
   }, [inputRef, autoFocus]);
+
+  const SignIcon = isNegative ? SvgSubtract : SvgAdd;
 
   const input = (
     <input
@@ -288,14 +287,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
         onInputFocus();
         onFocus?.(e);
       }}
-      onBlur={e => {
-        if (isInKeyboard(e.relatedTarget)) {
-          return;
-        }
-        if (onInputBlur()) {
-          onBlur?.(e);
-        }
-      }}
+      onBlur={onEditBlur}
       inputMode="none"
       autoCapitalize="none"
       className={cx(
@@ -366,11 +358,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
               }
             }}
           >
-            {isNegative ? (
-              <SvgSubtract style={{ width: 8, height: 8, color: 'inherit' }} />
-            ) : (
-              <SvgAdd style={{ width: 8, height: 8, color: 'inherit' }} />
-            )}
+            <SignIcon style={{ width: 8, height: 8, color: 'inherit' }} />
           </Button>
           {input}
         </View>
@@ -403,17 +391,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           }, 0);
         }}
         onApply={apply}
-        onBlur={e => {
-          if (
-            e.relatedTarget === inputRef.current ||
-            isInKeyboard(e.relatedTarget)
-          ) {
-            return;
-          }
-          if (onInputBlur()) {
-            onBlur?.(e);
-          }
-        }}
+        onBlur={onEditBlur}
       />
     </>
   );
