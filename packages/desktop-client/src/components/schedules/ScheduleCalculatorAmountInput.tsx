@@ -24,6 +24,7 @@ export function ScheduleCalculatorAmountInput({
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <CentsAmountInput
+          id={id}
           cents={amount.num1}
           onChange={num1 => onChange({ ...amount, num1 })}
         />
