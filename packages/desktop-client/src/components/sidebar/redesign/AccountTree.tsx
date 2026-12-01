@@ -62,7 +62,7 @@ export function AccountTree({
         dragAndDropHooks={dragAndDropHooks}
         className={css({ outline: 'none' })}
       >
-        {buckets.map((bucket, index) =>
+        {buckets.map(bucket =>
           bucket.group == null ? (
             bucket.accounts.map(account => (
               <AccountRow
@@ -78,7 +78,6 @@ export function AccountTree({
               side={side === 'off' ? 'off' : 'on'}
               accounts={bucket.accounts}
               failedCount={bucket.failedCount}
-              hasTopGap={index > 0}
               isDropZoneActive={isGroupDropZoneActive(bucket.group.id)}
             />
           ),

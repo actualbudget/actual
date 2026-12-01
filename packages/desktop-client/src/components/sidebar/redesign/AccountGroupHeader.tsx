@@ -44,7 +44,6 @@ type AccountGroupHeaderProps = {
   side: 'on' | 'off';
   accounts: AccountEntity[];
   failedCount: number;
-  hasTopGap: boolean;
   isDropZoneActive: boolean;
 };
 
@@ -53,7 +52,6 @@ export function AccountGroupHeader({
   side,
   accounts,
   failedCount,
-  hasTopGap,
   isDropZoneActive,
 }: AccountGroupHeaderProps) {
   const { t } = useTranslation();
@@ -108,7 +106,6 @@ export function AccountGroupHeader({
         outline: 'none',
         borderRadius: radius.sm,
         marginBottom: spacing.xxs,
-        marginTop: hasTopGap ? spacing.sm : 0,
         ...(isDropZoneActive && dropZoneStyle),
         '&[data-dragging]': { opacity: 0.5 },
       })}
