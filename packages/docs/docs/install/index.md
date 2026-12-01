@@ -71,6 +71,7 @@ Content contained on external links is not managed or maintained by the Actual B
 - [Cottage](https://cottage.host/catalog/actual-budget) - managed hosting of the official Docker image, with nightly backups and updates installed for you.
 - [Google Cloud always free tier](https://github.com/eatonc/actual-gcp)
 - [Google Cloud Run (serverless)](https://github.com/daniefdz/actual-run)
+- [Hanoo](https://hanoo.io/blog/self-host-actual-budget-one-click) - one-click install of the official Docker image on your own Ubuntu server, with a persistent volume and free SSL.
 - [Home Assistant](https://github.com/sztupy/hassio-actualbudget/blob/main/README.md)
 - [Hostim](https://hostim.dev/docs/templates/actual) - one-click managed Docker hosting with a persistent volume and free SSL.
 - [MASH](https://github.com/mother-of-all-self-hosting/mash-playbook/blob/main/components/actual/README.md) - Ansible playbook that deploys Actual (and 250+ other self-hosted services) as Docker containers.
