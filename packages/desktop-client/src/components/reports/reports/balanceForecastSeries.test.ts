@@ -32,6 +32,26 @@ const series: ForecastSeries[] = [
 ];
 
 describe('buildForecastSeriesChart', () => {
+  it('shows every line in nominal money when an adjustment exceeds the currency limit', () => {
+    const result = buildForecastSeriesChart({
+      series,
+      start: '2026-10',
+      end: '2026-10',
+      granularity: 'Monthly',
+      inflation: { anchorDate: '2066-10-31', inflationRate: 1 },
+      forecasts: [
+        { id: 'checking', forecast: forecast([['2026-10-31', 1000000]]) },
+        { id: 'card', forecast: forecast([['2026-10-31', -100]]) },
+      ],
+    });
+
+    expect(result.inflationOutOfRange).toBe(true);
+    expect(result.chartData).toEqual([
+      { date: '2026-10', balance: 1000000, series1: -100 },
+    ]);
+    expect(result.lines[0].endingPoint?.nominalBalance).toBeUndefined();
+  });
+
   it('keeps signed balances independent and carries each line into the visible daily range', () => {
     const result = buildForecastSeriesChart({
       series,
