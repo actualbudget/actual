@@ -1,0 +1,34 @@
+{
+  "name": "Capacitor",
+  "version": "8.5.3",
+  "summary": "Capacitor for iOS",
+  "license": "MIT",
+  "homepage": "https://capacitorjs.com/",
+  "platforms": {
+    "ios": "15.0"
+  },
+  "authors": {
+    "Ionic Team": "hi@ionicframework.com"
+  },
+  "source": {
+    "git": "https://github.com/ionic-team/capacitor.git",
+    "tag": "8.5.3"
+  },
+  "source_files": "Capacitor/Capacitor/**/*.{swift,h,m}",
+  "module_map": "Capacitor/Capacitor/Capacitor.modulemap",
+  "resources": [
+    "Capacitor/Capacitor/assets/native-bridge.js"
+  ],
+  "resource_bundles": {
+    "Capacitor": [
+      "Capacitor/Capacitor/PrivacyInfo.xcprivacy"
+    ]
+  },
+  "dependencies": {
+    "CapacitorCordova": [
+
+    ]
+  },
+  "swift_versions": "5.1",
+  "swift_version": "5.1"
+}

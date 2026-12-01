@@ -1,0 +1,26 @@
+{
+  "name": "CapacitorApp",
+  "version": "8.1.2",
+  "summary": "The App API handles high level App state and events.For example, this API emits events when the app enters and leaves the foreground, handles deeplinks, opens other apps, and manages persisted plugin state.",
+  "license": "MIT",
+  "homepage": "https://capacitorjs.com",
+  "authors": "Ionic <hi@ionicframework.com>",
+  "source": {
+    "git": "https://github.com/ionic-team/capacitor-plugins.git",
+    "tag": "@capacitor/app@8.1.2"
+  },
+  "source_files": [
+    "ios/Sources/**/*.{swift,h,m,c,cc,mm,cpp}",
+    "app/ios/Sources/**/*.{swift,h,m,c,cc,mm,cpp}"
+  ],
+  "platforms": {
+    "ios": "15.0"
+  },
+  "dependencies": {
+    "Capacitor": [
+
+    ]
+  },
+  "swift_versions": "5.1",
+  "swift_version": "5.1"
+}
