@@ -4,7 +4,16 @@
 
 Release date: 2026-12-01
 
-- TODO: Add release highlights
+This release makes Enable Banking and Akahu bank sync available to everyone, adds API keys for individual budgets, and lets you budget up to five years ahead, as well as numerous other fixes.
+
+- Enable Banking (European banks) and Akahu (New Zealand banks) bank sync are now available to everyone, with no experimental feature to turn on
+- Create and revoke API keys for individual budgets from Security settings, so scripts can use a key you can revoke on its own
+- Budget up to 5 years ahead
+- Filter dates and amounts with a new "is between" option
+- Use a quarterly interval in custom reports
+- Manage tags on mobile with a new Tags page
+- Themes now have an accent color that drives buttons, links and selected rows
+- Experimental: compare up to four balance forecast lines, add one-off withdrawals to the Monte Carlo report, see goal progress as a ring beside category balances, and try the new browser storage engine
 
 **Docker Tag: 26.12.0**
 
