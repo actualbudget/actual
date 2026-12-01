@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -200,8 +201,11 @@ describe('surplus pot defaults', () => {
   });
 
   it('numbers ordinary pots without counting the surplus pot', () => {
-    const translate = (key: string, options?: Record<string, unknown>) =>
-      key.replace('{{number}}', String(options?.number));
+    const translate = ((key: string, options?: Record<string, unknown>) =>
+      key.replace(
+        '{{number}}',
+        String(options?.number),
+      )) as unknown as TFunction;
     const pots = MONTE_CARLO_DEFAULTS.pots;
     expect(getMonteCarloPotLabel(pots, 0, translate)).toBe('Surplus cash');
     expect(getMonteCarloPotLabel(pots, 1, translate)).toBe('Pot 1');

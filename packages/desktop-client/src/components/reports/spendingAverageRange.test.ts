@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next';
+
 import {
   DEFAULT_SPENDING_AVERAGE_RANGE,
   getSpendingAverageSummaryLabel,
@@ -6,14 +8,14 @@ import {
   spendingAverageRangeToKey,
 } from './spendingAverageRange';
 
-const t = (key: string, options?: Record<string, string | number>) =>
+const t = ((key: string, options?: Record<string, string | number>) =>
   options
     ? Object.entries(options).reduce(
         (message, [optionKey, value]) =>
           message.replace(`{{${optionKey}}}`, String(value)),
         key,
       )
-    : key;
+    : key) as unknown as TFunction;
 
 describe('spending average range metadata', () => {
   it('defaults missing metadata to the existing last 3 months behavior', () => {

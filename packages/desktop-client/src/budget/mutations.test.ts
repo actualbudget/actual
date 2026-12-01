@@ -9,7 +9,7 @@ const t = ((key: string, options?: Record<string, unknown>) => {
     return `translated:${key}`;
   }
   return `${key}:${JSON.stringify(options)}`;
-}) as TFunction;
+}) as unknown as TFunction;
 
 const pluralI18n = i18next.createInstance();
 const pluralT = pluralI18n.t.bind(pluralI18n) as TFunction;
