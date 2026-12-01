@@ -72,6 +72,41 @@ describe('CalculatorAmountInput', () => {
     press('123=4');
     expect(input).toHaveValue('1234');
   });
+
+  it('saves the amount when focus leaves for another control mid-keypress', () => {
+    const onChange = vi.fn();
+    render(
+      <TestProviders store={createTestAppStore()}>
+        <CalculatorAmountInput value={0} autoFocus onChange={onChange} />
+        <button>Create</button>
+      </TestProviders>,
+    );
+    const input = screen.getByTestId('amount-input');
+    fireEvent.pointerDown(screen.getByText('5'));
+    fireEvent.click(screen.getByText('5'));
+    fireEvent.blur(input, { relatedTarget: screen.getByText('Create') });
+    expect(onChange).toHaveBeenCalledWith(0.05);
+  });
+
+  it('applies an unchanged zero, but does not on dismiss', () => {
+    const onChange = vi.fn();
+    const onEnter = vi.fn();
+    render(
+      <TestProviders store={createTestAppStore()}>
+        <CalculatorAmountInput
+          value={0}
+          autoFocus
+          onChange={onChange}
+          onEnter={onEnter}
+        />
+      </TestProviders>,
+    );
+    fireEvent.click(screen.getByText('Dismiss'));
+    expect(onEnter).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onEnter).toHaveBeenCalledWith(0);
+  });
 });
 
 function setupSigned(props: Partial<CalculatorAmountInputProps> = {}) {
