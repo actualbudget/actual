@@ -6,6 +6,7 @@ import static androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTI
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,6 +14,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
@@ -26,8 +28,9 @@ import java.util.function.Consumer;
 // the web app's storage so the lock is enforced here, before any of the web
 // app is shown.
 //
-// While the lock is turned on the window is also marked secure, which keeps
-// budget data out of the recent apps screen (and out of screenshots).
+// While the lock is turned on budget data is also kept out of the recent apps
+// screen. Before Android 13 that takes marking the window secure, which blocks
+// screenshots too.
 class AppLock {
 
     private static final String PREFERENCES = "AppLock";
@@ -99,7 +102,9 @@ class AppLock {
     }
 
     private void applySecureFlag() {
-        if (isEnabled()) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            activity.setRecentsScreenshotEnabled(!isEnabled());
+        } else if (isEnabled()) {
             activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         } else {
             activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -204,8 +209,14 @@ class AppLock {
     private void showCover() {
         if (cover == null) {
             FrameLayout layout = new FrameLayout(activity);
-            layout.setBackgroundResource(R.drawable.splash);
             layout.setClickable(true);
+
+            // An image view rather than a background, which would be stretched
+            // out of proportion to fill the screen.
+            ImageView splash = new ImageView(activity);
+            splash.setImageResource(R.drawable.splash);
+            splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            layout.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
             unlockButton = new Button(activity);
             unlockButton.setText("Unlock");
