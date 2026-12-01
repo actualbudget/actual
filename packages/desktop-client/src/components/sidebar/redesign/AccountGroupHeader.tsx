@@ -118,7 +118,7 @@ export function AccountGroupHeader({
               alignItems: 'center',
               gap: spacing.xs,
               paddingBlock: spacing.xs,
-              paddingLeft: spacing.xs,
+              paddingLeft: spacing.xs + spacing.sm,
               paddingRight: spacing.sm,
               borderRadius: radius.sm,
               cursor: 'pointer',

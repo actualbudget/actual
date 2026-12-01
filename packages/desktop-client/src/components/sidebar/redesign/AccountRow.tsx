@@ -143,7 +143,7 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
       })}
     >
       <TreeItemContent>
-        {({ isHovered, isFocusVisible }) => (
+        {({ level, isHovered, isFocusVisible }) => (
           <AccountHoverCard
             account={account}
             isDisabled={isContextMenuOpen || isEditing}
@@ -155,7 +155,7 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
                 gap: spacing.xs,
                 paddingBlock: spacing.xs,
                 paddingRight: spacing.sm,
-                paddingLeft: spacing.xs + spacing.sm,
+                paddingLeft: spacing.xs + spacing.sm * level,
                 fontSize: 13,
               }}
             >
