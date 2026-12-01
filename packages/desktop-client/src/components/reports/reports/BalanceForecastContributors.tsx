@@ -19,6 +19,7 @@ type BalanceForecastContributorsProps = {
   end: string;
   granularity: 'Daily' | 'Monthly';
   isUpdating: boolean;
+  showsNominalBreakdown?: boolean;
 };
 
 export function BalanceForecastContributors({
@@ -27,6 +28,7 @@ export function BalanceForecastContributors({
   end,
   granularity,
   isUpdating,
+  showsNominalBreakdown = false,
 }: BalanceForecastContributorsProps) {
   const dispatch = useDispatch();
   const { startDate, endDate } = getForecastRange(start, end, granularity);
@@ -59,6 +61,13 @@ export function BalanceForecastContributors({
       <View
         style={{ color: theme.pageTextLight, fontSize: 12, marginBottom: 12 }}
       >
+        {showsNominalBreakdown && (
+          <>
+            <Trans>
+              Amounts below are nominal, before adjusting for inflation.
+            </Trans>{' '}
+          </>
+        )}
         <Trans>
           Upcoming schedules follow this report's range and filters. Select a
           schedule to edit it. Recorded occurrences are excluded from scheduled

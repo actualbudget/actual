@@ -20,6 +20,9 @@ export function ForecastSeriesSummary({
   isHovered?: boolean;
 }) {
   const format = useFormat();
+  const showsPurchasingPower = lines.some(
+    line => line.endingPoint?.nominalBalance != null,
+  );
   return (
     <View style={{ overflow: 'auto', marginBottom: compact ? 4 : 16 }}>
       <table
@@ -45,8 +48,24 @@ export function ForecastSeriesSummary({
                 paddingBottom: compact ? 4 : 8,
               }}
             >
-              <Trans>Ending Balance</Trans>
+              {showsPurchasingPower ? (
+                <Trans>Ending purchasing power</Trans>
+              ) : (
+                <Trans>Ending Balance</Trans>
+              )}
             </th>
+            {showsPurchasingPower && !compact && (
+              <th
+                scope="col"
+                style={{
+                  textAlign: 'right',
+                  fontWeight: 400,
+                  padding: '0 0 8px 16px',
+                }}
+              >
+                <Trans>Nominal ending balance</Trans>
+              </th>
+            )}
             {!compact && (
               <th
                 scope="col"
@@ -93,6 +112,25 @@ export function ForecastSeriesSummary({
                   <Trans>No data</Trans>
                 )}
               </td>
+              {showsPurchasingPower && !compact && (
+                <td
+                  style={{
+                    textAlign: 'right',
+                    whiteSpace: 'nowrap',
+                    padding: '4px 0 4px 16px',
+                  }}
+                >
+                  {line.endingPoint?.nominalBalance != null ? (
+                    <FinancialText>
+                      <PrivacyFilter>
+                        {format(line.endingPoint.nominalBalance, 'financial')}
+                      </PrivacyFilter>
+                    </FinancialText>
+                  ) : (
+                    <Trans>No data</Trans>
+                  )}
+                </td>
+              )}
               {!compact && (
                 <td
                   style={{

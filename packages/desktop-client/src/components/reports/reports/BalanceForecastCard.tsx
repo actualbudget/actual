@@ -32,13 +32,13 @@ import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import {
-  buildBalanceForecastChartData,
   countForecastScheduledOccurrences,
-  getLowestChartDataPoint,
   getZeroCrossingGradientOffset,
 } from './balanceForecastChartData';
 import { resolveBalanceForecastRange } from './balanceForecastRange';
 import { buildForecastSeriesChart } from './balanceForecastSeries';
+import { ForecastInflationCaption } from './ForecastInflationSettings';
+import { readForecastInflation } from './forecastPurchasingPower';
 import { getForecastSeriesStyle } from './ForecastSeriesKey';
 import { ForecastSeriesSummary } from './ForecastSeriesSummary';
 import { ForecastSeriesTooltip } from './ForecastSeriesTooltip';
@@ -83,6 +83,7 @@ export function BalanceForecastCard({
   );
 
   const yAxisBase = meta?.yAxisBase ?? 'Auto';
+  const inflation = readForecastInflation(meta?.assumptions);
 
   const {
     data: forecasts,
@@ -124,12 +125,6 @@ export function BalanceForecastCard({
     }
   }, [end, isPlaceholderData, normalizedForecastData, start]);
 
-  const chartData = buildBalanceForecastChartData({
-    forecastData: normalizedForecastData,
-    start: chartRange.start,
-    end: chartRange.end,
-    granularity,
-  });
   const comparison = buildForecastSeriesChart({
     forecasts,
     series: series?.map((line, index) => ({
@@ -139,10 +134,15 @@ export function BalanceForecastCard({
     start: chartRange.start,
     end: chartRange.end,
     granularity,
+    inflation,
   });
+  const [firstLine] = comparison.lines;
+  const chartData = firstLine?.points ?? [];
+  const activeInflation = comparison.inflationOutOfRange
+    ? undefined
+    : inflation;
   const visibleChartData = series ? comparison.chartData : chartData;
-  const endingPoint = chartData.at(-1);
-  const lowestPoint = getLowestChartDataPoint(chartData);
+  const { endingPoint, lowestPoint } = firstLine ?? {};
   const hasNegativeEndingBalance = endingPoint && endingPoint.balance < 0;
   const hasNegativeBalance = comparison.balances.some(balance => balance < 0);
   const zeroCrossingGradientOffset = getZeroCrossingGradientOffset(chartData);
@@ -215,8 +215,12 @@ export function BalanceForecastCard({
                 }}
               >
                 <PrivacyFilter activationFilters={[!isCardHovered]}>
-                  <Trans>Ending</Trans>:{' '}
-                  {format(endingPoint.balance, 'financial')}
+                  {activeInflation ? (
+                    <Trans>Purchasing power</Trans>
+                  ) : (
+                    <Trans>Ending</Trans>
+                  )}
+                  : {format(endingPoint.balance, 'financial')}
                 </PrivacyFilter>
               </Block>
               <PrivacyFilter activationFilters={[!isCardHovered]}>
@@ -244,6 +248,16 @@ export function BalanceForecastCard({
           )}
         </View>
 
+        {comparison.inflationOutOfRange && (
+          <Block style={{ padding: '0 20px 8px', color: theme.errorText }}>
+            <Trans>Inflation adjustment unavailable</Trans>
+          </Block>
+        )}
+        {activeInflation && !errorMessage && visibleChartData.length > 0 && (
+          <View style={{ padding: '0 20px 8px' }}>
+            <ForecastInflationCaption inflation={activeInflation} />
+          </View>
+        )}
         {series && !errorMessage && (
           <View style={{ padding: '0 20px', minHeight: 0, flexShrink: 1 }}>
             <ForecastSeriesSummary
