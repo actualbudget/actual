@@ -221,7 +221,12 @@ async function countContributorPoints() {
       recentPRs.map(pr =>
         limit(async () => {
           const [reviews, modifiedFiles] = await Promise.all([
-            octokit.pulls.listReviews({ owner, repo, pull_number: pr.number }),
+            octokit.paginate(octokit.pulls.listReviews, {
+              owner,
+              repo,
+              pull_number: pr.number,
+              per_page: 100,
+            }),
             octokit.paginate(
               octokit.pulls.listFiles,
               {
@@ -339,7 +344,7 @@ async function countContributorPoints() {
             }
 
             const uniqueReviewers = new Set();
-            reviews.data.forEach(review => {
+            reviews.forEach(review => {
               if (
                 review.state === 'APPROVED' &&
                 stats.has(review.user?.login) &&
@@ -386,11 +391,15 @@ async function countContributorPoints() {
     await Promise.all(
       issues.map(issue =>
         limit(async () => {
-          const { data: events } = await octokit.issues.listEventsForTimeline({
-            owner,
-            repo,
-            issue_number: issue.number,
-          });
+          const events = await octokit.paginate(
+            octokit.issues.listEventsForTimeline,
+            {
+              owner,
+              repo,
+              issue_number: issue.number,
+              per_page: 100,
+            },
+          );
 
           events
             .filter(event => {
