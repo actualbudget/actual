@@ -256,10 +256,10 @@ exports[`resolved theme colors > dark resolves every token 1`] = `
   "upcomingBackground": "#44427c",
   "upcomingText": "#cbaeff",
   "warning": "#f5e35d",
-  "warningBackground": "#635900",
+  "warningBackground": "#7c4b00",
   "warningBorder": "#f5e35d",
   "warningText": "#f5e35d",
-  "warningTextDark": "#fff082",
+  "warningTextDark": "#fdeb66",
 }
 `;
 
@@ -782,9 +782,9 @@ exports[`resolved theme colors > midnight resolves every token 1`] = `
   "upcomingBackground": "#342553",
   "upcomingText": "#bb91ff",
   "warning": "#f5e35d",
-  "warningBackground": "#635900",
+  "warningBackground": "#7c4b00",
   "warningBorder": "#f5e35d",
   "warningText": "#f5e35d",
-  "warningTextDark": "#fff082",
+  "warningTextDark": "#fdeb66",
 }
 `;

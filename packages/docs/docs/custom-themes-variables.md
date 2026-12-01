@@ -196,9 +196,9 @@ The **Follows** column names the variable a color is taken from, or worked out f
 | `--color-noticeTextDark`                    | `#006349`   | `#bfffe4`   | `#bfffe4`   | `--color-success`, readable as text                                                       |
 | `--color-noticeTextMenu`                    | `#8eedc7`   | `#27ab83`   | `#3ebd93`   |                                                                                           |
 | `--color-noticeBorder`                      | `#27ab83`   | `#3ebd93`   | `#3ebd93`   | `--color-success`                                                                         |
-| `--color-warningBackground`                 | `#ffeaae`   | `#635900`   | `#635900`   | `--color-warning`, as a fill                                                              |
+| `--color-warningBackground`                 | `#ffeaae`   | `#7c4b00`   | `#7c4b00`   | `--color-warning`, as a fill                                                              |
 | `--color-warningText`                       | `#816700`   | `#f5e35d`   | `#f5e35d`   | `--color-warning`, readable as text                                                       |
-| `--color-warningTextDark`                   | `#6b5500`   | `#fff082`   | `#fff082`   | `--color-warning`, readable as text                                                       |
+| `--color-warningTextDark`                   | `#6b5500`   | `#fdeb66`   | `#fdeb66`   | `--color-warning`, readable as text                                                       |
 | `--color-warningBorder`                     | `#e6bb20`   | `#f5e35d`   | `#f5e35d`   | `--color-warning`                                                                         |
 | `--color-errorBackground`                   | `#ffe4e1`   | `#a7001d`   | `#a7001d`   | `--color-error`, as a fill                                                                |
 | `--color-errorText`                         | `#d1162c`   | `#ffb2ac`   | `#ffb2ac`   | `--color-error`, readable as text                                                         |
