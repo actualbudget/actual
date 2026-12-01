@@ -145,6 +145,7 @@ export const contrastPairs: ContrastPair[] = [
   text('infoText', 'infoBackground'),
   text('infoText', 'tableBackground'),
   text('infoText', 'pageBackground'),
+  text('mobileAccountText', 'tableBackground'),
   text('upcomingText', 'upcomingBackground'),
 
   text('formInputText', 'formInputBackground'),

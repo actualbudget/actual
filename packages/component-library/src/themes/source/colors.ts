@@ -338,7 +338,7 @@ export const colors = {
   mobileNavBackground: { all: { ref: 'backgroundRaised' } },
   mobileNavItem: { all: { ref: 'text' } },
   mobileNavItemSelected: { all: { ref: 'accentText' } },
-  mobileAccountText: { all: 'blue800' },
+  mobileAccountText: { all: { statusOf: 'info', part: 'text' } },
   mobileTransactionSelected: { all: { ref: 'accentBorder' } },
 
   mobileViewTheme: { all: { ref: 'mobileHeaderBackground' } },

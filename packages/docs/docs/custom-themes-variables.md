@@ -138,7 +138,7 @@ The **Follows** column names the variable a color is taken from, or worked out f
 | `--color-mobileNavBackground`               | `#ffffff`   | `#243b53`   | `#242733`   | `--color-backgroundRaised`                                                                |
 | `--color-mobileNavItem`                     | `#272630`   | `#d9e2ec`   | `#e8ecf0`   | `--color-text`                                                                            |
 | `--color-mobileNavItemSelected`             | `#8719e0`   | `#cbaeff`   | `#bb91ff`   | `--color-accentText`                                                                      |
-| `--color-mobileAccountText`                 | `#0b5fa3`   | `#0b5fa3`   | `#0b5fa3`   |                                                                                           |
+| `--color-mobileAccountText`                 | `#006cbf`   | `#a8d5ff`   | `#a8d5ff`   | `--color-info`, readable as text                                                          |
 | `--color-mobileTransactionSelected`         | `#8719e0`   | `#a45aff`   | `#a660ff`   | `--color-accentBorder`                                                                    |
 | `--color-mobileViewTheme`                   | `#8719e0`   | `#9446ed`   | `#9446ed`   | `--color-mobileHeaderBackground`                                                          |
 | `--color-mobileConfigServerViewTheme`       | `#8719e0`   | `#9446ed`   | `#9446ed`   | `--color-accent`                                                                          |
