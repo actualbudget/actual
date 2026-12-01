@@ -1,6 +1,10 @@
 import * as fs from 'node:fs';
 
-import { checkPrDescription, MAX_WORDS } from './check.mjs';
+import {
+  checkPrDescription,
+  MAX_WORDS,
+  TEMPLATE_INTRODUCED,
+} from './check.mjs';
 
 const read = path =>
   fs.readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf-8');
@@ -82,6 +86,20 @@ describe('checkPrDescription', () => {
     expect(checkPrDescription('Just some prose')).toEqual([
       expect.stringContaining('Missing section(s): "## Human Summary"'),
     ]);
+  });
+
+  it('skips pull requests opened before the current template', () => {
+    const introduced = Date.parse(TEMPLATE_INTRODUCED);
+    expect(
+      checkPrDescription('Just some prose', {
+        createdAt: new Date(introduced - 1000).toISOString(),
+      }),
+    ).toEqual([]);
+    expect(
+      checkPrDescription('Just some prose', {
+        createdAt: new Date(introduced).toISOString(),
+      }),
+    ).toEqual([expect.stringContaining('Missing section(s)')]);
   });
 
   it('caps the description and testing length', () => {
