@@ -381,7 +381,9 @@ function accountConditionToTransferAcctAql(
       if (!Array.isArray(value)) return null;
       const values = value;
       // Empty notOneOf is a tautology (everything is outside the empty set).
-      if (values.length === 0) return { [field]: { $ne: null } };
+      if (values.length === 0) {
+        return { 'payee.transfer_acct': { $ne: null } };
+      }
       return { $and: values.map(v => ({ [field]: { $ne: v } })) };
     }
     case 'onBudget':

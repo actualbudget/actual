@@ -410,6 +410,30 @@ describe('forecast app', () => {
     expect(notInGroup.dataPoints.at(-1)).toMatchObject({ balance: 895_000 });
   });
 
+  it('ignores a named account group condition', async () => {
+    const groupId = await db.insertAccountGroup({ name: 'Everyday' });
+    const checking = await db.insertAccount({ id: 'acct', name: 'Checking' });
+    const savings = await db.insertAccount({ id: 'savings', name: 'Savings' });
+    await db.updateAccount({ id: checking, account_group_id: groupId });
+
+    const forecast = await generateForecast({
+      conditions: [
+        {
+          op: 'is',
+          field: 'account_group',
+          value: groupId,
+          customName: 'Everyday accounts',
+        },
+      ],
+      startDate: '2024-03-10',
+      endDate: '2024-04-09',
+    });
+
+    expect(new Set(forecast.dataPoints.map(point => point.accountId))).toEqual(
+      new Set([checking, savings]),
+    );
+  });
+
   it('treats an explicit empty account selection as no accounts', async () => {
     const accountId = await db.insertAccount({ id: 'acct', name: 'Checking' });
 

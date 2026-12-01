@@ -120,7 +120,7 @@ export async function expandAccountGroupConditions(
         return matchesAccountGroupCondition(groupId, groupName, condition);
       })
       .map(account => account.id);
-    return { field: 'account', op: 'oneOf', value: accountIds };
+    return { ...condition, field: 'account', op: 'oneOf', value: accountIds };
   });
 }
 

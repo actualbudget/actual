@@ -694,6 +694,25 @@ describe('Age of Money calculations', () => {
       });
     });
 
+    it('keeps transfers to ungrouped accounts for an empty account group list', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account_group', op: 'oneOf', value: [] },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              { 'payee.transfer_acct': { $ne: null } },
+            ],
+          },
+        ],
+      });
+    });
+
     it('keeps transfers within a multi-account filter excluded', () => {
       const conditions: RuleConditionEntity[] = [
         { field: 'account', op: 'oneOf', value: ['chequing', 'savings'] },
