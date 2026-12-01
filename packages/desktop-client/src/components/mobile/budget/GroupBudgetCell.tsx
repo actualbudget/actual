@@ -10,8 +10,8 @@ import { makeAmountGrey } from '#components/budget/util';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
+import { useGroupBudgetActions } from '#hooks/useGroupBudgetActions';
 import { useSyncedPref } from '#hooks/useSyncedPref';
-import { useUndo } from '#hooks/useUndo';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import type { Binding } from '#spreadsheet';
@@ -34,52 +34,18 @@ export function GroupBudgetCell({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const format = useFormat();
-  const { showUndoNotification } = useUndo();
+  const { actions, onCopyUntilYearEnd } = useGroupBudgetActions(
+    group,
+    month,
+    onBudgetAction,
+  );
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
 
   const onOpenGroupBudgetMenu = () => {
     const sharedOptions = {
       groupId: group.id,
       month,
-      onCopyLastMonthAverage: () => {
-        onBudgetAction(month, 'copy-group-last', { group: group.id });
-        showUndoNotification({
-          message: t(
-            "{{groupName}} budgets have been set to last month's budgeted amounts.",
-            { groupName: group.name },
-          ),
-        });
-      },
-      onSetMonthsAverage: (numberOfMonths: number) => {
-        if (
-          numberOfMonths !== 3 &&
-          numberOfMonths !== 6 &&
-          numberOfMonths !== 12
-        ) {
-          return;
-        }
-        onBudgetAction(month, `set-group-${numberOfMonths}-avg`, {
-          group: group.id,
-        });
-        showUndoNotification({
-          message: t(
-            '{{groupName}} budgets have been set to {{numberOfMonths}}-month average.',
-            { groupName: group.name, numberOfMonths },
-          ),
-        });
-      },
-      onApplyBudgetTemplate: () => {
-        onBudgetAction(month, 'apply-multiple-templates', {
-          categories: (group.categories ?? [])
-            .filter(c => !c.hidden)
-            .map(c => c.id),
-        });
-        showUndoNotification({
-          message: t('{{groupName}} budget templates have been applied.', {
-            groupName: group.name,
-          }),
-        });
-      },
+      ...actions,
     };
 
     if (budgetType === 'envelope') {
@@ -98,16 +64,7 @@ export function GroupBudgetCell({
             name: 'tracking-group-budget-menu',
             options: {
               ...sharedOptions,
-              onCopyUntilYearEnd: () => {
-                onBudgetAction(month, 'copy-group-until-year-end', {
-                  group: group.id,
-                });
-                showUndoNotification({
-                  message: t('{{groupName}} budgets copied until year end.', {
-                    groupName: group.name,
-                  }),
-                });
-              },
+              onCopyUntilYearEnd,
             },
           },
         }),

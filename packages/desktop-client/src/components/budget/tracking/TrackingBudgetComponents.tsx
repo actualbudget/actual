@@ -28,6 +28,7 @@ import type { SheetCellProps } from '#components/table';
 import { useCategoryScheduleGoalTemplateIndicator } from '#hooks/useCategoryScheduleGoalTemplateIndicator';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
+import { useGroupBudgetActions } from '#hooks/useGroupBudgetActions';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSheetValue } from '#hooks/useSheetValue';
 import { useUndo } from '#hooks/useUndo';
@@ -159,7 +160,11 @@ export const GroupMonth = memo(function GroupMonth({
     setMenuOpen(false);
   };
 
-  const { showUndoNotification } = useUndo();
+  const { actions, onCopyUntilYearEnd } = useGroupBudgetActions(
+    group,
+    month,
+    onMenuAction,
+  );
 
   return (
     <View
@@ -243,49 +248,8 @@ export const GroupMonth = memo(function GroupMonth({
               {...menuPosition}
             >
               <BudgetMenu
-                onCopyLastMonthAverage={() => {
-                  onMenuAction(month, 'copy-group-last', { group: id });
-                  showUndoNotification({
-                    message: t(`Budget set to last month's budget.`),
-                  });
-                }}
-                onSetMonthsAverage={numberOfMonths => {
-                  if (
-                    numberOfMonths !== 3 &&
-                    numberOfMonths !== 6 &&
-                    numberOfMonths !== 12
-                  ) {
-                    return;
-                  }
-
-                  onMenuAction(month, `set-group-${numberOfMonths}-avg`, {
-                    group: id,
-                  });
-                  showUndoNotification({
-                    message: t(
-                      'Budget set to {{numberOfMonths}}-month average.',
-                      { numberOfMonths },
-                    ),
-                  });
-                }}
-                onApplyBudgetTemplate={() => {
-                  onMenuAction(month, 'apply-multiple-templates', {
-                    categories: (group.categories ?? [])
-                      .filter(c => !c.hidden)
-                      .map(c => c.id),
-                  });
-                  showUndoNotification({
-                    message: t(`Budget template applied.`),
-                  });
-                }}
-                onCopyUntilYearEnd={() => {
-                  onMenuAction(month, 'copy-group-until-year-end', {
-                    group: id,
-                  });
-                  showUndoNotification({
-                    message: t(`Budget copied until year end.`),
-                  });
-                }}
+                {...actions}
+                onCopyUntilYearEnd={onCopyUntilYearEnd}
               />
             </Popover>
           </View>
