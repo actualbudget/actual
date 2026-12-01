@@ -6,14 +6,16 @@ Release date: 2026-12-01
 
 This release makes Enable Banking and Akahu bank sync available to everyone, adds API keys for individual budgets, and lets you budget up to five years ahead, as well as numerous other fixes.
 
-- Enable Banking (European banks) and Akahu (New Zealand banks) bank sync are now available to everyone, with no experimental feature to turn on
-- Create and revoke API keys for individual budgets from Security settings, so scripts can use a key you can revoke on its own
+- [Enable Banking](./advanced/bank-sync/enable-banking.md) (European banks) and [Akahu](./advanced/bank-sync/akahu.md) (New Zealand banks) bank sync are now available to everyone, with no experimental feature to turn on
+- Create and revoke [API keys](./api/index.md#api-keys) for individual budgets from Security settings, so scripts can use a key you can revoke on its own
 - Budget up to 5 years ahead
-- Filter dates and amounts with a new "is between" option
-- Use a quarterly interval in custom reports
-- Manage tags on mobile with a new Tags page
-- Themes now have an accent color that drives buttons, links and selected rows
-- Experimental: compare up to four balance forecast lines, add one-off withdrawals to the Monte Carlo report, see goal progress as a ring beside category balances, and try the new browser storage engine
+- [Filter](./transactions/filters.md) dates and amounts with a new "is between" option
+- Use a quarterly interval in [custom reports](./reports/custom-reports.md)
+- Manage [tags](./transactions/tags.md) on mobile with a new Tags page
+- Themes now have an [accent color](./custom-themes.md#changing-the-accent-color) that drives buttons, links and selected rows
+- Experimental: compare up to four [balance forecast](./experimental/balance-forecast-report.md) lines, add one-off withdrawals to the [Monte Carlo report](./experimental/monte-carlo-analysis.md), and see [goal progress](./experimental/budget-automation.md) as a ring beside category balances
+- Experimental: a [new browser storage engine](./troubleshooting/browser-storage.md) that keeps budget files in the browser's private file system (OPFS). It should be faster and use less memory than the current one
+- Native mobile apps: we're looking to publish Actual as official native iOS and Android apps, and we need testers who want early access and can report back issues. On iOS, [join the beta on TestFlight](https://testflight.apple.com/join/Sk6BEyBQ). On Android, please join the [actualbudget-nightly Google group](https://groups.google.com/g/actualbudget-nightly) and then you'll be able to install it [from Google Play](https://play.google.com/store/apps/details?id=org.actualbudget) (it might take a few minutes to show up if you just joined). We need at least 12 Android testers to release! Please note that the test versions of these apps track the `nightly` release, not the latest stable release
 
 **Docker Tag: 26.12.0**
 
