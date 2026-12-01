@@ -562,7 +562,7 @@ export const CategoryMonth = memo(function CategoryMonth({
             placement="bottom end"
             isOpen={balanceMenuOpen}
             onOpenChange={() => setBalanceMenuOpen(false)}
-            style={{ width: 200 }}
+            style={{ margin: 1, minWidth: 190 }}
             isNonModal
             {...balancePosition}
           >
