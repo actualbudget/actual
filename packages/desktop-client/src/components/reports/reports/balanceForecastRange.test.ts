@@ -141,7 +141,7 @@ describe('forecast ranges from today', () => {
       months => selected.push(months),
     );
     presets.forEach(preset => preset.onSelect());
-    expect(selected).toEqual([3, 6, 12]);
+    expect(selected).toEqual([3, 6, 12, 60]);
     expect(presets[1].getRange()).toEqual(getForecastRangeFromToday(6));
   });
 
