@@ -125,6 +125,8 @@ jobs:
           persist-credentials: false
       - name: Set up environment
         uses: ./.github/actions/setup
+      - name: Cache CocoaPods
+        uses: ./.github/actions/cache-cocoapods
       - name: Build Mobile Apps
         run: yarn build:mobile
       - name: Upload Build
