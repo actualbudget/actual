@@ -23,6 +23,3 @@ packages/mobile-client/android/gradlew.bat text eol=crlf
 *.png binary
 *.jpg binary
 packages/loot-core/src/mocks/files/utf-16*.csv binary
-
-# Vendored CocoaPods dependencies of the iOS app
-packages/mobile-client/ios/App/Pods/** linguist-vendored -diff

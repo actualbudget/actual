@@ -4,7 +4,6 @@
   "trailingComma": "all",
   "arrowParens": "avoid",
   "printWidth": 80,
-  "ignorePatterns": ["packages/mobile-client/ios/App/Pods/**"],
   "experimentalSortImports": {
     "groups": [
       "react",
