@@ -22,10 +22,11 @@ import { FeatureControl } from './FeatureControl';
 import { SettingsRow } from './SettingsRow';
 
 /**
- * Opt-in to the sqlite-wasm storage for budget files while it is being
- * tried out. Switching on only stores the choice: budgets move over when
- * they are next opened. Switching off moves every budget back first, so
- * nothing is lost either way. Both relaunch the app.
+ * The way back from the sqlite-wasm storage for budget files, which is
+ * the default, to the previous engine while that still exists. Switching
+ * off moves every budget back first; switching on only stores the choice,
+ * and budgets move over when they are next opened, so nothing is lost
+ * either way. Both relaunch the app.
  */
 export function StorageBackendToggle() {
   const { t } = useTranslation();

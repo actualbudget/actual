@@ -169,7 +169,7 @@ test.describe('Browser storage', () => {
     const balance = await readAllySavingsBalance(page);
 
     const settingsPage = await new Navigation(page).goToSettingsPage();
-    await settingsPage.goToSection('Experimental');
+    await settingsPage.goToSection('Advanced');
     const toggle = page.getByRole('checkbox', {
       name: 'Browser storage engine',
     });
@@ -179,7 +179,7 @@ test.describe('Browser storage', () => {
     await toggle.click();
     await reloaded;
     await settingsPage.waitFor({ timeout: 60_000 });
-    await settingsPage.goToSection('Experimental');
+    await settingsPage.goToSection('Advanced');
     await expect(toggle).toBeChecked();
     await expectAllySavingsBalance(page, balance);
     await expect(async () => {
@@ -202,7 +202,7 @@ test.describe('Browser storage', () => {
     );
 
     const settingsPage = await new Navigation(page).goToSettingsPage();
-    await settingsPage.goToSection('Experimental');
+    await settingsPage.goToSection('Advanced');
     const toggle = page.getByRole('checkbox', {
       name: 'Browser storage engine',
     });
@@ -278,7 +278,7 @@ test.describe('Browser storage', () => {
     await expectAllySavingsBalance(page, balance);
     expectStorageLayout(await inspectStorage(page), 'legacy');
     const settingsPage = await new Navigation(page).goToSettingsPage();
-    await settingsPage.goToSection('Experimental');
+    await settingsPage.goToSection('Advanced');
     await expect(
       page.getByRole('checkbox', { name: 'Browser storage engine' }),
     ).not.toBeChecked();

@@ -6,7 +6,7 @@ The web app keeps each budget file in the browser’s private file system ([OPFS
 
 A budget is moved to the new storage the first time it is opened after updating. The loading screen shows the progress. The old copy is deleted only after the contents of the moved budget have been checked against it. Budgets synced with a server are unaffected either way: the server keeps its own copy.
 
-The exception is a browser where the new storage was tried before this update and turned off again. That browser stays on the previous engine, and its budgets stay where they are, until you tick **Browser storage engine** under **Settings → Experimental**.
+The exception is a browser where the new storage was tried before this update and turned off again. That browser stays on the previous engine, and its budgets stay where they are, until you tick **Browser storage engine** under **Settings → Advanced**.
 
 If a budget cannot be moved, nothing is deleted and Actual tells you so. Opening the budget again tries once more. While no other budget in the browser uses the new storage yet, the message also offers **Go back to previous storage**. This goes back to the previous engine, as described under [Going Back to the Previous Engine](#going-back-to-the-previous-engine), and tries to open the budget the way it was opened before. If the budget does not open by itself, pick it from the list of files. If it cannot be opened on the previous storage either, the copy in this browser may be damaged: download the budget again from your sync server, or [restore it from a backup](../backup-restore/restore.md).
 
@@ -24,7 +24,7 @@ On desktop browsers all tabs share one copy of the budget engine, so you can kee
 
 ## Going Back to the Previous Engine
 
-For one release the previous engine is still available. Under **Settings → Experimental**, untick **Browser storage engine**: every budget in that browser is moved back, then the app reloads. The previous engine needs the `SharedArrayBuffer` headers again. In a fresh browser profile, opening Actual once with `?storage=legacy` added to the address has the same effect without moving anything.
+For one release the previous engine is still available. Under **Settings → Advanced**, untick **Browser storage engine**: every budget in that browser is moved back, then the app reloads. The previous engine needs the `SharedArrayBuffer` headers again. In a fresh browser profile, opening Actual once with `?storage=legacy` added to the address has the same effect without moving anything.
 
 ## Where the Data Is
 
