@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import type { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
+import { Navigation } from './page-models/navigation';
 
 test.describe('Budget', () => {
   let page: Page;
@@ -78,6 +79,24 @@ test.describe('Budget', () => {
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Rename' })).toBeVisible();
+  });
+
+  test('right clicking inside a tracking group budget menu keeps it in place', async () => {
+    const navigation = new Navigation(page);
+    const settings = await navigation.goToSettingsPage();
+    await settings.useBudgetType('Tracking');
+    await navigation.goToBudgetPage();
+
+    const groupRow = budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Usual Expenses' });
+    await groupRow.getByTestId('budgeted').first().click({ button: 'right' });
+
+    const menu = page.getByRole('menu');
+    await expect(menu).toBeVisible();
+    const initialBox = await menu.boundingBox();
+    await menu.getByText('Set to 3 month average').click({ button: 'right' });
+    expect(await menu.boundingBox()).toEqual(initialBox);
   });
 
   test('right clicking budget name opens context menu', async () => {

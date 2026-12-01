@@ -146,6 +146,10 @@ export const GroupMonth = memo(function GroupMonth({
   const canOpenBudgetMenu = !!onBudgetAction && !group.hidden;
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState({
+    crossOffset: 0,
+    offset: 0,
+  });
   const triggerRef = useRef(null);
 
   const onMenuAction = (
@@ -184,7 +188,22 @@ export const GroupMonth = memo(function GroupMonth({
         },
       }}
     >
-      <View style={{ flex: 1, flexDirection: 'row' }}>
+      <View
+        ref={triggerRef}
+        style={{ flex: 1, flexDirection: 'row' }}
+        onContextMenu={e => {
+          if (!canOpenBudgetMenu) return;
+          e.preventDefault();
+          // Context menu events from the portaled menu also bubble to this cell.
+          if (menuOpen) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          setMenuPosition({
+            crossOffset: e.clientX - rect.left,
+            offset: e.clientY - rect.bottom,
+          });
+          setMenuOpen(true);
+        }}
+      >
         {canOpenBudgetMenu && (
           <View
             className={`hover-expand ${menuOpen ? 'force-visible' : ''}`}
@@ -200,9 +219,11 @@ export const GroupMonth = memo(function GroupMonth({
             }}
           >
             <Button
-              ref={triggerRef}
               variant="bare"
-              onPress={() => setMenuOpen(true)}
+              onPress={() => {
+                setMenuPosition({ crossOffset: 2, offset: -4 });
+                setMenuOpen(true);
+              }}
               style={{
                 padding: 3,
               }}
@@ -218,7 +239,8 @@ export const GroupMonth = memo(function GroupMonth({
               triggerRef={triggerRef}
               isOpen={menuOpen}
               onOpenChange={() => setMenuOpen(false)}
-              placement="bottom start"
+              placement="bottom left"
+              {...menuPosition}
             >
               <BudgetMenu
                 onCopyLastMonthAverage={() => {

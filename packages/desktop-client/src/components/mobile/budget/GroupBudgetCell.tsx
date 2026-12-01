@@ -16,8 +16,6 @@ import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import type { Binding } from '#spreadsheet';
 
-import { PILL_STYLE } from './BudgetTable';
-
 type GroupBudgetCellProps = {
   binding: Binding<'envelope-budget' | 'tracking-budget', 'group-budget'>;
   group: CategoryGroupEntity;
@@ -126,7 +124,6 @@ export function GroupBudgetCell({
         <Button
           variant="bare"
           style={{
-            ...PILL_STYLE,
             maxWidth: columnWidth,
             ...makeAmountGrey(value),
           }}

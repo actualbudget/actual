@@ -262,10 +262,8 @@ export async function copySinglePreviousMonth({
   });
 }
 
-function getGroupCategories(
-  group: string,
-): Promise<db.DbViewCategoryWithGroupHidden[]> {
-  return db.all<db.DbViewCategoryWithGroupHidden>(
+function getGroupCategories(group: string): Promise<db.DbCategory[]> {
+  return db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
