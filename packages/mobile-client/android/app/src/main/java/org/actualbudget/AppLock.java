@@ -20,6 +20,7 @@ import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
+import androidx.lifecycle.Lifecycle;
 import java.util.function.Consumer;
 
 // Optional lock that asks for biometrics or the device PIN, pattern or
@@ -161,7 +162,6 @@ class AppLock {
         return false;
     }
 
-    // Anyone who authenticates is the device owner, so success always unlocks.
     private void authenticate(String title, Consumer<Boolean> completion) {
         // The prompt silently does nothing once the activity has saved its
         // state, which would leave this waiting for an answer forever.
@@ -174,7 +174,12 @@ class AppLock {
         BiometricPrompt.AuthenticationCallback callback = new BiometricPrompt.AuthenticationCallback() {
             @Override
             public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
-                finish(true);
+                // A success that arrives after the app went to the background
+                // belongs to a session that has since been locked again, so it
+                // is dropped and the app asks again when it returns. The PIN
+                // screen of older Android versions also stops the activity,
+                // but its answer only arrives once the app is back in front.
+                finish(activity.getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED));
             }
 
             @Override
