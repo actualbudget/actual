@@ -10,8 +10,12 @@ import { CalculatorAmountInput } from './CalculatorAmountInput';
 import type { CalculatorAmountInputProps } from './CalculatorAmountInput';
 import { FocusableAmountInput } from './FocusableAmountInput';
 
-export type AmountInputProps = Omit<CalculatorAmountInputProps, 'onFocus'> & {
+export type AmountInputProps = Omit<
+  CalculatorAmountInputProps,
+  'onFocus' | 'onEnter'
+> & {
   disableNativeAutoFocusOnIOS?: boolean;
+  onEnter?: () => void;
   onFocus?: (event?: FocusEvent<HTMLInputElement>) => void;
 };
 

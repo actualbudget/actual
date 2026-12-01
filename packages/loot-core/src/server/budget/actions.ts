@@ -181,7 +181,7 @@ export function setGoal({ month, category, goal, long_goal }): Promise<void> {
 }
 
 export function setBuffer(month: string, amount: unknown): Promise<void> {
-  const existing = db.firstSync<Pick<db.DbZeroBudget, 'id'>>(
+  const existing = db.firstSync<Pick<db.DbZeroBudgetMonth, 'id'>>(
     `SELECT id FROM zero_budget_months WHERE id = ?`,
     [month],
   );
@@ -282,7 +282,7 @@ export async function set3MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -317,7 +317,7 @@ export async function set12MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -341,7 +341,7 @@ export async function set6MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
