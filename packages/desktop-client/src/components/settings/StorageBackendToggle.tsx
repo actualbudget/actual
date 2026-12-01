@@ -90,15 +90,26 @@ export function StorageBackendToggle() {
       title={<Trans>Browser storage engine</Trans>}
       description={
         <Text style={{ color: theme.warningText }}>
-          <Trans>
-            Budgets are kept in the browser's private file system using SQLite's
-            own WebAssembly build, or in memory and saved to IndexedDB where
-            that is unavailable. Untick to move every budget in this browser
-            back to the previous engine, which will be removed in a coming
-            release. Export a backup first if a budget exists only on this
-            device, close Actual in all other tabs, and expect the app to
-            reload.
-          </Trans>{' '}
+          {isEnabled ? (
+            <Trans>
+              Budgets are kept in the browser's private file system using
+              SQLite's own WebAssembly build, or in memory and saved to
+              IndexedDB where that is unavailable. Untick to move every budget
+              in this browser back to the previous engine, which will be removed
+              in a coming release. Export a backup first if a budget exists only
+              on this device, close Actual in all other tabs, and expect the app
+              to reload.
+            </Trans>
+          ) : (
+            <Trans>
+              This browser is using the previous engine, which will be removed
+              in a coming release. Tick to keep budgets in the browser's private
+              file system using SQLite's own WebAssembly build, or in memory and
+              saved to IndexedDB where that is unavailable; each budget moves
+              over when it is next opened. Close Actual in all other tabs first,
+              and expect the app to reload.
+            </Trans>
+          )}{' '}
           {backendDescription && (
             <Trans>Currently active: {{ backendDescription }}.</Trans>
           )}
