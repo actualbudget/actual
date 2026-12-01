@@ -82,6 +82,7 @@ export function GroupBudgetCell({
           variant="bare"
           style={{
             maxWidth: columnWidth,
+            paddingRight: 0,
             ...makeAmountGrey(value),
           }}
           onPress={onOpenGroupBudgetMenu}
