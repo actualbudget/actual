@@ -67,7 +67,15 @@ runs:
           lage-v3-${{ runner.os }}-${{ github.job }}-
     - name: Install
       working-directory: ${{ inputs.working-directory }}
-      run: yarn --immutable
+      run: |
+        for attempt in 1 2 3; do
+          if yarn --immutable; then
+            exit 0
+          fi
+          echo "::warning::yarn install failed on attempt $attempt"
+          sleep 10
+        done
+        exit 1
       shell: bash
       if: steps.cache.outputs.cache-hit != 'true'
     - name: Prune Lage cache
