@@ -178,19 +178,21 @@ export const GroupMonth = memo(function GroupMonth({
           opacity: 0,
           transition: 'opacity .25s',
         },
-        '&:hover .hover-visible, & .force-visible .hover-visible': {
-          opacity: 1,
-        },
+        '&:hover .hover-visible, & .hover-expand:focus-within .hover-visible, & .force-visible .hover-visible':
+          {
+            opacity: 1,
+          },
         '& .hover-expand': {
           maxWidth: 0,
           overflow: 'hidden',
           transition: 'max-width 0s .25s',
         },
-        '&:hover .hover-expand, & .hover-expand.force-visible': {
-          maxWidth: '300px',
-          overflow: 'visible',
-          transition: 'max-width 0s linear 0s',
-        },
+        '&:hover .hover-expand, & .hover-expand:focus-within, & .hover-expand.force-visible':
+          {
+            maxWidth: '300px',
+            overflow: 'visible',
+            transition: 'max-width 0s linear 0s',
+          },
       }}
     >
       <View
@@ -225,6 +227,9 @@ export const GroupMonth = memo(function GroupMonth({
           >
             <Button
               variant="bare"
+              aria-label={t('Open budget menu for {{groupName}} group', {
+                groupName: group.name,
+              })}
               onPress={() => {
                 setMenuPosition({ crossOffset: 2, offset: -4 });
                 setMenuOpen(true);

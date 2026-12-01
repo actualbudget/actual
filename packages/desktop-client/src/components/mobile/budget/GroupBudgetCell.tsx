@@ -6,11 +6,13 @@ import { Text } from '@actual-app/components/text';
 import type { CategoryGroupEntity } from '@actual-app/core/types/models';
 import { AutoTextSize } from 'auto-text-size';
 
+import type { CategoryMonthProps } from '#components/budget';
 import { makeAmountGrey } from '#components/budget/util';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import { useGroupBudgetActions } from '#hooks/useGroupBudgetActions';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -21,7 +23,7 @@ type GroupBudgetCellProps = {
   group: CategoryGroupEntity;
   month: string;
   columnWidth: string;
-  onBudgetAction: (month: string, action: string, args: unknown) => void;
+  onBudgetAction: CategoryMonthProps['onBudgetAction'];
 };
 
 export function GroupBudgetCell({
@@ -34,6 +36,7 @@ export function GroupBudgetCell({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const format = useFormat();
+  const privacyMode = usePrivacyMode();
   const { actions, onCopyUntilYearEnd } = useGroupBudgetActions(
     group,
     month,
@@ -86,9 +89,19 @@ export function GroupBudgetCell({
             ...makeAmountGrey(value),
           }}
           onPress={onOpenGroupBudgetMenu}
-          aria-label={t('Open budget menu for {{groupName}} group', {
-            groupName: group.name,
-          })}
+          aria-label={
+            privacyMode
+              ? t('Open budget menu for {{groupName}} group', {
+                  groupName: group.name,
+                })
+              : t(
+                  'Open budget menu for {{groupName}} group, budgeted {{amount}}',
+                  {
+                    groupName: group.name,
+                    amount: format(value, type),
+                  },
+                )
+          }
         >
           <PrivacyFilter>
             <AutoTextSize

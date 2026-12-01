@@ -11,6 +11,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { v4 as uuidv4 } from 'uuid';
 
+import { useUndo } from '#hooks/useUndo';
 import { pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import type { Notification } from '#notifications/notificationsSlice';
@@ -808,10 +809,15 @@ type ApplyBudgetActionPayload =
 
 export function useBudgetActions() {
   const dispatch = useDispatch();
+  const { showUndoNotification } = useUndo();
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: async ({ month, type, args }: ApplyBudgetActionPayload) => {
+    mutationFn: async ({
+      month,
+      type,
+      args,
+    }: ApplyBudgetActionPayload & { undoMessage?: string }) => {
       switch (type) {
         case 'budget-amount':
           await send('budget/budget-amount', {
@@ -976,7 +982,13 @@ export function useBudgetActions() {
           throw new Error(`Unknown budget action type: ${String(type)}`);
       }
     },
-    onSuccess: notification => {
+    onSuccess: (notification, { undoMessage }) => {
+      if (
+        undoMessage &&
+        (!notification || notification.message === 'templates-applied')
+      ) {
+        showUndoNotification({ message: undoMessage });
+      }
       if (notification) {
         dispatch(
           addNotification({
