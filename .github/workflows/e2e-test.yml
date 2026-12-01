@@ -232,6 +232,16 @@ jobs:
       # build-web artifact does not contain.
       - name: Build mobile web bundle
         run: yarn build:browser --mobile --skip-translations
+      - name: Install iOS native dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if yarn workspace mobile-client sync:ios; then
+              exit 0
+            fi
+            echo "::warning::iOS dependency install failed on attempt $attempt"
+            sleep 10
+          done
+          exit 1
       - name: Run iOS app tests
         run: yarn workspace mobile-client test:ios
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
