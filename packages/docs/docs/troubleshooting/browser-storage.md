@@ -14,9 +14,11 @@ Chrome and Edge 108, Firefox 111 and Safari 16.4 or later, served over HTTPS or 
 
 Browsers without private file system access (older versions, private browsing in Safari) fall back to keeping the database in memory and saving it to IndexedDB about once a second. Actual shows a warning icon in the title bar when this is the case. It works, but budgets open more slowly and only one tab can use a budget at a time.
 
+In a private or incognito window, the browser deletes everything Actual stored when the window is closed, whichever storage is in use. A budget that is not synced with a server is deleted with it, so sync it or export it (**Settings → Export data**) before you close the window.
+
 ## One Budget per Tab
 
-On desktop browsers all tabs share one copy of the budget engine, so you can keep a budget open in several tabs. On iOS and Android each tab runs its own copy and the budget file can only be open in one of them; a second tab shows "already open in another tab" until the first one closes it.
+On desktop browsers all tabs share one copy of the budget engine, so you can keep a budget open in several tabs. Private tabs in Safari are the exception: each one keeps its own separate storage, so a budget opened in one private tab is not shared with another. On iOS and Android each tab runs its own copy and the budget file can only be open in one of them; a second tab shows "already open in another tab" until the first one closes it.
 
 ## Going Back to the Previous Engine
 
