@@ -211,7 +211,6 @@ export const ExpenseGroupMonth = memo(function ExpenseGroupMonth({
         onContextMenu={e => {
           if (!canOpenBudgetMenu) return;
           if (budgetMenuOpen) {
-            e.preventDefault();
             return;
           }
           handleBudgetContextMenu(e);
