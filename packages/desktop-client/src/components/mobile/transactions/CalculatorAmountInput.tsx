@@ -83,6 +83,11 @@ export type CalculatorAmountInputProps = {
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
+  /**
+   * For amounts that are saved as soon as they change: only Apply (or Enter)
+   * keeps an edit, leaving the field any other way throws it away.
+   */
+  discardOnBlur?: boolean;
   autoFocus?: boolean;
   autoFocusDelay?: number;
   autoFocusIndirect?: boolean;
@@ -113,6 +118,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   onChange,
   onFocus,
   onBlur,
+  discardOnBlur = false,
   negate = false,
   autoFocus = false,
   autoFocusDelay,
@@ -138,7 +144,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
   const formatAmount = useCallback(
     (amount: number) =>
-      amount === 0 ? '' : format.forEdit(amountToInteger(amount)),
+      amount === 0 ? '' : removeSpaces(format.forEdit(amountToInteger(amount))),
     [format],
   );
   const setCaret = useCaretAfterRender(inputRef);
@@ -160,6 +166,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     !!keyboardRef.current?.contains(target);
   const [focused, setFocused] = useState(false);
   const isKeepingFocusRef = useRef(false);
+  const isApplyingRef = useRef(false);
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -233,10 +240,16 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
 
     setFocused(false);
-    setExpression(formatSettled(liveValue));
-    followAmountSign();
-    if (value !== liveValue) {
-      onChange?.(liveValue);
+    if (discardOnBlur && !isApplyingRef.current) {
+      setLiveValue(value);
+      setExpression(formatSettled(value));
+      setIsNegative(valueIsNegative());
+    } else {
+      setExpression(formatSettled(liveValue));
+      followAmountSign();
+      if (value !== liveValue) {
+        onChange?.(liveValue);
+      }
     }
     onBlur?.(e);
   };
@@ -302,7 +315,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       SINGLE_NUMBER.test(pasted)
         ? currencyToInteger(pasted)
         : null;
-    const inserted = amount === null ? pasted : format.forEdit(amount);
+    const inserted =
+      amount === null ? pasted : removeSpaces(format.forEdit(amount));
     setCaret(from + inserted.length);
     onChangeExpression(text.slice(0, from) + inserted + text.slice(to));
   };
@@ -330,7 +344,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const apply = () => {
     stopKeepFocus();
+    // Moving focus away ends the edit, which saves the amount
+    isApplyingRef.current = true;
     blurRef.current?.focus();
+    isApplyingRef.current = false;
     onEnter?.(liveValue);
   };
 
@@ -349,7 +366,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       data-testid="amount-input"
       type="text"
       value={expression}
-      placeholder="0.00"
+      placeholder={removeSpaces(format.forEdit(0))}
       onChange={e =>
         onTypeExpression(
           e.target.value,
@@ -519,10 +536,10 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const isLast = text.slice(end).trim() === '';
   const formatted =
     isZeroed && !isLast
-      ? appendDecimals('0')
+      ? removeSpaces(appendDecimals('0'))
       : digits === '' || isZeroed
         ? ''
-        : appendDecimals(digits);
+        : removeSpaces(appendDecimals(digits));
   const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 
   return {
@@ -568,6 +585,12 @@ function isNumberEdit(before: string, after: string) {
   return (
     after.slice(joined.start, joined.end).split(decimalSeparator).length > 2
   );
+}
+
+// Thousands are grouped with a space in some number formats, which reads as a
+// gap between two numbers in an expression
+function removeSpaces(text: string) {
+  return text.replace(/\s/g, '');
 }
 
 function isNegativeAmount(value: number) {
