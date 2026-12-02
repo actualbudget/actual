@@ -9,7 +9,7 @@ import { useMetadataPref } from './useMetadataPref';
  * Whether the encryption key of the open file was generated with weaker
  * settings than new keys get, in which case generating a new key upgrades it.
  */
-export function useEncryptionKeyNeedsUpgrade() {
+export function useEncryptionKeyNeedsUpgrade({ enabled = true } = {}) {
   const [encryptKeyId] = useMetadataPref('encryptKeyId');
   const serverURL = useServerURL();
 
@@ -18,7 +18,7 @@ export function useEncryptionKeyNeedsUpgrade() {
     queryKey: ['encryption', 'key-needs-upgrade', encryptKeyId],
     queryFn: () => send('key-needs-upgrade'),
     // The answer comes from the server
-    enabled: !!encryptKeyId && !!serverURL,
+    enabled: enabled && !!encryptKeyId && !!serverURL,
     // A key never changes after it is generated
     staleTime: Infinity,
   });

@@ -1,14 +1,31 @@
 import { Trans } from 'react-i18next';
 
+import { useServerVersion } from '#components/ServerContext';
 import { useEncryptionKeyNeedsUpgrade } from '#hooks/useEncryptionKeyNeedsUpgrade';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { cmpSemanticVersion } from '#util/versions';
 
 import type { TitlebarWarning } from './types';
 
+// Generating a new key locks out devices running an older Actual, so hold the
+// warning back until people have had time to update. The web app ships with
+// the server, which makes the server version stand in for those devices.
+const MIN_VERSION = '27.2.0';
+
+function isAtLeastMinVersion(version: string) {
+  // Anything that is not a version (no server, preview builds) compares as NaN
+  return cmpSemanticVersion(version, MIN_VERSION) >= 0;
+}
+
 export function useEncryptionKeyWarning(): TitlebarWarning | null {
   const dispatch = useDispatch();
-  const needsUpgrade = useEncryptionKeyNeedsUpgrade();
+  const serverVersion = useServerVersion();
+  const needsUpgrade = useEncryptionKeyNeedsUpgrade({
+    enabled:
+      isAtLeastMinVersion(window.Actual.ACTUAL_VERSION) &&
+      isAtLeastMinVersion(serverVersion),
+  });
 
   if (!needsUpgrade) {
     return null;
