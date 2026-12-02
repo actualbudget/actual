@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import { fetch } from 'undici';
 import type { RequestInit, Response } from 'undici';
 
+import { BankFactory } from '#app-enablebanking/bank-factory';
 import {
   EnableBankingError,
   handleEnableBankingError,
@@ -30,6 +31,11 @@ export type EnableBankingTransaction = {
   booking_date?: string;
   value_date?: string;
   transaction_date?: string;
+  bank_transaction_code?: {
+    description?: string | null;
+    code?: string | null;
+    sub_code?: string | null;
+  } | null;
   remittance_information?: string[];
 };
 
@@ -66,7 +72,7 @@ type EnableBankingAuthResponse = {
 
 type PsuType = 'personal' | 'business';
 
-type BankSyncTransaction = EnableBankingTransaction & {
+export type BankSyncTransaction = EnableBankingTransaction & {
   transactionId: string;
   date: string;
   bookingDate: string;
@@ -206,7 +212,7 @@ function stripSepaPrefix(s: string): string {
   return s.replace(SEPA_PREFIX_RE, '').trim();
 }
 
-function cleanRemittanceArray(arr: string[]): string[] {
+export function cleanRemittanceArray(arr: string[]): string[] {
   return arr.map(stripSepaPrefix).filter(Boolean);
 }
 
@@ -257,8 +263,9 @@ function deriveTransactionId(
 // id so they never take a number.
 export function normalizeTransactions(
   transactions: EnableBankingTransaction[],
+  aspsp?: { name?: string | null; country?: string | null },
 ): BankSyncTransaction[] {
-  const normalized = transactions.map(normalizeTransaction);
+  const normalized = transactions.map(tx => normalizeTransaction(tx, aspsp));
   const derivedIdCounts = new Map<string, number>();
 
   for (const isBooked of [true, false]) {
@@ -278,60 +285,10 @@ export function normalizeTransactions(
 
 export function normalizeTransaction(
   tx: EnableBankingTransaction,
+  aspsp?: { name?: string | null; country?: string | null },
 ): BankSyncTransaction {
-  const transactionId = tx.entry_reference || tx.transaction_id || '';
-  const bookingDate =
-    tx.booking_date || tx.value_date || tx.transaction_date || '';
-  const valueDate = tx.value_date;
-
-  let payeeName = '';
-  // With a known direction, the other party is the account holder.
-  if (tx.credit_debit_indicator === 'CRDT') {
-    payeeName = tx.debtor?.name || '';
-  } else if (tx.credit_debit_indicator === 'DBIT') {
-    payeeName = tx.creditor?.name || '';
-  } else {
-    payeeName = tx.creditor?.name || tx.debtor?.name || '';
-  }
-
-  const cleanedAll = tx.remittance_information
-    ? cleanRemittanceArray(tx.remittance_information)
-    : [];
-  if (!payeeName) {
-    payeeName = cleanedAll[0] || '';
-  }
-  const remittanceInformationUnstructured =
-    cleanedAll.length > 0 ? cleanedAll.join(' ') : undefined;
-
-  // Normalize amount based on credit/debit indicator.
-  // When indicator is present, strip existing sign and apply the correct one.
-  // When absent, preserve the original sign from the bank.
-  const trimmedAmount = tx.transaction_amount.amount.trim();
-  let signedAmount: string;
-  if (tx.credit_debit_indicator === 'DBIT') {
-    signedAmount = '-' + trimmedAmount.replace(/^[+-]/, '');
-  } else if (tx.credit_debit_indicator === 'CRDT') {
-    signedAmount = trimmedAmount.replace(/^[+-]/, '');
-  } else {
-    signedAmount = trimmedAmount;
-  }
-
-  return {
-    ...tx,
-    transactionId,
-    date: bookingDate,
-    bookingDate,
-    valueDate,
-    transactionAmount: {
-      amount: signedAmount,
-      currency: tx.transaction_amount.currency,
-    },
-    payeeName,
-    notes: remittanceInformationUnstructured,
-    remittanceInformationUnstructured,
-    // Holds and scheduled payments have not moved any money yet.
-    booked: !['PDNG', 'HOLD', 'SCHD'].includes(tx.status ?? ''),
-  };
+  const bank = BankFactory(aspsp);
+  return bank.normalizeTransaction(tx);
 }
 
 const IMPORTABLE_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -481,7 +438,10 @@ export const enableBankingService = {
     dateTo: string,
     continuationKey?: string,
     psuHeaders?: PsuHeaders,
-    { bookedOnly = false }: { bookedOnly?: boolean } = {},
+    {
+      bookedOnly = false,
+      longestPeriod = false,
+    }: { bookedOnly?: boolean; longestPeriod?: boolean } = {},
   ): Promise<{
     transactions: EnableBankingTransaction[];
     continuation_key?: string;
@@ -491,6 +451,11 @@ export const enableBankingService = {
     // is the only way to keep those out.
     if (bookedOnly) {
       path += '&transaction_status=BOOK';
+    }
+    // Returns whatever part of the period the bank allows instead of failing
+    // with WRONG_TRANSACTIONS_PERIOD.
+    if (longestPeriod) {
+      path += '&strategy=longest';
     }
     if (continuationKey) {
       path += `&continuation_key=${encodeURIComponent(continuationKey)}`;
@@ -508,33 +473,65 @@ export const enableBankingService = {
     psuHeaders?: PsuHeaders,
     options: { bookedOnly?: boolean } = {},
   ): Promise<EnableBankingTransaction[]> {
-    const allTransactions: EnableBankingTransaction[] = [];
-    let continuationKey: string | undefined;
-    const maxIterations = 100;
-    let iteration = 0;
-
-    do {
-      const result = await enableBankingService.getTransactions(
+    try {
+      return await fetchTransactionPages(
         accountUid,
         dateFrom,
         dateTo,
-        continuationKey,
         psuHeaders,
         options,
       );
-
+    } catch (error) {
+      // Many banks only serve the last 90 days once the login is over an hour
+      // old, and where exactly that limit falls differs per bank. Asking for a
+      // day too many must not fail the whole sync.
       if (
-        result.continuation_key &&
-        result.continuation_key === continuationKey
+        !(error instanceof EnableBankingError) ||
+        error.error_code !== 'WRONG_TRANSACTIONS_PERIOD'
       ) {
-        break;
+        throw error;
       }
-
-      allTransactions.push(...result.transactions);
-      continuationKey = result.continuation_key;
-      iteration++;
-    } while (continuationKey && iteration < maxIterations);
-
-    return allTransactions;
+      return fetchTransactionPages(accountUid, dateFrom, dateTo, psuHeaders, {
+        ...options,
+        longestPeriod: true,
+      });
+    }
   },
 };
+
+async function fetchTransactionPages(
+  accountUid: string,
+  dateFrom: string,
+  dateTo: string,
+  psuHeaders: PsuHeaders | undefined,
+  options: { bookedOnly?: boolean; longestPeriod?: boolean },
+): Promise<EnableBankingTransaction[]> {
+  const allTransactions: EnableBankingTransaction[] = [];
+  let continuationKey: string | undefined;
+  const maxIterations = 100;
+  let iteration = 0;
+
+  do {
+    const result = await enableBankingService.getTransactions(
+      accountUid,
+      dateFrom,
+      dateTo,
+      continuationKey,
+      psuHeaders,
+      options,
+    );
+
+    if (
+      result.continuation_key &&
+      result.continuation_key === continuationKey
+    ) {
+      break;
+    }
+
+    allTransactions.push(...result.transactions);
+    continuationKey = result.continuation_key;
+    iteration++;
+  } while (continuationKey && iteration < maxIterations);
+
+  return allTransactions;
+}

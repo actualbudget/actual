@@ -20,17 +20,6 @@ export function CalculatorButtons({
   readonly onInteractionStart?: () => void;
   readonly style?: CSSProperties;
 }) {
-  const focusInputAt = (position: number) => {
-    const input = inputRef.current;
-
-    if (!input) {
-      return;
-    }
-
-    input.focus({ preventScroll: true });
-    input.setSelectionRange(position, position);
-  };
-
   const focusInput = () => {
     inputRef.current?.focus({ preventScroll: true });
   };
@@ -44,15 +33,22 @@ export function CalculatorButtons({
     return { currentExpression, start, end };
   };
 
-  const updateExpression = (nextExpression: string, caretPosition: number) => {
+  const updateExpression = (
+    nextExpression: string,
+    caretPosition: number,
+    inputType: 'insertText' | 'deleteContentBackward',
+  ) => {
     const input = inputRef.current;
 
     if (!input) {
       return;
     }
 
-    setNativeInputValue(input, nextExpression);
-    focusInputAt(caretPosition);
+    // Focus first, so the owner's focus handler runs before the edit. The
+    // caret is placed before the input event, so the owner can see where the
+    // edit happened if it reformats the value.
+    focusInput();
+    setNativeInputValue(input, nextExpression, caretPosition, inputType);
   };
 
   const insertExpression = (value: string) => {
@@ -61,28 +57,18 @@ export function CalculatorButtons({
     updateExpression(
       currentExpression.slice(0, start) + value + currentExpression.slice(end),
       start + value.length,
+      'insertText',
     );
   };
 
   const backspace = () => {
     const { currentExpression, start, end } = getSelection();
-
-    if (start !== end) {
-      updateExpression(
-        currentExpression.slice(0, start) + currentExpression.slice(end),
-        start,
-      );
-      return;
-    }
-
-    if (start === 0) {
-      updateExpression(currentExpression, start);
-      return;
-    }
+    const from = start === end ? Math.max(start - 1, 0) : start;
 
     updateExpression(
-      currentExpression.slice(0, start - 1) + currentExpression.slice(start),
-      start - 1,
+      currentExpression.slice(0, from) + currentExpression.slice(end),
+      from,
+      'deleteContentBackward',
     );
   };
 
@@ -302,6 +288,8 @@ function CalculatorButton({
   return (
     <Button
       variant="normal"
+      // Every key here can be typed into the input, so Tab skips them
+      excludeFromTabOrder
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();
@@ -346,7 +334,12 @@ function CalculatorButton({
   );
 }
 
-function setNativeInputValue(input: HTMLInputElement, value: string) {
+function setNativeInputValue(
+  input: HTMLInputElement,
+  value: string,
+  caretPosition: number,
+  inputType: string,
+) {
   // Use the native setter so React-controlled inputs receive the change.
   // oxlint-disable-next-line typescript-eslint/unbound-method
   const nativeSetter = Object.getOwnPropertyDescriptor(
@@ -355,5 +348,6 @@ function setNativeInputValue(input: HTMLInputElement, value: string) {
   )?.set;
 
   nativeSetter?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.setSelectionRange(caretPosition, caretPosition);
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
 }

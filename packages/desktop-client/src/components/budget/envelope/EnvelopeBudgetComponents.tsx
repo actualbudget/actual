@@ -214,6 +214,11 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
     setBudgetPosition({ crossOffset, offset });
 
   const handleBudgetContextMenu = (e: MouseEvent) => {
+    // The menu is portalled but React events still bubble through it, so
+    // leave right-clicks inside the open menu to the native context menu
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) {
+      return;
+    }
     e.preventDefault();
     const rect = e.currentTarget.getBoundingClientRect();
     setBudgetPosition({
