@@ -10,6 +10,7 @@ describe('Encryption', () => {
       id: 'foo',
       password: 'mypassword',
       salt: 'salt',
+      kdf: DEFAULT_KEY_DERIVATION,
     });
     await encryption.loadKey(key);
 
@@ -34,22 +35,16 @@ describe('Encryption', () => {
     );
   });
 
-  test('should derive new keys with the default settings', async () => {
-    const explicit = await encryption.createKey({
+  test('should derive a key with the default settings', async () => {
+    const key = await encryption.createKey({
       id: 'foo',
       password: 'mypassword',
       salt: 'salt',
       kdf: DEFAULT_KEY_DERIVATION,
     });
-    const implicit = await encryption.createKey({
-      id: 'foo',
-      password: 'mypassword',
-      salt: 'salt',
-    });
 
-    expect(explicit.serialize().base64).toBe(
+    expect(key.serialize().base64).toBe(
       'jCalRnmxxPQnUMwm+ijxmlfFvMPpojZLCANaEjCIeKk=',
     );
-    expect(implicit.serialize().base64).toBe(explicit.serialize().base64);
   });
 });

@@ -14,6 +14,7 @@ import {
   isOutdatedKeyDerivation,
   parseKeyDerivation,
 } from './kdf';
+import type { KeyDerivation } from './kdf';
 
 import * as encryption from '.';
 
@@ -63,6 +64,36 @@ async function keyMake({ password }: { password: string }) {
   });
 }
 
+type KeyTestContent = {
+  value: string;
+  meta: {
+    keyId: string;
+    algorithm: string;
+    iv: string;
+    authTag: string;
+  };
+  // `null` when this version of Actual cannot derive the key
+  kdf: KeyDerivation | null;
+};
+
+async function fetchKeyInfo(
+  cloudFileId: Budget['cloudFileId'],
+): Promise<{ id: string | null; salt: string; test: string | null }> {
+  const serverConfig = getServer();
+  if (!serverConfig) {
+    throw new Error('No sync server configured.');
+  }
+  return post(serverConfig.SYNC_SERVER + '/user-get-key', {
+    token: await asyncStorage.getItem('user-token'),
+    fileId: cloudFileId,
+  });
+}
+
+function parseKeyTestContent(content: string): KeyTestContent {
+  const test = JSON.parse(content);
+  return { ...test, kdf: parseKeyDerivation(test.kdf) };
+}
+
 // This can be called both while a file is already loaded or not. This
 // will see if a key is valid and if so save it off.
 async function keyTest({
@@ -72,28 +103,13 @@ async function keyTest({
   cloudFileId?: Budget['cloudFileId'];
   password: string;
 }) {
-  const userToken = await asyncStorage.getItem('user-token');
-
   if (cloudFileId == null) {
     cloudFileId = prefs.getPrefs().cloudFileId;
   }
 
-  let validCloudFileId: NonNullable<Budget['cloudFileId']>;
-  let res: {
-    id: string;
-    salt: string;
-    test: string | null;
-  };
+  let res: Awaited<ReturnType<typeof fetchKeyInfo>>;
   try {
-    const serverConfig = getServer();
-    if (!serverConfig) {
-      throw new Error('No sync server configured.');
-    }
-    res = await post(serverConfig.SYNC_SERVER + '/user-get-key', {
-      token: userToken,
-      fileId: cloudFileId,
-    });
-    validCloudFileId = cloudFileId!;
+    res = await fetchKeyInfo(cloudFileId);
   } catch (e) {
     logger.log(e);
     return { error: { reason: 'network' } };
@@ -105,23 +121,17 @@ async function keyTest({
     return { error: { reason: 'old-key-style' } };
   }
 
-  const test: {
-    value: string;
-    meta: {
-      keyId: string;
-      algorithm: string;
-      iv: string;
-      authTag: string;
-    };
-    kdf?: unknown;
-  } = JSON.parse(originalTest);
-
-  const kdf = parseKeyDerivation(test.kdf);
-  if (!kdf) {
+  const test = parseKeyTestContent(originalTest);
+  if (!test.kdf) {
     return { error: { reason: 'unsupported-key' } };
   }
 
-  const key = await encryption.createKey({ id, password, salt, kdf });
+  const key = await encryption.createKey({
+    id,
+    password,
+    salt,
+    kdf: test.kdf,
+  });
   await encryption.loadKey(key);
 
   try {
@@ -136,7 +146,7 @@ async function keyTest({
 
   // Persist key in async storage
   const keys = JSON.parse((await asyncStorage.getItem(`encrypt-keys`)) || '{}');
-  keys[validCloudFileId] = key.serialize();
+  keys[cloudFileId!] = key.serialize();
   await asyncStorage.setItem('encrypt-keys', JSON.stringify(keys));
 
   // Save the key id in prefs if the are loaded. If they aren't, we
@@ -158,29 +168,15 @@ async function keyNeedsUpgrade(): Promise<boolean> {
     return false;
   }
 
-  let res: { id: string | null; test: string | null };
   try {
-    const serverConfig = getServer();
-    if (!serverConfig) {
-      return false;
-    }
-    res = await post(serverConfig.SYNC_SERVER + '/user-get-key', {
-      token: await asyncStorage.getItem('user-token'),
-      fileId: cloudFileId,
-    });
-  } catch (e) {
-    logger.log(e);
-    return false;
-  }
-
-  // The key changed on another device; the sync flow deals with that
-  if (res.id !== encryptKeyId || !res.test) {
-    return false;
-  }
-
-  try {
-    const kdf = parseKeyDerivation(JSON.parse(res.test).kdf);
-    return kdf != null && isOutdatedKeyDerivation(kdf);
+    const { id, test } = await fetchKeyInfo(cloudFileId);
+    // A different id means the key changed on another device; the sync flow
+    // deals with that
+    return (
+      id === encryptKeyId &&
+      !!test &&
+      isOutdatedKeyDerivation(parseKeyTestContent(test).kdf)
+    );
   } catch (e) {
     logger.log(e);
     return false;

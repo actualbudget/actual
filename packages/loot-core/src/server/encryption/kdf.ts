@@ -50,6 +50,8 @@ export function parseKeyDerivation(value: unknown): KeyDerivation | null {
   return { algorithm: 'pbkdf2-sha512', iterations };
 }
 
-export function isOutdatedKeyDerivation(kdf: KeyDerivation) {
-  return kdf.iterations < DEFAULT_KEY_DERIVATION.iterations;
+// An unsupported key (`null`) is not outdated: generating a new key with this
+// version would not improve on it.
+export function isOutdatedKeyDerivation(kdf: KeyDerivation | null) {
+  return kdf != null && kdf.iterations < DEFAULT_KEY_DERIVATION.iterations;
 }

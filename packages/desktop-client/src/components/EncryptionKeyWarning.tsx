@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -6,36 +5,16 @@ import { SvgAlertTriangle } from '@actual-app/components/icons/v2';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
-import { send } from '@actual-app/core/platform/client/connection';
 
-import { useMetadataPref } from '#hooks/useMetadataPref';
+import { useEncryptionKeyNeedsUpgrade } from '#hooks/useEncryptionKeyNeedsUpgrade';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
 export function EncryptionKeyWarning() {
   const dispatch = useDispatch();
-  const [encryptKeyId] = useMetadataPref('encryptKeyId');
-  const [outdatedKeyId, setOutdatedKeyId] = useState<string | null>(null);
+  const needsUpgrade = useEncryptionKeyNeedsUpgrade();
 
-  useEffect(() => {
-    if (!encryptKeyId) {
-      return;
-    }
-
-    let isCancelled = false;
-    void send('key-needs-upgrade').then(needsUpgrade => {
-      if (!isCancelled) {
-        setOutdatedKeyId(needsUpgrade ? encryptKeyId : null);
-      }
-    });
-    return () => {
-      isCancelled = true;
-    };
-  }, [encryptKeyId]);
-
-  // Compare against the current key so the warning goes away as soon as a new
-  // key is generated
-  if (!encryptKeyId || outdatedKeyId !== encryptKeyId) {
+  if (!needsUpgrade) {
     return null;
   }
 

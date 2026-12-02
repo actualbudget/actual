@@ -39,5 +39,6 @@ describe('isOutdatedKeyDerivation', () => {
   it('flags legacy keys only', () => {
     expect(isOutdatedKeyDerivation(LEGACY_KEY_DERIVATION)).toBe(true);
     expect(isOutdatedKeyDerivation(DEFAULT_KEY_DERIVATION)).toBe(false);
+    expect(isOutdatedKeyDerivation(null)).toBe(false);
   });
 });
