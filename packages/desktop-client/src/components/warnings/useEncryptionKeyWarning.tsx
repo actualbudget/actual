@@ -1,6 +1,7 @@
 import { Trans } from 'react-i18next';
 
 import { useServerVersion } from '#components/ServerContext';
+import { useCurrentAccess } from '#hooks/useCurrentAccess';
 import { useEncryptionKeyNeedsUpgrade } from '#hooks/useEncryptionKeyNeedsUpgrade';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -21,8 +22,12 @@ function isAtLeastMinVersion(version: string) {
 export function useEncryptionKeyWarning(): TitlebarWarning | null {
   const dispatch = useDispatch();
   const serverVersion = useServerVersion();
+  // The server only lets the file owner or an admin generate a new key
+  // (everyone, when the server is not multi-user)
+  const { isAdmin, isFileOwner } = useCurrentAccess();
   const needsUpgrade = useEncryptionKeyNeedsUpgrade({
     enabled:
+      (isAdmin || isFileOwner) &&
       isAtLeastMinVersion(window.Actual.ACTUAL_VERSION) &&
       isAtLeastMinVersion(serverVersion),
   });
