@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
-import { Trans } from 'react-i18next';
+import { useState } from 'react';
+import { Dialog, DialogTrigger } from 'react-aria-components';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgAlertTriangle } from '@actual-app/components/icons/v2';
@@ -23,7 +24,7 @@ function useTitlebarWarnings(): TitlebarWarning[] {
 
 export function TitlebarWarnings() {
   const warnings = useTitlebarWarnings();
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
 
   if (warnings.length === 0) {
@@ -33,7 +34,8 @@ export function TitlebarWarnings() {
   const count = warnings.length;
 
   return (
-    <>
+    // The trigger wires the button to the popover, so neither needs a ref
+    <DialogTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
       {/* Hovering previews the warnings; pressing opens the same list with
           the actions, which a tooltip cannot hold. */}
       <Tooltip
@@ -42,12 +44,7 @@ export function TitlebarWarnings() {
         triggerProps={{ isDisabled: isOpen }}
         style={{ ...styles.tooltip, padding: '10px 12px' }}
       >
-        <Button
-          ref={triggerRef}
-          variant="bare"
-          style={{ color: theme.warningText }}
-          onPress={() => setIsOpen(true)}
-        >
+        <Button variant="bare" style={{ color: theme.warningText }}>
           {count === 1 ? (
             <Trans>Warning</Trans>
           ) : (
@@ -57,15 +54,11 @@ export function TitlebarWarnings() {
         </Button>
       </Tooltip>
 
-      <Popover
-        triggerRef={triggerRef}
-        placement="bottom end"
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        style={{ padding: '10px 12px' }}
-      >
-        <WarningList warnings={warnings} onAction={() => setIsOpen(false)} />
+      <Popover placement="bottom end" style={{ padding: '10px 12px' }}>
+        <Dialog aria-label={t('Warnings')} style={{ outline: 'none' }}>
+          <WarningList warnings={warnings} onAction={() => setIsOpen(false)} />
+        </Dialog>
       </Popover>
-    </>
+    </DialogTrigger>
   );
 }
