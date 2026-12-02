@@ -14,16 +14,22 @@ import com.getcapacitor.BridgeWebViewClient;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateEncodingException;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 // Lets the app reach a sync server over https when its certificate is
 // self-signed (or otherwise not trusted by the device). A browser offers to
 // continue anyway for such a certificate; a web view fails the request instead.
 //
-// The certificate is refused until the user accepts it on the "connect to a
-// server" screen, which shows them its fingerprint (see
+// Loopback hosts are always trusted: those connections never leave the device,
+// so there is no network path for anyone to intercept.
+//
+// For any other host the certificate is refused until the user accepts it on
+// the "connect to a server" screen, which shows them its fingerprint (see
 // ServerCertificatePlugin). Only that exact certificate is then accepted, and
 // only for that host and port: a different certificate there is refused again
 // until the user accepts it too. Certificates the device already trusts never
@@ -31,6 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ServerCertificates {
 
     private static final String PREFERENCES = "trustedServerCertificates";
+
+    // An IPv6 host keeps its brackets when it is read out of a URL.
+    private static final Set<String> LOOPBACK_HOSTS = new HashSet<>(Arrays.asList("localhost", "127.0.0.1", "::1", "[::1]"));
 
     private final SharedPreferences trusted;
     private final WebView webView;
@@ -77,6 +86,9 @@ public class ServerCertificates {
     }
 
     private boolean isTrusted(SslError error) {
+        if (isLoopback(error.getUrl())) {
+            return true;
+        }
         String server = serverKey(error.getUrl());
         String fingerprint = fingerprint(error.getCertificate());
         if (server == null || fingerprint == null) {
@@ -87,6 +99,11 @@ public class ServerCertificates {
         }
         rejected.put(server, fingerprint);
         return false;
+    }
+
+    private static boolean isLoopback(String url) {
+        String host = url == null ? null : Uri.parse(url).getHost();
+        return host != null && LOOPBACK_HOSTS.contains(host.toLowerCase(Locale.ROOT));
     }
 
     private static String serverKey(String url) {
