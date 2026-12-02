@@ -9,16 +9,24 @@ import { getServer } from '#server/server-config';
 import { makeTestMessage, resetSync } from '#server/sync';
 import type { Budget } from '#types/budget';
 
+import {
+  DEFAULT_KEY_DERIVATION,
+  isOutdatedKeyDerivation,
+  parseKeyDerivation,
+} from './kdf';
+
 import * as encryption from '.';
 
 export type EncryptionHandlers = {
   'key-make': typeof keyMake;
   'key-test': typeof keyTest;
+  'key-needs-upgrade': typeof keyNeedsUpgrade;
 };
 
 export const app = createApp<EncryptionHandlers>();
 app.method('key-make', keyMake);
 app.method('key-test', keyTest);
+app.method('key-needs-upgrade', keyNeedsUpgrade);
 
 // A user can only enable/change their key with the file loaded. This
 // will change in the future: during onboarding the user should be
@@ -31,7 +39,8 @@ async function keyMake({ password }: { password: string }) {
 
   const salt = encryption.randomBytes(32).toString('base64');
   const id = uuidv4();
-  const key = await encryption.createKey({ id, password, salt });
+  const kdf = DEFAULT_KEY_DERIVATION;
+  const key = await encryption.createKey({ id, password, salt, kdf });
 
   // Load the key
   await encryption.loadKey(key);
@@ -48,6 +57,8 @@ async function keyMake({ password }: { password: string }) {
     testContent: JSON.stringify({
       ...testContent,
       value: testContent.value.toString('base64'),
+      // Other devices read this to derive the same key from the password
+      kdf,
     }),
   });
 }
@@ -102,9 +113,15 @@ async function keyTest({
       iv: string;
       authTag: string;
     };
+    kdf?: unknown;
   } = JSON.parse(originalTest);
 
-  const key = await encryption.createKey({ id, password, salt });
+  const kdf = parseKeyDerivation(test.kdf);
+  if (!kdf) {
+    return { error: { reason: 'unsupported-key' } };
+  }
+
+  const key = await encryption.createKey({ id, password, salt, kdf });
   await encryption.loadKey(key);
 
   try {
@@ -130,4 +147,42 @@ async function keyTest({
   }
 
   return {};
+}
+
+// Whether the key of the loaded file was derived from its password with
+// weaker settings than the ones new keys get. The only way to upgrade is to
+// generate a new key, so this is used to nudge the user to do that.
+async function keyNeedsUpgrade(): Promise<boolean> {
+  const { cloudFileId, encryptKeyId } = prefs.getPrefs() || {};
+  if (!cloudFileId || !encryptKeyId) {
+    return false;
+  }
+
+  let res: { id: string | null; test: string | null };
+  try {
+    const serverConfig = getServer();
+    if (!serverConfig) {
+      return false;
+    }
+    res = await post(serverConfig.SYNC_SERVER + '/user-get-key', {
+      token: await asyncStorage.getItem('user-token'),
+      fileId: cloudFileId,
+    });
+  } catch (e) {
+    logger.log(e);
+    return false;
+  }
+
+  // The key changed on another device; the sync flow deals with that
+  if (res.id !== encryptKeyId || !res.test) {
+    return false;
+  }
+
+  try {
+    const kdf = parseKeyDerivation(JSON.parse(res.test).kdf);
+    return kdf != null && isOutdatedKeyDerivation(kdf);
+  } catch (e) {
+    logger.log(e);
+    return false;
+  }
 }

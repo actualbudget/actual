@@ -24,6 +24,7 @@ import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { sync } from '#app/appSlice';
+import { EncryptionKeyWarning } from '#components/EncryptionKeyWarning';
 import { SharedArrayBufferWarning } from '#components/SharedArrayBufferWarning';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
@@ -345,6 +346,7 @@ export function Titlebar({ style }: TitlebarProps) {
         {isDevelopmentEnvironment() && !isTestEnv && <ThemeSelector />}
         <PrivacyButton />
         <NotificationsButton />
+        {serverURL ? <EncryptionKeyWarning /> : null}
         {serverURL ? <ServerSyncButton /> : null}
         <SharedArrayBufferWarning />
         <LoggedInUser />
