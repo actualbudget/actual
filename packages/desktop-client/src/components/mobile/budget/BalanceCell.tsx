@@ -136,9 +136,6 @@ export function BalanceCell({
               <>
                 <GoalProgressRing
                   progress={ringProgress}
-                  // AutoTextSize can reset alignItems on the button to start
-                  // after the ring shows up, which pinned the ring to the
-                  // top, so center the ring on its own
                   style={{ alignSelf: 'center' }}
                 />
                 {/* AutoTextSize sizes against its parent, so keep the ring out of it */}
