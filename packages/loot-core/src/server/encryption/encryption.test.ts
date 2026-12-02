@@ -44,7 +44,7 @@ describe('Encryption', () => {
     });
 
     expect(key.serialize().base64).toBe(
-      'jCalRnmxxPQnUMwm+ijxmlfFvMPpojZLCANaEjCIeKk=',
+      'c1qputBrbzhF6EnimkUWgKVxIzQAF+E36EcC/KOLyu0=',
     );
   });
 });

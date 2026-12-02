@@ -13,7 +13,7 @@ export const LEGACY_KEY_DERIVATION: KeyDerivation = {
 // https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2
 export const DEFAULT_KEY_DERIVATION: KeyDerivation = {
   algorithm: 'pbkdf2-sha512',
-  iterations: 210000,
+  iterations: 220000,
 };
 
 // The settings come from the server, so bound them: never derive a key weaker

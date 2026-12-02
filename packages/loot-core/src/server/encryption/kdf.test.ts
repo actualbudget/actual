@@ -18,7 +18,7 @@ describe('parseKeyDerivation', () => {
   });
 
   it.each([
-    ['an unknown algorithm', { algorithm: 'argon2id', iterations: 210000 }],
+    ['an unknown algorithm', { algorithm: 'argon2id', iterations: 220000 }],
     ['too few iterations', { algorithm: 'pbkdf2-sha512', iterations: 1 }],
     ['too many iterations', { algorithm: 'pbkdf2-sha512', iterations: 1e9 }],
     [
@@ -27,7 +27,7 @@ describe('parseKeyDerivation', () => {
     ],
     [
       'non-numeric iterations',
-      { algorithm: 'pbkdf2-sha512', iterations: '210000' },
+      { algorithm: 'pbkdf2-sha512', iterations: '220000' },
     ],
     ['a non-object', 'pbkdf2-sha512'],
   ])('rejects %s', (_, value) => {
