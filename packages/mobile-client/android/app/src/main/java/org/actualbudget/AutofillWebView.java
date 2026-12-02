@@ -10,7 +10,7 @@ import com.getcapacitor.CapacitorWebView;
  * The app is served from https://localhost, which the WebView reports to
  * autofill services as the web domain. Password managers such as Bitwarden
  * then save and match credentials against "localhost" instead of the app.
- * Dropping the web domain makes them fall back to the app's package name.
+ * Withholding the web domain makes them fall back to the app's package name.
  */
 public class AutofillWebView extends CapacitorWebView {
 
@@ -20,9 +20,10 @@ public class AutofillWebView extends CapacitorWebView {
 
     @Override
     public void onProvideAutofillVirtualStructure(ViewStructure structure, int flags) {
-        super.onProvideAutofillVirtualStructure(structure, flags);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            structure.setWebDomain(null);
+            super.onProvideAutofillVirtualStructure(new DomainlessViewStructure(structure), flags);
+        } else {
+            super.onProvideAutofillVirtualStructure(structure, flags);
         }
     }
 }
