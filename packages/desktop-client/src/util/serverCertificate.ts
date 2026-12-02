@@ -10,8 +10,8 @@ type ServerCertificatePlugin = {
   }): Promise<void>;
 };
 
-// Implemented natively in the iOS app (packages/mobile-client), which is also
-// what checks certificates. Nothing else registers the plugin.
+// Implemented natively in the iOS and Android apps (packages/mobile-client),
+// which are also what check certificates. Nothing else registers the plugin.
 const ServerCertificate =
   registerPlugin<ServerCertificatePlugin>('ServerCertificate');
 
