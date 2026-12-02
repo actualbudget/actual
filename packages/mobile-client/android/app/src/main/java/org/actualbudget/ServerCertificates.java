@@ -58,6 +58,11 @@ public class ServerCertificates {
                 public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                     if (isTrusted(error)) {
                         handler.proceed();
+                        // The web view remembers this approval for the host
+                        // and certificate, whatever the port, and would stop
+                        // asking. Forgetting it keeps every connection coming
+                        // back here, where the port is checked too.
+                        view.clearSslPreferences();
                     } else {
                         handler.cancel();
                     }
