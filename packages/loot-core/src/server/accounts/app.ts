@@ -569,36 +569,45 @@ async function createAccount({
   accountGroupId?: AccountGroupEntity['id'] | null | undefined;
   newAccountGroupName?: AccountGroupEntity['name'] | undefined;
 }) {
-  const groupName = newAccountGroupName?.trim();
-  const groupId =
-    groupName != null && groupName !== ''
-      ? await db.insertAccountGroup({ name: groupName })
-      : accountGroupId;
+  let id: AccountEntity['id'] | undefined;
 
-  const id: AccountEntity['id'] = await db.insertAccount({
-    name,
-    offbudget: offBudget ? 1 : 0,
-    closed: closed ? 1 : 0,
-    ...(groupId != null && { account_group_id: groupId }),
-  });
+  await batchMessages(async () => {
+    const groupName = newAccountGroupName?.trim();
+    const groupId =
+      groupName != null && groupName !== ''
+        ? await db.insertAccountGroup({ name: groupName })
+        : accountGroupId;
 
-  await db.insertPayee({
-    name: '',
-    transfer_acct: id,
-  });
-
-  if (balance != null && balance !== 0) {
-    const payee = await getStartingBalancePayee();
-
-    await db.insertTransaction({
-      account: id,
-      amount: amountToInteger(balance),
-      category: offBudget ? null : payee.category,
-      payee: payee.id,
-      date: monthUtils.currentDay(),
-      cleared: true,
-      starting_balance_flag: true,
+    const accountId: AccountEntity['id'] = await db.insertAccount({
+      name,
+      offbudget: offBudget ? 1 : 0,
+      closed: closed ? 1 : 0,
+      ...(groupId != null && { account_group_id: groupId }),
     });
+    id = accountId;
+
+    await db.insertPayee({
+      name: '',
+      transfer_acct: accountId,
+    });
+
+    if (balance != null && balance !== 0) {
+      const payee = await getStartingBalancePayee();
+
+      await db.insertTransaction({
+        account: accountId,
+        amount: amountToInteger(balance),
+        category: offBudget ? null : payee.category,
+        payee: payee.id,
+        date: monthUtils.currentDay(),
+        cleared: true,
+        starting_balance_flag: true,
+      });
+    }
+  });
+
+  if (id == null) {
+    throw new Error('The account was not created');
   }
 
   return id;
