@@ -26,6 +26,10 @@ import {
   isAppOrigin,
   reloadFromServer,
 } from '#util/reloadFromServer';
+import {
+  getRejectedServerCertificate,
+  trustServerCertificate,
+} from '#util/serverCertificate';
 
 import { Title } from './subscribe/common';
 
@@ -302,6 +306,12 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set when the native app refused the server's certificate, so the user can
+  // choose to trust it.
+  const [untrustedCertificate, setUntrustedCertificate] = useState<{
+    url: string;
+    fingerprint: string;
+  } | null>(null);
 
   const restartElectronServer = useCallback(() => {
     globalThis.window.Actual.restartElectronServer();
@@ -332,6 +342,7 @@ export function ConfigServer() {
     }
 
     setError(null);
+    setUntrustedCertificate(null);
     setLoading(true);
 
     let httpUrl = url;
@@ -343,6 +354,12 @@ export function ConfigServer() {
     setUrl(httpUrl);
 
     if (error) {
+      if (error === 'network-failure') {
+        const fingerprint = await getRejectedServerCertificate(httpUrl);
+        if (fingerprint) {
+          setUntrustedCertificate({ url: httpUrl, fingerprint });
+        }
+      }
       setLoading(false);
       setError(error);
     } else {
@@ -370,6 +387,21 @@ export function ConfigServer() {
     if (selfSignedCertificateLocation) {
       setServerSelfSignedCert(selfSignedCertificateLocation[0]);
     }
+  }
+
+  async function onTrustCertificate() {
+    if (!untrustedCertificate) {
+      return;
+    }
+    try {
+      await trustServerCertificate(
+        untrustedCertificate.url,
+        untrustedCertificate.fingerprint,
+      );
+    } catch {
+      // The connection is tried again either way, and reports what is wrong.
+    }
+    await onSubmit();
   }
 
   async function onSkip() {
@@ -482,6 +514,34 @@ export function ConfigServer() {
                     <Trans>Reload from server</Trans>
                   </Button>
                 )}
+              {untrustedCertificate && (
+                <View style={{ marginTop: 20, gap: 10 }}>
+                  <Text size="large" style={{ color: theme.errorText }}>
+                    <Trans>
+                      This device does not trust the server's certificate. If
+                      the server uses your own self-signed certificate, check
+                      that its SHA-256 fingerprint matches the one below. If it
+                      does not match, do not continue: someone may be
+                      intercepting the connection.
+                    </Trans>
+                  </Text>
+                  <Text
+                    style={{
+                      fontFamily: 'monospace',
+                      wordBreak: 'break-all',
+                      userSelect: 'text',
+                    }}
+                  >
+                    {untrustedCertificate.fingerprint}
+                  </Text>
+                  <Button
+                    onPress={onTrustCertificate}
+                    style={{ alignSelf: 'flex-start' }}
+                  >
+                    <Trans>Trust this certificate</Trans>
+                  </Button>
+                </View>
+              )}
               {isElectron() && (
                 <View
                   style={{
