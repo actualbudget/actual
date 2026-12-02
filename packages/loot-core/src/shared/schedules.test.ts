@@ -713,15 +713,15 @@ describe('schedules', () => {
       ]);
     });
 
-    it('skips short months and keeps the exact count for day 30 with after_n_occurrences', () => {
+    it('clamps short months and keeps the exact count for day 30 with after_n_occurrences', () => {
       const dateCond = dayConfig('2024-01-30', [{ value: 30, type: 'day' }], {
         endMode: 'after_n_occurrences',
         endOccurrences: 12,
       });
       const dates = getOccurrences(dateCond, '2024-01-29', 12);
       expect(dates).toHaveLength(12);
-      expect(dates.some(d => d.startsWith('2024-02'))).toBe(false);
-      expect(dates[11]).toBe('2025-01-30');
+      expect(dates[1]).toBe('2024-02-29');
+      expect(dates[11]).toBe('2024-12-30');
     });
 
     it('bounds the clamped schedule by the end date', () => {
@@ -738,7 +738,7 @@ describe('schedules', () => {
       ]);
     });
 
-    it('keeps a single unclamped rule for mixed days with after_n_occurrences', () => {
+    it('bounds the fallback pair by the combined count for mixed days with after_n_occurrences', () => {
       const rules = recurConfigToRSchedule({
         frequency: 'monthly',
         start: '2024-01-01',
@@ -749,9 +749,10 @@ describe('schedules', () => {
           { value: 31, type: 'day' },
         ],
       }) as MonthlyRule[];
-      expect(rules).toHaveLength(1);
+      expect(rules).toHaveLength(2);
       expect(rules[0].byDayOfMonth).toEqual([15, 31]);
-      expect(rules[0].byMonthOfYear).toBeUndefined();
+      expect(rules[1].byMonthOfYear).toEqual([2, 4, 6, 9, 11]);
+      expect(rules[1].byDayOfMonth).toEqual([-1]);
 
       const dateCond = dayConfig(
         '2024-01-01',
@@ -938,15 +939,15 @@ describe('schedules', () => {
       ]);
     });
 
-    it('skips short months and keeps the exact count for a bare monthly schedule on day 30 with after_n_occurrences', () => {
+    it('clamps short months and keeps the exact count for a bare monthly schedule on day 30 with after_n_occurrences', () => {
       const dateCond = dayConfig('2024-01-30', [], {
         endMode: 'after_n_occurrences',
         endOccurrences: 3,
       });
       expect(getOccurrences(dateCond, '2024-01-29', 4)).toEqual([
         '2024-01-30',
+        '2024-02-29',
         '2024-03-30',
-        '2024-04-30',
       ]);
     });
 
@@ -1108,10 +1109,10 @@ describe('schedules', () => {
             endOccurrences: 5,
             patterns: [{ value: 30, type: 'day' }],
           }),
-        ).toBe(false);
+        ).toBe(true);
       });
 
-      it('keeps only the primary rule for day 29 with after_n_occurrences', () => {
+      it('adds the short-month fallback rule for day 29 with after_n_occurrences', () => {
         const rules = recurConfigToRSchedule({
           frequency: 'monthly',
           start: '2024-01-29',
@@ -1119,8 +1120,10 @@ describe('schedules', () => {
           endOccurrences: 5,
           patterns: [{ value: 29, type: 'day' }],
         }) as MonthlyRule[];
-        expect(rules).toHaveLength(1);
+        expect(rules).toHaveLength(2);
         expect(rules[0].byDayOfMonth).toEqual([29]);
+        expect(rules[1].byMonthOfYear).toEqual([2]);
+        expect(rules[1].byDayOfMonth).toEqual([-1]);
       });
 
       it('keeps day rules before weekday rules', () => {
@@ -1157,6 +1160,31 @@ describe('schedules', () => {
         expect(rules[0].byDayOfMonth).toBeUndefined();
         expect(rules[0].byMonthOfYear).toBeUndefined();
       });
+    });
+
+    it('clamps short months across a wide interval with the exact count', () => {
+      const dateCond = dayConfig('2026-09-30', [{ value: 30, type: 'day' }], {
+        interval: 5,
+        endMode: 'after_n_occurrences',
+        endOccurrences: 3,
+      });
+      expect(getOccurrences(dateCond, '2026-09-29', 4)).toEqual([
+        '2026-09-30',
+        '2027-02-28',
+        '2027-07-30',
+      ]);
+    });
+
+    it('counts a leap-day occurrence once in count mode', () => {
+      const dateCond = dayConfig('2024-01-29', [{ value: 29, type: 'day' }], {
+        endMode: 'after_n_occurrences',
+        endOccurrences: 3,
+      });
+      expect(getOccurrences(dateCond, '2024-01-28', 4)).toEqual([
+        '2024-01-29',
+        '2024-02-29',
+        '2024-03-29',
+      ]);
     });
   });
 

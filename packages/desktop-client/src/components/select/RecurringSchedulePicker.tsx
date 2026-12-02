@@ -375,8 +375,7 @@ function MonthlyPatterns({
             recurrence.value >= 29 &&
             ((recurrence.value === 31 &&
               config.patterns.filter(p => p.type === 'day').length === 1) ||
-              (config.endMode !== 'after_n_occurrences' &&
-                hasShortMonthFallback(unparseConfig(config)))) && (
+              hasShortMonthFallback(unparseConfig(config))) && (
               <View
                 style={{
                   display: 'flex',
@@ -544,9 +543,7 @@ function RecurringScheduleTooltip({
       {config.frequency === 'monthly' &&
       (config.patterns == null || config.patterns.length === 0) &&
       startDay >= 29 &&
-      (startDay === 31 ||
-        (config.endMode !== 'after_n_occurrences' &&
-          hasShortMonthFallback(unparseConfig(config)))) ? (
+      (startDay === 31 || hasShortMonthFallback(unparseConfig(config))) ? (
         <View
           style={{
             display: 'flex',

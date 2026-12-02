@@ -3,6 +3,7 @@ import type { IRuleOptions } from '@rschedule/core';
 import * as d from 'date-fns';
 
 import { Condition } from '#server/rules';
+import { RSchedule } from '#server/util/rschedule';
 import type {
   RecurConfig,
   RuleConditionEntity,
@@ -227,8 +228,7 @@ function getShortMonthFallbackMonths(config: RecurConfig): number[] {
     dayValues.length === 0 ||
     dayValues.includes(-1) ||
     (dayValues.length === 1 && dayValues[0] === 31) ||
-    !dayValues.some(v => v >= 29) ||
-    config.endMode === 'after_n_occurrences'
+    !dayValues.some(v => v >= 29)
   ) {
     return [];
   }
@@ -251,6 +251,34 @@ function getShortMonthFallbackMonths(config: RecurConfig): number[] {
 
 export function hasShortMonthFallback(config: RecurConfig): boolean {
   return getShortMonthFallbackMonths(config).length > 0;
+}
+
+// `count` is applied per rule by rschedule, so a schedule made of several
+// rules (e.g. the short-month fallback pair) would count occurrences once per
+// rule. Bound the rules with the date of the nth occurrence of the combined,
+// deduplicated stream instead. rschedule's `end` is inclusive, so the nth
+// occurrence itself stays part of the schedule.
+function withCombinedOccurrenceEnd(
+  config,
+  rules: ScheduleRuleOptions[],
+): ScheduleRuleOptions[] {
+  const schedule = new RSchedule({
+    rrules: rules.map(rule => ({ ...rule, count: undefined })),
+  });
+
+  const occurrences = schedule
+    .occurrences({
+      start: monthUtils.parseDate(config.start),
+      take: config.endOccurrences,
+    })
+    .toArray();
+
+  const end = occurrences[occurrences.length - 1]?.date;
+  if (!end) {
+    return rules;
+  }
+
+  return rules.map(rule => ({ ...rule, count: undefined, end }));
 }
 
 export function recurConfigToRSchedule(config) {
@@ -333,13 +361,19 @@ export function recurConfigToRSchedule(config) {
         }
       }
 
-      return [
+      const rules = [
         ...dayRules,
         dayNames.length > 0 && {
           ...base,
           byDayOfWeek: dayNames.map(p => [abbrevDay(p.type), p.value]),
         },
       ].filter(Boolean);
+
+      if (config.endMode === 'after_n_occurrences' && rules.length > 1) {
+        return withCombinedOccurrenceEnd(config, rules);
+      }
+
+      return rules;
     }
     case 'yearly':
       return [base];
