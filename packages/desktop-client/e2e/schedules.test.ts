@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { getDaysInMonth, parse } from 'date-fns';
+import { format, getDaysInMonth, parse } from 'date-fns';
 
 import { expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
@@ -138,6 +138,20 @@ test.describe('Schedules', () => {
   });
 
   test('clamps day 30 to the last day of February in a count-limited schedule', async () => {
+    const now = new Date();
+    let start = new Date(now.getFullYear(), 11, 1);
+    if (start < now) {
+      start = new Date(now.getFullYear() + 1, 11, 1);
+    }
+    const startYear = start.getFullYear();
+    const februaryDays = getDaysInMonth(new Date(startYear + 1, 1, 1));
+    const expectedDates = [
+      `12/30/${startYear}`,
+      `1/30/${startYear + 1}`,
+      `2/${februaryDays}/${startYear + 1}`,
+      `3/30/${startYear + 1}`,
+    ];
+
     const scheduleEditModal = await schedulesPage.addNewSchedule();
     await scheduleEditModal.fill({
       payee: 'Home Depot',
@@ -164,6 +178,10 @@ test.describe('Schedules', () => {
       .click();
     await popover.locator('#end_occurrences').fill('4');
 
+    const fromInput = popover.locator('#start');
+    await fromInput.fill(format(start, 'M/d/yyyy'));
+    await fromInput.press('Enter');
+
     await expect(
       popover.getByText(
         'Months without this day will use the last day of that month.',
@@ -174,7 +192,7 @@ test.describe('Schedules', () => {
       .poll(async () => {
         return (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g);
       })
-      .toEqual(['1/30/2017', '2/28/2017', '3/30/2017', '4/30/2017']);
+      .toEqual(expectedDates);
 
     await expect(popover).toMatchThemeScreenshots();
   });
