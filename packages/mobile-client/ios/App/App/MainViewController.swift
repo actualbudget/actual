@@ -55,40 +55,40 @@ class ServerCertificatePlugin: CAPPlugin, CAPBridgedPlugin {
               let trust = space.serverTrust else {
             return false
         }
-        let host = space.host.lowercased()
-        if Self.loopbackHosts.contains(host) {
+        if Self.loopbackHosts.contains(space.host.lowercased()) {
             completionHandler(.useCredential, URLCredential(trust: trust))
             return true
         }
-        // A certificate the device trusts gets the normal handling.
-        if SecTrustEvaluateWithError(trust, nil) {
-            return false
+        let server = Self.serverKey(host: space.host, port: space.port)
+        // Checking the certificate can wait on the network, so it is kept off
+        // the main thread, which this is called on.
+        DispatchQueue.global(qos: .userInitiated).async {
+            // A certificate the device trusts gets the normal handling.
+            let fingerprint = SecTrustEvaluateWithError(trust, nil) ? nil : Self.fingerprint(of: trust)
+            DispatchQueue.main.async {
+                if let fingerprint = fingerprint, self.trustedFingerprints[server] == fingerprint {
+                    completionHandler(.useCredential, URLCredential(trust: trust))
+                    return
+                }
+                if let fingerprint = fingerprint {
+                    self.lock.lock()
+                    self.rejectedFingerprints[server] = fingerprint
+                    self.lock.unlock()
+                }
+                completionHandler(.performDefaultHandling, nil)
+            }
         }
-        guard let fingerprint = Self.fingerprint(of: trust) else {
-            return false
-        }
-        let server = Self.serverKey(host: host, port: space.port)
-        if trustedFingerprints[server] == fingerprint {
-            completionHandler(.useCredential, URLCredential(trust: trust))
-            return true
-        }
-        lock.lock()
-        rejectedFingerprints[server] = fingerprint
-        lock.unlock()
-        return false
+        return true
     }
 
     // Resolves with the fingerprint of the certificate that was last refused
     // for the server at "url", or with nothing if none was.
     @objc func getRejectedCertificate(_ call: CAPPluginCall) {
-        guard let server = Self.serverKey(url: call.getString("url")) else {
-            call.reject("\"url\" must be an https URL")
-            return
-        }
-        if let fingerprint = rejectedFingerprint(for: server) {
+        if let server = Self.serverKey(url: call.getString("url")),
+           let fingerprint = rejectedFingerprint(for: server) {
             call.resolve(["fingerprint": fingerprint])
         } else {
-            call.resolve()
+            call.resolve([:])
         }
     }
 

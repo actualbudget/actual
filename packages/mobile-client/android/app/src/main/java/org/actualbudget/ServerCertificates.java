@@ -14,6 +14,7 @@ import com.getcapacitor.BridgeWebViewClient;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateEncodingException;
+import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
@@ -146,8 +147,9 @@ public class ServerCertificates {
             return null;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            X509Certificate x509 = certificate.getX509Certificate();
             try {
-                return certificate.getX509Certificate() == null ? null : certificate.getX509Certificate().getEncoded();
+                return x509 == null ? null : x509.getEncoded();
             } catch (CertificateEncodingException e) {
                 return null;
             }

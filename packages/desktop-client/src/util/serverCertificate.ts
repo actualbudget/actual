@@ -1,9 +1,9 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { registerPlugin } from '@capacitor/core';
 
 type ServerCertificatePlugin = {
   getRejectedCertificate(options: {
     url: string;
-  }): Promise<{ fingerprint?: string } | undefined>;
+  }): Promise<{ fingerprint?: string }>;
   trustCertificate(options: {
     url: string;
     fingerprint: string;
@@ -15,23 +15,17 @@ type ServerCertificatePlugin = {
 const ServerCertificate =
   registerPlugin<ServerCertificatePlugin>('ServerCertificate');
 
-function isServerCertificateSupported() {
-  return Capacitor.isPluginAvailable('ServerCertificate');
-}
-
 /**
  * The SHA-256 fingerprint of the certificate the app refused when it last
  * tried to reach the server at `url`, or null if the connection did not fail
  * because of its certificate (or the app cannot tell).
  */
 export async function getRejectedServerCertificate(url: string) {
-  if (!isServerCertificateSupported() || !url.startsWith('https://')) {
-    return null;
-  }
   try {
     const result = await ServerCertificate.getRejectedCertificate({ url });
-    return result?.fingerprint ?? null;
+    return result.fingerprint ?? null;
   } catch {
+    // Outside the native apps there is no plugin to ask.
     return null;
   }
 }

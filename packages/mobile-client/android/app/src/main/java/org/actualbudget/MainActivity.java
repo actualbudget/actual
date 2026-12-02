@@ -6,7 +6,6 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
 
     AppLock appLock;
-    ServerCertificates serverCertificates;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -18,7 +17,6 @@ public class MainActivity extends BridgeActivity {
         // There is no bridge when the device has no web view to show the app in.
         if (getBridge() != null) {
             appLock = new AppLock(this, getBridge().getWebView());
-            serverCertificates = new ServerCertificates(this, getBridge());
         }
     }
 
