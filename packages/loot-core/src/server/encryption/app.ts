@@ -161,22 +161,30 @@ async function keyTest({
 
 // Whether the key of the loaded file was derived from its password with
 // weaker settings than the ones new keys get. The only way to upgrade is to
-// generate a new key, so this is used to nudge the user to do that.
-async function keyNeedsUpgrade(): Promise<boolean> {
+// generate a new key, so this is used to nudge the user to do that. Returns
+// `null` when the server could not be asked, so the caller can ask again.
+async function keyNeedsUpgrade(): Promise<boolean | null> {
   const { cloudFileId, encryptKeyId } = prefs.getPrefs() || {};
   if (!cloudFileId || !encryptKeyId) {
     return false;
   }
 
+  let res: Awaited<ReturnType<typeof fetchKeyInfo>>;
   try {
-    const { id, test } = await fetchKeyInfo(cloudFileId);
-    // A different id means the key changed on another device; the sync flow
-    // deals with that
-    return (
-      id === encryptKeyId &&
-      !!test &&
-      isOutdatedKeyDerivation(parseKeyTestContent(test).kdf)
-    );
+    res = await fetchKeyInfo(cloudFileId);
+  } catch (e) {
+    logger.log(e);
+    return null;
+  }
+
+  // A different id means the key changed on another device; the sync flow
+  // deals with that
+  if (res.id !== encryptKeyId || !res.test) {
+    return false;
+  }
+
+  try {
+    return isOutdatedKeyDerivation(parseKeyTestContent(res.test).kdf);
   } catch (e) {
     logger.log(e);
     return false;
