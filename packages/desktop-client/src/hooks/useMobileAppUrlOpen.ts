@@ -105,27 +105,36 @@ async function importOpenedFile(
   try {
     // Loaded on demand to keep the plugin out of what web users download.
     const { Filesystem } = await import('@capacitor/filesystem');
-    // An Android content:// URL does not end in the file's name.
-    ({ name: filename } = await Filesystem.stat({ path: url }));
-    const response = await fetch(Capacitor.convertFileSrc(url));
-    if (!response.ok) {
-      throw new Error(`Reading the file failed with ${response.status}`);
-    }
-    await send('upload-file-web', {
-      filename,
-      contents: await response.arrayBuffer(),
-    });
-    // iOS hands over a copy made for the app, which nothing else removes.
-    if (url.startsWith('file:')) {
-      void Filesystem.deleteFile({ path: url }).catch(error =>
-        console.error('Failed to remove the opened file', error),
-      );
+    try {
+      // An Android content:// URL does not end in the file's name. The name
+      // is made unique so that a second file with the same name cannot
+      // replace this one while its import is still open.
+      const { name } = await Filesystem.stat({ path: url });
+      filename = `${Date.now()}-${name.replaceAll(/[/\\]/g, '-')}`;
+      const response = await fetch(Capacitor.convertFileSrc(url));
+      if (!response.ok) {
+        throw new Error(`Reading the file failed with ${response.status}`);
+      }
+      await send('upload-file-web', {
+        filename,
+        contents: await response.arrayBuffer(),
+      });
+    } finally {
+      // iOS hands over a copy made for the app, which nothing else removes.
+      if (url.startsWith('file:')) {
+        void Filesystem.deleteFile({ path: url }).catch(error =>
+          console.error('Failed to remove the opened file', error),
+        );
+      }
     }
   } catch (error) {
     console.error('Failed to read the opened file', error);
     notify('error', t('The file could not be read.'));
     return;
   }
+
+  // Reading takes a moment, in which a budget may have started loading.
+  await whenAppIsIdle(store);
 
   const filepath = `/uploads/${filename}`;
   const extension = filename.split('.').pop()?.toLowerCase() ?? '';
