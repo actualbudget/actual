@@ -31,6 +31,7 @@ import {
   trustServerCertificate,
 } from '#util/serverCertificate';
 
+import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
 export function ElectronServerConfig({
@@ -449,61 +450,69 @@ export function ConfigServer() {
       {serverConfigView === 'external' && (
         <>
           <Title text={t('Connect to a server')} />
-          <Text
-            style={{
-              fontSize: 16,
-              color: theme.tableRowHeaderText,
-              lineHeight: 1.5,
-            }}
-          >
-            {currentUrl ? (
-              <Trans>
-                Existing sessions will be logged out and you will log in to this
-                server. We will validate that Actual is running at this URL.
-              </Trans>
-            ) : (
-              <Trans>
-                A sync server keeps your budget up to date across all your
-                devices and unlocks features like bank syncing. It is completely
-                optional: Actual works great on just this device too.
-              </Trans>
-            )}
-          </Text>
-          {!currentUrl && !Platform.isNativeMobileApp && (
+          {!untrustedCertificate && (
             <Text
               style={{
                 fontSize: 16,
-                color: theme.pageTextLight,
+                color: theme.tableRowHeaderText,
                 lineHeight: 1.5,
-                marginTop: 10,
               }}
             >
-              <Trans>
-                If you already run a server, enter its URL below. Otherwise you
-                can{' '}
-                <Link
-                  variant="external"
-                  to="https://actualbudget.org/docs/install/"
-                  linkColor="purple"
-                >
-                  learn how to set one up
-                </Link>{' '}
-                and connect it whenever you are ready.
-              </Trans>
+              {currentUrl ? (
+                <Trans>
+                  Existing sessions will be logged out and you will log in to
+                  this server. We will validate that Actual is running at this
+                  URL.
+                </Trans>
+              ) : (
+                <Trans>
+                  A sync server keeps your budget up to date across all your
+                  devices and unlocks features like bank syncing. It is
+                  completely optional: Actual works great on just this device
+                  too.
+                </Trans>
+              )}
             </Text>
           )}
-          {error && (
-            <>
+          {!currentUrl &&
+            !Platform.isNativeMobileApp &&
+            !untrustedCertificate && (
               <Text
-                size="large"
                 style={{
-                  marginTop: 20,
-                  color: theme.errorText,
-                  borderRadius: 4,
+                  fontSize: 16,
+                  color: theme.pageTextLight,
+                  lineHeight: 1.5,
+                  marginTop: 10,
                 }}
               >
-                {getErrorMessage(error)}
+                <Trans>
+                  If you already run a server, enter its URL below. Otherwise
+                  you can{' '}
+                  <Link
+                    variant="external"
+                    to="https://actualbudget.org/docs/install/"
+                    linkColor="purple"
+                  >
+                    learn how to set one up
+                  </Link>{' '}
+                  and connect it whenever you are ready.
+                </Trans>
               </Text>
+            )}
+          {error && (
+            <>
+              {!untrustedCertificate && (
+                <Text
+                  size="large"
+                  style={{
+                    marginTop: 20,
+                    color: theme.errorText,
+                    borderRadius: 4,
+                  }}
+                >
+                  {getErrorMessage(error)}
+                </Text>
+              )}
               {error === 'network-failure' &&
                 isAppOrigin(url) &&
                 canReloadFromServer() && (
@@ -515,32 +524,12 @@ export function ConfigServer() {
                   </Button>
                 )}
               {untrustedCertificate && (
-                <View style={{ marginTop: 20, gap: 10 }}>
-                  <Text size="large" style={{ color: theme.errorText }}>
-                    <Trans>
-                      This device does not trust the server's certificate. If
-                      the server uses your own self-signed certificate, check
-                      that its SHA-256 fingerprint matches the one below. If it
-                      does not match, do not continue: someone may be
-                      intercepting the connection.
-                    </Trans>
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: 'monospace',
-                      wordBreak: 'break-all',
-                      userSelect: 'text',
-                    }}
-                  >
-                    {untrustedCertificate.fingerprint}
-                  </Text>
-                  <Button
-                    onPress={onTrustCertificate}
-                    style={{ alignSelf: 'flex-start' }}
-                  >
-                    <Trans>Trust this certificate</Trans>
-                  </Button>
-                </View>
+                <ServerCertificatePrompt
+                  url={untrustedCertificate.url}
+                  fingerprint={untrustedCertificate.fingerprint}
+                  isLoading={loading}
+                  onTrust={onTrustCertificate}
+                />
               )}
               {isElectron() && (
                 <View
