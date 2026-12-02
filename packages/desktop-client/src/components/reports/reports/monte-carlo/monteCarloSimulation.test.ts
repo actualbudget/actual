@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -155,6 +156,14 @@ function deterministicDepletionYear(
   return null;
 }
 
+const i18n = i18next.createInstance();
+void i18n.init({
+  lng: 'en',
+  initAsync: false,
+  resources: { en: { translation: {} } },
+  interpolation: { escapeValue: false },
+});
+
 describe('surplus pot defaults', () => {
   it('starts new plans with a surplus cash pot ahead of an ordinary pot', () => {
     expect(MONTE_CARLO_DEFAULTS.pots.map(pot => pot.isSurplus)).toEqual([
@@ -200,8 +209,7 @@ describe('surplus pot defaults', () => {
   });
 
   it('numbers ordinary pots without counting the surplus pot', () => {
-    const translate = (key: string, options?: Record<string, unknown>) =>
-      key.replace('{{number}}', String(options?.number));
+    const translate = i18n.t;
     const pots = MONTE_CARLO_DEFAULTS.pots;
     expect(getMonteCarloPotLabel(pots, 0, translate)).toBe('Surplus cash');
     expect(getMonteCarloPotLabel(pots, 1, translate)).toBe('Pot 1');

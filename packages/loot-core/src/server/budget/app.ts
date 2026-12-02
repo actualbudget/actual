@@ -494,7 +494,7 @@ async function deleteCategoryGroup({
   id: CategoryGroupEntity['id'];
   transferId?: CategoryGroupEntity['id'] | null;
 }): Promise<void> {
-  const groupCategories = await db.all<Pick<CategoryEntity, 'id'>>(
+  const groupCategories = await db.all<Pick<db.DbCategory, 'id'>>(
     'SELECT id FROM categories WHERE cat_group = ? AND tombstone = 0',
     [id],
   );

@@ -78,7 +78,8 @@ export type CalculatorAmountInputProps = {
   style?: CSSProperties;
   inputRef?: RefObject<HTMLInputElement | null>;
   keyboardHeader?: ReactNode;
-  onEnter?: () => void;
+  /** Called with the amount being applied, even if it did not change */
+  onEnter?: (value: number) => void;
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
@@ -152,6 +153,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const blurRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<HTMLDivElement>(null);
+  const signedFieldRef = useRef<HTMLDivElement>(null);
   // Keyboard focus can move between the input and the open keypad's actions
   // without ending the edit
   const isInKeyboard = (target: Element | null) =>
@@ -217,8 +219,17 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       return;
     }
     if (isKeepingFocusRef.current) {
-      inputRef.current?.focus();
-      return;
+      // The sign button is part of the input
+      if (
+        e.relatedTarget === null ||
+        signedFieldRef.current?.contains(e.relatedTarget)
+      ) {
+        inputRef.current?.focus();
+        return;
+      }
+      // Focus moved to another control (a form's submit button): end the
+      // edit, so that control acts on the amount shown
+      stopKeepFocus();
     }
 
     setFocused(false);
@@ -320,7 +331,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const apply = () => {
     stopKeepFocus();
     blurRef.current?.focus();
-    onEnter?.();
+    onEnter?.(liveValue);
   };
 
   useLayoutEffect(() => {
@@ -415,6 +426,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       <div ref={blurRef} tabIndex={-1} />
       {isSigned ? (
         <View
+          innerRef={signedFieldRef}
           style={{
             ...baseInputStyle,
             padding: 0,

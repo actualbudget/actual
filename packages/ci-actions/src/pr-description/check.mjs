@@ -3,6 +3,7 @@
 // (scripts/agent-hooks/pr-description.sh), so it must stay dependency-free.
 
 export const MAX_WORDS = 150;
+export const TEMPLATE_INTRODUCED = '2026-11-25T08:23:40Z';
 
 export const BOT_BOUNDARY_MARKER = '<!--- actual-bot-sections --->';
 const REQUIRED_SECTIONS = [
@@ -41,16 +42,21 @@ function countWords(text) {
 
 /**
  * @param {string} body PR description
- * @param {{ isAgent?: boolean, changedFiles?: string[] }} [options]
+ * @param {{ isAgent?: boolean, changedFiles?: string[], createdAt?: string }} [options]
  *   `isAgent` checks a description an AI agent is about to submit: the
  *   human-only parts must still be blank. Otherwise it is the description on
- *   the PR itself.
+ *   the PR itself. `createdAt` is when the PR was opened: one opened before
+ *   the current template is not checked.
  * @returns {string[]} problems found; empty when the description is valid
  */
 export function checkPrDescription(
   body,
-  { isAgent = false, changedFiles = [] } = {},
+  { isAgent = false, changedFiles = [], createdAt } = {},
 ) {
+  if (createdAt && Date.parse(createdAt) < Date.parse(TEMPLATE_INTRODUCED)) {
+    return [];
+  }
+
   // Drop bot-appended sections and template placeholder comments, including
   // an unterminated one: GitHub hides everything after it as well.
   const text = body
