@@ -137,6 +137,48 @@ test.describe('Schedules', () => {
     await expect(popover).toMatchThemeScreenshots();
   });
 
+  test('clamps day 30 to the last day of February in a count-limited schedule', async () => {
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'HSBC',
+      amount: 25,
+    });
+
+    const popover = await scheduleEditModal.openRecurringPicker();
+    await scheduleEditModal.addSpecificDays(popover);
+
+    const daySelect = popover.getByRole('button', { name: '1', exact: true });
+    await daySelect.click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: '30', exact: true })
+      .click();
+
+    await popover
+      .getByRole('button', { name: 'indefinitely', exact: true })
+      .click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'for', exact: true })
+      .click();
+    await popover.locator('#end_occurrences').fill('4');
+
+    await expect(
+      popover.getByText(
+        'Months without this day will use the last day of that month.',
+      ),
+    ).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        return (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g);
+      })
+      .toEqual(['1/30/2017', '2/28/2017', '3/30/2017', '4/30/2017']);
+
+    await expect(popover).toMatchThemeScreenshots();
+  });
+
   test('shows a scheduled split transfer in its destination account', async () => {
     await page.evaluate(async () => {
       const $send = (
