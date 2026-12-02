@@ -17,6 +17,7 @@ import { css, cx } from '@emotion/css';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { isTouchDevice } from '#util/isTouchDevice';
 
 type SidebarBudgetNameProps = {
   isEditing: boolean;
@@ -94,7 +95,7 @@ export function SidebarBudgetName({
             content={t('Load Backup…')}
             placement="bottom start"
             style={styles.tooltip}
-            triggerProps={{ delay: 500 }}
+            triggerProps={{ delay: 500, isDisabled: isTouchDevice() }}
           >
             <Button
               variant="bare"

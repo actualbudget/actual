@@ -65,6 +65,19 @@ jobs:
       - name: Build web app
         run: yarn build:browser --mobile
 
+      - name: Install iOS native dependencies
+        env:
+          NODE_ENV: production
+        run: |
+          for attempt in 1 2 3; do
+            if yarn workspace mobile-client sync:ios; then
+              exit 0
+            fi
+            echo "::warning::iOS dependency install failed on attempt $attempt"
+            sleep 10
+          done
+          exit 1
+
       - name: Import signing certificates
         env:
           P12_BASE64: ${{ secrets.APPLE_SIGNING_P12_BASE64 }}

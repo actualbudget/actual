@@ -14,6 +14,7 @@ import { css } from '@emotion/css';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
 import { hasMacOSWindowButtons } from '#components/sidebar/SidebarShell';
 import { useDispatch } from '#redux';
+import { isTouchDevice } from '#util/isTouchDevice';
 
 import { SidebarBudgetName } from './SidebarBudgetName';
 import { SyncStatusLine } from './SyncStatusLine';
@@ -48,7 +49,7 @@ export function SidebarHeader({ children }: SidebarHeaderProps) {
         content={t('Switch file')}
         placement="bottom start"
         style={styles.tooltip}
-        triggerProps={{ delay: 500 }}
+        triggerProps={{ delay: 500, isDisabled: isTouchDevice() }}
       >
         <Button
           variant="bare"

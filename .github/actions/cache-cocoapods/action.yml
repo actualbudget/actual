@@ -1,0 +1,17 @@
+name: Cache CocoaPods
+description: >-
+  Restore the iOS app's installed pods so `pod install` does not have to
+  download them again. The downloads come from GitHub release archives and
+  fail the build when one of them errors.
+
+runs:
+  using: composite
+  steps:
+    - name: Cache CocoaPods
+      uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+      with:
+        path: |
+          packages/mobile-client/ios/App/Pods
+          ~/Library/Caches/CocoaPods
+          ~/.cocoapods/repos
+        key: cocoapods-v1-${{ runner.os }}-${{ hashFiles('packages/mobile-client/ios/App/Podfile.lock') }}
