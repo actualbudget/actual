@@ -214,6 +214,24 @@ describe('account groups app', () => {
       expect(await app.handlers['account-groups-get']()).toHaveLength(1);
       expect(await accountsApp.handlers['accounts-get']()).toHaveLength(0);
     });
+
+    it('creates neither the group nor the account when a later write fails', async () => {
+      const insertPayee = vi
+        .spyOn(db, 'insertPayee')
+        .mockRejectedValueOnce(new Error('write failed'));
+
+      await expect(
+        accountsApp.handlers['account-create']({
+          name: 'Rainy day',
+          balance: 100,
+          newAccountGroupName: 'Savings',
+        }),
+      ).rejects.toThrow('write failed');
+      insertPayee.mockRestore();
+
+      expect(await app.handlers['account-groups-get']()).toEqual([]);
+      expect(await db.getAccounts()).toEqual([]);
+    });
   });
 
   describe('account-move', () => {
