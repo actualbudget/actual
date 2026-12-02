@@ -1188,6 +1188,112 @@ describe('schedules', () => {
     });
   });
 
+  describe('yearly February 29 clamping', () => {
+    type YearlyRule = {
+      byMonthOfYear?: number[];
+      byDayOfMonth?: number[];
+    };
+
+    function yearConfig(
+      start: string,
+      extra: Partial<RecurConfig> = {},
+    ): { op: 'isapprox'; value: RecurConfig } {
+      return {
+        op: 'isapprox',
+        value: { start, frequency: 'yearly', patterns: [], ...extra },
+      };
+    }
+
+    function getOccurrences(
+      dateCond: { op: 'isapprox'; value: RecurConfig },
+      afterDate: string,
+      count: number,
+    ): string[] {
+      const dates: string[] = [];
+      let cursor = afterDate;
+      for (let i = 0; i < count; i++) {
+        const next = getNextDateAfter(dateCond, cursor);
+        if (next == null) break;
+        dates.push(next);
+        cursor = next;
+      }
+      return dates;
+    }
+
+    it('falls back to Feb 28 in non-leap years', () => {
+      const dateCond = yearConfig('2028-02-29');
+      expect(getOccurrences(dateCond, '2028-02-28', 4)).toEqual([
+        '2028-02-29',
+        '2029-02-28',
+        '2030-02-28',
+        '2031-02-28',
+      ]);
+    });
+
+    it('produces a single Feb 29 occurrence in a leap year', () => {
+      const dateCond = yearConfig('2028-02-29');
+      const dates = getOccurrences(dateCond, '2028-02-28', 4);
+      expect(dates.filter(d => d === '2028-02-29')).toHaveLength(1);
+    });
+
+    it('keeps the every-other-year grid across skipped non-leap years', () => {
+      const dateCond = yearConfig('2028-02-29', { interval: 2 });
+      expect(getOccurrences(dateCond, '2028-02-28', 3)).toEqual([
+        '2028-02-29',
+        '2030-02-28',
+        '2032-02-29',
+      ]);
+    });
+
+    it('keeps the exact occurrence count with after_n_occurrences', () => {
+      const dateCond = yearConfig('2028-02-29', {
+        endMode: 'after_n_occurrences',
+        endOccurrences: 3,
+      });
+      expect(getOccurrences(dateCond, '2028-02-28', 4)).toEqual([
+        '2028-02-29',
+        '2029-02-28',
+        '2030-02-28',
+      ]);
+    });
+
+    it('keeps the single-rule behavior for a non-Feb-29 start', () => {
+      const rules = recurConfigToRSchedule({
+        frequency: 'yearly',
+        start: '2028-05-15',
+        patterns: [],
+      }) as YearlyRule[];
+      expect(rules).toHaveLength(1);
+      expect(rules[0].byMonthOfYear).toBeUndefined();
+      expect(rules[0].byDayOfMonth).toBeUndefined();
+
+      const dateCond = yearConfig('2028-05-15');
+      expect(getOccurrences(dateCond, '2028-05-14', 3)).toEqual([
+        '2028-05-15',
+        '2029-05-15',
+        '2030-05-15',
+      ]);
+    });
+
+    it('keeps the single-rule behavior for a Feb 28 start', () => {
+      const rules = recurConfigToRSchedule({
+        frequency: 'yearly',
+        start: '2028-02-28',
+        patterns: [],
+      }) as YearlyRule[];
+      expect(rules).toHaveLength(1);
+      expect(rules[0].byMonthOfYear).toBeUndefined();
+      expect(rules[0].byDayOfMonth).toBeUndefined();
+
+      const dateCond = yearConfig('2028-02-28');
+      expect(getOccurrences(dateCond, '2028-02-27', 3)).toEqual([
+        '2028-02-28',
+        '2029-02-28',
+        '2030-02-28',
+      ]);
+    });
+  });
+
   describe('shared presets', () => {
     it('preset values and options align', () => {
       const valuesFromOptions = UPCOMING_LENGTH_PRESET_OPTIONS.map(

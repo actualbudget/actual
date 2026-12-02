@@ -375,8 +375,25 @@ export function recurConfigToRSchedule(config) {
 
       return rules;
     }
-    case 'yearly':
-      return [base];
+    case 'yearly': {
+      const startMonth = parseInt(config.start.slice(5, 7), 10);
+      const startDay = parseInt(config.start.slice(8, 10), 10);
+
+      if (startMonth !== 2 || startDay !== 29) {
+        return [base];
+      }
+
+      const rules: ScheduleRuleOptions[] = [
+        base,
+        { ...base, byMonthOfYear: [2], byDayOfMonth: [-1] },
+      ];
+
+      if (config.endMode === 'after_n_occurrences') {
+        return withCombinedOccurrenceEnd(config, rules);
+      }
+
+      return rules;
+    }
     default:
       throw new Error('Invalid recurring date config');
   }
