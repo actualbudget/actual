@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canFitCompactCategoryLabels,
+  countGraphemes,
   getCompactLabelCapacity,
   hasRoomForCompactXAxis,
   truncateToCapacity,
@@ -27,6 +28,11 @@ describe('compactXAxis', () => {
     expect(truncateToCapacity('Food', 10)).toBe('Food');
     expect(truncateToCapacity('Entertainment', 6)).toBe('Enter…');
     expect(truncateToCapacity('Car insurance', 5)).toBe('Car…');
+  });
+
+  it('counts emoji as one character each', () => {
+    expect('👨‍👩‍👧‍👦'.length).toBe(11);
+    expect(countGraphemes('👨‍👩‍👧‍👦 Family')).toBe(8);
   });
 
   it('never cuts an emoji in half', () => {

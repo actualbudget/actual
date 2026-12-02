@@ -33,6 +33,7 @@ import {
   COMPACT_X_AXIS_FONT_SIZE,
   COMPACT_X_AXIS_HEIGHT,
   COMPACT_X_AXIS_TICK_SIZE,
+  countGraphemes,
   getCompactLabelCapacity,
   hasRoomForCompactXAxis,
   truncateToCapacity,
@@ -263,8 +264,8 @@ export function BarGraph({
   };
 
   const longestLabelLength = data[splitData]
-    .map(c => c[yAxis])
-    .reduce((acc, cur) => (cur.length > acc ? cur.length : acc), 0);
+    .map(c => countGraphemes(c[yAxis]))
+    .reduce((acc, cur) => (cur > acc ? cur : acc), 0);
 
   const largestValue = data[splitData]
     .map(c => c[balanceTypeOp])

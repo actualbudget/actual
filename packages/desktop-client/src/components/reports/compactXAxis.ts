@@ -39,6 +39,11 @@ function splitGraphemes(value: string) {
   return Array.from(graphemeSegmenter.segment(value), s => s.segment);
 }
 
+// Counts visible characters, so a family emoji counts as one and not eleven
+export function countGraphemes(value: string) {
+  return splitGraphemes(value).length;
+}
+
 export function hasRoomForCompactXAxis(chartHeight: number) {
   return chartHeight >= MIN_CHART_HEIGHT_FOR_X_AXIS;
 }
