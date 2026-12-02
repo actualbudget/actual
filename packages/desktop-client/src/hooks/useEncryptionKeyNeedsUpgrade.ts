@@ -1,6 +1,8 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import { useQuery } from '@tanstack/react-query';
 
+import { useServerURL } from '#components/ServerContext';
+
 import { useMetadataPref } from './useMetadataPref';
 
 /**
@@ -9,12 +11,14 @@ import { useMetadataPref } from './useMetadataPref';
  */
 export function useEncryptionKeyNeedsUpgrade() {
   const [encryptKeyId] = useMetadataPref('encryptKeyId');
+  const serverURL = useServerURL();
 
   const { data } = useQuery({
     // Keyed by the key id, so the answer resets as soon as a new key exists
     queryKey: ['encryption', 'key-needs-upgrade', encryptKeyId],
     queryFn: () => send('key-needs-upgrade'),
-    enabled: !!encryptKeyId,
+    // The answer comes from the server
+    enabled: !!encryptKeyId && !!serverURL,
     // A key never changes after it is generated
     staleTime: Infinity,
   });
