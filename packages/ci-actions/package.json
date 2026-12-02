@@ -2,6 +2,9 @@
   "name": "@actual-app/ci-actions",
   "private": true,
   "type": "module",
+  "imports": {
+    "#pr-description/*": "./src/pr-description/*"
+  },
   "scripts": {
     "tsx": "bin/tsx",
     "test": "vitest --run",
