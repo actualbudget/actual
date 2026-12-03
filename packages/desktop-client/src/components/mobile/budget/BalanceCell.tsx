@@ -134,7 +134,10 @@ export function BalanceCell({
           >
             {hasRing ? (
               <>
-                <GoalProgressRing progress={ringProgress} />
+                <GoalProgressRing
+                  progress={ringProgress}
+                  style={{ alignSelf: 'center' }}
+                />
                 {/* AutoTextSize sizes against its parent, so keep the ring out of it */}
                 <span
                   style={{

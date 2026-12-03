@@ -1,6 +1,6 @@
 {
   "name": "@actual-app/web",
-  "version": "26.11.0",
+  "version": "26.12.0",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,6 +20,10 @@
     "#accounts": "./src/accounts/index.ts",
     "#budget": "./src/budget/index.ts",
     "#payees": "./src/payees/index.ts",
+    "#payees/location-platform": {
+      "mobile": "./src/payees/location-platform.mobile.ts",
+      "default": "./src/payees/location-platform.ts"
+    },
     "#queries": "./src/queries/index.ts",
     "#redux": "./src/redux/index.ts",
     "#reports": "./src/reports/index.ts",
@@ -144,7 +148,7 @@
     "build:mobile": "vite build --mode=mobile",
     "generate:i18n": "i18next",
     "test": "vitest --run",
-    "validate:theme-catalog": "node --experimental-strip-types bin/validate-theme-catalog.mts",
+    "validate:theme-catalog": "node --import=extensionless/register --experimental-strip-types bin/validate-theme-catalog.mts",
     "e2e": "npx playwright test --browser=chromium",
     "vrt": "cross-env VRT=true npx playwright test --browser=chromium",
     "playwright": "playwright",
@@ -157,6 +161,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.4.2",
     "@capacitor/filesystem": "^8.1.5",
+    "@capacitor/geolocation": "^8.2.5",
     "@capacitor/haptics": "^8.0.2",
     "@capacitor/share": "^8.0.3",
     "@codemirror/autocomplete": "^6.20.3",
@@ -194,9 +199,10 @@
     "date-fns": "^4.4.0",
     "downshift": "9.4.0",
     "es-toolkit": "^1.52.0",
+    "extensionless": "^2.0.6",
     "fzf": "^0.5.2",
     "hyperformula": "^3.5.0",
-    "i18next": "^26.4.4",
+    "i18next": "^27.2.10",
     "i18next-parser": "^9.4.0",
     "i18next-resources-to-backend": "^1.2.3",
     "jsdom": "^30.1.2",
@@ -217,7 +223,7 @@
     "react-joyride": "^3.2.0",
     "react-markdown": "^10.1.0",
     "react-redux": "^9.3.0",
-    "react-router": "8.4.0",
+    "react-router": "8.5.1",
     "react-simple-pull-to-refresh": "^1.3.4",
     "react-spring": "^10.0.4",
     "react-swipeable": "^7.0.2",
@@ -234,5 +240,10 @@
     "vite": "^8.3.4",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.4"
+  },
+  "extensionless": {
+    "lookFor": [
+      "ts"
+    ]
   }
 }
