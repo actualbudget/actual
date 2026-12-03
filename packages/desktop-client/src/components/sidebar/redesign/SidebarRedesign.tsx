@@ -1,7 +1,5 @@
 import { useTranslation } from 'react-i18next';
 
-import { theme } from '@actual-app/components/theme';
-import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 import { useSidebar } from '#components/sidebar/SidebarProvider';
@@ -34,7 +32,7 @@ export function SidebarRedesign() {
       <View
         role="navigation"
         aria-label={t('Sidebar')}
-        style={{ flex: 1, minHeight: 0 }}
+        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
       >
         <SidebarHeader>
           {!sidebar.alwaysFloats && (
@@ -43,15 +41,6 @@ export function SidebarRedesign() {
         </SidebarHeader>
 
         <PrimaryNav />
-
-        <View
-          style={{
-            height: 1,
-            margin: `${spacing.sm}px ${spacing.md}px`,
-            backgroundColor: theme.sidebarBorder,
-            flexShrink: 0,
-          }}
-        />
 
         <AccountsSection />
 
