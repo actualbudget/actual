@@ -58,10 +58,21 @@ export function parseAmazonEmailPurchase(
     throw new Error('Email contains multiple or forwarded orders.');
   }
   const orderId = orderIds[0] ?? null;
-  const timestamp = Date.parse(header('date') ?? '');
-  const date = Number.isNaN(timestamp)
+  const rawDate = header('date') ?? '';
+  const dateParts =
+    /^(?:[a-z]{3},\s*)?(\d{1,2})\s+([a-z]{3})\s+(\d{4})\b/i.exec(rawDate);
+  const calendarTimestamp = dateParts
+    ? Date.parse(`${dateParts[1]} ${dateParts[2]} ${dateParts[3]} 00:00:00 GMT`)
+    : NaN;
+  const calendarDate = Number.isNaN(calendarTimestamp)
     ? null
-    : new Date(timestamp).toISOString().slice(0, 10);
+    : new Date(calendarTimestamp);
+  const date =
+    calendarDate &&
+    !Number.isNaN(Date.parse(rawDate)) &&
+    calendarDate.getUTCDate() === Number(dateParts?.[1])
+      ? calendarDate.toISOString().slice(0, 10)
+      : null;
   const kind =
     /^(?:your\s+)?(?:refund|return(?:ed)?(?:\s+received)?)(?:\b|:)/i.test(
       subject,

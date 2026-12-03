@@ -4,6 +4,15 @@ import { parseAmazonEmailPurchase } from './amazon-email-purchases';
 
 describe('Amazon email purchase', () => {
   it.each([
+    ['Tue, 10 Nov 2026 23:30:00 -0600', '2026-11-10'],
+    ['Tue, 10 Nov 2026 00:30:00 +0900', '2026-11-10'],
+  ])('preserves the email calendar day for timezone %s', (date, expected) => {
+    const result = parseAmazonEmailPurchase(
+      `From: orders@amazon.com\nDate: ${date}\nSubject: Delivered\n\n000-0000000-0000001`,
+    );
+    expect(result.date).toBe(expected);
+  });
+  it.each([
     ['Delivered: Synthetic Book', 'Order Total: USD 12.34', 1234, 'delivery'],
     ['Your Amazon update', 'Amount Refunded: USD 20.00', 2000, 'refund'],
   ])(
