@@ -1,5 +1,13 @@
-import { converter, parse, wcagContrast } from 'culori';
-
+import { converter, formatHex, parse, wcagContrast } from './color';
+import {
+  accentSurfaceTokens,
+  deriveAccent,
+  deriveStatus,
+  nearestWithContrast,
+  pickContrast,
+  textContrast,
+} from './derive';
+import type { DerivedAccentToken, StatusPart } from './derive';
 import type { ThemeName, TokenDefinition, TokenValue } from './types';
 
 type Palette = Record<string, string>;
@@ -12,7 +20,10 @@ type Context = {
   colors: Colors;
   palette: Palette;
   path: string[];
+  override?: TokenOverride;
 };
+
+export type TokenOverride = (name: string) => ResolvedColor | null | undefined;
 
 const toRgb = converter('rgb');
 
@@ -109,9 +120,88 @@ function resolveCss(input: string, context: Context): ResolvedColor {
   return { r: parsed.r, g: parsed.g, b: parsed.b, alpha: parsed.alpha ?? 1 };
 }
 
+function resolveDerived(
+  token: DerivedAccentToken,
+  context: Context,
+): ResolvedColor {
+  const input = (name: string) => toHex(resolveName(name, context));
+  const accentSet = deriveAccent(input('accent'), {
+    surface: input(accentSurfaceTokens.surface),
+    page: input(accentSurfaceTokens.page),
+    mobilePage: input(accentSurfaceTokens.mobilePage),
+  });
+  return resolveCss(accentSet[token], context);
+}
+
+function resolveStatus(
+  statusName: string,
+  part: StatusPart,
+  context: Context,
+): ResolvedColor {
+  const input = (name: string) => toHex(resolveName(name, context));
+  const statusSet = deriveStatus(input(statusName), {
+    surface: input(accentSurfaceTokens.surface),
+    page: input(accentSurfaceTokens.page),
+    mobilePage: input(accentSurfaceTokens.mobilePage),
+  });
+  return resolveCss(statusSet[part], context);
+}
+
+function resolveAccentTextOn(
+  surfaceName: string,
+  contrast: number,
+  context: Context,
+): ResolvedColor {
+  const surface = resolveName(surfaceName, context);
+  const accent = resolveName('accent', context);
+  return resolveCss(
+    nearestWithContrast(toHex(accent), [toHex(surface)], contrast),
+    context,
+  );
+}
+
+function resolveContrastOn(
+  fillName: string,
+  backdropName: string | undefined,
+  context: Context,
+): ResolvedColor {
+  const fill = resolveName(fillName, context);
+  const visibleFill =
+    backdropName == null
+      ? fill
+      : composite(fill, resolveName(backdropName, context));
+  return resolveCss(pickContrast(toHex(visibleFill)), context);
+}
+
+export function isComputedValue(value: TokenValue) {
+  return (
+    typeof value === 'object' &&
+    ('derive' in value ||
+      'accentTextOn' in value ||
+      'contrastOn' in value ||
+      'statusOf' in value)
+  );
+}
+
 function resolveValue(value: TokenValue, context: Context): ResolvedColor {
   if (typeof value === 'string') {
     return resolveCss(context.palette[value], context);
+  }
+  if ('derive' in value) {
+    return resolveDerived(value.derive, context);
+  }
+  if ('accentTextOn' in value) {
+    return resolveAccentTextOn(
+      value.accentTextOn,
+      value.contrast ?? textContrast,
+      context,
+    );
+  }
+  if ('contrastOn' in value) {
+    return resolveContrastOn(value.contrastOn, value.over, context);
+  }
+  if ('statusOf' in value) {
+    return resolveStatus(value.statusOf, value.part, context);
   }
   if ('ref' in value) {
     return resolveName(value.ref, context);
@@ -120,7 +210,7 @@ function resolveValue(value: TokenValue, context: Context): ResolvedColor {
 }
 
 function resolveName(name: string, context: Context): ResolvedColor {
-  if (!(name in context.colors)) {
+  if (!Object.hasOwn(context.colors, name)) {
     throw new Error(`unknown token "${name}"`);
   }
   if (context.path.includes(name)) {
@@ -128,10 +218,18 @@ function resolveName(name: string, context: Context): ResolvedColor {
       `circular reference: ${[...context.path, name].join(' -> ')}`,
     );
   }
+  const overridden = context.override?.(name);
+  if (overridden != null) {
+    return overridden;
+  }
   const definition = context.colors[name];
   const value =
     'all' in definition ? definition.all : definition[context.theme];
   return resolveValue(value, { ...context, path: [...context.path, name] });
+}
+
+export function toHex(color: ResolvedColor) {
+  return formatHex({ mode: 'rgb', ...color });
 }
 
 export function resolveToken(
@@ -139,8 +237,9 @@ export function resolveToken(
   theme: ThemeName,
   colors: Colors,
   palette: Palette,
+  override?: TokenOverride,
 ) {
-  return resolveName(name, { theme, colors, palette, path: [] });
+  return resolveName(name, { theme, colors, palette, path: [], override });
 }
 
 export function composite(
