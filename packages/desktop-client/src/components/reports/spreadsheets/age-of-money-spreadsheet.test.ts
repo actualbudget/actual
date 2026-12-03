@@ -1,10 +1,6 @@
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
 import { describe, expect, it } from 'vitest';
 
-import type {
-  Transaction,
-  TransactionWithCategory,
-} from './age-of-money-spreadsheet';
 import {
   buildTransferInclusionFilter,
   calculateAgeOfMoney,
@@ -13,6 +9,10 @@ import {
   calculateTrend,
   classifyTransactions,
   formatPeriodLabel,
+} from './age-of-money-spreadsheet';
+import type {
+  Transaction,
+  TransactionWithCategory,
 } from './age-of-money-spreadsheet';
 
 describe('Age of Money calculations', () => {
@@ -669,6 +669,44 @@ describe('Age of Money calculations', () => {
             $and: [
               { 'payee.transfer_acct.offbudget': false },
               { 'payee.transfer_acct': { $eq: 'credit-card' } },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('treats account group filters like account filters', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account_group', op: 'is', value: 'cards' },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              { 'payee.transfer_acct.account_group_id': { $ne: 'cards' } },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('keeps transfers to ungrouped accounts for an empty account group list', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account_group', op: 'oneOf', value: [] },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              { 'payee.transfer_acct': { $ne: null } },
             ],
           },
         ],
