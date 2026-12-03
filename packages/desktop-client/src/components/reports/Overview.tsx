@@ -814,26 +814,13 @@ export function Overview({ dashboard }: OverviewProps) {
                 resizeConfig={{
                   enabled: currentBreakpoint === 'desktop' && isEditing,
                 }}
-                onDragStart={
-                  currentBreakpoint === 'desktop'
-                    ? lockDragMinHeight
-                    : undefined
-                }
-                onDragStop={
-                  currentBreakpoint === 'desktop'
-                    ? unlockDragMinHeight
-                    : undefined
-                }
-                onResizeStart={
-                  currentBreakpoint === 'desktop'
-                    ? lockDragMinHeight
-                    : undefined
-                }
-                onResizeStop={
-                  currentBreakpoint === 'desktop'
-                    ? unlockDragMinHeight
-                    : undefined
-                }
+                // Starts are gated by dragConfig/resizeConfig.enabled (desktop +
+                // editing). Keep stop handlers always mounted so a mid-gesture
+                // breakpoint change still clears the min-height lock.
+                onDragStart={lockDragMinHeight}
+                onDragStop={unlockDragMinHeight}
+                onResizeStart={lockDragMinHeight}
+                onResizeStop={unlockDragMinHeight}
                 onLayoutChange={
                   currentBreakpoint === 'desktop' ? onLayoutChange : undefined
                 }
