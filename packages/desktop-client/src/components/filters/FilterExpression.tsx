@@ -135,7 +135,10 @@ export function FilterExpression<T extends RuleConditionEntity>({
             element instanceof HTMLElement &&
             (element.closest('[data-testid="account-autocomplete-modal"]') ||
               element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]'))
+              element.closest('[data-testid="category-autocomplete-modal"]') ||
+              element.closest(
+                '[data-testid="account-group-autocomplete-modal"]',
+              ))
           ) {
             return false;
           }

@@ -5,6 +5,7 @@ import { Button } from '@actual-app/components/button';
 import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { getNumberFormat } from '@actual-app/core/shared/util';
 
 import { hapticKeyPress } from '#util/haptics';
 
@@ -20,6 +21,8 @@ export function CalculatorButtons({
   readonly onInteractionStart?: () => void;
   readonly style?: CSSProperties;
 }) {
+  const { decimalSeparator } = getNumberFormat();
+
   const focusInput = () => {
     inputRef.current?.focus({ preventScroll: true });
   };
@@ -232,10 +235,10 @@ export function CalculatorButtons({
         <CalculatorButton
           onInteractionStart={onInteractionStart}
           onPress={() => {
-            insertExpression('.');
+            insertExpression(decimalSeparator);
           }}
         >
-          .
+          {decimalSeparator}
         </CalculatorButton>
         <CalculatorButton
           onInteractionStart={onInteractionStart}
