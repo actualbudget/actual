@@ -2114,7 +2114,7 @@ export function convertToSankeyData(
   const nodes = Array.from(graph, ([key, data]) => ({
     key,
     name: data.labelKey
-      ? t(data.labelKey, data.labelParams)
+      ? t(data.labelKey, data.labelParams ?? {})
       : (data.name ?? key),
     percentageLabel: data.percentageLabel ?? '',
     color: data.color ?? undefined,
