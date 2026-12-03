@@ -130,12 +130,28 @@ bill, or financial bill. Approve only after reviewing the evidence; approval
 creates or updates a normal Actual schedule. You can defer, reject, or reopen a
 candidate without changing past transactions.
 
-For an Amazon purchase, open its account and select **Amazon review**. Choose
-one supported Amazon JSON export or a downloaded order, shipment, or refund
-`.eml` message (10 MB or smaller). Actual discards the raw upload after
-parsing and does not connect to your mailbox. It persists only normalized review
-metadata so you can reopen the review; it does not retain the original JSON or
-email. It displays possible charge matches and item/tax/shipping/refund
+For an Amazon purchase, open its account and select **Amazon review**. Under
+**Attach email purchase details**, choose or drop multiple downloaded `.eml`
+or Yahoo raw `.txt` emails using **Amazon emails**. Review each preview and
+choose a transaction explicitly. When the amount or currency is unknown, check
+the acknowledgment before selecting **Attach purchase details**. A priced
+email can show possible matches; verify the transaction before attaching.
+Existing personal notes are preserved, and the attached purchase details persist
+in the transaction note. Reimporting the same details does not append another
+copy. The normal Actual **Undo** action reverses an attachment. Files and
+unmatched previews are transient and closing the review discards them; upload
+them again to continue. No mailbox connection or new database is needed.
+
+Auto-categorize can use recognized purchase descriptions from attached notes
+after you explicitly consent to its disclosure. Unrelated personal notes and
+order identifiers are not sent as purchase evidence. Applying or undoing a
+category does not remove the purchase note.
+
+The **Legacy JSON and structured review** section still accepts one supported
+Amazon JSON export or downloaded order, shipment, or refund `.eml` message
+(10 MB or smaller). It discards the raw upload after parsing and persists
+normalized review metadata so you can reopen the review. It displays possible
+charge matches and item/tax/shipping/refund
 allocations. Set Actual's default currency to match the imported file. For an
 eligible match, optionally choose categories and explicitly apply the review.
 A selected category on a single allocation updates the transaction directly;

@@ -1,8 +1,12 @@
+import { extractAmazonPurchaseNotes } from './finance/amazon-purchase-notes';
+
 export const maximumCategorizationCandidates = 5_000;
 export const maximumCategorizationProviderBatchSize = 25;
 export const maximumCategorizationReceiptEvidenceBytes = 8 * 1024;
 export const maximumCategorizationReceiptMerchantLength = 128;
 export const maximumCategorizationReceiptTranscriptLength = 4_000;
+const maximumCategorizationAmazonPurchases = 20;
+const maximumCategorizationAmazonCodePoints = 4_000;
 
 export type CategorizationConfidence = 'high' | 'medium' | 'low';
 
@@ -17,6 +21,7 @@ export type CategorizationTransactionSnapshot = {
   importedPayee?: string | null;
   isChild?: boolean;
   isParent?: boolean;
+  notes?: string | null;
   parentId?: string | null;
   payeeId?: string | null;
   payeeIsTransfer?: boolean;
@@ -51,6 +56,7 @@ export type PreparedCategorizationCandidate = {
   description?: string;
   direction: CategorizationTransactionDirection;
   fingerprint: string;
+  notes?: string | null;
   payee?: string;
   receiptEvidence?: CategorizationReceiptEvidence;
   transactionId: string;
@@ -72,8 +78,18 @@ export type CategorizationReceiptSource = {
   transcriptRevision: number;
 };
 
+type CategorizationAmazonPurchase = {
+  summary: string;
+  amount?: number;
+  currency?: string;
+};
+
 export type CategorizationGatewayCandidate = {
   account?: string;
+  amazon?: {
+    purchases: CategorizationAmazonPurchase[];
+    truncated?: true;
+  };
   amount: string;
   candidate_id: string;
   currency: string;
@@ -135,6 +151,7 @@ export function categorizationTransactionFingerprint(
     transaction.payeeName ?? null,
     transaction.importedPayee ?? null,
     transaction.categoryId ?? null,
+    transaction.notes ?? null,
   ]);
 }
 
@@ -154,7 +171,7 @@ export function createCategorizationReceiptEvidence(
     receipt.merchant ?? '',
     maximumCategorizationReceiptMerchantLength,
   );
-  const preparedTranscript = redactCategorizationReceiptTranscript(
+  const preparedTranscript = redactCategorizationSensitiveText(
     receipt.transcript,
   );
   const transcript = limitReceiptTranscript(
@@ -303,6 +320,7 @@ export function prepareCategorizationCandidates({
         transactionFingerprint,
         null,
       ),
+      notes: transaction.notes,
       payee:
         payeeName && payeeName !== importedDescription ? payeeName : undefined,
       transactionId: transaction.transactionId,
@@ -339,18 +357,110 @@ export function toCategorizationGatewayCandidate(
     description: candidate.description,
     direction: candidate.direction,
     payee: candidate.payee,
-    ...(candidate.receiptEvidence
-      ? {
-          receipt: {
-            ...(candidate.receiptEvidence.merchant
-              ? { merchant: candidate.receiptEvidence.merchant }
-              : {}),
-            transcript: candidate.receiptEvidence.transcript,
-            ...(candidate.receiptEvidence.truncated ? { truncated: true } : {}),
-          },
-        }
-      : {}),
+    ...toCategorizationGatewayEvidence(candidate),
   };
+}
+
+function toCategorizationGatewayEvidence(
+  candidate: PreparedCategorizationCandidate,
+): Pick<CategorizationGatewayCandidate, 'amazon' | 'receipt'> {
+  const reviewedReceipt = candidate.receiptEvidence;
+  let receipt: CategorizationGatewayCandidate['receipt'] = reviewedReceipt
+    ? {
+        ...(reviewedReceipt.merchant
+          ? { merchant: reviewedReceipt.merchant }
+          : {}),
+        transcript: reviewedReceipt.transcript,
+        ...(reviewedReceipt.truncated ? { truncated: true } : {}),
+      }
+    : undefined;
+  const notes = candidate.notes
+    ? extractAmazonPurchaseNotes(candidate.notes)
+    : [];
+  if (notes.length === 0) return receipt ? { receipt } : {};
+
+  const minimumReceipt = receipt
+    ? {
+        ...receipt,
+        transcript: Array.from(receipt.transcript)[0],
+        truncated: true,
+      }
+    : undefined;
+  const purchases: CategorizationAmazonPurchase[] = [];
+  let truncated = notes.length > maximumCategorizationAmazonPurchases;
+  let availableCodePoints = maximumCategorizationAmazonCodePoints;
+  for (const note of notes.slice(0, maximumCategorizationAmazonPurchases)) {
+    const summary = redactAmazonPurchaseSummary(
+      note.summary,
+      note.sourceKey,
+      note.orderId,
+    );
+    if (!summary) continue;
+    const purchase: CategorizationAmazonPurchase = {
+      summary: '',
+      ...(note.amount !== null && note.currency !== null
+        ? { amount: note.amount, currency: note.currency }
+        : {}),
+    };
+    purchases.push(purchase);
+    purchase.summary = largestEvidencePrefix(
+      Array.from(summary).slice(0, availableCodePoints),
+      prefix => {
+        purchase.summary = prefix;
+        return (
+          evidenceByteLength({
+            amazon: { purchases, truncated: true },
+            receipt: minimumReceipt,
+          }) <= maximumCategorizationReceiptEvidenceBytes
+        );
+      },
+    ).trimEnd();
+    if (!purchase.summary) purchases.pop();
+    availableCodePoints -= Array.from(purchase.summary).length;
+    if (purchase.summary !== summary) {
+      truncated = true;
+      break;
+    }
+  }
+  if (!purchases.length) return receipt ? { receipt } : {};
+  const amazon = {
+    purchases,
+    ...(truncated ? { truncated: true as const } : {}),
+  };
+  if (
+    receipt &&
+    evidenceByteLength({ amazon, receipt }) >
+      maximumCategorizationReceiptEvidenceBytes
+  ) {
+    const truncatedReceipt = { ...receipt, truncated: true as const };
+    truncatedReceipt.transcript = largestEvidencePrefix(
+      Array.from(receipt.transcript),
+      transcript =>
+        evidenceByteLength({
+          amazon,
+          receipt: { ...truncatedReceipt, transcript },
+        }) <= maximumCategorizationReceiptEvidenceBytes,
+    ).trimEnd();
+    receipt = truncatedReceipt;
+  }
+  return { amazon, ...(receipt ? { receipt } : {}) };
+}
+
+function largestEvidencePrefix(
+  characters: string[],
+  fits: (prefix: string) => boolean,
+): string {
+  let start = 0;
+  let end = characters.length;
+  while (start < end) {
+    const length = Math.ceil((start + end) / 2);
+    if (fits(characters.slice(0, length).join(''))) {
+      start = length;
+    } else {
+      end = length - 1;
+    }
+  }
+  return characters.slice(0, start).join('');
 }
 
 export function validateCategorizationProposals(
@@ -536,7 +646,57 @@ function limitReceiptTranscript(value: string, maximum: number): string {
     .join('');
 }
 
-function redactCategorizationReceiptTranscript(value: string): string {
+function redactAmazonPurchaseSummary(
+  summary: string,
+  sourceKey: string,
+  orderId: string | null,
+): string {
+  const normalized = summary.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  const withoutLocalIdentifiers = normalized.replaceAll(sourceKey, ' ');
+  const withoutOrderId = orderId
+    ? withoutLocalIdentifiers.replaceAll(orderId, ' ')
+    : withoutLocalIdentifiers;
+  return redactCategorizationSensitiveText(
+    withoutOrderId
+      .replace(/\b(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/gi, ' ')
+      .replace(
+        /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu,
+        ' ',
+      )
+      .replace(/\b\d{3}[-‐‑–— ]\d{7}[-‐‑–— ]\d{7}\b/g, '')
+      .replace(/\bemail:[a-f\d]+:(?:delivery|order|refund)\b/gi, '')
+      .replace(/(?:[•*x]\s*){2,}\d{4}\b/gi, '')
+      .replace(
+        /\b(?:cvv2?|cvc2?|cid|(?:card\s+)?security code)\s*[:#=-]?\s*\d{3,4}\b/gi,
+        ' ',
+      )
+      .replace(
+        /\b(?:exp(?:iry|iration)?|expires?)(?:\s+date)?[.\s]*[:#=-]?\s*(?:0?[1-9]|1[0-2])\s*[/.-]\s*(?:\d{4}|\d{2})\b/gi,
+        ' ',
+      )
+      .replace(
+        /\b(?:message-id|reply-to|from|to|subject|received|date|mailing address|shipping address|billing address|payment method|ship to|sold to)\s*:.*/i,
+        '',
+      )
+      .replace(
+        /\b(?:p\.?\s*o\.?|post office)\s+box\s+(?:no\.?\s*)?#?\s*[a-z\d-]*\d[a-z\d-]*\b.*/gi,
+        '',
+      )
+      .replace(
+        /\b\d{1,6}\s+(?:[\p{L}\d.'-]+\s+){1,5}(?:street|st|avenue|ave|road|rd|boulevard|blvd|drive|dr|lane|ln|court|ct|way|place|pl)\b\.?[^\n]*/giu,
+        '',
+      ),
+  )
+    .replace(
+      /\b(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z]{2,63}\b(?:[/:?#]\S*)?/gi,
+      '',
+    )
+    .replace(/\[redacted[^\]]*\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function redactCategorizationSensitiveText(value: string): string {
   return value
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[redacted email]')
     .replace(
@@ -574,5 +734,9 @@ function redactCategorizationReceiptTranscript(value: string): string {
 function receiptEvidenceByteLength(
   value: CategorizationReceiptEvidence,
 ): number {
+  return evidenceByteLength(value);
+}
+
+function evidenceByteLength(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }

@@ -8,6 +8,7 @@ import {
   buildAmazonPaymentSources,
   matchAmazonPayments,
 } from '#shared/finance/amazon';
+import { amazonPurchaseTargetFingerprint } from '#shared/finance/amazon-purchase-notes';
 import { detectRecurringPayments } from '#shared/finance/recurring-detector';
 import { financeCategorizationPreferenceId } from '#types/finance';
 
@@ -73,6 +74,148 @@ async function currentTransactions() {
     'SELECT * FROM v_transactions WHERE tombstone = 0 ORDER BY id',
   );
 }
+
+describe('Amazon purchase note apply', () => {
+  beforeEach(async () => {
+    await global.emptyDatabase()();
+    prefs.unloadPrefs();
+    await prefs.loadPrefs();
+    clearUndo();
+    await db.insertAccount({ id: 'checking', name: 'Checking' });
+    await db.insertCategoryGroup({
+      id: 'group',
+      name: 'Expenses',
+      is_income: 0,
+    });
+    await db.insertCategory({
+      id: 'category',
+      name: 'Category',
+      cat_group: 'group',
+      is_income: 0,
+    });
+    await db.insertPayee({ id: 'payee', name: 'Amazon' });
+    await db.insertTransaction({
+      id: 'purchase',
+      account: 'checking',
+      amount: -1299,
+      date: '2026-11-10',
+      notes: 'Original',
+      category: 'category',
+      payee: 'payee',
+    });
+  });
+  afterEach(async () => {
+    prefs.unloadPrefs();
+    clearUndo();
+    await global.emptyDatabase()();
+  });
+  it('adds only a note and restores it with undo; stale and wrong-budget previews do not write', async () => {
+    const transaction = (await db.getTransaction('purchase'))!;
+    const budgetId = prefs.getPrefs().id;
+    if (!budgetId) throw new Error('Missing test budget id');
+    const request = {
+      expectedBudgetId: budgetId,
+      expectedTargetFingerprint: amazonPurchaseTargetFingerprint(transaction),
+      transactionId: 'purchase',
+      draft: {
+        sourceKey: 'order:123',
+        orderId: null,
+        date: null,
+        amount: null,
+        currency: null,
+        summary: 'Safety Equipment',
+      },
+    };
+    await expect(
+      runHandler(app.handlers['finance/amazon/apply-purchase-note'], {
+        ...request,
+        expectedBudgetId: 'wrong',
+      }),
+    ).rejects.toThrow();
+    await db.updateTransaction({ id: 'purchase', notes: 'User edit' });
+    await expect(
+      runHandler(app.handlers['finance/amazon/apply-purchase-note'], {
+        ...request,
+      }),
+    ).rejects.toThrow();
+    expect((await db.getTransaction('purchase'))?.notes).toBe('User edit');
+    const edited = (await db.getTransaction('purchase'))!;
+    await runHandler(app.handlers['finance/amazon/apply-purchase-note'], {
+      ...request,
+      expectedTargetFingerprint: amazonPurchaseTargetFingerprint(edited),
+    });
+    expect(await db.getTransaction('purchase')).toMatchObject({
+      amount: -1299,
+      category: 'category',
+      payee: 'payee',
+      notes: expect.stringContaining('Safety Equipment'),
+    });
+    await runMutator(() => undo());
+    expect(await db.getTransaction('purchase')).toMatchObject({
+      amount: -1299,
+      category: 'category',
+      payee: 'payee',
+      notes: 'User edit',
+    });
+  });
+  it('rejects an ineligible reconciled transaction without writing', async () => {
+    await db.updateTransaction({ id: 'purchase', reconciled: true });
+    const transaction = (await db.getTransaction('purchase'))!;
+    const budgetId = prefs.getPrefs().id;
+    if (!budgetId) throw new Error('Missing test budget id');
+    await expect(
+      runHandler(app.handlers['finance/amazon/apply-purchase-note'], {
+        expectedBudgetId: budgetId,
+        expectedTargetFingerprint: amazonPurchaseTargetFingerprint(transaction),
+        transactionId: 'purchase',
+        draft: {
+          sourceKey: 'order:123',
+          orderId: null,
+          date: null,
+          amount: null,
+          currency: null,
+          summary: 'Safety Equipment',
+        },
+      }),
+    ).rejects.toThrow();
+    expect((await db.getTransaction('purchase'))?.notes).toBe('Original');
+  });
+  it('rejects attaching an already linked source to another transaction in the account', async () => {
+    await db.insertTransaction({
+      id: 'other',
+      account: 'checking',
+      amount: -1299,
+      date: '2026-11-10',
+    });
+    const budgetId = prefs.getPrefs().id;
+    if (!budgetId) throw new Error('Missing test budget id');
+    const draft = {
+      sourceKey: 'email:test:delivery',
+      orderId: null,
+      date: null,
+      amount: null,
+      currency: null,
+      summary: 'Item',
+    };
+    const first = (await db.getTransaction('purchase'))!;
+    await runHandler(app.handlers['finance/amazon/apply-purchase-note'], {
+      expectedBudgetId: budgetId,
+      expectedTargetFingerprint: amazonPurchaseTargetFingerprint(first),
+      transactionId: first.id,
+      draft: { ...draft, sourceKey: 'email:test:refund' },
+    });
+    const other = (await db.getTransaction('other'))!;
+    await expect(
+      runHandler(app.handlers['finance/amazon/apply-purchase-note'], {
+        expectedBudgetId: budgetId,
+        expectedTargetFingerprint: amazonPurchaseTargetFingerprint(other),
+        transactionId: other.id,
+        draft,
+      }),
+    ).rejects.toThrow();
+    expect((await db.getTransaction('other'))?.notes).toBeFalsy();
+  });
+});
 
 test('runtime-validates every native reconciliation decision value', () => {
   expect(isReconciliationDecision('merge')).toBe(true);

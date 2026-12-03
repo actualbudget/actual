@@ -4,6 +4,7 @@ import {
   categorizationFingerprint,
   createCategorizationReceiptEvidence,
 } from '#shared/finance-categorization';
+import { createAmazonPurchaseNote } from '#shared/finance/amazon-purchase-notes';
 
 import { applyFinanceCategorization } from './categorization';
 
@@ -263,4 +264,77 @@ describe('applyFinanceCategorization', () => {
       skipped: [{ reason: 'stale', transactionId: 'receipt-transaction' }],
     });
   });
+
+  it.each(['updated', 'removed', 'unchanged'] as const)(
+    'revalidates an Amazon note that was %s after preview',
+    async status => {
+      const note = createAmazonPurchaseNote({
+        sourceKey: 'msg:amazon',
+        orderId: null,
+        date: null,
+        currency: null,
+        amount: null,
+        summary: 'Boots',
+      });
+      const transaction = {
+        id: 'amazon-transaction',
+        account: 'checking',
+        amount: -1_000,
+        category: null,
+        date: '2026-08-01',
+        imported_payee: 'AMAZON',
+        payee: 'market',
+        is_child: false,
+        is_parent: false,
+        parent_id: null,
+        transfer_id: null,
+        reconciled: false,
+        tombstone: false,
+        notes:
+          status === 'removed'
+            ? 'Personal note'
+            : status === 'updated'
+              ? note.replace('Boots', 'Milk')
+              : note,
+      };
+      vi.mocked(db.getTransaction).mockResolvedValue(transaction);
+      const result = await applyFinanceCategorization({
+        includeCategorized: false,
+        proposals: [
+          {
+            categoryId: 'groceries',
+            fingerprint: categorizationFingerprint({
+              accountId: transaction.account,
+              accountName: 'Checking',
+              amount: transaction.amount,
+              categoryId: transaction.category,
+              date: transaction.date,
+              importedPayee: transaction.imported_payee,
+              payeeId: transaction.payee,
+              payeeName: 'Market',
+              transactionId: transaction.id,
+              notes: note,
+            }),
+            transactionId: transaction.id,
+          },
+        ],
+      });
+      if (status === 'unchanged') {
+        expect(result).toEqual({
+          appliedTransactionIds: [transaction.id],
+          skipped: [],
+        });
+        expect(batchUpdateTransactions).toHaveBeenCalledWith({
+          updated: [{ id: transaction.id, category: 'groceries' }],
+          runTransfers: false,
+        });
+      } else {
+        expect(result).toEqual({
+          appliedTransactionIds: [],
+          skipped: [{ reason: 'stale', transactionId: transaction.id }],
+        });
+        expect(batchUpdateTransactions).not.toHaveBeenCalled();
+      }
+    },
+  );
 });

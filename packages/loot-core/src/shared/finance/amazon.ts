@@ -81,8 +81,12 @@ export type AmazonTransaction = Readonly<{
   payee?: string | null;
   payee_name?: string | null;
   imported_payee?: string | null;
+  imported_id?: string | null;
+  sort_order?: number | null;
+  schedule?: string | null;
   is_parent?: boolean;
   is_child?: boolean;
+  parent_id?: string | null;
   starting_balance_flag?: boolean;
   reconciled?: boolean;
   tombstone?: boolean;
@@ -1320,7 +1324,7 @@ function labelledValues(text: string, labels: readonly string[]): string[] {
     .filter(Boolean);
 }
 
-function extractVisibleEmailText(contents: string): string {
+export function extractVisibleEmailText(contents: string): string {
   const boundary = contents.match(/boundary=["']?([^"';\s]+)/i)?.[1];
   const parts = boundary
     ? contents.split(
@@ -1348,7 +1352,7 @@ function extractVisibleEmailText(contents: string): string {
     .join('\n');
 }
 
-function decodeBase64(value: string): string {
+export function decodeBase64(value: string): string {
   const compact = value.replace(/\s/g, '');
   if (
     !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
@@ -1363,7 +1367,7 @@ function decodeBase64(value: string): string {
   );
 }
 
-function decodeQuotedPrintable(value: string): string {
+export function decodeQuotedPrintable(value: string): string {
   const bytes: number[] = [];
   const unfolded = value.replace(/=\r?\n/g, '');
   for (let index = 0; index < unfolded.length; index += 1) {

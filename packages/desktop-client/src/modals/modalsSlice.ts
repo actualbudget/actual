@@ -58,6 +58,8 @@ export type Modal =
       name: 'amazon-import-review';
       options: {
         transactions: AmazonTransaction[];
+        accountId?: string;
+        eligibleAccountIds?: string[];
         onApplied: () => Promise<void>;
       };
     }

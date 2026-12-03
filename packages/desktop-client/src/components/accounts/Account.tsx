@@ -672,8 +672,12 @@ class AccountInternal extends PureComponent<
             ? null
             : (payeeNames.get(transaction.payee) ?? null),
         imported_payee: transaction.imported_payee ?? null,
+        imported_id: transaction.imported_id ?? null,
+        sort_order: transaction.sort_order ?? null,
+        schedule: transaction.schedule ?? null,
         is_parent: transaction.is_parent,
         is_child: transaction.is_child,
+        parent_id: transaction.parent_id ?? null,
         starting_balance_flag: transaction.starting_balance_flag,
         reconciled: transaction.reconciled,
         tombstone: transaction.tombstone,
@@ -684,7 +688,19 @@ class AccountInternal extends PureComponent<
         pushModal({
           modal: {
             name: 'amazon-import-review',
-            options: { transactions, onApplied: this.refetchTransactions },
+            options: {
+              transactions,
+              accountId: this.props.accounts.find(
+                account => account.id === this.props.accountId,
+              )?.id,
+              eligibleAccountIds: this.props.accounts
+                .filter(
+                  account =>
+                    !account.offbudget && !account.closed && !account.tombstone,
+                )
+                .map(account => account.id),
+              onApplied: this.refetchTransactions,
+            },
           },
         }),
       );

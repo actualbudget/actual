@@ -31,6 +31,8 @@ import type { Modal as ModalType } from '#modals/modalsSlice';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
+import { AmazonEmailNotes } from './AmazonEmailNotes';
+
 type Props = Extract<ModalType, { name: 'amazon-import-review' }>['options'];
 type AmazonReviewDecision = 'deferred' | 'rejected' | 'applied';
 type AmazonManualReviewDecision = Exclude<AmazonReviewDecision, 'applied'>;
@@ -41,7 +43,12 @@ type AmazonApplyOptions = Readonly<{
   applySplit: boolean;
   categoryIdsByAllocationId: Readonly<Record<string, string | null>>;
 }>;
-export function AmazonImportReviewModal({ transactions, onApplied }: Props) {
+export function AmazonImportReviewModal({
+  transactions,
+  accountId,
+  eligibleAccountIds,
+  onApplied,
+}: Props) {
   const { t } = useTranslation();
   const { currency: budgetCurrency } = useFormat();
   const dispatch = useDispatch();
@@ -320,166 +327,179 @@ export function AmazonImportReviewModal({ transactions, onApplied }: Props) {
               flexDirection: 'column',
             }}
           >
-            <Text>
-              <Trans>
-                Select one Amazon order JSON export or downloaded order,
-                shipment, or refund .eml message. Actual never uploads it or
-                connects to your mailbox. It discards the original file and
-                saves only compact normalized order, item, shipment, refund, and
-                review-decision data in this budget so you can reopen it.
-              </Trans>
-            </Text>
-            <input
-              aria-label={t('Amazon file')}
-              type="file"
-              accept=".json,.eml,message/rfc822,application/json"
-              disabled={isReading}
-              onChange={event => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                void onFile(file);
-              }}
+            <AmazonEmailNotes
+              transactions={transactions}
+              accountId={accountId}
+              eligibleAccountIds={eligibleAccountIds}
+              onApplied={onApplied}
             />
-            {fileName !== null && (
-              <Text
-                style={{
-                  color: theme.pageTextSubdued,
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {fileName}
-              </Text>
-            )}
-            {isReading && (
+            <details>
+              <summary>{t('Legacy JSON and structured review')}</summary>
               <Text>
-                <Trans>Reading Amazon file…</Trans>
+                <Trans>
+                  Select one Amazon order JSON export or downloaded order,
+                  shipment, or refund .eml message. Actual never uploads it or
+                  connects to your mailbox. It discards the original file and
+                  saves only compact normalized order, item, shipment, refund,
+                  and review-decision data in this budget so you can reopen it.
+                </Trans>
               </Text>
-            )}
-            {error !== null && (
-              <Text role="alert" style={{ color: theme.errorText }}>
-                {error}
-              </Text>
-            )}
-            {pendingReplacementOrders !== null && (
-              <Button
-                isDisabled={isReading}
-                onPress={() => void replaceSavedOrders()}
-              >
-                <Trans>Replace saved Amazon data</Trans>
-              </Button>
-            )}
-            {matches.map(match => {
-              const decision = decisionsByCandidateKey.get(match.candidateKey);
-              return (
-                <View
-                  key={match.candidateKey}
+              <input
+                aria-label={t('Amazon file')}
+                type="file"
+                accept=".json,.eml,message/rfc822,application/json"
+                disabled={isReading}
+                onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  void onFile(file);
+                }}
+              />
+              {fileName !== null && (
+                <Text
                   style={{
-                    padding: 12,
-                    border: `1px solid ${theme.tableBorder}`,
-                    borderRadius: 4,
-                    gap: 6,
-                    flexDirection: 'column',
+                    color: theme.pageTextSubdued,
+                    overflowWrap: 'anywhere',
                   }}
                 >
+                  {fileName}
+                </Text>
+              )}
+              {isReading && (
+                <Text>
+                  <Trans>Reading Amazon file…</Trans>
+                </Text>
+              )}
+              {error !== null && (
+                <Text role="alert" style={{ color: theme.errorText }}>
+                  {error}
+                </Text>
+              )}
+              {pendingReplacementOrders !== null && (
+                <Button
+                  isDisabled={isReading}
+                  onPress={() => void replaceSavedOrders()}
+                >
+                  <Trans>Replace saved Amazon data</Trans>
+                </Button>
+              )}
+              {matches.map(match => {
+                const decision = decisionsByCandidateKey.get(
+                  match.candidateKey,
+                );
+                return (
                   <View
+                    key={match.candidateKey}
                     style={{
-                      alignItems: 'center',
-                      flexDirection: 'row',
-                      justifyContent: 'space-between',
+                      padding: 12,
+                      border: `1px solid ${theme.tableBorder}`,
+                      borderRadius: 4,
+                      gap: 6,
+                      flexDirection: 'column',
                     }}
                   >
-                    <Text style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
-                      {match.source.description}
-                    </Text>
-                    <FinancialText style={{ fontWeight: 600 }}>
-                      {formatSourceAmount(
-                        t,
-                        match.source.amount,
-                        match.source.currency,
-                      )}
-                    </FinancialText>
-                  </View>
-                  <Text>
-                    {getStatusLabel(t, match.status)} ·{' '}
-                    {t('Score: {{score}}', { score: match.score })}
-                  </Text>
-                  <Text style={{ color: theme.pageTextSubdued }}>
-                    {match.source.date} · {match.source.currency} ·{' '}
-                    {match.reasons
-                      .map(reason => getReasonLabel(t, reason))
-                      .join(' · ')}
-                  </Text>
-                  {match.transaction !== null && (
-                    <Text style={{ overflowWrap: 'anywhere' }}>
-                      {t('Suggested transaction: {{payee}} on {{date}}', {
-                        payee:
-                          match.transaction.payee_name ??
-                          match.transaction.imported_payee ??
-                          t('Unnamed transaction'),
-                        date: match.transaction.date,
-                      })}
-                    </Text>
-                  )}
-                  {decision != null && (
-                    <Text>
-                      {t('Review status: {{status}}', {
-                        status: getDecisionLabel(t, decision.decision),
-                      })}
-                    </Text>
-                  )}
-                  {decision?.decision === 'applied' && (
-                    <Text role="status" style={{ color: theme.noticeText }}>
-                      <Trans>
-                        This review was applied. Undo restores the ledger;
-                        Reopen review changes only the review status.
-                      </Trans>
-                    </Text>
-                  )}
-                  <View style={{ gap: 3, flexDirection: 'column' }}>
-                    {match.source.allocations.map(value => (
-                      <View
-                        key={value.id}
-                        style={{
-                          flexDirection: 'row',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <Text style={{ overflowWrap: 'anywhere' }}>
-                          {value.label} · {getAllocationLabel(t, value.kind)}
-                        </Text>
-                        <FinancialText>
-                          {formatSourceAmount(
-                            t,
-                            value.amount,
-                            match.source.currency,
-                          )}
-                        </FinancialText>
-                      </View>
-                    ))}
-                  </View>
-                  {decision == null ? (
-                    <AmazonApplyControls
-                      match={match}
-                      options={getApplyOptions(match)}
-                      categories={categories}
-                      isWorking={activeCandidateKey === match.candidateKey}
-                      onChooseCategory={chooseAllocationCategory}
-                      onOptionsChange={updateApplyOptions}
-                      onApply={applyReviewedChanges}
-                      onDefer={() => void recordDecision(match, 'deferred')}
-                      onReject={() => void recordDecision(match, 'rejected')}
-                    />
-                  ) : (
-                    <Button
-                      isDisabled={activeCandidateKey === match.candidateKey}
-                      onPress={() => void reopen(match)}
+                    <View
+                      style={{
+                        alignItems: 'center',
+                        flexDirection: 'row',
+                        justifyContent: 'space-between',
+                      }}
                     >
-                      <Trans>Reopen review</Trans>
-                    </Button>
-                  )}
-                </View>
-              );
-            })}
+                      <Text
+                        style={{ fontWeight: 600, overflowWrap: 'anywhere' }}
+                      >
+                        {match.source.description}
+                      </Text>
+                      <FinancialText style={{ fontWeight: 600 }}>
+                        {formatSourceAmount(
+                          t,
+                          match.source.amount,
+                          match.source.currency,
+                        )}
+                      </FinancialText>
+                    </View>
+                    <Text>
+                      {getStatusLabel(t, match.status)} ·{' '}
+                      {t('Score: {{score}}', { score: match.score })}
+                    </Text>
+                    <Text style={{ color: theme.pageTextSubdued }}>
+                      {match.source.date} · {match.source.currency} ·{' '}
+                      {match.reasons
+                        .map(reason => getReasonLabel(t, reason))
+                        .join(' · ')}
+                    </Text>
+                    {match.transaction !== null && (
+                      <Text style={{ overflowWrap: 'anywhere' }}>
+                        {t('Suggested transaction: {{payee}} on {{date}}', {
+                          payee:
+                            match.transaction.payee_name ??
+                            match.transaction.imported_payee ??
+                            t('Unnamed transaction'),
+                          date: match.transaction.date,
+                        })}
+                      </Text>
+                    )}
+                    {decision != null && (
+                      <Text>
+                        {t('Review status: {{status}}', {
+                          status: getDecisionLabel(t, decision.decision),
+                        })}
+                      </Text>
+                    )}
+                    {decision?.decision === 'applied' && (
+                      <Text role="status" style={{ color: theme.noticeText }}>
+                        <Trans>
+                          This review was applied. Undo restores the ledger;
+                          Reopen review changes only the review status.
+                        </Trans>
+                      </Text>
+                    )}
+                    <View style={{ gap: 3, flexDirection: 'column' }}>
+                      {match.source.allocations.map(value => (
+                        <View
+                          key={value.id}
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                          }}
+                        >
+                          <Text style={{ overflowWrap: 'anywhere' }}>
+                            {value.label} · {getAllocationLabel(t, value.kind)}
+                          </Text>
+                          <FinancialText>
+                            {formatSourceAmount(
+                              t,
+                              value.amount,
+                              match.source.currency,
+                            )}
+                          </FinancialText>
+                        </View>
+                      ))}
+                    </View>
+                    {decision == null ? (
+                      <AmazonApplyControls
+                        match={match}
+                        options={getApplyOptions(match)}
+                        categories={categories}
+                        isWorking={activeCandidateKey === match.candidateKey}
+                        onChooseCategory={chooseAllocationCategory}
+                        onOptionsChange={updateApplyOptions}
+                        onApply={applyReviewedChanges}
+                        onDefer={() => void recordDecision(match, 'deferred')}
+                        onReject={() => void recordDecision(match, 'rejected')}
+                      />
+                    ) : (
+                      <Button
+                        isDisabled={activeCandidateKey === match.candidateKey}
+                        onPress={() => void reopen(match)}
+                      >
+                        <Trans>Reopen review</Trans>
+                      </Button>
+                    )}
+                  </View>
+                );
+              })}
+            </details>
             <ModalButtons style={{ marginTop: 8 }}>
               <Button onPress={() => state.close()}>
                 <Trans>Close</Trans>

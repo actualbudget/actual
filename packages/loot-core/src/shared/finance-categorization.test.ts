@@ -13,6 +13,7 @@ import type {
   CategorizationTransactionSnapshot,
   PreparedCategorizationCandidate,
 } from './finance-categorization';
+import { createAmazonPurchaseNote } from './finance/amazon-purchase-notes';
 
 function expense(
   overrides: Partial<CategorizationTransactionSnapshot> = {},
@@ -46,6 +47,38 @@ function providerCandidate(
     transactionId: `transaction-${candidateId}`,
     transactionFingerprint: 'transaction-fingerprint',
   };
+}
+
+function amazonNote(source: number, summary: string) {
+  return createAmazonPurchaseNote({
+    sourceKey: `msg:purchase-${source}`,
+    orderId: '123-4567890-1234567',
+    date: '2026-08-01',
+    amount: 499,
+    currency: 'USD',
+    summary,
+  });
+}
+
+function gatewayCandidateForNotes(notes: string, receiptTranscript?: string) {
+  const [candidate] = prepareCategorizationCandidates({
+    transactions: [expense({ notes })],
+    includeCategorized: false,
+    currency: 'USD',
+    decimalPlaces: 2,
+    createCandidateId: () => 'candidate',
+  }).candidates;
+  return toCategorizationGatewayCandidate(
+    receiptTranscript
+      ? withCategorizationReceiptEvidence(candidate, {
+          fingerprint: 'receipt-fingerprint',
+          id: 'receipt-id',
+          merchant: 'Market',
+          transcript: receiptTranscript,
+          transcriptRevision: 1,
+        })
+      : candidate,
+  );
 }
 
 describe('finance categorization', () => {
@@ -196,6 +229,134 @@ describe('finance categorization', () => {
       'receipt-fingerprint',
     );
     expect(candidate.fingerprint).not.toBe('fingerprint');
+  });
+
+  it('serializes sanitized canonical purchase summaries but never local notes metadata', () => {
+    const note = amazonNote(
+      1,
+      'Hiking boots 123-4567890-1234567 person@example.com https://private.example/a private.xyz/a •••• 6472 Visa 4242 Card 4111 1111 1111 1111 19 Maple St',
+    );
+    const payload = gatewayCandidateForNotes(
+      [
+        'unrelated-note-sentinel',
+        note,
+        note
+          .replace('Event date:', 'Invalid date:')
+          .replace('Hiking boots', 'invalid-note-sentinel'),
+        '[amazon-purchase] arbitrary-manual-block [/amazon-purchase]',
+      ].join('\n'),
+    );
+
+    expect(payload.amazon).toEqual({
+      purchases: [
+        {
+          summary: expect.stringContaining('Hiking boots'),
+          amount: 499,
+          currency: 'USD',
+        },
+      ],
+    });
+    for (const secret of [
+      'unrelated-note-sentinel',
+      'msg:purchase-1',
+      '123-4567890-1234567',
+      'person@example.com',
+      'person@',
+      'private.example',
+      'private.xyz',
+      '6472',
+      '4242',
+      '4111',
+      'Maple St',
+      'invalid-note-sentinel',
+      'arbitrary-manual-block',
+    ]) {
+      expect(JSON.stringify(payload)).not.toContain(secret);
+    }
+    expect(payload).not.toHaveProperty('notes');
+    expect(payload).not.toHaveProperty('fingerprint');
+  });
+
+  it.each([
+    {
+      privateType: 'PO box address',
+      summary: 'Hiking boots, sent to PO Box 817, Boston MA 02101',
+      privateFragments: ['PO Box 817', 'Boston MA', '02101'],
+    },
+    {
+      privateType: 'Unicode email address',
+      summary: 'Hiking boots for josé@例え.jp',
+      privateFragments: ['josé', '例え.jp'],
+    },
+    {
+      privateType: 'payment security code and expiry',
+      summary: 'Hiking boots — CVV 902; expiry 07/29',
+      privateFragments: ['902', '07/29'],
+    },
+    {
+      privateType: 'local file URL',
+      summary: 'Hiking boots at file:///C:/Users/Test/receipts/boots.pdf',
+      privateFragments: ['file://', 'C:/Users/Test/receipts/', 'boots.pdf'],
+    },
+  ])(
+    'removes $privateType from the serialized purchase payload',
+    ({ summary, privateFragments }) => {
+      const payload = gatewayCandidateForNotes(amazonNote(1, summary));
+      expect(payload.amazon?.purchases[0].summary).toContain('Hiking boots');
+      const serializedPayload = JSON.stringify(payload);
+      for (const fragment of privateFragments) {
+        expect(serializedPayload).not.toContain(fragment);
+      }
+    },
+  );
+
+  it('omits Amazon evidence when the notes contain no recognized purchase', () => {
+    expect(
+      gatewayCandidateForNotes('Hiking boots\nSummary: manually added'),
+    ).not.toHaveProperty('amazon');
+  });
+
+  it('limits Amazon evidence to the first twenty recognized sections and 4,000 code points', () => {
+    const notes = Array.from({ length: 22 }, (_, index) =>
+      amazonNote(index, `Item ${index} ${'x'.repeat(200)}`),
+    ).join('\n');
+    const { amazon } = gatewayCandidateForNotes(notes);
+    expect(amazon?.purchases).toHaveLength(20);
+    expect(amazon?.purchases[19].summary).toMatch(/^Item 19 /);
+    expect(amazon?.truncated).toBe(true);
+    expect(
+      amazon?.purchases.reduce(
+        (size, item) => size + Array.from(item.summary).length,
+        0,
+      ),
+    ).toBe(4_000);
+  });
+
+  it('fits products and reviewed receipt evidence within the shared UTF-8 JSON limit', () => {
+    const notes = Array.from({ length: 20 }, (_, index) =>
+      amazonNote(index, `Item ${index} ${'🍎'.repeat(200)}`),
+    ).join('\n');
+    const { amazon, receipt } = gatewayCandidateForNotes(
+      notes,
+      'Bananas and milk ' + '🍌'.repeat(4_000),
+    );
+    expect(amazon?.purchases[0].summary).toMatch(/^Item 0 /);
+    expect(amazon?.truncated).toBe(true);
+    expect(receipt).toMatchObject({
+      merchant: 'Market',
+      transcript: expect.stringMatching(/^B/),
+      truncated: true,
+    });
+    expect(
+      new TextEncoder().encode(JSON.stringify({ amazon, receipt })).byteLength,
+    ).toBeLessThanOrEqual(8 * 1024);
+  });
+
+  it('invalidates the local preview even when only unrelated notes change', () => {
+    const preview = expense({ notes: 'private before' });
+    expect(
+      categorizationFingerprint(expense({ notes: 'private after' })),
+    ).not.toBe(categorizationFingerprint(preview));
   });
 
   it('chunks no more than 25 candidates and requests batches sequentially', async () => {

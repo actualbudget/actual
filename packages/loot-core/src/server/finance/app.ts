@@ -28,6 +28,15 @@ import type {
   AmazonTransaction,
 } from '#shared/finance/amazon';
 import {
+  amazonPurchaseTargetFingerprint,
+  extractAmazonPurchaseNotes,
+  isEligibleAmazonPurchaseTarget,
+  sameAmazonPurchaseSource,
+  upsertAmazonPurchaseNote,
+  validateAmazonPurchaseDraft,
+} from '#shared/finance/amazon-purchase-notes';
+import type { AmazonPurchaseDraft } from '#shared/finance/amazon-purchase-notes';
+import {
   detectRecurringPayments,
   validateRecurringPaymentCandidateForApply,
 } from '#shared/finance/recurring-detector';
@@ -82,6 +91,7 @@ export type FinanceHandlers = {
   'finance/amazon/save-decision': typeof saveAmazonReviewDecision;
   'finance/amazon/reopen-decision': typeof reopenAmazonReviewDecision;
   'finance/amazon/apply': typeof applyAmazonReview;
+  'finance/amazon/apply-purchase-note': typeof applyAmazonPurchaseNote;
   'finance-categorization-status': typeof getCategorizationStatus;
   'finance-categorization-models': typeof getCategorizationModels;
   'finance-categorize': typeof categorizeTransactions;
@@ -426,6 +436,60 @@ type ApplyAmazonReviewResult = Readonly<{
   status: 'applied' | 'stale';
 }>;
 
+export async function applyAmazonPurchaseNote({
+  expectedBudgetId,
+  expectedTargetFingerprint,
+  transactionId,
+  draft,
+}: {
+  expectedBudgetId: string;
+  expectedTargetFingerprint: string;
+  transactionId: string;
+  draft: AmazonPurchaseDraft;
+}): Promise<{ status: 'applied' | 'unchanged' }> {
+  validateAmazonPurchaseDraft(draft);
+  if (!expectedBudgetId || expectedBudgetId !== prefs.getPrefs()?.id) {
+    throw new Error('Budget changed.');
+  }
+  const transaction = await db.getTransaction(transactionId);
+  const account = transaction ? await db.getAccount(transaction.account) : null;
+  if (
+    !transaction ||
+    !account ||
+    !isSafeAmazonApplyTarget(transaction, account)
+  ) {
+    throw new Error('Amazon purchase target is not safe to update.');
+  }
+  if (
+    amazonPurchaseTargetFingerprint(transaction) !== expectedTargetFingerprint
+  ) {
+    throw new Error('Transaction changed since preview.');
+  }
+  const accountNotes = await db.all<{ id: string; notes: string | null }>(
+    'SELECT id, notes FROM v_transactions WHERE account = ? AND tombstone = 0 AND id != ?',
+    [transaction.account, transaction.id],
+  );
+  if (
+    accountNotes.some(item =>
+      extractAmazonPurchaseNotes(item.notes ?? '').some(note =>
+        sameAmazonPurchaseSource(note.sourceKey, draft.sourceKey),
+      ),
+    )
+  ) {
+    throw new Error(
+      'Amazon purchase is already attached to another transaction.',
+    );
+  }
+  const notes = upsertAmazonPurchaseNote(transaction.notes, draft);
+  if (notes === (transaction.notes ?? '')) return { status: 'unchanged' };
+  await batchUpdateTransactions({
+    added: [],
+    updated: [{ id: transaction.id, notes } as TransactionEntity],
+    runTransfers: false,
+  });
+  return { status: 'applied' };
+}
+
 const maximumAmazonSplitAllocations = 100;
 
 export async function applyAmazonReview({
@@ -655,14 +719,7 @@ function isSafeAmazonApplyTarget(
   account: db.DbAccount,
 ): boolean {
   return !(
-    transaction.is_parent ||
-    transaction.is_child ||
-    transaction.parent_id ||
-    transaction.reconciled ||
-    transaction.starting_balance_flag ||
-    transaction.tombstone ||
-    transaction._deleted ||
-    transaction.transfer_id ||
+    !isEligibleAmazonPurchaseTarget(transaction) ||
     account.offbudget ||
     account.closed ||
     account.tombstone
@@ -977,6 +1034,10 @@ app.method(
   mutator(reopenAmazonReviewDecision),
 );
 app.method('finance/amazon/apply', mutator(undoable(applyAmazonReview)));
+app.method(
+  'finance/amazon/apply-purchase-note',
+  mutator(undoable(applyAmazonPurchaseNote)),
+);
 app.method('finance-categorization-status', getCategorizationStatus);
 app.method('finance-categorization-models', getCategorizationModels);
 app.method('finance-categorize', categorizeTransactions);

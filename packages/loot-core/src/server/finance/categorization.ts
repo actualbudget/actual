@@ -106,6 +106,7 @@ export async function applyFinanceCategorization({
           importedPayee: transaction.imported_payee,
           isChild: Boolean(transaction.is_child),
           isParent: Boolean(transaction.is_parent),
+          notes: transaction.notes,
           parentId: transaction.parent_id,
           payeeId: transaction.payee,
           payeeIsTransfer: Boolean(payee?.transfer_acct),

@@ -30,6 +30,7 @@ describe('categorization transaction scopes', () => {
     expect(query.limit).toBe(500);
     expect(query.offset).toBe(0);
     expect(query.tableOptions).toEqual({ splits: 'all' });
+    expect(query.selectExpressions).toContain('notes');
   });
 
   it('keeps checked off-page IDs in scope, including positive deposits', async () => {

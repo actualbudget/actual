@@ -355,12 +355,16 @@ function boxesDoNotOverlap(
   );
 }
 
-async function configureCategorizationReviewFixture(page: Page) {
+async function configureCategorizationReviewFixture(
+  page: Page,
+  inspectRequest?: (request: unknown) => void,
+) {
   await page.route('**/finance/categorize', async route => {
     const request = route.request().postDataJSON() as {
       candidates: Array<{ candidate_id: string }>;
       categories: Array<{ category_id: string }>;
     };
+    inspectRequest?.(request);
     await route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify({
@@ -859,6 +863,206 @@ test.describe('Native finance workflows', () => {
     await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
   });
 
+  test('attaches Amazon email details and categorizes without sharing private notes', async () => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await accountPage.createSingleTransaction({
+      date: '01/01/2017',
+      payee: 'Amazon email test',
+      debit: '12.34',
+      notes: 'PRIVATE-SENTINEL',
+    });
+    let providerRequest: unknown;
+    await configureCategorizationReviewFixture(page, request => {
+      providerRequest = request;
+    });
+    const email = {
+      name: 'delivery.eml',
+      mimeType: 'message/rfc822',
+      buffer: Buffer.from(
+        'From: order-update@amazon.com\r\nDate: Sun, 01 Jan 2017 10:00:00 -0600\r\nMessage-ID: <synthetic-message@amazon.com>\r\nSubject: Delivered 1 item: Safety Equipment\r\nContent-Type: multipart/alternative; boundary="abc"\r\n\r\n--abc\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nDelivered today\r\nOrder number: 000-0000000-0000001\r\n--abc--\r\n',
+      ),
+    };
+    await page.getByRole('button', { name: 'Amazon review' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Amazon emails').setInputFiles([
+      email,
+      {
+        name: 'invalid.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('invalid'),
+      },
+    ]);
+    const entry = dialog.locator('article').filter({ hasText: 'delivery.eml' });
+    await expect(entry).toContainText('Safety Equipment');
+    await expect(entry).toContainText('Amount unknown');
+    await expect(
+      dialog.locator('article').filter({ hasText: 'invalid.txt' }),
+    ).toContainText('Could not read');
+    await expect(accountPage.getNthTransaction(0).notes).toHaveText(
+      'PRIVATE-SENTINEL',
+    );
+    const transactionId = await entry
+      .locator('option')
+      .filter({ hasText: 'Amazon email test' })
+      .first()
+      .getAttribute('value');
+    if (!transactionId) throw new Error('expected the synthetic transaction');
+    await entry.getByLabel('Choose a transaction').selectOption(transactionId);
+    await expect(entry).toContainText('PRIVATE-SENTINEL');
+    const attach = entry.getByRole('button', {
+      name: 'Attach purchase details',
+    });
+    await expect(attach).toBeDisabled();
+    await entry
+      .getByRole('checkbox', {
+        name: 'I understand the amount or currency is unknown.',
+      })
+      .check();
+    await page.screenshot({
+      path: test.info().outputPath('amazon-email-desktop.png'),
+    });
+    await page.setViewportSize({ width: 375, height: 800 });
+    await attach.scrollIntoViewIfNeeded();
+    await expect(attach).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(376);
+    await page.screenshot({
+      path: test.info().outputPath('amazon-email-375.png'),
+    });
+    await attach.click();
+    await expect(entry).toHaveCount(0);
+    await dialog.getByLabel('Amazon emails').setInputFiles(email);
+    const duplicate = dialog
+      .locator('article')
+      .filter({ hasText: 'delivery.eml' });
+    await expect(duplicate).toContainText('Already attached to:');
+    await duplicate
+      .getByLabel('Choose a transaction')
+      .selectOption(transactionId);
+    await duplicate
+      .getByRole('checkbox', {
+        name: 'I understand the amount or currency is unknown.',
+      })
+      .check();
+    await duplicate
+      .getByRole('button', { name: 'Attach purchase details' })
+      .click();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    await expect(accountPage.getNthTransaction(0).notes).toContainText(
+      'PRIVATE-SENTINEL',
+    );
+    const notes = await accountPage.getNthTransaction(0).notes.textContent();
+    expect(notes?.match(/Safety Equipment/g)).toHaveLength(1);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole('button', { name: 'Auto-categorize' }).click();
+    await page
+      .getByRole('button', { name: 'Review eligible transactions' })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Generate suggestions' }),
+    ).toBeDisabled();
+    await page
+      .getByRole('checkbox', {
+        name: 'I understand and want to generate suggestions for this run',
+      })
+      .check();
+    await page.getByRole('button', { name: 'Generate suggestions' }).click();
+    await expect(page.getByText('1 suggestions selected.')).toBeVisible();
+    const serialized = JSON.stringify(providerRequest);
+    const request = providerRequest as {
+      candidates: Array<{ amazon?: { purchases: Array<{ summary: string }> } }>;
+    };
+    expect(request.candidates[0].amazon?.purchases[0].summary).toContain(
+      'Safety Equipment',
+    );
+    expect(serialized).toContain('Safety Equipment');
+    for (const privateValue of [
+      'PRIVATE-SENTINEL',
+      '000-0000000-0000001',
+      'synthetic-message',
+      'amazon.com',
+    ]) {
+      expect(serialized).not.toContain(privateValue);
+    }
+    await page.getByRole('button', { name: 'Apply 1 categories' }).click();
+    await expect(
+      page.getByText(/1 transactions were categorized/),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(accountPage.getNthTransaction(0).category).not.toHaveText(
+      'Categorize',
+    );
+    await accountPage.transactionTable.click();
+    await page.keyboard.press('Control+z');
+    await expect(accountPage.getNthTransaction(0).category).toHaveText(
+      'Categorize',
+    );
+    await expect(accountPage.getNthTransaction(0).notes).toContainText(
+      'Safety Equipment',
+    );
+
+    await page.getByRole('button', { name: 'Auto-categorize' }).click();
+    await page
+      .getByRole('button', { name: 'Review eligible transactions' })
+      .click();
+    await page
+      .getByRole('checkbox', {
+        name: 'I understand and want to generate suggestions for this run',
+      })
+      .check();
+    await page.getByRole('button', { name: 'Generate suggestions' }).click();
+    await expect(page.getByText('1 suggestions selected.')).toBeVisible();
+    await page.evaluate(async id => {
+      await window.$send('transactions-batch-update', {
+        updated: [{ id, notes: 'PRIVATE-SENTINEL edited after preview' }],
+      });
+    }, transactionId);
+    await page.getByRole('button', { name: 'Apply 1 categories' }).click();
+    await expect(
+      page.getByText(/1 stale or ineligible rows were skipped/),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(accountPage.getNthTransaction(0).category).toHaveText(
+      'Categorize',
+    );
+  });
+
+  test('suggests a matching transaction for a priced Amazon email', async () => {
+    const settingsPage = await navigation.goToSettingsPage();
+    await settingsPage.enableExperimentalFeature('Currency support');
+    const defaultCurrency = page
+      .getByText('Default Currency', { exact: true })
+      .locator('..');
+    await defaultCurrency.getByRole('button').click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'USD - US Dollar ($)' })
+      .click();
+    accountPage = await navigation.goToAccountPage('Native finance review');
+    await accountPage.createSingleTransaction({
+      date: '01/01/2017',
+      payee: 'Amazon priced match',
+      debit: '12.34',
+    });
+    await page.getByRole('button', { name: 'Amazon review' }).click();
+    await page.getByLabel('Amazon emails').setInputFiles({
+      name: 'priced.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(
+        'From: orders@amazon.com\nDate: Sun, 01 Jan 2017 10:00:00 -0600\nSubject: Delivered: Synthetic Book\n\nOrder: 000-0000000-0000002\nOrder Total: USD 12.34',
+      ),
+    });
+    const entry = page.locator('article').filter({ hasText: 'priced.txt' });
+    await expect(
+      entry.locator('optgroup[label="Possible matches"] option'),
+    ).toContainText('Amazon priced match');
+    await expect(entry.getByLabel('Choose a transaction')).toHaveValue('');
+  });
+
   test('applies a reviewed Amazon allocation as native splits and undoes it', async () => {
     const settingsPage = await navigation.goToSettingsPage();
     await settingsPage.enableExperimentalFeature('Currency support');
@@ -879,6 +1083,8 @@ test.describe('Native finance workflows', () => {
       debit: '19.99',
     });
     await page.getByRole('button', { name: 'Amazon review' }).click();
+
+    await page.getByText('Legacy JSON and structured review').click();
 
     await page.getByLabel('Amazon file').setInputFiles({
       name: 'amazon-e2e-order.json',
