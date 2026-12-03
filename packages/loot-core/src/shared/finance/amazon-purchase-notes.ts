@@ -43,7 +43,7 @@ export function isEligibleAmazonPurchaseTarget(transaction: {
 }
 
 const blockPattern =
-  /^\[amazon-purchase v1 ([a-zA-Z0-9:_-]{1,120})\]\nOrder: [^\n]*\nEvent date: [^\n]*\nCurrency: [^\n]*\nAmount: [^\n]*\nSummary: [^\n]*\n\[\/amazon-purchase\]$/gm;
+  /^\[amazon-purchase v1 ([a-zA-Z0-9:_-]{1,120})\]\nOrder: [^\n]*\nEvent date: [^\n]*\nCurrency: [^\n]*\nAmount: [^\n]*\nSummary: [^\n]*\n(?:Summary truncated: yes\n)?\[\/amazon-purchase\]$/gm;
 
 function clean(value: string, limit: number): string {
   return [
@@ -68,6 +68,10 @@ function clean(value: string, limit: number): string {
     .slice(0, limit)
     .join('')
     .trimEnd();
+}
+
+export function normalizeAmazonPurchaseSummary(value: string): string {
+  return clean(value, Infinity);
 }
 
 export function validateAmazonPurchaseDraft(draft: AmazonPurchaseDraft): void {
@@ -101,7 +105,10 @@ export function validateAmazonPurchaseDraft(draft: AmazonPurchaseDraft): void {
 export function createAmazonPurchaseNote(draft: AmazonPurchaseDraft): string {
   validateAmazonPurchaseDraft(draft);
   const places = draft.currency ? getCurrency(draft.currency).decimalPlaces : 2;
-  return `[amazon-purchase v1 ${draft.sourceKey}]\nOrder: ${draft.orderId ?? 'Unknown'}\nEvent date: ${draft.date ?? 'Unknown'}\nCurrency: ${draft.currency ?? 'Unknown'}\nAmount: ${draft.amount === null ? 'Unknown' : (draft.amount / 10 ** places).toFixed(places)}\nSummary: ${clean(draft.summary, 4000)}\n[/amazon-purchase]`;
+  const truncated =
+    draft.summaryTruncated ||
+    [...normalizeAmazonPurchaseSummary(draft.summary)].length > 4000;
+  return `[amazon-purchase v1 ${draft.sourceKey}]\nOrder: ${draft.orderId ?? 'Unknown'}\nEvent date: ${draft.date ?? 'Unknown'}\nCurrency: ${draft.currency ?? 'Unknown'}\nAmount: ${draft.amount === null ? 'Unknown' : (draft.amount / 10 ** places).toFixed(places)}\nSummary: ${clean(draft.summary, 4000)}\n${truncated ? 'Summary truncated: yes\n' : ''}[/amazon-purchase]`;
 }
 
 export function extractAmazonPurchaseNotes(
@@ -125,6 +132,9 @@ export function extractAmazonPurchaseNotes(
       amount: money,
       currency: code,
       summary: lines[5].slice(9),
+      ...(lines[6] === 'Summary truncated: yes'
+        ? { summaryTruncated: true }
+        : {}),
     };
     if (amountText !== 'Unknown' && !money) return [];
     try {

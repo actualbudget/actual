@@ -387,7 +387,9 @@ function toCategorizationGatewayEvidence(
       }
     : undefined;
   const purchases: CategorizationAmazonPurchase[] = [];
-  let truncated = notes.length > maximumCategorizationAmazonPurchases;
+  let truncated =
+    notes.length > maximumCategorizationAmazonPurchases ||
+    notes.some(note => note.summaryTruncated);
   let availableCodePoints = maximumCategorizationAmazonCodePoints;
   for (const note of notes.slice(0, maximumCategorizationAmazonPurchases)) {
     const summary = redactAmazonPurchaseSummary(

@@ -26,6 +26,8 @@ type Entry = {
   name: string;
   draft?: AmazonPurchaseDraft;
   error?: string;
+  severity?: 'error' | 'warning';
+  orderId?: string;
 };
 
 export function AmazonEmailNotes({
@@ -76,6 +78,11 @@ export function AmazonEmailNotes({
     page,
     Math.max(0, Math.ceil(entries.length / 50) - 1),
   );
+  const errorCount = entries.filter(entry => entry.severity === 'error').length;
+  const warningCount = entries.filter(
+    entry => entry.severity === 'warning',
+  ).length;
+  const firstIssueIndex = entries.findIndex(entry => entry.severity);
 
   async function readFiles(files: File[]) {
     if (busy.current) return;
@@ -136,6 +143,7 @@ export function AmazonEmailNotes({
               error: /\.csv$/i.test(file.name)
                 ? t('Could not read this Amazon CSV (maximum 10 MiB).')
                 : t('Could not read this Amazon email (maximum 10 MiB).'),
+              severity: 'error',
             },
           ]);
         }
@@ -164,7 +172,16 @@ export function AmazonEmailNotes({
               name: t('Amazon CSV purchase'),
               draft,
             })),
-            ...[...result.errors, ...result.warnings].map((issue, index) => ({
+            ...[
+              ...result.errors.map(issue => ({
+                ...issue,
+                severity: 'error' as const,
+              })),
+              ...result.warnings.map(issue => ({
+                ...issue,
+                severity: 'warning' as const,
+              })),
+            ].map((issue, index) => ({
               id: `${job}:issue:${index}`,
               name: issue.row
                 ? `${issue.file} · ${t('Row')} ${issue.row}`
@@ -172,6 +189,8 @@ export function AmazonEmailNotes({
               error:
                 issueMessages[issue.message] ??
                 t('Could not process this CSV row.'),
+              severity: issue.severity,
+              orderId: issue.orderId,
             })),
           ]);
         }
@@ -301,6 +320,20 @@ export function AmazonEmailNotes({
         </output>
       )}
       {error && <p role="alert">{error}</p>}
+      {firstIssueIndex >= 0 && (
+        <output>
+          {t('{{errors}} errors and {{warnings}} warnings in this import.', {
+            errors: errorCount,
+            warnings: warningCount,
+          })}{' '}
+          <button
+            type="button"
+            onClick={() => setPage(Math.floor(firstIssueIndex / 50))}
+          >
+            <Trans>View import issues</Trans>
+          </button>
+        </output>
+      )}
       {entries.some(entry => entry.draft) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <label>
@@ -422,6 +455,17 @@ export function AmazonEmailNotes({
             {draft && (
               <>
                 <div>{draft.summary}</div>
+                {draft.orderId &&
+                  entries
+                    .filter(
+                      item => item.severity && item.orderId === draft.orderId,
+                    )
+                    .slice(0, 3)
+                    .map(item => (
+                      <p key={item.id}>
+                        {item.name}: {item.error}
+                      </p>
+                    ))}
                 {draft.summaryTruncated && (
                   <p>
                     <Trans>

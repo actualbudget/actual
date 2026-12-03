@@ -11,6 +11,19 @@ const second =
 const file = (name: string, contents: string) => ({ name, contents });
 
 describe('Amazon CSV purchases', () => {
+  it('reports unusable product text and keeps a valid sibling', async () => {
+    const invalid =
+      '123-1234567-1234567,2025-01-02,USD,[],1,4.00,Shipped,Shipped,Private';
+    const hidden = `123-1234567-1234567,2025-01-02,USD,${'['.repeat(4000)}book,1,4.00,Shipped,Shipped,Private`;
+    const result = await parseAmazonCsvPurchases([
+      file('retail.csv', `${retailHeader}\n${invalid}\n${hidden}`),
+    ]);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0].orderId).toBe('123-1234567-1234567');
+    expect(result.drafts).toHaveLength(1);
+    expect(result.drafts[0].summaryTruncated).toBe(true);
+    expect(result.drafts[0].summary).toContain('book');
+  });
   it('accepts validated ISO timestamps while preserving the stated calendar day', async () => {
     const row = first.replace('2025-01-02', '2025-01-02T23:15:30-06:00');
     const result = await parseAmazonCsvPurchases([

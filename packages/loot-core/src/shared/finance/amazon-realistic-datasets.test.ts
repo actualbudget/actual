@@ -371,5 +371,6 @@ describe('synthetic realistic Amazon datasets', () => {
         .length,
     ).toBeLessThanOrEqual(8192);
     expect(gateway.amazon?.purchases[0].summary).not.toContain('Product 20');
+    expect(gateway.amazon?.truncated).toBe(true);
   });
 });

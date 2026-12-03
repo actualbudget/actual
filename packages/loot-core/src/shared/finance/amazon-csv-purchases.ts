@@ -2,10 +2,16 @@ import { parse } from 'csv-parse/browser/esm/sync';
 
 import { getCurrency } from '#shared/currencies';
 
+import { normalizeAmazonPurchaseSummary } from './amazon-purchase-notes';
 import type { AmazonPurchaseDraft } from './amazon-purchase-notes';
 
 type CsvFile = { name: string; contents: string };
-type CsvIssue = { file: string; row?: number; message: string };
+type CsvIssue = {
+  file: string;
+  row?: number;
+  orderId?: string;
+  message: string;
+};
 type CsvOptions = {
   signal?: AbortSignal;
   onProgress?: (completed: number, total: number) => void;
@@ -101,12 +107,15 @@ export async function parseAmazonCsvPurchases(
         errors.push({
           file: file.name,
           row,
+          ...(/^\d{3}-\d{7}-\d{7}$/.test(orderId ?? '') ? { orderId } : {}),
           message: 'Invalid order ID, date, or currency.',
         });
         continue;
       }
       if (productIndex >= 0) {
-        const product = record[productIndex]?.replace(/\s+/g, ' ').trim();
+        const product = normalizeAmazonPurchaseSummary(
+          record[productIndex] ?? '',
+        );
         const quantityIndex = index('quantity');
         const quantity =
           quantityIndex < 0 ? '1' : record[quantityIndex]?.trim();
@@ -114,6 +123,7 @@ export async function parseAmazonCsvPurchases(
           errors.push({
             file: file.name,
             row,
+            orderId,
             message: 'Invalid product or quantity.',
           });
           continue;
@@ -142,6 +152,7 @@ export async function parseAmazonCsvPurchases(
           warnings.push({
             file: file.name,
             row,
+            orderId,
             message: 'Order or shipment status requires manual review.',
           });
         }
@@ -184,6 +195,9 @@ export async function parseAmazonCsvPurchases(
   }
   if (options.signal?.aborted) throw new Error('CSV import cancelled.');
   options.onProgress?.(files.length, files.length);
+  const incompleteOrders = new Set(
+    errors.map(issue => issue.orderId).filter(Boolean),
+  );
   const drafts: AmazonPurchaseDraft[] = [...orders.entries()].map(
     ([orderId, order]) => {
       const summary = order.products.slice(0, 20).join('; ');
@@ -195,7 +209,9 @@ export async function parseAmazonCsvPurchases(
         amount: null,
         summary: [...summary].slice(0, 4000).join(''),
         summaryTruncated:
-          order.products.length > 20 || [...summary].length > 4000,
+          order.products.length > 20 ||
+          [...summary].length > 4000 ||
+          incompleteOrders.has(orderId),
       };
     },
   );

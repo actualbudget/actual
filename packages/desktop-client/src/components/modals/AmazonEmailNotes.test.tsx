@@ -22,7 +22,12 @@ vi.mock('@actual-app/core/platform/client/connection', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (value: string) => value }),
+  useTranslation: () => ({
+    t: (value: string, variables?: Record<string, string | number>) =>
+      value.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
+        String(variables?.[key] ?? match),
+      ),
+  }),
   Trans: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('#hooks/useMetadataPref', () => ({
@@ -49,9 +54,7 @@ test('previews CSV purchases and displays row errors and uncertain statuses', as
   await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
   expect(await screen.findByText('Synthetic book')).toBeInTheDocument();
   expect(screen.getByText('Amount unknown')).toBeInTheDocument();
-  expect(
-    screen.getByText(/status requires manual review/i),
-  ).toBeInTheDocument();
+  expect(screen.getAllByText(/status requires manual review/i)).toHaveLength(2);
   expect(
     screen.getByText(/Invalid order ID, date, or currency/i),
   ).toBeInTheDocument();
@@ -127,6 +130,34 @@ test('keeps later CSV purchases reachable without rendering every card at once',
   await user.click(screen.getByRole('button', { name: 'Next page' }));
   expect(screen.getByText('Product 50')).toBeInTheDocument();
   expect(screen.queryByText('Product 0')).not.toBeInTheDocument();
+});
+
+test('shows partial-batch diagnostics and associates known order issues before page two', async () => {
+  const user = userEvent.setup();
+  const rows = Array.from(
+    { length: 50 },
+    (_, index) =>
+      `123-1234567-${String(index).padStart(7, '0')},2025-01-02,USD,Product ${index},1,${index === 0 ? 'Pending' : 'Shipped'}`,
+  );
+  rows.push('123-1234567-0000000,invalid,USD,Bad row,1,Shipped');
+  const file = new File(['x'], 'parts.csv');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      `Order ID,Order Date,Currency,Product Name,Quantity,Order Status\n${rows.join('\n')}`,
+  });
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await screen.findByText('Product 0');
+  expect(screen.getByText(/1 errors.*1 warnings/i)).toBeInTheDocument();
+  const basket = screen.getByText('Product 0').closest('article')!;
+  expect(
+    within(basket).getByText(/Order or shipment status requires manual review/),
+  ).toBeInTheDocument();
+  expect(
+    within(basket).getByText(/Invalid order ID, date, or currency/),
+  ).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'View import issues' }));
+  expect(screen.getByText(/parts.csv · Row 52/)).toBeInTheDocument();
 });
 
 test('reports non-purchase mail as a file error while keeping the valid delivery in the batch', async () => {
