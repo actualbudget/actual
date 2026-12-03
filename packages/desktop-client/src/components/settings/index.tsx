@@ -48,6 +48,7 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsPageTitle } from './SettingsPageTitle';
 import { SettingsRow } from './SettingsRow';
 import { SidebarSettings } from './SidebarSettings';
+import { StorageBackendToggle } from './StorageBackendToggle';
 import { ThemeSettings } from './Themes';
 
 function About() {
@@ -328,6 +329,8 @@ export function AdvancedSettings() {
         <ResetCache />
         <ResetSync />
         <RepairTransactions />
+        {/* Only the web app has a choice of storage engine */}
+        {!isElectron() && <StorageBackendToggle />}
       </SettingsGroup>
     </SettingsSections>
   );
