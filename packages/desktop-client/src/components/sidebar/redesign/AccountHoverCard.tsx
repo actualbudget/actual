@@ -47,7 +47,12 @@ export function AccountHoverCard({
   return (
     <Tooltip
       content={
-        <View style={{ padding: spacing.md }}>
+        <View
+          style={{ padding: spacing.md }}
+          onClick={e => e.stopPropagation()}
+          onAuxClick={e => e.stopPropagation()}
+          onDragStart={e => e.stopPropagation()}
+        >
           <SpaceBetween
             gap={spacing.xs}
             style={{

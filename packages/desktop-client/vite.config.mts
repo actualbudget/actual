@@ -413,6 +413,9 @@ export default defineConfig(async ({ mode, command }) => {
               navigateFallback: '/index.html',
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10MB
               navigateFallbackDenylist: [
+                // Lets the app load itself from the server instead of the
+                // cache. See src/util/reloadFromServer.ts.
+                /^\/\?reload-from-server$/,
                 /^\/account\/.*$/,
                 /^\/admin\/.*$/,
                 /^\/secret\/.*$/,
@@ -421,6 +424,11 @@ export default defineConfig(async ({ mode, command }) => {
                 /^\/kcab\/.*$/,
                 /^\/plugin-data\/.*$/,
                 /^\/enablebanking\/.*$/,
+                // Auth-proxy callbacks (Cloudflare Access, oauth2-proxy,
+                // Authentik) must reach the network to set their cookies.
+                /^\/cdn-cgi\/.*$/,
+                /^\/oauth2\/.*$/,
+                /^\/outpost\.goauthentik\.io\/.*$/,
               ],
             },
           }),

@@ -129,6 +129,7 @@ const pickerStyles: CSSProperties = {
     },
     '&[data-selected]': {
       backgroundColor: theme.calendarSelectedBackground,
+      color: theme.calendarSelectedText,
       borderRadius: 4,
     },
     '&[data-disabled]': {
@@ -305,6 +306,7 @@ type DateSelectProps = {
   value: string;
   isOpen?: boolean;
   embedded?: boolean;
+  autoFocus?: boolean;
   dateFormat: string;
   openOnFocus?: boolean;
   ref?: Ref<HTMLInputElement>;
@@ -312,6 +314,7 @@ type DateSelectProps = {
   clearOnBlur?: boolean;
   onUpdate?: (selectedDate: string) => void;
   onSelect: (selectedDate: string) => void;
+  onCalendarSelect?: () => void;
   transferDateSyncChecked?: boolean;
   onTransferDateSyncChange?: (checked: boolean) => void;
   editSession?: CellEditSession<string>;
@@ -324,6 +327,7 @@ function DateSelectDesktop({
   value: defaultValue,
   isOpen,
   embedded,
+  autoFocus,
   dateFormat = 'yyyy-MM-dd',
   openOnFocus = true,
   ref,
@@ -331,6 +335,7 @@ function DateSelectDesktop({
   clearOnBlur = true,
   onUpdate,
   onSelect,
+  onCalendarSelect,
   transferDateSyncChecked,
   onTransferDateSyncChange,
   editSession,
@@ -496,6 +501,7 @@ function DateSelectDesktop({
   return (
     <View {...containerProps}>
       <Input
+        autoFocus={autoFocus}
         id={id}
         {...inputProps}
         ref={mergedRef}
@@ -586,6 +592,7 @@ function DateSelectDesktop({
             attached={!!onTransferDateSyncChange}
             embedded={embedded}
             onUpdate={date => {
+              if (embedded) setValue(format(date, dateFormat));
               setSelectedValue(format(date, dateFormat));
               const iso = format(date, 'yyyy-MM-dd');
               // Reopens a committed session, so the next Enter saves again
@@ -599,6 +606,7 @@ function DateSelectDesktop({
               const formattedISO = format(date, 'yyyy-MM-dd');
               setValue(format(date, dateFormat));
               setSelectedValue(format(date, dateFormat));
+              setOpen(false);
               if (editSession) {
                 // Reopens a session committed by Enter, so the pick saves
                 editSession.onUpdateDraft?.(formattedISO);
@@ -606,7 +614,7 @@ function DateSelectDesktop({
               } else {
                 onSelect(formattedISO);
               }
-              setOpen(false);
+              onCalendarSelect?.();
             }}
           />
           {onTransferDateSyncChange && (
@@ -640,8 +648,13 @@ function DateSelectMobile(props: DateSelectProps) {
         id={props.id}
         type="date"
         value={props.value ?? ''}
+        autoFocus={props.autoFocus}
         onChange={event => {
-          props.onSelect(event.target.value);
+          const date = event.target.value;
+          props.onSelect(date);
+          if (date) {
+            props.onCalendarSelect?.();
+          }
         }}
         style={{ height: 28, ...inputStyle }}
         {...restInputProps}
