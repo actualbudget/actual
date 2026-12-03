@@ -157,7 +157,7 @@ export function Overview({ dashboard }: OverviewProps) {
     (el: HTMLDivElement | null) => {
       overviewElRef.current = el;
       // Disconnect when unmounted; the observer callback ignores a falsy node.
-      resizeObserverRef(el as HTMLDivElement);
+      resizeObserverRef(el);
     },
     [resizeObserverRef],
   );
@@ -820,6 +820,16 @@ export function Overview({ dashboard }: OverviewProps) {
                     : undefined
                 }
                 onDragStop={
+                  currentBreakpoint === 'desktop'
+                    ? unlockDragMinHeight
+                    : undefined
+                }
+                onResizeStart={
+                  currentBreakpoint === 'desktop'
+                    ? lockDragMinHeight
+                    : undefined
+                }
+                onResizeStop={
                   currentBreakpoint === 'desktop'
                     ? unlockDragMinHeight
                     : undefined
