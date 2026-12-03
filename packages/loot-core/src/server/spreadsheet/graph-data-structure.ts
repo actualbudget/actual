@@ -132,24 +132,18 @@ export function Graph() {
     const edgeStrings: string[] = [];
     edges.forEach(function (adj, edge) {
       if (adj.size !== 0) {
-        const targets = [...adj].map(quoteDOTId).join(' ');
-        edgeStrings.push(`${quoteDOTId(edge)} -> {${targets}}`);
+        edgeStrings.push(`${edge} -> {${[...adj].join(',')}}`);
       }
     });
 
     return `
     digraph G {
-      ${edgeStrings.join('\n')}
+      ${edgeStrings.join('\n').replace(/!/g, '_')}
     }
     `;
   }
 
   return graph;
-}
-
-// Quoted DOT IDs keep cell names intact, including their `!` and `-`.
-function quoteDOTId(id: string) {
-  return `"${id.replace(/["\\]/g, '\\$&')}"`;
 }
 
 type StackFrame = {
