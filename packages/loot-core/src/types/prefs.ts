@@ -8,11 +8,10 @@ export type FeatureFlag =
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
-  | 'enableBanking'
   | 'sankeyReport'
-  | 'akahuBankSync'
   | 'mobileCalculator'
-  | 'monteCarloReport';
+  | 'monteCarloReport'
+  | 'nativeAppFeatures';
 
 /**
  * Cross-device preferences. These sync across devices when they are changed.

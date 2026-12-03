@@ -15,7 +15,6 @@ import type {
   balanceTypeOpType,
   CategoryEntity,
   CustomReportEntity,
-  DataEntity,
   RuleConditionEntity,
   sortByOpType,
   TransactionEntity,
@@ -56,6 +55,7 @@ import { createGroupedSpreadsheet } from '#components/reports/spreadsheets/group
 import { normalizeTagScope } from '#components/reports/tagScope';
 import { useReport } from '#components/reports/useReport';
 import { calculateHasWarning, fromDateRepr } from '#components/reports/util';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -350,7 +350,11 @@ function CustomReportInner({
         interval === 'Weekly'
           ? 'dayFromDate'
           : (((ReportOptions.intervalMap.get(interval) || 'Day').toLowerCase() +
-              'FromDate') as 'dayFromDate' | 'monthFromDate' | 'yearFromDate');
+              'FromDate') as
+              | 'dayFromDate'
+              | 'monthFromDate'
+              | 'quarterFromDate'
+              | 'yearFromDate');
 
       const earliestInterval =
         interval === 'Weekly'
@@ -375,7 +379,9 @@ function CustomReportInner({
             ? monthUtils.currentDay()
             : interval === 'Yearly'
               ? monthUtils.currentYear()
-              : monthUtils.currentMonth();
+              : interval === 'Quarterly'
+                ? monthUtils.currentQuarter()
+                : monthUtils.currentMonth();
 
       const maxInterval =
         latestInterval > currentInterval ? latestInterval : currentInterval;
@@ -491,6 +497,7 @@ function CustomReportInner({
   const sortByOp: sortByOpType = sortBy || 'desc';
   const { data: payees = [] } = usePayees();
   const { data: accounts = [] } = useAccounts();
+  const { data: accountGroups = [] } = useAccountGroups();
 
   const hasWarning = calculateHasWarning(conditions, {
     categories: categories.list,
@@ -498,6 +505,7 @@ function CustomReportInner({
     accounts,
     tags,
     tagScope: groupBy === 'Tag' ? tagScope : undefined,
+    accountGroups,
   });
 
   useEffect(() => {
@@ -608,9 +616,8 @@ function CustomReportInner({
   const graphData = useReport('default', getGraphData);
   const groupedData = useReport('grouped', getGroupData);
 
-  const data: DataEntity | null = graphData
-    ? { ...graphData, groupedData }
-    : null;
+  const data = graphData ? { ...graphData, groupedData } : null;
+  const averageIntervalsCount = data?.filteredIntervalCount ?? intervals.length;
 
   const customReportItems: CustomReportEntity = {
     id: '',
@@ -1074,7 +1081,7 @@ function CustomReportInner({
                     showHiddenCategories={showHiddenCategories}
                     showOffBudget={showOffBudget}
                     showTrendLines={showTrendLines}
-                    intervalsCount={intervals.length}
+                    intervalsCount={averageIntervalsCount}
                   />
                 ) : (
                   <LoadingIndicator message={t('Loading report...')} />
@@ -1096,7 +1103,7 @@ function CustomReportInner({
                     balanceTypeOp={balanceTypeOp}
                     data={data}
                     interval={interval}
-                    intervalsCount={intervals.length}
+                    intervalsCount={averageIntervalsCount}
                   />
                 )}
                 {viewLegend && (
