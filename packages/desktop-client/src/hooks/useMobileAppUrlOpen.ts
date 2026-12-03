@@ -25,6 +25,8 @@ const BUDGET_FILE_EXTENSION = 'zip';
 
 const ANDROID_LAUNCH_URL_KEY = 'handled-launch-url';
 
+let openedFileQueue = Promise.resolve();
+
 /**
  * Handles the URLs the iOS and Android apps are opened with:
  *
@@ -47,7 +49,11 @@ export function useMobileAppUrlOpen() {
   // every time `navigate` changes, which is on every page change.
   const onUrlOpen = useEffectEvent((url: string) => {
     if (url.startsWith('file:') || url.startsWith('content:')) {
-      void importOpenedFile(url, store, navigate);
+      // One file at a time, so that two files opened together cannot both
+      // start importing a budget.
+      openedFileQueue = openedFileQueue
+        .then(() => importOpenedFile(url, store, navigate))
+        .catch(error => console.error('Failed to open the file', error));
       return;
     }
     const { pathname, search } = new URL(url);
