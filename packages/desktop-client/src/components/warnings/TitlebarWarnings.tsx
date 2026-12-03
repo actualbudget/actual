@@ -11,15 +11,18 @@ import { Tooltip } from '@actual-app/components/tooltip';
 
 import type { TitlebarWarning } from './types';
 import { useEncryptionKeyWarning } from './useEncryptionKeyWarning';
+import { usePasswordHashWarning } from './usePasswordHashWarning';
 import { useSharedArrayBufferWarning } from './useSharedArrayBufferWarning';
 import { WarningList } from './WarningList';
 
 // To add a warning, write a hook that returns a `TitlebarWarning` (or `null`)
 // and list it here.
 function useTitlebarWarnings(): TitlebarWarning[] {
-  return [useSharedArrayBufferWarning(), useEncryptionKeyWarning()].filter(
-    warning => warning !== null,
-  );
+  return [
+    useSharedArrayBufferWarning(),
+    useEncryptionKeyWarning(),
+    usePasswordHashWarning(),
+  ].filter(warning => warning !== null);
 }
 
 export function TitlebarWarnings() {
