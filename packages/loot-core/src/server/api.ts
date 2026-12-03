@@ -98,7 +98,7 @@ async function validateMonth(month) {
 
   if (!IMPORT_MODE) {
     const { start, end } = await handlers['get-budget-bounds']();
-    const range = monthUtils.range(start, end);
+    const range = monthUtils.rangeInclusive(start, end);
     if (!range.includes(month)) {
       throw APIError('No budget exists for month: ' + month);
     }
@@ -479,7 +479,7 @@ handlers['api/query'] = async function ({ query }) {
 handlers['api/budget-months'] = async function () {
   checkFileOpen();
   const { start, end } = await handlers['get-budget-bounds']();
-  return monthUtils.range(start, end);
+  return monthUtils.rangeInclusive(start, end);
 };
 
 handlers['api/budget-month'] = async function ({ month }) {
@@ -757,7 +757,7 @@ handlers['api/transaction-delete'] = withMutation(async function ({ id }) {
   }
 
   const { diff } = deleteTransaction(transactions, id);
-  return handlers['transactions-batch-update'](diff)['deleted'];
+  return (await handlers['transactions-batch-update'](diff))['deleted'];
 });
 
 handlers['api/transactions-merge'] = withMutation(async function ({ ids }) {
