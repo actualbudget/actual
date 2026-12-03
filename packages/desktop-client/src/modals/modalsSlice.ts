@@ -322,6 +322,13 @@ export type Modal =
       };
     }
   | {
+      name: 'account-group-autocomplete';
+      options: {
+        onSelect: (accountGroupId: string, accountGroupName: string) => void;
+        onClose?: () => void;
+      };
+    }
+  | {
       name: 'account-autocomplete';
       options: {
         onSelect: (accountId: string, accountName: string) => void;
@@ -433,6 +440,27 @@ export type Modal =
         onApplyBudgetTemplate: () => void;
         onCopyUntilYearEnd: () => void;
         onEditNotes: (id: NoteEntity['id'], month: string) => void;
+      };
+    }
+  | {
+      name: 'envelope-group-budget-menu';
+      options: {
+        groupId: CategoryGroupEntity['id'];
+        month: string;
+        onCopyLastMonthAverage: () => void;
+        onSetMonthsAverage: (numberOfMonths: number) => void;
+        onApplyBudgetTemplate: () => void;
+      };
+    }
+  | {
+      name: 'tracking-group-budget-menu';
+      options: {
+        groupId: CategoryGroupEntity['id'];
+        month: string;
+        onCopyLastMonthAverage: () => void;
+        onSetMonthsAverage: (numberOfMonths: number) => void;
+        onApplyBudgetTemplate: () => void;
+        onCopyUntilYearEnd: () => void;
       };
     }
   | {

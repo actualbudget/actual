@@ -1072,6 +1072,7 @@ const getUnparsedActions = splits => getActions(splits).map(unparse);
 const conditionFields = [
   'imported_payee',
   'account',
+  'account_group',
   'category',
   'category_group',
   'date',
