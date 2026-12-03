@@ -178,11 +178,18 @@ describe('Graph.generateDOT', () => {
   it('lists each node with its outgoing edges', () => {
     const graph = Graph();
     graph.addEdge('sheet!a', 'sheet!b');
-    graph.addEdge('sheet!a', 'sheet!c');
+    graph.addEdge('sheet!a', 'sheet_a');
 
     const dot = graph.generateDOT();
 
-    expect(dot).toContain('sheet_a -> {sheet_b,sheet_c}');
-    expect(dot).not.toContain('sheet_b ->');
+    expect(dot).toContain('"sheet!a" -> {"sheet!b" "sheet_a"}');
+    expect(dot).not.toContain('"sheet!b" ->');
+  });
+
+  it('escapes quotes in node names', () => {
+    const graph = Graph();
+    graph.addEdge('a"b', 'c');
+
+    expect(graph.generateDOT()).toContain('"a\\"b" -> {"c"}');
   });
 });
