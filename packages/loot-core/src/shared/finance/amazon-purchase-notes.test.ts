@@ -16,6 +16,17 @@ const draft = {
 };
 
 describe('Amazon purchase notes', () => {
+  it('updates the full-line block rather than an earlier inline quotation', () => {
+    const block = createAmazonPurchaseNote(draft);
+    const notes = `I quoted ${block}\n${block}`;
+    const updated = upsertAmazonPurchaseNote(notes, {
+      ...draft,
+      summary: 'Updated',
+    });
+    expect(updated).toBe(
+      `I quoted ${block}\n${createAmazonPurchaseNote({ ...draft, summary: 'Updated' })}`,
+    );
+  });
   it('preserves unrelated notes and avoids duplicate blocks', () => {
     const first = upsertAmazonPurchaseNote('My note\n', draft);
     expect(first.startsWith('My note\n')).toBe(true);

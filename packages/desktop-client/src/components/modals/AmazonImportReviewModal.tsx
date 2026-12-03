@@ -46,6 +46,7 @@ type AmazonApplyOptions = Readonly<{
 export function AmazonImportReviewModal({
   transactions,
   accountId,
+  eligibleAccountIds,
   onApplied,
 }: Props) {
   const { t } = useTranslation();
@@ -329,6 +330,7 @@ export function AmazonImportReviewModal({
             <AmazonEmailNotes
               transactions={transactions}
               accountId={accountId}
+              eligibleAccountIds={eligibleAccountIds}
               onApplied={onApplied}
             />
             <details>

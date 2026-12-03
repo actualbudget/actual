@@ -693,6 +693,12 @@ class AccountInternal extends PureComponent<
               accountId: this.props.accounts.find(
                 account => account.id === this.props.accountId,
               )?.id,
+              eligibleAccountIds: this.props.accounts
+                .filter(
+                  account =>
+                    !account.offbudget && !account.closed && !account.tombstone,
+                )
+                .map(account => account.id),
               onApplied: this.refetchTransactions,
             },
           },

@@ -8,6 +8,8 @@ import { parseAmazonEmailPurchase } from '@actual-app/core/shared/finance/amazon
 import {
   amazonPurchaseTargetFingerprint,
   createAmazonPurchaseNote,
+  extractAmazonPurchaseNotes,
+  isEligibleAmazonPurchaseTarget,
   upsertAmazonPurchaseNote,
 } from '@actual-app/core/shared/finance/amazon-purchase-notes';
 import type { AmazonPurchaseDraft } from '@actual-app/core/shared/finance/amazon-purchase-notes';
@@ -17,32 +19,42 @@ import { FinancialText } from '#components/FinancialText';
 import { useFormat } from '#hooks/useFormat';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 
-type Entry = { name: string; draft?: AmazonPurchaseDraft; error?: string };
+type Entry = {
+  id: string;
+  name: string;
+  draft?: AmazonPurchaseDraft;
+  error?: string;
+};
 
 export function AmazonEmailNotes({
   transactions,
   accountId,
+  eligibleAccountIds,
   onApplied,
 }: {
   transactions: AmazonTransaction[];
   accountId?: string;
+  eligibleAccountIds?: string[];
   onApplied: () => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [budgetId] = useMetadataPref('id');
   const { currency } = useFormat();
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [selected, setSelected] = useState<Record<number, string>>({});
-  const [acknowledged, setAcknowledged] = useState<Record<number, boolean>>({});
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
   const [localTransactions, setLocalTransactions] = useState(transactions);
   const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const cancelled = useRef(false);
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const [isAttaching, setIsAttaching] = useState(false);
 
   async function readFiles(files: File[]) {
+    if (busy.current) return;
     setError(null);
     if (
       files.length > 100 ||
@@ -51,12 +63,18 @@ export function AmazonEmailNotes({
       setError(t('Choose at most 100 files totaling 50 MiB.'));
       return;
     }
-    cancelled.current = false;
+    busy.current = true;
+    const job = ++generation.current;
     setEntries([]);
     setSelected({});
     setAcknowledged({});
-    for (let index = 0; index < files.length && !cancelled.current; index++) {
+    for (
+      let index = 0;
+      index < files.length && generation.current === job;
+      index++
+    ) {
       const file = files[index];
+      const id = `${job}:${index}`;
       setProgress(
         t('Reading {{current}} of {{total}}', {
           current: index + 1,
@@ -68,14 +86,15 @@ export function AmazonEmailNotes({
           throw new Error();
         }
         const draft = parseAmazonEmailPurchase(await file.text());
-        if (!cancelled.current) {
-          setEntries(previous => [...previous, { name: file.name, draft }]);
+        if (generation.current === job) {
+          setEntries(previous => [...previous, { id, name: file.name, draft }]);
         }
       } catch {
-        if (!cancelled.current) {
+        if (generation.current === job) {
           setEntries(previous => [
             ...previous,
             {
+              id,
               name: file.name,
               error: t('Could not read this Amazon email (maximum 10 MiB).'),
             },
@@ -83,15 +102,20 @@ export function AmazonEmailNotes({
         }
       }
     }
-    setProgress(null);
+    if (generation.current === job) {
+      busy.current = false;
+      setProgress(null);
+    }
   }
 
   async function attach(
-    index: number,
+    id: string,
     draft: AmazonPurchaseDraft,
     transaction: AmazonTransaction,
   ) {
-    if (!budgetId) return;
+    if (!budgetId || busy.current) return;
+    busy.current = true;
+    setIsAttaching(true);
     setError(null);
     try {
       await send('finance/amazon/apply-purchase-note', {
@@ -107,9 +131,7 @@ export function AmazonEmailNotes({
             : item,
         ),
       );
-      setEntries(previous =>
-        previous.filter((_, entryIndex) => entryIndex !== index),
-      );
+      setEntries(previous => previous.filter(entry => entry.id !== id));
       setSelected({});
       setAcknowledged({});
       await onApplied();
@@ -119,6 +141,9 @@ export function AmazonEmailNotes({
           'The transaction changed or could not be updated. Reopen this review and try again.',
         ),
       );
+    } finally {
+      busy.current = false;
+      setIsAttaching(false);
     }
   }
 
@@ -144,24 +169,26 @@ export function AmazonEmailNotes({
         type="file"
         accept=".eml,.txt"
         multiple
-        disabled={progress !== null}
+        disabled={progress !== null || isAttaching}
         onChange={event => {
           void readFiles([...(event.currentTarget.files ?? [])]);
           event.currentTarget.value = '';
         }}
       />
       {progress && (
-        <div>
+        <output>
           {progress}{' '}
           <button
             type="button"
             onClick={() => {
-              cancelled.current = true;
+              generation.current++;
+              busy.current = false;
+              setProgress(null);
             }}
           >
             <Trans>Cancel</Trans>
           </button>
-        </div>
+        </output>
       )}
       {error && <p role="alert">{error}</p>}
       {entries.some(entry => entry.draft) && (
@@ -191,11 +218,25 @@ export function AmazonEmailNotes({
           </label>
         </div>
       )}
-      {entries.map((entry, index) => {
+      {entries.map(entry => {
         const draft = entry.draft;
+        const linked = draft
+          ? localTransactions.filter(
+              item =>
+                (!accountId || item.account === accountId) &&
+                extractAmazonPurchaseNotes(item.notes ?? '').some(
+                  note => note.sourceKey === draft.sourceKey,
+                ),
+            )
+          : [];
         const options = localTransactions.filter(
           item =>
             (!accountId || item.account === accountId) &&
+            (!eligibleAccountIds ||
+              (!!item.account && eligibleAccountIds.includes(item.account))) &&
+            isEligibleAmazonPurchaseTarget(item) &&
+            (linked.length === 0 ||
+              (linked.length === 1 && linked[0].id === item.id)) &&
             (!fromDate || item.date >= fromDate) &&
             (!toDate || item.date <= toDate) &&
             `${item.account ?? ''} ${item.payee_name ?? ''} ${item.imported_payee ?? ''}`
@@ -213,17 +254,28 @@ export function AmazonEmailNotes({
           signedAmount !== null &&
           draft?.currency === currency.code &&
           eventDate
-            ? options.filter(
-                item =>
-                  item.amount === signedAmount &&
-                  Math.abs(Date.parse(item.date) - Date.parse(eventDate)) <=
-                    7 * 86400000,
-              )
+            ? options
+                .filter(
+                  item =>
+                    item.amount === signedAmount &&
+                    /amazon|amzn/i.test(
+                      `${item.payee_name ?? ''} ${item.imported_payee ?? ''}`,
+                    ) &&
+                    Math.abs(Date.parse(item.date) - Date.parse(eventDate)) <=
+                      7 * 86400000,
+                )
+                .sort(
+                  (left, right) =>
+                    Math.abs(Date.parse(left.date) - Date.parse(eventDate)) -
+                    Math.abs(Date.parse(right.date) - Date.parse(eventDate)),
+                )
             : [];
-        const transaction = options.find(item => item.id === selected[index]);
+        const transaction = options.find(
+          item => item.id === selected[entry.id],
+        );
         return (
           <article
-            key={`${entry.name}-${index}`}
+            key={entry.id}
             style={{
               border: '1px solid',
               padding: 16,
@@ -238,6 +290,25 @@ export function AmazonEmailNotes({
             {draft && (
               <>
                 <div>{draft.summary}</div>
+                {draft.summaryTruncated && (
+                  <p>
+                    <Trans>
+                      The email subject was shortened for this preview.
+                    </Trans>
+                  </p>
+                )}
+                {linked.length > 0 && (
+                  <p>
+                    {t('Already attached to: {{transactions}}', {
+                      transactions: linked
+                        .map(
+                          item =>
+                            `${item.date} ${item.payee_name ?? item.imported_payee ?? item.id}`,
+                        )
+                        .join(', '),
+                    })}
+                  </p>
+                )}
                 <div>
                   <Trans>Order</Trans>: {draft.orderId ?? t('Unknown')} ·{' '}
                   <Trans>Event date</Trans>: {draft.date ?? t('Unknown')}
@@ -254,12 +325,13 @@ export function AmazonEmailNotes({
                 <label>
                   <Trans>Choose a transaction</Trans>{' '}
                   <select
-                    value={selected[index] ?? ''}
+                    value={selected[entry.id] ?? ''}
+                    disabled={isAttaching || progress !== null}
                     onChange={event => {
                       const value = event.currentTarget.value;
                       setSelected(previous => ({
                         ...previous,
-                        [index]: value,
+                        [entry.id]: value,
                       }));
                     }}
                   >
@@ -306,12 +378,13 @@ export function AmazonEmailNotes({
                       <label>
                         <input
                           type="checkbox"
-                          checked={!!acknowledged[index]}
+                          checked={!!acknowledged[entry.id]}
+                          disabled={isAttaching || progress !== null}
                           onChange={event => {
                             const checked = event.currentTarget.checked;
                             setAcknowledged(previous => ({
                               ...previous,
-                              [index]: checked,
+                              [entry.id]: checked,
                             }));
                           }}
                         />
@@ -323,10 +396,12 @@ export function AmazonEmailNotes({
                     <button
                       type="button"
                       disabled={
-                        (draft.amount === null || draft.currency === null) &&
-                        !acknowledged[index]
+                        isAttaching ||
+                        progress !== null ||
+                        ((draft.amount === null || draft.currency === null) &&
+                          !acknowledged[entry.id])
                       }
-                      onClick={() => void attach(index, draft, transaction)}
+                      onClick={() => void attach(entry.id, draft, transaction)}
                     >
                       <Trans>Attach purchase details</Trans>
                     </button>

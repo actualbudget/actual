@@ -3,6 +3,51 @@ import { describe, expect, it } from 'vitest';
 import { parseAmazonEmailPurchase } from './amazon-email-purchases';
 
 describe('Amazon email purchase', () => {
+  it.each(['EUR 12,34', 'USD 12.345', 'USD 12.34 / CAD 17.50'])(
+    'does not guess ambiguous total %s',
+    total => {
+      const result = parseAmazonEmailPurchase(
+        `From: orders@amazon.com\nSubject: Delivered\n\nOrder: 000-0000000-0000001\nOrder Total: ${total}`,
+      );
+      expect(result.amount).toBeNull();
+      expect(result.currency).toBeNull();
+    },
+  );
+  it('does not mistake a product name for a refund and distinguishes messages for one order', () => {
+    const make = (id: string) =>
+      parseAmazonEmailPurchase(
+        `From: orders@amazon.com\nMessage-ID: <${id}@amazon.com>\nSubject: Delivered 1 item: Return Address Labels\n\nOrder: 000-0000000-0000001`,
+      );
+    expect(make('one').sourceKey).not.toBe(make('two').sourceKey);
+    expect(make('one').sourceKey).toMatch(/:delivery$/);
+  });
+  it('rejects invalid sender domains, empty decoded subjects and forwarded chains', () => {
+    expect(() =>
+      parseAmazonEmailPurchase(
+        'From: x@amazon.com.example.net\nSubject: Delivered\n\n000-0000000-0000001',
+      ),
+    ).toThrow();
+    expect(() =>
+      parseAmazonEmailPurchase(
+        'From: x@amazon.com\nSubject: =?UTF-8?Q?___?=\n\n000-0000000-0000001',
+      ),
+    ).toThrow();
+    expect(() =>
+      parseAmazonEmailPurchase(
+        'From: x@amazon.com\nSubject: Delivered\n\n---------- Forwarded message ---------\n000-0000000-0000001',
+      ),
+    ).toThrow();
+  });
+  it('accepts a multipart quoted-printable amountless delivery', () => {
+    const result = parseAmazonEmailPurchase(
+      'From: order-update@amazon.com\r\nDate: Tue, 10 Nov 2026 10:00:00 -0600\r\nSubject: Delivered 1 item: Safety Equipment\r\nContent-Type: multipart/alternative; boundary="abc"\r\n\r\n--abc\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nDelivered today\r\nOrder number: 000-0000000-0000001\r\n--abc--\r\n',
+    );
+    expect(result).toMatchObject({
+      amount: null,
+      orderId: '000-0000000-0000001',
+      summary: 'Delivered 1 item: Safety Equipment',
+    });
+  });
   it('keeps a delivery email without a price as an unknown amount', () => {
     const result = parseAmazonEmailPurchase(
       'From: order-update@amazon.com\r\nDate: Tue, 10 Nov 2026 10:00:00 -0600\r\nSubject: Delivered 1 item: Safety Equipment\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nDelivered today\r\nOrder number: 000-0000000-0000001',

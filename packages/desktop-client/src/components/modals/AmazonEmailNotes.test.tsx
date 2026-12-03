@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 
-import { render, screen } from '@testing-library/react';
+import { parseAmazonEmailPurchase } from '@actual-app/core/shared/finance/amazon-email-purchases';
+import { createAmazonPurchaseNote } from '@actual-app/core/shared/finance/amazon-purchase-notes';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
@@ -73,4 +81,185 @@ test('previews existing and added notes and requires acknowledgment before attac
   expect(await screen.findByLabelText('Amazon emails')).toBeInTheDocument();
   expect(onApplied).toHaveBeenCalledOnce();
   expect(screen.queryByText('Amount unknown')).not.toBeInTheDocument();
+});
+
+test('cancelled reads cannot add rows to a subsequent batch', async () => {
+  const user = userEvent.setup();
+  let finish!: (value: string) => void;
+  const delayed = new File(['x'], 'old.eml');
+  Object.defineProperty(delayed, 'text', {
+    value: () =>
+      new Promise<string>(resolve => {
+        finish = resolve;
+      }),
+  });
+  const next = new File(['x'], 'new.eml');
+  Object.defineProperty(next, 'text', {
+    value: async () =>
+      'From: x@amazon.com\nSubject: Delivered new\n\n000-0000000-0000001',
+  });
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Amazon emails'), delayed);
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  await user.upload(screen.getByLabelText('Amazon emails'), next);
+  expect(await screen.findByText('new.eml')).toBeInTheDocument();
+  finish('From: x@amazon.com\nSubject: Delivered old\n\n000-0000000-0000001');
+  await waitFor(() =>
+    expect(screen.queryByText('old.eml')).not.toBeInTheDocument(),
+  );
+});
+
+test('only eligible Amazon transactions are suggested and closest is first', async () => {
+  const user = userEvent.setup();
+  const file = new File(['x'], 'order.eml');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      'From: x@amazon.com\nDate: Tue, 10 Nov 2026 10:00:00 -0600\nSubject: Delivered\n\n000-0000000-0000001\nOrder Total: USD 12.34',
+  });
+  render(
+    <AmazonEmailNotes
+      transactions={[
+        {
+          id: 'far',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-06',
+          payee_name: 'Amazon',
+        },
+        {
+          id: 'other',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-10',
+          payee_name: 'Other',
+        },
+        {
+          id: 'locked',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-10',
+          payee_name: 'Amazon',
+          reconciled: true,
+        },
+        {
+          id: 'near',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-09',
+          payee_name: 'AMZN',
+        },
+      ]}
+      onApplied={vi.fn()}
+    />,
+  );
+  await user.upload(screen.getByLabelText('Amazon emails'), file);
+  const group = await screen.findByRole('group', { name: 'Possible matches' });
+  expect(
+    within(group)
+      .getAllByRole('option')
+      .map(option => option.getAttribute('value')),
+  ).toEqual(['near', 'far']);
+  expect(
+    screen.queryByRole('option', { name: /locked/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(screen.getByRole('group', { name: 'All transactions' })).getByRole(
+      'option',
+      { name: /Other/ },
+    ),
+  ).toBeInTheDocument();
+});
+
+test('does not replace a batch while attachment is pending', async () => {
+  const user = userEvent.setup();
+  let finish!: (value: { status: string }) => void;
+  mocks.send.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  const file = new File(['x'], 'first.eml');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      'From: x@amazon.com\nSubject: Delivered\n\n000-0000000-0000001',
+  });
+  const later = new File(['x'], 'later.eml');
+  Object.defineProperty(later, 'text', {
+    value: async () =>
+      'From: x@amazon.com\nSubject: Delivered later\n\n000-0000000-0000002',
+  });
+  const { container } = render(
+    <AmazonEmailNotes
+      transactions={[
+        {
+          id: 'tx',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-10',
+          payee_name: 'Amazon',
+        },
+      ]}
+      onApplied={vi.fn()}
+    />,
+  );
+  await user.upload(screen.getByLabelText('Amazon emails'), file);
+  await screen.findByText('first.eml');
+  await user.selectOptions(screen.getByLabelText('Choose a transaction'), 'tx');
+  await user.click(
+    screen.getByLabelText('I understand the amount or currency is unknown.'),
+  );
+  await user.click(
+    screen.getByRole('button', { name: 'Attach purchase details' }),
+  );
+  expect(screen.getByLabelText('Amazon emails')).toBeDisabled();
+  fireEvent.drop(container.querySelector('section')!, {
+    dataTransfer: { files: [later] },
+  });
+  finish({ status: 'applied' });
+  await waitFor(() =>
+    expect(screen.queryByText('first.eml')).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByText('later.eml')).not.toBeInTheDocument();
+});
+
+test('shows the existing attachment and prevents selecting a different transaction', async () => {
+  const user = userEvent.setup();
+  const contents =
+    'From: x@amazon.com\nMessage-ID: <one@amazon.com>\nSubject: Delivered\n\n000-0000000-0000001';
+  const file = new File(['x'], 'order.eml');
+  Object.defineProperty(file, 'text', { value: async () => contents });
+  render(
+    <AmazonEmailNotes
+      accountId="a"
+      transactions={[
+        {
+          id: 'first',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-10',
+          payee_name: 'Amazon',
+          notes: createAmazonPurchaseNote(parseAmazonEmailPurchase(contents)),
+        },
+        {
+          id: 'second',
+          account: 'a',
+          amount: -1234,
+          date: '2026-11-11',
+          payee_name: 'Other',
+        },
+      ]}
+      onApplied={vi.fn()}
+    />,
+  );
+  await user.upload(screen.getByLabelText('Amazon emails'), file);
+  expect(await screen.findByText(/Already attached to:/)).toBeInTheDocument();
+  expect(
+    screen.queryByRole('option', { name: /Other/ }),
+  ).not.toBeInTheDocument();
+  expect(
+    within(
+      screen.getByRole('group', { name: 'All transactions' }),
+    ).getAllByRole('option'),
+  ).toHaveLength(1);
 });

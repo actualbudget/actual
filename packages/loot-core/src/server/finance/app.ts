@@ -29,6 +29,8 @@ import type {
 } from '#shared/finance/amazon';
 import {
   amazonPurchaseTargetFingerprint,
+  extractAmazonPurchaseNotes,
+  isEligibleAmazonPurchaseTarget,
   upsertAmazonPurchaseNote,
   validateAmazonPurchaseDraft,
 } from '#shared/finance/amazon-purchase-notes';
@@ -462,6 +464,21 @@ export async function applyAmazonPurchaseNote({
   ) {
     throw new Error('Transaction changed since preview.');
   }
+  const accountNotes = await db.all<{ id: string; notes: string | null }>(
+    'SELECT id, notes FROM v_transactions WHERE account = ? AND tombstone = 0 AND id != ?',
+    [transaction.account, transaction.id],
+  );
+  if (
+    accountNotes.some(item =>
+      extractAmazonPurchaseNotes(item.notes ?? '').some(
+        note => note.sourceKey === draft.sourceKey,
+      ),
+    )
+  ) {
+    throw new Error(
+      'Amazon purchase is already attached to another transaction.',
+    );
+  }
   const notes = upsertAmazonPurchaseNote(transaction.notes, draft);
   if (notes === (transaction.notes ?? '')) return { status: 'unchanged' };
   await batchUpdateTransactions({
@@ -701,14 +718,7 @@ function isSafeAmazonApplyTarget(
   account: db.DbAccount,
 ): boolean {
   return !(
-    transaction.is_parent ||
-    transaction.is_child ||
-    transaction.parent_id ||
-    transaction.reconciled ||
-    transaction.starting_balance_flag ||
-    transaction.tombstone ||
-    transaction._deleted ||
-    transaction.transfer_id ||
+    !isEligibleAmazonPurchaseTarget(transaction) ||
     account.offbudget ||
     account.closed ||
     account.tombstone

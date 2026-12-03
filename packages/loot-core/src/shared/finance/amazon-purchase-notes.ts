@@ -7,7 +7,30 @@ export type AmazonPurchaseDraft = Readonly<{
   currency: string | null;
   amount: number | null;
   summary: string;
+  summaryTruncated?: boolean;
 }>;
+
+export function isEligibleAmazonPurchaseTarget(transaction: {
+  is_parent?: boolean;
+  is_child?: boolean;
+  parent_id?: string | null;
+  reconciled?: boolean;
+  starting_balance_flag?: boolean;
+  tombstone?: boolean;
+  _deleted?: boolean;
+  transfer_id?: string | null;
+}): boolean {
+  return !(
+    transaction.is_parent ||
+    transaction.is_child ||
+    transaction.parent_id ||
+    transaction.reconciled ||
+    transaction.starting_balance_flag ||
+    transaction.tombstone ||
+    transaction._deleted ||
+    transaction.transfer_id
+  );
+}
 
 const blockPattern =
   /^\[amazon-purchase v1 ([a-zA-Z0-9:_-]{1,120})\]\nOrder: [^\n]*\nEvent date: [^\n]*\nCurrency: [^\n]*\nAmount: [^\n]*\nSummary: [^\n]*\n\[\/amazon-purchase\]$/gm;
@@ -117,7 +140,15 @@ export function upsertAmazonPurchaseNote(
     throw new Error('Duplicate Amazon purchase blocks require manual review.');
   }
   if (matches.length === 1) {
-    return current.replace(matches[0].block, () => block);
+    const match = [...current.matchAll(blockPattern)].find(
+      item => item[0] === matches[0].block,
+    );
+    if (!match) throw new Error('Amazon purchase block not found.');
+    return (
+      current.slice(0, match.index) +
+      block +
+      current.slice(match.index + match[0].length)
+    );
   }
   return current
     ? `${current}${current.endsWith('\n') ? '' : '\n'}${block}`

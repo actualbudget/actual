@@ -3,6 +3,7 @@ import {
   decodeQuotedPrintable,
   extractVisibleEmailText,
 } from './amazon';
+import { validateAmazonPurchaseDraft } from './amazon-purchase-notes';
 import type { AmazonPurchaseDraft } from './amazon-purchase-notes';
 
 export function parseAmazonEmailPurchase(
@@ -18,10 +19,14 @@ export function parseAmazonEmailPurchase(
     headers.match(new RegExp(`^${name}:\\s*(.*)$`, 'im'))?.[1]?.trim() ?? null;
   const from = header('from');
   const rawSubject = header('subject');
+  const mailbox = from?.match(/<([^<>]+)>\s*$/)?.[1] ?? from;
   if (
     !from ||
     !rawSubject ||
-    !/@(?:[a-z0-9-]+\.)?amazon\.[a-z.]+\b/i.test(from)
+    !mailbox ||
+    !/^[^\s<>@]+@(?:[a-z0-9-]+\.)?amazon\.(?:com|co\.uk|ca|de|fr|it|es|com\.au|co\.jp)$/i.test(
+      mailbox,
+    )
   ) {
     throw new Error('Not a recognizable Amazon email.');
   }
@@ -46,7 +51,9 @@ export function parseAmazonEmailPurchase(
   ];
   if (
     orderIds.length > 1 ||
-    /(?:^|\n)\s*(?:forwarded message|original message)\s*[-:]*/i.test(visible)
+    /(?:^|\n)\s*-*\s*(?:forwarded message|original message)\s*[-:]*/i.test(
+      visible,
+    )
   ) {
     throw new Error('Email contains multiple or forwarded orders.');
   }
@@ -59,39 +66,56 @@ export function parseAmazonEmailPurchase(
     visible.match(
       /(?:^|\n)\s*(?:order total|shipment total|refund total|amount refunded)\s*[:-]?\s*([^\n]+)/i,
     )?.[1] ?? '';
-  const currency = /\bUSD\b/i.test(total)
-    ? 'USD'
-    : /\bCAD\b|CA\$/i.test(total)
+  const money =
+    /^(USD|CAD|GBP|EUR|CA\$|£|€|\$)?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$/i.exec(
+      total.trim(),
+    );
+  const marker = money?.[1]?.toUpperCase();
+  const currency =
+    marker === 'CA$'
       ? 'CAD'
-      : /\bGBP\b|£/i.test(total)
+      : marker === '£'
         ? 'GBP'
-        : /\bEUR\b|€/i.test(total)
+        : marker === '€'
           ? 'EUR'
-          : null;
-  const number = total.match(/\d[\d,]*(?:\.\d{1,2})?/);
-  const amount = number
-    ? Math.round(Number(number[0].replaceAll(',', '')) * 100)
+          : marker === 'USD' ||
+              marker === 'CAD' ||
+              marker === 'GBP' ||
+              marker === 'EUR'
+            ? marker
+            : null;
+  const amount = money
+    ? Math.round(Number(money[2].replaceAll(',', '')) * 100)
     : null;
   const messageId = header('message-id');
   if (!orderId && !messageId) {
     throw new Error('Email has no stable purchase identifier.');
   }
-  const identity = orderId ?? messageId ?? '';
+  const identity =
+    messageId ?? `${orderId}\n${header('date') ?? ''}\n${subject}\n${visible}`;
   let hash = 2166136261;
+  let secondHash = 0x9e3779b9;
   for (const character of identity) {
     hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+    secondHash = Math.imul(secondHash ^ character.charCodeAt(0), 2246822519);
   }
-  const kind = /refund|return/i.test(subject)
-    ? 'refund'
-    : /delivered|shipped|shipment/i.test(subject)
-      ? 'delivery'
-      : 'order';
-  return {
-    sourceKey: `email:${orderId ?? (hash >>> 0).toString(16)}:${kind}`,
+  const kind =
+    /^(?:your\s+)?(?:refund|return(?:ed)?(?:\s+received)?)(?:\b|:)/i.test(
+      subject,
+    ) || /^(?:refund total|amount refunded)\s*[:-]/im.test(visible)
+      ? 'refund'
+      : /delivered|shipped|shipment/i.test(subject)
+        ? 'delivery'
+        : 'order';
+  const draft: AmazonPurchaseDraft = {
+    sourceKey: `email:${(hash >>> 0).toString(16)}${(secondHash >>> 0).toString(16)}:${kind}`,
     orderId,
     date,
     currency,
     amount: amount && Number.isSafeInteger(amount) ? amount : null,
     summary: subject.slice(0, 200),
+    summaryTruncated: subject.length > 200,
   };
+  validateAmazonPurchaseDraft(draft);
+  return draft;
 }

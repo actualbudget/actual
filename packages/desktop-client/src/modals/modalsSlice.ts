@@ -59,6 +59,7 @@ export type Modal =
       options: {
         transactions: AmazonTransaction[];
         accountId?: string;
+        eligibleAccountIds?: string[];
         onApplied: () => Promise<void>;
       };
     }
