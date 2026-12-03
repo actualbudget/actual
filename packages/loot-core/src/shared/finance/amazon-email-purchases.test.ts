@@ -24,6 +24,13 @@ describe('Amazon email purchase', () => {
     );
     expect(result).toMatchObject({ amount: 2000, currency: 'USD' });
   });
+  it('recognizes an indented refund label when the subject is neutral', () => {
+    const result = parseAmazonEmailPurchase(
+      'From: orders@amazon.com\nSubject: Your Amazon update\n\n000-0000000-0000001\nOrder Total: USD 100.00\n  Amount Refunded: USD 20.00',
+    );
+    expect(result).toMatchObject({ amount: 2000, currency: 'USD' });
+    expect(result.sourceKey).toMatch(/:refund$/);
+  });
   it('retains the message identity when its event kind changes', () => {
     const make = (subject: string) =>
       parseAmazonEmailPurchase(

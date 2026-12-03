@@ -239,7 +239,13 @@ test('shows the existing attachment and prevents selecting a different transacti
           amount: -1234,
           date: '2026-11-10',
           payee_name: 'Amazon',
-          notes: createAmazonPurchaseNote(parseAmazonEmailPurchase(contents)),
+          notes: createAmazonPurchaseNote({
+            ...parseAmazonEmailPurchase(contents),
+            sourceKey: parseAmazonEmailPurchase(contents).sourceKey.replace(
+              /:delivery$/,
+              ':refund',
+            ),
+          }),
         },
         {
           id: 'second',

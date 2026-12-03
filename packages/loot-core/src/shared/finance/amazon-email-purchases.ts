@@ -65,7 +65,10 @@ export function parseAmazonEmailPurchase(
   const kind =
     /^(?:your\s+)?(?:refund|return(?:ed)?(?:\s+received)?)(?:\b|:)/i.test(
       subject,
-    ) || /^(?:refund total|amount refunded)\s*[:-]/im.test(visible)
+    ) ||
+    /^[ \t]*(?:refund total|amount refunded)[ \t]*[:-]?[ \t]*[^\r\n]+/im.test(
+      visible,
+    )
       ? 'refund'
       : /delivered|shipped|shipment/i.test(subject)
         ? 'delivery'
