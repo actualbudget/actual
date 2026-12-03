@@ -7,7 +7,7 @@ import {
 } from '@actual-app/components/icons/v1';
 import { SvgSearchAlternate } from '@actual-app/components/icons/v2';
 import { theme } from '@actual-app/components/theme';
-import { spacing } from '@actual-app/components/tokens';
+import { radius, spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 import { Link } from '#components/common/Link';
@@ -58,7 +58,14 @@ export function AccountsHeaderRow({
           fontSize: 13,
           fontWeight: 700,
           textDecoration: 'none',
-          color: theme.sidebarHeaderText,
+          color: theme.sidebarItemText,
+          paddingBlock: spacing.xxs,
+          paddingInline: spacing.xs,
+          marginInline: -spacing.xs,
+          borderRadius: radius.sm,
+          '&:hover, &:focus-visible': {
+            backgroundColor: theme.sidebarItemBackgroundHover,
+          },
         }}
         activeStyle={{ color: theme.sidebarItemTextSelected }}
       >
