@@ -38,6 +38,33 @@ test('starts without a selected transaction or purchase details', () => {
   expect(screen.queryByText('Attach purchase details')).not.toBeInTheDocument();
 });
 
+test('reports non-purchase mail as a file error while keeping the valid delivery in the batch', async () => {
+  const user = userEvent.setup();
+  const account = new File(['x'], 'account.eml');
+  Object.defineProperty(account, 'text', {
+    value: async () =>
+      'From: x@amazon.com\nMessage-ID: <account@amazon.com>\nSubject: Your Amazon verification code is 123456\n\nThere has been a sign-in request.\nYour Orders | Your Account',
+  });
+  const delivery = new File(['x'], 'delivery.eml');
+  Object.defineProperty(delivery, 'text', {
+    value: async () =>
+      'From: x@amazon.com\nSubject: Delivered 1 item: Safety Equipment\n\nOrder: 000-0000000-0000001',
+  });
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Amazon emails'), [
+    account,
+    delivery,
+  ]);
+  expect(await screen.findByText('delivery.eml')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Could not read this Amazon email',
+  );
+  expect(
+    screen.getByText('Delivered 1 item: Safety Equipment'),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/123456/)).not.toBeInTheDocument();
+});
+
 test('previews existing and added notes and requires acknowledgment before attaching an amountless email', async () => {
   const user = userEvent.setup();
   const onApplied = vi.fn();

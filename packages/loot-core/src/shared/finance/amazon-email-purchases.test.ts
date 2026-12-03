@@ -3,6 +3,32 @@ import { describe, expect, it } from 'vitest';
 import { parseAmazonEmailPurchase } from './amazon-email-purchases';
 
 describe('Amazon email purchase', () => {
+  it.each([
+    [
+      'Your Amazon verification code is 123456',
+      'There has been a sign-in request.\nYour Orders | Your Account',
+    ],
+    [
+      'Your Amazon account password was changed',
+      'Review your account security settings.',
+    ],
+  ])(
+    'rejects account mail with a message ID but no purchase evidence: %s',
+    (subject, body) => {
+      expect(() =>
+        parseAmazonEmailPurchase(
+          `From: orders@amazon.com\nMessage-ID: <account@amazon.com>\nSubject: ${subject}\n\n${body}`,
+        ),
+      ).toThrow();
+    },
+  );
+  it('accepts a vague subject when the body identifies a purchase', () => {
+    const result = parseAmazonEmailPurchase(
+      'From: orders@amazon.com\nMessage-ID: <purchase@amazon.com>\nSubject: Your Amazon update\n\nYour order has shipped.',
+    );
+    expect(result.summary).toBe('Your Amazon update');
+    expect(result.amount).toBeNull();
+  });
   it('keeps conflicting applicable totals unknown and accepts repeated identical totals', () => {
     const make = (totals: string) =>
       parseAmazonEmailPurchase(
