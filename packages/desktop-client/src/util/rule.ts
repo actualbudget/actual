@@ -53,6 +53,8 @@ export function mapField(field, opts?) {
       return t('amount (outflow)');
     case 'account':
       return t('account');
+    case 'account_group':
+      return t('account group');
     case 'date':
       return t('date');
     case 'category':

@@ -10,6 +10,11 @@ import { integerToCurrencyWithDecimal, safeNumber } from '#shared/util';
 import type { IntegerAmount } from '#shared/util';
 import type { CategoryEntity } from '#types/models';
 
+import {
+  getWeeklyAverageWindow,
+  trimWeeklyAverageWindow,
+} from './weekly-average';
+
 export async function getSheetValue(
   sheetName: string,
   cell: string,
@@ -41,7 +46,7 @@ function calcBufferedAmount(
 
 type BudgetTable = 'reflect_budgets' | 'zero_budgets';
 
-function getBudgetTable(): BudgetTable {
+export function getBudgetTable(): BudgetTable {
   return isTrackingBudget() ? 'reflect_budgets' : 'zero_budgets';
 }
 
@@ -176,7 +181,7 @@ export function setGoal({ month, category, goal, long_goal }): Promise<void> {
 }
 
 export function setBuffer(month: string, amount: unknown): Promise<void> {
-  const existing = db.firstSync<Pick<db.DbZeroBudget, 'id'>>(
+  const existing = db.firstSync<Pick<db.DbZeroBudgetMonth, 'id'>>(
     `SELECT id FROM zero_budget_months WHERE id = ?`,
     [month],
   );
@@ -257,6 +262,74 @@ export async function copySinglePreviousMonth({
   });
 }
 
+function getGroupCategories(group: string): Promise<db.DbCategory[]> {
+  return db.all<db.DbCategory>(
+    `
+  SELECT c.*
+  FROM categories c
+  LEFT JOIN category_groups g ON c.cat_group = g.id
+  WHERE c.cat_group = ? AND c.tombstone = 0 AND c.hidden = 0 AND g.hidden = 0
+  `,
+    [group],
+  );
+}
+
+export async function copyGroupPreviousMonth({
+  month,
+  group,
+}: {
+  month: string;
+  group: string;
+}): Promise<void> {
+  const categories = await getGroupCategories(group);
+
+  await batchMessages(async () => {
+    for (const cat of categories) {
+      if (cat.is_income === 1 && !isTrackingBudget()) {
+        continue;
+      }
+      await copySinglePreviousMonth({ month, category: cat.id });
+    }
+  });
+}
+
+export async function setGroupNMonthAvg({
+  month,
+  N,
+  group,
+}: {
+  month: string;
+  N: number;
+  group: string;
+}): Promise<void> {
+  const categories = await getGroupCategories(group);
+
+  await batchMessages(async () => {
+    for (const cat of categories) {
+      if (cat.is_income === 1 && !isTrackingBudget()) {
+        continue;
+      }
+      await setNMonthAvg({ month, N, category: cat.id });
+    }
+  });
+}
+
+export async function copyGroupUntilYearEnd({
+  month,
+  group,
+}: {
+  month: string;
+  group: string;
+}): Promise<void> {
+  const categories = await getGroupCategories(group);
+
+  await batchMessages(async () => {
+    for (const cat of categories) {
+      await copyUntilYearEnd({ month, category: cat.id });
+    }
+  });
+}
+
 export async function setZero({ month }: { month: string }): Promise<void> {
   const categories = await db.all<db.DbViewCategory>(
     'SELECT * FROM v_categories WHERE tombstone = 0',
@@ -277,7 +350,7 @@ export async function set3MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -312,7 +385,7 @@ export async function set12MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -336,7 +409,7 @@ export async function set6MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -410,6 +483,59 @@ export async function getCategoryAverage({
     );
   }
   return Math.round(sumAmount / months.length);
+}
+
+// Average weekly spending (signed, like `sum-amount`) over the `numWeeks`
+// complete weeks before `month`. See `getWeeklyAverageWindow` for the exact
+// window. Weeks before the category's first transaction are left out.
+// Not rounded: callers multiply it by the weekday count first, so rounding
+// here would drift the monthly amount by up to a few minor units.
+export async function getCategoryWeeklyAverage({
+  month,
+  numWeeks,
+  categoryId,
+}: {
+  month: string;
+  numWeeks: number;
+  categoryId: string;
+}): Promise<number> {
+  const fullWindow = getWeeklyAverageWindow({
+    month,
+    numWeeks,
+    today: monthUtils.currentDay(),
+  });
+
+  const firstActivity = await db.first<{ date: number | null }>(
+    `SELECT MIN(t.date) AS date
+       FROM v_transactions_internal_alive t
+       LEFT JOIN accounts a ON a.id = t.account
+      WHERE t.category = ?
+        AND t.date <= ?
+        AND a.offbudget = 0`,
+    [categoryId, db.toDateRepr(fullWindow.end)],
+  );
+  const window = trimWeeklyAverageWindow(
+    fullWindow,
+    firstActivity?.date == null ? null : db.fromDateRepr(firstActivity.date),
+  );
+  if (window == null) {
+    return 0;
+  }
+
+  // Same filters as the `sum-amount` cells so weekly and monthly averages
+  // agree on which transactions count.
+  const total = await db.first<{ amount: number | null }>(
+    `SELECT SUM(t.amount) AS amount
+       FROM v_transactions_internal_alive t
+       LEFT JOIN accounts a ON a.id = t.account
+      WHERE t.category = ?
+        AND t.date >= ?
+        AND t.date <= ?
+        AND a.offbudget = 0`,
+    [categoryId, db.toDateRepr(window.start), db.toDateRepr(window.end)],
+  );
+
+  return safeNumber(total?.amount ?? 0) / window.numWeeks;
 }
 
 async function getAverageMonths({

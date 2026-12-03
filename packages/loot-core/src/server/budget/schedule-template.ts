@@ -80,13 +80,25 @@ export async function createScheduleList(
     const conditions = rule.serialize().conditions;
     const { date: dateConditions, amount: amountCondition } =
       extractScheduleConds(conditions);
-    let scheduleAmount =
-      amountCondition.op === 'isbetween'
-        ? Math.round(amountCondition.value.num1 + amountCondition.value.num2) /
-          2
-        : amountCondition.value;
+    // The amount condition can be removed from a schedule's rule on the Rules
+    // page. The Schedules page shows such a schedule as 0, so budget it as 0
+    // too. There is then nothing to adjust, and a fixed adjustment can't tell
+    // which way 0 should move.
+    let scheduleAmount = 0;
+    if (amountCondition != null) {
+      scheduleAmount =
+        amountCondition.op === 'isbetween'
+          ? Math.round(
+              amountCondition.value.num1 + amountCondition.value.num2,
+            ) / 2
+          : amountCondition.value;
+    }
     // Apply adjustment percentage if specified
-    if (template.adjustment !== undefined && template.adjustmentType) {
+    if (
+      amountCondition != null &&
+      template.adjustment !== undefined &&
+      template.adjustmentType
+    ) {
       switch (template.adjustmentType) {
         case 'percent': {
           const adjustmentFactor = 1 + template.adjustment / 100;
@@ -120,9 +132,12 @@ export async function createScheduleList(
     // Use the schedule's next occurrence date so "balance as of this moment"
     // matches the scheduled date; id/sort_order are unset so we don't exclude a
     // non-existent transaction from the balance query.
+    //
+    // The category is deliberately left unset: split transactions inherit their
+    // parent's category unless a rule action sets one, so seeding it here would
+    // attribute every uncategorized split (e.g. a transfer) to this category.
     const scheduleRuleContext: TransactionEntity = {
       amount: scheduleAmount,
-      category: category.id,
       subtransactions: [],
       ...(next_date_string ? { date: next_date_string } : {}),
       id: null,
