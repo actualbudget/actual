@@ -547,6 +547,7 @@ async function createWindow() {
     win.webContents.setUserAgent(
       `${win.webContents.getUserAgent()} playwright`,
     );
+    win.setIgnoreMouseEvents(true);
   }
 
   if (isDev) {
