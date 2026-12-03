@@ -66,7 +66,8 @@ function clean(value: string, limit: number): string {
       .trim(),
   ]
     .slice(0, limit)
-    .join('');
+    .join('')
+    .trimEnd();
 }
 
 export function validateAmazonPurchaseDraft(draft: AmazonPurchaseDraft): void {
@@ -75,7 +76,7 @@ export function validateAmazonPurchaseDraft(draft: AmazonPurchaseDraft): void {
     typeof draft.sourceKey !== 'string' ||
     !/^[a-zA-Z0-9:_-]{1,120}$/.test(draft.sourceKey) ||
     typeof draft.summary !== 'string' ||
-    !clean(draft.summary, 200) ||
+    !clean(draft.summary, 4000) ||
     (draft.orderId !== null &&
       (typeof draft.orderId !== 'string' ||
         !/^\d{3}-\d{7}-\d{7}$/.test(draft.orderId))) ||
@@ -100,7 +101,7 @@ export function validateAmazonPurchaseDraft(draft: AmazonPurchaseDraft): void {
 export function createAmazonPurchaseNote(draft: AmazonPurchaseDraft): string {
   validateAmazonPurchaseDraft(draft);
   const places = draft.currency ? getCurrency(draft.currency).decimalPlaces : 2;
-  return `[amazon-purchase v1 ${draft.sourceKey}]\nOrder: ${draft.orderId ?? 'Unknown'}\nEvent date: ${draft.date ?? 'Unknown'}\nCurrency: ${draft.currency ?? 'Unknown'}\nAmount: ${draft.amount === null ? 'Unknown' : (draft.amount / 10 ** places).toFixed(places)}\nSummary: ${clean(draft.summary, 200)}\n[/amazon-purchase]`;
+  return `[amazon-purchase v1 ${draft.sourceKey}]\nOrder: ${draft.orderId ?? 'Unknown'}\nEvent date: ${draft.date ?? 'Unknown'}\nCurrency: ${draft.currency ?? 'Unknown'}\nAmount: ${draft.amount === null ? 'Unknown' : (draft.amount / 10 ** places).toFixed(places)}\nSummary: ${clean(draft.summary, 4000)}\n[/amazon-purchase]`;
 }
 
 export function extractAmazonPurchaseNotes(

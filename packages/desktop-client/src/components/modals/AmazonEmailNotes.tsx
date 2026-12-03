@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { send } from '@actual-app/core/platform/client/connection';
 import { getCurrency } from '@actual-app/core/shared/currencies';
 import type { AmazonTransaction } from '@actual-app/core/shared/finance/amazon';
+import { parseAmazonCsvPurchases } from '@actual-app/core/shared/finance/amazon-csv-purchases';
 import { parseAmazonEmailPurchase } from '@actual-app/core/shared/finance/amazon-email-purchases';
 import {
   amazonPurchaseTargetFingerprint,
@@ -42,6 +43,7 @@ export function AmazonEmailNotes({
   const [budgetId] = useMetadataPref('id');
   const { currency } = useFormat();
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
   const [localTransactions, setLocalTransactions] = useState(transactions);
@@ -51,8 +53,29 @@ export function AmazonEmailNotes({
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const generation = useRef(0);
+  const abortRead = useRef<AbortController | null>(null);
   const busy = useRef(false);
   const [isAttaching, setIsAttaching] = useState(false);
+  const issueMessages: Record<string, string> = {
+    'Invalid CSV syntax.': t('Invalid CSV syntax.'),
+    'Duplicate CSV headers.': t('Duplicate CSV headers.'),
+    'Unsupported CSV headers.': t('Unsupported CSV headers.'),
+    'Invalid order ID, date, or currency.': t(
+      'Invalid order ID, date, or currency.',
+    ),
+    'Invalid product or quantity.': t('Invalid product or quantity.'),
+    'Order or shipment status requires manual review.': t(
+      'Order or shipment status requires manual review.',
+    ),
+    'Refund is not completed and was skipped.': t(
+      'Refund is not completed and was skipped.',
+    ),
+    'Invalid refund amount.': t('Invalid refund amount.'),
+  };
+  const currentPage = Math.min(
+    page,
+    Math.max(0, Math.ceil(entries.length / 50) - 1),
+  );
 
   async function readFiles(files: File[]) {
     if (busy.current) return;
@@ -66,9 +89,13 @@ export function AmazonEmailNotes({
     }
     busy.current = true;
     const job = ++generation.current;
+    const controller = new AbortController();
+    abortRead.current = controller;
     setEntries([]);
+    setPage(0);
     setSelected({});
     setAcknowledged({});
+    const csvFiles: { name: string; contents: string }[] = [];
     for (
       let index = 0;
       index < files.length && generation.current === job;
@@ -83,10 +110,19 @@ export function AmazonEmailNotes({
         }),
       );
       try {
-        if (!/\.(eml|txt)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+        if (
+          !/\.(eml|txt|csv)$/i.test(file.name) ||
+          file.size > 10 * 1024 * 1024
+        ) {
           throw new Error();
         }
-        const draft = parseAmazonEmailPurchase(await file.text());
+        const contents = await file.text();
+        if (generation.current !== job) break;
+        if (/\.csv$/i.test(file.name)) {
+          csvFiles.push({ name: file.name, contents });
+          continue;
+        }
+        const draft = parseAmazonEmailPurchase(contents);
         if (generation.current === job) {
           setEntries(previous => [...previous, { id, name: file.name, draft }]);
         }
@@ -97,14 +133,61 @@ export function AmazonEmailNotes({
             {
               id,
               name: file.name,
-              error: t('Could not read this Amazon email (maximum 10 MiB).'),
+              error: /\.csv$/i.test(file.name)
+                ? t('Could not read this Amazon CSV (maximum 10 MiB).')
+                : t('Could not read this Amazon email (maximum 10 MiB).'),
             },
           ]);
         }
       }
     }
+    if (csvFiles.length && generation.current === job) {
+      try {
+        const result = await parseAmazonCsvPurchases(csvFiles, {
+          signal: controller.signal,
+          onProgress: (completed, total) => {
+            if (generation.current === job) {
+              setProgress(
+                t('Processing CSV {{current}} of {{total}}', {
+                  current: completed,
+                  total,
+                }),
+              );
+            }
+          },
+        });
+        if (generation.current === job) {
+          setEntries(previous => [
+            ...previous,
+            ...result.drafts.map((draft, index) => ({
+              id: `${job}:csv:${index}`,
+              name: t('Amazon CSV purchase'),
+              draft,
+            })),
+            ...[...result.errors, ...result.warnings].map((issue, index) => ({
+              id: `${job}:issue:${index}`,
+              name: issue.row
+                ? `${issue.file} · ${t('Row')} ${issue.row}`
+                : issue.file,
+              error:
+                issueMessages[issue.message] ??
+                t('Could not process this CSV row.'),
+            })),
+          ]);
+        }
+      } catch {
+        if (generation.current === job) {
+          setError(
+            t(
+              'Could not process the CSV batch. Check the 50,000-row limit and try again.',
+            ),
+          );
+        }
+      }
+    }
     if (generation.current === job) {
       busy.current = false;
+      abortRead.current = null;
       setProgress(null);
     }
   }
@@ -158,24 +241,48 @@ export function AmazonEmailNotes({
       style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
     >
       <h2>
-        <Trans>Attach email purchase details</Trans>
+        <Trans>Attach Amazon purchase details</Trans>
       </h2>
       <p>
         {t(
-          'Choose or drop Amazon .eml or raw .txt emails. Files and unlinked details are not saved.',
+          'Choose or drop Amazon .eml or raw .txt emails or extracted retail CSV files. Files and unlinked details are not saved.',
         )}
       </p>
-      <input
-        aria-label={t('Amazon emails')}
-        type="file"
-        accept=".eml,.txt"
-        multiple
-        disabled={progress !== null || isAttaching}
-        onChange={event => {
-          void readFiles([...(event.currentTarget.files ?? [])]);
-          event.currentTarget.value = '';
-        }}
-      />
+      <label>
+        <Trans>Amazon emails</Trans>{' '}
+        <input
+          aria-label={t('Amazon emails')}
+          type="file"
+          accept=".eml,.txt"
+          multiple
+          disabled={progress !== null || isAttaching}
+          onChange={event => {
+            void readFiles([...(event.currentTarget.files ?? [])]);
+            event.currentTarget.value = '';
+          }}
+        />
+      </label>
+      <label>
+        <Trans>Amazon CSV exports</Trans>{' '}
+        <input
+          aria-label={t('Amazon CSV exports')}
+          type="file"
+          accept=".csv"
+          multiple
+          disabled={progress !== null || isAttaching}
+          onChange={event => {
+            void readFiles([...(event.currentTarget.files ?? [])]);
+            event.currentTarget.value = '';
+          }}
+        />
+      </label>
+      <p>
+        <Trans>
+          Retail CSV amounts are unknown; select the transaction manually.
+          Upload all numbered parts together and review any replacement of a
+          previously attached basket.
+        </Trans>
+      </p>
       {progress && (
         <output>
           {progress}{' '}
@@ -183,6 +290,8 @@ export function AmazonEmailNotes({
             type="button"
             onClick={() => {
               generation.current++;
+              abortRead.current?.abort();
+              abortRead.current = null;
               busy.current = false;
               setProgress(null);
             }}
@@ -219,7 +328,29 @@ export function AmazonEmailNotes({
           </label>
         </div>
       )}
-      {entries.map(entry => {
+      {entries.length > 50 && (
+        <div>
+          <button
+            type="button"
+            disabled={currentPage === 0}
+            onClick={() => setPage(currentPage - 1)}
+          >
+            <Trans>Previous page</Trans>
+          </button>{' '}
+          {t('Page {{current}} of {{total}}', {
+            current: currentPage + 1,
+            total: Math.ceil(entries.length / 50),
+          })}{' '}
+          <button
+            type="button"
+            disabled={(currentPage + 1) * 50 >= entries.length}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            <Trans>Next page</Trans>
+          </button>
+        </div>
+      )}
+      {entries.slice(currentPage * 50, (currentPage + 1) * 50).map(entry => {
         const draft = entry.draft;
         const linked = draft
           ? localTransactions.filter(
@@ -294,7 +425,7 @@ export function AmazonEmailNotes({
                 {draft.summaryTruncated && (
                   <p>
                     <Trans>
-                      The email subject was shortened for this preview.
+                      Purchase details were shortened for this preview.
                     </Trans>
                   </p>
                 )}

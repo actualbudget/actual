@@ -956,6 +956,10 @@ test.describe('Native finance workflows', () => {
     );
     const notes = await accountPage.getNthTransaction(0).notes.textContent();
     expect(notes?.match(/Safety Equipment/g)).toHaveLength(1);
+    const sourceKey = notes?.match(/\[amazon-purchase v1 ([^\]]+)\]/)?.[1];
+    if (!sourceKey) {
+      throw new Error('expected the persisted purchase source key');
+    }
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole('button', { name: 'Auto-categorize' }).click();
@@ -985,6 +989,7 @@ test.describe('Native finance workflows', () => {
       '000-0000000-0000001',
       'synthetic-message',
       'amazon.com',
+      sourceKey,
     ]) {
       expect(serialized).not.toContain(privateValue);
     }
@@ -1029,6 +1034,106 @@ test.describe('Native finance workflows', () => {
     await expect(accountPage.getNthTransaction(0).category).toHaveText(
       'Categorize',
     );
+  });
+
+  test('attaches Amazon CSV basket details and shares only product evidence', async () => {
+    await accountPage.createSingleTransaction({
+      date: '01/01/2017',
+      payee: 'Amazon CSV test',
+      debit: '12.34',
+      notes: 'CSV-PRIVATE-SENTINEL',
+    });
+    let providerRequest: unknown;
+    await configureCategorizationReviewFixture(page, request => {
+      providerRequest = request;
+    });
+    const header =
+      'Order ID,Order Date,Currency,Product Name,Quantity,Order Status,Shipment Status,Shipping Address';
+    const order = '999-1111111-2222222';
+    await page.getByRole('button', { name: 'Amazon review' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Amazon CSV exports').setInputFiles([
+      {
+        name: 'Retail.OrderHistory.1.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(
+          `\uFEFF${header}\n${order},2017-01-01,USD,"Synthetic pencils, blue",2,Shipped,Shipped,PRIVATE ADDRESS`,
+        ),
+      },
+      {
+        name: 'Retail.OrderHistory.2.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(
+          `${header}\n${order},2017-01-01,USD,Synthetic notebook,1,Shipped,Shipped,PRIVATE ADDRESS`,
+        ),
+      },
+    ]);
+    const entry = dialog
+      .locator('article')
+      .filter({ hasText: 'Synthetic pencils, blue' });
+    await expect(entry).toContainText('Synthetic notebook');
+    await expect(entry).toContainText('Amount unknown');
+    await expect(entry).not.toContainText('PRIVATE ADDRESS');
+    await expect(accountPage.getNthTransaction(0).notes).toHaveText(
+      'CSV-PRIVATE-SENTINEL',
+    );
+    const transactionId = await entry
+      .locator('option')
+      .filter({ hasText: 'Amazon CSV test' })
+      .first()
+      .getAttribute('value');
+    if (!transactionId) throw new Error('expected the synthetic transaction');
+    await entry.getByLabel('Choose a transaction').selectOption(transactionId);
+    const attach = entry.getByRole('button', {
+      name: 'Attach purchase details',
+    });
+    await expect(attach).toBeDisabled();
+    await entry
+      .getByRole('checkbox', {
+        name: 'I understand the amount or currency is unknown.',
+      })
+      .check();
+    await attach.click();
+    await expect(entry).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await page.reload();
+    const notes = accountPage.getNthTransaction(0).notes;
+    await expect(notes).toContainText('CSV-PRIVATE-SENTINEL');
+    await expect(notes).toContainText('Synthetic pencils, blue');
+    await expect(notes).toContainText('Synthetic notebook');
+    const sourceKey = (await notes.textContent())?.match(
+      /\[amazon-purchase v1 ([^\]]+)\]/,
+    )?.[1];
+    if (!sourceKey) throw new Error('expected the persisted CSV source key');
+    await page.getByRole('button', { name: 'Auto-categorize' }).click();
+    await page
+      .getByRole('button', { name: 'Review eligible transactions' })
+      .click();
+    await page
+      .getByRole('checkbox', {
+        name: 'I understand and want to generate suggestions for this run',
+      })
+      .check();
+    await page.getByRole('button', { name: 'Generate suggestions' }).click();
+    await expect(page.getByText('1 suggestions selected.')).toBeVisible();
+    const request = providerRequest as {
+      candidates: Array<{ amazon?: { purchases: Array<{ summary: string }> } }>;
+    };
+    expect(request.candidates[0].amazon?.purchases[0].summary).toContain(
+      'Synthetic pencils, blue',
+    );
+    expect(request.candidates[0].amazon?.purchases[0].summary).toContain(
+      'Synthetic notebook',
+    );
+    const serialized = JSON.stringify(providerRequest);
+    for (const privateValue of [
+      'CSV-PRIVATE-SENTINEL',
+      'PRIVATE ADDRESS',
+      order,
+      sourceKey,
+    ]) {
+      expect(serialized).not.toContain(privateValue);
+    }
   });
 
   test('suggests a matching transaction for a priced Amazon email', async () => {

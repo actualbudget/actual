@@ -142,6 +142,28 @@ copy. The normal Actual **Undo** action reverses an attachment. Files and
 unmatched previews are transient and closing the review discards them; upload
 them again to continue. No mailbox connection or new database is needed.
 
+For an extracted Amazon retail export, unzip it locally and select the CSV
+parts together using **Amazon CSV exports**. Review the product basket, choose
+an existing transaction, acknowledge an unknown amount, and select **Attach
+purchase details**. Retail baskets have unknown amounts: an order total is not
+assumed to be a bank charge. Upload all numbered parts together; a later
+partial import can replace, rather than merge with, the attached basket. Only
+completed refunds produce priced refund previews; their product scope is
+unknown. Review all warnings and file or row errors before attaching.
+
+The tested retail layout requires `Order ID`, `Order Date`, `Currency`, and
+`Product Name`; `Quantity`, `Order Status`, and `Shipment Status` are optional.
+The tested refund layout requires an order ID, refund completion date, currency,
+refund amount, and status (including the supported compact header aliases).
+Dates accept ISO calendar days or validated ISO timestamps. Header case,
+whitespace, and underscores are normalized. The specific format of your export
+has not been verified; unsupported layouts are reported rather than guessed.
+Choose at most 100 files, 10 MiB each and 50 MiB total, with at most 50,000
+data rows. Purchase summaries retain at most 20 product rows and 4,000
+characters, with truncation reported. Address, payment, and tracking fields
+are not included in the purchase summary. As with email, unlinked previews and
+raw files are transient; no ZIP upload or mailbox connection is involved.
+
 Auto-categorize can use recognized purchase descriptions from attached notes
 after you explicitly consent to its disclosure. Unrelated personal notes and
 order identifiers are not sent as purchase evidence. Applying or undoing a
