@@ -138,7 +138,15 @@ export function TransactionListItem({
   const schedule = scheduleId
     ? schedules.find(s => s.id === scheduleId)
     : undefined;
-  const displayedNotes = notes || (isPreview ? schedule?.name : undefined);
+  // For upcoming (unposted) transactions the schedule name is shown as a
+  // fallback where the note would be. Prefix it so it reads as the
+  // schedule's name — not as a note that then "disappears" once the
+  // transaction is posted (#9791). A real note, when present, is shown as-is.
+  const displayedNotes =
+    notes ||
+    (isPreview && schedule?.name
+      ? t('Schedule: {{name}}', { name: schedule.name })
+      : undefined);
 
   const previewStatus = forceUpcoming ? 'upcoming' : categoryId;
 
