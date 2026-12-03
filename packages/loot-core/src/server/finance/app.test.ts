@@ -202,7 +202,7 @@ describe('Amazon purchase note apply', () => {
       expectedBudgetId: budgetId,
       expectedTargetFingerprint: amazonPurchaseTargetFingerprint(first),
       transactionId: first.id,
-      draft,
+      draft: { ...draft, sourceKey: 'email:test:refund' },
     });
     const other = (await db.getTransaction('other'))!;
     await expect(

@@ -10,6 +10,16 @@ export type AmazonPurchaseDraft = Readonly<{
   summaryTruncated?: boolean;
 }>;
 
+export function sameAmazonPurchaseSource(left: string, right: string): boolean {
+  const pattern = /^(email:[^:]+):(?:delivery|refund|order)$/;
+  const leftMatch = pattern.exec(left);
+  const rightMatch = pattern.exec(right);
+  return (
+    left === right ||
+    (!!leftMatch && !!rightMatch && leftMatch[1] === rightMatch[1])
+  );
+}
+
 export function isEligibleAmazonPurchaseTarget(transaction: {
   is_parent?: boolean;
   is_child?: boolean;
@@ -133,8 +143,8 @@ export function upsertAmazonPurchaseNote(
 ): string {
   const current = notes ?? '';
   const block = createAmazonPurchaseNote(draft);
-  const matches = extractAmazonPurchaseNotes(current).filter(
-    item => item.sourceKey === draft.sourceKey,
+  const matches = extractAmazonPurchaseNotes(current).filter(item =>
+    sameAmazonPurchaseSource(item.sourceKey, draft.sourceKey),
   );
   if (matches.length > 1) {
     throw new Error('Duplicate Amazon purchase blocks require manual review.');

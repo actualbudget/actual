@@ -16,6 +16,19 @@ const draft = {
 };
 
 describe('Amazon purchase notes', () => {
+  it('updates the same email identity when its event kind is corrected', () => {
+    const existing = upsertAmazonPurchaseNote('', {
+      ...draft,
+      sourceKey: 'email:abc123:delivery',
+    });
+    const updated = upsertAmazonPurchaseNote(existing, {
+      ...draft,
+      sourceKey: 'email:abc123:refund',
+      summary: 'Refund',
+    });
+    expect(extractAmazonPurchaseNotes(updated)).toHaveLength(1);
+    expect(updated).toContain('Summary: Refund');
+  });
   it('updates the full-line block rather than an earlier inline quotation', () => {
     const block = createAmazonPurchaseNote(draft);
     const notes = `I quoted ${block}\n${block}`;

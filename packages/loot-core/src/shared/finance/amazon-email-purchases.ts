@@ -62,15 +62,68 @@ export function parseAmazonEmailPurchase(
   const date = Number.isNaN(timestamp)
     ? null
     : new Date(timestamp).toISOString().slice(0, 10);
-  const total =
-    visible.match(
-      /(?:^|\n)\s*(?:order total|shipment total|refund total|amount refunded)\s*[:-]?\s*([^\n]+)/i,
-    )?.[1] ?? '';
+  const kind =
+    /^(?:your\s+)?(?:refund|return(?:ed)?(?:\s+received)?)(?:\b|:)/i.test(
+      subject,
+    ) || /^(?:refund total|amount refunded)\s*[:-]/im.test(visible)
+      ? 'refund'
+      : /delivered|shipped|shipment/i.test(subject)
+        ? 'delivery'
+        : 'order';
+  const labels =
+    kind === 'refund'
+      ? 'refund total|amount refunded'
+      : 'order total|shipment total';
+  const totals = [
+    ...visible.matchAll(
+      new RegExp(`^[ \\t]*(?:${labels})[ \\t]*[:-]?[ \\t]*([^\\r\\n]+)`, 'gim'),
+    ),
+  ].map(match => parseTotal(match[1]));
+  const first = totals[0];
+  const consistent =
+    first &&
+    totals.every(
+      total =>
+        total &&
+        total.amount === first.amount &&
+        total.currency === first.currency,
+    );
+  const amount = consistent ? first.amount : null;
+  const currency = consistent ? first.currency : null;
+  const messageId = header('message-id');
+  if (!orderId && !messageId) {
+    throw new Error('Email has no stable purchase identifier.');
+  }
+  const identity =
+    messageId ?? `${orderId}\n${header('date') ?? ''}\n${subject}\n${visible}`;
+  let hash = 2166136261;
+  let secondHash = 0x9e3779b9;
+  for (const character of identity) {
+    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
+    secondHash = Math.imul(secondHash ^ character.charCodeAt(0), 2246822519);
+  }
+  const draft: AmazonPurchaseDraft = {
+    sourceKey: `email:${(hash >>> 0).toString(16)}${(secondHash >>> 0).toString(16)}:${kind}`,
+    orderId,
+    date,
+    currency,
+    amount: amount && Number.isSafeInteger(amount) ? amount : null,
+    summary: subject.slice(0, 200),
+    summaryTruncated: subject.length > 200,
+  };
+  validateAmazonPurchaseDraft(draft);
+  return draft;
+}
+
+function parseTotal(
+  total: string,
+): { amount: number; currency: string | null } | null {
   const money =
     /^(USD|CAD|GBP|EUR|CA\$|£|€|\$)?\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)\s*$/i.exec(
       total.trim(),
     );
-  const marker = money?.[1]?.toUpperCase();
+  if (!money) return null;
+  const marker = money[1]?.toUpperCase();
   const currency =
     marker === 'CA$'
       ? 'CAD'
@@ -84,38 +137,8 @@ export function parseAmazonEmailPurchase(
               marker === 'EUR'
             ? marker
             : null;
-  const amount = money
-    ? Math.round(Number(money[2].replaceAll(',', '')) * 100)
+  const amount = Math.round(Number(money[2].replaceAll(',', '')) * 100);
+  return Number.isSafeInteger(amount) && amount > 0
+    ? { amount, currency }
     : null;
-  const messageId = header('message-id');
-  if (!orderId && !messageId) {
-    throw new Error('Email has no stable purchase identifier.');
-  }
-  const identity =
-    messageId ?? `${orderId}\n${header('date') ?? ''}\n${subject}\n${visible}`;
-  let hash = 2166136261;
-  let secondHash = 0x9e3779b9;
-  for (const character of identity) {
-    hash = Math.imul(hash ^ character.charCodeAt(0), 16777619);
-    secondHash = Math.imul(secondHash ^ character.charCodeAt(0), 2246822519);
-  }
-  const kind =
-    /^(?:your\s+)?(?:refund|return(?:ed)?(?:\s+received)?)(?:\b|:)/i.test(
-      subject,
-    ) || /^(?:refund total|amount refunded)\s*[:-]/im.test(visible)
-      ? 'refund'
-      : /delivered|shipped|shipment/i.test(subject)
-        ? 'delivery'
-        : 'order';
-  const draft: AmazonPurchaseDraft = {
-    sourceKey: `email:${(hash >>> 0).toString(16)}${(secondHash >>> 0).toString(16)}:${kind}`,
-    orderId,
-    date,
-    currency,
-    amount: amount && Number.isSafeInteger(amount) ? amount : null,
-    summary: subject.slice(0, 200),
-    summaryTruncated: subject.length > 200,
-  };
-  validateAmazonPurchaseDraft(draft);
-  return draft;
 }

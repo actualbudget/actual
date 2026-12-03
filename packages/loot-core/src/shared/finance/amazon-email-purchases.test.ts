@@ -3,6 +3,41 @@ import { describe, expect, it } from 'vitest';
 import { parseAmazonEmailPurchase } from './amazon-email-purchases';
 
 describe('Amazon email purchase', () => {
+  it('keeps conflicting applicable totals unknown and accepts repeated identical totals', () => {
+    const make = (totals: string) =>
+      parseAmazonEmailPurchase(
+        `From: orders@amazon.com\nSubject: Delivered\n\n000-0000000-0000001\n${totals}`,
+      );
+    expect(
+      make('Order Total: USD 12.34\nOrder Total: CAD 17.50'),
+    ).toMatchObject({ amount: null, currency: null });
+    expect(
+      make('Order Total: USD 12.34\nOrder Total: USD 12.34'),
+    ).toMatchObject({ amount: 1234, currency: 'USD' });
+    expect(
+      make('Order Total: USD 12.34\nShipment Total: USD 13.00'),
+    ).toMatchObject({ amount: null, currency: null });
+  });
+  it('uses refund amounts rather than the original order total', () => {
+    const result = parseAmazonEmailPurchase(
+      'From: orders@amazon.com\nSubject: Refund issued\n\n000-0000000-0000001\nOrder Total: USD 100.00\nAmount Refunded: USD 20.00',
+    );
+    expect(result).toMatchObject({ amount: 2000, currency: 'USD' });
+  });
+  it('retains the message identity when its event kind changes', () => {
+    const make = (subject: string) =>
+      parseAmazonEmailPurchase(
+        `From: orders@amazon.com\nMessage-ID: <same@amazon.com>\nSubject: ${subject}\n\n000-0000000-0000001`,
+      );
+    expect(
+      make('Delivered').sourceKey.replace(/:(?:delivery|refund|order)$/, ''),
+    ).toBe(
+      make('Refund issued').sourceKey.replace(
+        /:(?:delivery|refund|order)$/,
+        '',
+      ),
+    );
+  });
   it.each(['EUR 12,34', 'USD 12.345', 'USD 12.34 / CAD 17.50'])(
     'does not guess ambiguous total %s',
     total => {

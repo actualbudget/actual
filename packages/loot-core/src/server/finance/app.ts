@@ -31,6 +31,7 @@ import {
   amazonPurchaseTargetFingerprint,
   extractAmazonPurchaseNotes,
   isEligibleAmazonPurchaseTarget,
+  sameAmazonPurchaseSource,
   upsertAmazonPurchaseNote,
   validateAmazonPurchaseDraft,
 } from '#shared/finance/amazon-purchase-notes';
@@ -470,8 +471,8 @@ export async function applyAmazonPurchaseNote({
   );
   if (
     accountNotes.some(item =>
-      extractAmazonPurchaseNotes(item.notes ?? '').some(
-        note => note.sourceKey === draft.sourceKey,
+      extractAmazonPurchaseNotes(item.notes ?? '').some(note =>
+        sameAmazonPurchaseSource(note.sourceKey, draft.sourceKey),
       ),
     )
   ) {

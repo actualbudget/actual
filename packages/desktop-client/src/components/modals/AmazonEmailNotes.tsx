@@ -10,6 +10,7 @@ import {
   createAmazonPurchaseNote,
   extractAmazonPurchaseNotes,
   isEligibleAmazonPurchaseTarget,
+  sameAmazonPurchaseSource,
   upsertAmazonPurchaseNote,
 } from '@actual-app/core/shared/finance/amazon-purchase-notes';
 import type { AmazonPurchaseDraft } from '@actual-app/core/shared/finance/amazon-purchase-notes';
@@ -224,8 +225,8 @@ export function AmazonEmailNotes({
           ? localTransactions.filter(
               item =>
                 (!accountId || item.account === accountId) &&
-                extractAmazonPurchaseNotes(item.notes ?? '').some(
-                  note => note.sourceKey === draft.sourceKey,
+                extractAmazonPurchaseNotes(item.notes ?? '').some(note =>
+                  sameAmazonPurchaseSource(note.sourceKey, draft.sourceKey),
                 ),
             )
           : [];
