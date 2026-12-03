@@ -824,25 +824,8 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       end,
     );
 
-    const isIncomePayeeDrilldown =
-      drilldowns.some(drilldown => drilldown.field === 'payee') &&
-      !drilldowns.some(drilldown => drilldown.field === 'category');
-    const incomeCategoryIds = groupedCategories
-      .filter(group => group.is_income)
-      .flatMap(group => (group.categories ?? []).map(category => category.id));
-
     const drilldownConditions = [
       ...buildIdConditions(drilldowns),
-      ...(isIncomePayeeDrilldown
-        ? [
-            {
-              field: 'category',
-              op: 'oneOf',
-              value: incomeCategoryIds,
-              type: 'id',
-            } satisfies RuleConditionEntity,
-          ]
-        : []),
       {
         field: 'date',
         op: 'gte',
