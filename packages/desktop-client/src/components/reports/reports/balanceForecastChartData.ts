@@ -1,10 +1,19 @@
 import { getForecastRange } from '@actual-app/core/shared/forecast-contributors';
 import * as monthUtils from '@actual-app/core/shared/months';
-import type { ForecastResult } from '@actual-app/core/types/models/forecast';
+import type {
+  ForecastInflation,
+  ForecastResult,
+} from '@actual-app/core/types/models/forecast';
 import * as d from 'date-fns';
 
+import { forecastPurchasingPower } from './forecastPurchasingPower';
+
 type Granularity = 'Daily' | 'Monthly';
-type ChartDataPoint = { date: string; balance: number };
+type ChartDataPoint = {
+  date: string;
+  balance: number;
+  nominalBalance?: number;
+};
 
 function getCombinedBalanceByDate(forecastData: ForecastResult) {
   const balancesByDateAndAccount: Record<string, Record<string, number>> = {};
@@ -57,7 +66,7 @@ function getCombinedBalanceByMonth(forecastData: ForecastResult) {
   return combinedBalanceByMonth;
 }
 
-export function buildBalanceForecastChartData({
+function buildNominalChartData({
   forecastData,
   start,
   end,
@@ -127,6 +136,33 @@ export function buildBalanceForecastChartData({
   }
 
   return result;
+}
+
+export function buildBalanceForecastChartData(
+  options: Parameters<typeof buildNominalChartData>[0] & {
+    inflation?: ForecastInflation;
+  },
+): ChartDataPoint[] {
+  const points = buildNominalChartData(options);
+  const { forecastData, granularity, inflation } = options;
+  if (!inflation || !forecastData) {
+    return points;
+  }
+
+  return points.map(({ date, balance }) => {
+    // A monthly point represents the last included day, not necessarily month-end.
+    const periodEnd =
+      granularity === 'Monthly' ? monthUtils.lastDayOfMonth(date) : date;
+    const valuationDate =
+      periodEnd < forecastData.forecastEndDate
+        ? periodEnd
+        : forecastData.forecastEndDate;
+    return {
+      date,
+      balance: forecastPurchasingPower(balance, valuationDate, inflation),
+      nominalBalance: balance,
+    };
+  });
 }
 
 export function countForecastScheduledOccurrences({

@@ -55,17 +55,24 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
 import {
-  buildBalanceForecastChartData,
   countForecastScheduledOccurrences,
-  getLowestChartDataPoint,
   getZeroCrossingGradientOffset,
 } from './balanceForecastChartData';
 import {
   buildFromTodayForecastPresets,
+  FORECAST_FUTURE_MONTHS,
   getForecastRangeMonths,
   resolveBalanceForecastRange,
 } from './balanceForecastRange';
 import { buildForecastSeriesChart } from './balanceForecastSeries';
+import {
+  ForecastInflationCaption,
+  ForecastInflationSettings,
+} from './ForecastInflationSettings';
+import {
+  isDisplayableForecastBalance,
+  readForecastInflation,
+} from './forecastPurchasingPower';
 import { ForecastSeriesEditor } from './ForecastSeriesEditor';
 import { getForecastSeriesStyle } from './ForecastSeriesKey';
 import { ForecastSeriesSummary } from './ForecastSeriesSummary';
@@ -120,6 +127,10 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   }> | null>(null);
 
   const currentMonth = monthUtils.currentMonth();
+  const lastFutureMonth = monthUtils.addMonths(
+    currentMonth,
+    FORECAST_FUTURE_MONTHS - 1,
+  );
   const [selectedStart, setStart] = useState(
     widget?.meta?.timeFrame?.start ?? widget?.meta?.startDate ?? currentMonth,
   );
@@ -147,6 +158,10 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     widget?.meta?.series?.length ? widget.meta.series : undefined,
   );
   const [isEditingSeries, setIsEditingSeries] = useState(false);
+  const [isEditingInflation, setIsEditingInflation] = useState(false);
+  const [inflation, setInflation] = useState(() =>
+    readForecastInflation(widget?.meta?.assumptions),
+  );
   const activeSeries = isTrackingBudgetForecast ? undefined : series;
   const [monthsFromToday, setMonthsFromToday] = useState(
     resolveBalanceForecastRange(widget?.meta, source).monthsFromToday,
@@ -222,6 +237,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         granularity: isTrackingBudgetForecast ? 'Monthly' : granularity,
         yAxisBase,
         source,
+        assumptions: inflation,
         ...(series
           ? {
               series: series.map((line, index) => ({
@@ -272,7 +288,10 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         ? monthUtils.monthFromDate(d.parseISO(earliestTransactionResponse.date))
         : monthUtils.subMonths(currentMonthLocal, 12);
 
-      let futureEndMonth = monthUtils.addMonths(currentMonthLocal, 24);
+      let futureEndMonth = monthUtils.addMonths(
+        currentMonthLocal,
+        FORECAST_FUTURE_MONTHS,
+      );
       if (end > futureEndMonth) {
         futureEndMonth = end;
       }
@@ -366,12 +385,6 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     }
   }, [end, isPlaceholderData, normalizedForecastData, start]);
 
-  const chartData = buildBalanceForecastChartData({
-    forecastData: normalizedForecastData,
-    start: chartRange.start,
-    end: chartRange.end,
-    granularity,
-  });
   const comparison = buildForecastSeriesChart({
     forecasts,
     series: activeSeries?.map((line, index) => ({
@@ -381,10 +394,20 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     start: chartRange.start,
     end: chartRange.end,
     granularity,
+    inflation,
   });
+  const [firstLine] = comparison.lines;
+  const chartData = firstLine?.points ?? [];
+  const activeInflation = comparison.inflationOutOfRange
+    ? undefined
+    : inflation;
   const visibleChartData = activeSeries ? comparison.chartData : chartData;
-  const formatYTick = (value: number) =>
-    getCustomTick(format(value, 'financial-no-decimals'), privacyMode);
+  const formatYTick = (value: number) => {
+    if (activeInflation && !isDisplayableForecastBalance(value)) {
+      return '';
+    }
+    return getCustomTick(format(value, 'financial-no-decimals'), privacyMode);
+  };
   const yAxisLeftPadding = computePadding(comparison.balances, formatYTick);
   const isUpdatingForecast = isFetching && isPlaceholderData;
 
@@ -403,8 +426,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     return <LoadingIndicator />;
   }
 
-  const endingPoint = chartData.at(-1);
-  const lowestPoint = getLowestChartDataPoint(chartData);
+  const { endingPoint, lowestPoint } = firstLine ?? {};
   const hasNegativeBalance = comparison.balances.some(balance => balance < 0);
   const zeroCrossingGradientOffset = getZeroCrossingGradientOffset(chartData);
   const todayReferenceDate =
@@ -466,6 +488,15 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           ['Zero-Based', t('Zero-Based')],
         ]}
       />
+      <Button
+        aria-expanded={isEditingInflation}
+        aria-controls={
+          isEditingInflation ? 'forecast-inflation-settings' : undefined
+        }
+        onPress={() => setIsEditingInflation(!isEditingInflation)}
+      >
+        <Trans>Inflation</Trans>
+      </Button>
       {!isTrackingBudgetForecast && (
         <Button
           aria-expanded={isEditingSeries}
@@ -513,11 +544,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           start={start}
           end={end}
           earliestTransaction={earliestTransaction}
-          latestTransaction={
-            forecastData?.forecastEndDate
-              ? monthUtils.monthFromDate(forecastData.forecastEndDate)
-              : (allMonths[0]?.name ?? monthUtils.addMonths(currentMonth, 24))
-          }
+          latestTransaction={lastFutureMonth}
           mode={mode}
           onChangeDates={onChangeDates}
           showFutureRange
@@ -536,11 +563,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           start={start}
           end={end}
           earliestTransaction={earliestTransaction}
-          latestTransaction={
-            forecastData?.forecastEndDate
-              ? monthUtils.monthFromDate(forecastData.forecastEndDate)
-              : (allMonths[0]?.name ?? monthUtils.addMonths(currentMonth, 24))
-          }
+          latestTransaction={lastFutureMonth}
           granularities={['month', 'day']}
           dateRangePresets={dateRangePresets}
           mode={mode}
@@ -568,6 +591,26 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           overflowY: 'auto',
         }}
       >
+        {isEditingInflation && (
+          <ForecastInflationSettings
+            inflation={inflation}
+            onApply={next => {
+              setInflation(next);
+              setIsEditingInflation(false);
+            }}
+          />
+        )}
+        {comparison.inflationOutOfRange && (
+          <Text
+            role="status"
+            style={{ color: theme.errorText, paddingTop: 12 }}
+          >
+            <Trans>
+              Showing nominal balances because the adjusted amounts are too
+              large. Choose a lower inflation rate or a closer anchor date.
+            </Trans>
+          </Text>
+        )}
         {activeSeries && isEditingSeries && (
           <ForecastSeriesEditor series={activeSeries} onChange={setSeries} />
         )}
@@ -585,6 +628,9 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           </div>
         ) : activeSeries ? (
           <View style={{ paddingTop: 16, flexShrink: 0 }}>
+            {activeInflation && (
+              <ForecastInflationCaption inflation={activeInflation} />
+            )}
             <ForecastSeriesSummary lines={comparison.lines} />
           </View>
         ) : endingPoint ? (
@@ -610,9 +656,26 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
               </PrivacyFilter>
             </FinancialText>
             <View style={{ color: theme.pageTextLight }}>
-              <Trans>Ending Balance</Trans>:{' '}
-              {startsToday ? chartRange.end : endingPoint.date}
+              {activeInflation ? (
+                <Trans>Ending purchasing power</Trans>
+              ) : (
+                <Trans>Ending Balance</Trans>
+              )}
+              : {startsToday ? chartRange.end : endingPoint.date}
             </View>
+            {activeInflation && endingPoint.nominalBalance != null && (
+              <View style={{ alignItems: 'flex-end', marginTop: 4 }}>
+                <ForecastInflationCaption inflation={activeInflation} />
+                <Text style={{ color: theme.pageTextLight, fontSize: 12 }}>
+                  <Trans>Nominal ending balance</Trans>:{' '}
+                  <FinancialText>
+                    <PrivacyFilter>
+                      {format(endingPoint.nominalBalance, 'financial')}
+                    </PrivacyFilter>
+                  </FinancialText>
+                </Text>
+              </View>
+            )}
             {lowestPoint && lowestPoint.date !== endingPoint.date ? (
               <Text
                 style={{
@@ -691,7 +754,9 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                             ? 'preserveStartEnd'
                             : granularity === 'Daily'
                               ? Math.ceil(visibleChartData.length / 10)
-                              : 0
+                              : visibleChartData.length > 24
+                                ? 'preserveStartEnd'
+                                : 0
                         }
                         tickFormatter={value => {
                           if (granularity === 'Daily') {
@@ -852,6 +917,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                     end={chartRange.end}
                     granularity={granularity}
                     isUpdating={isUpdatingForecast}
+                    showsNominalBreakdown={activeInflation !== undefined}
                   />
                 )}
             </>

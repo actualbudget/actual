@@ -13,6 +13,8 @@ import {
 
 import { calculateTimeRange } from '#components/reports/reportRanges';
 
+export const FORECAST_FUTURE_MONTHS = 60;
+
 export function getForecastRangeFromToday(
   months: number,
   today = monthUtils.currentDay(),
@@ -79,6 +81,7 @@ export function buildFromTodayForecastPresets(
     { months: 3, label: t('Next 3 months') },
     { months: 6, label: t('Next 6 months') },
     { months: 12, label: t('Next year') },
+    { months: FORECAST_FUTURE_MONTHS, label: t('Next 5 years') },
   ].map(({ months, label }) => ({
     key: `from-today-${months}`,
     label,

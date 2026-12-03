@@ -8,6 +8,32 @@ import {
 } from './balanceForecastChartData';
 
 describe('buildBalanceForecastChartData', () => {
+  it('discounts a rolling monthly point only through its last included day', () => {
+    const point = {
+      date: '2025-02-15',
+      balance: 11000,
+      accountId: 'checking',
+      accountName: 'Checking',
+      transactions: [],
+    };
+    const chartData = buildBalanceForecastChartData({
+      forecastData: {
+        dataPoints: [point],
+        lowestBalance: point,
+        forecastStartDate: '2025-02-01',
+        forecastEndDate: point.date,
+      },
+      start: '2025-02-01',
+      end: point.date,
+      granularity: 'Monthly',
+      inflation: { anchorDate: '2024-02-15', inflationRate: 0.1 },
+    });
+
+    expect(chartData).toEqual([
+      { date: '2025-02', balance: 10000, nominalBalance: 11000 },
+    ]);
+  });
+
   it('combines balances across accounts for monthly data', () => {
     const chartData = buildBalanceForecastChartData({
       forecastData: {
