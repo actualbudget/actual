@@ -195,6 +195,28 @@ budgetTypes.forEach(budgetType => {
       await expect(page).toMatchThemeScreenshots();
     });
 
+    test('announces the budgeted group amount and confirms copying the group budget', async () => {
+      await navigation.goToBudgetPage();
+      const trigger = page.getByRole('button', {
+        name: /^Open budget menu for Usual Expenses group/,
+      });
+      const amount = (await trigger.innerText()).trim();
+      expect(amount).toMatch(/\d/);
+      await expect(trigger).toHaveAccessibleName(
+        `Open budget menu for Usual Expenses group, budgeted ${amount}`,
+      );
+      await trigger.click();
+      await page
+        .getByRole('dialog')
+        .getByText("Copy last month's budget")
+        .click();
+      await expect(
+        page.getByText(
+          "Usual Expenses budgets have been set to last month's budgeted amounts.",
+        ),
+      ).toBeVisible();
+    });
+
     // Page Header Tests
 
     test('checks that clicking the Actual logo in the page header opens the budget page menu', async () => {

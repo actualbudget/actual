@@ -17,6 +17,7 @@ import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
 import { ReportOptions } from '#components/reports/ReportOptions';
 import { calculateHasWarning } from '#components/reports/util';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { usePayees } from '#hooks/usePayees';
@@ -76,6 +77,7 @@ function CustomReportListCardsInner({
 
   const { data: payees = [] } = usePayees();
   const { data: accounts = [] } = useAccounts();
+  const { data: accountGroups = [] } = useAccountGroups();
   const { data: categories = { list: [], grouped: [] } } = useCategories();
   const { data: tags = [] } = useTags();
 
@@ -85,6 +87,7 @@ function CustomReportListCardsInner({
     accounts,
     tags,
     tagScope: report.groupBy === 'Tag' ? report.tagScope : undefined,
+    accountGroups,
   });
 
   const [_firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
