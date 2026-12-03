@@ -34,8 +34,9 @@ import { CollapseChevron } from './CollapseChevron';
 import { CountPill } from './CountPill';
 import { DragHandle } from './DragHandle';
 import { SidebarBalance } from './SidebarBalance';
-import { dropZoneStyle, groupLabelStyle } from './styles';
+import { dropZoneStyle, focusRingStyle, groupLabelStyle } from './styles';
 import { SyncErrorRollup } from './SyncErrorRollup';
+import { useTreeItemEditing } from './treeItemEditing';
 import { treeKeys } from './treeKeys';
 
 type AccountGroupHeaderProps = {
@@ -43,7 +44,6 @@ type AccountGroupHeaderProps = {
   side: 'on' | 'off';
   accounts: AccountEntity[];
   failedCount: number;
-  showSyncDot: boolean;
   isDropZoneActive: boolean;
 };
 
@@ -52,12 +52,13 @@ export function AccountGroupHeader({
   side,
   accounts,
   failedCount,
-  showSyncDot,
   isDropZoneActive,
 }: AccountGroupHeaderProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useTreeItemEditing(
+    treeKeys.group(group.id),
+  );
   const updateGroup = useUpdateAccountGroupMutation();
   const deleteGroup = useDeleteAccountGroupMutation();
 
@@ -110,20 +111,21 @@ export function AccountGroupHeader({
       })}
     >
       <TreeItemContent>
-        {({ isExpanded }) => (
+        {({ isExpanded, isHovered, isFocusVisible }) => (
           <View
             className={css({
               flexDirection: 'row',
               alignItems: 'center',
               gap: spacing.xs,
               paddingBlock: spacing.xs,
-              paddingLeft: spacing.xs,
+              paddingLeft: spacing.xs + spacing.sm,
               paddingRight: spacing.sm,
               borderRadius: radius.sm,
               cursor: 'pointer',
-              '[data-hovered] > &, [data-focus-visible] > &': {
+              ...((isHovered || isFocusVisible) && {
                 backgroundColor: theme.sidebarItemBackgroundHover,
-              },
+              }),
+              ...(isFocusVisible && focusRingStyle),
             })}
           >
             <Button
@@ -142,6 +144,8 @@ export function AccountGroupHeader({
                 color: 'inherit',
                 cursor: 'pointer',
                 outline: 'none',
+                borderRadius: radius.sm,
+                '&[data-focus-visible]': focusRingStyle,
               })}
             >
               <CollapseChevron isOpen={isExpanded} />
@@ -176,7 +180,11 @@ export function AccountGroupHeader({
                     group.id,
                     side === 'off',
                   )}
-                  style={{ fontSize: 11, color: groupLabelStyle.color }}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: groupLabelStyle.fontWeight,
+                    color: groupLabelStyle.color,
+                  }}
                 />
               </>
             )}
@@ -185,11 +193,7 @@ export function AccountGroupHeader({
         )}
       </TreeItemContent>
       {accounts.map(account => (
-        <AccountRow
-          key={treeKeys.account(account.id)}
-          account={account}
-          showSyncDot={showSyncDot}
-        />
+        <AccountRow key={treeKeys.account(account.id)} account={account} />
       ))}
     </TreeItem>
   );

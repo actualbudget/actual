@@ -25,28 +25,27 @@ import { isTouchDevice } from '#util/isTouchDevice';
 import { AccountHoverCard } from './AccountHoverCard';
 import { DragHandle } from './DragHandle';
 import { SidebarBalance } from './SidebarBalance';
+import { focusRingStyle } from './styles';
 import { SyncDot, useSyncDotLabel } from './SyncDot';
 import type { SyncDotStatus } from './SyncDot';
+import { useTreeItemEditing } from './treeItemEditing';
 import { treeKeys } from './treeKeys';
 
 type AccountRowProps = {
   account: AccountEntity;
   isClosed?: boolean;
-  showSyncDot?: boolean;
 };
 
-export function AccountRow({
-  account,
-  isClosed,
-  showSyncDot,
-}: AccountRowProps) {
+export function AccountRow({ account, isClosed }: AccountRowProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const location = useLocation();
   const syncingAccountIds = useSelector(state => state.account.accountsSyncing);
   const updatedAccounts = useUpdatedAccounts();
   const isUpdated = !isClosed && updatedAccounts.includes(account.id);
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useTreeItemEditing(
+    treeKeys.account(account.id),
+  );
   const href = `/accounts/${account.id}`;
   const isActive = location.pathname === href;
 
@@ -97,7 +96,7 @@ export function AccountRow({
     ],
   });
 
-  let status: SyncDotStatus = 'unlinked';
+  let status: SyncDotStatus | null = null;
   if (!isClosed && account.bank) {
     if (isAccountFailedSync(account)) {
       status = 'error';
@@ -139,11 +138,12 @@ export function AccountRow({
             ? theme.sidebarItemBackgroundSelected
             : theme.sidebarItemBackgroundHover,
         },
+        '&[data-focus-visible]': focusRingStyle,
         '&[data-dragging]': { opacity: 0.5 },
       })}
     >
       <TreeItemContent>
-        {({ level }) => (
+        {({ level, isHovered, isFocusVisible }) => (
           <AccountHoverCard
             account={account}
             isDisabled={isContextMenuOpen || isEditing}
@@ -155,9 +155,8 @@ export function AccountRow({
                 gap: spacing.xs,
                 paddingBlock: spacing.xs,
                 paddingRight: spacing.sm,
-                paddingLeft: level > 1 ? spacing.xs + spacing.sm : spacing.xs,
+                paddingLeft: spacing.xs + spacing.sm * level,
                 fontSize: 13,
-                textDecoration: isClosed ? 'line-through' : 'none',
               }}
             >
               <View
@@ -167,7 +166,7 @@ export function AccountRow({
                   alignItems: 'center',
                 }}
               >
-                {showSyncDot && <SyncDot status={status} />}
+                {status != null && <SyncDot status={status} />}
               </View>
               {isEditing ? (
                 <InitialFocus>
@@ -193,12 +192,21 @@ export function AccountRow({
                   {account.name}
                 </Text>
               )}
-              <Text style={styles.visuallyHidden}>{statusLabel}</Text>
+              {statusLabel != null && (
+                <Text style={styles.visuallyHidden}>{statusLabel}</Text>
+              )}
               <SidebarBalance
                 binding={bindings.accountBalance(account.id)}
                 style={{
                   fontSize: 12,
-                  color: 'inherit',
+                  color:
+                    isClosed ||
+                    isUpdated ||
+                    isActive ||
+                    isHovered ||
+                    isFocusVisible
+                      ? 'inherit'
+                      : theme.sidebarItemTextSubdued,
                   marginLeft: spacing.xs,
                 }}
               />
