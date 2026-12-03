@@ -277,6 +277,39 @@ describe('finance categorization', () => {
     expect(payload).not.toHaveProperty('fingerprint');
   });
 
+  it.each([
+    {
+      privateType: 'PO box address',
+      summary: 'Hiking boots, sent to PO Box 817, Boston MA 02101',
+      privateFragments: ['PO Box 817', 'Boston MA', '02101'],
+    },
+    {
+      privateType: 'Unicode email address',
+      summary: 'Hiking boots for josé@例え.jp',
+      privateFragments: ['josé', '例え.jp'],
+    },
+    {
+      privateType: 'payment security code and expiry',
+      summary: 'Hiking boots — CVV 902; expiry 07/29',
+      privateFragments: ['902', '07/29'],
+    },
+    {
+      privateType: 'local file URL',
+      summary: 'Hiking boots at file:///C:/Users/Test/receipts/boots.pdf',
+      privateFragments: ['file://', 'C:/Users/Test/receipts/', 'boots.pdf'],
+    },
+  ])(
+    'removes $privateType from the serialized purchase payload',
+    ({ summary, privateFragments }) => {
+      const payload = gatewayCandidateForNotes(amazonNote(1, summary));
+      expect(payload.amazon?.purchases[0].summary).toContain('Hiking boots');
+      const serializedPayload = JSON.stringify(payload);
+      for (const fragment of privateFragments) {
+        expect(serializedPayload).not.toContain(fragment);
+      }
+    },
+  );
+
   it('omits Amazon evidence when the notes contain no recognized purchase', () => {
     expect(
       gatewayCandidateForNotes('Hiking boots\nSummary: manually added'),

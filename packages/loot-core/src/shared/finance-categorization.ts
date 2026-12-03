@@ -658,12 +658,28 @@ function redactAmazonPurchaseSummary(
     : withoutLocalIdentifiers;
   return redactCategorizationSensitiveText(
     withoutOrderId
-      .replace(/\b(?:https?:\/\/|ftp:\/\/|www\.)\S+/gi, '')
+      .replace(/\b(?:[a-z][a-z\d+.-]*:\/\/|www\.)\S+/gi, ' ')
+      .replace(
+        /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu,
+        ' ',
+      )
       .replace(/\b\d{3}[-‐‑–— ]\d{7}[-‐‑–— ]\d{7}\b/g, '')
       .replace(/\bemail:[a-f\d]+:(?:delivery|order|refund)\b/gi, '')
       .replace(/(?:[•*x]\s*){2,}\d{4}\b/gi, '')
       .replace(
+        /\b(?:cvv2?|cvc2?|cid|(?:card\s+)?security code)\s*[:#=-]?\s*\d{3,4}\b/gi,
+        ' ',
+      )
+      .replace(
+        /\b(?:exp(?:iry|iration)?|expires?)(?:\s+date)?[.\s]*[:#=-]?\s*(?:0?[1-9]|1[0-2])\s*[/.-]\s*(?:\d{4}|\d{2})\b/gi,
+        ' ',
+      )
+      .replace(
         /\b(?:message-id|reply-to|from|to|subject|received|date|mailing address|shipping address|billing address|payment method|ship to|sold to)\s*:.*/i,
+        '',
+      )
+      .replace(
+        /\b(?:p\.?\s*o\.?|post office)\s+box\s+(?:no\.?\s*)?#?\s*[a-z\d-]*\d[a-z\d-]*\b.*/gi,
         '',
       )
       .replace(
