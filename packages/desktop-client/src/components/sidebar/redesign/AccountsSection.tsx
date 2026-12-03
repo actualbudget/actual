@@ -38,11 +38,6 @@ export function AccountsSection() {
 
   const visibleTree = filterSidebarTree(tree, trimmedQuery);
 
-  const showSyncDot = [
-    ...tree.onBudget.buckets.map(b => b.accounts).flat(),
-    ...tree.offBudget.buckets.map(b => b.accounts).flat(),
-  ].reduce((seen, account) => seen || account.bank !== null, false);
-
   return (
     <>
       <View
@@ -87,7 +82,6 @@ export function AccountsSection() {
               label={t('On budget')}
               side="on"
               isDragDisabled={isSearching}
-              showSyncDot={showSyncDot}
               sideData={visibleTree.onBudget}
               totalBinding={bindings.onBudgetAccountBalance()}
               balanceTestId="sidebar-on-budget-balance"
@@ -104,7 +98,6 @@ export function AccountsSection() {
               label={t('Off budget')}
               side="off"
               isDragDisabled={isSearching}
-              showSyncDot={showSyncDot}
               sideData={visibleTree.offBudget}
               totalBinding={bindings.offBudgetAccountBalance()}
               balanceTestId="sidebar-off-budget-balance"
