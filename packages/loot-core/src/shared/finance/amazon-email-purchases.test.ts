@@ -4,6 +4,26 @@ import { parseAmazonEmailPurchase } from './amazon-email-purchases';
 
 describe('Amazon email purchase', () => {
   it.each([
+    ['Delivered: Synthetic Book', 'Order Total: USD 12.34', 1234, 'delivery'],
+    ['Your Amazon update', 'Amount Refunded: USD 20.00', 2000, 'refund'],
+  ])(
+    'accepts an unambiguous labeled total without an order ID: %s',
+    (subject, body, amount, kind) => {
+      const result = parseAmazonEmailPurchase(
+        `From: orders@amazon.com\nMessage-ID: <purchase@amazon.com>\nSubject: ${subject}\n\n${body}`,
+      );
+      expect(result).toMatchObject({ orderId: null, amount, currency: 'USD' });
+      expect(result.sourceKey).toMatch(new RegExp(`:${kind}$`));
+    },
+  );
+  it('rejects an ambiguous total when no other purchase evidence exists', () => {
+    expect(() =>
+      parseAmazonEmailPurchase(
+        'From: orders@amazon.com\nMessage-ID: <account@amazon.com>\nSubject: Account update\n\nOrder Total: USD 12.34 / CAD 17.50',
+      ),
+    ).toThrow();
+  });
+  it.each([
     [
       'Your Amazon verification code is 123456',
       'There has been a sign-in request.\nYour Orders | Your Account',

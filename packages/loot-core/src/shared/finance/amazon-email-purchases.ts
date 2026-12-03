@@ -49,14 +49,6 @@ export function parseAmazonEmailPurchase(
       [...visible.matchAll(/\b\d{3}-\d{7}-\d{7}\b/g)].map(match => match[0]),
     ),
   ];
-  const hasPurchaseEvidence =
-    orderIds.length > 0 ||
-    /\b(?:order confirmation|shipment confirmation|refund (?:issued|processed)|(?:your|the) order (?:has(?: been)?|was|is) (?:shipped|delivered|placed|refunded)|delivered\s+\d+\s+items?\b)/i.test(
-      `${subject}\n${visible}`,
-    );
-  if (!hasPurchaseEvidence) {
-    throw new Error('Email does not identify a purchase.');
-  }
   if (
     orderIds.length > 1 ||
     /(?:^|\n)\s*-*\s*(?:forwarded message|original message)\s*[-:]*/i.test(
@@ -101,6 +93,15 @@ export function parseAmazonEmailPurchase(
     );
   const amount = consistent ? first.amount : null;
   const currency = consistent ? first.currency : null;
+  const hasPurchaseEvidence =
+    orderIds.length > 0 ||
+    !!consistent ||
+    /\b(?:order confirmation|shipment confirmation|refund (?:issued|processed)|(?:your|the) order (?:has(?: been)?|was|is) (?:shipped|delivered|placed|refunded)|delivered\s+\d+\s+items?\b)/i.test(
+      `${subject}\n${visible}`,
+    );
+  if (!hasPurchaseEvidence) {
+    throw new Error('Email does not identify a purchase.');
+  }
   const messageId = header('message-id');
   if (!orderId && !messageId) {
     throw new Error('Email has no stable purchase identifier.');
