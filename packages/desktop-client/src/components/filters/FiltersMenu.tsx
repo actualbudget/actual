@@ -34,10 +34,18 @@ import {
 } from 'date-fns';
 
 import { TagMultiAutocomplete } from '#components/autocomplete/TagMultiAutocomplete';
+import { AmountInput, BetweenAmountInput } from '#components/util/AmountInput';
+import { BetweenDateInput } from '#components/util/BetweenDateInput';
+import {
+  normalizeAmountRange,
+  normalizeDateRange,
+} from '#components/util/betweenRange';
 import { GenericInput } from '#components/util/GenericInput';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
@@ -64,6 +72,8 @@ type AmountInputRef = HTMLInputElement & {
 };
 
 let isDatepickerClick = false;
+
+const PARSE_REFERENCE_DATE = new Date(0);
 
 const filterFields = [
   'date',
@@ -97,10 +107,18 @@ function ConfigureField<T extends RuleConditionEntity>({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const accounts = useAccounts();
+  const accountGroups = useAccountGroups();
+  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const categories = useCategories();
   const payees = usePayees();
-  const field = initialField === 'category_group' ? 'category' : initialField;
+  const field =
+    initialField === 'category_group'
+      ? 'category'
+      : initialField === 'account_group'
+        ? 'account'
+        : initialField;
   const [subfield, setSubfield] = useState(initialSubfield);
+  const fieldOptions = subfieldToOptions(field, subfield);
   const inputRef = useRef<AmountInputRef>(null);
   const prevOp = useRef<T['op'] | null>(null);
   const prevSubfield = useRef<string | null>(null);
@@ -120,7 +138,16 @@ function ConfigureField<T extends RuleConditionEntity>({
   }, [subfield]);
 
   const type = FIELD_TYPES.get(field);
-  let ops = getValidOps(field).filter(op => op !== 'isbetween');
+  const isBetweenOp = (op: T['op']) => op === 'isbetween';
+  // Ranges aren't offered on the inflow/outflow subfields, matching the rules
+  // editor (see `ConditionsList` in `RuleEditor`)
+  let ops = getValidOps(
+    field === 'account' && subfield === 'account_group'
+      ? 'account_group'
+      : field,
+  ).filter(
+    op => !isBetweenOp(op) || !(fieldOptions?.inflow || fieldOptions?.outflow),
+  );
 
   // Month and year fields are quite hacky right now! Figure out how
   // to clean this up later
@@ -135,13 +162,20 @@ function ConfigureField<T extends RuleConditionEntity>({
       typeof value === 'string' &&
       /^\d{4}-\d{2}$/.test(value)
     ) {
-      const date = parseDate(value, 'yyyy-MM', new Date());
+      const date = parseDate(value, 'yyyy-MM', PARSE_REFERENCE_DATE);
       if (isDateValid(date)) {
         return formatDate(date, getMonthYearFormat(dateFormat));
       }
     }
     return value;
   }, [value, field, subfield, dateFormat]);
+
+  // The reducer seeds `{ num1, num2 }` when the op is selected, but guard
+  // against a value that hasn't been converted yet (e.g. a hand-edited filter).
+  // Submitting goes through the same values, so the range that is saved can't
+  // drift from the one the inputs show.
+  const betweenAmountValue = normalizeAmountRange(value);
+  const betweenDateValue = normalizeDateRange(value);
 
   // For ops that filter based on IDs
   const isIdOp = (op: T['op']) =>
@@ -162,6 +196,10 @@ function ConfigureField<T extends RuleConditionEntity>({
   const resolveIdToText = (field: string, subfield: string, value: unknown) => {
     if (typeof value !== 'string') {
       return '';
+    }
+    if (field === 'account' && subfield === 'account_group') {
+      const group = accountGroups.data?.find(group => group.id === value);
+      return group?.name ?? '';
     }
     if (field === 'account') {
       const account = accounts.data?.find(account => account.id === value);
@@ -192,6 +230,11 @@ function ConfigureField<T extends RuleConditionEntity>({
   const resolveTextToId = (field: string, subfield: string, value: unknown) => {
     if (typeof value !== 'string') {
       return null;
+    }
+    if (field === 'account' && subfield === 'account_group') {
+      const matches =
+        accountGroups.data?.filter(group => group.name === value) ?? [];
+      return matches.length === 1 ? matches[0].id : null;
     }
     if (field === 'account') {
       const matches =
@@ -323,9 +366,15 @@ function ConfigureField<T extends RuleConditionEntity>({
   };
 
   const subfieldSelectOptions = (
-    field: 'amount' | 'date' | 'category',
+    field: 'amount' | 'date' | 'category' | 'account',
   ): Array<readonly [string, string]> => {
     switch (field) {
+      case 'account':
+        return [
+          ['account', t('Account')],
+          ['account_group', t('Account group')],
+        ];
+
       case 'amount':
         return [
           ['amount', t('Amount')],
@@ -355,15 +404,35 @@ function ConfigureField<T extends RuleConditionEntity>({
     <FocusScope>
       <View style={{ marginBottom: 10 }}>
         <SpaceBetween style={{ alignItems: 'flex-start' }}>
-          {field === 'amount' || field === 'date' || field === 'category' ? (
+          {field === 'amount' ||
+          field === 'date' ||
+          field === 'category' ||
+          (field === 'account' &&
+            (isAccountGroupsEnabled || subfield === 'account_group')) ? (
             <Select
               options={subfieldSelectOptions(field)}
               value={subfield}
               onChange={sub => {
                 setSubfield(sub);
 
-                if (sub === 'month' || sub === 'year') {
+                if (
+                  sub === 'month' ||
+                  sub === 'year' ||
+                  // `isbetween` isn't offered for inflow/outflow amounts
+                  (isBetweenOp(op) &&
+                    (sub === 'amount-inflow' || sub === 'amount-outflow'))
+                ) {
                   dispatch({ type: 'set-op', op: 'is' });
+                }
+
+                if (field === 'account') {
+                  if (isNoValueAccountOp(op)) {
+                    dispatch({ type: 'set-op', op: 'is' });
+                  }
+                  dispatch({
+                    type: 'set-value',
+                    value: isMultiIdOp(op) ? [] : '',
+                  });
                 }
               }}
             />
@@ -445,7 +514,12 @@ function ConfigureField<T extends RuleConditionEntity>({
           let submitValue = value;
           let storableField = field;
 
-          if (field === 'amount' && inputRef.current) {
+          if (isBetweenOp(op) && (type === 'date' || type === 'number')) {
+            // Keep what is submitted in step with what the range inputs show
+            submitValue = (
+              type === 'date' ? betweenDateValue : betweenAmountValue
+            ) as typeof value;
+          } else if (field === 'amount' && inputRef.current) {
             try {
               if (inputRef.current.getCurrentAmount) {
                 submitValue = inputRef.current.getCurrentAmount();
@@ -455,9 +529,10 @@ function ConfigureField<T extends RuleConditionEntity>({
                 if (parsed == null) {
                   submitValue = value; // keep previous if parsing failed
                 } else {
-                  const opts = subfieldToOptions(field, subfield);
                   submitValue =
-                    opts?.inflow || opts?.outflow ? Math.abs(parsed) : parsed;
+                    fieldOptions?.inflow || fieldOptions?.outflow
+                      ? Math.abs(parsed)
+                      : parsed;
                 }
               }
             } catch {
@@ -465,7 +540,7 @@ function ConfigureField<T extends RuleConditionEntity>({
             }
           }
 
-          if (field === 'category') {
+          if (field === 'category' || field === 'account') {
             storableField = subfield;
           }
 
@@ -474,11 +549,43 @@ function ConfigureField<T extends RuleConditionEntity>({
             field: storableField,
             op,
             value: submitValue,
-            options: subfieldToOptions(field, subfield),
+            options: fieldOptions,
           });
         }}
       >
-        {type !== 'boolean' &&
+        {field === 'amount' && isBetweenOp(op) && (
+          <View style={{ marginTop: 10 }}>
+            <BetweenAmountInput
+              defaultValue={betweenAmountValue}
+              zeroSign="+"
+              onChange={v => dispatch({ type: 'set-value', value: v })}
+            />
+          </View>
+        )}
+        {field === 'amount' && !isBetweenOp(op) && (
+          <AmountInput
+            ref={inputRef}
+            value={typeof value === 'number' ? value : 0}
+            zeroSign="+"
+            sign={
+              fieldOptions?.inflow || fieldOptions?.outflow ? '+' : undefined
+            }
+            style={{ marginTop: 10 }}
+            onUpdate={v => dispatch({ type: 'set-value', value: v })}
+          />
+        )}
+        {field === 'date' && isBetweenOp(op) && (
+          <View style={{ marginTop: 10 }}>
+            <BetweenDateInput
+              value={betweenDateValue}
+              dateFormat={dateFormat}
+              onChange={v => dispatch({ type: 'set-value', value: v })}
+            />
+          </View>
+        )}
+        {field !== 'amount' &&
+          !isBetweenOp(op) &&
+          type !== 'boolean' &&
           (field !== 'notes' || !isTagOp(op)) &&
           (field !== 'payee' || !isIdOp(op)) &&
           (field !== 'account' || !isNoValueAccountOp(op)) && (
@@ -486,7 +593,9 @@ function ConfigureField<T extends RuleConditionEntity>({
               ref={inputRef}
               // @ts-expect-error - fix me
               field={
-                field === 'date' || field === 'category' ? subfield : field
+                field === 'date' || field === 'category' || field === 'account'
+                  ? subfield
+                  : field
               }
               // @ts-expect-error - fix me
               type={
@@ -506,7 +615,7 @@ function ConfigureField<T extends RuleConditionEntity>({
               // @ts-expect-error - fix me
               multi={op === 'oneOf' || op === 'notOneOf'}
               op={op}
-              options={subfieldToOptions(field, subfield)}
+              options={fieldOptions}
               style={{ marginTop: 10 }}
               // oxlint-disable-next-line typescript/no-explicit-any
               onChange={(v: any) => {
@@ -783,7 +892,10 @@ export function FilterButton<T extends RuleConditionEntity>({
             element instanceof HTMLElement &&
             (element.closest('[data-testid="account-autocomplete-modal"]') ||
               element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]'))
+              element.closest('[data-testid="category-autocomplete-modal"]') ||
+              element.closest(
+                '[data-testid="account-group-autocomplete-modal"]',
+              ))
           ) {
             return false;
           }

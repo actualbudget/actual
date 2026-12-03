@@ -6,6 +6,7 @@ import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { Input } from '@actual-app/components/input';
+import type { Menu } from '@actual-app/components/menu';
 import { Select } from '@actual-app/components/select';
 import { SpaceBetween } from '@actual-app/components/space-between';
 import { styles } from '@actual-app/components/styles';
@@ -13,6 +14,7 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
+import { UPCOMING_LENGTH_PRESET_OPTIONS } from '@actual-app/core/shared/schedules';
 import type {
   RecurConfig,
   ScheduleEntity,
@@ -22,6 +24,7 @@ import type {
 import { Checkbox, FormField, FormLabel } from '#components/forms';
 import { OpSelect } from '#components/rules/RuleEditor';
 import { CustomUpcomingLength } from '#components/schedules/CustomUpcomingLength';
+import { ScheduleCalculatorAmountInput } from '#components/schedules/ScheduleCalculatorAmountInput';
 import { DateSelect } from '#components/select/DateSelect';
 import { RecurringSchedulePicker } from '#components/select/RecurringSchedulePicker';
 import { SelectedItemsButton } from '#components/table';
@@ -29,6 +32,7 @@ import { SimpleTransactionsTable } from '#components/transactions/SimpleTransact
 import { AmountInput, BetweenAmountInput } from '#components/util/AmountInput';
 import { GenericInput } from '#components/util/GenericInput';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocale } from '#hooks/useLocale';
 import { SelectedProvider } from '#hooks/useSelected';
 import type { Actions } from '#hooks/useSelected';
@@ -119,6 +123,7 @@ export function ScheduleEditForm({
   const { t } = useTranslation();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { isNarrowWidth } = useResponsive();
+  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
 
   return (
     <>
@@ -213,7 +218,15 @@ export function ScheduleEditForm({
                 }
               />
             </SpaceBetween>
-            {fields.amountOp === 'isbetween' ? (
+            {isNarrowWidth && mobileCalculatorEnabled ? (
+              <ScheduleCalculatorAmountInput
+                id="amount-field"
+                amount={fields.amount}
+                onChange={value =>
+                  dispatch({ type: 'set-field', field: 'amount', value })
+                }
+              />
+            ) : fields.amountOp === 'isbetween' ? (
               <BetweenAmountInput
                 // @ts-expect-error fix me
                 defaultValue={fields.amount}
@@ -330,10 +343,11 @@ export function ScheduleEditForm({
               htmlFor="upcoming-length-field"
             />
             {(() => {
-              const presetValues = ['1', '7', '14', 'oneMonth', 'currentMonth'];
               const isPreset =
                 fields.custom_upcoming_length != null &&
-                presetValues.includes(fields.custom_upcoming_length);
+                UPCOMING_LENGTH_PRESET_OPTIONS.some(
+                  o => o.value === fields.custom_upcoming_length,
+                );
               const isCustomValue =
                 fields.custom_upcoming_length != null && !isPreset;
               const isValidCustomFormat =
@@ -346,19 +360,21 @@ export function ScheduleEditForm({
                   ? fields.custom_upcoming_length
                   : '1-day';
 
+              const options: Array<
+                readonly [string, string] | typeof Menu.line
+              > = [
+                ['', t('Use global default')] as [string, string],
+                ...UPCOMING_LENGTH_PRESET_OPTIONS.map(
+                  o => [o.value, t(o.labelKey)] as [string, string],
+                ),
+                ['custom', t('Custom length')] as [string, string],
+              ];
+
               return (
                 <>
                   <Select
                     id="upcoming-length-field"
-                    options={[
-                      ['', t('Use global default')],
-                      ['1', t('1 day')],
-                      ['7', t('1 week')],
-                      ['14', t('2 weeks')],
-                      ['oneMonth', t('1 month')],
-                      ['currentMonth', t('End of the current month')],
-                      ['custom', t('Custom length')],
-                    ]}
+                    options={options}
                     value={
                       fields.custom_upcoming_length == null
                         ? ''
@@ -395,11 +411,8 @@ export function ScheduleEditForm({
               );
             })()}
             <Text
-              style={{
-                color: theme.pageTextLight,
-                fontSize: 12,
-                marginTop: 3,
-              }}
+              size="small"
+              style={{ color: theme.pageTextLight, marginTop: 3 }}
             >
               <Trans>
                 How far in advance this schedule appears as upcoming
@@ -436,11 +449,8 @@ export function ScheduleEditForm({
               </label>
             </View>
             <Text
-              style={{
-                color: theme.pageTextLight,
-                fontSize: 12,
-                marginTop: 3,
-              }}
+              size="small"
+              style={{ color: theme.pageTextLight, marginTop: 3 }}
             >
               <Trans>
                 Automatically create transactions in the specified account
@@ -459,9 +469,9 @@ export function ScheduleEditForm({
             <SpaceBetween style={{ marginTop: 10, alignItems: 'center' }}>
               {isCustom && (
                 <Text
+                  size="medium"
                   style={{
                     color: theme.pageTextLight,
-                    fontSize: 13,
                     textAlign: 'right',
                     width: 350,
                   }}

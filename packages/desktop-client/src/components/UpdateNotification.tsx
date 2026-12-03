@@ -34,8 +34,8 @@ export function UpdateNotification() {
           bottom: 0,
           right: 0,
           margin: '15px 17px',
-          backgroundColor: theme.pageTextPositive,
-          color: theme.tableBackground,
+          backgroundColor: theme.buttonPrimaryBackground,
+          color: theme.buttonPrimaryText,
           padding: '7px 10px',
           borderRadius: 4,
           zIndex: 10000,
@@ -74,7 +74,7 @@ export function UpdateNotification() {
                   )
                 }
               >
-                <Trans>notes</Trans>
+                <Trans context="release notes">notes</Trans>
               </Link>
               )
               <Button

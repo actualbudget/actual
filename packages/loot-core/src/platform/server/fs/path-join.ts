@@ -1,9 +1,8 @@
-// @ts-strict-ignore
 // This code is pulled from
 // https://github.com/browserify/path-browserify/blob/master/index.js#L33
 
 // Resolves . and .. elements in a path with directory names
-function normalizeStringPosix(path, allowAboveRoot) {
+function normalizeStringPosix(path: string, allowAboveRoot: boolean): string {
   let res = '';
   let lastSegmentLength = 0;
   let lastSlash = -1;
@@ -12,7 +11,7 @@ function normalizeStringPosix(path, allowAboveRoot) {
   for (let i = 0; i <= path.length; ++i) {
     if (i < path.length) code = path.charCodeAt(i);
     else if (code === 47 /*/*/) break;
-    else code = 47 /*/*/;
+    else code = 47; /*/*/
     if (code === 47 /*/*/) {
       if (lastSlash === i - 1 || dots === 1) {
         // NOOP
@@ -66,7 +65,7 @@ function normalizeStringPosix(path, allowAboveRoot) {
   return res;
 }
 
-function normalizePath(path) {
+function normalizePath(path: string): string {
   if (path.length === 0) return '.';
 
   const isAbsolute = path.charCodeAt(0) === 47; /*/*/

@@ -15,9 +15,9 @@ export async function mergeTransactions(
 ): Promise<TransactionEntity['id']> {
   // make sure all values have ids
   const txIds = transactions?.map(x => x?.id).filter(Boolean) || [];
-  if (txIds.length !== 2) {
+  if (txIds.length !== 2 || new Set(txIds).size !== 2) {
     throw new Error(
-      'Merging is only possible with 2 transactions, but found ' +
+      'Merging is only possible with 2 distinct transactions, but found ' +
         JSON.stringify(transactions),
     );
   }
@@ -114,20 +114,20 @@ export async function mergeTransactionsNoTransfer(
   const { keep, drop } = determineKeepDrop(a, b);
 
   // Load subtransactions with a single query, then split by parent_id in memory
-  const keepSubtransactions: TransactionEntity[] = [];
-  const dropSubtransactions: TransactionEntity[] = [];
+  const keepSubtransactions: db.DbViewTransaction[] = [];
+  const dropSubtransactions: db.DbViewTransaction[] = [];
   const parents: string[] = [];
   if (keep.is_parent) parents.push(keep.id);
   if (drop.is_parent) parents.push(drop.id);
 
-  let rows: TransactionEntity[] = [];
+  let rows: db.DbViewTransaction[] = [];
   if (parents.length === 2) {
-    rows = await db.all<TransactionEntity>(
+    rows = await db.all<db.DbViewTransaction>(
       'SELECT * FROM v_transactions WHERE parent_id IN (?, ?)',
       parents,
     );
   } else if (parents.length === 1) {
-    rows = await db.all<TransactionEntity>(
+    rows = await db.all<db.DbViewTransaction>(
       'SELECT * FROM v_transactions WHERE parent_id = ?',
       parents,
     );

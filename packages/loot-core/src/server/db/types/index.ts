@@ -33,8 +33,18 @@ export type DbAccount = {
     | 'attention-required'
     | 'rate-limit-exceeded'
     | 'timed-out'
+    | 'server-down'
     | 'account-missing'
+    | 'not-configured'
     | null;
+  account_group_id?: DbAccountGroup['id'] | null;
+};
+
+export type DbAccountGroup = {
+  id: string;
+  name: string;
+  sort_order: number;
+  tombstone: 1 | 0;
 };
 
 export type DbBank = {
@@ -101,6 +111,14 @@ export type DbCrdtMessage = {
   value: Uint8Array;
 };
 
+export type DbPendingMessage = {
+  timestamp: string;
+  dataset: string;
+  row: string;
+  column: string;
+  value: string;
+};
+
 export type DbNote = {
   id: string;
   note: string;
@@ -140,6 +158,7 @@ export type DbSchedule = {
   posts_transaction: 1 | 0;
   custom_upcoming_length: string | null;
   tombstone: 1 | 0;
+  sort_order: number;
 };
 
 // type DbScheduleJsonPath = {
@@ -262,6 +281,7 @@ export type DbCustomReport = {
 export type DbDashboardPage = {
   id: string;
   name: string;
+  sort_order: number;
   tombstone: 1 | 0;
 };
 
@@ -352,6 +372,7 @@ export type DbViewSchedule = {
   _date: JsonString;
   _conditions: JsonString;
   _actions: JsonString;
+  _has_splits: 0 | 1;
 };
 
 export type DbTag = {

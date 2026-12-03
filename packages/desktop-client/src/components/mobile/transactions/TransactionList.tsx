@@ -54,6 +54,7 @@ import { useDispatch } from '#redux';
 
 import { ROW_HEIGHT, TransactionListItem } from './TransactionListItem';
 
+// The floating action bar's height and bottom offset, plus a small gap.
 const NOTIFICATION_BOTTOM_INSET = 75;
 
 type LoadingProps = {
@@ -88,6 +89,8 @@ type TransactionListProps = {
   isLoadingMore: boolean;
   onLoadMore: () => void;
   showMakeTransfer?: boolean;
+  isReconciling?: boolean;
+  onToggleTransactionCleared?: (transaction: TransactionEntity) => void;
 };
 
 export function TransactionList({
@@ -99,6 +102,8 @@ export function TransactionList({
   isLoadingMore,
   onLoadMore,
   showMakeTransfer = false,
+  isReconciling = false,
+  onToggleTransactionCleared,
 }: TransactionListProps) {
   const locale = useLocale();
   const { t } = useTranslation();
@@ -176,7 +181,13 @@ export function TransactionList({
             selectionMode={
               selectedTransactions.size > 0 ? 'multiple' : 'single'
             }
-            style={{ flex: 1, overflow: 'auto' }}
+            style={{
+              flex: 1,
+              overflow: 'auto',
+              // Lets the last rows scroll up from under the floating action bar.
+              paddingBottom:
+                selectedTransactions.size > 0 ? NOTIFICATION_BOTTOM_INSET : 0,
+            }}
             selectedKeys={selectedTransactions}
             dependencies={[
               selectedTransactions,
@@ -184,6 +195,8 @@ export function TransactionList({
               onTransactionPress,
               runningBalances,
               showRunningBalances,
+              isReconciling,
+              onToggleTransactionCleared,
               t,
             ]}
             renderEmptyState={() =>
@@ -195,7 +208,7 @@ export function TransactionList({
                     backgroundColor: theme.mobilePageBackground,
                   }}
                 >
-                  <Text style={{ fontSize: 15 }}>
+                  <Text size="large">
                     <Trans>No transactions</Trans>
                   </Text>
                 </View>
@@ -235,8 +248,10 @@ export function TransactionList({
                           showRunningBalance={showRunningBalances}
                           runningBalance={runningBalances?.get(transaction.id)}
                           transaction={transaction}
+                          isReconciling={isReconciling}
                           onPress={trans => onTransactionPress(trans)}
                           onLongPress={trans => onTransactionPress(trans, true)}
+                          onToggleCleared={onToggleTransactionCleared}
                         />
                       )}
                     </ListBoxItem>
@@ -287,8 +302,8 @@ function SelectedTransactionsFloatingActionBar({
   const getMenuItemStyle = useCallback(
     <T extends string>(item: MenuItemObject<T>) => ({
       ...styles.mobileMenuItem,
-      color: theme.mobileHeaderText,
-      ...(item.disabled === true && { color: theme.buttonBareDisabledText }),
+      color: theme.floatingActionBarText,
+      ...(item.disabled === true && { opacity: 0.5 }),
       ...(item.name === 'delete' && { color: theme.errorTextMenu }),
     }),
     [],
@@ -524,7 +539,7 @@ function SelectedTransactionsFloatingActionBar({
                               void navigate(`/categories/${String(value)}`);
                               break;
                             case 'payee':
-                              void navigate(`/payees`);
+                              void navigate('/settings/payees');
                               break;
                             default:
                               break;
@@ -538,8 +553,6 @@ function SelectedTransactionsFloatingActionBar({
               }}
               items={[
                 // Add support later on.
-                // Pikaday doesn't play well will mobile.
-                // We should consider switching to react-aria date picker.
                 // {
                 //   name: 'date',
                 //   text: 'Date',

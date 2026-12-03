@@ -1,21 +1,19 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
-import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
+import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import type { AccountEntity } from '@actual-app/core/types/models';
 
-import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
-import { Page } from '#components/Page';
 import { useAccounts } from '#hooks/useAccounts';
-import { useGlobalPref } from '#hooks/useGlobalPref';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
 import { AccountsHeader } from './AccountsHeader';
 import { AccountsList } from './AccountsList';
+import { AutomaticSyncSettings } from './AutomaticSyncSettings';
 import {
   getGroupedBankSyncEntries,
   getSyncSourceReadable,
@@ -26,17 +24,11 @@ import { useBuiltInBankSyncProviders } from './useBuiltInBankSyncProviders';
 
 export function BankSync() {
   const { t } = useTranslation();
-  const [floatingSidebar] = useGlobalPref('floatingSidebar');
   const { data: accounts = [] } = useAccounts();
   const dispatch = useDispatch();
-  const { isNarrowWidth } = useResponsive();
   const syncSourceReadable = useMemo(() => getSyncSourceReadable(t), [t]);
-  const {
-    providers,
-    syncServerStatus,
-    showPermissionWarning,
-    providersNeedingConfiguration,
-  } = useBuiltInBankSyncProviders();
+  const { providers, syncServerStatus, permissionWarning } =
+    useBuiltInBankSyncProviders();
 
   const [hoveredAccount, setHoveredAccount] = useState<
     AccountEntity['id'] | null
@@ -54,6 +46,7 @@ export function BankSync() {
     () => accounts.filter(account => !account.closed),
     [accounts],
   );
+  const hasLinkedAccounts = openAccounts.some(account => !!account.bank);
 
   const onAction = async (account: AccountEntity, action: 'link' | 'edit') => {
     switch (action) {
@@ -89,53 +82,53 @@ export function BankSync() {
   }, []);
 
   return (
-    <Page
-      header={t('Bank Sync')}
-      style={{
-        minHeight: 'initial',
-        marginInline: floatingSidebar && !isNarrowWidth ? 'auto' : 0,
-        paddingBottom: MOBILE_NAV_HEIGHT,
-      }}
-    >
-      <View style={{ marginTop: '1em', gap: 24 }}>
-        <BuiltInProviders
-          providers={providers}
-          syncServerStatus={syncServerStatus}
-          showPermissionWarning={showPermissionWarning}
-          providersNeedingConfiguration={providersNeedingConfiguration}
-        />
+    <View style={{ flexShrink: 0, gap: spacing.xl, paddingBottom: spacing.xl }}>
+      <BuiltInProviders
+        providers={providers}
+        syncServerStatus={syncServerStatus}
+        permissionWarning={permissionWarning}
+        hasHeading={false}
+      />
 
-        {openAccounts.length === 0 && (
-          <Text style={{ fontSize: '1.1rem' }}>
-            <Trans>
-              To use the bank syncing features, you must first add an account.
-            </Trans>
-          </Text>
-        )}
+      {hasLinkedAccounts && <AutomaticSyncSettings />}
 
-        {groupedAccountEntries.map(([syncProvider, accounts]) => {
-          return (
-            <View key={syncProvider} style={{ minHeight: 'initial' }}>
-              {groupedAccountEntries.length > 1 && (
-                <Text
-                  style={{ fontWeight: 500, fontSize: 20, margin: '.5em 0' }}
-                >
-                  {syncSourceReadable[syncProvider]}
-                </Text>
-              )}
-              <View style={styles.tableContainer}>
-                <AccountsHeader unlinked={syncProvider === 'unlinked'} />
-                <AccountsList
-                  accounts={accounts}
-                  hoveredAccount={hoveredAccount}
-                  onHover={onHover}
-                  onAction={onAction}
-                />
-              </View>
+      {openAccounts.length === 0 && (
+        <Text style={{ fontSize: '1.1rem' }}>
+          <Trans>
+            No accounts yet. Once a provider is set up, use{' '}
+            <strong>Link bank account</strong> to connect your bank and create
+            your accounts automatically. You can also add accounts manually and
+            connect them here later.
+          </Trans>
+        </Text>
+      )}
+
+      {groupedAccountEntries.map(([syncProvider, accounts]) => {
+        return (
+          <View key={syncProvider} style={{ minHeight: 'initial' }}>
+            {groupedAccountEntries.length > 1 && (
+              <Text
+                style={{
+                  ...styles.mediumText,
+                  fontWeight: 600,
+                  marginBottom: spacing.sm,
+                }}
+              >
+                {syncSourceReadable[syncProvider]}
+              </Text>
+            )}
+            <View style={styles.tableContainer}>
+              <AccountsHeader unlinked={syncProvider === 'unlinked'} />
+              <AccountsList
+                accounts={accounts}
+                hoveredAccount={hoveredAccount}
+                onHover={onHover}
+                onAction={onAction}
+              />
             </View>
-          );
-        })}
-      </View>
-    </Page>
+          </View>
+        );
+      })}
+    </View>
   );
 }

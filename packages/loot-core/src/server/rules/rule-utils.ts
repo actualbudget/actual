@@ -138,13 +138,12 @@ export function migrateIds(rule: Rule, mappings: Map<string, string>): void {
           cond.unparsedValue = cond.value;
           break;
         case 'oneOf':
-          cond.value = cond.rawValue.map(v => mappings.get(v) || v);
+        case 'notOneOf': {
+          const mappedValues = cond.rawValue.map(v => mappings.get(v) || v);
+          cond.value = [...new Set(mappedValues)];
           cond.unparsedValue = [...cond.value];
           break;
-        case 'notOneOf':
-          cond.value = cond.rawValue.map(v => mappings.get(v) || v);
-          cond.unparsedValue = [...cond.value];
-          break;
+        }
         default:
       }
     }
@@ -272,4 +271,21 @@ export function parseBetweenAmount(between) {
     return null;
   }
   return { type: 'between', num1, num2 };
+}
+
+export function parseBetweenDate(between) {
+  if (between == null || typeof between !== 'object') {
+    return null;
+  }
+
+  const { num1, num2 } = between;
+  const parsed1 = parseDateString(num1);
+  const parsed2 = parseDateString(num2);
+
+  // Only full `YYYY-MM-DD` dates make sense as range bounds
+  if (parsed1?.type !== 'date' || parsed2?.type !== 'date') {
+    return null;
+  }
+
+  return { type: 'between', num1: parsed1.date, num2: parsed2.date };
 }

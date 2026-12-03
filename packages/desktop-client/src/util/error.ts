@@ -1,9 +1,54 @@
+import {
+  getUnsafeZipMeta,
+  isDatabaseSchemaMismatch,
+  toMB,
+} from '@actual-app/core/shared/errors';
+import type { UnsafeZipMeta } from '@actual-app/core/shared/errors';
 import { t } from 'i18next';
 
 type ErrorWithMeta = {
   reason: string;
   meta?: unknown;
 };
+
+export function getUnsafeZipError({
+  zipReason,
+  entryName,
+  maxSize,
+}: UnsafeZipMeta): string {
+  const maxSizeMB = toMB(maxSize);
+  switch (zipReason) {
+    case 'archive-size':
+      return t(
+        'This file is larger than the maximum supported size of {{maxSizeMB}} MB, sorry! Visit https://actualbudget.org/contact/ for support.',
+        { maxSizeMB },
+      );
+    case 'entry-size':
+      return t(
+        'The file "{{entryName}}" in this archive is larger than the maximum supported size of {{maxSizeMB}} MB, sorry! Visit https://actualbudget.org/contact/ for support.',
+        { entryName, maxSizeMB },
+      );
+    case 'total-size':
+      return t(
+        'The uncompressed contents of this archive are larger than the maximum supported size of {{maxSizeMB}} MB, sorry! Visit https://actualbudget.org/contact/ for support.',
+        { maxSizeMB },
+      );
+    case 'unsafe-entry-name':
+      return t(
+        'This archive contains an entry with an unsafe file name: "{{entryName}}".',
+        { entryName },
+      );
+    case 'duplicate-entry':
+      return t(
+        'This archive contains more than one entry named "{{entryName}}".',
+        { entryName },
+      );
+    default:
+      return t(
+        'This file could not be imported, sorry! Visit https://actualbudget.org/contact/ for support.',
+      );
+  }
+}
 
 export function getUploadError({ reason, meta }: ErrorWithMeta) {
   switch (reason) {
@@ -44,21 +89,6 @@ export function getUploadError({ reason, meta }: ErrorWithMeta) {
   }
 }
 
-function isDatabaseSchemaMismatch(meta?: unknown): boolean {
-  if (
-    meta &&
-    typeof meta === 'object' &&
-    'error' in meta &&
-    meta.error &&
-    typeof meta.error === 'object' &&
-    'message' in meta.error &&
-    typeof meta.error.message === 'string'
-  ) {
-    return /no such (column|table)/i.test(meta.error.message);
-  }
-  return false;
-}
-
 function getSchemaMismatchError() {
   return t(
     'This budget could not be loaded because it uses a newer database schema than this version of Actual supports. Make sure you are using the latest version, then try again.',
@@ -88,6 +118,19 @@ export function getDownloadError({
       return t(
         'Downloaded file is invalid, sorry! Visit https://actualbudget.org/contact/ for support.',
       );
+    case 'mismatched-cloud-file':
+      return t(
+        'The selected local budget does not match this cloud file. It has not been replaced.',
+      );
+    case 'zip-too-large': {
+      const zipMeta = getUnsafeZipMeta(meta);
+      if (zipMeta) {
+        return getUnsafeZipError(zipMeta);
+      }
+      return t(
+        'This file is too large to import, sorry! Visit https://actualbudget.org/contact/ for support.',
+      );
+    }
     case 'decrypt-failure':
       return t(
         'Unable to decrypt file {{fileName}}. To change your key, first download this file with the proper password.',
@@ -151,6 +194,26 @@ export function getSyncError(error: string, id: string) {
   } else if (error === 'clock-drift') {
     return t(
       'Failed to sync because your device time differs too much from the server. Please check your device time settings and ensure they are correct.',
+    );
+  } else if (error === 'budget-in-use') {
+    return t(
+      'Budget "{{id}}" is already open in another tab or window of this browser. Close it there and try again.',
+      { id },
+    );
+  } else if (error === 'storage-migration-failed') {
+    return t(
+      'Moving budget "{{id}}" to the new browser storage failed. Nothing was deleted; open the budget again to retry.',
+      { id },
+    );
+  } else if (error === 'storage-unavailable') {
+    return t(
+      'Budget "{{id}}" is in storage this browser cannot reach right now. Nothing was deleted; reload the page and try again.',
+      { id },
+    );
+  } else if (error === 'storage-lost') {
+    return t(
+      'This browser no longer has the local copy of budget "{{id}}". Browsers can discard it, mostly in private windows. If the budget is on a sync server, delete this copy and download it again; otherwise restore it from a backup.',
+      { id },
     );
   } else {
     return t('We had an unknown problem opening "{{id}}".', { id });

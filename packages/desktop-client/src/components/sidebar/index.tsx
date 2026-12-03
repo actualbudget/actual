@@ -4,13 +4,16 @@ import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { View } from '@actual-app/components/view';
 import { useDebounceCallback } from 'usehooks-ts';
 
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 
+import { SidebarRedesign } from './redesign/SidebarRedesign';
 import { Sidebar } from './Sidebar';
 import { useSidebar } from './SidebarProvider';
 
 export function FloatableSidebar() {
   const [floatingSidebar] = useGlobalPref('floatingSidebar');
+  const newSidebarUIEnabled = useFeatureFlag('newSidebarUI');
 
   const sidebar = useSidebar();
   const { isNarrowWidth } = useResponsive();
@@ -46,7 +49,8 @@ export function FloatableSidebar() {
         boxShadow:
           !sidebarShouldFloat || sidebar.hidden
             ? 'none'
-            : '0 15px 30px 0 rgba(0,0,0,0.25), 0 3px 15px 0 rgba(0,0,0,.5)',
+            : // oxlint-disable-next-line actual/no-color-literals
+              '0 15px 30px 0 rgba(0,0,0,0.25), 0 3px 15px 0 rgba(0,0,0,.5)',
         transform: `translateY(${!sidebarShouldFloat ? -8 : 0}px)
                       translateX(${
                         sidebarShouldFloat && sidebar.hidden ? '-100' : '0'
@@ -55,7 +59,7 @@ export function FloatableSidebar() {
           'transform .5s, box-shadow .5s, border-radius .5s, bottom .5s',
       }}
     >
-      <Sidebar />
+      {newSidebarUIEnabled ? <SidebarRedesign /> : <Sidebar />}
     </View>
   );
 }

@@ -22,7 +22,16 @@ import type {
   TagEntity,
   TransactionEntity,
 } from '@actual-app/core/types/models';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { format as formatDate, parse as parseDate } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
@@ -33,10 +42,15 @@ import { SelectedProviderWithItems } from '#hooks/useSelected';
 import { SplitsExpandedProvider } from '#hooks/useSplitsExpanded';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import { createTestQueryClient, TestProviders } from '#mocks';
+import * as modalsSlice from '#modals/modalsSlice';
 import { payeeQueries } from '#payees';
 import { tagQueries } from '#tags/queries';
 
-import { TransactionTable } from './TransactionsTable';
+import {
+  DEFAULT_AMOUNT_COLUMN_WIDTHS,
+  TransactionTable,
+  useAmountColumnWidths,
+} from './TransactionsTable';
 
 const queryClient = createTestQueryClient();
 
@@ -105,6 +119,7 @@ vi.mock('../../hooks/useCategories', () => ({
 
 const usualGroup = categoryGroups[1];
 let schedules: ScheduleEntity[] = [];
+const createScheduleMock = vi.fn(async () => 'new-schedule');
 
 function generateTransactions(
   count: number,
@@ -148,10 +163,20 @@ type LiveTransactionTableProps = {
   currentAccountId: string | null;
   showAccount: boolean;
   showCategory: boolean;
+  showGroup?: boolean;
   showCleared: boolean;
+  showBalances?: boolean;
+  balances?: Record<TransactionEntity['id'], number>;
+  onReorder?: () => void;
   isAdding: boolean;
   onTransactionsChange?: (newTrans: TransactionEntity[]) => void;
   onCloseAddTransaction?: () => void;
+  onApplyRules?: (
+    transaction: TransactionEntity,
+    updatedFieldName?: string | null,
+  ) => Promise<TransactionEntity>;
+  focusedTransactionId?: TransactionEntity['id'] | null;
+  onFocusedTransactionShown?: () => void;
 };
 
 function LiveTransactionTable(props: LiveTransactionTableProps) {
@@ -171,8 +196,7 @@ function LiveTransactionTable(props: LiveTransactionTableProps) {
   };
 
   const onSave = (transaction: TransactionEntity) => {
-    const { data } = updateTransaction(transactions, transaction);
-    setTransactions(data);
+    setTransactions(trans => updateTransaction(trans, transaction).data);
   };
 
   const onAdd = (newTransactions: TransactionEntity[]) => {
@@ -260,11 +284,13 @@ function initBasicServer() {
       id: 'new-tag',
       ...tag,
     }),
+    'schedule/create': createScheduleMock,
   });
 }
 
 beforeEach(() => {
   schedules = [];
+  createScheduleMock.mockClear();
   initBasicServer();
 });
 
@@ -496,6 +522,103 @@ describe('Transactions', () => {
     });
   });
 
+  test('preview split transactions show a payee', async () => {
+    schedules = [
+      {
+        id: 'schedule-1',
+        name: 'Monthly rent',
+        rule: 'rule-1',
+        next_date: '2017-01-01',
+        completed: false,
+        posts_transaction: false,
+        tombstone: false,
+        _payee: 'alice-id',
+        _account: accounts[0].id,
+        _amount: -1000,
+        _amountOp: 'is',
+        _date: '2017-01-01',
+        _conditions: [],
+        _actions: [],
+      },
+    ];
+
+    const previewParentId = 'preview/schedule-1/2017-01-01';
+    const previewParent: TransactionEntity = {
+      id: previewParentId,
+      account: accounts[0].id,
+      amount: -1000,
+      date: '2017-01-01',
+      payee: null,
+      is_parent: true,
+      schedule: 'schedule-1',
+      cleared: false,
+      reconciled: false,
+    };
+    const previewChildren: TransactionEntity[] = [
+      {
+        id: 'preview/schedule-1-child-1',
+        account: accounts[0].id,
+        amount: -600,
+        date: '2017-01-01',
+        payee: 'alice-id',
+        is_child: true,
+        parent_id: previewParentId,
+        schedule: 'schedule-1',
+        cleared: false,
+        reconciled: false,
+      },
+      {
+        id: 'preview/schedule-1-child-2',
+        account: accounts[0].id,
+        amount: -400,
+        date: '2017-01-01',
+        payee: 'alice-id',
+        is_child: true,
+        parent_id: previewParentId,
+        schedule: 'schedule-1',
+        cleared: false,
+        reconciled: false,
+      },
+    ];
+
+    const { container } = renderTransactions({
+      transactions: [previewParent, ...previewChildren],
+      isAdding: false,
+    });
+
+    // The preview parent row should show the same computed payee a real,
+    // persisted split transaction would show (most common child payee),
+    // instead of being blank.
+    await waitFor(() => {
+      expect(queryField(container, 'payee', '', 0).textContent).toContain(
+        'Alice',
+      );
+    });
+  });
+
+  test('points out the focused transaction for a while', () => {
+    vi.useFakeTimers();
+    try {
+      const onFocusedTransactionShown = vi.fn();
+      const { container, getTransactions, updateProps } = renderTransactions({
+        onFocusedTransactionShown,
+      });
+      updateProps({ focusedTransactionId: getTransactions()[2].id });
+
+      const pulsing = container.querySelectorAll('[data-pulse]');
+      expect(pulsing).toHaveLength(1);
+      expect(pulsing[0]).toBe(
+        queryField(container, 'payee', 'div', 2).closest('[data-testid="row"]'),
+      );
+      expect(onFocusedTransactionShown).not.toHaveBeenCalled();
+
+      vi.runOnlyPendingTimers();
+      expect(onFocusedTransactionShown).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('transactions table shows the correct data', () => {
     const { container, getTransactions } = renderTransactions();
 
@@ -531,6 +654,56 @@ describe('Transactions', () => {
           integerToCurrency(transaction.amount),
         );
       }
+    });
+  });
+
+  describe('Group column', () => {
+    test('group column is hidden by default', () => {
+      const { container } = renderTransactions();
+      expect(
+        container.querySelector('[data-testid="group"]'),
+      ).not.toBeInTheDocument();
+    });
+
+    test('group column header renders when showGroup is true', () => {
+      const { container } = renderTransactions({ showGroup: true });
+      expect(
+        container.querySelector(
+          '[data-testid="transaction-table"] [data-testid="group"]',
+        ),
+      ).toBeInTheDocument();
+    });
+
+    test('group cell shows the correct group name', () => {
+      const { container } = renderTransactions({ showGroup: true });
+
+      // Transaction 0 has no category — group cell should be empty
+      expect(queryField(container, 'group', 'div', 0).textContent).toBe('');
+
+      // Transaction 1 has category "General" in group "Usual Expenses"
+      expect(queryField(container, 'group', 'div', 1).textContent).toBe(
+        'Usual Expenses',
+      );
+
+      // Transaction 2 has category "Food" in group "Usual Expenses"
+      expect(queryField(container, 'group', 'div', 2).textContent).toBe(
+        'Usual Expenses',
+      );
+    });
+
+    test('group column renders for child transactions as well', () => {
+      const transactions = generateTransactions(3, [1]);
+      transactions[0].amount = -1000;
+
+      const { container } = renderTransactions({
+        showGroup: true,
+        transactions,
+      });
+
+      const children = container.querySelectorAll(
+        '[data-testid="transaction-table"] [data-testid="group"]',
+      );
+      expect(children.length).toBe(5);
     });
   });
 
@@ -581,6 +754,70 @@ describe('Transactions', () => {
     // await userEvent.type(input, '{Shift>}[Enter]{/Shift}');
   });
 
+  test('tab leaves the table when nothing is being edited', async () => {
+    const { container } = renderTransactions();
+    const table = container.querySelector<HTMLElement>(
+      '[data-testid="table"]',
+    )!;
+    const after = document.createElement('button');
+    document.body.appendChild(after);
+
+    table.focus();
+    const tab = createEvent.keyDown(table, { key: 'Tab' });
+    fireEvent(table, tab);
+    expect(tab.defaultPrevented).toBe(false);
+
+    table.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(after);
+    expect(container.querySelector('input')).toBe(null);
+
+    table.focus();
+    const shiftTab = createEvent.keyDown(table, { key: 'Tab', shiftKey: true });
+    fireEvent(table, shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(false);
+
+    await userEvent.tab({ shift: true });
+    expect(table.contains(document.activeElement)).toBe(false);
+
+    after.remove();
+  });
+
+  test.each(['[Enter]', '[ArrowDown]'])(
+    '%s on the focused table starts editing the first row',
+    async key => {
+      const { container } = renderTransactions();
+      const table = container.querySelector<HTMLElement>(
+        '[data-testid="table"]',
+      )!;
+
+      table.focus();
+      await userEvent.keyboard(key);
+      expectToBeEditingField(container, 'select', 0);
+
+      await userEvent.keyboard('[Tab]');
+      expectToBeEditingField(container, 'date', 0);
+    },
+  );
+
+  test('escape on a cell button stops editing and focuses the table', async () => {
+    const { container } = renderTransactions();
+    const table = container.querySelector<HTMLElement>(
+      '[data-testid="table"]',
+    )!;
+    const after = document.createElement('button');
+    document.body.appendChild(after);
+
+    await editField(container, 'select', 2);
+    await userEvent.keyboard('[Escape]');
+    expect(document.activeElement).toBe(table);
+
+    await userEvent.tab();
+    expect(document.activeElement).toBe(after);
+
+    after.remove();
+  });
+
   test('keybinding escape resets the value', async () => {
     const { container } = renderTransactions();
 
@@ -600,6 +837,34 @@ describe('Transactions', () => {
     await userEvent.type(input, '[Escape]');
     expect(input.value).toEqual(oldValue);
   });
+
+  test.each(['debit', 'credit'] as const)(
+    'invalid arithmetic in %s preserves the amount and allows correction',
+    async field => {
+      const onTransactionsChange = vi.fn();
+      const { container } = renderTransactions({ onTransactionsChange });
+      const input = await editField(container, field, 0);
+      await userEvent.clear(input);
+      await userEvent.type(input, '1/0[Tab]');
+
+      expect(onTransactionsChange).toHaveBeenLastCalledWith(
+        expect.arrayContaining([expect.objectContaining({ amount: -2777 })]),
+      );
+      expect(queryField(container, 'debit', 'div', 0).textContent).toBe(
+        '27.77',
+      );
+      expect(queryField(container, 'credit', '', 0).textContent).toBe('');
+
+      const correctedInput = await editField(container, field, 0);
+      await userEvent.clear(correctedInput);
+      await userEvent.type(correctedInput, '12/2[Tab]');
+      expect(onTransactionsChange).toHaveBeenLastCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ amount: field === 'debit' ? -600 : 600 }),
+        ]),
+      );
+    },
+  );
 
   test('text fields save when moved away from', async () => {
     const { container, getTransactions } = renderTransactions();
@@ -637,6 +902,74 @@ describe('Transactions', () => {
     // Blur the input to make it stop editing
     await userEvent.tab();
     expect(getTransactions()[2].notes).toBe('another happy note');
+  });
+
+  test('a note with line breaks is not changed by focusing it', async () => {
+    const transactions = generateTransactions(5);
+    transactions[2].notes = 'To 1. Main\nEndToEndID: FRI\r\nFrom 2. Savings';
+    const onTransactionsChange = vi.fn();
+    const { container } = renderTransactions({
+      transactions,
+      onTransactionsChange,
+    });
+
+    // The input shows the line breaks as spaces, like the cell does
+    let input = await editField(container, 'notes', 2);
+    expect(input.value).toBe('To 1. Main EndToEndID: FRI From 2. Savings');
+
+    // Neither blurring the input nor moving to another field saves anything
+    await userEvent.tab();
+    input = await editField(container, 'notes', 2);
+    await userEvent.type(input, '[Tab]');
+    input = await editField(container, 'notes', 2);
+    await userEvent.type(input, '[Enter]');
+
+    expect(onTransactionsChange).not.toHaveBeenCalled();
+  });
+
+  test('a note with leading and trailing whitespace is not changed by focusing it', async () => {
+    const transactions = generateTransactions(5);
+    transactions[2].notes = '  a note with spaces  ';
+    const onTransactionsChange = vi.fn();
+    const { container } = renderTransactions({
+      transactions,
+      onTransactionsChange,
+    });
+
+    let input = await editField(container, 'notes', 2);
+    expect(input.value).toBe('  a note with spaces  ');
+
+    // Neither blurring the input nor moving to another field saves anything
+    await userEvent.tab();
+    input = await editField(container, 'notes', 2);
+    await userEvent.type(input, '[Tab]');
+    input = await editField(container, 'notes', 2);
+    await userEvent.type(input, '[Enter]');
+
+    expect(onTransactionsChange).not.toHaveBeenCalled();
+  });
+
+  test('editing a note with line breaks saves them as spaces', async () => {
+    const transactions = generateTransactions(5);
+    transactions[2].notes = 'To 1. Main\nEndToEndID: FRI';
+    const onTransactionsChange = vi.fn();
+    const { container } = renderTransactions({
+      transactions,
+      onTransactionsChange,
+    });
+
+    const input = await editField(container, 'notes', 2);
+    await userEvent.type(input, ' paid');
+    await userEvent.tab();
+
+    expect(onTransactionsChange).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: transactions[2].id,
+          notes: 'To 1. Main EndToEndID: FRI paid',
+        }),
+      ]),
+    );
   });
 
   test('dropdown automatically opens and can be filtered', async () => {
@@ -879,7 +1212,7 @@ describe('Transactions', () => {
     expect(getTransactions()[3].payee).toBe(null);
   });
 
-  test('dropdown escape resets the value ', async () => {
+  test('dropdown escape resets the value', async () => {
     const { container } = renderTransactions();
 
     const input = await editField(container, 'category', 2);
@@ -927,6 +1260,30 @@ describe('Transactions', () => {
     expect(queryNewField(container, 'debit').textContent).toBe('0.00');
   });
 
+  test('clicking cleared while editing the amount keeps the amount', async () => {
+    const { container, updateProps } = renderTransactions({
+      // Rules run over the backend, so saving a new transaction only lands in
+      // state a tick later. Clicking another cell in the meantime must not
+      // read back the pre-save amount.
+      onApplyRules: async transaction => transaction,
+    });
+    updateProps({ isAdding: true });
+
+    const input = await editNewField(container, 'debit');
+    await userEvent.clear(input);
+    await userEvent.type(input, '100');
+
+    // Click "cleared" directly, without tabbing/entering out of the amount
+    // field first
+    await userEvent.click(
+      within(queryNewField(container, 'cleared')).getByTestId('cell-button'),
+    );
+
+    await waitFor(() =>
+      expect(queryNewField(container, 'debit').textContent).toBe('100.00'),
+    );
+  });
+
   test('adding a new split transaction works', async () => {
     const { container, getTransactions, updateProps } = renderTransactions();
     updateProps({ isAdding: true });
@@ -970,6 +1327,109 @@ describe('Transactions', () => {
     expect(getTransactions()[2].amount).toBe(-1000);
   });
 
+  test('selecting split with the keyboard keeps focus on the parent payment field', async () => {
+    const { container, updateProps } = renderTransactions();
+    updateProps({ isAdding: true });
+
+    const input = await editNewField(container, 'category');
+    expect(screen.getByTestId('autocomplete')).toBeTruthy();
+    expect(screen.getByTestId('split-transaction-button')).toBeTruthy();
+
+    // Nothing is highlighted on open; ArrowDown highlights Split (index 0).
+    await userEvent.keyboard('[ArrowDown]');
+    await userEvent.type(input, '[Enter]');
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+
+    await waitFor(() => {
+      expect(
+        container.querySelectorAll(
+          '[data-testid="new-transaction"] [data-testid="debit"]',
+        ).length,
+      ).toBeGreaterThan(1);
+    });
+
+    expectToBeEditingField(container, 'debit', 0, true);
+  });
+
+  test('selecting split after visiting payment keeps focus on the parent payment field', async () => {
+    const appliedTransactions: TransactionEntity[] = [];
+    const { container, updateProps } = renderTransactions({
+      onApplyRules: async transaction => {
+        appliedTransactions.push(transaction);
+        return transaction;
+      },
+    });
+    updateProps({ isAdding: true });
+
+    // Tabbing through payment saves debit 0 as -0 (negated), so amount is no longer null.
+    const debitInput = await editNewField(container, 'debit');
+    await userEvent.type(debitInput, '[Tab]');
+    await waitFor(() => {
+      const appliedAmount = appliedTransactions.at(-1)?.amount;
+      expect(appliedAmount == null).toBe(false);
+      expect(appliedAmount === 0).toBe(true);
+    });
+
+    const input = await editNewField(container, 'category');
+    await userEvent.keyboard('[ArrowDown]');
+    await userEvent.type(input, '[Enter]');
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+
+    await waitFor(() => {
+      expect(
+        container.querySelectorAll(
+          '[data-testid="new-transaction"] [data-testid="debit"]',
+        ).length,
+      ).toBeGreaterThan(1);
+    });
+
+    expectToBeEditingField(container, 'debit', 0, true);
+  });
+
+  test('tab from the parent cleared field focuses the first split child', async () => {
+    const { container, updateProps } = renderTransactions();
+    updateProps({ isAdding: true });
+
+    const input = await editNewField(container, 'category');
+    await userEvent.keyboard('[ArrowDown]');
+    await userEvent.type(input, '[Enter]');
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+
+    await waitFor(() => {
+      expect(
+        container.querySelectorAll(
+          '[data-testid="new-transaction"] [data-testid="debit"]',
+        ).length,
+      ).toBeGreaterThan(1);
+    });
+
+    // Enabling split still leaves the parent payment field focused.
+    let field = expectToBeEditingField(container, 'debit', 0, true);
+    await userEvent.type(field, '[Tab]');
+    field = expectToBeEditingField(container, 'credit', 0, true);
+    await userEvent.type(field, '[Tab]');
+    field = expectToBeEditingField(container, 'cleared', 0, true);
+    await userEvent.type(field, '[Tab]');
+
+    expectToBeEditingField(container, 'payee', 1, true);
+    const cancelButton = container.querySelector(
+      '[data-testid="new-transaction"] [data-testid="cancel-button"]',
+    )!;
+    expect(cancelButton.contains(container.ownerDocument.activeElement)).toBe(
+      false,
+    );
+
+    // Cancel follows the last split line.
+    const lastCleared = await editNewField(container, 'cleared', 2);
+    await userEvent.type(lastCleared, '[Tab]');
+    expect(cancelButton.contains(container.ownerDocument.activeElement)).toBe(
+      true,
+    );
+  });
+
   test('escape closes the new transaction rows', async () => {
     const { container, updateProps } = renderTransactions({
       onCloseAddTransaction: () => {
@@ -999,6 +1459,177 @@ describe('Transactions', () => {
     expect(container.querySelector('[data-testid="new-transaction"]')).toBe(
       null,
     );
+  });
+
+  describe('Schedule button for future-dated new transactions', () => {
+    const scheduleButtonSelector =
+      '[data-testid="new-transaction"] [data-testid="schedule-button"]';
+
+    test('shows the Schedule button for a future-dated new transaction', async () => {
+      const { container, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '02/01/2017[Tab]');
+
+      expect(container.querySelector(scheduleButtonSelector)).toBeTruthy();
+    });
+
+    test('hides the Schedule button for a non-future-dated new transaction', () => {
+      const { container, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      expect(container.querySelector(scheduleButtonSelector)).toBeNull();
+    });
+
+    test('creates a schedule directly when the date is within the upcoming window', async () => {
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '01/02/2017[Tab]');
+
+      const scheduleButton = container.querySelector(scheduleButtonSelector)!;
+      await userEvent.click(scheduleButton);
+
+      await waitFor(() => {
+        expect(createScheduleMock).toHaveBeenCalled();
+      });
+      expect(getTransactions().length).toBe(5);
+    });
+
+    test('opens the convert-to-schedule modal when the date is beyond the upcoming window', async () => {
+      const pushModalSpy = vi.spyOn(modalsSlice, 'pushModal');
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '02/01/2017[Tab]');
+
+      const scheduleButton = container.querySelector(scheduleButtonSelector)!;
+      await userEvent.click(scheduleButton);
+
+      await waitFor(() => {
+        expect(pushModalSpy).toHaveBeenCalled();
+      });
+      expect(createScheduleMock).not.toHaveBeenCalled();
+      expect(getTransactions().length).toBe(5);
+
+      const modal = pushModalSpy.mock.calls[0][0].modal as Extract<
+        modalsSlice.Modal,
+        { name: 'convert-to-schedule' }
+      >;
+      expect(modal.name).toBe('convert-to-schedule');
+      pushModalSpy.mockRestore();
+    });
+
+    test('confirming the modal creates a schedule', async () => {
+      const pushModalSpy = vi.spyOn(modalsSlice, 'pushModal');
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '02/01/2017[Tab]');
+
+      const scheduleButton = container.querySelector(scheduleButtonSelector)!;
+      await userEvent.click(scheduleButton);
+
+      await waitFor(() => {
+        expect(pushModalSpy).toHaveBeenCalled();
+      });
+
+      const modal = pushModalSpy.mock.calls[0][0].modal as Extract<
+        modalsSlice.Modal,
+        { name: 'convert-to-schedule' }
+      >;
+      modal.options.onConfirm();
+
+      await waitFor(() => {
+        expect(createScheduleMock).toHaveBeenCalled();
+      });
+      expect(getTransactions().length).toBe(5);
+      pushModalSpy.mockRestore();
+    });
+
+    test('cancelling the modal keeps the transaction without creating a schedule', async () => {
+      const pushModalSpy = vi.spyOn(modalsSlice, 'pushModal');
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '02/01/2017[Tab]');
+
+      const scheduleButton = container.querySelector(scheduleButtonSelector)!;
+      await userEvent.click(scheduleButton);
+
+      await waitFor(() => {
+        expect(pushModalSpy).toHaveBeenCalled();
+      });
+
+      const modal = pushModalSpy.mock.calls[0][0].modal as Extract<
+        modalsSlice.Modal,
+        { name: 'convert-to-schedule' }
+      >;
+      modal.options.onCancel?.();
+
+      expect(createScheduleMock).not.toHaveBeenCalled();
+      expect(getTransactions().length).toBe(5);
+      pushModalSpy.mockRestore();
+    });
+
+    test('ctrl/cmd+shift+enter creates a schedule when the date is within the upcoming window', async () => {
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '01/02/2017[Tab]');
+
+      await userEvent.keyboard('{Control>}{Shift>}{Enter}{/Shift}{/Control}');
+
+      await waitFor(() => {
+        expect(createScheduleMock).toHaveBeenCalled();
+      });
+      expect(getTransactions().length).toBe(5);
+    });
+
+    test('ctrl/cmd+shift+enter opens the convert-to-schedule modal when the date is beyond the upcoming window', async () => {
+      const pushModalSpy = vi.spyOn(modalsSlice, 'pushModal');
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const dateInput = queryNewField(container, 'date', 'input');
+      await userEvent.clear(dateInput);
+      await userEvent.type(dateInput, '02/01/2017[Tab]');
+
+      await userEvent.keyboard('{Control>}{Shift>}{Enter}{/Shift}{/Control}');
+
+      await waitFor(() => {
+        expect(pushModalSpy).toHaveBeenCalled();
+      });
+      expect(createScheduleMock).not.toHaveBeenCalled();
+      expect(getTransactions().length).toBe(5);
+      pushModalSpy.mockRestore();
+    });
+
+    test('ctrl/cmd+shift+enter does nothing for a non-future-dated transaction', async () => {
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+
+      const input = await editNewField(container, 'notes');
+      await userEvent.clear(input);
+      await userEvent.type(input, 'test');
+
+      await userEvent.keyboard('{Control>}{Shift>}{Enter}{/Shift}{/Control}');
+
+      expect(createScheduleMock).not.toHaveBeenCalled();
+      expect(getTransactions().length).toBe(5);
+    });
   });
 
   test('ctrl/cmd+enter adds transaction and closes form', async () => {
@@ -1148,6 +1779,37 @@ describe('Transactions', () => {
     );
   });
 
+  test('pressing the mouse on the running balance pauses row drag so the text can be selected', () => {
+    // Two transactions on the same date, so the rows can be reordered
+    const transactions = generateTransactions(2).map(t => ({
+      ...t,
+      date: '2017-01-01',
+    }));
+    const { container } = renderTransactions({
+      transactions,
+      showBalances: true,
+      balances: Object.fromEntries(transactions.map(t => [t.id, 1000])),
+      onReorder: vi.fn(),
+    });
+
+    const balance = queryField(container, 'balance', '', 0);
+    const row = balance.closest('[data-testid=row]');
+    expect(row).toHaveAttribute('draggable', 'true');
+
+    fireEvent.mouseDown(balance, { button: 2 });
+    expect(row).toHaveAttribute('draggable', 'true');
+
+    fireEvent.mouseDown(balance);
+    expect(row).toHaveAttribute('draggable', 'false');
+
+    fireEvent.mouseUp(window);
+    expect(row).toHaveAttribute('draggable', 'true');
+
+    fireEvent.mouseDown(balance);
+    fireEvent.blur(window);
+    expect(row).toHaveAttribute('draggable', 'true');
+  });
+
   test('transaction can be split, updated, and deleted', async () => {
     const { container, getTransactions, updateProps } = renderTransactions();
 
@@ -1289,6 +1951,93 @@ describe('Transactions', () => {
     // expect(getTransactions()[0].isParent).toBe(false);
   });
 
+  test('distributing a new split fills every empty child', async () => {
+    const { container, updateProps } = renderTransactions();
+    updateProps({ isAdding: true });
+
+    const input = await editNewField(container, 'debit');
+    await userEvent.clear(input);
+    await userEvent.type(input, '10.00');
+
+    await editNewField(container, 'category');
+    await userEvent.click(screen.getByTestId('split-transaction-button'));
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+    await userEvent.click(screen.getByTestId('add-split-button'));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Distribute' }));
+
+    const debits = [
+      ...container.querySelectorAll(
+        '[data-testid="new-transaction"] [data-testid="debit"]',
+      ),
+    ].map(cell => cell.textContent);
+    expect(debits).toEqual(['10.00', '3.33', '3.33', '3.34']);
+    expect(screen.queryAllByTestId('transaction-error')).toHaveLength(0);
+  });
+
+  test('distributing a new split ignores rule results that arrive after cancel', async () => {
+    let resolveRule: (() => void) | null = null;
+    let deferRules = false;
+    const { container, updateProps } = renderTransactions({
+      onApplyRules: transaction =>
+        deferRules
+          ? new Promise(resolve => {
+              deferRules = false;
+              resolveRule = () => resolve(transaction);
+            })
+          : Promise.resolve(transaction),
+      onCloseAddTransaction: () => updateProps({ isAdding: false }),
+    });
+    updateProps({ isAdding: true });
+
+    let input = await editNewField(container, 'debit');
+    await userEvent.clear(input);
+    await userEvent.type(input, '10.00');
+
+    await editNewField(container, 'category');
+    await userEvent.click(screen.getByTestId('split-transaction-button'));
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+    await waitForAutocomplete();
+
+    deferRules = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Distribute' }));
+    await userEvent.click(screen.getByTestId('cancel-button'));
+    updateProps({ isAdding: true });
+    await act(async () => resolveRule!());
+
+    input = await editNewField(container, 'debit');
+    await userEvent.clear(input);
+    await userEvent.type(input, '5.00');
+    expect(input.value).toBe('5.00');
+  });
+
+  test('distributing a split whose children cancel out distributes evenly', async () => {
+    const { container, getTransactions } = renderTransactions();
+
+    await editField(container, 'category', 0);
+    expect(getTransactions()[0].amount).toBe(-2777);
+
+    await userEvent.click(screen.getByTestId('split-transaction-button'));
+    await waitForAutocomplete();
+    await userEvent.click(screen.getByTestId('add-split-button'));
+
+    let input = await editField(container, 'debit', 1);
+    await userEvent.clear(input);
+    await userEvent.type(input, '10.00[tab]');
+    input = await editField(container, 'credit', 2);
+    await userEvent.clear(input);
+    await userEvent.type(input, '10.00[tab]');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Distribute' }));
+
+    const [, ...children] = getTransactions().slice(0, 3);
+    expect(children.map(t => t.amount)).toEqual([-2388, -389]);
+    expect(screen.queryAllByTestId('transaction-error')).toHaveLength(0);
+  });
+
   test('transaction with splits shows 0 in correct column', async () => {
     const { container, getTransactions } = renderTransactions();
 
@@ -1407,5 +2156,118 @@ describe('Transactions', () => {
       // Verify the tag was added to the note correctly
       expect(getTransactions()[2].notes).toBe('spending on #coffee');
     });
+  });
+
+  describe('Notes tooltip', () => {
+    // jsdom doesn't lay out elements, so scrollWidth/clientWidth are always
+    // 0. Stub them so the truncation check has something meaningful to read.
+    let isOverflowing = false;
+    const originalScrollWidth = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      'scrollWidth',
+    )!;
+    const originalClientWidth = Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      'clientWidth',
+    )!;
+
+    beforeAll(() => {
+      Object.defineProperty(Element.prototype, 'scrollWidth', {
+        configurable: true,
+        get() {
+          return isOverflowing ? 200 : 100;
+        },
+      });
+      Object.defineProperty(Element.prototype, 'clientWidth', {
+        configurable: true,
+        get() {
+          return 100;
+        },
+      });
+    });
+
+    afterAll(() => {
+      Object.defineProperty(
+        Element.prototype,
+        'scrollWidth',
+        originalScrollWidth,
+      );
+      Object.defineProperty(
+        Element.prototype,
+        'clientWidth',
+        originalClientWidth,
+      );
+    });
+
+    test('shows the full note and renders tags when the note is truncated', async () => {
+      isOverflowing = true;
+      const transactions = generateTransactions(1);
+      transactions[0].notes =
+        'a very long note about weekend spending #groceries that overflows the column';
+
+      const { container } = renderTransactions({ transactions });
+      const notesText = queryField(container, 'notes', 'span', 0);
+
+      await userEvent.hover(notesText);
+
+      const tooltip = await screen.findByRole('tooltip', {}, { timeout: 1000 });
+      expect(tooltip.textContent).toContain(
+        'a very long note about weekend spending',
+      );
+      expect(
+        within(tooltip).getByRole('button', { name: '#groceries' }),
+      ).toBeInTheDocument();
+    });
+
+    test('does not show a tooltip when the note fits without truncation', async () => {
+      isOverflowing = false;
+      const transactions = generateTransactions(1);
+      transactions[0].notes = 'short note';
+
+      const { container } = renderTransactions({ transactions });
+      const notesText = queryField(container, 'notes', 'span', 0);
+
+      await userEvent.hover(notesText);
+
+      // Wait past the tooltip's hover delay to make sure it never opens
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 700));
+      });
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+  });
+});
+
+describe('useAmountColumnWidths', () => {
+  function transaction(amount: number) {
+    return generateTransaction({ account: accounts[0].id, amount })[0];
+  }
+
+  it('does not narrow below the default minimum for short-value accounts', () => {
+    const { result } = renderHook(() =>
+      useAmountColumnWidths([transaction(150), transaction(-200)], null),
+    );
+
+    expect(result.current).toEqual(DEFAULT_AMOUNT_COLUMN_WIDTHS);
+  });
+
+  it('widens the balance column for a long formatted balance value', () => {
+    const { result } = renderHook(() =>
+      useAmountColumnWidths([transaction(150)], { 'tx-1': 123456789012345 }),
+    );
+
+    expect(result.current.balance).toBeGreaterThan(
+      DEFAULT_AMOUNT_COLUMN_WIDTHS.balance,
+    );
+  });
+
+  it('widens the amount column for a long formatted amount', () => {
+    const { result } = renderHook(() =>
+      useAmountColumnWidths([transaction(123456789012)], null),
+    );
+
+    expect(result.current.amount).toBeGreaterThan(
+      DEFAULT_AMOUNT_COLUMN_WIDTHS.amount,
+    );
   });
 });

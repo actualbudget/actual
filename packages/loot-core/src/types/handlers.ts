@@ -1,3 +1,4 @@
+import type { AccountGroupsHandlers } from '#server/account-groups/app';
 import type { AccountHandlers } from '#server/accounts/app';
 import type { AdminHandlers } from '#server/admin/app';
 import type { AuthHandlers } from '#server/auth/app';
@@ -15,6 +16,7 @@ import type { ReportsHandlers } from '#server/reports/app';
 import type { RulesHandlers } from '#server/rules/app';
 import type { SchedulesHandlers } from '#server/schedules/app';
 import type { SpreadsheetHandlers } from '#server/spreadsheet/app';
+import type { StorageHandlers } from '#server/storage/app';
 import type { SyncHandlers } from '#server/sync/app';
 import type { TagsHandlers } from '#server/tags/app';
 import type { ToolsHandlers } from '#server/tools/app';
@@ -39,12 +41,14 @@ export type Handlers = {} & ServerHandlers &
   AdminHandlers &
   ToolsHandlers &
   AccountHandlers &
+  AccountGroupsHandlers &
   PayeesHandlers &
   SpreadsheetHandlers &
   SyncHandlers &
   BudgetFileHandlers &
   EncryptionHandlers &
   TagsHandlers &
+  StorageHandlers &
   AuthHandlers;
 
 export type HandlerFunctions = Handlers[keyof Handlers];

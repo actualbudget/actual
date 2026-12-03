@@ -34,17 +34,23 @@
     "start:browser-frontend": "yarn workspace @actual-app/web start:browser",
     "start:storybook": "yarn workspace @actual-app/components start:storybook",
     "build": "lage build",
+    "start:ios": "yarn build:browser --mobile && yarn workspace mobile-client start:ios",
+    "start:android": "yarn build:browser --mobile && yarn workspace mobile-client start:android",
     "build:server": "yarn build:browser && yarn workspace @actual-app/sync-server build",
     "build:browser": "./bin/package-browser",
     "build:desktop": "./bin/package-electron",
     "build:plugins-service": "yarn workspace plugins-service build",
     "build:api": "yarn build --scope=@actual-app/api",
+    "build:mobile": "yarn build --scope=mobile-client",
+    "release:android": "yarn build:browser --mobile && yarn workspace mobile-client release:android",
     "build:cli": "yarn build --scope=@actual-app/cli",
     "build:docs": "yarn workspace docs build",
     "build:storybook": "yarn workspace @actual-app/components build:storybook",
     "deploy:docs": "yarn workspace docs deploy",
     "generate:i18n": "yarn workspace @actual-app/web generate:i18n",
     "generate:release-notes": "node ./bin/release-note-generator.mts",
+    "generate:news-feed": "yarn workspace @actual-app/ci-actions tsx bin/generate-news-feed.ts",
+    "generate:theme-reference": "yarn workspace @actual-app/ci-actions tsx bin/generate-theme-reference.ts && oxfmt packages/docs/docs/custom-themes-variables.md",
     "test": "lage test --continue",
     "test:debug": "lage test --no-cache --continue",
     "e2e": "yarn workspace @actual-app/web run e2e",
@@ -62,31 +68,32 @@
     "typecheck": "tsgo -p tsconfig.root.json --noEmit && lage typecheck",
     "check:tsconfig-references": "workspaces-to-typescript-project-references --check",
     "sync:tsconfig-references": "workspaces-to-typescript-project-references",
-    "prepare": "husky"
+    "prepare": "husky",
+    "postinstall": "lage cache --prune 14 || true"
   },
   "devDependencies": {
     "@monorepo-utils/workspaces-to-typescript-project-references": "^2.11.0",
     "@octokit/rest": "^22.0.1",
-    "@types/node": "^22.19.21",
+    "@types/node": "^22.20.5",
     "@types/prompts": "^2.4.9",
     "@typescript/native-preview": "beta",
     "@yarnpkg/types": "^4.0.1",
-    "eslint": "^10.5.0",
-    "eslint-plugin-perfectionist": "^5.9.0",
+    "eslint": "^10.12.0",
+    "eslint-plugin-perfectionist": "^5.12.1",
     "eslint-plugin-typescript-paths": "^0.0.33",
     "husky": "^9.1.7",
-    "knip": "^6.17.1",
-    "lage": "^2.15.13",
-    "minimatch": "^10.2.5",
+    "knip": "^6.41.0",
+    "lage": "^2.17.0",
+    "minimatch": "^10.2.6",
     "nano-staged": "^1.0.2",
     "npm-run-all": "^4.1.5",
-    "oxfmt": "^0.44.0",
-    "oxlint": "^1.69.0",
-    "oxlint-tsgolint": "^0.23.0",
-    "p-limit": "^7.3.0",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "p-limit": "^7.3.3",
     "prompts": "^2.4.2",
+    "tsrs": "^7.1.0-beta.tsrs3",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.8"
+    "vitest": "^5.0.4"
   },
   "dependenciesMeta": {
     "argon2": {
@@ -96,7 +103,7 @@
       "built": true
     },
     "better-sqlite3": {
-      "built": true
+      "built": false
     },
     "electron": {
       "built": true
@@ -112,12 +119,7 @@
     "glob-hasher-linux-arm64-gnu": "1.4.2"
   },
   "resolutions": {
-    "adm-zip": "patch:adm-zip@npm%3A0.5.16#~/.yarn/patches/adm-zip-npm-0.5.16-4556fea098.patch",
-    "minimatch@3.1.2": "3.1.5",
-    "serialize-javascript": "^7.0.5",
-    "socks": ">=2.8.3",
-    "vite-plugin-node-polyfills": "patch:vite-plugin-node-polyfills@npm%3A0.28.0#~/.yarn/patches/vite-plugin-node-polyfills-npm-0.28.0-bac39616ee.patch",
-    "webpackbar": "^7.0.0"
+    "serialize-javascript": "^7.0.5"
   },
   "browserslist": [
     "electron >= 35.0",
@@ -127,5 +129,5 @@
     "node": ">=22.18.0",
     "yarn": "^4.9.1"
   },
-  "packageManager": "yarn@4.13.0"
+  "packageManager": "yarn@4.19.0"
 }

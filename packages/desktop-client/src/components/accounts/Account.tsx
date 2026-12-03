@@ -16,18 +16,14 @@ import { View } from '@actual-app/components/view';
 import { listen, send } from '@actual-app/core/platform/client/connection';
 import * as undo from '@actual-app/core/platform/client/undo';
 import type { UndoState } from '@actual-app/core/server/undo';
-import { currentDay } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
 import {
   makeAsNonChildTransactions,
   makeChild,
-  realizeTempTransactions,
   ungroupTransaction,
   ungroupTransactions,
-  updateTransaction,
 } from '@actual-app/core/shared/transactions';
-import { applyChanges } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
@@ -50,8 +46,13 @@ import {
   useUpdateAccountMutation,
 } from '#accounts';
 import { markAccountRead } from '#accounts/accountsSlice';
+import * as reconciliation from '#accounts/reconciliation';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import type { SavedFilter } from '#components/filters/SavedFilterMenuButton';
+import type {
+  TransactionTableColumn,
+  TransactionTableColumnId,
+} from '#components/transactions/table/columns';
 import { TransactionList } from '#components/transactions/TransactionList';
 import { validateAccountName } from '#components/util/accountValidation';
 import { useAccountPreviewTransactions } from '#hooks/useAccountPreviewTransactions';
@@ -59,6 +60,7 @@ import { useAccounts } from '#hooks/useAccounts';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFormat } from '#hooks/useFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { usePayees } from '#hooks/usePayees';
 import { getSchedulesQuery } from '#hooks/useSchedules';
@@ -72,6 +74,10 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useTransactionBatchActions } from '#hooks/useTransactionBatchActions';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
 import { calculateRunningBalancesBottomUp } from '#hooks/useTransactions';
+import {
+  SPECIAL_VIEW_IDS,
+  useTransactionTableColumns,
+} from '#hooks/useTransactionTableColumns';
 import {
   openAccountCloseModal,
   pushModal,
@@ -103,6 +109,7 @@ type AllTransactionsProps = {
   account?: AccountEntity | undefined;
   transactions: TransactionEntity[];
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
+  balancesTotal: IntegerAmount | null;
   showBalances?: boolean | undefined;
   filtered?: boolean | undefined;
   children: (
@@ -115,6 +122,7 @@ function AllTransactions({
   account,
   transactions,
   balances,
+  balancesTotal,
   showBalances,
   filtered,
   children,
@@ -139,15 +147,7 @@ function AllTransactions({
 
   transactions ??= [];
 
-  const runningBalance = useMemo(() => {
-    if (!showBalances) {
-      return 0;
-    }
-
-    return balances && transactions?.length > 0
-      ? (balances[transactions[0].id] ?? 0)
-      : 0;
-  }, [showBalances, balances, transactions]);
+  const runningBalance = showBalances ? (balancesTotal ?? 0) : 0;
 
   const prependBalances = useMemo(() => {
     if (!showBalances) {
@@ -206,6 +206,15 @@ function getField(field?: string) {
   }
 }
 
+// The transaction a link to the account asks to bring into view, e.g. the
+// other side of a transfer
+function getFocusTransactionId(
+  location: ReturnType<typeof useLocation>,
+): TransactionEntity['id'] | null {
+  const id: unknown = location.state?.focusTransactionId;
+  return typeof id === 'string' ? id : null;
+}
+
 type AccountInternalProps = {
   accountId?:
     | AccountEntity['id']
@@ -215,15 +224,17 @@ type AccountInternalProps = {
     | undefined;
   filterConditions: RuleConditionEntity[];
   showBalances?: boolean;
-  setShowBalances: (newValue: boolean) => void;
   showNetWorthChart: boolean;
   setShowNetWorthChart: (newValue: boolean) => void;
   showCleared?: boolean;
-  setShowCleared: (newValue: boolean) => void;
   showReconciled: boolean;
   setShowReconciled: (newValue: boolean) => void;
+  showGroup: boolean;
   showExtraBalances?: boolean;
   setShowExtraBalances: (newValue: boolean) => void;
+  transactionColumns: TransactionTableColumn[];
+  columnOrder: TransactionTableColumnId[];
+  saveColumns: (columns: TransactionTableColumn[], applyToAll: boolean) => void;
   modalShowing?: boolean;
   accounts: AccountEntity[];
   newTransactions: Array<TransactionEntity['id']>;
@@ -245,6 +256,7 @@ type AccountInternalProps = {
   categoryId?: string;
   location: ReturnType<typeof useLocation>;
   dateFormat: ReturnType<typeof useDateFormat>;
+  currencySymbol: string;
   payees: PayeeEntity[];
   categoryGroups: CategoryGroupEntity[];
   hideFraction: boolean;
@@ -270,6 +282,7 @@ type AccountInternalState = {
   transactionsFiltered?: boolean;
   showBalances?: boolean | undefined;
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
+  balancesTotal: IntegerAmount | null;
   showCleared?: boolean | undefined;
   prevShowCleared?: boolean | undefined;
   showReconciled: boolean;
@@ -283,6 +296,7 @@ type AccountInternalState = {
     prevAscDesc?: 'asc' | 'desc' | undefined;
   } | null;
   filteredAmount: null | number;
+  focusedTransactionId: TransactionEntity['id'] | null;
 };
 
 export type TableRef = RefObject<{
@@ -304,6 +318,8 @@ class AccountInternal extends PureComponent<
   unlisten?: () => void;
   dispatchSelected?: (action: Actions) => void;
   _isOptimisticUpdate: boolean = false;
+  // A transaction to bring into view once the account is loaded
+  pendingFocusId: TransactionEntity['id'] | null = null;
 
   constructor(props: AccountInternalProps) {
     super(props);
@@ -321,12 +337,14 @@ class AccountInternal extends PureComponent<
       transactions: [],
       showBalances: props.showBalances,
       balances: null,
+      balancesTotal: null,
       showCleared: props.showCleared,
       showReconciled: props.showReconciled,
       nameError: '',
       isAdding: false,
       sort: null,
       filteredAmount: null,
+      focusedTransactionId: null,
     };
   }
 
@@ -387,6 +405,7 @@ class AccountInternal extends PureComponent<
 
     // Important that any async work happens last so that the
     // listeners are set up synchronously
+    this.pendingFocusId = getFocusTransactionId(this.props.location);
     this.fetchTransactions(this.state.filterConditions);
 
     // If there is a pending undo, apply it immediately (this happens
@@ -480,7 +499,7 @@ class AccountInternal extends PureComponent<
       query = query.filter({ reconciled: { $eq: false } });
     }
 
-    this.paged = pagedQuery(query.select('*'), {
+    const paged = pagedQuery<TransactionEntity>(query.select('*'), {
       onData: async (groupedData, prevData) => {
         const data = ungroupTransactions([...groupedData]);
         const firstLoad = prevData == null;
@@ -492,6 +511,7 @@ class AccountInternal extends PureComponent<
         if (this._isOptimisticUpdate) {
           this._isOptimisticUpdate = false;
           const transactionsSnapshot = data;
+          const balances = await this.calculateBalances();
           // Wrap in startTransition so React treats this as a low-priority
           // update. Without this, setState blocks the main thread for the
           // full duration of the re-render (~40–220ms with large transaction
@@ -500,7 +520,10 @@ class AccountInternal extends PureComponent<
           // into chunks and yield to the browser between them, keeping the
           // UI responsive while the row update happens in the background.
           startTransition(() => {
-            this.setState({ transactions: transactionsSnapshot });
+            this.setState({
+              transactions: transactionsSnapshot,
+              ...balances,
+            });
           });
           return;
         }
@@ -521,9 +544,7 @@ class AccountInternal extends PureComponent<
           }
         }
 
-        const balances = this.state.showBalances
-          ? await this.calculateBalances()
-          : null;
+        const balances = await this.calculateBalances();
         const filteredAmount = await this.getFilteredAmount();
         this.setState(
           {
@@ -531,12 +552,15 @@ class AccountInternal extends PureComponent<
             transactionsFiltered: isFiltered,
             loading: false,
             workingHard: false,
-            balances,
+            ...balances,
             filteredAmount,
           },
           () => {
             if (firstLoad) {
               this.table.current?.scrollToTop();
+              if (paged === this.paged) {
+                void this.showPendingFocus(paged);
+              }
             }
 
             setTimeout(() => {
@@ -550,17 +574,21 @@ class AccountInternal extends PureComponent<
         onlySync: true,
       },
     });
+    this.paged = paged;
   }
 
   // oxlint-disable-next-line react/no-unsafe
   UNSAFE_componentWillReceiveProps(nextProps: AccountInternalProps) {
     if (this.props.accountId !== nextProps.accountId) {
+      this.pendingFocusId = getFocusTransactionId(nextProps.location);
       this.setState(
         {
           loading: true,
+          focusedTransactionId: null,
           search: '',
           showBalances: nextProps.showBalances,
           balances: null,
+          balancesTotal: null,
           showCleared: nextProps.showCleared,
           showReconciled: nextProps.showReconciled,
           reconcileAmount: null,
@@ -572,12 +600,50 @@ class AccountInternal extends PureComponent<
     }
   }
 
+  // Brings the pending transaction into view, loading the account up to it
+  // if needed. Leaves the account at the top when the query doesn't have it,
+  // e.g. while reconciled transactions are hidden.
+  showPendingFocus = async (paged: PagedQuery<TransactionEntity>) => {
+    const id = this.pendingFocusId;
+    this.pendingFocusId = null;
+    // Only in the default date order; the lookup relies on it
+    if (id == null || this.state.sort != null) {
+      return;
+    }
+    if (!this.state.transactions.some(t => t.id === id)) {
+      await paged.refetchUpToRow(id, { field: 'date', order: 'desc' });
+    }
+
+    const transaction = ungroupTransactions(paged.data).find(t => t.id === id);
+    if (
+      transaction == null ||
+      (transaction.reconciled && !this.state.showReconciled) ||
+      // The query was replaced meanwhile, e.g. by a sort or another account
+      !paged.isRunning
+    ) {
+      return;
+    }
+    if (transaction.parent_id) {
+      this.props.splitsExpandedDispatch({
+        type: 'open-split',
+        id: transaction.parent_id,
+      });
+    }
+    this.setState({ focusedTransactionId: id });
+  };
+
+  onFocusedTransactionShown = () => {
+    this.setState({ focusedTransactionId: null });
+  };
+
   onSearch = (value: string) => {
     this.paged?.unsubscribe();
     this.setState({ search: value }, this.onSearchDone);
   };
 
-  onSearchDone = debounce(() => {
+  onSearchDone = debounce(() => this.applySearch(), 150);
+
+  applySearch = () => {
     if (this.state.search === '') {
       this.updateQuery(
         this.currentQuery,
@@ -589,11 +655,12 @@ class AccountInternal extends PureComponent<
           this.currentQuery,
           this.state.search,
           this.props.dateFormat,
+          this.props.currencySymbol,
         ),
         true,
       );
     }
-  }, 150);
+  };
 
   onSync = async () => {
     const accountId = this.props.accountId;
@@ -647,11 +714,22 @@ class AccountInternal extends PureComponent<
       accountName && accountName.replace(/[()]/g, '').replace(/\s+/g, '-');
     const filename = `${normalizedName || 'transactions'}.csv`;
 
-    void window.Actual.saveFile(
-      exportedTransactions,
-      filename,
-      t('Export transactions'),
-    );
+    try {
+      await window.Actual.saveFile(
+        exportedTransactions,
+        filename,
+        t('Export transactions'),
+      );
+    } catch {
+      this.props.dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            message: t('Failed to export transactions.'),
+          },
+        }),
+      );
+    }
   };
 
   onTransactionsChange = (updatedTransaction: TransactionEntity) => {
@@ -683,28 +761,35 @@ class AccountInternal extends PureComponent<
     if (this.state.sort === null) {
       return true;
     } else {
-      return (
-        this.state.sort.field === 'date' && this.state.sort.ascDesc === 'desc'
-      );
+      return this.state.sort.field === 'date';
     }
   };
 
   async calculateBalances() {
-    if (!this.canCalculateBalance() || !this.paged) {
-      return null;
+    if (
+      !this.state.showBalances ||
+      !this.canCalculateBalance() ||
+      !this.paged
+    ) {
+      return { balances: null, balancesTotal: null };
     }
 
-    const { data }: { data: { id: string; balance: number }[] } =
+    // `$sumOver` sums from each row to the last one in the sort order, which
+    // is the running balance only when the newest transaction comes first.
+    const { data }: { data: { id: string; amount: number; sum: number }[] } =
       await aqlQuery(
         this.paged.query
           .options({ splits: 'none' })
-          .select([{ balance: { $sumOver: '$amount' } }]),
+          .select(['amount', { sum: { $sumOver: '$amount' } }]),
       );
+    const total = data[0]?.sum ?? 0;
+    const isOldestFirst = this.state.sort?.ascDesc === 'asc';
 
-    return data.reduce((balances: Record<string, number>, row) => {
-      balances[row.id] = row.balance;
-      return balances;
+    const balances = data.reduce((acc: Record<string, number>, row) => {
+      acc[row.id] = isOldestFirst ? total - row.sum + row.amount : row.sum;
+      return acc;
     }, {});
+    return { balances, balancesTotal: total };
   }
 
   onRunRules = async (ids: string[]) => {
@@ -803,11 +888,11 @@ class AccountInternal extends PureComponent<
       | 'close'
       | 'reopen'
       | 'export'
-      | 'toggle-balance'
       | 'remove-sorting'
-      | 'toggle-cleared'
       | 'toggle-reconciled'
-      | 'toggle-net-worth-chart',
+      | 'toggle-net-worth-chart'
+      | 'manage-columns'
+      | 'account-group',
   ) => {
     const accountId = this.props.accountId!;
     const account = this.props.accounts.find(
@@ -846,32 +931,24 @@ class AccountInternal extends PureComponent<
       case 'close':
         void this.props.dispatch(openAccountCloseModal({ accountId }));
         break;
+      case 'account-group':
+        this.props.dispatch(
+          pushModal({
+            modal: {
+              name: 'account-groups',
+              options: {
+                accountId,
+              },
+            },
+          }),
+        );
+        break;
       case 'reopen':
         this.props.onReopenAccount(accountId);
         break;
       case 'export':
         const accountName = this.getAccountTitle(account, accountId);
         void this.onExport(accountName);
-        break;
-      case 'toggle-balance':
-        if (this.state.showBalances) {
-          this.props.setShowBalances(false);
-          this.setState({ showBalances: false, balances: null });
-        } else {
-          this.props.setShowBalances(true);
-          this.setState(
-            {
-              transactions: [],
-              filterConditions: [],
-              search: '',
-              sort: null,
-              showBalances: true,
-            },
-            () => {
-              this.fetchTransactions();
-            },
-          );
-        }
         break;
       case 'remove-sorting': {
         this.setState({ sort: null }, () => {
@@ -887,28 +964,12 @@ class AccountInternal extends PureComponent<
         });
         break;
       }
-      case 'toggle-cleared':
-        if (this.state.showCleared) {
-          this.props.setShowCleared(false);
-          this.setState({ showCleared: false });
-        } else {
-          this.props.setShowCleared(true);
-          this.setState({ showCleared: true });
-        }
+      case 'toggle-reconciled': {
+        const showReconciled = !this.state.showReconciled;
+        this.props.setShowReconciled(showReconciled);
+        this.setState({ showReconciled }, this.applySearch);
         break;
-      case 'toggle-reconciled':
-        if (this.state.showReconciled) {
-          this.props.setShowReconciled(false);
-          this.setState({ showReconciled: false }, () =>
-            this.fetchTransactions(this.state.filterConditions),
-          );
-        } else {
-          this.props.setShowReconciled(true);
-          this.setState({ showReconciled: true }, () =>
-            this.fetchTransactions(this.state.filterConditions),
-          );
-        }
-        break;
+      }
       case 'toggle-net-worth-chart':
         if (this.props.showNetWorthChart) {
           this.props.setShowNetWorthChart(false);
@@ -916,7 +977,111 @@ class AccountInternal extends PureComponent<
           this.props.setShowNetWorthChart(true);
         }
         break;
+      case 'manage-columns':
+        this.onManageColumns();
+        break;
       default:
+    }
+  };
+
+  showAccountColumn = () => {
+    const accountId = this.props.accountId;
+    return !accountId || SPECIAL_VIEW_IDS.includes(accountId);
+  };
+
+  onManageColumns = () => {
+    const columns = this.props.transactionColumns
+      .filter(
+        column =>
+          (column.id !== 'account' || this.showAccountColumn()) &&
+          (column.id !== 'balance' || this.canCalculateBalance()),
+      )
+      .map(column => {
+        // Balance and cleared visibility can be temporarily overridden in
+        // component state (e.g. while reconciling) and may still come from
+        // the old per-account prefs, so state is the source of truth here.
+        if (column.id === 'balance') {
+          return { ...column, hidden: !this.state.showBalances };
+        }
+        if (column.id === 'cleared') {
+          // During reconciliation the cleared column is temporarily forced
+          // visible, so show the user's underlying preference instead
+          const showCleared =
+            this.state.reconcileAmount != null
+              ? this.state.prevShowCleared
+              : this.state.showCleared;
+          return { ...column, hidden: !showCleared };
+        }
+        // Group visibility may come from the legacy pref fallback rather
+        // than the saved config, so the resolved prop is the source of truth
+        if (column.id === 'group') {
+          return { ...column, hidden: !this.props.showGroup };
+        }
+        return column;
+      });
+
+    this.props.dispatch(
+      pushModal({
+        modal: {
+          name: 'transaction-table-columns',
+          options: {
+            columns,
+            onSave: this.onSaveColumns,
+          },
+        },
+      }),
+    );
+  };
+
+  onSaveColumns = (columns: TransactionTableColumn[], applyToAll: boolean) => {
+    // Columns that aren't managed in the current view (e.g. the account
+    // column on a single-account page) keep their previous position and
+    // visibility so a save here doesn't clobber them.
+    const merged = [...columns];
+    this.props.transactionColumns.forEach((column, index) => {
+      if (!merged.some(c => c.id === column.id)) {
+        merged.splice(Math.min(index, merged.length), 0, column);
+      }
+    });
+
+    this.props.saveColumns(merged, applyToAll);
+
+    // Toggling the balance column changes which queries run, so mirror the
+    // change into component state and refetch when needed.
+    const balance = columns.find(column => column.id === 'balance');
+    const isBalanceVisible = balance && !balance.hidden;
+    if (balance && isBalanceVisible !== !!this.state.showBalances) {
+      if (!isBalanceVisible) {
+        this.setState({
+          showBalances: false,
+          balances: null,
+          balancesTotal: null,
+        });
+      } else {
+        this.setState(
+          {
+            transactions: [],
+            filterConditions: [],
+            search: '',
+            sort: null,
+            showBalances: true,
+          },
+          () => {
+            this.fetchTransactions();
+          },
+        );
+      }
+    }
+
+    const cleared = columns.find(column => column.id === 'cleared');
+    const isClearedVisible = cleared && !cleared.hidden;
+    if (cleared && isClearedVisible !== !!this.state.showCleared) {
+      // Also update prevShowCleared so finishing a reconciliation restores
+      // the visibility chosen here, not the stale pre-reconcile value
+      this.setState({
+        showCleared: isClearedVisible,
+        prevShowCleared: isClearedVisible,
+      });
     }
   };
 
@@ -978,36 +1143,14 @@ class AccountInternal extends PureComponent<
   };
 
   lockTransactions = async () => {
+    const { accountId } = this.props;
+    if (!accountId) {
+      return;
+    }
+
     this.setState({ workingHard: true });
 
-    const { accountId } = this.props;
-
-    const { data } = await aqlQuery(
-      q('transactions')
-        .filter({ cleared: true, reconciled: false, account: accountId })
-        .select('*')
-        .options({ splits: 'grouped' }),
-    );
-    let transactions = ungroupTransactions(data);
-
-    const changes: { updated: Array<Partial<TransactionEntity>> } = {
-      updated: [],
-    };
-
-    transactions.forEach(trans => {
-      const { diff } = updateTransaction(transactions, {
-        ...trans,
-        reconciled: true,
-      });
-
-      transactions = applyChanges(diff, transactions);
-
-      changes.updated = changes.updated
-        ? changes.updated.concat(diff.updated)
-        : diff.updated;
-    });
-
-    await send('transactions-batch-update', changes);
+    await reconciliation.lockTransactions(accountId);
     await this.refetchTransactions();
   };
 
@@ -1016,6 +1159,13 @@ class AccountInternal extends PureComponent<
       reconcileAmount: amount,
       showCleared: true,
       prevShowCleared: showCleared,
+    }));
+  };
+
+  onExitReconciling = () => {
+    this.setState(state => ({
+      reconcileAmount: null,
+      showCleared: state.prevShowCleared,
     }));
   };
 
@@ -1030,68 +1180,38 @@ class AccountInternal extends PureComponent<
 
     const { reconcileAmount } = this.state;
 
-    const { data } = await aqlQuery(
-      q('transactions')
-        .filter({ cleared: true, account: accountId })
-        .select('*')
-        .options({ splits: 'grouped' }),
+    const didReconcile = await reconciliation.finishReconciliation(
+      account.id,
+      reconcileAmount,
+      () => this.lockTransactions(),
     );
-    const transactions = ungroupTransactions(data);
 
-    let cleared = 0;
-
-    transactions.forEach(trans => {
-      if (!trans.is_parent) {
-        cleared += trans.amount;
-      }
-    });
-
-    const targetDiff = (reconcileAmount || 0) - cleared;
-
-    if (targetDiff === 0) {
-      await this.lockTransactions();
+    if (didReconcile) {
+      const lastReconciled = new Date().getTime().toString();
+      this.props.onUpdateAccount({
+        ...account,
+        last_reconciled: lastReconciled,
+      });
     }
 
-    const lastReconciled = new Date().getTime().toString();
-    this.props.onUpdateAccount({ ...account, last_reconciled: lastReconciled });
-
-    this.setState(state => ({
-      reconcileAmount: null,
-      showCleared: state.prevShowCleared,
-    }));
+    this.onExitReconciling();
   };
 
   onCreateReconciliationTransaction = async (diff: number) => {
-    // Create a new reconciliation transaction
-    const reconciliationTransactions = realizeTempTransactions([
-      {
-        id: 'temp',
-        account: this.props.accountId!,
-        cleared: true,
-        reconciled: false,
-        amount: diff,
-        date: currentDay(),
-        notes: t('Reconciliation balance adjustment'),
-      },
-    ]);
+    const { accountId } = this.props;
+    if (!accountId) {
+      return;
+    }
 
-    // Optimistic UI: update the transaction list before sending the data to the database
-    this.setState(state => ({
-      transactions: [...reconciliationTransactions, ...state.transactions],
-    }));
-
-    // run rules on the reconciliation transaction
-    const ruledTransactions = await Promise.all(
-      reconciliationTransactions.map(transaction =>
-        send('rules-run', { transaction }),
-      ),
+    await reconciliation.createReconciliationTransaction(
+      accountId,
+      diff,
+      // Optimistic UI: update the transaction list before sending the data to the database
+      reconciliationTransactions =>
+        this.setState(state => ({
+          transactions: [...reconciliationTransactions, ...state.transactions],
+        })),
     );
-
-    // sync the reconciliation transaction
-    await send('transactions-batch-update', {
-      added: ruledTransactions.filter(trans => !trans.tombstone),
-      deleted: ruledTransactions.filter(trans => trans.tombstone),
-    });
     await this.refetchTransactions();
   };
 
@@ -1698,36 +1818,46 @@ class AccountInternal extends PureComponent<
   onSort = (headerClicked: string, ascDesc: 'asc' | 'desc') => {
     let prevField: string | undefined;
     let prevAscDesc: 'asc' | 'desc' | undefined;
+    // Query once the new sort is in state: whether running balances can be
+    // shown, and so whether hidden reconciled transactions are loaded,
+    // depends on it.
+    const sortAndSearch = () => {
+      this.applySort(headerClicked, ascDesc, prevField, prevAscDesc);
+      if (this.state.search !== '') {
+        this.onSearch(this.state.search);
+      }
+    };
     //if staying on same column but switching asc/desc
     //then keep prev the same
     if (headerClicked === this.state.sort?.field) {
       prevField = this.state.sort.prevField;
       prevAscDesc = this.state.sort.prevAscDesc;
-      this.setState(state => ({
-        sort: {
-          ...state.sort,
-          field: headerClicked,
-          ascDesc,
-        },
-      }));
+      this.setState(
+        state => ({
+          sort: {
+            ...state.sort,
+            field: headerClicked,
+            ascDesc,
+          },
+        }),
+        sortAndSearch,
+      );
     } else {
       //if switching to new column then capture state
       //of current sort column as prev
       prevField = this.state.sort?.field;
       prevAscDesc = this.state.sort?.ascDesc;
-      this.setState(state => ({
-        sort: {
-          field: headerClicked,
-          ascDesc,
-          prevField: state.sort?.field,
-          prevAscDesc: state.sort?.ascDesc,
-        },
-      }));
-    }
-
-    this.applySort(headerClicked, ascDesc, prevField, prevAscDesc);
-    if (this.state.search !== '') {
-      this.onSearch(this.state.search);
+      this.setState(
+        state => ({
+          sort: {
+            field: headerClicked,
+            ascDesc,
+            prevField: state.sort?.field,
+            prevAscDesc: state.sort?.ascDesc,
+          },
+        }),
+        sortAndSearch,
+      );
     }
   };
 
@@ -1752,6 +1882,7 @@ class AccountInternal extends PureComponent<
       transactionsFiltered,
       showBalances,
       balances,
+      balancesTotal,
       showCleared,
       showReconciled,
       filteredAmount,
@@ -1793,6 +1924,7 @@ class AccountInternal extends PureComponent<
         account={account}
         transactions={transactions}
         balances={balances}
+        balancesTotal={balancesTotal}
         showBalances={showBalances}
         filtered={transactionsFiltered}
       >
@@ -1826,13 +1958,10 @@ class AccountInternal extends PureComponent<
                 accountsSyncing={accountsSyncing}
                 accounts={accounts}
                 transactions={transactions}
-                showBalances={showBalances ?? false}
                 showExtraBalances={showExtraBalances ?? false}
-                showCleared={showCleared ?? false}
                 showReconciled={showReconciled ?? false}
                 showEmptyMessage={showEmptyMessage ?? false}
                 balanceQuery={balanceQuery}
-                canCalculateBalance={this?.canCalculateBalance ?? undefined}
                 filteredAmount={filteredAmount}
                 isFiltered={transactionsFiltered ?? false}
                 isSorted={this.state.sort !== null}
@@ -1850,6 +1979,7 @@ class AccountInternal extends PureComponent<
                 saveNameError={this.state.nameError}
                 onReconcile={this.onReconcile}
                 onDoneReconciling={this.onDoneReconciling}
+                onExitReconciling={this.onExitReconciling}
                 onCreateReconciliationTransaction={
                   this.onCreateReconciliationTransaction
                 }
@@ -1894,12 +2024,9 @@ class AccountInternal extends PureComponent<
                   showBalances={!!allBalances}
                   showReconciled={showReconciled}
                   showCleared={!!showCleared}
-                  showAccount={
-                    !accountId ||
-                    accountId === 'offbudget' ||
-                    accountId === 'onbudget' ||
-                    accountId === 'uncategorized'
-                  }
+                  showGroup={this.props.showGroup}
+                  showAccount={this.showAccountColumn()}
+                  columnOrder={this.props.columnOrder}
                   allowReorder={
                     !!accountId &&
                     accountId !== 'offbudget' &&
@@ -1950,6 +2077,8 @@ class AccountInternal extends PureComponent<
                     this.onMakeAsNonSplitTransactions
                   }
                   onRefetch={this.refetchTransactions}
+                  focusedTransactionId={this.state.focusedTransactionId}
+                  onFocusedTransactionShown={this.onFocusedTransactionShown}
                   onCloseAddTransaction={() =>
                     this.setState({ isAdding: false })
                   }
@@ -2019,23 +2148,27 @@ export function Account() {
   const { data: accounts = [] } = useAccounts();
   const { data: payees = [] } = usePayees();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
+  const currencySymbol = useFormat().currency.symbol;
   const [hideFraction] = useSyncedPref('hideFraction');
   const [expandSplits] = useLocalPref('expand-splits');
-  const [showBalances, setShowBalances] = useSyncedPref(
-    `show-balances-${params.id}`,
-  );
   const [showNetWorthChart, setShowNetWorthChart] = useSyncedPref(
     `show-account-${params.id}-net-worth-chart`,
   );
-  const [hideCleared, setHideCleared] = useSyncedPref(
-    `hide-cleared-${params.id}`,
-  );
   const [hideReconciled, setHideReconciled] = useSyncedPref(
-    `hide-reconciled-${params.id}`,
+    `hide-reconciled-${params.id || 'all'}`, // "All accounts" view provides no ID
   );
   const [showExtraBalances, setShowExtraBalances] = useSyncedPref(
     `show-extra-balances-${params.id || 'all-accounts'}`,
   );
+  const {
+    transactionColumns,
+    columnOrder,
+    showBalances,
+    showCleared,
+    showGroup,
+    saveColumns,
+  } = useTransactionTableColumns(params.id);
+
   const modalShowing = useSelector(state => state.modals.modalStack.length > 0);
   const accountsSyncing = useSelector(state => state.account.accountsSyncing);
   const filterConditions = location?.state?.filterConditions || [];
@@ -2076,22 +2209,23 @@ export function Account() {
             matchedTransactions={matchedTransactions}
             accounts={accounts}
             dateFormat={dateFormat}
+            currencySymbol={currencySymbol}
             hideFraction={String(hideFraction) === 'true'}
             expandSplits={expandSplits}
-            showBalances={String(showBalances) === 'true'}
-            setShowBalances={showBalances =>
-              setShowBalances(String(showBalances))
-            }
+            showBalances={showBalances}
             showNetWorthChart={String(showNetWorthChart) === 'true'}
             setShowNetWorthChart={val => setShowNetWorthChart(String(val))}
-            showCleared={String(hideCleared) !== 'true'}
-            setShowCleared={val => setHideCleared(String(!val))}
+            showCleared={showCleared}
             showReconciled={String(hideReconciled) !== 'true'}
             setShowReconciled={val => setHideReconciled(String(!val))}
+            showGroup={showGroup}
             showExtraBalances={String(showExtraBalances) === 'true'}
             setShowExtraBalances={extraBalances =>
               setShowExtraBalances(String(extraBalances))
             }
+            transactionColumns={transactionColumns}
+            columnOrder={columnOrder}
+            saveColumns={saveColumns}
             payees={payees}
             modalShowing={modalShowing}
             accountsSyncing={accountsSyncing}

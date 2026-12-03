@@ -1,10 +1,13 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
+import { Condition } from '#server/rules';
 // @ts-strict-ignore
 import { q } from '#shared/query';
+import { extractTagsFromText, makeExactTagSetQueryFilter } from '#shared/tags';
 
 import {
+  actionsReferenceBalance,
   conditionsToAQL,
   deleteRule,
   getProbableCategory,
@@ -404,6 +407,256 @@ describe('Transaction rules', () => {
     });
   });
 
+  test('"payee is nothing" matches a transaction without a payee field', async () => {
+    await loadRules();
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: null }],
+      actions: [{ op: 'set', field: 'notes', value: 'no payee' }],
+    });
+
+    // Bank sync leaves `payee` out entirely when the import has no payee
+    expect(
+      await runRules({
+        imported_payee: 'kroger',
+        date: '2020-08-11',
+        amount: 50,
+      }),
+    ).toEqual({
+      imported_payee: 'kroger',
+      date: '2020-08-11',
+      amount: 50,
+      notes: 'no payee',
+    });
+
+    // A payee set by a rule action is kept
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: null }],
+      actions: [{ op: 'set', field: 'payee', value: 'kroger' }],
+    });
+    expect(
+      await runRules({
+        imported_payee: 'kroger',
+        date: '2020-08-11',
+        amount: 50,
+      }),
+    ).toEqual({
+      imported_payee: 'kroger',
+      date: '2020-08-11',
+      amount: 50,
+      payee: 'kroger',
+      notes: 'no payee',
+    });
+  });
+
+  test('"category is nothing" matches a transaction without a category field', async () => {
+    await loadRules();
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'category', value: null }],
+      actions: [{ op: 'set', field: 'notes', value: 'no category' }],
+    });
+
+    expect(
+      await runRules({
+        payee: 'kroger',
+        date: '2020-08-11',
+        amount: 50,
+      }),
+    ).toEqual({
+      payee: 'kroger',
+      date: '2020-08-11',
+      amount: 50,
+      notes: 'no category',
+    });
+  });
+
+  test('category_group condition matches categories in that group (live)', async () => {
+    await loadRules();
+    const billsGroupId = await db.insertCategoryGroup({ name: 'Bills' });
+    const electricId = await db.insertCategory({
+      name: 'Electric',
+      cat_group: billsGroupId,
+    });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'category_group', value: billsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'bills-matched' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      category: electricId,
+      notes: '',
+    });
+
+    expect(transaction.notes).toBe('bills-matched');
+    expect(transaction).not.toHaveProperty('category_group');
+  });
+
+  test('category_group condition does not match an unrelated group (live)', async () => {
+    await loadRules();
+    const billsGroupId = await db.insertCategoryGroup({ name: 'Bills' });
+    const funGroupId = await db.insertCategoryGroup({ name: 'Fun' });
+    const moviesId = await db.insertCategory({
+      name: 'Movies',
+      cat_group: funGroupId,
+    });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'category_group', value: billsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'bills-matched' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      category: moviesId,
+      notes: '',
+    });
+
+    expect(transaction.notes).toBe('');
+    expect(transaction).not.toHaveProperty('category_group');
+  });
+
+  test('category_group condition observes a category set earlier in the same rule chain (live)', async () => {
+    await loadRules();
+    const billsGroupId = await db.insertCategoryGroup({ name: 'Bills' });
+    const electricId = await db.insertCategory({
+      name: 'Electric',
+      cat_group: billsGroupId,
+    });
+    await db.insertPayee({ id: 'power_co_id', name: 'Power Co' });
+
+    // Runs first (pre stage): sets category based on payee. Nothing
+    // about category_group is checked here.
+    await insertRule({
+      stage: 'pre',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: 'power_co_id' }],
+      actions: [{ op: 'set', field: 'category', value: electricId }],
+    });
+
+    // Runs after (post stage): checks category_group. This should see
+    // the category the *first* rule just set, not whatever the
+    // transaction started with.
+    await insertRule({
+      stage: 'post',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'category_group', value: billsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'bills-matched' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      payee: 'power_co_id',
+      category: null,
+      notes: '',
+    });
+
+    expect(transaction.category).toBe(electricId);
+    expect(transaction.notes).toBe('bills-matched');
+  });
+
+  test('account_group condition matches accounts in that group (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const saverId = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const looseId = await db.insertAccount({ name: 'loose' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account_group', value: savingsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'savings-matched' }],
+    });
+
+    const grouped = await runRules({
+      date: '2020-01-01',
+      account: saverId,
+      notes: '',
+    });
+    const ungrouped = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      notes: '',
+    });
+
+    expect(grouped.notes).toBe('savings-matched');
+    expect(grouped).not.toHaveProperty('account_group');
+    expect(ungrouped.notes).toBe('');
+    expect(ungrouped).not.toHaveProperty('account_group');
+  });
+
+  test('account_group isNot condition matches ungrouped accounts (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const looseId = await db.insertAccount({ name: 'loose' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [
+        { op: 'isNot', field: 'account_group', value: savingsGroupId },
+      ],
+      actions: [{ op: 'set', field: 'notes', value: 'not-savings' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      notes: '',
+    });
+
+    expect(transaction.notes).toBe('not-savings');
+  });
+
+  test('account_group condition observes an account set earlier in the same rule chain (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const saverId = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const looseId = await db.insertAccount({ name: 'loose' });
+    await db.insertPayee({ id: 'bank_id', name: 'Bank' });
+
+    await insertRule({
+      stage: 'pre',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: 'bank_id' }],
+      actions: [{ op: 'set', field: 'account', value: saverId }],
+    });
+
+    await insertRule({
+      stage: 'post',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account_group', value: savingsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'savings-matched' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      payee: 'bank_id',
+      notes: '',
+    });
+
+    expect(transaction.account).toBe(saverId);
+    expect(transaction.notes).toBe('savings-matched');
+    expect(transaction).not.toHaveProperty('account_group');
+  });
+
   test('transactions can be queried by rule', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
@@ -546,6 +799,78 @@ describe('Transaction rules', () => {
     // todo: isapprox
   });
 
+  test('transactions can be queried by account group', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const cardsGroupId = await db.insertAccountGroup({ name: 'Cards' });
+    const saver = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const amex = await db.insertAccount({
+      name: 'amex',
+      account_group_id: cardsGroupId,
+    });
+    const loose = await db.insertAccount({ name: 'loose' });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account: saver,
+      amount: 100,
+    });
+    await db.insertTransaction({
+      id: '2',
+      date: '2020-10-02',
+      account: amex,
+      amount: -200,
+    });
+    await db.insertTransaction({
+      id: '3',
+      date: '2020-10-03',
+      account: loose,
+      amount: 300,
+    });
+
+    let transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'is', value: savingsGroupId },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'isNot', value: savingsGroupId },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['3', '2']);
+
+    transactions = await getMatchingTransactions([
+      {
+        field: 'account_group',
+        op: 'oneOf',
+        value: [savingsGroupId, cardsGroupId],
+      },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['2', '1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'notOneOf', value: [cardsGroupId] },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['3', '1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'contains', value: 'sav' },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+  });
+
+  test('account_group conditions map to the account group id path', () => {
+    const { filters } = conditionsToAQL([
+      { field: 'account_group', op: 'is', value: 'g1' },
+    ]);
+    expect(filters).toStrictEqual([
+      { 'account.account_group_id': { $eq: 'g1' } },
+    ]);
+  });
+
   test('transactions can be queried by hasTags', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
@@ -574,6 +899,146 @@ describe('Transaction rules', () => {
     ]);
 
     expect(transactions.map(t => t.id)).toEqual(['2']);
+  });
+
+  test('exact tag drill-down agrees with tag extraction at hashtag and regex boundaries', async () => {
+    const account = await db.insertAccount({ name: 'bank' });
+    const scope = ['red', 'circle', '$splurge', 'a.b', 'a+b', 'Red'];
+    const notes = [
+      '#red#circle',
+      '##red',
+      '#red##circle',
+      '#redder',
+      'text#red',
+      '#Red',
+      '#red #red',
+      '#$splurge',
+      '#a.b',
+      '#axb',
+      '#a+b',
+      '#red\n#circle',
+      null,
+    ];
+    for (const [index, note] of notes.entries()) {
+      await db.insertTransaction({
+        id: String(index),
+        date: '2026-01-01',
+        account,
+        notes: note,
+        amount: 100,
+      });
+    }
+
+    for (const note of notes) {
+      const bucket = extractTagsFromText(note ?? '')
+        .filter(tag => scope.includes(tag))
+        .sort();
+      const { data } = await aqlQuery(
+        q('transactions')
+          .filter(makeExactTagSetQueryFilter(bucket, scope))
+          .select('id'),
+      );
+      const expectedIds = notes.flatMap((candidate, index) => {
+        const tags = extractTagsFromText(candidate ?? '')
+          .filter(tag => scope.includes(tag))
+          .sort();
+        return JSON.stringify(tags) === JSON.stringify(bucket)
+          ? [String(index)]
+          : [];
+      });
+      expect(data.map(row => row.id).sort()).toEqual(expectedIds.sort());
+    }
+
+    const { data } = await aqlQuery(
+      q('transactions').filter(makeExactTagSetQueryFilter([], [])).select('id'),
+    );
+    expect(data).toHaveLength(notes.length);
+  });
+
+  test('transactions can be queried by their exact tag set within a scope', async () => {
+    const account = await db.insertAccount({ name: 'bank' });
+    const payee = await db.insertPayee({ name: 'payee' });
+    const notes = [
+      '#red',
+      '#circle #red',
+      '#red #blue',
+      '#redder',
+      null,
+      '#blue',
+    ];
+
+    await Promise.all(
+      notes.map((note, index) =>
+        db.insertTransaction({
+          id: String(index + 1),
+          date: '2020-10-01',
+          account,
+          payee,
+          notes: note,
+          amount: 123,
+        }),
+      ),
+    );
+
+    async function query(tagNames: string[], scopeTagNames: string[]) {
+      const { data } = await aqlQuery(
+        q('transactions')
+          .filter(makeExactTagSetQueryFilter(tagNames, scopeTagNames))
+          .select('id'),
+      );
+      return data.map(transaction => transaction.id);
+    }
+
+    await expect(
+      query(
+        ['circle', 'red'],
+        [
+          'mortgage',
+          'circle',
+          'red',
+          'groceries',
+          '$splurge',
+          'online-shopping',
+          'subscription',
+          'utilities',
+        ],
+      ),
+    ).resolves.toEqual(['2']);
+    await expect(query(['red'], ['circle', 'red'])).resolves.toEqual([
+      '1',
+      '3',
+    ]);
+    await expect(query([], ['circle', 'red'])).resolves.toEqual([
+      '4',
+      '5',
+      '6',
+    ]);
+  });
+
+  test('transactions can be queried by a notes regex that is still being typed', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account,
+      notes: 'Invoice #123',
+      amount: 123,
+    });
+
+    // An incomplete pattern matches nothing instead of failing the query
+    for (const value of ['#\\', '#[', '#\\d+(']) {
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'matches', value },
+      ]);
+      expect(transactions).toEqual([]);
+    }
+
+    const transactions = await getMatchingTransactions([
+      { field: 'notes', op: 'matches', value: '#\\d+' },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
   });
 
   test('transactions can be queried by hasTags if no "#" is included', async () => {
@@ -735,6 +1200,201 @@ describe('Transaction rules', () => {
     expect(transactions.map(t => t.id)).toEqual(['2']);
   });
 
+  test('date isbetween builds an inclusive range condition', () => {
+    const { filters } = conditionsToAQL([
+      {
+        field: 'date',
+        op: 'isbetween',
+        value: { num1: '2020-10-05', num2: '2020-10-15' },
+      },
+    ]);
+    expect(filters).toStrictEqual([
+      { date: [{ $gte: '2020-10-05' }, { $lte: '2020-10-15' }] },
+    ]);
+
+    // The bounds may be given in either order
+    const { filters: reversed } = conditionsToAQL([
+      {
+        field: 'date',
+        op: 'isbetween',
+        value: { num1: '2020-10-15', num2: '2020-10-05' },
+      },
+    ]);
+    expect(reversed).toStrictEqual(filters);
+  });
+
+  test('transactions can be queried by a date range', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    const payeeId = await db.insertPayee({ name: 'payee' });
+
+    for (const [id, date] of [
+      ['1', '2020-10-04'],
+      ['2', '2020-10-05'],
+      ['3', '2020-10-10'],
+      ['4', '2020-10-15'],
+      ['5', '2020-10-16'],
+    ]) {
+      await db.insertTransaction({
+        id,
+        date,
+        account,
+        payee: payeeId,
+        amount: 1,
+      });
+    }
+
+    // Both bounds are inclusive
+    const transactions = await getMatchingTransactions([
+      {
+        field: 'date',
+        op: 'isbetween',
+        value: { num1: '2020-10-05', num2: '2020-10-15' },
+      },
+    ]);
+    expect(transactions.map(t => t.id).sort()).toEqual(['2', '3', '4']);
+  });
+
+  test('amount isbetween builds an inclusive range condition', () => {
+    const { filters } = conditionsToAQL([
+      { field: 'amount', op: 'isbetween', value: { num1: 1000, num2: 5000 } },
+    ]);
+    expect(filters).toStrictEqual([
+      { $and: [{ amount: { $gte: 1000 } }, { amount: { $lte: 5000 } }] },
+    ]);
+
+    // The bounds may be given in either order
+    const { filters: reversed } = conditionsToAQL([
+      { field: 'amount', op: 'isbetween', value: { num1: 5000, num2: 1000 } },
+    ]);
+    expect(reversed).toStrictEqual(filters);
+  });
+
+  test('amount isbetween keeps the inflow/outflow sign handling', () => {
+    const { filters: outflow } = conditionsToAQL([
+      {
+        field: 'amount',
+        op: 'isbetween',
+        options: { outflow: true },
+        value: { num1: 1000, num2: 5000 },
+      },
+    ]);
+    expect(outflow).toStrictEqual([
+      {
+        $and: [
+          { amount: { $lte: 0 } },
+          { amount: { $transform: '$neg', $gte: 1000 } },
+          { amount: { $transform: '$neg', $lte: 5000 } },
+        ],
+      },
+    ]);
+
+    const { filters: inflow } = conditionsToAQL([
+      {
+        field: 'amount',
+        op: 'isbetween',
+        options: { inflow: true },
+        value: { num1: 1000, num2: 5000 },
+      },
+    ]);
+    expect(inflow).toStrictEqual([
+      {
+        $and: [
+          { amount: { $gte: 0 } },
+          { amount: { $gte: 1000 } },
+          { amount: { $lte: 5000 } },
+        ],
+      },
+    ]);
+  });
+
+  test('transactions can be queried by an outflow amount range', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    const payeeId = await db.insertPayee({ name: 'payee' });
+
+    for (const [id, amount] of [
+      ['1', -500],
+      ['2', -1000],
+      ['3', -3000],
+      ['4', -5000],
+      ['5', -6000],
+      // An inflow of the same magnitude must not be picked up
+      ['6', 3000],
+    ]) {
+      await db.insertTransaction({
+        id,
+        date: '2020-10-01',
+        account,
+        payee: payeeId,
+        amount,
+      });
+    }
+
+    // Outflow bounds are positive magnitudes, and both are inclusive
+    const transactions = await getMatchingTransactions([
+      {
+        field: 'amount',
+        op: 'isbetween',
+        options: { outflow: true },
+        value: { num1: 1000, num2: 5000 },
+      },
+    ]);
+    expect(transactions.map(t => t.id).sort()).toEqual(['2', '3', '4']);
+
+    const inflowTransactions = await getMatchingTransactions([
+      {
+        field: 'amount',
+        op: 'isbetween',
+        options: { inflow: true },
+        value: { num1: 1000, num2: 5000 },
+      },
+    ]);
+    expect(inflowTransactions.map(t => t.id)).toEqual(['6']);
+  });
+
+  test('a zero amount stays inside a zero-bound inflow or outflow range', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    const payeeId = await db.insertPayee({ name: 'payee' });
+
+    for (const [id, amount] of [
+      ['1', 0],
+      ['2', -3000],
+      ['3', 3000],
+    ]) {
+      await db.insertTransaction({
+        id,
+        date: '2020-10-01',
+        account,
+        payee: payeeId,
+        amount,
+      });
+    }
+
+    const value = { num1: 0, num2: 5000 };
+
+    const outflow = await getMatchingTransactions([
+      { field: 'amount', op: 'isbetween', options: { outflow: true }, value },
+    ]);
+    expect(outflow.map(t => t.id).sort()).toEqual(['1', '2']);
+
+    const inflow = await getMatchingTransactions([
+      { field: 'amount', op: 'isbetween', options: { inflow: true }, value },
+    ]);
+    expect(inflow.map(t => t.id).sort()).toEqual(['1', '3']);
+
+    // The query results must agree with the in-memory rule evaluation
+    const outflowCond = new Condition('isbetween', 'amount', value, {
+      outflow: true,
+    });
+    const inflowCond = new Condition('isbetween', 'amount', value, {
+      inflow: true,
+    });
+    expect(outflowCond.eval({ amount: 0 })).toBe(true);
+    expect(inflowCond.eval({ amount: 0 })).toBe(true);
+  });
+
   test('and sub expression builds $and condition', async () => {
     const conds = [{ field: 'category', op: 'is', value: null }];
     const { filters } = conditionsToAQL(conds);
@@ -762,7 +1422,7 @@ describe('Learning categories', () => {
     expect(rule.actions[0].value).toBe(category);
   }
 
-  async function insertTransaction(
+  async function expectRuleAfterInsert(
     transaction,
     expectedCategory,
     expectedRuleCount = 1,
@@ -826,7 +1486,7 @@ describe('Learning categories', () => {
   test('creates rule when inserting transactions', async () => {
     await loadData();
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'one',
         date: '2016-12-01',
@@ -838,7 +1498,7 @@ describe('Learning categories', () => {
       0,
     );
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'two',
         date: '2016-12-01',
@@ -850,7 +1510,7 @@ describe('Learning categories', () => {
       0,
     );
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'three',
         date: '2016-12-01',
@@ -865,7 +1525,7 @@ describe('Learning categories', () => {
   test('leaves existing rule alone if probable category is ambiguous', async () => {
     await loadData();
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'one',
         date: '2016-12-01',
@@ -877,7 +1537,7 @@ describe('Learning categories', () => {
       0,
     );
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'two',
         date: '2016-12-01',
@@ -889,7 +1549,7 @@ describe('Learning categories', () => {
       0,
     );
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'three',
         date: '2016-12-01',
@@ -910,7 +1570,7 @@ describe('Learning categories', () => {
 
     // Even though the system couldn't figure out the category to set,
     // it should leave the existing rule alone
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'four',
         date: '2016-12-01',
@@ -933,7 +1593,7 @@ describe('Learning categories', () => {
       actions: [{ op: 'set', field: 'category', value: 'beer' }],
     });
 
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'one',
         date: '2016-12-01',
@@ -944,7 +1604,7 @@ describe('Learning categories', () => {
       'beer',
       1,
     );
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'two',
         date: '2016-12-01',
@@ -955,7 +1615,7 @@ describe('Learning categories', () => {
       'beer',
       1,
     );
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'three',
         date: '2016-12-01',
@@ -979,7 +1639,7 @@ describe('Learning categories', () => {
     });
 
     // Use a new payee, so the category should be remembered
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'three',
         date: '2016-12-03',
@@ -990,7 +1650,7 @@ describe('Learning categories', () => {
       'beer',
       1,
     );
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'four',
         date: '2016-12-03',
@@ -1001,7 +1661,7 @@ describe('Learning categories', () => {
       'beer',
       1,
     );
-    await insertTransaction(
+    await expectRuleAfterInsert(
       {
         id: 'five',
         date: '2016-12-03',
@@ -1013,6 +1673,56 @@ describe('Learning categories', () => {
       2,
       'bar',
     );
+  });
+
+  test('does not create a rule if a "one of" rule already sets the category', async () => {
+    await loadData();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'oneOf', field: 'payee', value: ['foo', 'bar'] }],
+      actions: [{ op: 'set', field: 'category', value: 'food' }],
+    });
+
+    const trans = {
+      date: '2016-12-01',
+      account: 'acct',
+      payee: 'foo',
+      category: 'food',
+    };
+    await db.insertTransaction({ ...trans, id: 'one' });
+    await db.insertTransaction({ ...trans, id: 'two' });
+    await db.insertTransaction({ ...trans, id: 'three' });
+    await updateCategoryRules([{ ...trans, id: 'three' }]);
+
+    expect(getRules().length).toBe(1);
+    expect(getRules()[0].conditions[0].op).toBe('oneOf');
+  });
+
+  test('creates a rule if a "one of" rule sets a different category', async () => {
+    await loadData();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'oneOf', field: 'payee', value: ['foo', 'bar'] }],
+      actions: [{ op: 'set', field: 'category', value: 'beer' }],
+    });
+
+    const trans = {
+      date: '2016-12-01',
+      account: 'acct',
+      payee: 'foo',
+      category: 'food',
+    };
+    await db.insertTransaction({ ...trans, id: 'one' });
+    await db.insertTransaction({ ...trans, id: 'two' });
+    await db.insertTransaction({ ...trans, id: 'three' });
+    await updateCategoryRules([{ ...trans, id: 'three' }]);
+
+    expect(getRules().length).toBe(2);
+    expectCategoryRule(getRules()[1], 'food', 'foo');
   });
 
   test('updates rules correctly even if multiple rules exist', async () => {
@@ -1216,4 +1926,161 @@ describe('Learning categories', () => {
   });
 
   // TODO: write tests for split transactions
+});
+
+// Counts prepared statements that aggregate amounts, which is what the
+// running-balance query does and nothing else in `runRules` does
+function countRunningBalanceQueries() {
+  const rawDb = db.getDatabase() as unknown as {
+    prepare: (sql: string) => unknown;
+  };
+  const originalPrepare = rawDb.prepare.bind(rawDb);
+  let count = 0;
+  rawDb.prepare = (sql: string) => {
+    if (/SUM\(/i.test(sql)) {
+      count++;
+    }
+    return originalPrepare(sql);
+  };
+  return () => count;
+}
+
+describe('Running balance for rules', () => {
+  test('actionsReferenceBalance only flags templates and formulas that use it', () => {
+    expect(
+      actionsReferenceBalance([
+        { options: { template: 'Balance: {{balance}}' } },
+      ]),
+    ).toBe(true);
+    expect(
+      actionsReferenceBalance([
+        { options: { template: '{{add balance amount}}' } },
+      ]),
+    ).toBe(true);
+    expect(
+      actionsReferenceBalance([{ options: { formula: '=balance * 2' } }]),
+    ).toBe(true);
+
+    expect(actionsReferenceBalance([])).toBe(false);
+    expect(actionsReferenceBalance([{}])).toBe(false);
+    expect(
+      actionsReferenceBalance([{ options: { template: 'well balanced' } }]),
+    ).toBe(false);
+    expect(
+      actionsReferenceBalance([
+        { options: { formula: '=BALANCE_OF("Savings") * 2' } },
+      ]),
+    ).toBe(false);
+  });
+
+  test('a template that uses the balance still sees the running balance', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    await db.insertTransaction({
+      account,
+      date: '2020-01-01',
+      amount: 1000,
+    });
+    await db.insertTransaction({
+      account,
+      date: '2020-01-02',
+      amount: 2500,
+    });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [
+        { op: 'contains', field: 'imported_payee', value: 'kroger' },
+      ],
+      actions: [
+        {
+          op: 'set',
+          field: 'notes',
+          value: '',
+          options: { template: 'Balance: {{balance}}' },
+        },
+      ],
+    });
+
+    const queries = countRunningBalanceQueries();
+    const transaction = await runRules({
+      imported_payee: 'kroger',
+      account,
+      date: '2020-01-03',
+      amount: 50,
+    });
+
+    expect(transaction.notes).toBe('Balance: 3500');
+    expect(transaction).not.toHaveProperty('balance');
+    expect(queries()).toBe(1);
+  });
+
+  test('a rule that uses the balance but does not match runs no query', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    await db.insertTransaction({
+      account,
+      date: '2020-01-01',
+      amount: 1000,
+    });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [
+        { op: 'contains', field: 'imported_payee', value: 'walmart' },
+      ],
+      actions: [
+        {
+          op: 'set',
+          field: 'notes',
+          value: '',
+          options: { template: 'Balance: {{balance}}' },
+        },
+      ],
+    });
+
+    const queries = countRunningBalanceQueries();
+    const transaction = await runRules({
+      imported_payee: 'kroger',
+      account,
+      date: '2020-01-03',
+      amount: 50,
+    });
+
+    expect(transaction.notes).toBeUndefined();
+    expect(queries()).toBe(0);
+  });
+
+  test('rules that do not use the balance still apply normally', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    await db.insertTransaction({
+      account,
+      date: '2020-01-01',
+      amount: 1000,
+    });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [
+        { op: 'contains', field: 'imported_payee', value: 'kroger' },
+      ],
+      actions: [{ op: 'set', field: 'notes', value: 'plain' }],
+    });
+
+    const queries = countRunningBalanceQueries();
+    const transaction = await runRules({
+      imported_payee: 'kroger',
+      account,
+      date: '2020-01-03',
+      amount: 50,
+    });
+
+    expect(transaction.notes).toBe('plain');
+    expect(transaction).not.toHaveProperty('balance');
+    expect(queries()).toBe(0);
+  });
 });

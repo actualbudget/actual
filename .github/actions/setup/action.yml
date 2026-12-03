@@ -21,7 +21,7 @@ runs:
     - name: Install node
       uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
       with:
-        node-version: 22
+        node-version-file: ${{ format('{0}/.nvmrc', inputs.working-directory) }}
         package-manager-cache: false
     - name: Install yarn
       run: npm install -g yarn
@@ -31,19 +31,24 @@ runs:
       id: get-node
       run: echo "version=$(node -v)" >> "$GITHUB_OUTPUT"
       shell: bash
+    - name: Hash lock files
+      id: hash-lock-files
+      if: ${{ inputs.cache == 'true' }}
+      run: echo "cache-hash-key=${{ hashFiles(format('{0}/**/yarn.lock', inputs.working-directory)) }}" >> "$GITHUB_OUTPUT"
+      shell: bash
     - name: Cache
       uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
       if: ${{ inputs.cache == 'true' }}
       id: cache
       with:
         path: ${{ format('{0}/**/node_modules', inputs.working-directory) }}
-        key: yarn-v1-${{ runner.os }}-${{ steps.get-node.outputs.version }}-${{ hashFiles(format('{0}/**/yarn.lock', inputs.working-directory)) }}
+        key: yarn-v1-${{ runner.os }}-${{ steps.get-node.outputs.version }}-${{ steps.hash-lock-files.outputs.cache-hash-key }}
     - name: Cache Yarn download cache
       uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
       if: ${{ inputs.cache == 'true' && steps.cache.outputs.cache-hit != 'true' }}
       with:
         path: ${{ format('{0}/.yarn/cache', inputs.working-directory) }}
-        key: yarn-dl-${{ runner.os }}-${{ steps.get-node.outputs.version }}-${{ hashFiles(format('{0}/**/yarn.lock', inputs.working-directory)) }}
+        key: yarn-dl-${{ runner.os }}-${{ steps.get-node.outputs.version }}-${{ steps.hash-lock-files.outputs.cache-hash-key }}
         restore-keys: |
           yarn-dl-${{ runner.os }}-${{ steps.get-node.outputs.version }}-
           yarn-dl-${{ runner.os }}-
@@ -57,14 +62,27 @@ runs:
       if: ${{ inputs.cache == 'true' }}
       with:
         path: ${{ format('{0}/node_modules/.cache/lage', inputs.working-directory) }}
-        key: lage-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+        key: lage-v3-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
         restore-keys: |
-          lage-${{ runner.os }}-${{ github.job }}-
+          lage-v3-${{ runner.os }}-${{ github.job }}-
     - name: Install
       working-directory: ${{ inputs.working-directory }}
-      run: yarn --immutable
+      run: |
+        for attempt in 1 2 3; do
+          if yarn --immutable; then
+            exit 0
+          fi
+          echo "::warning::yarn install failed on attempt $attempt"
+          sleep 10
+        done
+        exit 1
       shell: bash
       if: steps.cache.outputs.cache-hit != 'true'
+    - name: Prune Lage cache
+      working-directory: ${{ inputs.working-directory }}
+      run: yarn lage cache --prune 7
+      shell: bash
+      if: ${{ inputs.cache == 'true' }}
     - name: Download translations
       uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       with:

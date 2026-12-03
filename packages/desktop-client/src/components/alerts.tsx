@@ -19,7 +19,7 @@ type AlertProps = {
   children?: ReactNode;
 };
 
-const Alert = ({
+export const Alert = ({
   icon: Icon,
   color,
   backgroundColor,
@@ -37,9 +37,6 @@ const Alert = ({
         backgroundColor,
         padding: 10,
         flexDirection: 'row',
-        '& a, & a:active, & a:visited': {
-          color: theme.formLabelText,
-        },
         ...style,
       }}
     >

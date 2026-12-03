@@ -5,12 +5,19 @@ import type { RuleConditionEntity, ScheduleEntity } from '#types/models';
 import * as monthUtils from './months';
 import {
   computeSchedulePreviewTransactions,
+  getHasTransactionsQuery,
   getNextDate,
+  getNextDateAfter,
+  getOccurrencesBetween,
   getScheduleOccurrenceMatchStartDate,
   getStatus,
   getUpcomingDays,
   indexPostedScheduleTransactions,
+  isCustomUpcomingLength,
   isScheduleOccurrencePosted,
+  UPCOMING_LENGTH_PRESET_LABELS,
+  UPCOMING_LENGTH_PRESET_OPTIONS,
+  UPCOMING_LENGTH_PRESET_VALUES,
 } from './schedules';
 import type { ScheduleStatuses } from './schedules';
 
@@ -269,6 +276,35 @@ describe('schedules', () => {
     });
   });
 
+  describe('getHasTransactionsQuery', () => {
+    it('matches nothing when there are no schedules', () => {
+      // An empty `$or` compiles away to no constraint at all, which would make
+      // this scan every transaction in the budget. It must never do that.
+      const filters = getHasTransactionsQuery([]).serialize().filterExpressions;
+
+      expect(filters).toEqual([{ id: null }]);
+      expect(filters[0]).not.toHaveProperty('$or');
+    });
+
+    it('filters by schedule and date when schedules are given', () => {
+      const filters = getHasTransactionsQuery([
+        {
+          id: 'schedule-1',
+          next_date: '2024-03-10',
+          _conditions: [{ op: 'is', field: 'date', value: '2024-03-10' }],
+        },
+      ]).serialize().filterExpressions;
+
+      expect(filters).toEqual([
+        {
+          $or: [
+            { $and: { schedule: 'schedule-1', date: { $gte: '2024-03-10' } } },
+          ],
+        },
+      ]);
+    });
+  });
+
   describe('getScheduleOccurrenceMatchStartDate', () => {
     const occurrenceDate = '2024-03-10';
 
@@ -461,6 +497,409 @@ describe('schedules', () => {
 
       const result = getNextDate(dateCond, new Date(2017, 0, 1));
       expect(result).toBeNull();
+    });
+  });
+
+  describe('getNextDateAfter', () => {
+    /* Dec 2020 calendar for reference:
+      | Su | Mo | Tu | We | Th | Fr | Sa |
+      |    |    | 01 | 02 | 03 | 04 | 05 |
+      | 06 | 07 | 08 | 09 | 10 | 11 | 12 |
+      | 13 | 14 | 15 | 16 | 17 | 18 | 19 |
+      | 20 | 21 | 22 | 23 | 24 | 25 | 26 |
+      | 27 | 28 | 29 | 30 | 31 |
+      */
+    function weeklyOnSaturday(extra = {}) {
+      return {
+        op: 'isapprox',
+        value: {
+          start: '2020-12-05',
+          frequency: 'weekly',
+          patterns: [],
+          ...extra,
+        },
+      };
+    }
+
+    it('returns the next occurrence after the given date', () => {
+      expect(getNextDateAfter(weeklyOnSaturday(), '2020-12-05')).toBe(
+        '2020-12-12',
+      );
+    });
+
+    it('returns the next occurrence when moving `after` the weekend', () => {
+      const dateCond = weeklyOnSaturday({
+        skipWeekend: true,
+        weekendSolveMode: 'after',
+      });
+
+      expect(getNextDateAfter(dateCond, '2020-12-07')).toBe('2020-12-14');
+    });
+
+    it('includes a weekend occurrence moved `after` the given date', () => {
+      const dateCond = weeklyOnSaturday({
+        skipWeekend: true,
+        weekendSolveMode: 'after',
+      });
+
+      expect(getNextDateAfter(dateCond, '2020-12-13')).toBe('2020-12-14');
+    });
+
+    it('does not return the same occurrence when moving `after` the weekend', () => {
+      const dateCond = {
+        op: 'isapprox',
+        value: {
+          start: '2020-12-06',
+          frequency: 'weekly',
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'after',
+        },
+      };
+
+      expect(getNextDateAfter(dateCond, '2020-12-07')).toBe('2020-12-14');
+    });
+
+    it('does not return the same occurrence when moving `before` the weekend', () => {
+      const dateCond = weeklyOnSaturday({
+        skipWeekend: true,
+        weekendSolveMode: 'before',
+      });
+
+      expect(getNextDateAfter(dateCond, '2020-12-04')).toBe('2020-12-11');
+    });
+
+    it('keeps a Monday occurrence that follows a `before` weekend adjustment', () => {
+      const dateCond = {
+        op: 'isapprox',
+        value: {
+          start: '2020-12-04',
+          frequency: 'daily',
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'before',
+        },
+      };
+
+      expect(getNextDateAfter(dateCond, '2020-12-04')).toBe('2020-12-07');
+    });
+
+    it('walks past every occurrence that resolves on or before the given date', () => {
+      /* Aug 2026 calendar for reference:
+        | Su | Mo | Tu | We | Th | Fr | Sa |
+        | 23 | 24 | 25 | 26 | 27 | 28 | 29 |
+        | 30 | 31 |
+        */
+      const dateCond = {
+        op: 'isapprox',
+        value: {
+          start: '2026-08-24',
+          frequency: 'daily',
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'before',
+        },
+      };
+
+      expect(getNextDateAfter(dateCond, '2026-08-28')).toBe('2026-08-31');
+    });
+
+    it('returns null when the schedule has no further occurrences', () => {
+      const dateCond = weeklyOnSaturday({
+        endMode: 'after_n_occurrences',
+        endOccurrences: 2,
+      });
+
+      expect(getNextDateAfter(dateCond, '2020-12-05')).toBe('2020-12-12');
+      expect(getNextDateAfter(dateCond, '2020-12-12')).toBeNull();
+    });
+  });
+
+  describe('shared presets', () => {
+    it('preset values and options align', () => {
+      const valuesFromOptions = UPCOMING_LENGTH_PRESET_OPTIONS.map(
+        o => o.value,
+      );
+      expect(valuesFromOptions).toEqual(
+        UPCOMING_LENGTH_PRESET_VALUES as readonly string[],
+      );
+    });
+
+    it('every preset has a label entry', () => {
+      for (const v of UPCOMING_LENGTH_PRESET_VALUES) {
+        expect(UPCOMING_LENGTH_PRESET_LABELS[v]).toBeDefined();
+        expect(typeof UPCOMING_LENGTH_PRESET_LABELS[v]).toBe('string');
+      }
+    });
+
+    it('isCustomUpcomingLength recognizes presets and custom values', () => {
+      for (const v of UPCOMING_LENGTH_PRESET_VALUES) {
+        expect(isCustomUpcomingLength(v)).toBe(false);
+      }
+
+      expect(isCustomUpcomingLength('1-day')).toBe(true);
+      expect(isCustomUpcomingLength('2-week')).toBe(true);
+      expect(isCustomUpcomingLength(null)).toBe(false);
+      expect(isCustomUpcomingLength(undefined)).toBe(false);
+    });
+  });
+
+  describe('getOccurrencesBetween', () => {
+    it('returns every monthly occurrence within the range', () => {
+      const dateCond = {
+        op: 'is' as const,
+        field: 'date' as const,
+        value: {
+          start: '2024-01-15',
+          interval: 1,
+          frequency: 'monthly' as const,
+          patterns: [],
+          skipWeekend: false,
+          weekendSolveMode: 'before' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2024-01-01',
+        '2024-04-01',
+      );
+      expect(result).toEqual(['2024-01-15', '2024-02-15', '2024-03-15']);
+    });
+
+    it('returns an empty array when the single non-repeating date is outside the range', () => {
+      const dateCond = {
+        op: 'is' as const,
+        field: 'date' as const,
+        value: '2023-06-01',
+      };
+      expect(
+        getOccurrencesBetween(dateCond, '2024-01-01', '2024-04-01'),
+      ).toEqual([]);
+    });
+
+    it('returns the single date when a non-repeating date is inside the range', () => {
+      const dateCond = {
+        op: 'is' as const,
+        field: 'date' as const,
+        value: '2024-02-01',
+      };
+      expect(
+        getOccurrencesBetween(dateCond, '2024-01-01', '2024-04-01'),
+      ).toEqual(['2024-02-01']);
+    });
+
+    it('excludes an occurrence that falls exactly on the exclusive endDay', () => {
+      const dateCond = {
+        op: 'is' as const,
+        field: 'date' as const,
+        value: {
+          start: '2024-01-15',
+          interval: 1,
+          frequency: 'monthly' as const,
+          patterns: [],
+          skipWeekend: false,
+          weekendSolveMode: 'before' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+      // The next occurrence after 2024-01-15 is 2024-02-15, which is used
+      // as the (exclusive) endDay here, so it should not be included.
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2024-01-01',
+        '2024-02-15',
+      );
+      expect(result).toEqual(['2024-01-15']);
+    });
+
+    it('returns an empty array without hanging when a recurring schedule ended before the range', () => {
+      const dateCond = {
+        op: 'isapprox' as const,
+        field: 'date' as const,
+        value: {
+          start: '2016-01-25',
+          interval: 1,
+          frequency: 'monthly' as const,
+          patterns: [],
+          skipWeekend: false,
+          weekendSolveMode: 'before' as const,
+          endMode: 'on_date' as const,
+          endOccurrences: 1,
+          endDate: '2016-08-25',
+        },
+      };
+      // getNextDate falls back to the schedule's last-ever occurrence
+      // (2016-08-25) when asked for the next occurrence after the schedule
+      // has ended. getOccurrencesBetween must recognize that stale fallback
+      // date is behind the search cursor and stop, rather than looping
+      // forever re-requesting the same date.
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2016-08-26',
+        '2026-01-01',
+      );
+      expect(result).toEqual([]);
+    });
+
+    it('does not truncate occurrences when weekendSolveMode "before" shifts a date behind the search cursor', () => {
+      // Weekly on Saturday, skipWeekend + weekendSolveMode: 'before' means
+      // every occurrence is reported on the Friday before it. Querying with
+      // startDay set to a raw Saturday occurrence means getNextDate's
+      // adjusted result (the Friday before) lands *behind* the search
+      // cursor even though the schedule hasn't ended and more occurrences
+      // remain — this must not be mistaken for "the schedule ended".
+      const dateCond = {
+        op: 'isapprox' as const,
+        field: 'date' as const,
+        value: {
+          start: '2020-12-05', // a Saturday
+          interval: 1,
+          frequency: 'weekly' as const,
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'before' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2020-12-05',
+        '2020-12-26',
+      );
+
+      expect(result).toEqual(['2020-12-11', '2020-12-18', '2020-12-25']);
+    });
+
+    it('includes a raw occurrence landing exactly on the exclusive endDay when the weekend adjustment shifts it backward into range', () => {
+      // Weekly on Saturday, skipWeekend + weekendSolveMode: 'before'.
+      // Raw occurrences: 12/5, 12/12, 12/19, 12/26, ...
+      // The raw occurrence on 2020-12-26 sits exactly on the (exclusive)
+      // endDay, so a naive raw-range query would drop it. But its
+      // weekend-adjusted date (2020-12-25, the Friday before) lands inside
+      // [startDay, endDay) and must be included.
+      const dateCond = {
+        op: 'isapprox' as const,
+        field: 'date' as const,
+        value: {
+          start: '2020-12-05',
+          interval: 1,
+          frequency: 'weekly' as const,
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'before' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2020-12-20',
+        '2020-12-26',
+      );
+
+      expect(result).toEqual(['2020-12-25']);
+    });
+
+    it('excludes a raw occurrence landing exactly on startDay when the weekend adjustment shifts it backward out of range', () => {
+      // Same schedule as above. The raw occurrence on 2020-12-19 sits
+      // exactly on startDay, so a naive raw-range query would keep it. But
+      // its weekend-adjusted date (2020-12-18, the Friday before) lands
+      // before startDay and must be excluded.
+      const dateCond = {
+        op: 'isapprox' as const,
+        field: 'date' as const,
+        value: {
+          start: '2020-12-05',
+          interval: 1,
+          frequency: 'weekly' as const,
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'before' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2020-12-19',
+        '2020-12-26',
+      );
+
+      expect(result).toEqual(['2020-12-25']);
+    });
+
+    it('includes a raw occurrence landing before startDay when the weekend adjustment shifts it forward into range', () => {
+      // Weekly on Saturday, skipWeekend + weekendSolveMode: 'after'.
+      // Raw occurrences: 12/5, 12/12, 12/19, 12/26, ...
+      // The raw occurrence on 2020-12-05 sits 2 days before startDay, so a
+      // naive raw-range query would drop it. But its weekend-adjusted date
+      // (2020-12-07, the Monday after) lands exactly on startDay and must
+      // be included.
+      const dateCond = {
+        op: 'isapprox' as const,
+        field: 'date' as const,
+        value: {
+          start: '2020-12-05',
+          interval: 1,
+          frequency: 'weekly' as const,
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'after' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2020-12-07',
+        '2020-12-12',
+      );
+
+      expect(result).toEqual(['2020-12-07']);
+    });
+
+    it('excludes a raw occurrence landing before endDay when the weekend adjustment shifts it forward out of range', () => {
+      // Same schedule as above. The raw occurrence on 2020-12-12 sits
+      // before endDay, so a naive raw-range query would keep it. But its
+      // weekend-adjusted date (2020-12-14, the Monday after) lands exactly
+      // on the exclusive endDay and must be excluded.
+      const dateCond = {
+        op: 'isapprox' as const,
+        field: 'date' as const,
+        value: {
+          start: '2020-12-05',
+          interval: 1,
+          frequency: 'weekly' as const,
+          patterns: [],
+          skipWeekend: true,
+          weekendSolveMode: 'after' as const,
+          endMode: 'never' as const,
+          endOccurrences: 1,
+          endDate: '2099-01-01',
+        },
+      };
+
+      const result = getOccurrencesBetween(
+        dateCond,
+        '2020-12-05',
+        '2020-12-14',
+      );
+
+      expect(result).toEqual(['2020-12-07']);
     });
   });
 });

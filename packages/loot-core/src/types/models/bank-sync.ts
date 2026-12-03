@@ -15,7 +15,8 @@ export type BankSyncResponse = {
     pending: BankSyncTransaction[];
   };
   balances: BankSyncBalance[];
-  startingBalance: number;
+  // `null` when the provider could not report a balance.
+  startingBalance: number | null;
   error_type: string;
   error_code: string;
 };
@@ -29,3 +30,9 @@ export const SYNC_PROVIDERS = [
 ] as const;
 
 export type BankSyncProviders = (typeof SYNC_PROVIDERS)[number];
+export type BankSyncCredentialSource = 'per-budget-file' | 'global';
+export type BankSyncProviderStatus = {
+  configured?: boolean;
+  source?: BankSyncCredentialSource;
+  error?: string;
+};

@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import * as Platform from '@actual-app/core/shared/platform';
 import type {
   AccountEntity,
   GoCardlessToken,
@@ -26,9 +27,13 @@ function _authorize(
             const resp = await send('gocardless-create-web-token', {
               institutionId,
               accessValidForDays: 90,
+              returnToApp: Platform.isNativeMobileApp,
             });
 
             if ('error' in resp) return resp;
+            if ('error_code' in resp) {
+              return { error: 'unknown', message: resp.error_type };
+            }
             const { link, requisitionId } = resp;
             window.Actual.openURLInBrowser(link);
 

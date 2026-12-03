@@ -169,8 +169,8 @@
     "mode": "dark"
   },
   {
-    "name": "You Need A Dark Mode",
-    "repo": "distantvapor/you-need-a-dark-mode",
+    "name": "4Rules Cyan - Dark",
+    "repo": "distantvapor/4rules-cyan-dark",
     "colors": [
       "#121212",
       "#1E1E1E",
@@ -178,6 +178,19 @@
       "#006A84",
       "#D4D4D4",
       "#333333"
+    ],
+    "mode": "dark"
+  },
+  {
+    "name": "4Rules Blurple - Dark",
+    "repo": "distantvapor/4rules-blurple-dark",
+    "colors": [
+      "#14172e",
+      "#2c3edd",
+      "#0f122c",
+      "#6040dd",
+      "#94d53f",
+      "#994de6"
     ],
     "mode": "dark"
   },
@@ -192,7 +205,7 @@
       "#E5E7EB",
       "#1B8366"
     ],
-    "mode": "dark"
+    "mode": "light"
   },
   {
     "name": "High-contrast (Light)",
@@ -264,10 +277,10 @@
     "colors": [
       "#fbf1c7",
       "#3c3836",
-      "#d65d0e",
-      "#cc241d",
-      "#98971a",
-      "#458588"
+      "#af3a03",
+      "#9d0006",
+      "#645f1c",
+      "#076678"
     ],
     "mode": "light"
   },
@@ -278,9 +291,9 @@
       "#282828",
       "#ebdbb2",
       "#fabd2f",
-      "#fb4934",
+      "#fb8467",
       "#b8bb26",
-      "#83a598"
+      "#93ada0"
     ],
     "mode": "dark"
   },
@@ -372,6 +385,71 @@
       "#f43f5e",
       "#00e676",
       "#ffffff"
+    ],
+    "mode": "dark"
+  },
+  {
+    "name": "Palenight",
+    "repo": "mafsi/palenight-actual",
+    "colors": [
+      "#292d3e",
+      "#31364a",
+      "#697098",
+      "#c792ea",
+      "#82aaff",
+      "#c3e88d"
+    ],
+    "mode": "dark"
+  },
+  {
+    "name": "Karma",
+    "repo": "sreetamdas/karma",
+    "colors": [
+      "#0a0e14",
+      "#af98e6",
+      "#7bd88f",
+      "#fc618d",
+      "#fd9353",
+      "#5ad4e6"
+    ],
+    "mode": "dark"
+  },
+  {
+    "name": "Porcelain",
+    "repo": "tostasmistas/actual-budget-porcelain-theme",
+    "colors": [
+      "#f1f3f8",
+      "#e8ecf3",
+      "#383a42",
+      "#4b6fc6",
+      "#21703c",
+      "#b03b4a"
+    ],
+    "mode": "light"
+  },
+  {
+    "name": "Tokyo Night",
+    "repo": "williamcorsel/actual-tokyo-night",
+    "colors": [
+      "#1a1b26",
+      "#16161e",
+      "#292e42",
+      "#7aa2f7",
+      "#bb9af7",
+      "#c0caf5"
+    ],
+    "mode": "dark"
+  },
+  {
+    "name": "Amethyst",
+    "repo": "geogabrielp/actual-amethyst",
+    "colors": [
+      "#18171d",
+      "#1d1c23",
+      "#742ed5",
+      "#a98bf9",
+      "#00e676",
+      "#f59e0b"
     ],
     "mode": "dark"
   }

@@ -18,6 +18,11 @@ const intervalOptions = [
     defaultRange: 'Last 6 months',
   },
   {
+    description: t('Quarterly'),
+    key: 'Quarterly',
+    defaultRange: 'Last 12 months',
+  },
+  {
     description: t('Yearly'),
     key: 'Yearly',
     defaultRange: 'Year to date',
@@ -27,34 +32,52 @@ const intervalOptions = [
 const currentIntervalOptions = [
   {
     description: t('This week'),
+    key: 'This week',
     disableInclude: true,
   },
   {
     description: t('This month'),
+    key: 'This month',
     disableInclude: true,
   },
   {
     description: t('Last month'),
+    key: 'Last month',
+    disableInclude: true,
+  },
+  {
+    description: t('Current quarter'),
+    key: 'Current quarter',
+    disableInclude: true,
+  },
+  {
+    description: t('Previous quarter'),
+    key: 'Previous quarter',
     disableInclude: true,
   },
   {
     description: t('Last 30 days'),
+    key: 'Last 30 days',
     disableInclude: true,
   },
   {
     description: t('Year to date'),
+    key: 'Year to date',
     disableInclude: true,
   },
   {
     description: t('Last year'),
+    key: 'Last year',
     disableInclude: true,
   },
   {
     description: t('Prior year to date'),
+    key: 'Prior year to date',
     disableInclude: true,
   },
   {
     description: t('All time'),
+    key: 'All time',
     disableInclude: true,
   },
 ];
@@ -95,7 +118,14 @@ const totalGraphOptions: graphOptions[] = [
   {
     description: 'AreaGraph',
     // CategoryGroup is only valid for DonutGraph
-    disabledSplit: ['Category', 'Group', 'CategoryGroup', 'Payee', 'Account'],
+    disabledSplit: [
+      'Category',
+      'Group',
+      'CategoryGroup',
+      'Payee',
+      'Account',
+      'Tag',
+    ],
     defaultSplit: 'Interval',
     disabledType: [],
     defaultType: 'Payment',
@@ -204,11 +234,9 @@ export function disabledLegendLabel(
   return disableLegendLabel[type];
 }
 
-export function defaultsGraphList(
-  item: string,
-  newGraph: string,
-  type: 'defaultSplit' | 'defaultType' | 'defaultSort',
-) {
+export function defaultsGraphList<
+  K extends 'defaultSplit' | 'defaultType' | 'defaultSort',
+>(item: string, newGraph: string, type: K) {
   const graphList = modeOptions.find(d => d.description === item);
   if (!graphList) {
     return '';
@@ -228,7 +256,7 @@ export const disabledList = {
     modeOptions.map(item => [item.description, item.disabledGraph]),
   ),
   currentInterval: new Map(
-    currentIntervalOptions.map(item => [item.description, item.disableInclude]),
+    currentIntervalOptions.map(item => [item.key, item.disableInclude]),
   ),
 };
 

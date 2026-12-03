@@ -21,30 +21,36 @@ import type { Handlers } from '#types/handlers';
 import type {
   AccountEntity,
   CategoryGroupEntity,
+  RecurConfig,
   ScheduleEntity,
 } from '#types/models';
 import type { ServerHandlers } from '#types/server-handlers';
 
+import type { SyncResponse } from './accounts/app';
 import { addTransactions } from './accounts/sync';
 import {
+  accountGroupModel,
   accountModel,
   budgetModel,
   categoryGroupModel,
   categoryModel,
   payeeModel,
   remoteFileModel,
+  ruleModel,
   scheduleModel,
   tagModel,
 } from './api-models';
 import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
 import { isTrackingBudget } from './budget/actions';
+import { getCategoriesWithTemplates } from './budget/template-notes';
 import * as cloudStorage from './cloud-storage';
 import type { RemoteFile } from './cloud-storage';
 import * as db from './db';
-import { APIError } from './errors';
+import { APIError, withErrorCode } from './errors';
 import { runMutator } from './mutators';
 import * as prefs from './prefs';
+import { getScheduleDates } from './schedules/occurrences';
 import * as sheet from './sheet';
 import { batchMessages, setSyncingMode } from './sync';
 
@@ -92,7 +98,7 @@ async function validateMonth(month) {
 
   if (!IMPORT_MODE) {
     const { start, end } = await handlers['get-budget-bounds']();
-    const range = monthUtils.range(start, end);
+    const range = monthUtils.rangeInclusive(start, end);
     if (!range.includes(month)) {
       throw APIError('No budget exists for month: ' + month);
     }
@@ -115,6 +121,71 @@ async function validateExpenseCategory(debug, id) {
 
   if (row.is_income !== 0) {
     throw APIError(`${debug}: category "${id}" is not an expense category`);
+  }
+}
+
+// A `#template` line that fails to parse becomes an error template, which the
+// template runner skips, so it is rejected here instead.
+async function getCategoryTemplates(debug, categoryId) {
+  // A note's templates are parsed in memory rather than stored in `goal_def`,
+  // so reading them writes nothing. Applying stores them itself.
+  const { source } = await db.first<{ source: string }>(
+    `SELECT COALESCE(JSON_EXTRACT(template_settings, '$.source'), 'notes') AS source
+       FROM categories WHERE id = ?`,
+    [categoryId],
+  );
+  const templates =
+    source === 'ui'
+      ? ((await handlers['budget/get-category-automations'](categoryId))[
+          categoryId
+        ] ?? [])
+      : ((await getCategoriesWithTemplates([categoryId]))[0]?.templates ?? []);
+  if (templates.length === 0) {
+    throw APIError(`${debug}: category "${categoryId}" has no template`);
+  }
+  const parseErrors = templates.flatMap(template =>
+    template.type === 'error'
+      ? [`${template.line}\nError: ${template.error}`]
+      : [],
+  );
+  if (parseErrors.length > 0) {
+    throw APIError(`${debug}: ${parseErrors.join('\n\n')}`);
+  }
+  return templates;
+}
+
+function validateDay(name: string, value: string) {
+  if (typeof value !== 'string' || !monthUtils.isValidYearMonthDay(value)) {
+    throw APIError(`Invalid ${name}, use YYYY-MM-DD: ${value}`);
+  }
+}
+
+function validateScheduleDate(date: RecurConfig | string) {
+  if (typeof date === 'string') {
+    validateDay('schedule date', date);
+    return;
+  }
+  if (date == null || typeof date !== 'object') {
+    throw APIError('date must be a YYYY-MM-DD string or a RecurConfig');
+  }
+
+  validateDay('recurrence start date', date.start);
+  if (
+    date.interval != null &&
+    !(Number.isInteger(date.interval) && date.interval > 0)
+  ) {
+    throw APIError(`interval must be a positive integer: ${date.interval}`);
+  }
+  if (date.endMode === 'on_date') {
+    validateDay('recurrence end date', date.endDate);
+  }
+  if (
+    date.endMode === 'after_n_occurrences' &&
+    !(Number.isInteger(date.endOccurrences) && date.endOccurrences > 0)
+  ) {
+    throw APIError(
+      `endOccurrences must be a positive integer: ${date.endOccurrences}`,
+    );
   }
 }
 
@@ -170,7 +241,7 @@ handlers['api/load-budget'] = async function ({ id }) {
     } else {
       connection.send('show-budgets');
 
-      throw new Error(getSyncError(error, id));
+      throw withErrorCode(new Error(getSyncError(error, id)), error);
     }
   }
 };
@@ -189,12 +260,18 @@ handlers['api/download-budget'] = async function ({ syncId, password }) {
   if (!localBudget) {
     const files = await handlers['get-remote-files']();
     if (!files) {
-      throw new Error('Could not get remote files');
+      throw withErrorCode(
+        new Error('Could not get remote files'),
+        'network-failure',
+      );
     }
     const file = files.find(f => f.groupId === syncId);
     if (!file) {
-      throw new Error(
-        `Budget "${syncId}" not found. Check the sync id of your budget in the Advanced section of the settings page.`,
+      throw withErrorCode(
+        new Error(
+          `Budget "${syncId}" not found. Check the sync id of your budget in the Advanced section of the settings page.`,
+        ),
+        'budget-not-found',
       );
     }
 
@@ -206,8 +283,11 @@ handlers['api/download-budget'] = async function ({ syncId, password }) {
   // Set the e2e encryption keys
   if (activeFile.encryptKeyId) {
     if (!password) {
-      throw new Error(
-        `File ${activeFile.name} is encrypted. Please provide a password.`,
+      throw withErrorCode(
+        new Error(
+          `File ${activeFile.name} is encrypted. Please provide a password.`,
+        ),
+        'missing-key',
       );
     }
 
@@ -216,7 +296,10 @@ handlers['api/download-budget'] = async function ({ syncId, password }) {
       password,
     });
     if (result.error) {
-      throw new Error(getTestKeyError(result.error));
+      throw withErrorCode(
+        new Error(getTestKeyError(result.error)),
+        result.error.reason,
+      );
     }
   }
 
@@ -225,8 +308,11 @@ handlers['api/download-budget'] = async function ({ syncId, password }) {
     await handlers['load-budget']({ id: localBudget.id });
     const result = await handlers['sync-budget']();
     if (result.error) {
-      throw new Error(
-        getSyncError(result.error.reason, localBudget.id, result.error.meta),
+      throw withErrorCode(
+        new Error(
+          getSyncError(result.error.reason, localBudget.id, result.error.meta),
+        ),
+        result.error.reason,
       );
     }
     return;
@@ -235,10 +321,14 @@ handlers['api/download-budget'] = async function ({ syncId, password }) {
   // Download the remote file (no need to perform a sync as the file will already be up-to-date)
   const result = await handlers['download-budget']({
     cloudFileId: remoteBudget.fileId,
+    localId: budgets.find(b => b.cloudFileId === remoteBudget.fileId)?.id,
   });
   if (result.error) {
     logger.log('Full error details', result.error);
-    throw new Error(getDownloadError(result.error));
+    throw withErrorCode(
+      new Error(getDownloadError(result.error)),
+      result.error.reason,
+    );
   }
   await handlers['load-budget']({ id: result.id });
 };
@@ -256,20 +346,41 @@ handlers['api/sync'] = async function () {
   const { id } = prefs.getPrefs();
   const result = await handlers['sync-budget']();
   if (result.error) {
-    throw new Error(getSyncError(result.error.reason, id, result.error.meta));
+    throw withErrorCode(
+      new Error(getSyncError(result.error.reason, id, result.error.meta)),
+      result.error.reason,
+    );
   }
 };
 
 handlers['api/bank-sync'] = async function (args) {
   const batchSync = args?.accountId == null;
   const allErrors = [];
+  // `accounts-bank-sync` and `simplefin-batch-sync` already reconcile each
+  // account and report what that produced. Collect it here so API consumers can
+  // tell "synced, nothing new" from "synced, transactions are waiting" without
+  // diffing the transaction table themselves.
+  const newTransactions = [];
+  const matchedTransactions = [];
+  const updatedAccounts = [];
+
+  // Appended one at a time rather than spread: these lists are as long as the
+  // sync is big, and spreading a large array into push() passes every element
+  // as an argument. `allErrors` above is bounded by the account count, so it
+  // keeps the spread it already used.
+  const collect = (res: SyncResponse) => {
+    for (const id of res.newTransactions) newTransactions.push(id);
+    for (const id of res.matchedTransactions) matchedTransactions.push(id);
+    for (const id of res.updatedAccounts) updatedAccounts.push(id);
+  };
 
   if (!batchSync) {
-    const { errors } = await handlers['accounts-bank-sync']({
+    const res = await handlers['accounts-bank-sync']({
       ids: [args.accountId],
     });
 
-    allErrors.push(...errors);
+    allErrors.push(...res.errors);
+    collect(res);
   } else {
     const accountsData = await handlers['accounts-get']();
     const accountIdsToSync = accountsData.map(a => a.id);
@@ -283,20 +394,26 @@ handlers['api/bank-sync'] = async function (args) {
         ids: simpleFinAccountIds,
       });
 
-      res.forEach(a => allErrors.push(...a.res.errors));
+      res.forEach(a => {
+        allErrors.push(...a.res.errors);
+        collect(a.res);
+      });
     }
 
-    const { errors } = await handlers['accounts-bank-sync']({
+    const res = await handlers['accounts-bank-sync']({
       ids: accountIdsToSync.filter(a => !simpleFinAccountIds.includes(a)),
     });
 
-    allErrors.push(...errors);
+    allErrors.push(...res.errors);
+    collect(res);
   }
 
   const errors = allErrors.filter(e => e != null);
   if (errors.length > 0) {
-    throw new Error(getBankSyncError(errors[0]));
+    throw withErrorCode(new Error(getBankSyncError(errors[0])), errors[0].code);
   }
+
+  return { newTransactions, matchedTransactions, updatedAccounts };
 };
 
 handlers['api/start-import'] = async function ({ budgetName }) {
@@ -362,7 +479,7 @@ handlers['api/query'] = async function ({ query }) {
 handlers['api/budget-months'] = async function () {
   checkFileOpen();
   const { start, end } = await handlers['get-budget-bounds']();
-  return monthUtils.range(start, end);
+  return monthUtils.rangeInclusive(start, end);
 };
 
 handlers['api/budget-month'] = async function ({ month }) {
@@ -491,6 +608,58 @@ handlers['api/budget-reset-hold'] = withMutation(async function ({ month }) {
   return handlers['budget/reset-hold']({ month });
 });
 
+handlers['api/budget-apply-category-template'] = withMutation(async function ({
+  month,
+  categoryId,
+}) {
+  checkFileOpen();
+  await validateMonth(month);
+  await validateExpenseCategory('budget-apply-category-template', categoryId);
+  await getCategoryTemplates('budget-apply-category-template', categoryId);
+  const result = await handlers['budget/apply-single-template']({
+    month,
+    category: categoryId,
+  });
+  if (result.message === 'template-errors') {
+    throw APIError(`budget-apply-category-template: ${result.pre}`);
+  }
+  // The templates were checked above, so a category is always applied.
+  if (result.message !== 'templates-applied') {
+    throw APIError(
+      `budget-apply-category-template: unexpected result "${result.message}"`,
+    );
+  }
+});
+
+handlers['api/budget-get-category-template-amount'] = async function ({
+  month,
+  categoryId,
+}) {
+  checkFileOpen();
+  await validateMonth(month);
+  await validateExpenseCategory(
+    'budget-get-category-template-amount',
+    categoryId,
+  );
+  const templates = await getCategoryTemplates(
+    'budget-get-category-template-amount',
+    categoryId,
+  );
+  const { budgeted, errors } = await handlers[
+    'budget/dry-run-category-template'
+  ]({
+    month,
+    categoryId,
+    templates,
+  });
+  if (errors.length > 0) {
+    throw APIError(
+      `budget-get-category-template-amount: ${errors.join('\n\n')}`,
+    );
+  }
+  return budgeted;
+};
+
 handlers['api/transactions-export'] = async function ({
   transactions,
   categoryGroups,
@@ -566,13 +735,14 @@ handlers['api/transaction-update'] = withMutation(async function ({
   );
   const transactions = ungroupTransactions(data);
 
-  if (transactions.length === 0) {
+  const existing = transactions.find(t => t.id === id);
+  if (!existing) {
     return [];
   }
 
-  // @ts-expect-error - fix me
-  const { diff } = updateTransaction(transactions, { id, ...fields });
-  return handlers['transactions-batch-update'](diff)['updated'];
+  // `fields` is partial; updateTransaction replaces a split child wholesale
+  const { diff } = updateTransaction(transactions, { ...existing, ...fields });
+  return (await handlers['transactions-batch-update'](diff))['updated'];
 });
 
 handlers['api/transaction-delete'] = withMutation(async function ({ id }) {
@@ -587,7 +757,12 @@ handlers['api/transaction-delete'] = withMutation(async function ({ id }) {
   }
 
   const { diff } = deleteTransaction(transactions, id);
-  return handlers['transactions-batch-update'](diff)['deleted'];
+  return (await handlers['transactions-batch-update'](diff))['deleted'];
+});
+
+handlers['api/transactions-merge'] = withMutation(async function ({ ids }) {
+  checkFileOpen();
+  return handlers['transactions-merge'](ids.map(id => ({ id })));
 });
 
 handlers['api/accounts-get'] = async function () {
@@ -646,6 +821,34 @@ handlers['api/account-balance'] = withMutation(async function ({
 }) {
   checkFileOpen();
   return handlers['account-balance']({ id, cutoff });
+});
+
+handlers['api/account-groups-get'] = async function () {
+  checkFileOpen();
+  const groups = await handlers['account-groups-get']();
+  return groups.map(group => accountGroupModel.toExternal(group));
+};
+
+handlers['api/account-group-create'] = withMutation(async function ({ group }) {
+  checkFileOpen();
+  return handlers['account-group-create']({ name: group.name });
+});
+
+handlers['api/account-group-update'] = withMutation(async function ({
+  id,
+  fields,
+}) {
+  checkFileOpen();
+  const group = accountGroupModel.fromExternal(fields);
+  if (group.name == null) {
+    throw APIError('Account group name is required');
+  }
+  return handlers['account-group-update']({ id, name: group.name });
+});
+
+handlers['api/account-group-delete'] = withMutation(async function ({ id }) {
+  checkFileOpen();
+  await handlers['account-group-delete']({ id });
 });
 
 handlers['api/categories-get'] = async function ({
@@ -841,7 +1044,7 @@ handlers['api/payee-rules-get'] = async function ({ id }) {
 
 handlers['api/rule-create'] = withMutation(async function ({ rule }) {
   checkFileOpen();
-  const addedRule = await handlers['rule-add'](rule);
+  const addedRule = await handlers['rule-add'](ruleModel.fromExternal(rule));
 
   if ('error' in addedRule) {
     throw APIError('Failed creating a new rule', addedRule.error);
@@ -852,7 +1055,9 @@ handlers['api/rule-create'] = withMutation(async function ({ rule }) {
 
 handlers['api/rule-update'] = withMutation(async function ({ rule }) {
   checkFileOpen();
-  const updatedRule = await handlers['rule-update'](rule);
+  const updatedRule = await handlers['rule-update'](
+    ruleModel.fromExternal(rule),
+  );
 
   if ('error' in updatedRule) {
     throw APIError('Failed updating the rule', updatedRule.error);
@@ -871,6 +1076,31 @@ handlers['api/schedules-get'] = async function () {
   const { data } = await aqlQuery(q('schedules').select('*'));
   const schedules = data as ScheduleEntity[];
   return schedules.map(schedule => scheduleModel.toExternal(schedule));
+};
+
+handlers['api/schedule-dates-get'] = async function ({
+  date,
+  start = monthUtils.currentDay(),
+  end,
+  count,
+}) {
+  validateScheduleDate(date);
+  validateDay('start date', start);
+  if (end != null) {
+    validateDay('end date', end);
+    if (end < start) {
+      throw APIError(`end (${end}) is before start (${start})`);
+    }
+  }
+  if (count != null && !(Number.isInteger(count) && count >= 0)) {
+    throw APIError(`count must be a non-negative integer: ${count}`);
+  }
+
+  try {
+    return getScheduleDates(date, { start, end, count });
+  } catch (error) {
+    throw APIError(`Cannot expand schedule date: ${error.message}`);
+  }
 };
 
 handlers['api/schedule-create'] = withMutation(async function (

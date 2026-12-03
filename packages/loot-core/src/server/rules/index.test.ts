@@ -86,6 +86,87 @@ describe('Condition', () => {
     }).toThrow('Invalid date value for');
   });
 
+  test('date validates `isbetween` value', () => {
+    new Condition(
+      'isbetween',
+      'date',
+      { num1: '2020-01-01', num2: '2020-01-31' },
+      null,
+    );
+
+    expect(() => {
+      new Condition('isbetween', 'date', '2020-01-01', null);
+    }).toThrow('Invalid between date value for');
+    expect(() => {
+      new Condition('isbetween', 'date', { num1: '2020-01-01' }, null);
+    }).toThrow('Invalid between date value for');
+    expect(() => {
+      new Condition(
+        'isbetween',
+        'date',
+        { num1: '2020-01-01', num2: 'hello' },
+        null,
+      );
+    }).toThrow('Invalid between date value for');
+
+    // Only exact dates make sense as bounds
+    expect(() => {
+      new Condition(
+        'isbetween',
+        'date',
+        { num1: '2020-01', num2: '2020-03' },
+        null,
+      );
+    }).toThrow('Invalid between date value for');
+
+    // The pair shape is rejected by the other operators
+    expect(() => {
+      new Condition(
+        'is',
+        'date',
+        { num1: '2020-01-01', num2: '2020-01-31' },
+        null,
+      );
+    }).toThrow('Invalid date format');
+  });
+
+  test('date conditions work with `isbetween` operator', () => {
+    let cond = new Condition(
+      'isbetween',
+      'date',
+      { num1: '2020-08-05', num2: '2020-08-10' },
+      null,
+    );
+    expect(cond.eval({ date: '2020-08-04' })).toBe(false);
+    // Both bounds are inclusive
+    expect(cond.eval({ date: '2020-08-05' })).toBe(true);
+    expect(cond.eval({ date: '2020-08-07' })).toBe(true);
+    expect(cond.eval({ date: '2020-08-10' })).toBe(true);
+    expect(cond.eval({ date: '2020-08-11' })).toBe(false);
+    expect(cond.eval({ date: null })).toBe(false);
+
+    // The bounds may be given in either order
+    cond = new Condition(
+      'isbetween',
+      'date',
+      { num1: '2020-08-10', num2: '2020-08-05' },
+      null,
+    );
+    expect(cond.eval({ date: '2020-08-07' })).toBe(true);
+    expect(cond.eval({ date: '2020-08-11' })).toBe(false);
+
+    // Ranges spanning a year boundary
+    cond = new Condition(
+      'isbetween',
+      'date',
+      { num1: '2019-12-28', num2: '2020-01-03' },
+      null,
+    );
+    expect(cond.eval({ date: '2019-12-31' })).toBe(true);
+    expect(cond.eval({ date: '2020-01-01' })).toBe(true);
+    expect(cond.eval({ date: '2020-01-04' })).toBe(false);
+  });
+
   test('date conditions work with `is` operator', () => {
     let cond = new Condition('is', 'date', '2020-08-10', null);
     expect(cond.eval({ date: '2020-08-05' })).toBe(false);
@@ -295,6 +376,29 @@ describe('Condition', () => {
     expect(cond.eval({ amount: 1.55 })).toBe(true);
     expect(cond.eval({ amount: 1.67 })).toBe(false);
     expect(cond.eval({ amount: 1.5 })).toBe(true);
+  });
+
+  test('boolean validates value', () => {
+    new Condition('is', 'cleared', true, null);
+
+    expect(() => {
+      new Condition('is', 'cleared', 'true', null);
+    }).toThrow('Value must be a boolean');
+
+    expect(() => {
+      new Condition('is', 'cleared', null, null);
+    }).toThrow('Field cannot be empty');
+  });
+
+  test('boolean works with `is` operator', () => {
+    let cond = new Condition('is', 'cleared', true, null);
+    expect(cond.eval({ cleared: true })).toBe(true);
+    expect(cond.eval({ cleared: false })).toBe(false);
+    expect(cond.eval({})).toBe(false);
+
+    cond = new Condition('is', 'cleared', false, null);
+    expect(cond.eval({ cleared: false })).toBe(true);
+    expect(cond.eval({ cleared: true })).toBe(false);
   });
 });
 
@@ -560,6 +664,18 @@ describe('Rule', () => {
     });
     expect(rule.exec({ notes: 'James2' })).toEqual(null);
     expect(rule.apply({ notes: 'James2' })).toEqual({ notes: 'James2' });
+  });
+
+  test('rule with a cleared condition matches on cleared status', () => {
+    const rule = new Rule({
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'cleared', value: true }],
+      actions: [{ op: 'set', field: 'notes', value: 'Sarah' }],
+    });
+
+    expect(rule.exec({ cleared: true })).toEqual({ notes: 'Sarah' });
+    expect(rule.exec({ cleared: false })).toEqual(null);
+    expect(rule.exec({})).toEqual(null);
   });
 
   test('rule with `and` conditionsOp evaluates conditions as AND', () => {
@@ -908,7 +1024,7 @@ describe('Rule', () => {
               options: {
                 splitIndex: 1,
                 method: 'formula',
-                formula: '=INTEGER_TO_AMOUNT(parent_amount) * 0.5',
+                formula: '=parent_amount * 0.5',
               },
             },
             {
@@ -923,7 +1039,7 @@ describe('Rule', () => {
           ],
         });
 
-        // Fixed amount 10000 (100 in formula = $100.00 = 10000 cents), remainder = 10000
+        // Half of the $200.00 parent is $100.00, remainder = $100.00
         expect(
           rule.exec({ imported_payee: 'James', amount: 20000 }),
         ).toMatchObject({

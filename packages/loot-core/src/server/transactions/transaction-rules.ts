@@ -39,7 +39,7 @@ import {
 } from '#shared/months';
 import { q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
-import { extractTagsForFilter } from '#shared/tags';
+import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
 import { fastSetMerge, partitionByField } from '#shared/util';
 import type {
@@ -317,7 +317,19 @@ export async function getAllRuleIdsFromSchedules(
   return ruleIds;
 }
 
+export async function getCompletedScheduleRuleIds(): Promise<Set<string>> {
+  const rows = await db.all<Pick<db.DbSchedule, 'rule'>>(
+    'SELECT rule FROM schedules WHERE completed = 1 AND tombstone = 0',
+  );
+
+  return new Set(
+    rows.map(r => r.rule).filter((rule): rule is string => !!rule),
+  );
+}
+
 // Runner
+const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
+
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
@@ -333,7 +345,48 @@ export async function runRules(
     accountsMap = accounts;
   }
 
-  let finalTrans = await prepareTransactionForRules({ ...trans }, accountsMap);
+  const rules = rankRules(
+    fastSetMerge(
+      firstcharIndexer.getApplicableRules(trans),
+      payeeIndexer.getApplicableRules(trans),
+    ),
+  );
+
+  // Bank sync and the client can leave `payee` or `category` out entirely
+  // when the transaction has none. A condition never matches a missing
+  // field, so a "payee is nothing" rule would silently skip such a
+  // transaction. Match against null instead, and drop the field again
+  // afterwards so the returned shape matches the input.
+  const missingNullableFields = NULLABLE_RULE_FIELDS.filter(
+    field => trans[field] === undefined,
+  );
+  const normalizedTrans = { ...trans };
+  for (const field of missingNullableFields) {
+    normalizedTrans[field] = null;
+  }
+
+  let finalTrans = await prepareTransactionForRules(
+    normalizedTrans,
+    accountsMap,
+    { includeBalance: false },
+  );
+  let lastCategoryIdForGroup: string | null = finalTrans.category ?? null;
+  let lastAccountIdForGroup: string | null = finalTrans.account ?? null;
+
+  // The running balance is a query over every earlier transaction in
+  // the account, so fetch it at most once, and only for a rule that is
+  // about to run and actually reads it. `rules` is only the candidates
+  // from the indexers, so checking their actions up front isn't enough.
+  let hasBalance = false;
+  async function ensureBalanceFor(rule: { actions: Action[] }) {
+    if (!hasBalance && trans.account && actionsReferenceBalance(rule.actions)) {
+      finalTrans.balance = await getRunningBalanceBeforeTransaction(
+        trans,
+        trans.account,
+      );
+      hasBalance = true;
+    }
+  }
 
   let scheduleRuleID = '';
   // Check if a schedule is attached to this transaction and if so get the rule ID attached to that schedule.
@@ -347,12 +400,9 @@ export async function runRules(
   const RuleIdsLinkedToSchedules =
     await getAllRuleIdsFromSchedules(scheduleRuleID);
 
-  const rules = rankRules(
-    fastSetMerge(
-      firstcharIndexer.getApplicableRules(trans),
-      payeeIndexer.getApplicableRules(trans),
-    ),
-  );
+  // Completed schedules are kept around for reference, so their rules must
+  // not link new transactions that happen to match.
+  const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
 
   const formulaStrings = rules.flatMap(rule =>
     collectFormulasFromActions(rule.actions),
@@ -368,25 +418,76 @@ export async function runRules(
     if (scheduleRuleID !== '') {
       if (rules[i].id === scheduleRuleID) {
         // bypass condition checking to run the rule even if the transaction date falls outside of the schedule's date range.
+        await ensureBalanceFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
         finalTrans = Object.assign({}, finalTrans, changes);
         await resolvePayeeNameForRules(finalTrans);
+        lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
+          finalTrans,
+          lastCategoryIdForGroup,
+        );
+        lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+          finalTrans,
+          lastAccountIdForGroup,
+          accountsMap,
+        );
       } else if (RuleIdsLinkedToSchedules.includes(rules[i].id)) {
         // skip all other rules that are linked to other schedules.
         continue;
       } else {
         // if a rule is not linked to a schedule, run it.
-        finalTrans = rules[i].apply(finalTrans);
+        if (rules[i].evalConditions(finalTrans)) {
+          await ensureBalanceFor(rules[i]);
+          finalTrans = Object.assign(
+            {},
+            finalTrans,
+            rules[i].execActions(finalTrans),
+          );
+        }
         await resolvePayeeNameForRules(finalTrans);
+        lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
+          finalTrans,
+          lastCategoryIdForGroup,
+        );
+        lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+          finalTrans,
+          lastAccountIdForGroup,
+          accountsMap,
+        );
       }
+    } else if (completedScheduleRuleIds.has(rules[i].id)) {
+      // Completed schedules must not link new transactions.
+      continue;
     } else {
       // if there is no scheduleRuleID then just run all rules.
-      finalTrans = rules[i].apply(finalTrans);
+      if (rules[i].evalConditions(finalTrans)) {
+        await ensureBalanceFor(rules[i]);
+        finalTrans = Object.assign(
+          {},
+          finalTrans,
+          rules[i].execActions(finalTrans),
+        );
+      }
       await resolvePayeeNameForRules(finalTrans);
+      lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
+        finalTrans,
+        lastCategoryIdForGroup,
+      );
+      lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+        finalTrans,
+        lastAccountIdForGroup,
+        accountsMap,
+      );
     }
   }
 
-  return await finalizeTransactionForRules(finalTrans);
+  const result = await finalizeTransactionForRules(finalTrans);
+  for (const field of missingNullableFields) {
+    if (result[field] === null) {
+      delete result[field];
+    }
+  }
+  return result;
 }
 
 function conditionSpecialCases(cond: Condition | null): Condition | null {
@@ -474,6 +575,8 @@ export function conditionsToAQL(
       }
     } else if (field === 'category_group') {
       field = 'category.group';
+    } else if (field === 'account_group') {
+      field = 'account.account_group_id';
     }
 
     const apply = (field, aqlOp, value) => {
@@ -587,13 +690,40 @@ export function conditionsToAQL(
       case 'isNot':
         return apply(field, '$ne', value);
 
-      case 'isbetween':
-        // This operator is only applicable to the specific `between`
-        // number type so we don't use `apply`
+      case 'isbetween': {
         const [low, high] = sortNumbers(value.num1, value.num2);
+        if (type === 'number') {
+          // The sign handling mirrors `Condition.eval`, which only rejects
+          // the opposite sign and so keeps a zero amount inside either an
+          // outflow or an inflow range. Outflows are negated first, so both
+          // bounds read as positive magnitudes.
+          if (options?.outflow) {
+            return {
+              $and: [
+                { amount: { $lte: 0 } },
+                { [field]: { $transform: '$neg', $gte: low } },
+                { [field]: { $transform: '$neg', $lte: high } },
+              ],
+            };
+          }
+          if (options?.inflow) {
+            return {
+              $and: [
+                { amount: { $gte: 0 } },
+                { [field]: { $gte: low } },
+                { [field]: { $lte: high } },
+              ],
+            };
+          }
+          return {
+            $and: [{ amount: { $gte: low } }, { amount: { $lte: high } }],
+          };
+        }
+        // Dates carry plain `YYYY-MM-DD` bounds, which compare directly
         return {
           [field]: [{ $gte: low }, { $lte: high }],
         };
+      }
       case 'contains':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a string match
@@ -632,13 +762,7 @@ export function conditionsToAQL(
         }
 
         return {
-          $and: tagValues.map(v => {
-            const escapedTag = v
-              .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-              .replace(/\\\$/g, '[$]'); // Use '[$]' instead of '\$' so AQL string unescaping doesn't turn it into a bare '$' end-of-string anchor
-            const pattern = `(?<!#)${escapedTag}([\\s#]|$)`;
-            return apply(field, '$regexp', pattern);
-          }),
+          $and: tagValues.map(v => apply(field, '$regexp', makeTagAqlRegex(v))),
         };
       }
 
@@ -648,13 +772,7 @@ export function conditionsToAQL(
           return { id: null };
         }
         return {
-          $or: tagValues.map(v => {
-            const escapedTag = v
-              .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-              .replace(/\\\$/g, '[$]'); // Use '[$]' instead of '\$' so AQL string unescaping doesn't turn it into a bare '$' end-of-string anchor
-            const pattern = `(?<!#)${escapedTag}([\\s#]|$)`;
-            return apply(field, '$regexp', pattern);
-          }),
+          $or: tagValues.map(v => apply(field, '$regexp', makeTagAqlRegex(v))),
         };
       }
 
@@ -742,9 +860,10 @@ export async function applyActions(
 
   const accounts: db.DbAccount[] = await db.getAccounts();
   const accountsMap = new Map(accounts.map(account => [account.id, account]));
+  const includeBalance = actionsReferenceBalance(parsedActions);
   const transactionsForRules = await Promise.all(
-    transactions.map(transactions =>
-      prepareTransactionForRules(transactions, accountsMap),
+    transactions.map(transaction =>
+      prepareTransactionForRules(transaction, accountsMap, { includeBalance }),
     ),
   );
 
@@ -969,8 +1088,14 @@ export async function updateCategoryRules(transactions) {
             });
           }
         }
-      } else {
-        // No existing rules, so create one
+      } else if (
+        !getOneOfSetterRules(null, 'payee', 'category', {
+          condValue: payeeId,
+          actionValue: category,
+        }).next().value
+      ) {
+        // No existing rules (and no "one of" rule that already sets this
+        // category for the payee), so create one
         const newRule = new Rule({
           stage: null,
           conditionsOp: 'and',
@@ -989,8 +1114,19 @@ export type TransactionForRules = TransactionEntity & {
   balance?: number;
   _category_name?: string;
   _account_name?: string;
+  /** The transaction's category's group id; see prepareTransactionForRules */
+  category_group?: string;
+  /** The transaction's account's group id; see prepareTransactionForRules */
+  account_group?: string | null;
   parent_amount?: number;
-  /** Prefetched cent balances for BALANCE_OF("…") in rule formulas; cleared in finalize */
+  parent_notes?: string;
+  parent_imported_payee?: string;
+  parent_payee?: string;
+  parent_account?: string;
+  /**
+   * Prefetched integer balances for BALANCE_OF("…") in rule formulas; converted
+   * to amounts at the formula boundary in executeFormulaSync, cleared in finalize
+   */
   _balanceOfPrefetched?: Map<string, number>;
 };
 
@@ -1065,9 +1201,28 @@ export async function prefetchBalanceOfForTransaction(
   return map;
 }
 
+const BALANCE_VARIABLE = /\bbalance\b/i;
+
+// Whether any of these actions can read the transaction's running
+// balance: Handlebars templates via `{{balance}}` and formulas via the
+// `balance` variable. `BALANCE_OF(...)` is a different, prefetched value
+// and does not count.
+export function actionsReferenceBalance(
+  actions: Array<{ options?: { template?: string; formula?: string } }>,
+): boolean {
+  return actions.some(action => {
+    const { template, formula } = action.options ?? {};
+    return (
+      (typeof template === 'string' && BALANCE_VARIABLE.test(template)) ||
+      (typeof formula === 'string' && BALANCE_VARIABLE.test(formula))
+    );
+  });
+}
+
 export async function prepareTransactionForRules(
   trans: TransactionEntity,
   accounts: Map<string, db.DbAccount> | null = null,
+  { includeBalance = true }: { includeBalance?: boolean } = {},
 ): Promise<TransactionForRules> {
   const r: TransactionForRules = { ...trans };
   if (trans.payee) {
@@ -1088,15 +1243,32 @@ export async function prepareTransactionForRules(
       r._account_name = r._account?.name || '';
     }
 
-    r.balance = await getRunningBalanceBeforeTransaction(trans, trans.account);
+    if (includeBalance) {
+      r.balance = await getRunningBalanceBeforeTransaction(
+        trans,
+        trans.account,
+      );
+    }
   }
 
   if (trans.category) {
     const category = await getCategory(trans.category);
     if (category) {
       r._category_name = category.name;
+
+      // Populate the group id so a `category_group` rule condition can
+      // actually match. Previously this was never set here, so
+      // Condition.eval()'s `object['category_group']` lookup always
+      // came back undefined and the condition silently never matched
+      // during live rule application (import/manual entry). The
+      // query/report path (conditionsToAQL) was unaffected, since it
+      // maps the field to a real join (`category.group`) instead of
+      // reading this property.
+      r.category_group = category.cat_group;
     }
   }
+
+  r.account_group = r._account?.account_group_id ?? null;
 
   return r;
 }
@@ -1120,6 +1292,55 @@ async function resolvePayeeNameForRules(
   }
 }
 
+/**
+ * `category_group` is only computed once, in prepareTransactionForRules,
+ * before any rules have run. Since rules apply as a chain and an earlier
+ * rule's action can change (or clear) `category`, a later rule's
+ * `category_group` condition would otherwise read a stale group id left
+ * over from before that change. Called after every rule application in
+ * the runRules loop; only re-resolves the group when `category` has
+ * actually changed since the last check, to avoid a database lookup on
+ * every rule when category was untouched.
+ */
+async function refreshCategoryGroupIfChanged(
+  trans: TransactionForRules,
+  lastCategoryId: string | null,
+): Promise<string | null> {
+  const currentCategoryId = trans.category ?? null;
+  if (currentCategoryId === lastCategoryId) {
+    return lastCategoryId;
+  }
+
+  if (currentCategoryId) {
+    const category = await getCategory(currentCategoryId);
+    trans.category_group = category?.cat_group;
+  } else {
+    delete trans.category_group;
+  }
+
+  return currentCategoryId;
+}
+
+async function refreshAccountGroupIfChanged(
+  trans: TransactionForRules,
+  lastAccountId: string | null,
+  accounts: Map<string, db.DbAccount>,
+): Promise<string | null> {
+  const currentAccountId = trans.account ?? null;
+  if (currentAccountId === lastAccountId) {
+    return lastAccountId;
+  }
+
+  const account =
+    currentAccountId == null
+      ? null
+      : (accounts.get(currentAccountId) ??
+        (await getAccount(currentAccountId)));
+  trans.account_group = account?.account_group_id ?? null;
+
+  return currentAccountId;
+}
+
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
 ): Promise<TransactionEntity> {
@@ -1132,12 +1353,31 @@ export async function finalizeTransactionForRules(
     delete trans.balance;
   }
 
+  // Synthetic field used only for `category_group` condition matching;
+  // never a real transaction column, so strip it before the
+  // transaction is returned/persisted.
+  if ('category_group' in trans) {
+    delete trans.category_group;
+  }
+
+  if ('account_group' in trans) {
+    delete trans.account_group;
+  }
+
   if ('_balanceOfPrefetched' in trans) {
     delete trans._balanceOfPrefetched;
   }
 
-  if ('parent_amount' in trans) {
-    delete trans.parent_amount;
+  for (const field of [
+    'parent_amount',
+    'parent_notes',
+    'parent_imported_payee',
+    'parent_payee',
+    'parent_account',
+  ] as const) {
+    if (field in trans) {
+      delete trans[field];
+    }
   }
 
   if (trans.subtransactions?.length) {
@@ -1150,8 +1390,16 @@ export async function finalizeTransactionForRules(
         delete stx._balanceOfPrefetched;
       }
 
-      if ('parent_amount' in stx) {
-        delete stx.parent_amount;
+      for (const field of [
+        'parent_amount',
+        'parent_notes',
+        'parent_imported_payee',
+        'parent_payee',
+        'parent_account',
+      ] as const) {
+        if (field in stx) {
+          delete stx[field];
+        }
       }
     });
   }

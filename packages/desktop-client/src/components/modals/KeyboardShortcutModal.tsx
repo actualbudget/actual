@@ -36,8 +36,11 @@ function KeyIcon({ shortcut, style }: KeyIconProps) {
         alignItems: 'center',
         justifyContent: 'center',
         fontWeight: 'bold',
+        // oxlint-disable-next-line actual/no-color-literals
         backgroundColor: '#fff',
+        // oxlint-disable-next-line actual/no-color-literals
         color: '#000',
+        // oxlint-disable-next-line actual/no-color-literals
         border: '1px solid #000',
         borderRadius: 8,
         minWidth: 30,
@@ -343,6 +346,13 @@ export function KeyboardShortcutModal() {
             description: t('Add transaction and close form'),
           },
           {
+            id: 'create-schedule-in-new-transaction',
+            shortcut: 'Enter',
+            meta: ctrl,
+            shift: true,
+            description: t('Turn the new transaction into a schedule'),
+          },
+          {
             id: 'move-right-when-editing',
             shortcut: 'Tab',
             description: t('Move right when editing'),
@@ -557,7 +567,7 @@ export function KeyboardShortcutModal() {
                     padding: 20,
                   }}
                 >
-                  <Text style={{ fontSize: 15 }}>
+                  <Text size="large">
                     <Trans>
                       {isSearching
                         ? 'No matching shortcuts'
