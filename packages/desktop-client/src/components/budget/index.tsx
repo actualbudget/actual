@@ -167,8 +167,8 @@ export function Budget() {
   const sortCategories = useSortCategoriesMutation();
   const applyBudgetAction = useBudgetActions();
 
-  const onBudgetAction = (month, type, args) => {
-    applyBudgetAction.mutate({ month, type, args });
+  const onBudgetAction = (month, type, args, undoMessage?: string) => {
+    applyBudgetAction.mutate({ month, type, args, undoMessage });
   };
 
   if (!initialized || !bounds || !categoryGroups) {
@@ -268,13 +268,19 @@ export type CategoryMonthProps = {
   editing: boolean;
   isLast?: boolean;
   onEdit: (id: CategoryEntity['id'] | null, month?: string) => void;
-  onBudgetAction: (month: string, action: string, arg: unknown) => void;
+  onBudgetAction: (
+    month: string,
+    action: string,
+    arg: unknown,
+    undoMessage?: string,
+  ) => void;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
 };
 
 export type CategoryGroupMonthProps = {
   month: string;
   group: CategoryGroupEntity;
+  onBudgetAction?: CategoryMonthProps['onBudgetAction'];
 };
 
 export type BudgetComponents = {

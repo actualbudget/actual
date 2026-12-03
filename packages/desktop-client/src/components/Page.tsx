@@ -71,6 +71,7 @@ export function MobilePageHeader({
           color: theme.mobileHeaderText,
         },
         '& button[data-pressed]': {
+          // oxlint-disable-next-line actual/theme-token-roles
           backgroundColor: theme.mobileHeaderTextHover,
         },
         ...style,
@@ -153,6 +154,7 @@ export function MobilePageHeaderSlot({ style }: MobilePageHeaderSlotProps) {
         flexShrink: 0,
         minHeight: `calc(${HEADER_HEIGHT}px + env(safe-area-inset-top))`,
         backgroundColor: theme.mobileHeaderBackground,
+        position: 'sticky',
         ...style,
       }}
     />
