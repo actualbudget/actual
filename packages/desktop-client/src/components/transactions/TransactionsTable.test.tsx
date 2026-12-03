@@ -1693,6 +1693,25 @@ describe('Transactions', () => {
     expect(screen.queryByTestId('autocomplete')).toBeNull();
   });
 
+  test('dropdown escape after a keyboard selection keeps the selection', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const general = categories.find(c => c.name === 'General')?.id;
+
+    const input = await editField(container, 'category', 2);
+    await userEvent.keyboard('[ArrowDown][ArrowDown][ArrowDown][ArrowDown]');
+    await userEvent.type(input, '[Enter]');
+    await waitForAutocomplete();
+    expect(getTransactions()[2].category).toBe(general);
+
+    // Escape should not undo a selection that was already saved
+    await userEvent.type(input, '[Escape]');
+    expect.soft(input.value).toBe('General');
+
+    // Leaving the field must not save the old value back
+    await userEvent.click(document.body);
+    expect(getTransactions()[2].category).toBe(general);
+  });
+
   test('adding a new transaction works', async () => {
     const { queryByTestId, container, getTransactions, updateProps } =
       renderTransactions();
