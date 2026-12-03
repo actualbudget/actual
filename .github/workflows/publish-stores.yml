@@ -1,0 +1,603 @@
+name: Publish stores
+
+# Publishes the apps to the app stores, one parallel job per store.
+#
+# - iOS, Android and Mac App Store are built from source. The nightly run
+#   uploads a test build from master; a published release also publishes the
+#   build to the store.
+# - Flathub and Microsoft Store republish the assets of a published release.
+#
+# All secrets live in the `release` environment; each job documents its own.
+
+on:
+  # Nightly test builds from master (iOS, Android and Mac App Store only).
+  schedule:
+    - cron: '0 1 * * *'
+  release:
+    types: [published]
+  # Publishes to a single store. iOS, Android and Mac App Store build the
+  # branch or tag picked in the "Use workflow from" selector; Flathub and
+  # Microsoft Store publish the release named by the `tag` input.
+  workflow_dispatch:
+    inputs:
+      store:
+        description: 'Store to publish to'
+        required: true
+        type: choice
+        options:
+          - ios
+          - android
+          - mac-app-store
+          - flathub
+          - microsoft-store
+      tag:
+        description: 'Release tag (e.g. v25.3.0). Required for flathub and microsoft-store.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  # Uploads the Capacitor iOS app to App Store Connect. The nightly run
+  # produces a TestFlight build from master for the external "Beta testers"
+  # group; a published release also submits the build for App Store review and
+  # publishes the listing text and screenshots kept in
+  # packages/mobile-client/ios/App/fastlane.
+  #
+  # Secrets and how to regenerate them:
+  #
+  # - APPLE_TEAM_ID: developer.apple.com -> Membership details -> Team ID.
+  #   Shared with the Electron notarization workflows.
+  # - APPLE_SIGNING_P12_BASE64 / APPLE_SIGNING_P12_PASSWORD: an "Apple
+  #   Distribution" certificate plus its private key. Create one in Xcode
+  #   (Settings -> Accounts -> Manage Certificates -> "+") or at
+  #   developer.apple.com/account/resources/certificates, then in Keychain
+  #   Access export the certificate (with its key) as a .p12 protected by a
+  #   password. The secret is `base64 -i <file>.p12` and that password.
+  # - APP_STORE_CONNECT_API_KEY_ID / APP_STORE_CONNECT_API_ISSUER_ID /
+  #   APP_STORE_CONNECT_API_KEY_P8: an App Store Connect API team key.
+  #   appstoreconnect.apple.com -> Users and Access -> Integrations ->
+  #   App Store Connect API -> Team Keys -> "+", role "Admin" (lower roles
+  #   fail the export with "Cloud signing permission error" because only
+  #   Admin keys may create distribution profiles). The Issuer ID is shown
+  #   above the key list, the Key ID in the row, and the .p8 file
+  #   (downloadable only once) is the P8 secret's full contents.
+  ios:
+    name: iOS
+    if: github.event_name != 'workflow_dispatch' || inputs.store == 'ios'
+    runs-on: xcode-27
+    environment: release
+    concurrency:
+      group: publish-ios
+      # Queue every run instead of replacing a pending one, so a release build is
+      # never dropped because a nightly run arrived right after it.
+      queue: max
+      cancel-in-progress: false
+    # Includes up to 45 minutes waiting for Apple to process the build.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          # Avoid restoring potentially poisoned caches in release jobs.
+          cache: 'false'
+
+      # Build before any signing material lands on the runner.
+      - name: Build web app
+        run: yarn build:browser --mobile
+
+      - name: Install iOS native dependencies
+        env:
+          NODE_ENV: production
+        run: |
+          for attempt in 1 2 3; do
+            if yarn workspace mobile-client sync:ios; then
+              exit 0
+            fi
+            echo "::warning::iOS dependency install failed on attempt $attempt"
+            sleep 10
+          done
+          exit 1
+
+      - name: Import signing certificates
+        env:
+          P12_BASE64: ${{ secrets.APPLE_SIGNING_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPLE_SIGNING_P12_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/publish-ios.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 32)"
+          echo "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security -T /usr/bin/xcodebuild
+          # Let codesign use the keys without a UI prompt.
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm -f "$RUNNER_TEMP/signing.p12"
+
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Write App Store Connect API key
+        env:
+          API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          printf '%s\n' "$API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/AuthKey.p8"
+
+      - name: Archive and export the signed app
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          export XCODEBUILD_AUTH_ARGS="-authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $API_KEY_ID -authenticationKeyIssuerID $API_ISSUER_ID"
+          yarn workspace mobile-client build:ipa
+
+      - name: Clean up signing material
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/publish-ios.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/signing.p12"
+
+      - name: Summarize build
+        run: |
+          PLIST=packages/mobile-client/build/App.xcarchive/Products/Applications/App.app/Info.plist
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
+          BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
+          {
+            echo "## iOS build"
+            echo
+            echo "| Version | Build |"
+            echo "| --- | --- |"
+            echo "| $VERSION | $BUILD |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Runs before the upload step submits the version for review, after which
+      # the listing can no longer be edited. Creates the version if needed.
+      - name: Publish App Store listing text and screenshots
+        if: github.event_name == 'release' && !github.event.release.prerelease
+        working-directory: packages/mobile-client/ios/App
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: |
+          export GEM_HOME="$RUNNER_TEMP/fastlane-gems"
+          gem install fastlane --version 2.241.2 --no-document
+          trap 'rm -f "$RUNNER_TEMP/asc-api-key.json"' EXIT
+          (umask 077 && jq -n --arg key_id "$API_KEY_ID" --arg issuer_id "$API_ISSUER_ID" --arg key "$API_KEY_P8" \
+            '{key_id: $key_id, issuer_id: $issuer_id, key: $key, in_house: false}' > "$RUNNER_TEMP/asc-api-key.json")
+          "$GEM_HOME/bin/fastlane" deliver \
+            --api_key_path "$RUNNER_TEMP/asc-api-key.json" \
+            --app_version "$(jq -r .version ../../package.json)"
+
+      - name: Upload to App Store Connect
+        uses: ./.github/actions/app-store-connect-publish
+        with:
+          path: packages/mobile-client/build/export/*.ipa
+          platform: IOS
+          submit-for-review: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+          key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          private-key: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+
+  android:
+    name: Android
+    if: github.event_name != 'workflow_dispatch' || inputs.store == 'android'
+    runs-on: depot-macos-latest
+    environment: release
+    concurrency:
+      group: build-android-release
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      ANDROID_HOME: /Users/runner/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          cache: 'false'
+
+      - name: Build mobile web app
+        run: yarn build:browser --mobile
+
+      # Secrets (all in the `release` environment):
+      #
+      # - ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD: a signing
+      #   keystore. Generate once with:
+      #   keytool -genkeypair -keystore actual-android.jks -storetype JKS \
+      #     -alias actual -keyalg RSA -keysize 2048 -validity 10000
+      #   Press Enter at the key-password prompt to reuse the keystore password.
+      #   The secret is `base64 -i actual-android.jks` and the keystore password.
+      #   Back up the key securely and supply it when enrolling in Play App Signing.
+      - name: Build and verify signed Android release
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: actual
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/actual-android-upload.jks"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          # Compute once for both artifacts, with the same minute precision as iOS.
+          export ANDROID_VERSION_CODE=$(( $(date -u +%s) / 60 ))
+          # The AAB command uses SHA-256 after cap build's SHA-1 signing.
+          # Related upstream issue: https://github.com/ionic-team/capacitor/issues/8428
+          yarn workspace mobile-client release:android
+          apksigner verify packages/mobile-client/build/app-release-signed.apk
+          jarsigner -verify -strict -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD packages/mobile-client/build/app-release-signed.aab "$ANDROID_KEY_ALIAS"
+
+      - name: Upload signed Android artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: actual-android-release
+          path: |
+            packages/mobile-client/build/app-release-signed.apk
+            packages/mobile-client/build/app-release-signed.aab
+
+      - name: Install Fastlane
+        run: |
+          export GEM_HOME="$RUNNER_TEMP/fastlane-gems"
+          echo "GEM_HOME=$GEM_HOME" >> "$GITHUB_ENV"
+          gem install fastlane --version 2.241.2 --no-document
+
+      # Secrets in the `release` environment: GOOGLE_PLAY_WIF_PROVIDER is the
+      # full Workload Identity Provider resource name; GOOGLE_PLAY_SERVICE_ACCOUNT
+      # is the email of the service account with testing and production release
+      # access and Manage store presence permission for org.actualbudget.
+      # Federation trust is restricted to this workflow
+      # and the release environment. Requires the Google Play Android Developer API.
+      # Setup: https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines#impersonation
+      - name: Authenticate to Google Play
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ secrets.GOOGLE_PLAY_WIF_PROVIDER }}
+          service_account: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
+
+      # Automatic publication after approval requires managed publishing to be off.
+      - name: Upload to Google Play
+        env:
+          TRACK: ${{ github.event_name == 'release' && !github.event.release.prerelease && 'production' || 'alpha' }}
+          # The store listing is shared across tracks; update it only for stable releases.
+          SKIP_UPLOAD_LISTING: ${{ github.event_name != 'release' || github.event.release.prerelease }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+          FASTLANE_OPT_OUT_USAGE: '1'
+        run: |
+          "$GEM_HOME/bin/fastlane" supply \
+            --json_key "$GOOGLE_APPLICATION_CREDENTIALS" \
+            --package_name org.actualbudget \
+            --aab packages/mobile-client/build/app-release-signed.aab \
+            --track "$TRACK" \
+            --metadata_path packages/mobile-client/android/fastlane/metadata \
+            --skip_upload_metadata "$SKIP_UPLOAD_LISTING" \
+            --skip_upload_images "$SKIP_UPLOAD_LISTING" --skip_upload_screenshots "$SKIP_UPLOAD_LISTING" \
+            --rescue_changes_not_sent_for_review false
+
+  # Uploads the sandboxed Electron app to App Store Connect. The nightly run
+  # produces a TestFlight build from master for the external "Beta testers"
+  # group; a published release also submits the build for App Store review.
+  #
+  # Secrets and how to regenerate them:
+  #
+  # - APPLE_SIGNING_P12_BASE64 / APPLE_SIGNING_P12_PASSWORD: the "Apple
+  #   Distribution" certificate, shared with the iOS job (see above for how
+  #   it is exported).
+  # - APPLE_MAS_INSTALLER_P12_BASE64 / APPLE_MAS_INSTALLER_P12_PASSWORD: a
+  #   "Mac Installer Distribution" certificate plus its private key; it signs
+  #   the .pkg. Create it at developer.apple.com/account/resources/certificates
+  #   ("+" -> Mac Installer Distribution, upload a CSR from Keychain Access),
+  #   then export it from Keychain Access as a password-protected .p12. The
+  #   secret is `base64 -i <file>.p12` and that password.
+  # - APPLE_MAS_PROVISIONING_PROFILE_BASE64: the Mac App Store provisioning
+  #   profile for com.actualbudget.actual. Create it at
+  #   developer.apple.com/account/resources/profiles ("+" -> Mac App Store
+  #   Connect, pick the Apple Distribution certificate). The secret is
+  #   `base64 -i <file>.provisionprofile`.
+  # - APP_STORE_CONNECT_API_KEY_ID / APP_STORE_CONNECT_API_ISSUER_ID /
+  #   APP_STORE_CONNECT_API_KEY_P8: the Admin App Store Connect API key shared
+  #   with the iOS job.
+  mac-app-store:
+    name: Mac App Store
+    if: github.event_name != 'workflow_dispatch' || inputs.store == 'mac-app-store'
+    runs-on: depot-macos-latest
+    environment: release
+    concurrency:
+      group: publish-mac-app-store
+      # Queue every run instead of replacing a pending one, so a release build is
+      # never dropped because a nightly run arrived right after it.
+      queue: max
+      cancel-in-progress: false
+    # Includes up to 45 minutes waiting for Apple to process the build.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # node-gyp needs setuptools to rebuild the native modules.
+      - run: |
+          mkdir .venv
+          python3 -m venv .venv
+          source .venv/bin/activate
+          python3 -m pip install setuptools
+
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          # Avoid restoring potentially poisoned caches in release jobs.
+          cache: 'false'
+
+      # Build before any signing material lands on the runner.
+      - name: Build web app and Electron sources
+        run: ./bin/package-electron --skip-translations --skip-exe-build
+
+      - name: Write provisioning profile
+        env:
+          PROFILE_BASE64: ${{ secrets.APPLE_MAS_PROVISIONING_PROFILE_BASE64 }}
+        run: echo "$PROFILE_BASE64" | base64 --decode > packages/desktop-electron/mas/embedded.provisionprofile
+
+      - name: Package and sign
+        env:
+          # electron-builder imports both certificates into a temporary keychain.
+          CSC_LINK: ${{ secrets.APPLE_SIGNING_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.APPLE_SIGNING_P12_PASSWORD }}
+          CSC_INSTALLER_LINK: ${{ secrets.APPLE_MAS_INSTALLER_P12_BASE64 }}
+          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.APPLE_MAS_INSTALLER_P12_PASSWORD }}
+        run: yarn workspace desktop-electron build:mas
+
+      - name: Clean up signing material
+        if: always()
+        run: rm -f packages/desktop-electron/mas/embedded.provisionprofile
+
+      - name: Summarize build
+        run: |
+          PLIST=packages/desktop-electron/dist/mas-arm64/Actual.app/Contents/Info.plist
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
+          BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
+          {
+            echo "## Mac App Store build"
+            echo
+            echo "| Version | Build |"
+            echo "| --- | --- |"
+            echo "| $VERSION | $BUILD |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload to App Store Connect
+        uses: ./.github/actions/app-store-connect-publish
+        with:
+          path: packages/desktop-electron/dist/mas-arm64/*.pkg
+          platform: MAC_OS
+          submit-for-review: ${{ github.event_name == 'release' && !github.event.release.prerelease }}
+          key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          issuer-id: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          private-key: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+
+  # Resolves the release that Flathub and Microsoft Store republish, outside the
+  # `release` environment so a manual run without a valid tag fails right away.
+  release-tag:
+    name: Resolve release tag
+    if: github.event_name == 'release' || inputs.store == 'flathub' || inputs.store == 'microsoft-store'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve_version.outputs.tag }}
+      version: ${{ steps.resolve_version.outputs.version }}
+    steps:
+      - name: Resolve version
+        id: resolve_version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$EVENT_NAME" == "release" ]]; then
+            TAG="$RELEASE_TAG"
+          else
+            TAG="$INPUT_TAG"
+          fi
+
+          if [[ -z "$TAG" ]]; then
+            echo "::error::No tag provided"
+            exit 1
+          fi
+
+          # Validate tag format (v-prefixed semver, e.g. v25.3.0 or v1.2.3-beta.1)
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]; then
+            echo "::error::Invalid tag format: $TAG (expected v-prefixed semver, e.g. v25.3.0)"
+            exit 1
+          fi
+
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=$TAG version=$VERSION"
+
+  flathub:
+    name: Flathub
+    needs: release-tag
+    if: github.event_name == 'release' || inputs.store == 'flathub'
+    runs-on: depot-ubuntu-22.04
+    environment: release
+    concurrency:
+      group: publish-flathub
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify release assets exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEPS_RESOLVE_VERSION_OUTPUTS_TAG: ${{ needs.release-tag.outputs.tag }}
+        run: |
+          TAG="${STEPS_RESOLVE_VERSION_OUTPUTS_TAG}"
+
+          echo "Checking release assets for tag $TAG..."
+          ASSETS=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '.assets[].name')
+
+          echo "Found assets:"
+          echo "$ASSETS"
+
+          if ! echo "$ASSETS" | grep -qx "Actual-linux-x86_64.AppImage"; then
+            echo "::error::Missing asset: Actual-linux-x86_64.AppImage"
+            exit 1
+          fi
+
+          if ! echo "$ASSETS" | grep -qx "Actual-linux-arm64.AppImage"; then
+            echo "::error::Missing asset: Actual-linux-arm64.AppImage"
+            exit 1
+          fi
+
+          echo "All required AppImage assets found."
+
+      - name: Calculate AppImage SHA256 (streamed)
+        run: |
+          VERSION="${STEPS_RESOLVE_VERSION_OUTPUTS_VERSION}"
+          BASE_URL="https://github.com/${{ github.repository }}/releases/download/v${VERSION}"
+
+          echo "Streaming x86_64 AppImage to compute SHA256..."
+          APPIMAGE_X64_SHA256=$(curl -fSL "${BASE_URL}/Actual-linux-x86_64.AppImage" | sha256sum | awk '{ print $1 }')
+          echo "x86_64 SHA256: $APPIMAGE_X64_SHA256"
+
+          echo "Streaming arm64 AppImage to compute SHA256..."
+          APPIMAGE_ARM64_SHA256=$(curl -fSL "${BASE_URL}/Actual-linux-arm64.AppImage" | sha256sum | awk '{ print $1 }')
+          echo "arm64 SHA256: $APPIMAGE_ARM64_SHA256"
+
+          echo "APPIMAGE_X64_SHA256=$APPIMAGE_X64_SHA256" >> "$GITHUB_ENV"
+          echo "APPIMAGE_ARM64_SHA256=$APPIMAGE_ARM64_SHA256" >> "$GITHUB_ENV"
+        env:
+          STEPS_RESOLVE_VERSION_OUTPUTS_VERSION: ${{ needs.release-tag.outputs.version }}
+
+      - name: Checkout Flathub repo
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: flathub/com.actualbudget.actual
+          token: ${{ secrets.FLATHUB_GITHUB_TOKEN }}
+          persist-credentials: false
+
+      - name: Update manifest with new version
+        run: |
+          VERSION="${STEPS_RESOLVE_VERSION_OUTPUTS_VERSION}"
+
+          # Replace x86_64 entry
+          sed -i "/x86_64.AppImage/{n;s|sha256:.*|sha256: ${APPIMAGE_X64_SHA256}|}" com.actualbudget.actual.yml
+          sed -i "/x86_64.AppImage/s|url:.*|url: https://github.com/actualbudget/actual/releases/download/v${VERSION}/Actual-linux-x86_64.AppImage|" com.actualbudget.actual.yml
+
+          # Replace arm64 entry
+          sed -i "/arm64.AppImage/{n;s|sha256:.*|sha256: ${APPIMAGE_ARM64_SHA256}|}" com.actualbudget.actual.yml
+          sed -i "/arm64.AppImage/s|url:.*|url: https://github.com/actualbudget/actual/releases/download/v${VERSION}/Actual-linux-arm64.AppImage|" com.actualbudget.actual.yml
+
+          echo "Updated manifest:"
+          cat com.actualbudget.actual.yml
+        env:
+          STEPS_RESOLVE_VERSION_OUTPUTS_VERSION: ${{ needs.release-tag.outputs.version }}
+
+      - name: Create PR in Flathub repo
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          token: ${{ secrets.FLATHUB_GITHUB_TOKEN }}
+          commit-message: 'Update Actual flatpak to version ${{ needs.release-tag.outputs.version }}'
+          branch: 'release/${{ needs.release-tag.outputs.version }}'
+          title: 'Update Actual flatpak to version ${{ needs.release-tag.outputs.version }}'
+          body: |
+            This PR updates the Actual desktop flatpak to version ${{ needs.release-tag.outputs.version }}.
+
+            :link: [View release notes](https://actualbudget.org/blog/release-${{ needs.release-tag.outputs.version }})
+          reviewers: 'jfdoming,MatissJanis,youngcw'
+
+  microsoft-store:
+    name: Microsoft Store
+    needs: release-tag
+    if: github.event_name == 'release' || inputs.store == 'microsoft-store'
+    runs-on: depot-windows-2022
+    environment: release
+    concurrency:
+      group: publish-microsoft-store
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Verify release assets exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEPS_RESOLVE_VERSION_OUTPUTS_TAG: ${{ needs.release-tag.outputs.tag }}
+        run: |
+          TAG="${STEPS_RESOLVE_VERSION_OUTPUTS_TAG}"
+
+          echo "Checking release assets for tag $TAG..."
+          ASSETS=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq '.assets[].name')
+
+          echo "Found assets:"
+          echo "$ASSETS"
+
+          if ! echo "$ASSETS" | grep -q "\.appx$"; then
+            echo "::error::No .appx assets found in release $TAG"
+            exit 1
+          fi
+
+          echo "Required .appx assets found."
+
+      - name: Download Microsoft Store artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEPS_RESOLVE_VERSION_OUTPUTS_TAG: ${{ needs.release-tag.outputs.tag }}
+        run: |
+          TAG="${STEPS_RESOLVE_VERSION_OUTPUTS_TAG}"
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern "*.appx"
+
+      - name: Install StoreBroker
+        shell: powershell
+        run: |
+          Install-Module -Name StoreBroker -AcceptLicense -Force -Scope CurrentUser -Verbose
+
+      - name: Submit to Microsoft Store
+        shell: powershell
+        run: |
+          # Disable telemetry
+          $global:SBDisableTelemetry = $true
+
+          # Authenticate against the store
+          $pass = ConvertTo-SecureString -String '${{ secrets.MICROSOFT_STORE_CLIENT_SECRET }}' -AsPlainText -Force
+          $cred = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList ${{ secrets.MICROSOFT_STORE_CLIENT_ID }},$pass
+          Set-StoreBrokerAuthentication -TenantId '${{ secrets.MICROSOFT_STORE_TENANT_ID }}' -Credential $cred
+
+          # Zip and create metadata files
+          $artifacts = Get-ChildItem -Path . -Filter *.appx | Select-Object -ExpandProperty FullName
+          New-StoreBrokerConfigFile -Path "$PWD/config.json" -AppId ${{ secrets.MICROSOFT_STORE_PRODUCT_ID }}
+          New-SubmissionPackage -ConfigPath "$PWD/config.json" -DisableAutoPackageNameFormatting -AppxPath $artifacts -OutPath "$PWD" -OutName submission
+
+          # Submit the app
+          # See https://github.com/microsoft/StoreBroker/blob/master/Documentation/USAGE.md#the-easy-way
+          Update-ApplicationSubmission `
+            -AppId ${{ secrets.MICROSOFT_STORE_PRODUCT_ID }} `
+            -SubmissionDataPath "submission.json" `
+            -PackagePath "submission.zip" `
+            -ReplacePackages `
+            -NoStatus `
+            -AutoCommit `
+            -Force
