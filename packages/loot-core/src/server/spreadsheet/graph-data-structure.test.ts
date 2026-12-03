@@ -186,10 +186,10 @@ describe('Graph.generateDOT', () => {
     expect(dot).not.toContain('"sheet!b" ->');
   });
 
-  it('escapes quotes in node names', () => {
+  it('escapes quotes and backslashes in node names', () => {
     const graph = Graph();
-    graph.addEdge('a"b', 'c');
+    graph.addEdge('a"b\\', 'c');
 
-    expect(graph.generateDOT()).toContain('"a\\"b" -> {"c"}');
+    expect(graph.generateDOT()).toContain('"a\\"b\\\\" -> {"c"}');
   });
 });

@@ -149,7 +149,7 @@ export function Graph() {
 
 // Quoted DOT IDs keep cell names intact, including their `!` and `-`.
 function quoteDOTId(id: string) {
-  return `"${id.replace(/"/g, '\\"')}"`;
+  return `"${id.replace(/["\\]/g, '\\$&')}"`;
 }
 
 type StackFrame = {
