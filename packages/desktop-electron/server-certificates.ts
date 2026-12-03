@@ -47,23 +47,17 @@ function parseHttpsUrl(url: string): Endpoint | null {
 }
 
 function readTrustedCertificates(filePath: string): TrustedCertificates {
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return Object.fromEntries(
+      Object.entries(parsed ?? {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    );
   } catch {
     // Nothing was trusted yet, or the file is unreadable: trust nothing.
     return {};
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return {};
-  }
-  const trusted: TrustedCertificates = {};
-  for (const [key, fingerprint] of Object.entries(parsed)) {
-    if (typeof fingerprint === 'string') {
-      trusted[key] = fingerprint;
-    }
-  }
-  return trusted;
 }
 
 function readExtraCa(certificatePath: string | undefined) {
@@ -121,8 +115,7 @@ export function getRejectedServerCertificate(
         socket.getPeerX509Certificate()?.fingerprint256 ?? null;
       const isAccepted =
         socket.authorized ||
-        (fingerprint !== null &&
-          readTrustedCertificates(filePath)[toKey(endpoint)] === fingerprint);
+        readTrustedCertificates(filePath)[toKey(endpoint)] === fingerprint;
       finish(isAccepted ? null : fingerprint);
     });
   });

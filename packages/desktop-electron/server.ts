@@ -1,6 +1,9 @@
 import { trustSelfSignedCertificate } from './certificates';
 import { retry as promiseRetry } from './retry';
-import { acceptTrustedServerCertificates } from './server-certificates';
+import {
+  acceptTrustedServerCertificates,
+  getTrustedCertificatesPath,
+} from './server-certificates';
 
 const BACKEND_IMPORT_MAX_RETRIES = 30;
 
@@ -116,11 +119,10 @@ if (process.env.ACTUAL_SERVER_SELF_SIGNED_CERT) {
   trustSelfSignedCertificate(process.env.ACTUAL_SERVER_SELF_SIGNED_CERT);
 }
 
-if (process.env.ACTUAL_TRUSTED_SERVER_CERTIFICATES) {
-  acceptTrustedServerCertificates(
-    process.env.ACTUAL_TRUSTED_SERVER_CERTIFICATES,
-  );
-}
+// The main process always sets the data dir (see index.ts).
+acceptTrustedServerCertificates(
+  getTrustedCertificatesPath(process.env.ACTUAL_DATA_DIR!),
+);
 
 // Start the app
 void lazyLoadBackend(isDev);
