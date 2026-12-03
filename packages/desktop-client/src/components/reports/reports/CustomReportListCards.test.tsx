@@ -26,6 +26,10 @@ vi.mock('./GetCardData', () => ({
   GetCardData: () => <div data-testid="card-data" />,
 }));
 
+vi.mock('#hooks/useAccountGroups', () => ({
+  useAccountGroups: () => ({ data: [] }),
+}));
+
 vi.mock('#hooks/useAccounts', () => ({
   useAccounts: () => ({ data: [] }),
 }));
