@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import type { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
+import { Navigation } from './page-models/navigation';
 
 test.describe('Budget', () => {
   let page: Page;
@@ -79,6 +80,35 @@ test.describe('Budget', () => {
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Rename' })).toBeVisible();
   });
+
+  for (const budgetType of ['Tracking', 'Envelope'] as const) {
+    test(`group budget menu supports keyboard focus and stays in place on right-click (${budgetType})`, async () => {
+      const navigation = new Navigation(page);
+      const settings = await navigation.goToSettingsPage();
+      await settings.useBudgetType(budgetType);
+      await navigation.goToBudgetPage();
+
+      const groupRow = budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: 'Usual Expenses' });
+      const trigger = groupRow
+        .getByRole('button', {
+          name: 'Open budget menu for Usual Expenses group',
+        })
+        .first();
+      await page.mouse.move(0, 0);
+      await trigger.focus();
+      await expect(trigger.locator('svg')).toHaveCSS('opacity', '1');
+      await expect(trigger.locator('..')).toHaveCSS('overflow', 'visible');
+      await groupRow.getByTestId('budgeted').first().click({ button: 'right' });
+
+      const menu = page.getByRole('menu');
+      await expect(menu).toBeVisible();
+      const initialBox = await menu.boundingBox();
+      await menu.getByText('Set to 3 month average').click({ button: 'right' });
+      expect(await menu.boundingBox()).toEqual(initialBox);
+    });
+  }
 
   test('right clicking budget name opens context menu', async () => {
     await page.getByTestId('budget-name').click({ button: 'right' });

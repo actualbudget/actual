@@ -23,6 +23,7 @@ export const AmountInput = memo(function AmountInput({
   autoFocus = false,
   disableNativeAutoFocusOnIOS = false,
   disabled,
+  discardOnBlur,
   inputRef,
   negate = false,
   onBlur,
@@ -51,6 +52,7 @@ export const AmountInput = memo(function AmountInput({
         autoFocus={autoFocus}
         autoFocusIndirect={disableNativeAutoFocusOnIOS}
         disabled={disabled}
+        discardOnBlur={discardOnBlur}
         inputRef={inputRef}
         negate={negate}
         onBlur={onBlur}
