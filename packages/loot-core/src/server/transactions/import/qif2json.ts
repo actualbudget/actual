@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 type Division = {
   category?: string;
   subcategory?: string;
@@ -19,13 +18,13 @@ type QIFTransaction = {
   division?: Division[];
 };
 
-export function qif2json(qif, options: { dateFormat?: string } = {}) {
+export function qif2json(qif: string, options: { dateFormat?: string } = {}) {
   const lines = qif.split('\n').filter(Boolean);
   let line = lines.shift();
-  const type = /!Type:([^$]*)$/.exec(line.trim());
+  const type = line ? /!Type:([^$]*)$/.exec(line.trim()) : null;
   const data: {
     dateFormat: string | undefined;
-    type?;
+    type?: string;
     transactions: QIFTransaction[];
   } = {
     dateFormat: options.dateFormat,
