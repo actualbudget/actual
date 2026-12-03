@@ -883,8 +883,24 @@ export async function matchTransactions(
     // Run the rules
     const trans = await runRules(originalTrans, accountsMap);
 
-    let match = null;
-    let fuzzyDataset = null;
+    let match: db.DbViewTransaction | null = null;
+    let fuzzyDataset:
+      | Pick<
+          db.DbViewTransaction,
+          | 'id'
+          | 'is_parent'
+          | 'parent_id'
+          | 'date'
+          | 'imported_id'
+          | 'payee'
+          | 'imported_payee'
+          | 'category'
+          | 'notes'
+          | 'reconciled'
+          | 'cleared'
+          | 'amount'
+        >[]
+      | null = null;
 
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
@@ -893,7 +909,7 @@ export async function matchTransactions(
       const table = reimportDeleted
         ? 'v_transactions'
         : 'v_transactions_internal';
-      match = await db.first<db.DbTransaction>(
+      match = await db.first<db.DbViewTransaction>(
         `SELECT * FROM ${table} WHERE imported_id = ? AND account = ?`,
         [trans.imported_id, acctId],
       );
