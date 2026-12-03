@@ -565,6 +565,98 @@ describe('Transaction rules', () => {
     expect(transaction.notes).toBe('bills-matched');
   });
 
+  test('account_group condition matches accounts in that group (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const saverId = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const looseId = await db.insertAccount({ name: 'loose' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account_group', value: savingsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'savings-matched' }],
+    });
+
+    const grouped = await runRules({
+      date: '2020-01-01',
+      account: saverId,
+      notes: '',
+    });
+    const ungrouped = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      notes: '',
+    });
+
+    expect(grouped.notes).toBe('savings-matched');
+    expect(grouped).not.toHaveProperty('account_group');
+    expect(ungrouped.notes).toBe('');
+    expect(ungrouped).not.toHaveProperty('account_group');
+  });
+
+  test('account_group isNot condition matches ungrouped accounts (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const looseId = await db.insertAccount({ name: 'loose' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [
+        { op: 'isNot', field: 'account_group', value: savingsGroupId },
+      ],
+      actions: [{ op: 'set', field: 'notes', value: 'not-savings' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      notes: '',
+    });
+
+    expect(transaction.notes).toBe('not-savings');
+  });
+
+  test('account_group condition observes an account set earlier in the same rule chain (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const saverId = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const looseId = await db.insertAccount({ name: 'loose' });
+    await db.insertPayee({ id: 'bank_id', name: 'Bank' });
+
+    await insertRule({
+      stage: 'pre',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: 'bank_id' }],
+      actions: [{ op: 'set', field: 'account', value: saverId }],
+    });
+
+    await insertRule({
+      stage: 'post',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account_group', value: savingsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'savings-matched' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      payee: 'bank_id',
+      notes: '',
+    });
+
+    expect(transaction.account).toBe(saverId);
+    expect(transaction.notes).toBe('savings-matched');
+    expect(transaction).not.toHaveProperty('account_group');
+  });
+
   test('transactions can be queried by rule', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
@@ -705,6 +797,78 @@ describe('Transaction rules', () => {
     expect(transactions.map(t => t.id)).toEqual(['5', '1']);
 
     // todo: isapprox
+  });
+
+  test('transactions can be queried by account group', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const cardsGroupId = await db.insertAccountGroup({ name: 'Cards' });
+    const saver = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const amex = await db.insertAccount({
+      name: 'amex',
+      account_group_id: cardsGroupId,
+    });
+    const loose = await db.insertAccount({ name: 'loose' });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account: saver,
+      amount: 100,
+    });
+    await db.insertTransaction({
+      id: '2',
+      date: '2020-10-02',
+      account: amex,
+      amount: -200,
+    });
+    await db.insertTransaction({
+      id: '3',
+      date: '2020-10-03',
+      account: loose,
+      amount: 300,
+    });
+
+    let transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'is', value: savingsGroupId },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'isNot', value: savingsGroupId },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['3', '2']);
+
+    transactions = await getMatchingTransactions([
+      {
+        field: 'account_group',
+        op: 'oneOf',
+        value: [savingsGroupId, cardsGroupId],
+      },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['2', '1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'notOneOf', value: [cardsGroupId] },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['3', '1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'contains', value: 'sav' },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+  });
+
+  test('account_group conditions map to the account group id path', () => {
+    const { filters } = conditionsToAQL([
+      { field: 'account_group', op: 'is', value: 'g1' },
+    ]);
+    expect(filters).toStrictEqual([
+      { 'account.account_group_id': { $eq: 'g1' } },
+    ]);
   });
 
   test('transactions can be queried by hasTags', async () => {

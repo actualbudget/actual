@@ -289,7 +289,10 @@ function FieldError({ type }) {
 
 function Editor({ error, style, children }) {
   return (
-    <View style={style} data-testid="editor-row">
+    <View
+      style={{ boxShadow: `inset 0 0 0 1px ${theme.tableBorder}`, ...style }}
+      data-testid="editor-row"
+    >
       <SpaceBetween gap={5} style={{ alignItems: 'center' }}>
         {children}
       </SpaceBetween>
@@ -1072,6 +1075,7 @@ const getUnparsedActions = splits => getActions(splits).map(unparse);
 const conditionFields = [
   'imported_payee',
   'account',
+  'account_group',
   'category',
   'category_group',
   'date',
