@@ -3,4 +3,4 @@ category: Maintenance
 authors: [jfdoming]
 ---
 
-Attach the Android APK to GitHub releases
+Add Android downloads alongside desktop installers in GitHub releases
