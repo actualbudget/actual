@@ -315,7 +315,10 @@ export type AgeOfMoneyParams = {
   granularity?: AgeOfMoneyGranularity;
 };
 
-type AccountCondition = Extract<RuleConditionEntity, { field: 'account' }>;
+type AccountCondition = Extract<
+  RuleConditionEntity,
+  { field: 'account' | 'account_group' }
+>;
 
 /**
  * Invert an account filter op so we can match counterpart accounts that
@@ -354,10 +357,14 @@ function invertAccountOp(
  * (already inverted) account condition.
  */
 function accountConditionToTransferAcctAql(
+  conditionField: AccountCondition['field'],
   op: AccountCondition['op'],
   value: AccountCondition['value'],
 ): Record<string, unknown> | null {
-  const field = 'payee.transfer_acct';
+  const field =
+    conditionField === 'account'
+      ? 'payee.transfer_acct'
+      : 'payee.transfer_acct.account_group_id';
 
   switch (op) {
     case 'is':
@@ -374,7 +381,9 @@ function accountConditionToTransferAcctAql(
       if (!Array.isArray(value)) return null;
       const values = value;
       // Empty notOneOf is a tautology (everything is outside the empty set).
-      if (values.length === 0) return { [field]: { $ne: null } };
+      if (values.length === 0) {
+        return { 'payee.transfer_acct': { $ne: null } };
+      }
       return { $and: values.map(v => ({ [field]: { $ne: v } })) };
     }
     case 'onBudget':
@@ -384,7 +393,7 @@ function accountConditionToTransferAcctAql(
     case 'contains': {
       if (typeof value !== 'string') return null;
       return {
-        'payee.transfer_acct.name': {
+        [`${field}.name`]: {
           $transform: '$lower',
           $like: `%${value}%`,
         },
@@ -393,7 +402,7 @@ function accountConditionToTransferAcctAql(
     case 'doesNotContain': {
       if (typeof value !== 'string') return null;
       return {
-        'payee.transfer_acct.name': {
+        [`${field}.name`]: {
           $transform: '$lower',
           $notlike: `%${value}%`,
         },
@@ -426,7 +435,8 @@ export function buildTransferInclusionFilter(
   ];
 
   const accountConditions = conditions.filter(
-    (c): c is AccountCondition => !c.customName && c.field === 'account',
+    (c): c is AccountCondition =>
+      !c.customName && (c.field === 'account' || c.field === 'account_group'),
   );
 
   if (accountConditions.length === 0) {
@@ -443,7 +453,11 @@ export function buildTransferInclusionFilter(
       // Unsupported op — fall back to default transfer exclusion
       return { $or: base };
     }
-    const clause = accountConditionToTransferAcctAql(invertedOp, cond.value);
+    const clause = accountConditionToTransferAcctAql(
+      cond.field,
+      invertedOp,
+      cond.value,
+    );
     if (clause == null) {
       return { $or: base };
     }
