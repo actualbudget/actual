@@ -16,6 +16,30 @@ const draft = {
 };
 
 describe('Amazon purchase notes', () => {
+  it('round-trips source truncation and recognizes older complete blocks', () => {
+    const partial = createAmazonPurchaseNote({
+      ...draft,
+      summaryTruncated: true,
+    });
+    expect(extractAmazonPurchaseNotes(partial)[0].summaryTruncated).toBe(true);
+    expect(
+      extractAmazonPurchaseNotes(createAmazonPurchaseNote(draft))[0]
+        .summaryTruncated,
+    ).toBeUndefined();
+  });
+  it('retains up to 4000 summary code points in the canonical block', () => {
+    const summary = 'Book '.repeat(500) + '📚';
+    const block = createAmazonPurchaseNote({ ...draft, summary });
+    expect(extractAmazonPurchaseNotes(block)[0].summary).toBe(summary);
+  });
+  it('recognizes a block when the summary boundary falls on whitespace', () => {
+    const block = createAmazonPurchaseNote({
+      ...draft,
+      summary: 'a'.repeat(3999) + ' b',
+    });
+    expect(extractAmazonPurchaseNotes(block)).toHaveLength(1);
+    expect(extractAmazonPurchaseNotes(block)[0].summary).toBe('a'.repeat(3999));
+  });
   it('updates the same email identity when its event kind is corrected', () => {
     const existing = upsertAmazonPurchaseNote('', {
       ...draft,
