@@ -69,7 +69,7 @@ export function SidebarBudgetName({
         <Text
           data-testid="budget-name"
           style={{
-            color: theme.sidebarHeaderText,
+            color: theme.sidebarBudgetName,
             fontSize: 13,
             fontWeight: 600,
             ...styles.ellipsisText,

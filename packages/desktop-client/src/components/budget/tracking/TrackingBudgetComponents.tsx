@@ -28,6 +28,7 @@ import type { SheetCellProps } from '#components/table';
 import { useCategoryScheduleGoalTemplateIndicator } from '#hooks/useCategoryScheduleGoalTemplateIndicator';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
+import { useGroupBudgetActions } from '#hooks/useGroupBudgetActions';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSheetValue } from '#hooks/useSheetValue';
 import { useUndo } from '#hooks/useUndo';
@@ -140,8 +141,30 @@ export function IncomeHeaderMonth() {
 export const GroupMonth = memo(function GroupMonth({
   month,
   group,
+  onBudgetAction,
 }: CategoryGroupMonthProps) {
   const { id } = group;
+  const canOpenBudgetMenu = !!onBudgetAction && !group.hidden;
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState({
+    crossOffset: 0,
+    offset: 0,
+  });
+  const triggerRef = useRef(null);
+
+  const onMenuAction = (
+    ...args: Parameters<NonNullable<typeof onBudgetAction>>
+  ) => {
+    onBudgetAction?.(...args);
+    setMenuOpen(false);
+  };
+
+  const { actions, onCopyUntilYearEnd } = useGroupBudgetActions(
+    group,
+    month,
+    onMenuAction,
+  );
 
   return (
     <View
@@ -151,18 +174,102 @@ export const GroupMonth = memo(function GroupMonth({
         backgroundColor: monthUtils.isCurrentMonth(month)
           ? theme.budgetHeaderCurrentMonth
           : theme.budgetHeaderOtherMonth,
+        '& .hover-visible': {
+          opacity: 0,
+          transition: 'opacity .25s',
+        },
+        '&:hover .hover-visible, & .hover-expand:focus-within .hover-visible, & .force-visible .hover-visible':
+          {
+            opacity: 1,
+          },
+        '& .hover-expand': {
+          maxWidth: 0,
+          overflow: 'hidden',
+          transition: 'max-width 0s .25s',
+        },
+        '&:hover .hover-expand, & .hover-expand:focus-within, & .hover-expand.force-visible':
+          {
+            maxWidth: '300px',
+            overflow: 'visible',
+            transition: 'max-width 0s linear 0s',
+          },
       }}
     >
-      <TrackingSheetCell
-        name="budgeted"
-        width="flex"
-        textAlign="right"
-        style={{ fontWeight: 600, ...styles.tnum }}
-        valueProps={{
-          binding: trackingBudget.groupBudgeted(id),
-          type: 'financial',
+      <View
+        ref={triggerRef}
+        style={{ flex: 1, flexDirection: 'row' }}
+        onContextMenu={e => {
+          if (!canOpenBudgetMenu) return;
+          e.preventDefault();
+          // Context menu events from the portaled menu also bubble to this cell.
+          if (menuOpen) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          setMenuPosition({
+            crossOffset: e.clientX - rect.left,
+            offset: e.clientY - rect.bottom,
+          });
+          setMenuOpen(true);
         }}
-      />
+      >
+        {canOpenBudgetMenu && (
+          <View
+            className={`hover-expand ${menuOpen ? 'force-visible' : ''}`}
+            style={{
+              flexDirection: 'row',
+              flexShrink: 0,
+              paddingLeft: 3,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderTopWidth: 1,
+              borderBottomWidth: 1,
+              borderColor: theme.tableBorder,
+            }}
+          >
+            <Button
+              variant="bare"
+              aria-label={t('Open budget menu for {{groupName}} group', {
+                groupName: group.name,
+              })}
+              onPress={() => {
+                setMenuPosition({ crossOffset: 2, offset: -4 });
+                setMenuOpen(true);
+              }}
+              style={{
+                padding: 3,
+              }}
+            >
+              <SvgCheveronDown
+                width={14}
+                height={14}
+                className="hover-visible"
+              />
+            </Button>
+
+            <Popover
+              triggerRef={triggerRef}
+              isOpen={menuOpen}
+              onOpenChange={() => setMenuOpen(false)}
+              placement="bottom left"
+              {...menuPosition}
+            >
+              <BudgetMenu
+                {...actions}
+                onCopyUntilYearEnd={onCopyUntilYearEnd}
+              />
+            </Popover>
+          </View>
+        )}
+        <TrackingSheetCell
+          name="budgeted"
+          width="flex"
+          textAlign="right"
+          style={{ fontWeight: 600, ...styles.tnum }}
+          valueProps={{
+            binding: trackingBudget.groupBudgeted(id),
+            type: 'financial',
+          }}
+        />
+      </View>
       <TrackingSheetCell
         name="spent"
         width="flex"
