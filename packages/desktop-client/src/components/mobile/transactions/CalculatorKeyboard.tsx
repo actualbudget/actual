@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { FocusEvent, ReactNode, Ref, RefObject } from 'react';
 import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -13,6 +13,7 @@ import { hapticKeyPress } from '#util/haptics';
 export const CALCULATOR_KEYBOARD_HEIGHT = 'min(400px, max(320px, 50dvh))';
 
 export const CalculatorKeyboard = memo(function CalculatorAmountInput({
+  keyboardRef,
   inputRef,
   header,
   isOpen,
@@ -24,7 +25,9 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
   onDismiss,
   onApply,
   onInteractionStart,
+  onBlur,
 }: {
+  readonly keyboardRef?: Ref<HTMLDivElement>;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly header?: ReactNode;
   readonly isOpen: boolean;
@@ -36,6 +39,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
   readonly onDismiss: () => void;
   readonly onApply: () => void;
   readonly onInteractionStart: () => void;
+  readonly onBlur?: (event: FocusEvent<HTMLDivElement>) => void;
 }) {
   const initialTransitionRef = useRef(false);
   const [isOpenDebounced, setIsOpenDebounced] = useState(false);
@@ -56,6 +60,10 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 
   return (
     <View
+      innerRef={keyboardRef}
+      // A closed keypad sits off screen; keep it out of reach of assistive tech
+      inert={!isOpenDebounced}
+      onBlur={onBlur}
       style={{
         background: theme.modalBackground,
         borderColor: theme.tooltipBorder,
@@ -75,7 +83,8 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
         transform: isOpenDebounced ? 'translateY(0)' : 'translateY(100%)',
         transitionProperty: 'transform',
         transitionDuration: '100ms',
-        zIndex: 10,
+        // Above sticky table headers and the mobile nav, below modals
+        zIndex: 300,
         ...styles.shadowLarge,
       }}
     >

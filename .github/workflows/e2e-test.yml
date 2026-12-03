@@ -232,6 +232,17 @@ jobs:
       # build-web artifact does not contain.
       - name: Build mobile web bundle
         run: yarn build:browser --mobile --skip-translations
+      - name: Cache CocoaPods
+        uses: ./.github/actions/cache-cocoapods
+      # The pod downloads occasionally fail, so install them in a retried step
+      # instead of as part of the test run.
+      - name: Install iOS native dependencies
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 15
+          command: yarn workspace mobile-client sync:ios
       - name: Run iOS app tests
         run: yarn workspace mobile-client test:ios
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

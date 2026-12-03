@@ -181,7 +181,7 @@ export function setGoal({ month, category, goal, long_goal }): Promise<void> {
 }
 
 export function setBuffer(month: string, amount: unknown): Promise<void> {
-  const existing = db.firstSync<Pick<db.DbZeroBudget, 'id'>>(
+  const existing = db.firstSync<Pick<db.DbZeroBudgetMonth, 'id'>>(
     `SELECT id FROM zero_budget_months WHERE id = ?`,
     [month],
   );
@@ -262,6 +262,74 @@ export async function copySinglePreviousMonth({
   });
 }
 
+function getGroupCategories(group: string): Promise<db.DbCategory[]> {
+  return db.all<db.DbCategory>(
+    `
+  SELECT c.*
+  FROM categories c
+  LEFT JOIN category_groups g ON c.cat_group = g.id
+  WHERE c.cat_group = ? AND c.tombstone = 0 AND c.hidden = 0 AND g.hidden = 0
+  `,
+    [group],
+  );
+}
+
+export async function copyGroupPreviousMonth({
+  month,
+  group,
+}: {
+  month: string;
+  group: string;
+}): Promise<void> {
+  const categories = await getGroupCategories(group);
+
+  await batchMessages(async () => {
+    for (const cat of categories) {
+      if (cat.is_income === 1 && !isTrackingBudget()) {
+        continue;
+      }
+      await copySinglePreviousMonth({ month, category: cat.id });
+    }
+  });
+}
+
+export async function setGroupNMonthAvg({
+  month,
+  N,
+  group,
+}: {
+  month: string;
+  N: number;
+  group: string;
+}): Promise<void> {
+  const categories = await getGroupCategories(group);
+
+  await batchMessages(async () => {
+    for (const cat of categories) {
+      if (cat.is_income === 1 && !isTrackingBudget()) {
+        continue;
+      }
+      await setNMonthAvg({ month, N, category: cat.id });
+    }
+  });
+}
+
+export async function copyGroupUntilYearEnd({
+  month,
+  group,
+}: {
+  month: string;
+  group: string;
+}): Promise<void> {
+  const categories = await getGroupCategories(group);
+
+  await batchMessages(async () => {
+    for (const cat of categories) {
+      await copyUntilYearEnd({ month, category: cat.id });
+    }
+  });
+}
+
 export async function setZero({ month }: { month: string }): Promise<void> {
   const categories = await db.all<db.DbViewCategory>(
     'SELECT * FROM v_categories WHERE tombstone = 0',
@@ -282,7 +350,7 @@ export async function set3MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -317,7 +385,7 @@ export async function set12MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c
@@ -341,7 +409,7 @@ export async function set6MonthAvg({
 }: {
   month: string;
 }): Promise<void> {
-  const categories = await db.all<db.DbViewCategoryWithGroupHidden>(
+  const categories = await db.all<db.DbCategory>(
     `
   SELECT c.*
   FROM categories c

@@ -41,9 +41,11 @@ import {
   normalizeDateRange,
 } from '#components/util/betweenRange';
 import { GenericInput } from '#components/util/GenericInput';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
@@ -105,9 +107,16 @@ function ConfigureField<T extends RuleConditionEntity>({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const accounts = useAccounts();
+  const accountGroups = useAccountGroups();
+  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const categories = useCategories();
   const payees = usePayees();
-  const field = initialField === 'category_group' ? 'category' : initialField;
+  const field =
+    initialField === 'category_group'
+      ? 'category'
+      : initialField === 'account_group'
+        ? 'account'
+        : initialField;
   const [subfield, setSubfield] = useState(initialSubfield);
   const fieldOptions = subfieldToOptions(field, subfield);
   const inputRef = useRef<AmountInputRef>(null);
@@ -132,7 +141,11 @@ function ConfigureField<T extends RuleConditionEntity>({
   const isBetweenOp = (op: T['op']) => op === 'isbetween';
   // Ranges aren't offered on the inflow/outflow subfields, matching the rules
   // editor (see `ConditionsList` in `RuleEditor`)
-  let ops = getValidOps(field).filter(
+  let ops = getValidOps(
+    field === 'account' && subfield === 'account_group'
+      ? 'account_group'
+      : field,
+  ).filter(
     op => !isBetweenOp(op) || !(fieldOptions?.inflow || fieldOptions?.outflow),
   );
 
@@ -184,6 +197,10 @@ function ConfigureField<T extends RuleConditionEntity>({
     if (typeof value !== 'string') {
       return '';
     }
+    if (field === 'account' && subfield === 'account_group') {
+      const group = accountGroups.data?.find(group => group.id === value);
+      return group?.name ?? '';
+    }
     if (field === 'account') {
       const account = accounts.data?.find(account => account.id === value);
       return account?.name ?? '';
@@ -213,6 +230,11 @@ function ConfigureField<T extends RuleConditionEntity>({
   const resolveTextToId = (field: string, subfield: string, value: unknown) => {
     if (typeof value !== 'string') {
       return null;
+    }
+    if (field === 'account' && subfield === 'account_group') {
+      const matches =
+        accountGroups.data?.filter(group => group.name === value) ?? [];
+      return matches.length === 1 ? matches[0].id : null;
     }
     if (field === 'account') {
       const matches =
@@ -344,9 +366,15 @@ function ConfigureField<T extends RuleConditionEntity>({
   };
 
   const subfieldSelectOptions = (
-    field: 'amount' | 'date' | 'category',
+    field: 'amount' | 'date' | 'category' | 'account',
   ): Array<readonly [string, string]> => {
     switch (field) {
+      case 'account':
+        return [
+          ['account', t('Account')],
+          ['account_group', t('Account group')],
+        ];
+
       case 'amount':
         return [
           ['amount', t('Amount')],
@@ -376,7 +404,11 @@ function ConfigureField<T extends RuleConditionEntity>({
     <FocusScope>
       <View style={{ marginBottom: 10 }}>
         <SpaceBetween style={{ alignItems: 'flex-start' }}>
-          {field === 'amount' || field === 'date' || field === 'category' ? (
+          {field === 'amount' ||
+          field === 'date' ||
+          field === 'category' ||
+          (field === 'account' &&
+            (isAccountGroupsEnabled || subfield === 'account_group')) ? (
             <Select
               options={subfieldSelectOptions(field)}
               value={subfield}
@@ -391,6 +423,16 @@ function ConfigureField<T extends RuleConditionEntity>({
                     (sub === 'amount-inflow' || sub === 'amount-outflow'))
                 ) {
                   dispatch({ type: 'set-op', op: 'is' });
+                }
+
+                if (field === 'account') {
+                  if (isNoValueAccountOp(op)) {
+                    dispatch({ type: 'set-op', op: 'is' });
+                  }
+                  dispatch({
+                    type: 'set-value',
+                    value: isMultiIdOp(op) ? [] : '',
+                  });
                 }
               }}
             />
@@ -498,7 +540,7 @@ function ConfigureField<T extends RuleConditionEntity>({
             }
           }
 
-          if (field === 'category') {
+          if (field === 'category' || field === 'account') {
             storableField = subfield;
           }
 
@@ -551,7 +593,9 @@ function ConfigureField<T extends RuleConditionEntity>({
               ref={inputRef}
               // @ts-expect-error - fix me
               field={
-                field === 'date' || field === 'category' ? subfield : field
+                field === 'date' || field === 'category' || field === 'account'
+                  ? subfield
+                  : field
               }
               // @ts-expect-error - fix me
               type={
@@ -848,7 +892,10 @@ export function FilterButton<T extends RuleConditionEntity>({
             element instanceof HTMLElement &&
             (element.closest('[data-testid="account-autocomplete-modal"]') ||
               element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]'))
+              element.closest('[data-testid="category-autocomplete-modal"]') ||
+              element.closest(
+                '[data-testid="account-group-autocomplete-modal"]',
+              ))
           ) {
             return false;
           }
