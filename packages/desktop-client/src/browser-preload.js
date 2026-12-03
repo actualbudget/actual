@@ -1,4 +1,7 @@
-import { startBrowserBackend } from '@actual-app/core/platform/client/browser-preload';
+import {
+  resolveStorageBackend,
+  startBrowserBackend,
+} from '@actual-app/core/platform/client/browser-preload';
 import * as Platform from '@actual-app/core/shared/platform';
 import { registerSW } from 'virtual:pwa-register';
 
@@ -6,9 +9,16 @@ import { registerSW } from 'virtual:pwa-register';
 import packageJson from '../package.json';
 
 import SharedBrowserServerWorker from './shared-browser-server.ts?sharedworker';
+import { RELOAD_FROM_SERVER_SEARCH } from './util/reloadFromServer';
 import { computeClientVersion } from './util/versions';
 
 const backendWorkerUrl = new URL('./browser-server.js', import.meta.url);
+
+// Drop the marker left by reloadFromServer() so that later reloads of this tab
+// are served from the service worker cache again and keep working offline.
+if (window.location.search === RELOAD_FROM_SERVER_SEARCH) {
+  window.history.replaceState(null, '', window.location.pathname);
+}
 
 // This file installs global variables that the app expects.
 // Normally these are already provided by electron, but in a real
@@ -36,6 +46,11 @@ const isOpenIdCallback = window.location.pathname
   .replace(/\/+$/, '')
   .endsWith('/openid-cb');
 
+// Which engine the backend uses for budget files: `?storage=opfs` once, or
+// the choice stored by the experimental setting. Resolved on the main
+// thread because the worker needs it in its init message.
+const storageBackend = resolveStorageBackend();
+
 // *** Start the backend ***
 //
 // The multi-tab coordinator (leader/follower over SharedWorker), the direct
@@ -50,6 +65,7 @@ const worker = startBrowserBackend({
     isDev: IS_DEV,
     publicUrl: import.meta.env.BASE_URL.slice(0, -1),
     hash: import.meta.env.REACT_APP_BACKEND_WORKER_HASH,
+    storageBackend,
   },
   createSharedWorker: () =>
     new SharedBrowserServerWorker({ name: 'actual-backend' }),
