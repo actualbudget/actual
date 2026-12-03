@@ -201,7 +201,7 @@ jobs:
       queue: max
       cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
       id-token: write
     timeout-minutes: 60
     defaults:
@@ -259,6 +259,16 @@ jobs:
           path: |
             packages/mobile-client/build/app-release-signed.apk
             packages/mobile-client/build/app-release-signed.aab
+
+      - name: Upload APK to GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cp packages/mobile-client/build/app-release-signed.apk Actual-android.apk
+          gh release upload "$TAG" Actual-android.apk
 
       - name: Install Fastlane
         run: |
