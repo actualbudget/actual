@@ -26,6 +26,27 @@ test.describe('Schedules', () => {
     await page?.close();
   });
 
+  async function addWeeklyHomeDepotSchedule() {
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'HSBC',
+      amount: 25,
+    });
+    await scheduleEditModal.locator
+      .getByRole('checkbox', { name: 'Repeats' })
+      .check();
+    await scheduleEditModal.locator
+      .getByRole('button', { name: 'Every month on the 1st' })
+      .click();
+    // The start date calendar opens with the picker and covers the controls
+    await page.getByRole('textbox', { name: 'From' }).press('Enter');
+    await page.getByRole('button', { name: 'Months' }).click();
+    await page.getByRole('button', { name: 'Weeks' }).click();
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await scheduleEditModal.add();
+  }
+
   test('finds schedules from the page menu', async () => {
     await page.getByRole('button', { name: 'Menu' }).first().click();
     await page.getByRole('button', { name: 'Find schedules' }).click();
@@ -253,24 +274,7 @@ test.describe('Schedules', () => {
   });
 
   test('posts a later upcoming occurrence on its own date', async () => {
-    const scheduleEditModal = await schedulesPage.addNewSchedule();
-    await scheduleEditModal.fill({
-      payee: 'Home Depot',
-      account: 'HSBC',
-      amount: 25,
-    });
-    await scheduleEditModal.locator
-      .getByRole('checkbox', { name: 'Repeats' })
-      .check();
-    await scheduleEditModal.locator
-      .getByRole('button', { name: 'Every month on the 1st' })
-      .click();
-    // The start date calendar opens with the picker and covers the controls
-    await page.getByRole('textbox', { name: 'From' }).press('Enter');
-    await page.getByRole('button', { name: 'Months' }).click();
-    await page.getByRole('button', { name: 'Weeks' }).click();
-    await page.getByRole('button', { name: 'Apply' }).click();
-    await scheduleEditModal.add();
+    await addWeeklyHomeDepotSchedule();
 
     // Upcoming rows come first, newest first: 01/08, then 01/01 (due)
     const accountPage = await navigation.goToAccountPage('HSBC');
@@ -284,6 +288,25 @@ test.describe('Schedules', () => {
     await expect(homeDepot.filter({ hasText: 'Due' })).toHaveCount(0);
 
     await accountPage.selectNthTransaction(0);
+    await accountPage.clickSelectAction(/^Post transaction$/);
+
+    await expect(homeDepot.filter({ hasText: 'Upcoming' })).toHaveCount(0);
+    await expect(homeDepot.filter({ hasText: '01/08/2017' })).toHaveCount(1);
+    await expect(homeDepot.filter({ hasText: '01/01/2017' })).toHaveCount(1);
+  });
+
+  test('posts selected occurrences in date order', async () => {
+    await addWeeklyHomeDepotSchedule();
+
+    const accountPage = await navigation.goToAccountPage('HSBC');
+    const homeDepot = accountPage.transactionTableRow.filter({
+      hasText: 'Home Depot',
+    });
+    await expect(homeDepot).toHaveCount(2);
+
+    // Select the later date first
+    await accountPage.selectNthTransaction(0);
+    await accountPage.selectNthTransaction(1);
     await accountPage.clickSelectAction(/^Post transaction$/);
 
     await expect(homeDepot.filter({ hasText: 'Upcoming' })).toHaveCount(0);
