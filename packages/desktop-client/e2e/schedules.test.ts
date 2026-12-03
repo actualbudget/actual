@@ -194,7 +194,9 @@ test.describe('Schedules', () => {
       })
       .toEqual(expectedDates);
 
-    await expect(popover).toMatchThemeScreenshots();
+    await expect(popover).toMatchThemeScreenshots({
+      mask: [popover.locator('#start')],
+    });
   });
 
   test('shows a scheduled split transfer in its destination account', async () => {
