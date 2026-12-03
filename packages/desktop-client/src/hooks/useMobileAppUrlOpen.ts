@@ -153,7 +153,8 @@ async function importOpenedFile(
       );
       return;
     }
-    dispatch(setAppState({ loadingText: t('Importing budget...') }));
+    const loadingText = t('Importing budget...');
+    dispatch(setAppState({ loadingText }));
     try {
       // Not the importBudget action: when that fails, the store shows the
       // error's code as a notification of its own.
@@ -174,7 +175,10 @@ async function importOpenedFile(
         void navigate('/budget');
       }
     } finally {
-      dispatch(setAppState({ loadingText: null }));
+      // Left alone if something else has started loading in the meantime.
+      if (store.getState().app.loadingText === loadingText) {
+        dispatch(setAppState({ loadingText: null }));
+      }
     }
     return;
   }
