@@ -83,6 +83,12 @@ export type CalculatorAmountInputProps = {
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
+  /**
+   * For amounts that are saved as soon as they change: only Apply (or Enter)
+   * keeps an edit, leaving the field any other way throws it away. Only the
+   * calculator has an Apply, so the regular amount input ignores this.
+   */
+  discardOnBlur?: boolean;
   autoFocus?: boolean;
   autoFocusDelay?: number;
   autoFocusIndirect?: boolean;
@@ -113,6 +119,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   onChange,
   onFocus,
   onBlur,
+  discardOnBlur = false,
   negate = false,
   autoFocus = false,
   autoFocusDelay,
@@ -136,10 +143,16 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const [hideFraction] = useSyncedPref('hideFraction');
   const autoDecimals =
     String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
+  // Thousands are grouped with a space in some number formats, which reads as
+  // a gap between two numbers in an expression
+  const formatInteger = useCallback(
+    (integer: number) => removeSpaces(format.forEdit(integer)),
+    [format],
+  );
   const formatAmount = useCallback(
     (amount: number) =>
-      amount === 0 ? '' : format.forEdit(amountToInteger(amount)),
-    [format],
+      amount === 0 ? '' : formatInteger(amountToInteger(amount)),
+    [formatInteger],
   );
   const setCaret = useCaretAfterRender(inputRef);
 
@@ -150,6 +163,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const valueIsNegative = () =>
     isNegativeAmount(negate && value === 0 ? -value : value);
   const [isNegative, setIsNegative] = useState(valueIsNegative);
+  const revertToValue = () => {
+    setLiveValue(value);
+    setExpression(formatSettled(value));
+    setIsNegative(valueIsNegative());
+  };
 
   const blurRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<HTMLDivElement>(null);
@@ -160,6 +178,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     !!keyboardRef.current?.contains(target);
   const [focused, setFocused] = useState(false);
   const isKeepingFocusRef = useRef(false);
+  const isApplyingRef = useRef(false);
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -233,10 +252,14 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
 
     setFocused(false);
-    setExpression(formatSettled(liveValue));
-    followAmountSign();
-    if (value !== liveValue) {
-      onChange?.(liveValue);
+    if (discardOnBlur && !isApplyingRef.current) {
+      revertToValue();
+    } else {
+      setExpression(formatSettled(liveValue));
+      followAmountSign();
+      if (value !== liveValue) {
+        onChange?.(liveValue);
+      }
     }
     onBlur?.(e);
   };
@@ -302,7 +325,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       SINGLE_NUMBER.test(pasted)
         ? currencyToInteger(pasted)
         : null;
-    const inserted = amount === null ? pasted : format.forEdit(amount);
+    const inserted = amount === null ? pasted : formatInteger(amount);
     setCaret(from + inserted.length);
     onChangeExpression(text.slice(0, from) + inserted + text.slice(to));
   };
@@ -310,9 +333,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const valueRef = useRef(value);
   if (value !== valueRef.current) {
     valueRef.current = value;
-    setIsNegative(valueIsNegative());
-    setLiveValue(value);
-    setExpression(formatSettled(value));
+    revertToValue();
   }
 
   const toggleSign = () => {
@@ -330,7 +351,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const apply = () => {
     stopKeepFocus();
+    // Moving focus away ends the edit, which saves the amount
+    isApplyingRef.current = true;
     blurRef.current?.focus();
+    isApplyingRef.current = false;
     onEnter?.(liveValue);
   };
 
@@ -349,7 +373,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       data-testid="amount-input"
       type="text"
       value={expression}
-      placeholder="0.00"
+      placeholder={formatInteger(0)}
       onChange={e =>
         onTypeExpression(
           e.target.value,
@@ -483,8 +507,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
         }}
         onDismiss={() => {
           stopKeepFocus();
-          setLiveValue(value);
-          setIsNegative(valueIsNegative());
+          revertToValue();
           setTimeout(() => {
             blurRef.current?.focus();
           }, 0);
@@ -517,12 +540,13 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   // Deleting a number's last digit clears it. Inside an expression it stays
   // 0.00 instead, so the expression still adds up.
   const isLast = text.slice(end).trim() === '';
-  const formatted =
+  const formatted = removeSpaces(
     isZeroed && !isLast
       ? appendDecimals('0')
       : digits === '' || isZeroed
         ? ''
-        : appendDecimals(digits);
+        : appendDecimals(digits),
+  );
   const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 
   return {
@@ -568,6 +592,10 @@ function isNumberEdit(before: string, after: string) {
   return (
     after.slice(joined.start, joined.end).split(decimalSeparator).length > 2
   );
+}
+
+function removeSpaces(text: string) {
+  return text.replace(/\s/g, '');
 }
 
 function isNegativeAmount(value: number) {
