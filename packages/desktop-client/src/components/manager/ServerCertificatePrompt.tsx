@@ -18,8 +18,8 @@ type ServerCertificatePromptProps = {
   onTrust: () => void;
 };
 
-// Shown by the native apps when they refused the server's certificate, so the
-// user can check its fingerprint and choose to trust it.
+// Shown by the mobile and desktop apps when they refused the server's
+// certificate, so the user can check its fingerprint and choose to trust it.
 export function ServerCertificatePrompt({
   url,
   fingerprint,

@@ -41,6 +41,11 @@ import {
 import { getMenu } from './menu';
 import { retry as promiseRetry } from './retry';
 import type { AppInitFailurePayload } from './server';
+import {
+  getRejectedServerCertificate,
+  getTrustedCertificatesPath,
+  trustServerCertificate,
+} from './server-certificates';
 import { isInternalUrl } from './trusted-url';
 import {
   get as getWindowState,
@@ -321,6 +326,15 @@ async function createBackgroundProcess() {
       ACTUAL_SERVER_SELF_SIGNED_CERT: globalPrefs['server-self-signed-cert'],
     };
   }
+
+  // Certificates the user trusted by their fingerprint (see
+  // server-certificates.ts).
+  envVariables = {
+    ...envVariables,
+    ACTUAL_TRUSTED_SERVER_CERTIFICATES: getTrustedCertificatesPath(
+      process.env.ACTUAL_DATA_DIR!,
+    ),
+  };
 
   let forkOptions: ForkOptions = {
     stdio: 'pipe',
@@ -758,6 +772,29 @@ ipcMain.handle('restart-server', () => {
 
   void createBackgroundProcess();
 });
+
+ipcMain.handle(
+  'get-rejected-server-certificate',
+  async (_event, url: string) => {
+    const globalPrefs = await loadGlobalPrefs();
+    return getRejectedServerCertificate(
+      getTrustedCertificatesPath(process.env.ACTUAL_DATA_DIR!),
+      url,
+      globalPrefs['server-self-signed-cert'],
+    );
+  },
+);
+
+ipcMain.handle(
+  'trust-server-certificate',
+  (_event, url: string, fingerprint: string) => {
+    trustServerCertificate(
+      getTrustedCertificatesPath(process.env.ACTUAL_DATA_DIR!),
+      url,
+      fingerprint,
+    );
+  },
+);
 
 // Lets the user pick a new budget data folder from the startup error screen,
 // when the backend (which normally owns the global preferences) is not
