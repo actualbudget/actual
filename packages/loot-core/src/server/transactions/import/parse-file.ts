@@ -170,7 +170,11 @@ async function parseXLSX(
 
   let contents: string;
   try {
-    contents = await xlsx2csv(bytes);
+    contents = await xlsx2csv(
+      bytes,
+      Math.max(0, options.skipStartLines || 0),
+      Math.max(0, options.skipEndLines || 0),
+    );
   } catch (err) {
     return {
       errors: [
@@ -180,7 +184,12 @@ async function parseXLSX(
     };
   }
 
-  return parseCSVContents(contents, { ...options, delimiter: ',' });
+  return parseCSVContents(contents, {
+    ...options,
+    delimiter: ',',
+    skipStartLines: 0,
+    skipEndLines: 0,
+  });
 }
 
 function parseCSVContents(

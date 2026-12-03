@@ -412,6 +412,21 @@ describe('File import', () => {
     ]);
   });
 
+  test('xlsx import skips worksheet rows, not lines of text', async () => {
+    const filepath = __dirname + '/../../../mocks/files/multi-line-cells.xlsx';
+    const options = { hasHeaderRow: true, skipStartLines: 1, skipEndLines: 1 };
+
+    const { errors, transactions } = await parseFile(filepath, options);
+    expect(errors).toEqual([]);
+    expect(transactions).toEqual([
+      { Date: '2026-01-05', Payee: 'Coffee Shop', Amount: '-3.5' },
+    ]);
+
+    const tooMany = await parseFile(filepath, { ...options, skipEndLines: 3 });
+    expect(tooMany.transactions).toEqual([]);
+    expect(tooMany.errors[0].message).toContain('Cannot skip more lines');
+  });
+
   test('xlsx import rejects a file that is not a workbook', async () => {
     const { errors, transactions } = await parseFile(
       __dirname + '/../../../mocks/files/not-a-workbook.xlsx',

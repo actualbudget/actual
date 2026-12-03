@@ -69,9 +69,14 @@ function resolvePath(target: string): string {
 
 /**
  * Convert the active worksheet of an .xlsx file to CSV text, like "Save as
- * CSV" in a spreadsheet app, so the CSV importer can read it.
+ * CSV" in a spreadsheet app, so the CSV importer can read it. The skip counts
+ * are worksheet rows: a cell may hold several lines of text.
  */
-export async function xlsx2csv(bytes: Uint8Array): Promise<string> {
+export async function xlsx2csv(
+  bytes: Uint8Array,
+  skipStart = 0,
+  skipEnd = 0,
+): Promise<string> {
   const files = safeUnzip(bytes);
   // The root element of a file in the archive, if it is there.
   const read = async (
@@ -172,5 +177,11 @@ export async function xlsx2csv(bytes: Uint8Array): Promise<string> {
     );
   }
 
-  return stringify(Array.from(rows, row => row ?? []));
+  const skipped = skipStart + skipEnd;
+  if (skipped > 0 && skipped >= rows.length) {
+    throw new Error('Cannot skip more lines than exist in the file');
+  }
+  return stringify(
+    Array.from(rows, row => row ?? []).slice(skipStart, rows.length - skipEnd),
+  );
 }
