@@ -64,6 +64,9 @@ const subtleWeightOnDark = 0.28;
 
 const statusFillLightness = { light: 0.94, dark: 0.46 };
 const statusFillSubtleLightness = { light: 0.97, dark: 0.37 };
+const oliveHue = 100;
+const oliveBand = 35;
+const oliveShift = 35;
 
 const toOklch = converter('oklch');
 const cache = new Map<string, AccentSet>();
@@ -85,6 +88,14 @@ function atLightness(color: ReturnType<typeof toColor>, lightness: number) {
       'rgb',
     ),
   );
+}
+
+function withoutOlive(color: ReturnType<typeof toColor>) {
+  const distance = Math.abs((color.h ?? 0) - oliveHue);
+  if (color.h == null || distance >= oliveBand) {
+    return color;
+  }
+  return { ...color, h: color.h - oliveShift * (1 - distance / oliveBand) };
 }
 
 function withLightness(css: string, lightness: number) {
@@ -242,8 +253,9 @@ export function deriveStatus(
 
   const input = toColor(status);
   const tone = toColor(surface).l > 0.5 ? 'light' : 'dark';
-  const fill = atLightness(input, statusFillLightness[tone]);
-  const fillSubtle = atLightness(input, statusFillSubtleLightness[tone]);
+  const fillBase = tone === 'dark' ? withoutOlive(input) : input;
+  const fill = atLightness(fillBase, statusFillLightness[tone]);
+  const fillSubtle = atLightness(fillBase, statusFillSubtleLightness[tone]);
   const surfaces = [surface, page, mobilePage];
   const [text, textOnSubtle, textStrong] = nearestWithContrasts(status, [
     { backgrounds: [...surfaces, fill], target: textContrast },
