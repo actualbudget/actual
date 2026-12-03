@@ -8,7 +8,10 @@ import type {
   ForecastSource,
 } from '#types/models/forecast';
 
-import { resolveForecastAccounts } from './forecast-accounts';
+import {
+  expandAccountGroupConditions,
+  resolveForecastAccounts,
+} from './forecast-accounts';
 import type {
   AccountWithComputedBalance,
   DbAccountForRules,
@@ -113,7 +116,7 @@ export async function generateForecast({
   }
 
   const { filterInfo, plainConditions, resolvedConditionsOp } = buildFilterInfo(
-    conditions,
+    await expandAccountGroupConditions(conditions),
     conditionsOp,
   );
   let accounts = await resolveForecastAccounts({

@@ -1,18 +1,35 @@
 import i18next from 'i18next';
-import type { TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { translateBudgetTemplateNotification } from './mutations';
 
-const t = ((key: string, options?: Record<string, unknown>) => {
-  if (!options) {
-    return `translated:${key}`;
-  }
-  return `${key}:${JSON.stringify(options)}`;
-}) as TFunction;
+const mockI18n = i18next.createInstance();
+void mockI18n
+  .use({
+    type: 'postProcessor',
+    name: 'mock',
+    process: (
+      _value: string,
+      key: string | string[],
+      options: Record<string, unknown>,
+    ) => {
+      const { interpolationkey: _interpolationkey, ...rest } = options;
+      const message = String(key);
+      return Object.keys(rest).length === 0
+        ? `translated:${message}`
+        : `${message}:${JSON.stringify(rest)}`;
+    },
+  })
+  .init({
+    lng: 'en',
+    initAsync: false,
+    resources: { en: { translation: {} } },
+    postProcess: ['mock'],
+  });
+const t = mockI18n.t;
 
 const pluralI18n = i18next.createInstance();
-const pluralT = pluralI18n.t.bind(pluralI18n) as TFunction;
+const pluralT = pluralI18n.t.bind(pluralI18n);
 const cleanupAppliedMessage =
   'Successfully returned funds from $t(budget-template-source, {"count": {{sourceCount}}}) and funded $t(budget-template-sinking-fund, {"count": {{sinkCount}}}).';
 const cleanupAppliedWithErrorsMessage = `${cleanupAppliedMessage} There were errors interpreting some templates:`;
