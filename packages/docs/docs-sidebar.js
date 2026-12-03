@@ -198,6 +198,7 @@ const sidebars = {
         },
         'settings/index',
         'custom-themes',
+        'custom-themes-variables',
         'notifications',
         {
           type: 'category',
@@ -306,6 +307,7 @@ const sidebars = {
           collapsed: true,
           items: [
             'troubleshooting/server',
+            'troubleshooting/browser-storage',
             'troubleshooting/shared-array-buffer',
             'troubleshooting/data-folder-access',
             'troubleshooting/reset_password',
@@ -379,6 +381,7 @@ const sidebars = {
             'contributing/leadership/funding',
             'contributing/leadership/triaging-issues',
             'contributing/leadership/new-core-contributors-guide',
+            'contributing/leadership/maintainer-onboarding',
             'contributing/leadership/architecture-decision-records',
             'contributing/leadership/cursor-ide',
             'contributing/leadership/paying-contributors',

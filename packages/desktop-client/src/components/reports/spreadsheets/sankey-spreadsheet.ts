@@ -2248,7 +2248,7 @@ export function convertToSankeyData(
     return {
       key,
       name: data.labelKey
-        ? t(data.labelKey, data.labelParams)
+        ? t(data.labelKey, data.labelParams ?? {})
         : (data.name ?? key),
       percentageLabel: data.percentageLabel ?? '',
       color: data.color ?? undefined,
