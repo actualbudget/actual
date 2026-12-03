@@ -26,6 +26,7 @@ export type CategorizationQueryRow = {
   imported_payee?: string | null;
   is_child?: boolean;
   is_parent?: boolean;
+  notes?: string | null;
   parent_id?: string | null;
   payee?: string | null;
   payeeTransferAccount?: string | null;
@@ -54,6 +55,7 @@ const categorizationTransactionFields = [
   'category',
   'payee',
   'imported_payee',
+  'notes',
   'is_parent',
   'is_child',
   'parent_id',
@@ -117,6 +119,7 @@ export function toCategorizationTransactionSnapshot(
     importedPayee: row.imported_payee,
     isChild: row.is_child,
     isParent: row.is_parent,
+    notes: row.notes,
     parentId: row.parent_id,
     payeeId: row.payee,
     payeeIsTransfer: Boolean(row.payeeTransferAccount),

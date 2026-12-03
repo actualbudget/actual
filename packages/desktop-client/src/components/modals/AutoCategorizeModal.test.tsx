@@ -403,8 +403,21 @@ describe('AutoCategorizeModal selected scope', () => {
     );
   });
 
-  it('loads reviewed receipt evidence only after disclosure acceptance', async () => {
+  it('sends only disclosed receipt and Amazon evidence after acceptance', async () => {
     const user = userEvent.setup();
+    mocks.aqlQuery.mockResolvedValueOnce({
+      data: [
+        {
+          account: 'account-1',
+          amount: -1234,
+          date: '2026-08-01',
+          id: 'checked-expense',
+          imported_payee: 'Amazon',
+          notes:
+            'private-note-sentinel\n[amazon-purchase v1 msg:private-source]\nOrder: Unknown\nEvent date: Unknown\nCurrency: Unknown\nAmount: Unknown\nSummary: Hiking boots\n[/amazon-purchase]',
+        },
+      ],
+    });
     mocks.send.mockImplementation(
       async (
         name: string,
@@ -450,8 +463,12 @@ describe('AutoCategorizeModal selected scope', () => {
     );
     expect(mocks.send).not.toHaveBeenCalledWith('receipts/list');
     expect(
+      mocks.send.mock.calls.some(([name]) => name === 'finance-categorize'),
+    ).toBe(false);
+    expect(
       screen.getByText(/up to 4,000 characters of the reviewed OCR transcript/),
     ).toBeVisible();
+    expect(screen.getByText(/marked Amazon purchase details/)).toBeVisible();
     await user.click(
       screen.getByRole('checkbox', {
         name: 'I understand and want to generate suggestions for this run',
@@ -468,6 +485,7 @@ describe('AutoCategorizeModal selected scope', () => {
         categories: expect.any(Array),
         candidates: expect.arrayContaining([
           expect.objectContaining({
+            amazon: { purchases: [{ summary: 'Hiking boots' }] },
             receipt: {
               merchant: 'Corner Shop',
               transcript: 'Reviewed apples and milk receipt transcript',
@@ -478,6 +496,12 @@ describe('AutoCategorizeModal selected scope', () => {
     });
     expect(JSON.stringify(mocks.send.mock.calls)).not.toContain('line_items');
     expect(JSON.stringify(mocks.send.mock.calls)).not.toContain('Visa 1234');
+    expect(JSON.stringify(mocks.send.mock.calls)).not.toContain(
+      'private-note-sentinel',
+    );
+    expect(JSON.stringify(mocks.send.mock.calls)).not.toContain(
+      'private-source',
+    );
   });
 
   it('explains zero-value rows that are skipped from a mixed selected scope', async () => {
