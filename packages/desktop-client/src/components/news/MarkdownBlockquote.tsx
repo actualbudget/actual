@@ -9,6 +9,7 @@ import {
 } from '@actual-app/components/icons/v1';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
+import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 import { Alert } from '#components/alerts';
@@ -30,8 +31,8 @@ const admonitionStyles: Record<AdmonitionType, ComponentProps<typeof Alert>> = {
   },
   info: {
     icon: SvgInformationOutline,
-    color: theme.pillTextSelected,
-    backgroundColor: theme.pillBackgroundSelected,
+    color: theme.infoText,
+    backgroundColor: theme.infoBackground,
   },
   warning: {
     icon: SvgExclamationOutline,
@@ -96,11 +97,11 @@ export function MarkdownBlockquote({
 
   return (
     <Alert {...admonitionStyles[marker.type]} style={{ margin: '10px 0' }}>
-      <View style={{ gap: 4 }}>
+      <View style={{ gap: spacing.xs }}>
         <Text
+          size="small"
           style={{
             fontWeight: 700,
-            fontSize: 12,
             textTransform: 'uppercase',
             letterSpacing: 0.5,
           }}

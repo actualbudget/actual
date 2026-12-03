@@ -1,18 +1,23 @@
 import { useEffect, useMemo } from 'react';
 
-import darkThemeCss from '@actual-app/components/themes/dark.css?inline';
-import lightThemeCss from '@actual-app/components/themes/light.css?inline';
-import midnightThemeCss from '@actual-app/components/themes/midnight.css?inline';
-import paletteCss from '@actual-app/components/themes/palette.css?inline';
+import {
+  darkThemeCss,
+  lightThemeCss,
+  midnightThemeCss,
+  paletteCss,
+} from '@actual-app/components/themes';
+import sidebarRedesignLightCss from '@actual-app/components/themes/sidebar-redesign-light.css?inline';
 import type { DarkTheme, Theme } from '@actual-app/core/types/prefs';
 
 import { useGlobalPref } from '#hooks/useGlobalPref';
 
 import {
+  buildCustomThemeCss,
   isBaseTheme,
   migrateLegacyOverride,
   parseInstalledTheme,
-  validateThemeCss,
+  usesRedesignSidebarPalette,
+  validateThemeCssSafely,
 } from './customThemes';
 
 const themes = {
@@ -103,20 +108,33 @@ export function ThemeStyle() {
     'installedCustomDarkTheme',
   );
 
+  const [customCssOverride] = useGlobalPref('customCssOverride');
+
   // Rendered rather than injected from an effect so the CSS variables exist
   // in the same commit as any consumer effect that reads them.
+  const customLightTheme = parseInstalledTheme(installedCustomLightThemeJson);
   const themeColors =
-    getBaseThemeColors(
-      parseInstalledTheme(installedCustomLightThemeJson)?.baseTheme,
-    ) ?? getBaseThemeColors(activeTheme === 'auto' ? 'light' : activeTheme);
+    getBaseThemeColors(customLightTheme?.baseTheme) ??
+    getBaseThemeColors(activeTheme === 'auto' ? 'light' : activeTheme);
 
   if (!themeColors) return null;
+
+  const sidebarRedesignCss =
+    themeColors === themes.light.colors &&
+    usesRedesignSidebarPalette(
+      [customLightTheme?.cssContent, customCssOverride]
+        .map(css => validateThemeCssSafely(css))
+        .join('\n'),
+    )
+      ? sidebarRedesignLightCss
+      : null;
 
   if (activeTheme !== 'auto') {
     return (
       <>
         <style>{paletteCss}</style>
         <style>{themeColors}</style>
+        {sidebarRedesignCss != null && <style>{sidebarRedesignCss}</style>}
       </>
     );
   }
@@ -133,6 +151,11 @@ export function ThemeStyle() {
     <>
       <style>{paletteCss}</style>
       <style media="(prefers-color-scheme: light)">{themeColors}</style>
+      {sidebarRedesignCss != null && (
+        <style media="(prefers-color-scheme: light)">
+          {sidebarRedesignCss}
+        </style>
+      )}
       <style media="(prefers-color-scheme: dark)">{darkColors}</style>
     </>
   );
@@ -155,54 +178,26 @@ export function CustomThemeStyle() {
     'installedCustomDarkTheme',
   );
   const [customCssOverride] = useGlobalPref('customCssOverride');
+  const [darkThemePreference] = usePreferredDarkTheme();
 
-  const validatedCss = useMemo(() => {
-    const safeValidate = (css: string | undefined, errorLabel: string) => {
-      if (!css?.trim()) return '';
-      try {
-        return validateThemeCss(css);
-      } catch (error) {
-        console.error(errorLabel, { error });
-        return '';
-      }
-    };
-
-    let baseCss = '';
-    if (activeTheme === 'auto') {
-      const lightCss = safeValidate(
-        parseInstalledTheme(installedCustomLightThemeJson)?.cssContent,
-        'Invalid custom light theme CSS',
-      );
-      if (lightCss) {
-        baseCss += `@media (prefers-color-scheme: light) { ${lightCss} }\n`;
-      }
-      const darkCss = safeValidate(
-        parseInstalledTheme(installedCustomDarkThemeJson)?.cssContent,
-        'Invalid custom dark theme CSS',
-      );
-      if (darkCss) {
-        baseCss += `@media (prefers-color-scheme: dark) { ${darkCss} }\n`;
-      }
-    } else {
-      baseCss = safeValidate(
-        parseInstalledTheme(installedCustomLightThemeJson)?.cssContent,
-        'Invalid custom theme CSS',
-      );
-    }
-
-    const overrideLayer = safeValidate(
+  const validatedCss = useMemo(
+    () =>
+      buildCustomThemeCss({
+        activeTheme,
+        darkThemePreference,
+        lightTheme: parseInstalledTheme(installedCustomLightThemeJson),
+        darkTheme: parseInstalledTheme(installedCustomDarkThemeJson),
+        cssOverride: customCssOverride,
+        onError: (label, error) => console.error(label, { error }),
+      }),
+    [
+      activeTheme,
+      darkThemePreference,
+      installedCustomLightThemeJson,
+      installedCustomDarkThemeJson,
       customCssOverride,
-      'Invalid custom CSS override',
-    );
-
-    const combined = [baseCss, overrideLayer].filter(Boolean).join('\n');
-    return combined || null;
-  }, [
-    activeTheme,
-    installedCustomLightThemeJson,
-    installedCustomDarkThemeJson,
-    customCssOverride,
-  ]);
+    ],
+  );
 
   if (!validatedCss) {
     return null;

@@ -1,3 +1,4 @@
+import createDebug from 'debug';
 import { v4 as uuidv4 } from 'uuid';
 
 import { BankFactory } from '#app-gocardless/bank-factory';
@@ -38,8 +39,10 @@ import type {
 } from '#app-gocardless/gocardless.types';
 import { SecretName, secretsService } from '#services/secrets-service';
 
-import type { AccountDetailsResponse, TokenResponse } from './gocardless-api';
 import { GoCardlessApi, GoCardlessApiError } from './gocardless-api';
+import type { AccountDetailsResponse, TokenResponse } from './gocardless-api';
+
+const debugSensitive = createDebug('actual-sensitive:gocardless');
 
 const clients = new Map<string, GoCardlessApi>();
 
@@ -299,7 +302,7 @@ export const goCardlessService = {
 
   createRequisition: async ({
     institutionId,
-    host,
+    redirectUrl,
   }: CreateRequisitionParams): Promise<{
     link: string;
     requisitionId: GoCardlessRequisitionId;
@@ -314,8 +317,12 @@ export const goCardlessService = {
         'separate_continuous_history_consent',
       ) ?? false;
 
+    // ING Italy requisitions bound to an explicit agreement get stuck in `UA`
+    // https://github.com/actualbudget/actual/issues/8902
+    const skipEndUserAgreement = institutionId === 'ING_INGBITMM';
+
     const body = {
-      redirectUrl: host + '/gocardless/link',
+      redirectUrl,
       institutionId,
       referenceId: uuidv4(),
       accessValidForDays: institution.max_access_valid_for_days,
@@ -326,6 +333,7 @@ export const goCardlessService = {
       ssn: null,
       redirectImmediate: false,
       accountSelection,
+      skipEndUserAgreement,
     };
 
     console.log('GoCardless requisition request:', {
@@ -335,12 +343,16 @@ export const goCardlessService = {
       transactionTotalDays: institution.transaction_total_days,
       separateContinuousHistoryConsent,
       accountSelection,
+      skipEndUserAgreement,
       supportedFeatures: institution.supported_features,
     });
 
-    const response = await client.initSession(body).catch(async () => {
-      console.log('Failed to link using:');
-      console.log(body);
+    const response = await client.initSession(body).catch(async error => {
+      if (skipEndUserAgreement) {
+        return handleGoCardlessError(error);
+      }
+
+      debugSensitive('Failed to link using: %O', body);
       console.log(
         'Falling back to accessValidForDays = 90 ' +
           'and maxHistoricalDays = 89',
@@ -524,6 +536,7 @@ export const client = {
     ssn,
     redirectImmediate,
     accountSelection,
+    skipEndUserAgreement,
   }: {
     redirectUrl: string;
     institutionId: GoCardlessInstitutionId;
@@ -534,6 +547,7 @@ export const client = {
     ssn: string | null;
     redirectImmediate: boolean;
     accountSelection: boolean;
+    skipEndUserAgreement: boolean;
   }): Promise<Requisition> =>
     await getGocardlessClient().initSession({
       redirectUrl,
@@ -545,6 +559,7 @@ export const client = {
       ssn,
       redirectImmediate,
       accountSelection,
+      skipEndUserAgreement,
     }),
   generateToken: async (): Promise<TokenResponse> =>
     await getGocardlessClient().generateToken(),

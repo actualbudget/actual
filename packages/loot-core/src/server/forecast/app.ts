@@ -3,7 +3,10 @@ import * as db from '#server/db';
 import type { RuleConditionEntity } from '#types/models';
 import type { ForecastResult, ForecastSource } from '#types/models/forecast';
 
-import { resolveForecastAccounts } from './forecast-accounts';
+import {
+  expandAccountGroupConditions,
+  resolveForecastAccounts,
+} from './forecast-accounts';
 import type {
   AccountWithComputedBalance,
   DbAccountForRules,
@@ -18,6 +21,7 @@ import {
   buildFutureScheduleOccurrences,
   FORECAST_UNASSIGNED_ACCOUNT_ID,
   getNormalizedSchedules,
+  getPostedScheduleTransactions,
 } from './forecast-schedules';
 import { projectTrackingBudgetForecast } from './forecast-tracking-budget';
 
@@ -99,7 +103,7 @@ export async function generateForecast({
   }
 
   const { filterInfo, plainConditions, resolvedConditionsOp } = buildFilterInfo(
-    conditions,
+    await expandAccountGroupConditions(conditions),
     conditionsOp,
   );
   let accounts = await resolveForecastAccounts({
@@ -151,7 +155,7 @@ export async function generateForecast({
     dateContext.endDateObj,
     accountsById,
     ruleAccountsById,
-    transactions,
+    await getPostedScheduleTransactions(schedules),
   );
   const { dataPoints, lowestBalance } = projectForecastData({
     accounts,

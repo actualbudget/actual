@@ -18,14 +18,18 @@ import {
 import * as db from '#server/db';
 import { PostError, SyncError } from '#server/errors';
 import { app } from '#server/main-app';
-import { runMutator } from '#server/mutators';
+import {
+  flushRunningMutators,
+  getCurrentMutatorRequestId,
+  runMutator,
+} from '#server/mutators';
 import { postBinary } from '#server/post';
 import * as prefs from '#server/prefs';
 import { getServer } from '#server/server-config';
 import * as sheet from '#server/sheet';
 import { resolveName } from '#server/spreadsheet/util';
 import * as undo from '#server/undo';
-import { once, sequential } from '#shared/async';
+import { sequential } from '#shared/async';
 import { isMissingSchemaError } from '#shared/errors';
 import { getIn, setIn } from '#shared/util';
 import type { MetadataPrefs } from '#types/prefs';
@@ -174,7 +178,7 @@ function apply(
 }
 
 // TODO: convert to `whereIn`
-async function fetchAll(table, ids) {
+function fetchAll(table: string, ids: string[]) {
   let results = [];
 
   // was 500, but that caused a stack overflow in Safari
@@ -227,6 +231,21 @@ async function fetchAll(table, ids) {
 
 // TODO make this type stricter.
 type DataMap = Map<string, unknown>;
+
+function fetchData(idsPerTable: Record<string, string[]>): DataMap {
+  const data: DataMap = new Map();
+
+  for (const table of Object.keys(idsPerTable)) {
+    const rows = fetchAll(table, idsPerTable[table]);
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      setIn(data, [table, row.id], row);
+    }
+  }
+
+  return data;
+}
 type SyncListener = (oldData: DataMap, newData: DataMap) => unknown;
 let _syncListeners: SyncListener[] = [];
 
@@ -238,28 +257,110 @@ export function addSyncListener(func: SyncListener) {
   };
 }
 
-async function compareMessages(messages: Message[]): Promise<Message[]> {
-  const newMessages = [];
+// Cells per `messages_crdt` lookup in `compareMessages`. The last chunk
+// is padded up to one of these sizes so only a handful of distinct
+// prepared statements ever live in `db.cache`. 100 terms is well inside
+// SQLITE_MAX_EXPR_DEPTH and still uses the messages_crdt_search index.
+const COMPARE_CHUNK_SIZES = [1, 10, 100];
+const compareMessagesSqlByTermCount = new Map<number, string>();
 
-  for (let i = 0; i < messages.length; i++) {
-    const message = messages[i];
-    const { dataset, row, column, timestamp } = message;
-    const timestampStr = timestamp.toString();
+function compareMessagesSql(termCount: number): string {
+  let sql = compareMessagesSqlByTermCount.get(termCount);
+  if (sql == null) {
+    const term = '(dataset = ? AND row = ? AND column = ? AND timestamp >= ?)';
+    sql =
+      'SELECT dataset, row, column, timestamp FROM messages_crdt WHERE ' +
+      Array(termCount).fill(term).join(' OR ');
+    compareMessagesSqlByTermCount.set(termCount, sql);
+  }
+  return sql;
+}
 
-    const res = db.runQuery<Pick<db.DbCrdtMessage, 'timestamp'>>(
-      db.cache(
-        'SELECT timestamp FROM messages_crdt WHERE dataset = ? AND row = ? AND column = ? AND timestamp >= ?',
-      ),
-      [dataset, row, column, timestampStr],
-      true,
+type CompareKey = {
+  dataset: string;
+  row: string;
+  column: string;
+  timestamp: string;
+};
+
+function cellKey(dataset: string, row: string, column: string): string {
+  return `${dataset}\0${row}\0${column}`;
+}
+
+// Filters out messages that are already in the crdt log and flags a
+// message as "old" when a later value for the same cell already exists.
+// Old messages aren't applied but still go into the merkle trie.
+//
+// This does one query per chunk of distinct cells rather than one per
+// message: on the web backend every statement outside a transaction is
+// a separate lock/commit cycle against IndexedDB, and bulk edits and
+// incoming syncs can carry thousands of messages.
+function compareMessages(messages: Message[]): Message[] {
+  if (messages.length === 0) {
+    return [];
+  }
+
+  // The oldest timestamp per cell in this batch. Log rows at or after
+  // it cover every message for that cell.
+  const cells = new Map<string, CompareKey>();
+  for (const message of messages) {
+    const { dataset, row, column } = message;
+    const timestampStr = message.timestamp.toString();
+    const key = cellKey(dataset, row, column);
+    const existing = cells.get(key);
+    if (!existing || timestampStr < existing.timestamp) {
+      cells.set(key, { dataset, row, column, timestamp: timestampStr });
+    }
+  }
+
+  const loggedTimestamps = new Map<string, string[]>();
+  const cellList = [...cells.values()];
+  const largestChunk = COMPARE_CHUNK_SIZES[COMPARE_CHUNK_SIZES.length - 1];
+  for (let start = 0; start < cellList.length; start += largestChunk) {
+    const chunk = cellList.slice(start, start + largestChunk);
+    const chunkSize = COMPARE_CHUNK_SIZES.find(size => size >= chunk.length);
+    // Pad with a repeated cell so the statement shape matches a bucket
+    while (chunk.length < chunkSize) {
+      chunk.push(chunk[chunk.length - 1]);
+    }
+
+    const params = chunk.flatMap(cell => [
+      cell.dataset,
+      cell.row,
+      cell.column,
+      cell.timestamp,
+    ]);
+    const rows = db.runQuery<
+      Pick<db.DbCrdtMessage, 'dataset' | 'row' | 'column' | 'timestamp'>
+    >(db.cache(compareMessagesSql(chunkSize)), params, true);
+
+    for (const logged of rows) {
+      const key = cellKey(logged.dataset, logged.row, logged.column);
+      const timestamps = loggedTimestamps.get(key);
+      if (timestamps) {
+        timestamps.push(logged.timestamp);
+      } else {
+        loggedTimestamps.set(key, [logged.timestamp]);
+      }
+    }
+  }
+
+  const newMessages: Message[] = [];
+  for (const message of messages) {
+    const timestampStr = message.timestamp.toString();
+    const logged = loggedTimestamps.get(
+      cellKey(message.dataset, message.row, message.column),
     );
 
-    // Returned message is any one that is "later" than this message,
-    // meaning if the result exists this message is an old one
-    if (res.length === 0) {
+    if (!logged) {
       newMessages.push(message);
-    } else if (res[0].timestamp !== timestampStr) {
+    } else if (logged.includes(timestampStr)) {
+      // Exactly this message is already in the log: nothing to do
+    } else if (logged.some(timestamp => timestamp > timestampStr)) {
+      // A later message for this cell exists, so this one is old
       newMessages.push({ ...message, old: true });
+    } else {
+      newMessages.push(message);
     }
   }
 
@@ -302,60 +403,11 @@ export type Message = {
   value: string | number | null | UnknownFormatValue;
 };
 
-async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
+async function _applyMessages(messages: Message[], isReceived = false) {
   if (checkSyncingMode('import')) {
     applyMessagesForImport(messages);
     return undefined;
-  } else if (checkSyncingMode('enabled')) {
-    // Compare the messages with the existing crdt. This filters out
-    // already applied messages and determines if a message is old or
-    // not. An "old" message doesn't need to be applied, but it still
-    // needs to be put into the merkle trie to maintain the hash.
-    messages = await compareMessages(messages);
   }
-
-  messages = [...messages].sort((m1, m2) => {
-    const t1 = m1.timestamp ? m1.timestamp.toString() : '';
-    const t2 = m2.timestamp ? m2.timestamp.toString() : '';
-    if (t1 < t2) {
-      return -1;
-    } else if (t1 > t2) {
-      return 1;
-    }
-    return 0;
-  });
-
-  const idsPerTable: Record<string, string[]> = {};
-  messages.forEach(msg => {
-    if (msg.dataset === 'prefs') {
-      return;
-    }
-
-    if (idsPerTable[msg.dataset] == null) {
-      idsPerTable[msg.dataset] = [];
-    }
-    idsPerTable[msg.dataset].push(msg.row);
-  });
-
-  async function fetchData(): Promise<DataMap> {
-    const data = new Map();
-
-    for (const table of Object.keys(idsPerTable)) {
-      const rows = await fetchAll(table, idsPerTable[table]);
-
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        setIn(data, [table, row.id], row);
-      }
-    }
-
-    return data;
-  }
-
-  const prefsToSet: MetadataPrefs = {};
-  const oldData = await fetchData();
-
-  undo.appendMessages(messages, oldData);
 
   // It's important to not mutate the clock while processing the
   // messages. We only want to mutate it if the transaction succeeds.
@@ -372,15 +424,61 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
     sheet.get().startCacheBarrier();
   }
 
-  // Now that we have all of the data, go through and apply the
-  // messages carefully. This transaction is **crucial**: it
-  // guarantees that everything is atomically committed to the
-  // database, and if any part of it fails everything aborts and
-  // nothing is changed. This is critical to maintain consistency. We
-  // also avoid any side effects to in-memory objects, and apply them
-  // after this succeeds.
+  const prefsToSet: MetadataPrefs = {};
+  let budgetTypeToSet: Message['value'] | undefined;
   const deferredMessages = new Set<Message>();
-  db.transaction(() => {
+  const idsPerTable: Record<string, string[]> = {};
+  let oldData: DataMap = new Map();
+  let newData: DataMap = new Map();
+
+  // Everything that touches the database runs in one transaction: the
+  // crdt lookup, reading the affected rows before and after, and the
+  // writes themselves. This transaction is **crucial**: it guarantees
+  // that everything is atomically committed to the database, and if
+  // any part of it fails everything aborts and nothing is changed. It
+  // also matters for speed: on the web backend every statement outside
+  // a transaction is a separate lock/commit cycle against IndexedDB. We
+  // avoid any side effects to in-memory objects, and apply them after
+  // this succeeds.
+  //
+  // `immediate` takes the write lock before the reads below. Reading
+  // first and upgrading the lock later trips an absurd-sql bug on the
+  // web (a cursor kept across the upgrade) that stalls the backend.
+  const applyInTransaction = () => {
+    if (checkSyncingMode('enabled')) {
+      // Compare the messages with the existing crdt. This filters out
+      // already applied messages and determines if a message is old or
+      // not. An "old" message doesn't need to be applied, but it still
+      // needs to be put into the merkle trie to maintain the hash.
+      messages = compareMessages(messages);
+    }
+
+    messages = [...messages].sort((m1, m2) => {
+      const t1 = m1.timestamp ? m1.timestamp.toString() : '';
+      const t2 = m2.timestamp ? m2.timestamp.toString() : '';
+      if (t1 < t2) {
+        return -1;
+      } else if (t1 > t2) {
+        return 1;
+      }
+      return 0;
+    });
+
+    messages.forEach(msg => {
+      if (msg.dataset === 'prefs') {
+        return;
+      }
+
+      if (idsPerTable[msg.dataset] == null) {
+        idsPerTable[msg.dataset] = [];
+      }
+      idsPerTable[msg.dataset].push(msg.row);
+    });
+
+    oldData = fetchData(idsPerTable);
+
+    // Now that we have all of the data, go through and apply the
+    // messages carefully.
     const added = new Set();
 
     for (const msg of messages) {
@@ -390,7 +488,9 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
         const applied = apply(
           msg,
           getIn(oldData, [dataset, row]) || added.has(dataset + row),
-          deferUnknownSchema,
+          // Inbound messages may come from a newer version of the app, so
+          // unknown-schema errors defer instead of failing the batch
+          isReceived,
         );
 
         if (applied) {
@@ -408,9 +508,11 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
 
             // Special treatment for some synced prefs. Applied messages
             // only — an old or deferred message must not flip the
-            // in-memory budget type
+            // in-memory budget type. Remember it here and switch after
+            // the commit: switching mutates the in-memory spreadsheet,
+            // which a rollback could not undo
             if (dataset === 'preferences' && row === 'budgetType') {
-              void setBudgetType(value);
+              budgetTypeToSet = value;
             }
           }
         } else {
@@ -444,11 +546,24 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
         [serializeClock({ ...clock, merkle: currentMerkle })],
       );
     }
-  });
+
+    newData = fetchData(idsPerTable);
+  };
+  if (isReceived) {
+    receiveInTransaction(messages, applyInTransaction);
+  } else {
+    db.transaction(applyInTransaction, { immediate: true });
+  }
+
+  // The transaction succeeded, so we can update in-memory objects now
+  undo.appendMessages(messages, oldData);
+
+  if (budgetTypeToSet !== undefined) {
+    void setBudgetType(budgetTypeToSet);
+  }
 
   if (checkSyncingMode('enabled')) {
-    // The transaction succeeded, so we can update in-memory objects
-    // now. Update the in-memory clock.
+    // Update the in-memory clock.
     clock.merkle = currentMerkle;
   }
 
@@ -457,8 +572,6 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
     void prefs.savePrefs(prefsToSet, { avoidSync: true });
     connection.send('prefs-updated');
   }
-
-  const newData = await fetchData();
 
   // In testing, sometimes the spreadsheet isn't loaded, and that's ok
   if (sheet.get()) {
@@ -471,20 +584,29 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
     // Transfers insert the source row in one sync batch and the counterparty in
     // a second. triggerDatabaseChanges should dirty aggregate query cells, but
     // explicitly recompute global account totals so the second batch always
-    // refreshes sidebar "All accounts" / On budget / etc. (see bindings.ts).
+    // refreshes sidebar "All accounts" / On budget / account group subtotals /
+    // etc. (see bindings.ts).
     if (idsPerTable.transactions?.length) {
       const s = sheet.get();
-      const globalAggregateCells = [
-        'accounts-balance',
-        'onbudget-accounts-balance',
-        'offbudget-accounts-balance',
-        'closed-accounts-balance',
-      ] as const;
-      for (const cellName of globalAggregateCells) {
-        const fullName = resolveName('__global', cellName);
-        if (s.hasCell(fullName)) {
-          s.recompute(fullName);
-        }
+      const globalAggregateCells = new Set(
+        [
+          'accounts-balance',
+          'onbudget-accounts-balance',
+          'offbudget-accounts-balance',
+          'closed-accounts-balance',
+        ].map(cellName => resolveName('__global', cellName)),
+      );
+      const accountGroupCellPrefix = resolveName(
+        '__global',
+        'account-group-balance-',
+      );
+      const cellsToRecompute = [...s.getNodes().keys()].filter(
+        name =>
+          globalAggregateCells.has(name) ||
+          name.startsWith(accountGroupCellPrefix),
+      );
+      for (const name of cellsToRecompute) {
+        s.recompute(name);
       }
     }
 
@@ -500,11 +622,16 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
   const tables = getTablesFromMessages(
     messages.filter(msg => !msg.old && !deferredMessages.has(msg)),
   );
+
+  // Remote messages do not originate from a local tab request.
+  const requestId = isReceived ? undefined : getCurrentMutatorRequestId();
+
   app.events.emit('sync', {
     type: 'applied',
     tables,
     data: newData,
     prevData: oldData,
+    ...(requestId ? { requestId } : {}),
   });
 
   if (deferredMessages.size > 0) {
@@ -522,21 +649,54 @@ async function _applyMessages(messages: Message[], deferUnknownSchema = false) {
 
 export const applyMessages = sequential(_applyMessages);
 
-export function receiveMessages(messages: Message[]): Promise<Message[]> {
+// Receiving the batch's latest timestamp inside the transaction advances
+// the clock once per batch and includes it in the saved `messages_clock`
+// row. If the transaction fails, the clock is restored along with it.
+function receiveInTransaction(
+  messages: Message[],
+  applyInTransaction: () => void,
+) {
+  let latest: Timestamp | null = null;
+  for (const { timestamp } of messages) {
+    if (
+      latest === null ||
+      timestamp.millis() > latest.millis() ||
+      (timestamp.millis() === latest.millis() &&
+        timestamp.counter() > latest.counter())
+    ) {
+      latest = timestamp;
+    }
+  }
+
+  const clock = getClock();
+  const savedMillis = clock.timestamp.millis();
+  const savedCounter = clock.timestamp.counter();
   try {
-    messages.forEach(msg => {
-      Timestamp.recv(msg.timestamp);
-    });
+    db.transaction(
+      () => {
+        if (latest !== null) {
+          Timestamp.recv(latest);
+        }
+        applyInTransaction();
+      },
+      { immediate: true },
+    );
+  } catch (e) {
+    clock.timestamp.setMillis(savedMillis);
+    clock.timestamp.setCounter(savedCounter);
+    throw e;
+  }
+}
+
+export async function receiveMessages(messages: Message[]): Promise<Message[]> {
+  try {
+    return await runMutator(() => applyMessages(messages, true));
   } catch (e) {
     if (e instanceof Timestamp.ClockDriftError) {
       throw new SyncError('clock-drift');
     }
     throw e;
   }
-
-  // Inbound messages may come from a newer version of the app, so
-  // unknown-schema errors defer instead of failing the batch
-  return runMutator(() => applyMessages(messages, true));
 }
 
 async function errorHandler(e: Error) {
@@ -611,6 +771,41 @@ export async function sendMessages(messages: Message[]) {
   }
 }
 
+// The server rejects sync requests over 20MB by default, so large
+// uploads are split into batches of roughly this size
+export const SYNC_BATCH_MAX_BYTES = 4 * 1024 * 1024;
+
+// Generous allowance for the timestamp, protobuf framing and encryption
+const SYNC_MESSAGE_OVERHEAD_BYTES = 100;
+
+function estimateMessageSize({ dataset, row, column, value }: Message) {
+  return (
+    Buffer.byteLength(dataset) +
+    Buffer.byteLength(row) +
+    Buffer.byteLength(column) +
+    Buffer.byteLength(String(value ?? '')) +
+    SYNC_MESSAGE_OVERHEAD_BYTES
+  );
+}
+
+// Always returns at least one batch so that a sync with nothing to send
+// still fetches the server's messages. A message over the limit gets a
+// batch of its own.
+function splitIntoSyncBatches(messages: Message[]): Message[][] {
+  const batches: Message[][] = [[]];
+  let size = 0;
+  for (const msg of messages) {
+    const msgSize = estimateMessageSize(msg);
+    if (size > 0 && size + msgSize > SYNC_BATCH_MAX_BYTES) {
+      batches.push([]);
+      size = 0;
+    }
+    batches[batches.length - 1].push(msg);
+    size += msgSize;
+  }
+  return batches;
+}
+
 export function getMessagesSince(since: string): Message[] {
   return db.runQuery(
     'SELECT timestamp, dataset, row, column, value FROM messages_crdt WHERE timestamp > ?',
@@ -674,10 +869,36 @@ export async function initialFullSync(): Promise<{
   return {};
 }
 
-export const fullSync = once(async function (): Promise<
+type FullSyncResult =
   | { messages: Message[] }
-  | { error: { message: string; reason: string; meta: unknown } }
-> {
+  | { error: { message: string; reason: string; meta: unknown } };
+
+let runningFullSync: Promise<FullSyncResult> | null = null;
+let isFullSyncStopped = false;
+export function fullSync(): Promise<FullSyncResult> {
+  if (isFullSyncStopped) {
+    return Promise.resolve({ messages: [] });
+  }
+  runningFullSync ??= runFullSync().finally(() => {
+    runningFullSync = null;
+  });
+  return runningFullSync;
+}
+
+// Stops new syncs, then waits for the running sync and all queued mutators so
+// the budget can be closed.
+export async function stopFullSync(): Promise<void> {
+  isFullSyncStopped = true;
+  clearFullSyncTimeout();
+  await Promise.allSettled([runningFullSync]);
+  await flushRunningMutators();
+}
+
+export function resumeFullSync(): void {
+  isFullSyncStopped = false;
+}
+
+async function runFullSync(): Promise<FullSyncResult> {
   app.events.emit('sync', { type: 'start' });
   let messages;
 
@@ -748,7 +969,7 @@ export const fullSync = once(async function (): Promise<
     syncDisabled: checkSyncingMode('disabled'),
   });
   return { messages };
-});
+}
 
 async function _fullSync(
   sinceTimestamp: string,
@@ -792,27 +1013,46 @@ async function _fullSync(
     '(attempt: ' + count + ')',
   );
 
-  const buffer = await encoder.encode(groupId, cloudFileId, since, messages);
+  const batches = splitIntoSyncBatches(messages);
+  const serverMessages = new Map<string, Message>();
+  let serverMerkle;
 
-  // TODO: There a limit on how many messages we can send because of
-  // the payload size. Right now it's at 20MB on the server. We should
-  // check the worst case here and make multiple requests if it's
-  // really large.
-  const resBuffer = await postBinary(
-    getServer().SYNC_SERVER + '/sync',
-    buffer,
-    {
-      'X-ACTUAL-TOKEN': userToken,
-    },
-  );
+  for (const [i, batch] of batches.entries()) {
+    if (batches.length > 1) {
+      logger.info(`Sending sync batch ${i + 1}/${batches.length}`);
+    }
 
-  // Abort if the file is either no longer loaded, the group id has
-  // changed because of a sync reset
-  if (!prefs.getPrefs() || prefs.getPrefs().groupId !== groupId) {
-    return [];
+    // Later batches only fetch messages newer than the snapshot; older ones
+    // came back with the first batch or are caught by the merkle diff below
+    const buffer = await encoder.encode(
+      groupId,
+      cloudFileId,
+      i === 0 ? since : currentTime,
+      batch,
+    );
+
+    const resBuffer = await postBinary(
+      getServer().SYNC_SERVER + '/sync',
+      buffer,
+      {
+        'X-ACTUAL-TOKEN': userToken,
+      },
+    );
+
+    // Abort if the file is either no longer loaded, the group id has
+    // changed because of a sync reset
+    if (!prefs.getPrefs() || prefs.getPrefs().groupId !== groupId) {
+      return [];
+    }
+
+    const batchRes = await encoder.decode(resBuffer);
+    for (const msg of batchRes.messages) {
+      serverMessages.set(msg.timestamp.toString(), msg);
+    }
+    serverMerkle = batchRes.merkle;
   }
 
-  const res = await encoder.decode(resBuffer);
+  const res = { messages: [...serverMessages.values()], merkle: serverMerkle };
 
   logger.info('Got messages from server', res.messages.length);
 

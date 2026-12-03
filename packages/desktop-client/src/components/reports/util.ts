@@ -2,9 +2,12 @@
 import type { Query } from '@actual-app/core/shared/query';
 import type {
   AccountEntity,
+  AccountGroupEntity,
   CategoryEntity,
+  CustomReportTagScope,
   PayeeEntity,
   RuleConditionEntity,
+  TagEntity,
 } from '@actual-app/core/types/models';
 
 import { aqlQuery } from '#queries/aqlQuery';
@@ -39,7 +42,7 @@ export function indexCashFlow<
 
 /**
  * Checks if the given conditions have issues
- * (i.e. non-existing category/payee/account being used).
+ * (i.e. a non-existing category/payee/account/tag being used).
  */
 
 export function calculateHasWarning(
@@ -47,16 +50,31 @@ export function calculateHasWarning(
   {
     categories,
     accounts,
+    accountGroups = [],
     payees,
+    tags = [],
+    tagScope,
   }: {
     categories: CategoryEntity[];
     accounts: AccountEntity[];
+    accountGroups?: AccountGroupEntity[];
     payees: PayeeEntity[];
+    tags?: TagEntity[];
+    tagScope?: CustomReportTagScope;
   },
 ) {
   const categoryIds = new Set(categories.map(({ id }) => id));
   const payeeIds = new Set(payees.map(({ id }) => id));
   const accountIds = new Set(accounts.map(({ id }) => id));
+  const accountGroupIds = new Set(accountGroups.map(({ id }) => id));
+  const tagIds = new Set(tags.filter(tag => !tag.hidden).map(({ id }) => id));
+
+  if (
+    tagScope?.mode === 'selected' &&
+    tagScope.tagIds.some(id => !tagIds.has(id))
+  ) {
+    return true;
+  }
 
   if (!conditions) {
     return false;
@@ -87,6 +105,18 @@ export function calculateHasWarning(
         }
 
         if (!accountIds.has(value)) {
+          return true;
+        }
+        break;
+      case 'account_group':
+        if (isMultiCondition) {
+          if (value.find(val => !accountGroupIds.has(val))) {
+            return true;
+          }
+          break;
+        }
+
+        if (!accountGroupIds.has(value)) {
           return true;
         }
         break;

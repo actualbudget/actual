@@ -10,9 +10,9 @@ import { css } from '@emotion/css';
 import { Link } from '#components/common/Link';
 import type { Binding } from '#spreadsheet';
 
+import { AccountTree } from './AccountTree';
 import { CollapseChevron } from './CollapseChevron';
 import { CountPill } from './CountPill';
-import { SidebarAccountGroup } from './SidebarAccountGroup';
 import { SidebarBalance } from './SidebarBalance';
 import { sectionLabelStyle } from './styles';
 import { SyncErrorRollup } from './SyncErrorRollup';
@@ -21,7 +21,6 @@ import type { GroupBucket, SidebarAccountSide } from './useSidebarAccountTree';
 type SideGroupProps = {
   label: string;
   side: 'on' | 'off';
-  showSyncDot: boolean;
   sideData: SidebarAccountSide;
   totalBinding: Binding<
     'account',
@@ -30,6 +29,7 @@ type SideGroupProps = {
   balanceTestId: string;
   isOpen: boolean;
   onToggle: () => void;
+  isDragDisabled: boolean;
   isBucketOpen: (bucket: GroupBucket) => boolean;
   onToggleBucket: (bucket: GroupBucket) => void;
 };
@@ -37,19 +37,24 @@ type SideGroupProps = {
 export function SideGroup({
   label,
   side,
-  showSyncDot,
   sideData,
   totalBinding,
   balanceTestId,
   isOpen,
   onToggle,
+  isDragDisabled,
   isBucketOpen,
   onToggleBucket,
 }: SideGroupProps) {
   const { t } = useTranslation();
 
   return (
-    <View style={{ marginTop: spacing.xxs }}>
+    <View
+      style={{
+        marginTop: spacing.xxs,
+        marginBottom: isOpen ? spacing.sm : 0,
+      }}
+    >
       <View
         style={{
           flexDirection: 'row',
@@ -109,17 +114,16 @@ export function SideGroup({
           />
         </Link>
       </View>
-      {isOpen &&
-        sideData.buckets.map(bucket => (
-          <SidebarAccountGroup
-            key={bucket.group?.id ?? 'ungrouped'}
-            bucket={bucket}
-            side={side}
-            showSyncDot={showSyncDot}
-            isOpen={isBucketOpen(bucket)}
-            onToggle={() => onToggleBucket(bucket)}
-          />
-        ))}
+      {isOpen && (
+        <AccountTree
+          label={label}
+          side={side}
+          buckets={sideData.buckets}
+          isDragDisabled={isDragDisabled}
+          isBucketOpen={isBucketOpen}
+          onToggleBucket={onToggleBucket}
+        />
+      )}
     </View>
   );
 }

@@ -5,8 +5,9 @@ import {
   SvgCheveronDownUp,
   SvgCheveronUpDown,
 } from '@actual-app/components/icons/v1';
+import { SvgSearchAlternate } from '@actual-app/components/icons/v2';
 import { theme } from '@actual-app/components/theme';
-import { spacing } from '@actual-app/components/tokens';
+import { radius, spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 import { Link } from '#components/common/Link';
@@ -20,11 +21,17 @@ import { SidebarIconButton } from './SidebarIconButton';
 type AccountsHeaderRowProps = {
   allOpen: boolean;
   onToggleAll: () => void;
+  isToggleAllDisabled: boolean;
+  isSearchOpen: boolean;
+  onToggleSearch: () => void;
 };
 
 export function AccountsHeaderRow({
   allOpen,
   onToggleAll,
+  isToggleAllDisabled,
+  isSearchOpen,
+  onToggleSearch,
 }: AccountsHeaderRowProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -51,7 +58,14 @@ export function AccountsHeaderRow({
           fontSize: 13,
           fontWeight: 700,
           textDecoration: 'none',
-          color: theme.sidebarHeaderText,
+          color: theme.sidebarItemText,
+          paddingBlock: spacing.xxs,
+          paddingInline: spacing.xs,
+          marginInline: -spacing.xs,
+          borderRadius: radius.sm,
+          '&:hover, &:focus-visible': {
+            backgroundColor: theme.sidebarItemBackgroundHover,
+          },
         }}
         activeStyle={{ color: theme.sidebarItemTextSelected }}
       >
@@ -60,7 +74,14 @@ export function AccountsHeaderRow({
       <SidebarIconButton
         Icon={allOpen ? SvgCheveronDownUp : SvgCheveronUpDown}
         label={allOpen ? t('Collapse all groups') : t('Expand all groups')}
+        isDisabled={isToggleAllDisabled}
         onPress={onToggleAll}
+      />
+      <SidebarIconButton
+        Icon={SvgSearchAlternate}
+        label={t('Find account')}
+        isToggledOn={isSearchOpen}
+        onPress={onToggleSearch}
       />
       <SidebarIconButton
         Icon={SvgAdd}

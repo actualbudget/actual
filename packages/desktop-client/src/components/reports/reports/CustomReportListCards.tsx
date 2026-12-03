@@ -12,13 +12,17 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { CustomReportEntity } from '@actual-app/core/types/models';
 
 import { DateRange } from '#components/reports/DateRange';
+import { getLiveRange } from '#components/reports/getLiveRange';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
+import { ReportOptions } from '#components/reports/ReportOptions';
 import { calculateHasWarning } from '#components/reports/util';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { usePayees } from '#hooks/usePayees';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTags } from '#hooks/useTags';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 import { useUpdateReportMutation } from '#reports/mutations';
@@ -73,12 +77,17 @@ function CustomReportListCardsInner({
 
   const { data: payees = [] } = usePayees();
   const { data: accounts = [] } = useAccounts();
+  const { data: accountGroups = [] } = useAccountGroups();
   const { data: categories = { list: [], grouped: [] } } = useCategories();
+  const { data: tags = [] } = useTags();
 
   const hasWarning = calculateHasWarning(report.conditions ?? [], {
     categories: categories.list,
     payees,
     accounts,
+    tags,
+    tagScope: report.groupBy === 'Tag' ? report.tagScope : undefined,
+    accountGroups,
   });
 
   const [_firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
@@ -97,6 +106,24 @@ function CustomReportListCardsInner({
     }
     void run();
   }, []);
+
+  const isWeekRange =
+    !report.isDateStatic &&
+    ReportOptions.dateRangeType.get(report.dateRange) === 'Week';
+
+  let startDate = report.startDate;
+  let endDate = report.endDate;
+  if (!report.isDateStatic) {
+    const [liveStart, liveEnd] = getLiveRange(
+      report.dateRange,
+      earliestTransaction,
+      latestTransaction,
+      report.includeCurrentInterval,
+      firstDayOfWeekIdx,
+    );
+    startDate = liveStart || report.startDate;
+    endDate = liveEnd || report.endDate;
+  }
 
   const updateReportMutation = useUpdateReportMutation();
 
@@ -141,6 +168,9 @@ function CustomReportListCardsInner({
         <View
           style={{
             flexShrink: 0,
+            // Together with the outer padding, this matches the 20px header
+            // padding used by the native dashboard cards
+            padding: 10,
             paddingBottom: 5,
           }}
         >
@@ -151,12 +181,14 @@ function CustomReportListCardsInner({
               onChange={onSaveName}
               onClose={() => setNameMenuOpen(false)}
             />
-            {report.isDateStatic ? (
-              <DateRange start={report.startDate} end={report.endDate} />
-            ) : (
+            {isWeekRange ? (
+              // DateRange only shows months, so a week that spans two months
+              // would read like a two-month range. Keep the range's name.
               <Text style={{ color: theme.pageTextSubdued }}>
                 {t(report.dateRange)}
               </Text>
+            ) : (
+              <DateRange start={startDate} end={endDate} />
             )}
           </View>
         </View>
@@ -165,6 +197,7 @@ function CustomReportListCardsInner({
           payees={payees}
           accounts={accounts}
           categories={categories}
+          tags={tags}
           earliestTransaction={earliestTransaction}
           latestTransaction={latestTransaction}
           firstDayOfWeekIdx={firstDayOfWeekIdx}
@@ -175,7 +208,7 @@ function CustomReportListCardsInner({
         <View style={{ padding: 5, position: 'absolute', bottom: 0 }}>
           <Tooltip
             content={t(
-              'The widget is configured to use a non-existing filter value (i.e. category/account/payee). Edit the filters used in this report widget to remove the warning.',
+              'The widget is configured to use a non-existing filter or tag value. Edit this report to remove the warning.',
             )}
             placement="bottom start"
             style={{ ...styles.tooltip, maxWidth: 300 }}

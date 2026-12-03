@@ -11,6 +11,7 @@ import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { v4 as uuidv4 } from 'uuid';
 
+import { useUndo } from '#hooks/useUndo';
 import { pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import type { Notification } from '#notifications/notificationsSlice';
@@ -248,6 +249,7 @@ export function useSaveCategoryMutation() {
 
 type DeleteCategoryPayload = {
   id: CategoryEntity['id'];
+  transferId?: CategoryEntity['id'];
 };
 
 export function useDeleteCategoryMutation() {
@@ -266,7 +268,13 @@ export function useDeleteCategoryMutation() {
   };
 
   return useMutation({
-    mutationFn: async ({ id }: DeleteCategoryPayload) => {
+    mutationFn: async ({ id, transferId }: DeleteCategoryPayload) => {
+      if (transferId) {
+        if (id !== transferId) {
+          await deleteCategory({ id, transferId });
+        }
+        return;
+      }
       const mustTransfer = await send('must-category-transfer', { id });
 
       if (mustTransfer) {
@@ -462,6 +470,7 @@ export function useSaveCategoryGroupMutation() {
 
 type DeleteCategoryGroupPayload = {
   id: CategoryGroupEntity['id'];
+  transferId?: CategoryEntity['id'];
 };
 
 export function useDeleteCategoryGroupMutation() {
@@ -470,7 +479,11 @@ export function useDeleteCategoryGroupMutation() {
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: async ({ id }: DeleteCategoryGroupPayload) => {
+    mutationFn: async ({ id, transferId }: DeleteCategoryGroupPayload) => {
+      if (transferId) {
+        await send('category-group-delete', { id, transferId });
+        return;
+      }
       const { grouped: categoryGroups } = await queryClient.ensureQueryData(
         categoryQueries.list(),
       );
@@ -752,6 +765,41 @@ type ApplyBudgetActionPayload =
       };
     }
   | {
+      type: 'set-group-3-avg';
+      month: string;
+      args: {
+        group: CategoryGroupEntity['id'];
+      };
+    }
+  | {
+      type: 'set-group-6-avg';
+      month: string;
+      args: {
+        group: CategoryGroupEntity['id'];
+      };
+    }
+  | {
+      type: 'set-group-12-avg';
+      month: string;
+      args: {
+        group: CategoryGroupEntity['id'];
+      };
+    }
+  | {
+      type: 'copy-group-last';
+      month: string;
+      args: {
+        group: CategoryGroupEntity['id'];
+      };
+    }
+  | {
+      type: 'copy-group-until-year-end';
+      month: string;
+      args: {
+        group: CategoryGroupEntity['id'];
+      };
+    }
+  | {
       type: 'copy-until-year-end';
       month: string;
       args: {
@@ -761,10 +809,15 @@ type ApplyBudgetActionPayload =
 
 export function useBudgetActions() {
   const dispatch = useDispatch();
+  const { showUndoNotification } = useUndo();
   const { t } = useTranslation();
 
   return useMutation({
-    mutationFn: async ({ month, type, args }: ApplyBudgetActionPayload) => {
+    mutationFn: async ({
+      month,
+      type,
+      args,
+    }: ApplyBudgetActionPayload & { undoMessage?: string }) => {
       switch (type) {
         case 'budget-amount':
           await send('budget/budget-amount', {
@@ -886,6 +939,39 @@ export function useBudgetActions() {
             category: args.category,
           });
           return null;
+        case 'set-group-3-avg':
+          await send('budget/set-group-n-month-avg', {
+            month,
+            N: 3,
+            group: args.group,
+          });
+          return null;
+        case 'set-group-6-avg':
+          await send('budget/set-group-n-month-avg', {
+            month,
+            N: 6,
+            group: args.group,
+          });
+          return null;
+        case 'set-group-12-avg':
+          await send('budget/set-group-n-month-avg', {
+            month,
+            N: 12,
+            group: args.group,
+          });
+          return null;
+        case 'copy-group-last':
+          await send('budget/copy-group-previous-month', {
+            month,
+            group: args.group,
+          });
+          return null;
+        case 'copy-group-until-year-end':
+          await send('budget/copy-group-until-year-end', {
+            month,
+            group: args.group,
+          });
+          return null;
         case 'copy-until-year-end':
           await send('budget/copy-until-year-end', {
             month,
@@ -896,7 +982,13 @@ export function useBudgetActions() {
           throw new Error(`Unknown budget action type: ${String(type)}`);
       }
     },
-    onSuccess: notification => {
+    onSuccess: (notification, { undoMessage }) => {
+      if (
+        undoMessage &&
+        (!notification || notification.message === 'templates-applied')
+      ) {
+        showUndoNotification({ message: undoMessage });
+      }
       if (notification) {
         dispatch(
           addNotification({

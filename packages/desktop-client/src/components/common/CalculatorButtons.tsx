@@ -1,10 +1,13 @@
-import React from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
 import { Button } from '@actual-app/components/button';
 import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { getNumberFormat } from '@actual-app/core/shared/util';
+
+import { hapticKeyPress } from '#util/haptics';
 
 export function CalculatorButtons({
   inputRef,
@@ -18,16 +21,7 @@ export function CalculatorButtons({
   readonly onInteractionStart?: () => void;
   readonly style?: CSSProperties;
 }) {
-  const focusInputAt = (position: number) => {
-    const input = inputRef.current;
-
-    if (!input) {
-      return;
-    }
-
-    input.focus({ preventScroll: true });
-    input.setSelectionRange(position, position);
-  };
+  const { decimalSeparator } = getNumberFormat();
 
   const focusInput = () => {
     inputRef.current?.focus({ preventScroll: true });
@@ -42,15 +36,22 @@ export function CalculatorButtons({
     return { currentExpression, start, end };
   };
 
-  const updateExpression = (nextExpression: string, caretPosition: number) => {
+  const updateExpression = (
+    nextExpression: string,
+    caretPosition: number,
+    inputType: 'insertText' | 'deleteContentBackward',
+  ) => {
     const input = inputRef.current;
 
     if (!input) {
       return;
     }
 
-    setNativeInputValue(input, nextExpression);
-    focusInputAt(caretPosition);
+    // Focus first, so the owner's focus handler runs before the edit. The
+    // caret is placed before the input event, so the owner can see where the
+    // edit happened if it reformats the value.
+    focusInput();
+    setNativeInputValue(input, nextExpression, caretPosition, inputType);
   };
 
   const insertExpression = (value: string) => {
@@ -59,28 +60,18 @@ export function CalculatorButtons({
     updateExpression(
       currentExpression.slice(0, start) + value + currentExpression.slice(end),
       start + value.length,
+      'insertText',
     );
   };
 
   const backspace = () => {
     const { currentExpression, start, end } = getSelection();
-
-    if (start !== end) {
-      updateExpression(
-        currentExpression.slice(0, start) + currentExpression.slice(end),
-        start,
-      );
-      return;
-    }
-
-    if (start === 0) {
-      updateExpression(currentExpression, start);
-      return;
-    }
+    const from = start === end ? Math.max(start - 1, 0) : start;
 
     updateExpression(
-      currentExpression.slice(0, start - 1) + currentExpression.slice(start),
-      start - 1,
+      currentExpression.slice(0, from) + currentExpression.slice(end),
+      from,
+      'deleteContentBackward',
     );
   };
 
@@ -226,6 +217,7 @@ export function CalculatorButtons({
         </CalculatorButton>
         <CalculatorButton
           onInteractionStart={onInteractionStart}
+          repeatOnHold
           onPress={() => {
             backspace();
           }}
@@ -243,10 +235,10 @@ export function CalculatorButtons({
         <CalculatorButton
           onInteractionStart={onInteractionStart}
           onPress={() => {
-            insertExpression('.');
+            insertExpression(decimalSeparator);
           }}
         >
-          .
+          {decimalSeparator}
         </CalculatorButton>
         <CalculatorButton
           onInteractionStart={onInteractionStart}
@@ -267,23 +259,70 @@ function CalculatorButton({
   onInteractionStart,
   children,
   size = 20,
+  repeatOnHold = false,
 }: {
   onPress: () => void;
   onInteractionStart?: () => void;
   children: ReactNode;
   size?: number;
+  repeatOnHold?: boolean;
 }) {
+  const repeatTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasRepeated = useRef(false);
+
+  const stopRepeating = useCallback(() => {
+    if (repeatTimer.current !== null) {
+      clearTimeout(repeatTimer.current);
+      repeatTimer.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!repeatOnHold) {
+      return;
+    }
+    window.addEventListener('blur', stopRepeating);
+    return () => {
+      stopRepeating();
+      window.removeEventListener('blur', stopRepeating);
+    };
+  }, [repeatOnHold, stopRepeating]);
+
   return (
     <Button
       variant="normal"
+      // Every key here can be typed into the input, so Tab skips them
+      excludeFromTabOrder
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();
-        if ('vibrate' in navigator) {
-          navigator.vibrate(3);
+        hapticKeyPress();
+      }}
+      onPressStart={e => {
+        stopRepeating();
+        hasRepeated.current = false;
+        if (
+          !repeatOnHold ||
+          e.pointerType === 'keyboard' ||
+          e.pointerType === 'virtual'
+        ) {
+          return;
+        }
+
+        const repeat = () => {
+          hasRepeated.current = true;
+          onPress();
+          repeatTimer.current = setTimeout(repeat, 100);
+        };
+        repeatTimer.current = setTimeout(repeat, 400);
+      }}
+      onPressEnd={stopRepeating}
+      onPress={() => {
+        if (!hasRepeated.current) {
+          onPress();
         }
       }}
-      onPress={onPress}
+      onContextMenu={repeatOnHold ? e => e.preventDefault() : undefined}
       style={{
         background: theme.pillBackground,
         border: 0,
@@ -298,7 +337,12 @@ function CalculatorButton({
   );
 }
 
-function setNativeInputValue(input: HTMLInputElement, value: string) {
+function setNativeInputValue(
+  input: HTMLInputElement,
+  value: string,
+  caretPosition: number,
+  inputType: string,
+) {
   // Use the native setter so React-controlled inputs receive the change.
   // oxlint-disable-next-line typescript-eslint/unbound-method
   const nativeSetter = Object.getOwnPropertyDescriptor(
@@ -307,5 +351,6 @@ function setNativeInputValue(input: HTMLInputElement, value: string) {
   )?.set;
 
   nativeSetter?.call(input, value);
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.setSelectionRange(caretPosition, caretPosition);
+  input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType }));
 }
