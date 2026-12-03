@@ -46,8 +46,8 @@ export function useStorageWarning(): TitlebarWarning | null {
       description: (
         <Trans>
           This browser cannot use Actual's faster storage, so budgets are kept
-          in memory and saved about once a second. Keep a budget open in one
-          tab at a time.
+          in memory and saved about once a second. Keep a budget open in one tab
+          at a time.
         </Trans>
       ),
       action: {
