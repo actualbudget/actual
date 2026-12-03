@@ -4,19 +4,18 @@ import { theme } from '@actual-app/components/theme';
 import { radius } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
-export type SyncDotStatus = 'synced' | 'error' | 'pending' | 'unlinked';
+export type SyncDotStatus = 'synced' | 'error' | 'pending';
 
-export function useSyncDotLabel(status: SyncDotStatus): string {
+export function useSyncDotLabel(status: SyncDotStatus | null): string | null {
   const { t } = useTranslation();
 
   const labels: Record<SyncDotStatus, string> = {
     synced: t('Synced'),
     error: t('Sync error'),
     pending: t('Syncing'),
-    unlinked: t('Not linked'),
   };
 
-  return labels[status];
+  return status == null ? null : labels[status];
 }
 
 type SyncDotProps = {
@@ -29,7 +28,7 @@ export function SyncDot({ status }: SyncDotProps) {
   return (
     <View
       aria-hidden
-      title={label}
+      title={label ?? undefined}
       style={{
         width: 7,
         height: 7,
@@ -43,9 +42,6 @@ export function SyncDot({ status }: SyncDotProps) {
         }),
         ...(status === 'pending' && {
           backgroundColor: theme.sidebarItemBackgroundPending,
-        }),
-        ...(status === 'unlinked' && {
-          border: `1.25px solid ${theme.sidebarTextMuted}`,
         }),
       }}
     />
