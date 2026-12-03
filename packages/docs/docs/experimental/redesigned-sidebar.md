@@ -128,6 +128,6 @@ Hover over an account for about a second to see a card with the account's name a
 
 ## Bank Sync Status
 
-If any of your accounts are linked to [bank sync](../advanced/bank-sync.md), a small dot appears in front of each account to show its sync status: synced, syncing, not linked, or a sync error.
+If any of your accounts are linked to [bank sync](../advanced/bank-sync.md), a small dot appears in front of each linked account to show its sync status: synced, syncing, or a sync error.
 
 When an account has a sync error, its group and section show a red badge with the number of accounts that need attention. The badge is also shown when the group or section is collapsed.
