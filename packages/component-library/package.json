@@ -63,7 +63,7 @@
     "@emotion/css": "^11.13.5",
     "@internationalized/date": "^3.12.4",
     "culori": "^4.0.2",
-    "react-aria-components": "^1.22.1",
+    "react-aria-components": "^1.23.0",
     "usehooks-ts": "^3.1.1"
   },
   "devDependencies": {
