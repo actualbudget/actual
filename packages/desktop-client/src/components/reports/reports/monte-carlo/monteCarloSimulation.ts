@@ -15,6 +15,7 @@ import type {
   MonteCarloWithdrawalRuleMeta,
   MonteCarloWithdrawalStrategy,
 } from '@actual-app/core/types/models';
+import type { TFunction } from 'i18next';
 
 import { HISTORICAL_ANNUAL_RETURNS } from './monteCarloHistoricalReturns';
 import type { HistoricalAnnualReturn } from './monteCarloHistoricalReturns';
@@ -716,7 +717,7 @@ export function createMonteCarloSurplusPot(id: string): MonteCarloPot {
 export function getMonteCarloPotLabel(
   pots: MonteCarloPot[],
   potIndex: number,
-  translate: (key: string, options?: Record<string, unknown>) => string,
+  translate: TFunction,
 ): string {
   const pot = pots[potIndex];
   if (pot.name) {
@@ -734,7 +735,7 @@ export function getMonteCarloPotLabel(
 /** Label for the surplus pot, whether or not the plan currently has one */
 export function getMonteCarloSurplusPotLabel(
   pots: MonteCarloPot[],
-  translate: (key: string, options?: Record<string, unknown>) => string,
+  translate: TFunction,
 ): string {
   const surplusPotIndex = pots.findIndex(pot => pot.isSurplus);
   return surplusPotIndex >= 0
