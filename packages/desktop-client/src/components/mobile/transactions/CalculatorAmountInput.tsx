@@ -28,12 +28,15 @@ import { isIOS } from '@actual-app/core/shared/platform';
 import {
   amountToInteger,
   appendDecimals,
-  currencyToInteger,
+  currencyToAmount,
   getNumberFormat,
+  integerToAmount,
+  MAX_SAFE_NUMBER,
 } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
+import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import {
   caretBeforeDigits,
   getInputType,
@@ -139,10 +142,14 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     isIOS ? !(autoFocusIndirect && value === 0) : true,
   );
 
-  const format = useFormat();
+  const precision = useAmountPrecision();
+  const [encoding] = useSyncedPref('amountEncoding');
+  // Budgets without a recorded encoding show the currency's decimals
+  const format = useFormat(encoding ? precision : undefined);
+  const displayPrecision = encoding ? precision : format.currency.decimalPlaces;
   const [hideFraction] = useSyncedPref('hideFraction');
   const autoDecimals =
-    String(hideFraction) !== 'true' && format.currency.decimalPlaces !== 0;
+    String(hideFraction) !== 'true' && displayPrecision !== 0;
   // Thousands are grouped with a space in some number formats, which reads as
   // a gap between two numbers in an expression
   const formatInteger = useCallback(
@@ -151,8 +158,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   );
   const formatAmount = useCallback(
     (amount: number) =>
-      amount === 0 ? '' : formatInteger(amountToInteger(amount)),
-    [formatInteger],
+      amount === 0 ? '' : formatInteger(amountToInteger(amount, precision)),
+    [formatInteger, precision],
   );
   const setCaret = useCaretAfterRender(inputRef);
 
@@ -255,10 +262,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     if (discardOnBlur && !isApplyingRef.current) {
       revertToValue();
     } else {
-      setExpression(formatSettled(liveValue));
+      const amount = integerToAmount(
+        amountToInteger(liveValue, precision),
+        precision,
+      );
+      setLiveValue(amount);
+      setExpression(formatSettled(amount));
       followAmountSign();
-      if (value !== liveValue) {
-        onChange?.(liveValue);
+      if (value !== amount) {
+        onChange?.(amount);
       }
     }
     onBlur?.(e);
@@ -282,6 +294,14 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       if (amount === null) {
         return;
       }
+      const integer = amountToInteger(amount, precision);
+      if (
+        !Number.isSafeInteger(integer) ||
+        Math.abs(integer) > MAX_SAFE_NUMBER
+      ) {
+        setLiveValue(value);
+        return;
+      }
       setLiveValue(hasSeparateSign && isNegative ? -amount : amount);
     },
     [
@@ -290,6 +310,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       setIosInitialInteraction,
       hasSeparateSign,
       isNegative,
+      precision,
+      value,
     ],
   );
 
@@ -300,7 +322,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   ) => {
     const edit =
       autoDecimals && caret !== null && isNumberEdit(expression, rawText)
-        ? formatNumberAtCaret(rawText, caret, inputType)
+        ? formatNumberAtCaret(rawText, caret, inputType, displayPrecision)
         : null;
     if (edit) {
       setCaret(edit.caret);
@@ -323,16 +345,21 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       number.end === to &&
       !number.isFactor &&
       SINGLE_NUMBER.test(pasted)
-        ? currencyToInteger(pasted)
+        ? currencyToAmount(pasted, getNumberFormat().thousandsSeparator)
         : null;
-    const inserted = amount === null ? pasted : formatInteger(amount);
+    const inserted =
+      amount === null
+        ? pasted
+        : formatInteger(amountToInteger(amount, precision));
     setCaret(from + inserted.length);
     onChangeExpression(text.slice(0, from) + inserted + text.slice(to));
   };
 
   const valueRef = useRef(value);
-  if (value !== valueRef.current) {
+  const precisionRef = useRef(precision);
+  if (value !== valueRef.current || precision !== precisionRef.current) {
     valueRef.current = value;
+    precisionRef.current = precision;
     revertToValue();
   }
 
@@ -529,7 +556,12 @@ const NUMBER_CHAR = /[^-+*/^() ]/;
 // Typed digits fill in from the cents, like the amount input this replaces:
 // 1, 2, 3 reads 1.23. A number right after *, / or ^ is left as typed, so
 // "* 2" doubles instead of multiplying by 0.02.
-function formatNumberAtCaret(text: string, caret: number, inputType: string) {
+function formatNumberAtCaret(
+  text: string,
+  caret: number,
+  inputType: string,
+  decimalPlaces: number,
+) {
   const { start, end, isFactor } = findNumber(text, caret, caret);
   if (isFactor) {
     return null;
@@ -542,10 +574,10 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
   const isLast = text.slice(end).trim() === '';
   const formatted = removeSpaces(
     isZeroed && !isLast
-      ? appendDecimals('0')
+      ? appendDecimals('0', false, decimalPlaces)
       : digits === '' || isZeroed
         ? ''
-        : appendDecimals(digits),
+        : appendDecimals(digits, false, decimalPlaces),
   );
   const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
 
