@@ -1,5 +1,9 @@
 # Release Notes
 
+import UpcomingReleaseNotes from './_upcoming-release-notes.md';
+
+<UpcomingReleaseNotes />
+
 ## 26.12.0
 
 Release date: 2026-12-01
