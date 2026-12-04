@@ -91,9 +91,13 @@ These steps cover Firefox and Chromium-based browsers such as Chrome, Edge and B
        $source.CopyTo($target)
        $target.Close()
        [System.IO.File]::WriteAllText((Join-Path $budget "metadata.json"), "{ `"budgetName`": `"Recovered budget $count`" }")
-       Compress-Archive -Path (Join-Path $budget "*") -DestinationPath "$budget.zip"
-       Remove-Item -LiteralPath $budget -Recurse
-       "Saved budget-$count.zip"
+       try {
+         Compress-Archive -Path (Join-Path $budget "*") -DestinationPath "$budget.zip" -ErrorAction Stop
+         Remove-Item -LiteralPath $budget -Recurse
+         "Saved budget-$count.zip"
+       } catch {
+         "Saved the folder budget-$count. Make a zip file of it yourself."
+       }
      }
      $source.Close()
    }
@@ -101,7 +105,7 @@ These steps cover Firefox and Chromium-based browsers such as Chrome, Edge and B
 
    The commands look through that folder and save every budget they find as a zip file of its own, named `budget-1.zip`, `budget-2.zip` and so on.
 
-   On a system that has no tool for making zip files, the commands save a folder for each budget instead and say so. In that case make a separate zip file for each of those folders yourself: one for `budget-1`, another for `budget-2`, and so on. Do not put several folders into the same zip file.
+   Where the commands cannot make a zip file, for example on a system that has no tool for it, they save a folder for that budget instead and say so. In that case make a separate zip file for each of those folders yourself: one for `budget-1`, another for `budget-2`, and so on. Do not put several folders into the same zip file.
 
 5. Open Actual again. On the list of files select **Import file**, then **Actual**, then **Select file...** and choose one of the zip files. The budget opens under the name "Recovered budget 1". Do the same for the other zip files.
 
