@@ -94,21 +94,26 @@ These steps cover Firefox and Chromium-based browsers such as Chrome, Edge and B
      if ([System.Text.Encoding]::ASCII.GetString($start) -eq "SQLite format 3") {
        $count++
        $budget = Join-Path $PWD "budget-$count"
-       try {
-         $null = New-Item -ItemType Directory -Path $budget -ErrorAction Stop
-         $null = $source.Seek(4096, [System.IO.SeekOrigin]::Begin)
-         $target = [System.IO.File]::Create((Join-Path $budget "db.sqlite"))
-         try { $source.CopyTo($target) } finally { $target.Close() }
-         [System.IO.File]::WriteAllText((Join-Path $budget "metadata.json"), "{ `"budgetName`": `"Recovered budget $count`" }")
+       if (Test-Path -LiteralPath $budget) {
+         "Could not make the folder budget-$count. Nothing was saved for that budget."
+       } else {
          try {
-           Compress-Archive -Path (Join-Path $budget "*") -DestinationPath "$budget.zip" -ErrorAction Stop
-           Remove-Item -LiteralPath $budget -Recurse
-           "Saved budget-$count.zip"
+           $null = New-Item -ItemType Directory -Path $budget -ErrorAction Stop
+           $null = $source.Seek(4096, [System.IO.SeekOrigin]::Begin)
+           $target = [System.IO.File]::Create((Join-Path $budget "db.sqlite"))
+           try { $source.CopyTo($target) } finally { $target.Close() }
+           [System.IO.File]::WriteAllText((Join-Path $budget "metadata.json"), "{ `"budgetName`": `"Recovered budget $count`" }")
+           try {
+             Compress-Archive -Path (Join-Path $budget "*") -DestinationPath "$budget.zip" -ErrorAction Stop
+             Remove-Item -LiteralPath $budget -Recurse
+             "Saved budget-$count.zip"
+           } catch {
+             "Saved the folder budget-$count. Make a zip file of it yourself."
+           }
          } catch {
-           "Saved the folder budget-$count. Make a zip file of it yourself."
+           Remove-Item -LiteralPath $budget -Recurse -ErrorAction SilentlyContinue
+           "Could not copy budget $count. Nothing was saved for it."
          }
-       } catch {
-         "Could not copy budget $count. Nothing was saved for it."
        }
      } elseif ([System.Text.Encoding]::ASCII.GetString($name) -eq "/db.sqlite-journal") {
        "Warning: a budget was being saved when the browser stopped. One of the recovered budgets may be damaged."
