@@ -34,11 +34,24 @@ printf %s "<client secret do Google>"       | gcloud secrets versions add financ
 head -c 48 /dev/urandom | base64            | gcloud secrets versions add financas-mcp-segredo        --data-file=-   # segredo mestre
 printf %s '{"pedro":"<email>","julia":"<email>"}' | gcloud secrets versions add financas-mcp-pessoas --data-file=-
 # Credenciais do Actual: leia do Chaveiro SEM ecoar na tela
-security find-generic-password -s actual-financas -a session-token -w | gcloud secrets versions add financas-mcp-actual-token --data-file=-
+security find-generic-password -s actual-financas-mcp -a session-token -w | gcloud secrets versions add financas-mcp-actual-token --data-file=-
 printf %s "<sync id>" | gcloud secrets versions add financas-mcp-actual-sync-id --data-file=-
 ```
 
-(`head … | base64` gera o segredo mestre sem passá-lo por argumento. Se o orçamento tiver senha de criptografia, acrescente `financas-mcp-actual-budget-password`.)
+(`head … | base64` gera o segredo mestre sem passá-lo por argumento. Se o orçamento tiver criptografia de ponta a ponta, veja A3b.)
+
+### A3b. Orçamento com criptografia de ponta a ponta
+
+O secret `financas-mcp-actual-budget-password` é criado pelo `terraform apply`, mas só é montado no serviço quando `mcp_orcamento_criptografado = true` em `infra/terraform.tfvars` (montar sem versão derruba o serviço). Ordem:
+
+1. Aplicar com a variável em `false` (cria o secret vazio e o serviço).
+2. Gravar a senha (Chaveiro, conta `budget-password`, sem ecoar na tela):
+
+```bash
+security find-generic-password -s actual-financas-mcp -a budget-password -w | tr -d '\n' | gcloud secrets versions add financas-mcp-actual-budget-password --data-file=- --project actual-financas
+```
+
+3. Mudar a variável para `true`, aplicar de novo e reimplantar o serviço (nova revisão lê a senha).
 
 ### A4. Primeiro deploy
 

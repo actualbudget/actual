@@ -17,3 +17,13 @@ app_hostname = "actual-financas.fglivraria.com"
 # billing_account   = "000000-000000-000000"
 # alert_email       = "pedrolucho02@gmail.com"
 # budget_amount_brl = 20
+
+# Serviço remoto do assistente financeiro (spec 010). O client id do Google não é segredo.
+# `mcp_servico_ativo` só pode ir a true com os 5 secrets `financas-mcp-*` já populados e a
+# imagem publicada; antes disso o Cloud Run não consegue subir (ver quickstart da 010).
+mcp_google_client_id = "949414548290-6dpaemvrjgpqqop1sadmnq3tnap2in0c.apps.googleusercontent.com"
+mcp_servico_ativo    = true
+
+# Orçamento com criptografia de ponta a ponta: só vira true depois de aplicar (cria o secret
+# `financas-mcp-actual-budget-password`) e de adicionar a senha como versão dele. Ver quickstart.md.
+mcp_orcamento_criptografado = false

@@ -20,6 +20,12 @@ variable "mcp_servico_ativo" {
   default     = false
 }
 
+variable "mcp_orcamento_criptografado" {
+  description = "Monta ACTUAL_BUDGET_PASSWORD (orçamento com criptografia de ponta a ponta). Só vira true depois de existir uma versão do secret financas-mcp-actual-budget-password"
+  type        = bool
+  default     = false
+}
+
 variable "mcp_estado_bucket_name" {
   description = "Bucket do estado dos acessos remotos (um objeto JSON)"
   type        = string
@@ -63,7 +69,20 @@ locals {
     actual_token  = "financas-mcp-actual-token"
     actual_sync   = "financas-mcp-actual-sync-id"
     pessoas       = "financas-mcp-pessoas"
+
+    # Senha da criptografia de ponta a ponta do orçamento (opcional; ver var.mcp_orcamento_criptografado).
+    budget_password = "financas-mcp-actual-budget-password"
   }
+
+  mcp_env_secrets = merge(
+    {
+      SEGREDO_MESTRE        = "segredo"
+      GOOGLE_CLIENT_SECRET  = "google_secret"
+      ACTUAL_SESSION_TOKEN  = "actual_token"
+      ACTUAL_BUDGET_SYNC_ID = "actual_sync"
+    },
+    var.mcp_orcamento_criptografado ? { ACTUAL_BUDGET_PASSWORD = "budget_password" } : {},
+  )
 }
 
 # --- APIs ---
@@ -328,12 +347,7 @@ resource "google_cloud_run_v2_service" "mcp" {
       }
 
       dynamic "env" {
-        for_each = {
-          SEGREDO_MESTRE        = "segredo"
-          GOOGLE_CLIENT_SECRET  = "google_secret"
-          ACTUAL_SESSION_TOKEN  = "actual_token"
-          ACTUAL_BUDGET_SYNC_ID = "actual_sync"
-        }
+        for_each = local.mcp_env_secrets
         content {
           name = env.key
           value_source {
