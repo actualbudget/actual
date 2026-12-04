@@ -9,6 +9,7 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { PayeeEntity } from '@actual-app/core/types/models';
+import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { DisplayId } from '#components/util/DisplayId';
@@ -57,8 +58,9 @@ export function PostsOfflineNotification() {
             <Text>
               {payees.length > 0 ? (
                 <Trans count={payees.length}>
-                  The payees <span>{payeeNamesList}</span> have schedules that
-                  are due today.
+                  The payees{' '}
+                  <span>{{ payeeNamesList } as TransObjectLiteral}</span> have
+                  schedules that are due today.
                 </Trans>
               ) : (
                 t('There are payees that have schedules that are due today.', {

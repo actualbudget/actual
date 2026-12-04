@@ -26,6 +26,7 @@ import type {
   SankeyWidget,
   TimeFrame,
 } from '@actual-app/core/types/models';
+import type { TransObjectLiteral } from '@actual-app/core/types/util';
 import { debounce } from 'es-toolkit/compat';
 import type { TFunction } from 'i18next';
 import type { SankeyData } from 'recharts/types/chart/Sankey';
@@ -999,7 +1000,10 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                   >
                     <Text size="medium">
                       <Trans>
-                        Filters on <strong>{ignoredFilterFieldsList}</strong>{' '}
+                        Filters on{' '}
+                        <strong>
+                          {{ ignoredFilterFieldsList } as TransObjectLiteral}
+                        </strong>{' '}
                         are ignored in <strong>Budgeted</strong> mode.
                       </Trans>
                     </Text>

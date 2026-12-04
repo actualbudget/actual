@@ -1032,7 +1032,10 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
                   >
                     <Trans>
                       Using calculated historical return of{' '}
-                      {(historicalReturn * 100).toFixed(1)}%
+                      {{
+                        percent: (historicalReturn * 100).toFixed(1),
+                      }}
+                      %
                     </Trans>
                   </div>
                 )}
