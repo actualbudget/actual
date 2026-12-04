@@ -142,22 +142,28 @@ copy. The normal Actual **Undo** action reverses an attachment. Files and
 unmatched previews are transient and closing the review discards them; upload
 them again to continue. No mailbox connection or new database is needed.
 
-For an extracted Amazon retail export, unzip it locally and select the CSV
-parts together using **Amazon CSV exports**. Review the product basket, choose
+Unzip your Amazon export locally. Under **Amazon CSV exports**, select
+`Your Amazon Orders/Order History.csv` and
+`Your Returns & Refunds/Refund Details.csv` (whichever you have).
+Leave out digital orders, delivery photos, and other files. Review the product basket, choose
 an existing transaction, acknowledge an unknown amount, and select **Attach
 purchase details**. Retail baskets have unknown amounts: an order total is not
 assumed to be a bank charge. Upload all numbered parts together; a later
 partial import can replace, rather than merge with, the attached basket. Only
 completed refunds produce priced refund previews; their product scope is
-unknown. Review all warnings and file or row errors before attaching.
+unknown. Cancelled and zero-quantity product rows are skipped. The preview
+shows skipped-row totals separately from warnings and errors.
 
 The tested retail layout requires `Order ID`, `Order Date`, `Currency`, and
-`Product Name`; `Quantity`, `Order Status`, and `Shipment Status` are optional.
+`Product Name`. It supports `Original Quantity` and the older `Quantity` column.
+When neither is present, the importer assumes one per row and warns you.
+`Closed` orders with `Shipped` status (including `Shipped and Shipped`) are
+treated as normal product evidence.
 The tested refund layout requires an order ID, refund completion date, currency,
 refund amount, and status (including the supported compact header aliases).
 Dates accept ISO calendar days or validated ISO timestamps. Header case,
-whitespace, and underscores are normalized. The specific format of your export
-has not been verified; unsupported layouts are reported rather than guessed.
+whitespace, and underscores are normalized. Older supported retail and refund
+layouts still work; unsupported layouts are reported rather than guessed.
 Choose at most 100 files, 10 MiB each and 50 MiB total, with at most 50,000
 data rows. Purchase summaries retain at most 20 product rows and 4,000
 characters, with truncation reported. Address, payment, and tracking fields

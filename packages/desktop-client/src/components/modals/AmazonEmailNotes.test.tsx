@@ -111,6 +111,31 @@ test('requires confirmation before attaching an amountless CSV basket', async ()
   );
 });
 
+test('shows CSV skips separately from errors and warnings, even without attachable rows', async () => {
+  const user = userEvent.setup();
+  const file = new File(['x'], 'Order History.csv');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      [
+        'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status',
+        '123-1234567-1234567,2025-01-02,USD,Cancelled product,1,Cancelled',
+        '123-1234567-1234568,2025-01-02,USD,Zero product,0,Closed',
+      ].join('\n'),
+  });
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  expect(
+    await screen.findByText(/ready for review: retail orders 0, refunds 0/i),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/1 cancelled, 1 zero quantity and 0 incomplete refunds/i),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('article')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'View import issues' }),
+  ).not.toBeInTheDocument();
+});
+
 test('keeps later CSV purchases reachable without rendering every card at once', async () => {
   const user = userEvent.setup();
   const rows = Array.from(
