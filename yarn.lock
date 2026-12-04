@@ -278,7 +278,7 @@ __metadata:
     extensionless: "npm:^2.0.6"
     fzf: "npm:^0.5.2"
     hyperformula: "npm:^3.5.0"
-    i18next: "npm:^27.2.10"
+    i18next: "npm:^27.2.11"
     i18next-parser: "npm:^9.4.0"
     i18next-resources-to-backend: "npm:^1.2.3"
     jsdom: "npm:^30.1.2"
@@ -13884,14 +13884,14 @@ __metadata:
   linkType: hard
 
 "dompurify@npm:^3.3.3":
-  version: 3.4.17
-  resolution: "dompurify@npm:3.4.17"
+  version: 3.5.0
+  resolution: "dompurify@npm:3.5.0"
   dependencies:
     "@types/trusted-types": "npm:^2.0.7"
   dependenciesMeta:
     "@types/trusted-types":
       optional: true
-  checksum: 10/ae03c068bd351d1201a24a9667cb302c65939f45a0c357edec8b84133108e19ac74f355c2d8b0f30baadadd7f0be2db300d269aa80d3ee15872712ca9ff4e1a8
+  checksum: 10/958811c76d518c10683b78c06701552f3dd5fbc3b2de0070de5ebaa14bfd7587e1e6953e8c60852b87e02ae8e84174666f165849f6940b48efc913379e856423
   languageName: node
   linkType: hard
 
@@ -17040,15 +17040,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"i18next@npm:^27.2.10":
-  version: 27.2.10
-  resolution: "i18next@npm:27.2.10"
+"i18next@npm:^27.2.11":
+  version: 27.2.11
+  resolution: "i18next@npm:27.2.11"
   peerDependencies:
     typescript: ^5 || ^6 || ^7
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10/7681994a1ff901b3ee6aed9eaf29440f177813a1b17c43b5ec95f55cd7bfad03a9345dbfdd12f1ed3cac84e9c6dfaccee8c3c10041f0e1a9fd2970add1016d98
+  checksum: 10/1986d1d94d01946cf205b51524ecdaeeda5362dd6d707c1685c92d858e985a365adf8b1b948b0a0b8494e1310ac9df019fa710126e5fcfc7ccef853448fc7b3a
   languageName: node
   linkType: hard
 
