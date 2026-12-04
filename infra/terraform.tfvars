@@ -26,4 +26,8 @@ mcp_servico_ativo    = true
 
 # Orçamento com criptografia de ponta a ponta: só vira true depois de aplicar (cria o secret
 # `financas-mcp-actual-budget-password`) e de adicionar a senha como versão dele. Ver quickstart.md.
-mcp_orcamento_criptografado = false
+# (Feito: o secret já tem versão.)
+mcp_orcamento_criptografado = true
+
+# Domínio próprio mapeado ao Cloud Run; é o `iss` do OAuth (aparelhos já conectados precisam reautorizar).
+mcp_dominio = "mcp.actual-financas.fglivraria.com"

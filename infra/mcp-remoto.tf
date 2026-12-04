@@ -20,6 +20,12 @@ variable "mcp_servico_ativo" {
   default     = false
 }
 
+variable "mcp_dominio" {
+  description = "Domínio próprio já mapeado ao serviço Cloud Run (ex.: mcp.exemplo.com). Vazio usa o endereço run.app"
+  type        = string
+  default     = ""
+}
+
 variable "mcp_orcamento_criptografado" {
   description = "Monta ACTUAL_BUDGET_PASSWORD (orçamento com criptografia de ponta a ponta). Só vira true depois de existir uma versão do secret financas-mcp-actual-budget-password"
   type        = bool
@@ -61,7 +67,8 @@ locals {
 
   # URL determinística do Cloud Run (SERVIÇO-NÚMERO_DO_PROJETO.REGIÃO.run.app).
   # É o `iss` do OAuth: trocar o endereço obriga a reautorizar os aparelhos.
-  mcp_url_publica = "https://${local.mcp_nome}-${data.google_project.current.number}.${var.region}.run.app"
+  # Com `mcp_dominio` definido, o domínio próprio (mapeado ao serviço) vale como endereço público.
+  mcp_url_publica = var.mcp_dominio != "" ? "https://${var.mcp_dominio}" : "https://${local.mcp_nome}-${data.google_project.current.number}.${var.region}.run.app"
 
   mcp_secrets = {
     segredo       = "financas-mcp-segredo"
