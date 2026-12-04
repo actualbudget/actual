@@ -377,7 +377,11 @@ describe('deriveAccentCss', () => {
       deriveAccentCss('light', ':root { --color-info: #0a7d5a; }'),
     );
 
-    expect(Object.keys(derived)).toEqual(['infoBackground', 'infoText']);
+    expect(Object.keys(derived)).toEqual([
+      'mobileAccountText',
+      'infoBackground',
+      'infoText',
+    ]);
     expect(
       wcagContrast(derived.infoText, derived.infoBackground),
     ).toBeGreaterThanOrEqual(4.5);
