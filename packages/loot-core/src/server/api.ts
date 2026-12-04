@@ -1144,8 +1144,11 @@ handlers['api/schedule-update'] = withMutation(async function ({
     switch (typedKey) {
       case 'name': {
         const newName = String(value);
+        // Bind the name as a parameter: as a filter value, a leading $ or :
+        // would be read as a field reference or a named parameter.
         const { data: existing } = await aqlQuery(
-          q('schedules').filter({ name: newName }).select('*'),
+          q('schedules').filter({ name: ':name' }).select('*'),
+          { name: newName },
         );
         if (!existing || existing.length === 0 || existing[0].id === sched.id) {
           sched.name = newName;
@@ -1274,7 +1277,12 @@ handlers['api/get-id-by-name'] = async function ({ type, name }) {
     throw APIError('Provide a valid type');
   }
 
-  const { data } = await aqlQuery(q(type).filter({ name }).select('*'));
+  // Bind the name as a parameter: as a filter value, a leading $ or : would
+  // be read as a field reference or a named parameter.
+  const { data } = await aqlQuery(
+    q(type).filter({ name: ':name' }).select('*'),
+    { name },
+  );
 
   if (!data || data.length === 0) {
     throw APIError(`Not found: ${type} with name ${name}`);
