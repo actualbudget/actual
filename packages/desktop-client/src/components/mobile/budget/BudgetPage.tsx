@@ -133,8 +133,8 @@ export function BudgetPage() {
   }, [budgetType, startMonth, spreadsheet, loadedBounds, setStartMonthPref]);
 
   const onBudgetAction = useCallback(
-    async (month, type, args) => {
-      applyBudgetAction.mutate({ month, type, args });
+    async (month, type, args, undoMessage?: string) => {
+      applyBudgetAction.mutate({ month, type, args, undoMessage });
     },
     [applyBudgetAction],
   );
