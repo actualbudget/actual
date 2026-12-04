@@ -53,9 +53,13 @@ async function resumeStorage() {
   return 'ok' as const;
 }
 
-// Which storage this worker ended up using
+// Which storage this worker ended up using and, where the browser refused
+// it OPFS, what the browser said
 async function getStorageInfo() {
-  return { backend: sqlite.getStorageBackend() };
+  return {
+    backend: sqlite.getStorageBackend(),
+    opfsError: sqlite.getOpfsError(),
+  };
 }
 
 // Move every budget back to absurd-sql's layout so the next start can use
