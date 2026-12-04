@@ -1,0 +1,79 @@
+{
+  "itemId": "11111111-1111-1111-1111-111111111111",
+  "institutionName": "XP",
+  "investments": [
+    {
+      "id": "inv-cdb-1",
+      "name": "CDB PAULISTA - JUL/2027",
+      "type": "FIXED_INCOME",
+      "subtype": "CDB",
+      "balance": 55489.27,
+      "status": "ACTIVE",
+      "currencyCode": "BRL"
+    },
+    {
+      "id": "inv-fund-1",
+      "name": "Mapfre Confianza FIF RF",
+      "type": "MUTUAL_FUND",
+      "balance": 16415.49,
+      "status": "ACTIVE",
+      "currencyCode": "BRL"
+    },
+    {
+      "id": "inv-fund-2",
+      "name": "Trend Investback FIC",
+      "type": "MUTUAL_FUND",
+      "balance": 2708.3,
+      "status": "ACTIVE",
+      "currencyCode": "BRL"
+    },
+    {
+      "id": "inv-fund-3",
+      "name": "XP Investor",
+      "type": "MUTUAL_FUND",
+      "balance": 2630.24,
+      "status": "ACTIVE",
+      "currencyCode": "BRL"
+    },
+    {
+      "id": "inv-withdrawn",
+      "name": "Old CDB",
+      "type": "FIXED_INCOME",
+      "balance": 0,
+      "status": "TOTAL_WITHDRAWAL",
+      "currencyCode": "BRL"
+    }
+  ],
+  "transactions": [
+    {
+      "id": "tx-buy-1",
+      "investmentId": "inv-cdb-1",
+      "investmentName": "CDB PAULISTA - JUL/2027",
+      "type": "BUY",
+      "movementType": "DEBIT",
+      "amount": 50000,
+      "date": "2026-03-10T12:00:00.000Z",
+      "currencyCode": "BRL"
+    },
+    {
+      "id": "tx-interest-1",
+      "investmentId": "inv-cdb-1",
+      "investmentName": "CDB PAULISTA - JUL/2027",
+      "type": "INTEREST",
+      "movementType": "CREDIT",
+      "amount": 921.5,
+      "date": "2026-04-20T12:00:00.000Z",
+      "currencyCode": "BRL"
+    },
+    {
+      "id": "tx-sell-1",
+      "investmentId": "inv-fund-2",
+      "investmentName": "Trend Investback FIC",
+      "type": "SELL",
+      "movementType": "CREDIT",
+      "amount": 100,
+      "date": "2026-04-15T12:00:00.000Z",
+      "currencyCode": "BRL"
+    }
+  ]
+}

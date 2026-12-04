@@ -138,4 +138,21 @@ export const pluggyaiService = {
       throw error;
     }
   },
+
+  // >>> CUSTOM: actual-financas — Pluggy investments client accessors
+  getClient: fileId => getPluggyClient(fileId),
+
+  getInvestmentsByItemId: async (itemId, fileId) => {
+    const client = getPluggyClient(fileId);
+    const response = await client.fetchInvestments(itemId);
+    return response?.results ?? response ?? [];
+  },
+
+  getAllInvestmentTransactions: async (investmentId, startDate, fileId) => {
+    const client = getPluggyClient(fileId);
+    return client.fetchAllInvestmentTransactions(investmentId, {
+      from: startDate,
+    });
+  },
+  // <<< CUSTOM
 };

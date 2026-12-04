@@ -16,4 +16,7 @@ export type SyncServerPluggyAiAccount = {
   orgDomain?: string | null;
   orgId?: string;
   name: string;
+  // >>> CUSTOM: actual-financas — investment aggregate discriminant
+  kind?: 'investment-aggregate';
+  // <<< CUSTOM
 };
