@@ -154,6 +154,7 @@ export function MobilePageHeaderSlot({ style }: MobilePageHeaderSlotProps) {
         flexShrink: 0,
         minHeight: `calc(${HEADER_HEIGHT}px + env(safe-area-inset-top))`,
         backgroundColor: theme.mobileHeaderBackground,
+        position: 'sticky',
         ...style,
       }}
     />

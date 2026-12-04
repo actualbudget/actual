@@ -18,6 +18,7 @@ export type RuleConditionOp = RuleConditionEntity['op'];
 
 export type FieldValueTypes = {
   account: string;
+  account_group: string;
   amount: number;
   category: string;
   category_group: string;
@@ -83,6 +84,16 @@ export type RuleConditionEntity =
     >
   | BaseConditionEntity<
       'category_group',
+      | 'is'
+      | 'isNot'
+      | 'oneOf'
+      | 'notOneOf'
+      | 'contains'
+      | 'doesNotContain'
+      | 'matches'
+    >
+  | BaseConditionEntity<
+      'account_group',
       | 'is'
       | 'isNot'
       | 'oneOf'

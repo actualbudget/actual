@@ -240,7 +240,6 @@ export const colors = {
   sidebarItemTextUpdated: { all: { ref: 'sidebarItemText' } },
   sidebarItemTextSelected: { all: { ref: 'sidebarItemAccentSelected' } },
   sidebarBudgetName: { light: 'navy150', dark: 'navy300', midnight: 'gray300' },
-  sidebarHeaderText: { light: 'white', dark: 'white', midnight: 'gray100' },
   sidebarTextSubdued: {
     light: 'navy300',
     dark: 'navy300',
@@ -338,7 +337,7 @@ export const colors = {
   mobileNavBackground: { all: { ref: 'backgroundRaised' } },
   mobileNavItem: { all: { ref: 'text' } },
   mobileNavItemSelected: { all: { ref: 'accentText' } },
-  mobileAccountText: { all: 'blue800' },
+  mobileAccountText: { all: { statusOf: 'info', part: 'text' } },
   mobileTransactionSelected: { all: { ref: 'accentBorder' } },
 
   mobileViewTheme: { all: { ref: 'mobileHeaderBackground' } },

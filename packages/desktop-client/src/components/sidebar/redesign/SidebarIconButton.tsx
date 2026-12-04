@@ -3,7 +3,7 @@ import type { ComponentProps, ComponentType, SVGProps } from 'react';
 import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
-import { radius } from '@actual-app/components/tokens';
+import { radius, spacing } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { css } from '@emotion/css';
 
@@ -52,8 +52,9 @@ export function SidebarIconButton({
           },
         })}
         style={{
-          width: 18,
-          height: 18,
+          width: 24,
+          height: 24,
+          marginBlock: -spacing.xxs,
           padding: 0,
           borderRadius: radius.sm,
         }}
