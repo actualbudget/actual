@@ -18,6 +18,26 @@ Browsers without private file system access (older versions, private browsing in
 
 In a private or incognito window, the browser deletes everything Actual stored when the window is closed, whichever storage is in use. A budget that is not synced with a server is deleted with it, so sync it or export it (**Settings → Export data**) before you close the window.
 
+## When the Browser Blocks the Private File System
+
+A browser can stop letting Actual use its private file system although a budget is already stored there. The budget is still on your device, but Actual cannot reach it. Opening it then shows a message that starts with:
+
+> This browser is not letting Actual use its private file system
+
+Nothing is deleted when this happens. Where the browser gave a reason, the message ends with it. Include that reason if you [report the problem](#reporting-problems).
+
+To get the budget back:
+
+1. Close every Actual tab and restart the browser. The budget opens again as soon as the browser allows it.
+2. If it still does not open and the budget is synced with a server, go to the list of files, open the menu next to the budget and choose **Delete**, then **Delete file locally**. Actual explains that it cannot reach this copy and offers **Remove from this device**. Select it.
+3. The file is now listed as available for download. Download it to carry on with everything that was synced.
+
+:::caution
+Removing the copy from your device loses any changes made on that device that were never synced.
+:::
+
+A budget that is not on a server is left as it is, because the copy Actual cannot reach is the only one. It stays in the list until the browser lets Actual use its private file system again.
+
 ## One Budget per Tab
 
 On desktop browsers all tabs share one copy of the budget engine, so you can keep a budget open in several tabs. Private tabs in Safari are the exception: each one keeps its own separate storage, so a budget opened in one private tab is not shared with another. On iOS and Android each tab runs its own copy and the budget file can only be open in one of them; a second tab shows "already open in another tab" until the first one closes it.
