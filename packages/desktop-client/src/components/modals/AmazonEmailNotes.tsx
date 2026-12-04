@@ -5,6 +5,7 @@ import { send } from '@actual-app/core/platform/client/connection';
 import { getCurrency } from '@actual-app/core/shared/currencies';
 import type { AmazonTransaction } from '@actual-app/core/shared/finance/amazon';
 import { parseAmazonCsvPurchases } from '@actual-app/core/shared/finance/amazon-csv-purchases';
+import type { AmazonCsvSkippedRows } from '@actual-app/core/shared/finance/amazon-csv-purchases';
 import { parseAmazonEmailPurchase } from '@actual-app/core/shared/finance/amazon-email-purchases';
 import {
   amazonPurchaseTargetFingerprint,
@@ -30,6 +31,11 @@ type Entry = {
   orderId?: string;
 };
 
+type CsvBatchSummary = AmazonCsvSkippedRows & {
+  retailOrders: number;
+  refunds: number;
+};
+
 export function AmazonEmailNotes({
   transactions,
   accountId,
@@ -45,6 +51,8 @@ export function AmazonEmailNotes({
   const [budgetId] = useMetadataPref('id');
   const { currency } = useFormat();
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [csvBatchSummary, setCsvBatchSummary] =
+    useState<CsvBatchSummary | null>(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [acknowledged, setAcknowledged] = useState<Record<string, boolean>>({});
@@ -66,6 +74,9 @@ export function AmazonEmailNotes({
       'Invalid order ID, date, or currency.',
     ),
     'Invalid product or quantity.': t('Invalid product or quantity.'),
+    'Quantity column is missing; assuming one per product row.': t(
+      'Quantity column is missing; assuming one per product row.',
+    ),
     'Order or shipment status requires manual review.': t(
       'Order or shipment status requires manual review.',
     ),
@@ -99,6 +110,7 @@ export function AmazonEmailNotes({
     const controller = new AbortController();
     abortRead.current = controller;
     setEntries([]);
+    setCsvBatchSummary(null);
     setPage(0);
     setSelected({});
     setAcknowledged({});
@@ -165,6 +177,14 @@ export function AmazonEmailNotes({
           },
         });
         if (generation.current === job) {
+          const refunds = result.drafts.filter(draft =>
+            draft.sourceKey.endsWith(':refund'),
+          ).length;
+          setCsvBatchSummary({
+            ...result.skipped,
+            retailOrders: result.drafts.length - refunds,
+            refunds,
+          });
           setEntries(previous => [
             ...previous,
             ...result.drafts.map((draft, index) => ({
@@ -297,9 +317,15 @@ export function AmazonEmailNotes({
       </label>
       <p>
         <Trans>
+          Unzip the export first. Choose Order History.csv and Refund
+          Details.csv, including any numbered parts. Do not include digital
+          purchases, photos, or other files.
+        </Trans>
+      </p>
+      <p>
+        <Trans>
           Retail CSV amounts are unknown; select the transaction manually.
-          Upload all numbered parts together and review any replacement of a
-          previously attached basket.
+          Review any replacement of a previously attached basket.
         </Trans>
       </p>
       {progress && (
@@ -320,6 +346,29 @@ export function AmazonEmailNotes({
         </output>
       )}
       {error && <p role="alert">{error}</p>}
+      {csvBatchSummary && (
+        <output>
+          <div>
+            {t(
+              'Ready for review: retail orders {{retailOrders}}, refunds {{refunds}}.',
+              {
+                retailOrders: csvBatchSummary.retailOrders,
+                refunds: csvBatchSummary.refunds,
+              },
+            )}
+          </div>
+          <div>
+            {t(
+              'Skipped rows: {{cancelled}} cancelled, {{zeroQuantity}} zero quantity and {{incompleteRefunds}} incomplete refunds.',
+              {
+                cancelled: csvBatchSummary.cancelledRetailRows,
+                zeroQuantity: csvBatchSummary.zeroQuantityRetailRows,
+                incompleteRefunds: csvBatchSummary.incompleteRefundRows,
+              },
+            )}
+          </div>
+        </output>
+      )}
       {firstIssueIndex >= 0 && (
         <output>
           {t('{{errors}} errors and {{warnings}} warnings in this import.', {

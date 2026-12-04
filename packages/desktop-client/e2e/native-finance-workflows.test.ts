@@ -1036,7 +1036,8 @@ test.describe('Native finance workflows', () => {
     );
   });
 
-  test('attaches Amazon CSV basket details and shares only product evidence', async () => {
+  test('reviews the physical Amazon export, attaches a basket, and shares only product evidence', async () => {
+    const testInfo = test.info();
     await accountPage.createSingleTransaction({
       date: '01/01/2017',
       payee: 'Amazon CSV test',
@@ -1048,29 +1049,55 @@ test.describe('Native finance workflows', () => {
       providerRequest = request;
     });
     const header =
-      'Order ID,Order Date,Currency,Product Name,Quantity,Order Status,Shipment Status,Shipping Address';
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Shipping Address';
     const order = '999-1111111-2222222';
-    await page.getByRole('button', { name: 'Amazon review' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('Amazon CSV exports').setInputFiles([
+    const files = [
       {
-        name: 'Retail.OrderHistory.1.csv',
+        name: 'Order History.csv',
         mimeType: 'text/csv',
         buffer: Buffer.from(
-          `\uFEFF${header}\n${order},2017-01-01,USD,"Synthetic pencils, blue",2,Shipped,Shipped,PRIVATE ADDRESS`,
+          `\uFEFF${header}\n${order},2017-01-01,USD,"Synthetic pencils, blue",2,Closed,Shipped,PRIVATE ADDRESS\n${order},2017-01-01,USD,Cancelled item,1,Cancelled,Not Available,PRIVATE ADDRESS\n999-1111111-2222223,2017-01-01,USD,Zero item,0,Closed,Not Available,PRIVATE ADDRESS`,
         ),
       },
       {
-        name: 'Retail.OrderHistory.2.csv',
+        name: 'Order History.2.csv',
         mimeType: 'text/csv',
         buffer: Buffer.from(
-          `${header}\n${order},2017-01-01,USD,Synthetic notebook,1,Shipped,Shipped,PRIVATE ADDRESS`,
+          `${header}\n${order},2017-01-01,USD,Synthetic notebook,1,Closed,Shipped and Shipped,PRIVATE ADDRESS`,
         ),
       },
-    ]);
+      {
+        name: 'Refund Details.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(
+          `Order ID,Refund Date,Currency,Refund Amount,Payment Status\n${order},2017-01-04,USD,2.50,Completed`,
+        ),
+      },
+    ];
+    const openExport = async () => {
+      await page.getByRole('button', { name: 'Amazon review' }).click();
+      await dialog.getByLabel('Amazon CSV exports').setInputFiles(files);
+      await expect(
+        dialog.getByText(/ready for review: retail orders 1, refunds 1/i),
+      ).toBeVisible();
+    };
+    await openExport();
     const entry = dialog
       .locator('article')
       .filter({ hasText: 'Synthetic pencils, blue' });
+    await expect(
+      dialog.getByText(/1 cancelled, 1 zero quantity and 0 incomplete refunds/),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText('Refund; product scope unknown'),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole('button', { name: 'View import issues' }),
+    ).toHaveCount(0);
+    await expect(dialog.getByText('Cancelled item')).toHaveCount(0);
+    await expect(dialog.getByText('Zero item')).toHaveCount(0);
+    await expect(entry).toContainText('Synthetic pencils, blue (quantity 2)');
     await expect(entry).toContainText('Synthetic notebook');
     await expect(entry).toContainText('Amount unknown');
     await expect(entry).not.toContainText('PRIVATE ADDRESS');
@@ -1083,24 +1110,59 @@ test.describe('Native finance workflows', () => {
       .first()
       .getAttribute('value');
     if (!transactionId) throw new Error('expected the synthetic transaction');
-    await entry.getByLabel('Choose a transaction').selectOption(transactionId);
-    const attach = entry.getByRole('button', {
-      name: 'Attach purchase details',
+    const transaction = accountPage.getNthTransaction(0);
+    const { notes, category, debit } = transaction;
+    const originalDebit = await debit.textContent();
+    const originalCategory = await category.textContent();
+    const attachBasket = async () => {
+      await entry
+        .getByLabel('Choose a transaction')
+        .selectOption(transactionId);
+      const attach = entry.getByRole('button', {
+        name: 'Attach purchase details',
+      });
+      await expect(attach).toBeDisabled();
+      await entry
+        .getByRole('checkbox', {
+          name: 'I understand the amount or currency is unknown.',
+        })
+        .check();
+      await attach.click();
+      await expect(entry).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Close' }).click();
+    };
+    await page.screenshot({
+      path: testInfo.outputPath('physical-export-desktop.png'),
     });
-    await expect(attach).toBeDisabled();
-    await entry
-      .getByRole('checkbox', {
-        name: 'I understand the amount or currency is unknown.',
-      })
-      .check();
-    await attach.click();
-    await expect(entry).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Close' }).click();
-    await page.reload();
-    const notes = accountPage.getNthTransaction(0).notes;
-    await expect(notes).toContainText('CSV-PRIVATE-SENTINEL');
-    await expect(notes).toContainText('Synthetic pencils, blue');
+    await page.setViewportSize({ width: 375, height: 800 });
+    await dialog.getByText(/Skipped rows:/).scrollIntoViewIfNeeded();
+    await expect(dialog.getByText(/Skipped rows:/)).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(376);
+    await page.screenshot({
+      path: testInfo.outputPath('physical-export-375.png'),
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await attachBasket();
     await expect(notes).toContainText('Synthetic notebook');
+    await expect(debit).toHaveText(originalDebit ?? '');
+    await expect(category).toHaveText(originalCategory ?? '');
+    await accountPage.transactionTable.click();
+    await page.keyboard.press('Control+z');
+    await expect(notes).toHaveText('CSV-PRIVATE-SENTINEL');
+    await openExport();
+    await attachBasket();
+    await page.reload();
+    await expect(notes).toContainText('CSV-PRIVATE-SENTINEL');
+    await expect(notes).toContainText('Synthetic pencils, blue (quantity 2)');
+    await expect(notes).toContainText('Synthetic notebook');
+    await openExport();
+    await expect(entry.getByText(/Already attached to:/)).toBeVisible();
+    await attachBasket();
+    expect(
+      (await notes.textContent())?.match(/\[amazon-purchase v1/g),
+    ).toHaveLength(1);
     const sourceKey = (await notes.textContent())?.match(
       /\[amazon-purchase v1 ([^\]]+)\]/,
     )?.[1];
@@ -1120,7 +1182,7 @@ test.describe('Native finance workflows', () => {
       candidates: Array<{ amazon?: { purchases: Array<{ summary: string }> } }>;
     };
     expect(request.candidates[0].amazon?.purchases[0].summary).toContain(
-      'Synthetic pencils, blue',
+      'Synthetic pencils, blue (quantity 2)',
     );
     expect(request.candidates[0].amazon?.purchases[0].summary).toContain(
       'Synthetic notebook',
@@ -1134,6 +1196,16 @@ test.describe('Native finance workflows', () => {
     ]) {
       expect(serialized).not.toContain(privateValue);
     }
+    await page.getByRole('button', { name: 'Apply 1 categories' }).click();
+    await expect(
+      page.getByText(/1 transactions were categorized/),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(category).not.toHaveText(originalCategory ?? '');
+    await accountPage.transactionTable.click();
+    await page.keyboard.press('Control+z');
+    await expect(category).toHaveText(originalCategory ?? '');
+    await expect(notes).toContainText('Synthetic pencils, blue (quantity 2)');
   });
 
   test('suggests a matching transaction for a priced Amazon email', async () => {
