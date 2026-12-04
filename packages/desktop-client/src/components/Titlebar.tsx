@@ -24,7 +24,7 @@ import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { sync } from '#app/appSlice';
-import { StorageFallbackWarning } from '#components/StorageFallbackWarning';
+import { TitlebarWarnings } from '#components/warnings/TitlebarWarnings';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
 import { useNavigate } from '#hooks/useNavigate';
@@ -346,7 +346,7 @@ export function Titlebar({ style }: TitlebarProps) {
         <PrivacyButton />
         <NotificationsButton />
         {serverURL ? <ServerSyncButton /> : null}
-        <StorageFallbackWarning />
+        <TitlebarWarnings />
         <LoggedInUser />
         <HelpMenu />
       </SpaceBetween>
