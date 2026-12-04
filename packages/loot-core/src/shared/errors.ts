@@ -149,6 +149,8 @@ export function getTestKeyError({ reason }: ErrorWithMeta) {
       return 'This file is encrypted with an old unsupported key style. Recreate the key on a device where the file is available, or use an older version of Actual to download it.';
     case 'decrypt-failure':
       return 'Unable to decrypt file with this password. Please try again.';
+    case 'unsupported-key':
+      return 'This file is encrypted with a key this version of Actual does not support. Update Actual and try again.';
     default:
       return 'Something went wrong trying to create a key, sorry! Visit https://actualbudget.org/contact/ for support.';
   }

@@ -176,6 +176,10 @@ export function getTestKeyError({ reason }: ErrorWithMeta) {
       );
     case 'decrypt-failure':
       return t('Unable to decrypt file with this password. Please try again.');
+    case 'unsupported-key':
+      return t(
+        'This file is encrypted with a key this version of Actual does not support. Update Actual and try again.',
+      );
     default:
       return t(
         'Something went wrong trying to create a key, sorry! Visit https://actualbudget.org/contact/ for support.',
