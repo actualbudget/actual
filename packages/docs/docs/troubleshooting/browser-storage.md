@@ -59,15 +59,22 @@ These steps cover Firefox and Chromium-based browsers such as Chrome, Edge and B
    find "$folder" -type f -size +4k | while IFS= read -r file; do
      if [ "$(tail -c +4097 "$file" | head -c 15 | tr -d '\0')" = "SQLite format 3" ]; then
        count=$((count + 1))
-       mkdir "budget-$count"
-       tail -c +4097 "$file" > "budget-$count/db.sqlite"
-       echo "{ \"budgetName\": \"Recovered budget $count\" }" > "budget-$count/metadata.json"
-       if (cd "budget-$count" && { zip -q "../budget-$count.zip" db.sqlite metadata.json || python3 -m zipfile -c "../budget-$count.zip" db.sqlite metadata.json; }) 2>/dev/null; then
+       if ! mkdir "budget-$count"; then
+         echo "Could not make the folder budget-$count. Nothing was saved for that budget."
+       elif ! tail -c +4097 "$file" > "budget-$count/db.sqlite"; then
          rm -r "budget-$count"
-         echo "Saved budget-$count.zip"
+         echo "Could not copy budget $count. Nothing was saved for it."
        else
-         echo "Saved the folder budget-$count. Make a zip file of it yourself."
+         echo "{ \"budgetName\": \"Recovered budget $count\" }" > "budget-$count/metadata.json"
+         if (cd "budget-$count" && { zip -q "../budget-$count.zip" db.sqlite metadata.json || python3 -m zipfile -c "../budget-$count.zip" db.sqlite metadata.json; }) 2>/dev/null; then
+           rm -r "budget-$count"
+           echo "Saved budget-$count.zip"
+         else
+           echo "Saved the folder budget-$count. Make a zip file of it yourself."
+         fi
        fi
+     elif [ "$(head -c 18 "$file" | tr -d '\0')" = "/db.sqlite-journal" ]; then
+       echo "Warning: a budget was being saved when the browser stopped. One of the recovered budgets may be damaged."
      fi
    done
    ```
@@ -79,25 +86,32 @@ These steps cover Firefox and Chromium-based browsers such as Chrome, Edge and B
    $count = 0
    Get-ChildItem -LiteralPath $folder -Recurse -File | Where-Object { $_.Length -gt 4096 } | ForEach-Object {
      $source = [System.IO.File]::OpenRead($_.FullName)
+     $name = New-Object byte[] 18
+     $null = $source.Read($name, 0, 18)
      $start = New-Object byte[] 15
      $null = $source.Seek(4096, [System.IO.SeekOrigin]::Begin)
      $null = $source.Read($start, 0, 15)
      if ([System.Text.Encoding]::ASCII.GetString($start) -eq "SQLite format 3") {
        $count++
        $budget = Join-Path $PWD "budget-$count"
-       $null = New-Item -ItemType Directory -Path $budget
-       $null = $source.Seek(4096, [System.IO.SeekOrigin]::Begin)
-       $target = [System.IO.File]::Create((Join-Path $budget "db.sqlite"))
-       $source.CopyTo($target)
-       $target.Close()
-       [System.IO.File]::WriteAllText((Join-Path $budget "metadata.json"), "{ `"budgetName`": `"Recovered budget $count`" }")
        try {
-         Compress-Archive -Path (Join-Path $budget "*") -DestinationPath "$budget.zip" -ErrorAction Stop
-         Remove-Item -LiteralPath $budget -Recurse
-         "Saved budget-$count.zip"
+         $null = New-Item -ItemType Directory -Path $budget -ErrorAction Stop
+         $null = $source.Seek(4096, [System.IO.SeekOrigin]::Begin)
+         $target = [System.IO.File]::Create((Join-Path $budget "db.sqlite"))
+         try { $source.CopyTo($target) } finally { $target.Close() }
+         [System.IO.File]::WriteAllText((Join-Path $budget "metadata.json"), "{ `"budgetName`": `"Recovered budget $count`" }")
+         try {
+           Compress-Archive -Path (Join-Path $budget "*") -DestinationPath "$budget.zip" -ErrorAction Stop
+           Remove-Item -LiteralPath $budget -Recurse
+           "Saved budget-$count.zip"
+         } catch {
+           "Saved the folder budget-$count. Make a zip file of it yourself."
+         }
        } catch {
-         "Saved the folder budget-$count. Make a zip file of it yourself."
+         "Could not copy budget $count. Nothing was saved for it."
        }
+     } elseif ([System.Text.Encoding]::ASCII.GetString($name) -eq "/db.sqlite-journal") {
+       "Warning: a budget was being saved when the browser stopped. One of the recovered budgets may be damaged."
      }
      $source.Close()
    }
@@ -107,7 +121,9 @@ These steps cover Firefox and Chromium-based browsers such as Chrome, Edge and B
 
    Where the commands cannot make a zip file, for example on a system that has no tool for it, they save a folder for that budget instead and say so. In that case make a separate zip file for each of those folders yourself: one for `budget-1`, another for `budget-2`, and so on. Do not put several folders into the same zip file.
 
-5. Open Actual again. On the list of files select **Import file**, then **Actual**, then **Select file...** and choose one of the zip files. The budget opens under the name "Recovered budget 1". Do the same for the other zip files.
+   If the commands warn that a budget was being saved when the browser stopped, its last change may be only half written. Check each recovered budget with extra care after importing it.
+
+5. Open Actual again. If it is connected to a sync server, each budget you import is uploaded to that server as a new file straight away. On the list of files select **Import file**, then **Actual**, then **Select file...** and choose one of the zip files. The budget opens under the name "Recovered budget 1". Do the same for the other zip files.
 
 This works while the browser is still blocking its private file system. The budgets have no names in the browser's folder, so open each recovered budget to see which one it is. The entry that cannot be opened stays in the list of files.
 
