@@ -41,9 +41,14 @@ type SimpleFinAccount = {
 type PluggyAiAccount = {
   id: string;
   name: string;
-  type: 'BANK' | string;
+  type: 'BANK' | 'INVESTMENT' | string;
   taxNumber: string;
   owner: string;
+  // >>> CUSTOM: actual-financas — investment aggregate fields from sync-server
+  subtype?: string;
+  itemId?: string;
+  investmentCount?: number;
+  // <<< CUSTOM
   balance: number;
   bankData: {
     automaticallyInvestedBalance: number;
@@ -505,20 +510,40 @@ export function useBuiltInBankSyncProviders({
       }
 
       const externalAccounts = (results.accounts as PluggyAiAccount[]).map(
-        oldAccount => ({
-          account_id: oldAccount.id,
-          name: `${oldAccount.name.trim()} - ${
-            oldAccount.type === 'BANK' ? oldAccount.taxNumber : oldAccount.owner
-          }`,
-          institution: oldAccount.name,
-          orgDomain: null,
-          orgId: oldAccount.id,
-          balance:
-            oldAccount.type === 'BANK'
-              ? oldAccount.bankData.automaticallyInvestedBalance +
-                oldAccount.bankData.closingBalance
-              : oldAccount.balance,
-        }),
+        oldAccount => {
+          // >>> CUSTOM: actual-financas — Contas Conectadas investment aggregate
+          if (oldAccount.type === 'INVESTMENT') {
+            return {
+              account_id: oldAccount.id,
+              name: t('{{institution}} Investments', {
+                institution: oldAccount.name.trim(),
+              }),
+              institution: oldAccount.name.trim(),
+              orgDomain: null,
+              orgId: oldAccount.itemId ?? oldAccount.id,
+              balance: oldAccount.balance,
+              kind: 'investment-aggregate' as const,
+            };
+          }
+          // <<< CUSTOM
+
+          return {
+            account_id: oldAccount.id,
+            name: `${oldAccount.name.trim()} - ${
+              oldAccount.type === 'BANK'
+                ? oldAccount.taxNumber
+                : oldAccount.owner
+            }`,
+            institution: oldAccount.name,
+            orgDomain: null,
+            orgId: oldAccount.id,
+            balance:
+              oldAccount.type === 'BANK'
+                ? oldAccount.bankData.automaticallyInvestedBalance +
+                  oldAccount.bankData.closingBalance
+                : oldAccount.balance,
+          };
+        },
       );
 
       dispatch(

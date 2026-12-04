@@ -2,6 +2,15 @@ import express from 'express';
 
 import { isAdmin } from '#account-db';
 import { handleError } from '#app-gocardless/util/handle-error';
+// >>> CUSTOM: actual-financas — Pluggy investments aggregate
+import {
+  buildAggregateAccount,
+  buildInvestmentSyncResponse,
+  fetchInvestmentsForItem,
+  fetchInvestmentTransactionsForHoldings,
+  investmentSyncErrorMessage,
+  parseSyntheticAccountId,
+} from '#custom/pluggyai-investments';
 import { SecretName, secretsService } from '#services/secrets-service';
 import * as UserService from '#services/user-service';
 import {
@@ -11,6 +20,7 @@ import {
 import { isValidFileId } from '#util/paths';
 
 import { pluggyaiService } from './pluggyai-service';
+// <<< CUSTOM
 
 const app = express();
 export { app as handlers };
@@ -106,6 +116,36 @@ app.post(
       for (const item of itemIds) {
         const partial = await pluggyaiService.getAccountsByItemId(item, fileId);
         accounts = accounts.concat(partial.results);
+
+        // >>> CUSTOM: actual-financas — append investment aggregate per item
+        try {
+          const holdings = await fetchInvestmentsForItem(
+            {
+              fetchInvestments: async itemId => ({
+                results: await pluggyaiService.getInvestmentsByItemId(
+                  itemId,
+                  fileId,
+                ),
+              }),
+            },
+            item,
+          );
+          const institutionName =
+            partial.results?.[0]?.name?.trim() ||
+            holdings[0]?.name?.split(' ')[0] ||
+            'Investimentos';
+          const aggregate = buildAggregateAccount({
+            itemId: item,
+            institutionName,
+            holdings,
+          });
+          if (aggregate) {
+            accounts.push(aggregate);
+          }
+        } catch {
+          // Keep BANK/CREDIT listing even if investments fail for this item.
+        }
+        // <<< CUSTOM
       }
 
       res.send({
@@ -160,6 +200,51 @@ app.post(
         });
         return;
       }
+
+      // >>> CUSTOM: actual-financas — investment aggregate sync branch
+      const investmentItemId = parseSyntheticAccountId(accountId ?? '');
+      if (investmentItemId) {
+        try {
+          const holdings = await fetchInvestmentsForItem(
+            {
+              fetchInvestments: async itemId => ({
+                results: await pluggyaiService.getInvestmentsByItemId(
+                  itemId,
+                  fileId,
+                ),
+              }),
+            },
+            investmentItemId,
+          );
+          const movements = await fetchInvestmentTransactionsForHoldings(
+            {
+              fetchAllInvestmentTransactions: (investmentId, options) =>
+                pluggyaiService.getAllInvestmentTransactions(
+                  investmentId,
+                  options?.from ?? startDate,
+                  fileId,
+                ),
+            },
+            holdings,
+            startDate,
+          );
+          const data = buildInvestmentSyncResponse({
+            holdings,
+            movements,
+            startDate,
+          });
+          res.send({ status: 'ok', data });
+        } catch (error) {
+          res.send({
+            status: 'ok',
+            data: {
+              error: investmentSyncErrorMessage(error),
+            },
+          });
+        }
+        return;
+      }
+      // <<< CUSTOM
 
       const transactions = await pluggyaiService.getTransactionsByAccountId(
         accountId,
