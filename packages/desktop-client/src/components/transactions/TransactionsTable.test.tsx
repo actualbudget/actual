@@ -808,15 +808,146 @@ describe('Transactions', () => {
     return screen.getByTestId('table');
   }
 
-  test('escape from a cell reverts it and focuses the table', async () => {
+  // The selected cell is highlighted without an open input; the table
+  // itself keeps keyboard focus
+  function expectToBeSelectedField(
+    container: HTMLElement,
+    name: string,
+    rowIndex: number,
+  ) {
+    const field = queryField(container, name, '', rowIndex);
+    expect(
+      field.closest('[data-cursor-field]')?.getAttribute('data-cursor-field'),
+    ).toBe(name);
+    expect(field.querySelector('input')).toBeNull();
+    expect(document.activeElement).toBe(getTable());
+  }
+
+  function expectNothingSelected(container: HTMLElement) {
+    expect(container.querySelector('[data-cursor-field]')).toBeNull();
+  }
+
+  test('escape from a cell reverts it and leaves the cell selected', async () => {
     const { container, getTransactions } = renderTransactions();
     const originalNote = getTransactions()[2].notes;
     const input = await editField(container, 'notes', 2);
     await userEvent.type(input, 'draft[Escape]');
 
-    expect(queryField(container, 'notes', 'input', 2)).toBeNull();
-    expect(document.activeElement).toBe(getTable());
+    expectToBeSelectedField(container, 'notes', 2);
     expect(getTransactions()[2].notes).toBe(originalNote);
+  });
+
+  test.each([
+    ['[ArrowDown]', 3],
+    ['j', 3],
+    ['[ArrowUp]', 1],
+    ['k', 1],
+  ])('%s moves the selected cell without editing', async (key, expectedRow) => {
+    const { container } = renderTransactions();
+    await editField(container, 'notes', 2);
+    await userEvent.keyboard('[Escape]');
+
+    await userEvent.keyboard(key);
+
+    expectToBeSelectedField(container, 'notes', expectedRow);
+  });
+
+  test('arrow keys keep moving the selection, and enter edits it', async () => {
+    const { container } = renderTransactions();
+    await editField(container, 'debit', 0);
+    await userEvent.keyboard('[Escape]');
+
+    await userEvent.keyboard('[ArrowDown][ArrowDown]');
+    expectToBeSelectedField(container, 'debit', 2);
+
+    await userEvent.keyboard('[Enter]');
+    expectToBeEditingField(container, 'debit', 2);
+  });
+
+  test('tab and the side arrows move the selection across columns', async () => {
+    const { container } = renderTransactions();
+    await editField(container, 'notes', 2);
+    await userEvent.keyboard('[Escape]');
+
+    await userEvent.keyboard('[ArrowRight]');
+    expect(
+      queryField(container, 'notes', '', 2).closest('[data-cursor-field]'),
+    ).not.toHaveAttribute('data-cursor-field', 'notes');
+    await userEvent.keyboard('[ArrowLeft]');
+    expectToBeSelectedField(container, 'notes', 2);
+
+    await userEvent.keyboard('[Tab]');
+    expect(container.querySelector('[data-cursor-field]')).not.toHaveAttribute(
+      'data-cursor-field',
+      'notes',
+    );
+    await userEvent.keyboard('{Shift>}[Tab]{/Shift}');
+    expectToBeSelectedField(container, 'notes', 2);
+  });
+
+  test('space checks and unchecks the selected row', async () => {
+    const { container } = renderTransactions();
+    await editField(container, 'notes', 2);
+    await userEvent.keyboard('[Escape]');
+
+    await userEvent.keyboard('[Space]');
+    expect(countSelectedRows(container)).toBe(1);
+    expectToBeSelectedField(container, 'notes', 2);
+
+    await userEvent.keyboard('[Space]');
+    expect(countSelectedRows(container)).toBe(0);
+  });
+
+  test('escape on a selected cell clears checked rows first, then the selection', async () => {
+    const { container } = renderTransactions();
+    await editField(container, 'notes', 2);
+    await userEvent.keyboard('[Escape][Space]');
+    expect(countSelectedRows(container)).toBe(1);
+
+    await userEvent.keyboard('[Escape]');
+    expect(countSelectedRows(container)).toBe(0);
+    expectToBeSelectedField(container, 'notes', 2);
+
+    await userEvent.keyboard('[Escape]');
+    expectNothingSelected(container);
+    expect(document.activeElement).toBe(getTable());
+  });
+
+  test('arrow down on the focused table selects the first row without editing', async () => {
+    const { container } = renderTransactions();
+    getTable().focus();
+
+    await userEvent.keyboard('[ArrowDown]');
+
+    expectToBeSelectedField(container, 'select', 0);
+  });
+
+  test('clicking outside the table clears the selected cell', async () => {
+    const { container } = renderTransactions();
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    try {
+      await editField(container, 'notes', 2);
+      await userEvent.keyboard('[Escape]');
+      expectToBeSelectedField(container, 'notes', 2);
+
+      await userEvent.click(outside);
+
+      expectNothingSelected(container);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  test('enter after escape goes back into the cell the user left', async () => {
+    const { container } = renderTransactions();
+    await editField(container, 'notes', 2);
+    await userEvent.keyboard('[Escape]');
+    expect(document.activeElement).toBe(screen.getByTestId('table'));
+
+    await userEvent.keyboard('[Enter]');
+
+    expectToBeEditingField(container, 'notes', 2);
   });
 
   test('escape on a cell button stops editing and focuses the table', async () => {
@@ -831,6 +962,10 @@ describe('Transactions', () => {
     await userEvent.keyboard('[Escape]');
     expect(document.activeElement).toBe(table);
 
+    // Escape peels one layer per press: the cell (now selected, where Tab
+    // moves across columns), the checked row, then the selection. With
+    // nothing selected Tab leaves the table.
+    await userEvent.keyboard('[Escape][Escape]');
     await userEvent.tab();
     expect(document.activeElement).toBe(after);
 
@@ -862,12 +997,44 @@ describe('Transactions', () => {
       // A checkbox has nothing to revert: the first Escape only leaves it
       await userEvent.keyboard('[Escape]');
       expect(countSelectedRows(container)).toBe(1);
-      expect(document.activeElement).toBe(getTable());
+      expectToBeSelectedField(container, field, 2);
 
       await userEvent.keyboard('[Escape]');
       expect(countSelectedRows(container)).toBe(0);
+      expectToBeSelectedField(container, field, 2);
     },
   );
+
+  test.each(['[ArrowDown]', '[ArrowUp]', 'j', 'k'])(
+    '%s does nothing on a checkbox being edited, like in a text cell',
+    async key => {
+      const { container } = renderTransactions();
+      const checkbox = queryField(
+        container,
+        'select',
+        '[data-testid=cell-button]',
+        2,
+      );
+      await userEvent.click(checkbox);
+
+      await userEvent.keyboard(key);
+
+      expect(document.activeElement).toBe(checkbox);
+      expect(container.querySelector('[data-cursor-field]')).toBeNull();
+    },
+  );
+
+  test('rows can be checked from the keyboard after leaving a checkbox', async () => {
+    const { container } = renderTransactions();
+    await userEvent.click(
+      queryField(container, 'select', '[data-testid=cell-button]', 2),
+    );
+
+    await userEvent.keyboard('[Escape][ArrowDown][Space]');
+
+    expectToBeSelectedField(container, 'select', 3);
+    expect(countSelectedRows(container)).toBe(2);
+  });
 
   test('escape leaves the cell being edited before clearing the selection', async () => {
     const { container } = renderTransactions();

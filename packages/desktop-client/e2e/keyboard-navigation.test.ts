@@ -213,6 +213,45 @@ test.describe('Keyboard navigation', () => {
       await expect(transaction.notes).toHaveText('');
     });
 
+    test('escape leaves the cell selected, arrows move it and enter edits', async () => {
+      const accountPage = await navigation.createAccount({
+        name: 'Test Selected Cell',
+        offBudget: false,
+        balance: 100,
+      });
+      for (const debit of ['1.00', '2.00', '3.00']) {
+        await accountPage.createSingleTransaction({ payee: 'Shop', debit });
+      }
+      await expect(accountPage.getNthTransaction(2).payee).toBeVisible();
+
+      const table = page.getByTestId('table');
+      const selectedRow = table.locator('[data-cursor-field="debit"]');
+      const first = accountPage.getNthTransaction(0);
+      await first.debit.click();
+      await expect(first.debit.locator('input')).toBeVisible();
+
+      await page.keyboard.press('Escape');
+      await expect(first.debit.locator('input')).toBeHidden();
+      await expect(table).toBeFocused();
+      await expect(selectedRow).toContainText('3.00');
+      // Only the cell is outlined, not the whole table
+      expect(
+        await table.evaluate(
+          el => getComputedStyle(el, '::after').borderTopStyle,
+        ),
+      ).not.toBe('solid');
+
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await expect(selectedRow).toContainText('1.00');
+      await expect(table.locator('input')).toHaveCount(0);
+
+      await page.keyboard.press('Enter');
+      await expect(
+        accountPage.getNthTransaction(2).debit.locator('input'),
+      ).toBeFocused();
+    });
+
     test('escape leaves the clicked checkbox, then clears the checked rows', async () => {
       const accountPage = await navigation.createAccount({
         name: 'Test Savings',
