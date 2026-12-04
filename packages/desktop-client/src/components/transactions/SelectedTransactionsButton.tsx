@@ -132,7 +132,11 @@ export function SelectedTransactionsButton({
       return false;
     }
     const [fromTrans, toTrans] = twoTransactions;
-    return validForTransfer(fromTrans, toTrans);
+    return (
+      !fromTrans.is_parent &&
+      !toTrans.is_parent &&
+      validForTransfer(fromTrans, toTrans)
+    );
   }, [twoTransactions]);
 
   const canMerge = useMemo(() => {

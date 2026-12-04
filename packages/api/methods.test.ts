@@ -1278,6 +1278,46 @@ describe('API CRUD operations', () => {
     expect(after[0]).toMatchObject({ id: keptId, notes: 'notes' });
   });
 
+  // apis: linkTransfer
+  test('Transactions: link two existing transactions as a transfer', async () => {
+    const fromId = await api.createAccount({ name: 'from-account' }, 0);
+    const toId = await api.createAccount({ name: 'to-account' }, 0);
+    await api.addTransactions(fromId, [{ date: '2023-11-03', amount: -100 }]);
+    await api.addTransactions(toId, [
+      { date: '2023-11-03', amount: 100 },
+      { date: '2023-11-03', amount: 50 },
+    ]);
+    const [out] = await api.getTransactions(fromId, '2023-11-01', '2023-11-30');
+    const into = await api.getTransactions(toId, '2023-11-01', '2023-11-30');
+    const matching = into.find(t => t.amount === 100);
+    const other = into.find(t => t.amount === 50);
+    if (!matching || !other) {
+      throw new Error('transactions not found');
+    }
+
+    await expect(api.linkTransfer([out.id, other.id])).rejects.toThrow(
+      'opposite amounts',
+    );
+    await expect(
+      // @ts-expect-error JavaScript callers can pass any number of ids
+      api.linkTransfer([out.id, matching.id, other.id]),
+    ).rejects.toThrow('2 distinct transactions');
+
+    await api.linkTransfer([out.id, matching.id]);
+    const payees = await api.getPayees();
+    expect(
+      await api.getTransactions(fromId, '2023-11-01', '2023-11-30'),
+    ).toEqual([
+      expect.objectContaining({
+        transfer_id: matching.id,
+        payee: payees.find(p => p.transfer_acct === toId)?.id,
+      }),
+    ]);
+    expect(
+      await api.getTransactions(toId, '2023-11-01', '2023-11-30'),
+    ).toHaveLength(2);
+  });
+
   test('Transactions: import notes are preserved when importing', async () => {
     const accountId = await api.createAccount({ name: 'test-account' }, 0);
 

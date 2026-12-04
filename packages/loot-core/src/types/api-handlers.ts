@@ -151,6 +151,10 @@ export type ApiHandlers = {
     ids: [TransactionEntity['id'], TransactionEntity['id']];
   }) => Promise<TransactionEntity['id']>;
 
+  'api/transactions-link-transfer': (arg: {
+    ids: [TransactionEntity['id'], TransactionEntity['id']];
+  }) => Promise<void>;
+
   'api/sync': () => Promise<void>;
 
   'api/bank-sync': (arg?: {
