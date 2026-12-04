@@ -58,7 +58,7 @@ type ManageTagsContentProps = {
   onFilterChange: (filter: string) => void;
 };
 
-// Inside the SelectedProvider so the navigator can clear and toggle checks
+// Inside the SelectedProvider so Escape in the navigator can clear checks
 function ManageTagsContent({
   tags,
   filteredTags,

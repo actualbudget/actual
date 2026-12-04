@@ -3,7 +3,6 @@ import React, {
   forwardRef,
   useCallback,
   useEffect,
-  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -1024,7 +1023,6 @@ export const Table = forwardRef(
         exitEdit: () => {},
         onEdit: () => {},
         onEditFirstField: () => {},
-        onSelectFirstField: () => {},
         editingId: null,
         focusedField: null,
         getNavigatorProps: (props =>
@@ -1035,16 +1033,11 @@ export const Table = forwardRef(
     const {
       onEdit,
       onEditFirstField,
-      onSelectFirstField,
-      cursor,
-      isEditing,
       exitEdit,
       editingId,
       focusedField,
       getNavigatorProps,
     } = navigator;
-    // Tables that don't pass isSelected still keep a checked row's highlight
-    const checkedItems = useSelectedItems();
     const focusExit = useRef<HTMLDivElement>(null);
     const list = useRef(null);
     const listContainerInnerRef = useRef<HTMLDivElement>(null);
@@ -1115,20 +1108,6 @@ export const Table = forwardRef(
       );
     }
 
-    // Keep the selected cell in view as the arrow keys move it
-    const selectedId = isEditing ? undefined : cursor?.id;
-    const scrollToSelected = useEffectEvent((id: TableItem['id']) => {
-      const index = items.findIndex(item => item.id === id);
-      if (index !== -1) {
-        list.current?.scrollToItem(index, 'smart');
-      }
-    });
-    useEffect(() => {
-      if (selectedId != null) {
-        scrollToSelected(selectedId);
-      }
-    }, [selectedId]);
-
     useLayoutEffect(() => {
       // We wait for the list to mount because AutoSizer needs to run
       // before it's mounted
@@ -1150,11 +1129,6 @@ export const Table = forwardRef(
       const item = items[index];
       const editing = editingId === item.id;
       const selected = isSelected && isSelected(item.id);
-      // Compare against a real cursor: some tables have rows without ids
-      const selectedField =
-        !isEditing && cursor != null && cursor.id === item.id
-          ? cursor.field
-          : undefined;
 
       const row = renderItem({
         item,
@@ -1177,15 +1151,9 @@ export const Table = forwardRef(
             zIndex: editing || selected ? 101 : 'auto',
             transform: 'translateY(var(--pos))',
             backgroundColor,
-            ...(selectedField != null &&
-              selectedCellStyle(
-                selectedField,
-                !!selected || !!checkedItems?.has(String(item.id)),
-              )),
           }}
           nativeStyle={{ '--pos': `${style.top - 1}px` }}
           data-focus-key={item.id}
-          data-cursor-field={selectedField}
         >
           {row}
         </View>
@@ -1263,22 +1231,16 @@ export const Table = forwardRef(
         return;
       }
 
-      // The navigator owns keys while editing or while a cell is selected
-      if (
-        editingId != null ||
-        e.target !== e.currentTarget ||
-        e.isDefaultPrevented()
-      ) {
+      // The navigator owns keys while editing, Escape included
+      if (editingId != null || e.target !== e.currentTarget) {
         return;
       }
 
       if (e.key === 'Tab') {
-        if (!e.shiftKey) {
+        if (!e.shiftKey && !e.isDefaultPrevented()) {
           focusExit.current?.focus({ preventScroll: true });
         }
-      } else if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'j') {
-        // Nothing selected yet: start from the first visible row. Enter
-        // edits it (#9494); arrows only select it
+      } else if (e.key === 'Enter' || e.key === 'ArrowDown') {
         const index =
           list.current && scrollContainer.current
             ? list.current.getStartIndexForOffset(
@@ -1287,13 +1249,8 @@ export const Table = forwardRef(
             : 0;
         const item = items[index];
         if (item != null) {
-          e.preventDefault();
           list.current?.scrollToItem(index, 'smart');
-          if (e.key === 'Enter') {
-            onEditFirstField(item.id);
-          } else {
-            onSelectFirstField(item.id);
-          }
+          onEditFirstField(item.id);
         }
       }
     }
@@ -1304,17 +1261,14 @@ export const Table = forwardRef(
           flex: 1,
           outline: 'none',
           overflow: 'hidden',
-          // The selected cell's outline already shows where focus is
-          ...(selectedId == null && {
-            ':focus-visible::after': {
-              content: '""',
-              position: 'absolute',
-              inset: 0,
-              border: `2px solid ${theme.formInputBorderSelected}`,
-              pointerEvents: 'none',
-              zIndex: 201,
-            },
-          }),
+          ':focus-visible::after': {
+            content: '""',
+            position: 'absolute',
+            inset: 0,
+            border: `2px solid ${theme.formInputBorderSelected}`,
+            pointerEvents: 'none',
+            zIndex: 201,
+          },
           ...style,
         }}
         tabIndex={0}
@@ -1393,24 +1347,6 @@ export const Table = forwardRef(
 // @ts-expect-error fix me
 Table.displayName = 'Table';
 
-// Highlights the row and outlines the selected cell. Rows paint their own
-// background, so this targets them from the wrapper.
-function selectedCellStyle(field: string, isChecked: boolean): CSSProperties {
-  const cell = `& [data-testid="${field}"]`;
-  return {
-    // A checked row keeps its own highlight
-    ...(!isChecked && {
-      '& [data-testid="row"]': {
-        backgroundColor: theme.tableRowBackgroundHover,
-      },
-    }),
-    [cell]: {
-      boxShadow: `inset 0 0 0 2px ${theme.formInputBorderSelected}`,
-    },
-    [`${cell} .hover-visible`]: { opacity: 1 },
-  };
-}
-
 export type TableCursor<T extends TableItem = TableItem> = {
   id: T['id'];
   field?: string;
@@ -1423,7 +1359,6 @@ export type TableNavigator<T extends TableItem = TableItem> = {
   exitEdit: () => void;
   onEdit: (id: T['id'] | null, field?: string) => void;
   onEditFirstField: (id: T['id']) => void;
-  onSelectFirstField: (id: T['id']) => void;
   editingId: T['id'] | null;
   focusedField: string | null;
   getNavigatorProps: <P extends object>(
@@ -1443,8 +1378,7 @@ export function useTableNavigator<T extends TableItem>(
 ): TableNavigator<T> {
   const getFields = typeof fields !== 'function' ? () => fields : fields;
   const [cursorState, setCursor] = useState<TableCursor<T>>(null);
-  // A row that leaves the data (filtered out, deleted) drops the selected
-  // cell; it comes back if the row does
+  // A row that leaves the data (filtered out, deleted) drops the cursor
   const cursorItem =
     cursorState && data.find(item => item.id === cursorState.id);
   const cursor = cursorItem ? cursorState : null;
@@ -1470,8 +1404,8 @@ export function useTableNavigator<T extends TableItem>(
   const modalState = useModalState();
   const modalStackLength = useRef(modalState.modalStack.length);
 
-  // Escape clears the checked rows and Space toggles them. Both are null
-  // outside a SelectedProvider (e.g. the budget grid), where they do nothing.
+  // Escape clears the checked rows. Both are null outside a SelectedProvider
+  // (e.g. the budget grid), where it does nothing.
   const selectedItems = useSelectedItems();
   const selectedDispatch = useSelectedDispatch();
 
@@ -1520,13 +1454,9 @@ export function useTableNavigator<T extends TableItem>(
   const editingId = isEditing && cursor ? cursor.id : null;
   const focusedField = cursor?.field ?? null;
 
-  function getFirstField(id: T['id']) {
-    const item = data.find(item => item.id === id);
-    return item ? getFields(item)[0] : undefined;
-  }
-
   function onEditFirstField(id: T['id']) {
-    const field = getFirstField(id);
+    const item = data.find(item => item.id === id);
+    const [field] = item ? getFields(item) : [];
     if (field != null) {
       beginEdit(id, field);
     }
@@ -1601,87 +1531,14 @@ export function useTableNavigator<T extends TableItem>(
     }
   }
 
-  // Highlights a cell without editing it (the "selected" state). The table
-  // keeps keyboard focus, so arrows move the selection and Enter edits it.
-  function selectCell(id: T['id'], field?: string) {
-    setCursor({ id, field });
-    setIsEditing(false);
-  }
-
-  function onSelectFirstField(id: T['id']) {
-    const field = getFirstField(id);
-    if (field != null) {
-      selectCell(id, field);
-    }
-  }
-
-  // Like moveEdit, but without editing, and it stops at the table's edge
-  function moveSelection(dir: Direction) {
-    const next = findNeighbor(dir);
-    if (next) {
-      selectCell(next.id, next.field);
-    }
-  }
-
-  // Keys while a cell is selected (not edited) and the table has focus
-  function onSelectedKeyDown(e: KeyboardEvent): boolean {
-    if (!cursor) {
-      return false;
-    }
-    switch (e.key) {
-      case 'ArrowUp':
-      case 'k':
-        moveSelection('up');
-        return true;
-      case 'ArrowDown':
-      case 'j':
-        moveSelection('down');
-        return true;
-      case 'ArrowLeft':
-        moveSelection('left');
-        return true;
-      case 'ArrowRight':
-        moveSelection('right');
-        return true;
-      case 'Tab':
-        moveSelection(e.shiftKey ? 'left' : 'right');
-        return true;
-      case 'Enter':
-        beginEdit(cursor.id, cursor.field);
-        return true;
-      case ' ':
-        // Only rows with a checkbox can be checked (not transfer payees)
-        if (
-          !selectedDispatch ||
-          !cursorItem ||
-          !getFields(cursorItem).includes('select')
-        ) {
-          return false;
-        }
-        selectedDispatch({
-          type: 'select',
-          id: String(cursor.id),
-          isRangeSelect: e.shiftKey,
-        });
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  // Each press peels off one layer: the edit, then the checked rows, then
-  // the selected cell
-  function onEscape(e: KeyboardEvent): boolean {
+  // Each press peels off one layer: the edit, then the checked rows
+  function onEscape(): boolean {
     if (isInCell()) {
       exitEdit();
       return true;
     }
     if (selectedItems != null && selectedItems.size > 0) {
       selectedDispatch?.({ type: 'select-none' });
-      return true;
-    }
-    if (cursor && e.target === e.currentTarget) {
-      setCursor(null);
       return true;
     }
     return false;
@@ -1706,27 +1563,16 @@ export function useTableNavigator<T extends TableItem>(
           return;
         }
 
-        if (
-          !isInCell() &&
-          e.target === e.currentTarget &&
-          onSelectedKeyDown(e)
-        ) {
-          e.preventDefault();
-          e.stopPropagation();
-          return;
-        }
-
         switch (e.key) {
           case 'ArrowUp':
           case 'k':
           case 'ArrowDown':
           case 'j':
-            // While editing, arrows never move between rows, whether the
-            // cell is an input or a button such as the checkbox; Escape to
-            // the selected state first. Only stop a focused button from
-            // scrolling the list.
-            if (isInCell() && !(e.target instanceof HTMLInputElement)) {
+            if (!(e.target instanceof HTMLInputElement)) {
               e.preventDefault();
+              if (isEditing) {
+                moveEdit(e.key === 'ArrowUp' || e.key === 'k' ? 'up' : 'down');
+              }
             }
             break;
 
@@ -1747,7 +1593,7 @@ export function useTableNavigator<T extends TableItem>(
             break;
 
           case 'Escape':
-            if (onEscape(e)) {
+            if (onEscape()) {
               e.preventDefault();
               e.stopPropagation();
             }
@@ -1783,8 +1629,8 @@ export function useTableNavigator<T extends TableItem>(
           // Let the clicked control receive focus. exitEdit also focuses
           // this table, which is appropriate for Escape but not for blur.
           setIsEditing(false);
-          // Focus moving to the table itself keeps the selected cell;
-          // leaving the table drops it so no stale highlight is left
+          // Focus moving to the table itself (a flash) keeps the cursor;
+          // leaving the table drops it
           if (containerRef.current !== e.relatedTarget) {
             cancelFlash();
             setCursor(null);
@@ -1801,7 +1647,6 @@ export function useTableNavigator<T extends TableItem>(
     exitEdit,
     onEdit,
     onEditFirstField,
-    onSelectFirstField,
     editingId,
     focusedField,
     getNavigatorProps,

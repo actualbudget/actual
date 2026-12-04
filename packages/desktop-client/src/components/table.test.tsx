@@ -1,11 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import {
-  SelectedProvider,
-  useSelected,
-  useSelectedItems,
-} from '#hooks/useSelected';
+import { SelectedProvider, useSelected } from '#hooks/useSelected';
 import { TestProviders } from '#mocks';
 
 import { CustomCell, InputCell, useTableNavigator } from './table';
@@ -35,7 +31,6 @@ function CheckableRows({ items }: { items: CheckableItem[] }) {
   const navigator = useTableNavigator(items, item =>
     item?.checkable ? ['select', 'value'] : ['value'],
   );
-  const checked = useSelectedItems();
   const { innerRef, ...navigatorProps } = navigator.getNavigatorProps({
     tabIndex: 0,
   });
@@ -55,7 +50,6 @@ function CheckableRows({ items }: { items: CheckableItem[] }) {
       </button>
       <span>Cursor: {navigator.cursor?.id ?? 'none'}</span>
       <span>{navigator.isEditing ? 'Editing' : 'Idle'}</span>
-      <span>Checked: {[...checked].join(',') || 'none'}</span>
     </div>
   );
 }
@@ -357,32 +351,6 @@ it.each([
   },
 );
 
-it('drops the selected cell when its row leaves the data', async () => {
-  const items = [
-    { id: 'a', checkable: true },
-    { id: 'b', checkable: true },
-  ];
-  const { rerender } = render(
-    <TestProviders>
-      <CheckableTable items={items} />
-    </TestProviders>,
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Edit b' }));
-  await userEvent.keyboard('[Escape]');
-  expect(screen.getByText('Cursor: b')).toBeInTheDocument();
-
-  rerender(
-    <TestProviders>
-      <CheckableTable items={items.slice(0, 1)} />
-    </TestProviders>,
-  );
-  screen.getByTestId('table').focus();
-  await userEvent.keyboard('[Space]');
-
-  expect(screen.getByText('Cursor: none')).toBeInTheDocument();
-  expect(screen.getByText('Checked: none')).toBeInTheDocument();
-});
-
 it('keeps editing a row that reaches the data after the edit starts', async () => {
   const items = [{ id: 'a', checkable: true }];
   function table(rows: CheckableItem[]) {
@@ -452,24 +420,4 @@ it('a row that leaves during the edge flash is not reopened when it returns', as
   } finally {
     hasFocus.mockRestore();
   }
-});
-
-it('space does not check a row without a checkbox', async () => {
-  render(
-    <TestProviders>
-      <CheckableTable
-        items={[
-          { id: 'a', checkable: true },
-          { id: 'b', checkable: false },
-        ]}
-      />
-    </TestProviders>,
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Edit b' }));
-  await userEvent.keyboard('[Escape][Space]');
-  expect(screen.getByText('Checked: none')).toBeInTheDocument();
-
-  await userEvent.click(screen.getByRole('button', { name: 'Edit a' }));
-  await userEvent.keyboard('[Escape][Space]');
-  expect(screen.getByText('Checked: a')).toBeInTheDocument();
 });
