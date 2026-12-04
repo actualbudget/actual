@@ -49,6 +49,10 @@ function CheckableRows({ items }: { items: CheckableItem[] }) {
           Edit {item.id}
         </button>
       ))}
+      {/* Like splitting, which edits a row before it reaches the data */}
+      <button onClick={() => navigator.beginEdit('new', 'value')}>
+        Edit new row
+      </button>
       <span>Cursor: {navigator.cursor?.id ?? 'none'}</span>
       <span>{navigator.isEditing ? 'Editing' : 'Idle'}</span>
       <span>Checked: {[...checked].join(',') || 'none'}</span>
@@ -377,6 +381,23 @@ it('drops the selected cell when its row leaves the data', async () => {
 
   expect(screen.getByText('Cursor: none')).toBeInTheDocument();
   expect(screen.getByText('Checked: none')).toBeInTheDocument();
+});
+
+it('keeps editing a row that reaches the data after the edit starts', async () => {
+  const items = [{ id: 'a', checkable: true }];
+  function table(rows: CheckableItem[]) {
+    return (
+      <TestProviders>
+        <CheckableTable items={rows} />
+      </TestProviders>
+    );
+  }
+  const { rerender } = render(table(items));
+  await userEvent.click(screen.getByRole('button', { name: 'Edit new row' }));
+
+  rerender(table([...items, { id: 'new', checkable: true }]));
+  expect(screen.getByText('Cursor: new')).toBeInTheDocument();
+  expect(screen.getByText('Editing')).toBeInTheDocument();
 });
 
 it('stops editing when the edited row leaves the data', async () => {

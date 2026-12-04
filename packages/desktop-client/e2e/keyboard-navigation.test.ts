@@ -108,6 +108,27 @@ test.describe('Keyboard navigation', () => {
       await page?.close();
     });
 
+    // The new line is created by the backend, so it reaches the table after
+    // its edit has started
+    test('new split lines open for editing', async () => {
+      const accountPage = await navigation.createAccount({
+        name: 'Splitting',
+        offBudget: false,
+        balance: 100,
+      });
+      await accountPage.getNthTransaction(0).category.click();
+      await page.getByTestId('split-transaction-button').click();
+      const splitLine = accountPage.getNthTransaction(1).category;
+      await expect(splitLine.locator('input')).toBeFocused();
+
+      const lineCount = await accountPage.transactionTableRow.count();
+      await page.getByRole('button', { name: 'Add Split' }).click();
+      const addedLine = accountPage.getNthTransaction(lineCount).category;
+      await expect(addedLine.locator('input')).toBeFocused();
+      await page.keyboard.type('Food');
+      await expect(addedLine.locator('input')).toHaveValue('Food');
+    });
+
     for (const field of ['payee', 'category'] as const) {
       test(`${field} mouse selection persists after revisiting the cell`, async () => {
         const accountPage = await navigation.createAccount({

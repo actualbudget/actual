@@ -1449,9 +1449,17 @@ export function useTableNavigator<T extends TableItem>(
     cursorState && data.find(item => item.id === cursorState.id);
   const cursor = cursorItem ? cursorState : null;
   const [isEditing, setIsEditing] = useState(false);
+  // A row can be edited before it reaches the data (a new split line comes
+  // back from the server), so only a row that was seen there can leave it
+  const [seenCursorId, setSeenCursorId] = useState<T['id'] | null>(null);
+  if (cursorItem && seenCursorId !== cursorItem.id) {
+    setSeenCursorId(cursorItem.id);
+  }
+  const hasCursorLeft =
+    cursorState != null && !cursorItem && seenCursorId === cursorState.id;
   // Its editor closes too, so the keys aren't swallowed by a cell that isn't
   // there, and it doesn't reopen by itself if the row comes back
-  if (isEditing && cursorState && !cursorItem) {
+  if (isEditing && hasCursorLeft) {
     setIsEditing(false);
   }
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1478,10 +1486,10 @@ export function useTableNavigator<T extends TableItem>(
 
   // A flash for a row that left can't reopen it if the row comes back
   useEffect(() => {
-    if (cursorState && !cursorItem) {
+    if (hasCursorLeft) {
       cancelFlash();
     }
-  }, [cursorState, cursorItem, cancelFlash]);
+  }, [hasCursorLeft, cancelFlash]);
 
   const beginEdit = useCallback(
     (id: T['id'], field?: string) => {
