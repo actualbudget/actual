@@ -1,5 +1,7 @@
-// Lista fechada das ferramentas do nosso servidor MCP (somente leitura).
+// Lista fechada das ferramentas do nosso servidor MCP (consulta e escrita).
 // Fonte: specs/005-servidor-mcp-financeiro/contracts/tool-surface.md (emenda D-1).
+
+import { FERRAMENTAS_ESCRITA } from './escrita/ferramentas.ts';
 
 /** Nome do servidor MCP no cabeçalho do subagente. Compõe `mcp__<nome>__<ferramenta>`. */
 export const SERVER_NAME = 'financas';
@@ -16,7 +18,13 @@ export const ALLOWED_TOOLS = [
   'fluxo_e_sobra',
 ] as const;
 
-const ALLOWED_SET: ReadonlySet<string> = new Set(ALLOWED_TOOLS);
+/** Ferramentas de escrita (spec 010, história 4); a lista é a de `escrita/ferramentas.ts`. */
+export const WRITE_TOOLS = FERRAMENTAS_ESCRITA;
+
+const ALLOWED_SET: ReadonlySet<string> = new Set([
+  ...ALLOWED_TOOLS,
+  ...WRITE_TOOLS,
+]);
 
 export function qualify(toolName: string): string {
   return `${PREFIX}${toolName}`;
@@ -64,7 +72,6 @@ export function decidePreToolUse(input: unknown): PreToolUseDecision {
   return {
     kind: 'deny',
     reason:
-      'Esta versão é somente leitura: a ferramenta não está na lista permitida. ' +
-      'Para alterar o orçamento, faça no Actual.',
+      'A ferramenta não está na lista permitida (consulta e escrita do assistente financeiro).',
   };
 }

@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { ALLOWED_TOOLS, qualify, SERVER_NAME } from './tool-surface';
+import {
+  ALLOWED_TOOLS,
+  qualify,
+  SERVER_NAME,
+  WRITE_TOOLS,
+} from './tool-surface';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const agentPath = resolve(
@@ -25,7 +30,9 @@ describe('assistente-financeiro.md', () => {
     const tools = [...header.matchAll(/^\s+- (mcp__[A-Za-z0-9_-]+)$/gm)].map(
       m => m[1],
     );
-    expect(tools.sort()).toEqual(ALLOWED_TOOLS.map(qualify).sort());
+    expect(tools.sort()).toEqual(
+      [...ALLOWED_TOOLS, ...WRITE_TOOLS].map(qualify).sort(),
+    );
   });
 
   it('declara o servidor pelo lançador do repositório, sem segredo literal', () => {

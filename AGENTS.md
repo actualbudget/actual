@@ -120,6 +120,7 @@ packages/loot-core/migrations/                        # migrações
 packages/loot-core/src/{client,server,shared,types}/
 packages/desktop-client/src/components/               # UI
 packages/desktop-client/src/hooks/                    # hooks próprios
+packages/custom/mcp-financeiro/                           # ponte MCP financeira: stdio local (005) e serviço remoto Cloud Run (010)
 packages/sync-server/src/app-ai/app-ai.ts             # classificador Gemini (custom)
 packages/sync-server/src/app-pluggyai/                # sync de bancos brasileiros
 infra/                                                # Terraform, Caddy, deploy GCP
