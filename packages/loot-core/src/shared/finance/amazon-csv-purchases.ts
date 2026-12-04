@@ -17,6 +17,12 @@ type CsvOptions = {
   onProgress?: (completed: number, total: number) => void;
 };
 
+export type AmazonCsvSkippedRows = {
+  cancelledRetailRows: number;
+  zeroQuantityRetailRows: number;
+  incompleteRefundRows: number;
+};
+
 export async function parseAmazonCsvPurchases(
   files: CsvFile[],
   options: CsvOptions = {},
@@ -24,6 +30,7 @@ export async function parseAmazonCsvPurchases(
   drafts: AmazonPurchaseDraft[];
   warnings: CsvIssue[];
   errors: CsvIssue[];
+  skipped: AmazonCsvSkippedRows;
 }> {
   const encoder = new TextEncoder();
   const sizes = files.map(file => encoder.encode(file.contents).length);
@@ -36,6 +43,12 @@ export async function parseAmazonCsvPurchases(
   }
   const warnings: CsvIssue[] = [];
   const errors: CsvIssue[] = [];
+  const skipped: AmazonCsvSkippedRows = {
+    cancelledRetailRows: 0,
+    zeroQuantityRetailRows: 0,
+    incompleteRefundRows: 0,
+  };
+  const incompleteOrders = new Set<string>();
   const orders = new Map<
     string,
     { dates: Set<string>; currencies: Set<string>; products: string[] }
@@ -74,6 +87,7 @@ export async function parseAmazonCsvPurchases(
       headers.findIndex(header => names.includes(header));
     const orderIndex = index('orderid');
     const productIndex = index('productname');
+    const isRetail = productIndex >= 0;
     const amountIndex = index('amountrefunded', 'refundamount');
     const dateIndex = index(
       productIndex >= 0 ? 'orderdate' : 'refundcompletiondate',
@@ -90,36 +104,92 @@ export async function parseAmazonCsvPurchases(
       errors.push({ file: file.name, message: 'Unsupported CSV headers.' });
       continue;
     }
+    const originalQuantityIndex = index('originalquantity');
+    const legacyQuantityIndex = index('quantity');
+    const quantityIndex =
+      originalQuantityIndex >= 0 ? originalQuantityIndex : legacyQuantityIndex;
+    const orderStatusIndex = index('orderstatus');
+    const shipmentStatusIndex = index('shipmentstatus');
+    const paymentStatusIndices = [index('status'), index('paymentstatus')];
+    if (isRetail && quantityIndex < 0) {
+      warnings.push({
+        file: file.name,
+        message: 'Quantity column is missing; assuming one per product row.',
+      });
+    }
     for (const [recordIndex, record] of records.slice(1).entries()) {
       if (recordIndex % 1000 === 0) {
         await new Promise<void>(resolve => setTimeout(resolve, 0));
         if (options.signal?.aborted) throw new Error('CSV import cancelled.');
       }
       const row = recordIndex + 2;
-      const orderId = record[orderIndex]?.trim();
+      const rawOrderId = record[orderIndex]?.trim() ?? '';
+      const orderId = /^\d{3}-\d{7}-\d{7}$/.test(rawOrderId)
+        ? rawOrderId
+        : undefined;
+      const orderStatus = record[orderStatusIndex]?.trim().toLowerCase() ?? '';
+      const shipmentStatus =
+        record[shipmentStatusIndex]?.trim().toLowerCase() ?? '';
+      let quantity = 1;
+      if (isRetail) {
+        if (orderStatus === 'cancelled' || orderStatus === 'canceled') {
+          skipped.cancelledRetailRows++;
+          continue;
+        }
+        if (quantityIndex >= 0) {
+          const value = readQuantity(record[quantityIndex]);
+          if (
+            value === null ||
+            (originalQuantityIndex >= 0 &&
+              legacyQuantityIndex >= 0 &&
+              value !== readQuantity(record[legacyQuantityIndex]))
+          ) {
+            if (orderId) incompleteOrders.add(orderId);
+            errors.push({
+              file: file.name,
+              row,
+              orderId,
+              message: 'Invalid product or quantity.',
+            });
+            continue;
+          }
+          quantity = value;
+        }
+        if (quantity === 0) {
+          skipped.zeroQuantityRetailRows++;
+          continue;
+        }
+      } else if (
+        !paymentStatusIndices.some(
+          i => i >= 0 && /^completed$/i.test(record[i]?.trim() ?? ''),
+        )
+      ) {
+        skipped.incompleteRefundRows++;
+        warnings.push({
+          file: file.name,
+          row,
+          message: 'Refund is not completed and was skipped.',
+        });
+        continue;
+      }
       const date = parseDate(record[dateIndex]?.trim());
       const currency = record[currencyIndex]?.trim().toUpperCase();
-      if (
-        !/^\d{3}-\d{7}-\d{7}$/.test(orderId ?? '') ||
-        !date ||
-        !validCurrency(currency)
-      ) {
+      if (!orderId || !date || !validCurrency(currency)) {
+        if (isRetail && orderId) incompleteOrders.add(orderId);
         errors.push({
           file: file.name,
           row,
-          ...(/^\d{3}-\d{7}-\d{7}$/.test(orderId ?? '') ? { orderId } : {}),
+          ...(orderId ? { orderId } : {}),
           message: 'Invalid order ID, date, or currency.',
         });
         continue;
       }
-      if (productIndex >= 0) {
+      if (isRetail) {
         const product = normalizeAmazonPurchaseSummary(
           record[productIndex] ?? '',
         );
-        const quantityIndex = index('quantity');
-        const quantity =
-          quantityIndex < 0 ? '1' : record[quantityIndex]?.trim();
-        if (!product || !/^[1-9]\d{0,5}$/.test(quantity ?? '')) {
+        if (!product) {
+          incompleteOrders.add(orderId);
           errors.push({
             file: file.name,
             row,
@@ -136,19 +206,10 @@ export async function parseAmazonCsvPurchases(
         order.dates.add(date);
         order.currencies.add(currency);
         order.products.push(
-          `${product}${quantity === '1' ? '' : ` (quantity ${quantity})`}`,
+          `${product}${quantity === 1 ? '' : ` (quantity ${quantity})`}`,
         );
         orders.set(orderId, order);
-        const status = [index('orderstatus'), index('shipmentstatus')]
-          .filter(i => i >= 0)
-          .map(i => record[i]?.trim())
-          .filter(Boolean);
-        if (
-          status.length === 0 ||
-          status.some(
-            value => !/^(?:shipped|delivered|completed)$/i.test(value),
-          )
-        ) {
+        if (!hasNormalRetailStatus(orderStatus, shipmentStatus)) {
           warnings.push({
             file: file.name,
             row,
@@ -157,24 +218,13 @@ export async function parseAmazonCsvPurchases(
           });
         }
       } else {
-        if (
-          ![index('status'), index('paymentstatus')].some(
-            i => i >= 0 && /^completed$/i.test(record[i]?.trim() ?? ''),
-          )
-        ) {
-          warnings.push({
-            file: file.name,
-            row,
-            message: 'Refund is not completed and was skipped.',
-          });
-          continue;
-        }
         const places = getCurrency(currency).decimalPlaces;
         const amount = parseMoney(record[amountIndex] ?? '', places);
         if (amount === null) {
           errors.push({
             file: file.name,
             row,
+            orderId,
             message: 'Invalid refund amount.',
           });
           continue;
@@ -195,9 +245,6 @@ export async function parseAmazonCsvPurchases(
   }
   if (options.signal?.aborted) throw new Error('CSV import cancelled.');
   options.onProgress?.(files.length, files.length);
-  const incompleteOrders = new Set(
-    errors.map(issue => issue.orderId).filter(Boolean),
-  );
   const drafts: AmazonPurchaseDraft[] = [...orders.entries()].map(
     ([orderId, order]) => {
       const summary = order.products.slice(0, 20).join('; ');
@@ -215,7 +262,23 @@ export async function parseAmazonCsvPurchases(
       };
     },
   );
-  return { drafts: [...drafts, ...refunds], warnings, errors };
+  return { drafts: [...drafts, ...refunds], warnings, errors, skipped };
+}
+
+function readQuantity(value: string | undefined): number | null {
+  const quantity = value?.trim() ?? '';
+  return /^\d{1,6}$/.test(quantity) ? Number(quantity) : null;
+}
+
+function hasNormalRetailStatus(orderStatus: string, shipmentStatus: string) {
+  const isShipped = /^shipped(?:\s+and\s+shipped)*$/.test(shipmentStatus);
+  if (orderStatus === 'closed') return isShipped;
+  const normalStatus = /^(?:shipped|delivered|completed)$/;
+  return (
+    (!!orderStatus || !!shipmentStatus) &&
+    (!orderStatus || normalStatus.test(orderStatus)) &&
+    (!shipmentStatus || isShipped || normalStatus.test(shipmentStatus))
+  );
 }
 
 function parseDate(value: string | undefined): string | null {
