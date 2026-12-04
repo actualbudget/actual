@@ -567,6 +567,16 @@ class AccountInternal extends PureComponent<
               }
             }
 
+            if (
+              paged === this.paged &&
+              paged.hasNext &&
+              !this.state.showReconciled &&
+              data.length > 0 &&
+              data.every(t => t.reconciled)
+            ) {
+              void paged.fetchNext();
+            }
+
             setTimeout(() => {
               this.table.current?.setRowAnimation(true);
             }, 0);
@@ -677,11 +687,15 @@ class AccountInternal extends PureComponent<
     const accountId = this.props.accountId;
     const account = this.props.accounts.find(acct => acct.id === accountId);
 
-    // Importing is also available from views that aren't a single account
-    // (e.g. All Accounts); the account is then resolved from the file.
-    if (account?.closed) {
-      return;
-    }
+    if (account) {
+      const res = await window.Actual.openFileDialog({
+        filters: [
+          {
+            name: t('Financial files'),
+            extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xlsx', 'xml'],
+          },
+        ],
+      });
 
     const res = await window.Actual.openFileDialog({
       filters: [
