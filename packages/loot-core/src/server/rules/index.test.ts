@@ -843,6 +843,40 @@ describe('Rule', () => {
       );
     });
 
+    test('fixed amount follows the parent sign when calculating remainder', () => {
+      const rule = new Rule({
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+        actions: [
+          {
+            op: 'set-split-amount',
+            field: 'amount',
+            value: 85,
+            options: { splitIndex: 1, method: 'fixed-amount' },
+          },
+          {
+            op: 'set-split-amount',
+            field: 'amount',
+            options: { splitIndex: 2, method: 'remainder' },
+          },
+        ],
+      });
+
+      expect(
+        rule.exec({ imported_payee: 'James', amount: -100 }),
+        'A -100 expense with an 85 fixed split should leave -15, not -185: -100 - (-85) = -15',
+      ).toMatchObject({
+        subtransactions: [{ amount: -85 }, { amount: -15 }],
+      });
+
+      expect(
+        rule.exec({ imported_payee: 'James', amount: 100 }),
+        'A 100 deposit with an 85 fixed split should leave 15: 100 - 85 = 15',
+      ).toMatchObject({
+        subtransactions: [{ amount: 85 }, { amount: 15 }],
+      });
+    });
+
     const prioritizationRule = new Rule({
       conditionsOp: 'and',
       conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
