@@ -3,4 +3,4 @@ category: Bugfix
 authors: [montjeffrey]
 ---
 
-Fix the API looking up a schedule or payee by a name that starts with `$` or `:`
+Fix API lookups by name and schedule renames for names that start with `$` or `:`
