@@ -63,6 +63,26 @@ export function normalizeMonthPickerSelectionForQuery(
   ] satisfies [string, string];
 }
 
+export function resolveQueryTimeFrameDates(timeFrame?: Partial<TimeFrame>) {
+  const start =
+    timeFrame?.start || monthUtils.dayFromDate(monthUtils.currentMonth());
+  const end = timeFrame?.end || monthUtils.currentDay();
+  const mode = timeFrame?.mode;
+
+  if (mode == null || mode === 'static') {
+    return [start, end] satisfies [string, string];
+  }
+
+  const [liveStart, liveEnd] = calculateTimeRange(
+    asMonthSlidingTimeFrame({ start, end, mode }),
+  );
+
+  return [
+    normalizeQueryTimeFrameStart(liveStart),
+    normalizeQueryTimeFrameEnd(liveEnd),
+  ] satisfies [string, string];
+}
+
 export function shouldIgnoreMonthPickerNoop(
   startDate: string,
   endDate: string,
@@ -299,13 +319,11 @@ function QueryItem({
   const dispatch = useDispatch<AppDispatch>();
 
   // Time range state
-  const [startDate, setStartDate] = useState(
-    defaultConfig.timeFrame?.start ||
-      monthUtils.dayFromDate(monthUtils.currentMonth()),
+  const [initialStartDate, initialEndDate] = resolveQueryTimeFrameDates(
+    defaultConfig.timeFrame,
   );
-  const [endDate, setEndDate] = useState(
-    defaultConfig.timeFrame?.end || monthUtils.currentDay(),
-  );
+  const [startDate, setStartDate] = useState(initialStartDate);
+  const [endDate, setEndDate] = useState(initialEndDate);
 
   const [earliestMonth, setEarliestMonth] = useState(monthUtils.currentMonth());
   const [latestMonth, setLatestMonth] = useState(monthUtils.currentMonth());
