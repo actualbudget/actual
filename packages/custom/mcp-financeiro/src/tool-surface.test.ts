@@ -6,6 +6,7 @@ import {
   isAllowed,
   qualify,
   SERVER_NAME,
+  WRITE_TOOLS,
 } from './tool-surface';
 
 const WRITE_SUFFIX =
@@ -47,13 +48,13 @@ describe('decidePreToolUse', () => {
     expect(decision.kind).toBe('allow');
   });
 
-  it('nega ferramenta de escrita do nosso servidor, com motivo', () => {
+  it('nega ferramenta fora das listas de consulta e escrita, com motivo', () => {
     const decision = decidePreToolUse({
       tool_name: `mcp__${SERVER_NAME}__transacoes_update`,
     });
     expect(decision.kind).toBe('deny');
     expect(decision.kind === 'deny' ? decision.reason : '').toMatch(
-      /somente leitura/i,
+      /lista permitida/i,
     );
   });
 
@@ -82,5 +83,28 @@ describe('isAllowed', () => {
     expect(isAllowed('contas')).toBe(true);
     expect(isAllowed(qualify('contas'))).toBe(true);
     expect(isAllowed('contas_delete')).toBe(false);
+  });
+});
+
+describe('WRITE_TOOLS (história 4)', () => {
+  it('são 19, sem repetição, e não se misturam com as de consulta', () => {
+    expect(WRITE_TOOLS).toHaveLength(19);
+    expect(new Set(WRITE_TOOLS).size).toBe(19);
+    for (const nome of WRITE_TOOLS) {
+      expect((ALLOWED_TOOLS as readonly string[]).includes(nome)).toBe(false);
+    }
+  });
+
+  it('a guarda passa a permitir as de escrita (e continua negando o que não está nas listas)', () => {
+    for (const nome of WRITE_TOOLS) {
+      expect(isAllowed(nome)).toBe(true);
+      expect(decidePreToolUse({ tool_name: qualify(nome) })).toEqual({
+        kind: 'allow',
+      });
+    }
+    expect(isAllowed('importar_banco')).toBe(false);
+    expect(
+      decidePreToolUse({ tool_name: qualify('importar_banco') }).kind,
+    ).toBe('deny');
   });
 });

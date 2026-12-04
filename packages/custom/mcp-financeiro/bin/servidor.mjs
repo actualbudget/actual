@@ -3,6 +3,8 @@
 // actual-mcp-financeiro.mjs com as credenciais no ambiente do processo.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
+import { INTERRUPTOR_LIGADO } from '../src/escrita/interruptor.ts';
+import { criarAuditoria } from '../src/remoto/auditoria.ts';
 import { createFinancasServer } from '../src/server.ts';
 import { openBudget } from '../src/source.ts';
 
@@ -38,7 +40,17 @@ const source = {
   close: async () => (await ready).close(),
 };
 
-const server = createFinancasServer(source);
+// Escrita (spec 010, história 4): o stdout é o canal do MCP, então a auditoria vai para o stderr.
+const server = createFinancasServer(source, {
+  escrita: {
+    escritor: async () => (await ready).escritor,
+    interruptor: INTERRUPTOR_LIGADO,
+    auditoria: criarAuditoria({
+      escrever: linha => process.stderr.write(`${linha}\n`),
+    }),
+    rotulo: 'local',
+  },
+});
 await server.connect(new StdioServerTransport());
 
 const shutdown = async () => {

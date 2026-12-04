@@ -265,3 +265,27 @@ describe('listTransactions', () => {
     ).toBe(false);
   });
 });
+
+describe('ids para a escrita (spec 010, história 4)', () => {
+  const linhas = [
+    {
+      id: 'tx-1',
+      date: '2026-09-04',
+      amount: -35000,
+      account: 'Conta',
+      payee: 'Mercado',
+      notes: null,
+      category: null,
+      categoryGroup: null,
+      isIncomeCategory: false,
+      transferId: null,
+      isParent: false,
+    },
+  ];
+  const periodo = { start: '2026-09-01', end: '2026-09-30' };
+
+  it('transacoes e sem_categoria devolvem o id de cada transação (as ferramentas de escrita precisam dele)', () => {
+    expect(listTransactions(linhas, periodo).items[0]?.id).toBe('tx-1');
+    expect(uncategorizedList(linhas, periodo).items[0]?.id).toBe('tx-1');
+  });
+});

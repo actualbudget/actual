@@ -6,14 +6,17 @@
   "type": "module",
   "scripts": {
     "test": "vitest --run",
-    "typecheck": "tsgo -b"
+    "typecheck": "tsgo -b",
+    "acessos": "node mcp-financeiro/bin/acessos.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
     "actual-api-client": "npm:@actual-app/api@26.10.0",
+    "express": "^5.2.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@types/express": "^5.0.0",
     "@types/node": "^22.20.1",
     "vitest": "^5.0.0"
   }

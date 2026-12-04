@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ALLOWED_TOOLS } from './tool-surface';
+import { ALLOWED_TOOLS, WRITE_TOOLS } from './tool-surface';
 
 // Teste de fumaça do processo real (bin/servidor.mjs) por stdio: o que o
 // Claude Code vê de verdade. Cobre o handshake, a lista de ferramentas e o erro
@@ -51,7 +51,7 @@ async function connect(env: Record<string, string>) {
 }
 
 describe('bin/servidor.mjs (processo real)', () => {
-  it('responde ao handshake, lista as 7 ferramentas e trata Actual inacessível', async () => {
+  it('responde ao handshake, lista as ferramentas de consulta e de escrita e trata Actual inacessível', async () => {
     const { client, stderr } = await connect({
       ACTUAL_SERVER_URL: await closedPortUrl(),
       ACTUAL_SESSION_TOKEN: TOKEN,
@@ -60,9 +60,9 @@ describe('bin/servidor.mjs (processo real)', () => {
 
     const { tools } = await client.listTools();
     expect(tools.map(tool => tool.name).sort()).toEqual(
-      [...ALLOWED_TOOLS].sort(),
+      [...ALLOWED_TOOLS, ...WRITE_TOOLS].sort(),
     );
-    expect(tools).toHaveLength(7);
+    expect(tools).toHaveLength(ALLOWED_TOOLS.length + WRITE_TOOLS.length);
 
     const result = await client.callTool({ name: 'contas', arguments: {} });
     expect(result.isError).toBe(true);
