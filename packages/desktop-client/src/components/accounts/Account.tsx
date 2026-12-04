@@ -687,21 +687,11 @@ class AccountInternal extends PureComponent<
     const accountId = this.props.accountId;
     const account = this.props.accounts.find(acct => acct.id === accountId);
 
-    if (account) {
-      const res = await window.Actual.openFileDialog({
-        filters: [
-          {
-            name: t('Financial files'),
-            extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xlsx', 'xml'],
-          },
-        ],
-      });
-
     const res = await window.Actual.openFileDialog({
       filters: [
         {
           name: t('Financial files'),
-          extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xml'],
+          extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xlsx', 'xml'],
         },
       ],
     });

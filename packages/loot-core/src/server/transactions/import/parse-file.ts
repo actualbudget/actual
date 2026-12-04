@@ -9,7 +9,7 @@ import type { ImportAccountHint } from './account-hint';
 import { ofx2json } from './ofx2json';
 import { qif2json } from './qif2json';
 import { xlsx2csv } from './xlsx2csv';
-import { xmlCAMT2json } from './xmlcamt2json';
+import { xmlCAMT2jsonWithAccount } from './xmlcamt2json';
 
 /**
  * Parse OFX amount strings to numbers.
