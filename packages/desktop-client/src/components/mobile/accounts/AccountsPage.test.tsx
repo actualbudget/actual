@@ -7,6 +7,7 @@ import type {
   AccountEntity,
   AccountGroupEntity,
 } from '@actual-app/core/types/models';
+import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -23,7 +24,7 @@ import {
 import { setPrefs } from '#prefs/prefsSlice';
 import * as bindings from '#spreadsheet/bindings';
 
-import { AccountsPageRedesign } from './AccountsPageRedesign';
+import { AccountsPage } from './AccountsPage';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -108,11 +109,13 @@ function CurrentPath() {
 type RenderOptions = {
   accounts?: AccountEntity[];
   groups?: AccountGroupEntity[];
+  syncedPrefs?: SyncedPrefs;
 };
 
 function renderAccountsPage({
   accounts = defaultAccounts,
   groups = [everyday, property],
+  syncedPrefs = {},
 }: RenderOptions = {}) {
   initServer({
     'create-query': async () => 'ok',
@@ -127,14 +130,14 @@ function renderAccountsPage({
   queryClient.setQueryData(accountGroupQueries.list().queryKey, groups);
   const store = configureTestAppStore({ queryClient });
   store.dispatch(
-    setPrefs({ local: { id: BUDGET_ID }, global: {}, synced: {} }),
+    setPrefs({ local: { id: BUDGET_ID }, global: {}, synced: syncedPrefs }),
   );
 
   render(
     <TestProviders queryClient={queryClient} store={store}>
       <SpreadsheetProvider>
         <MemoryRouter initialEntries={['/accounts']}>
-          <AccountsPageRedesign />
+          <AccountsPage />
           <CurrentPath />
         </MemoryRouter>
       </SpreadsheetProvider>
@@ -161,7 +164,7 @@ function accountNames(listName: string) {
     .map(name => name.textContent);
 }
 
-describe('AccountsPageRedesign', () => {
+describe('AccountsPage', () => {
   const scrollIntoView = vi.fn();
 
   beforeEach(() => {
@@ -349,7 +352,8 @@ describe('AccountsPageRedesign', () => {
     expect(unlinkedRow.childElementCount).toBe(linkedRow.childElementCount);
   });
 
-  describe('with account groups', () => {
+  describe('with the new sidebar enabled', () => {
+    const syncedPrefs: SyncedPrefs = { 'flags.newSidebarUI': 'true' };
     const everydayKey = bucketKey('on', {
       group: everyday,
       accounts: [checking, creditCard],
@@ -357,7 +361,7 @@ describe('AccountsPageRedesign', () => {
     });
 
     it('lists accounts under their group with the group total', async () => {
-      renderAccountsPage();
+      renderAccountsPage({ syncedPrefs });
 
       expect(
         await screen.findByRole('button', { name: 'Collapse Everyday' }),
@@ -376,7 +380,7 @@ describe('AccountsPageRedesign', () => {
 
     it('collapses a group to its total and account count', async () => {
       const user = userEvent.setup();
-      renderAccountsPage();
+      renderAccountsPage({ syncedPrefs });
 
       await user.click(
         await screen.findByRole('button', { name: 'Collapse Everyday' }),
@@ -397,7 +401,7 @@ describe('AccountsPageRedesign', () => {
 
     it('saves the collapse state where the sidebar reads it', async () => {
       const user = userEvent.setup();
-      renderAccountsPage();
+      renderAccountsPage({ syncedPrefs });
 
       await user.click(
         await screen.findByRole('button', { name: 'Collapse Everyday' }),
@@ -413,7 +417,7 @@ describe('AccountsPageRedesign', () => {
         OPEN_STATE_KEY,
         JSON.stringify({ [everydayKey]: false }),
       );
-      renderAccountsPage();
+      renderAccountsPage({ syncedPrefs });
 
       expect(
         await screen.findByRole('button', { name: 'Expand Everyday' }),
@@ -429,7 +433,7 @@ describe('AccountsPageRedesign', () => {
         OPEN_STATE_KEY,
         JSON.stringify({ [everydayKey]: false }),
       );
-      renderAccountsPage();
+      renderAccountsPage({ syncedPrefs });
 
       await user.click(
         await screen.findByRole('button', { name: 'Expand Everyday' }),
@@ -440,7 +444,7 @@ describe('AccountsPageRedesign', () => {
 
     it('collapses a group when its row is pressed away from the name', async () => {
       const user = userEvent.setup();
-      renderAccountsPage();
+      renderAccountsPage({ syncedPrefs });
 
       await screen.findByRole('button', { name: 'Collapse Everyday' });
       await user.click(
@@ -454,7 +458,7 @@ describe('AccountsPageRedesign', () => {
 
     it('opens the menu of a group from its name and leaves it expanded', async () => {
       const user = userEvent.setup();
-      const { store } = renderAccountsPage();
+      const { store } = renderAccountsPage({ syncedPrefs });
 
       await user.click(await screen.findByRole('button', { name: 'Property' }));
 
@@ -471,7 +475,7 @@ describe('AccountsPageRedesign', () => {
 
     it('offers adding an account or a group from the header', async () => {
       const user = userEvent.setup();
-      const { store } = renderAccountsPage();
+      const { store } = renderAccountsPage({ syncedPrefs });
 
       await user.click(
         await screen.findByRole('button', { name: 'Add account or group' }),
@@ -481,5 +485,31 @@ describe('AccountsPageRedesign', () => {
         { name: 'add-account-menu' },
       ]);
     });
+  });
+
+  it('adds an account straight from the header while the new sidebar is off', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAccountsPage();
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Add account' }),
+    );
+
+    expect(store.getState().modals.modalStack).toEqual([
+      { name: 'add-account', options: {} },
+    ]);
+  });
+
+  it('lists grouped accounts in their section while the new sidebar is off', async () => {
+    renderAccountsPage();
+
+    await screen.findByRole('option', { name: /Checking/ });
+
+    expect(accountNames('On budget accounts')).toEqual([
+      'Checking',
+      'Savings',
+      'Credit Card',
+    ]);
+    expect(accountNames('Off budget accounts')).toEqual(['Mortgage', 'House']);
   });
 });
