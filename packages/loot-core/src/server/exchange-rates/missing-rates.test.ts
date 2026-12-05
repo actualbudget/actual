@@ -21,10 +21,12 @@ import type { RateRangeLookupResult, RateRangeRequest } from './rate-provider';
 const lookupRangeMock =
   vi.fn<(request: RateRangeRequest) => Promise<RateRangeLookupResult>>();
 vi.mock('./provider', () => ({ ensureRate: vi.fn() }));
-// Test doubles for single-day ('fxtest') and range-capable ('fxrange') adapters.
+// Test doubles for adapters: single-day ('fxtest', 'fxtest2') and range ('fxrange').
+const onReady = vi.hoisted(() => ({ current: async () => undefined }));
 vi.mock('./providers', () => ({
-  readyProvider: async (id: string) =>
-    id === 'fxtest'
+  readyProvider: async (id: string) => {
+    await onReady.current();
+    return id === 'fxtest' || id === 'fxtest2'
       ? { provider: { id, version: '1.0.0', lookup: vi.fn() }, settings: {} }
       : id === 'fxrange'
         ? {
@@ -36,7 +38,8 @@ vi.mock('./providers', () => ({
             },
             settings: {},
           }
-        : null,
+        : null;
+  },
 }));
 
 const today = '2026-03-10';
@@ -108,6 +111,7 @@ beforeEach(async () => {
   ensure.mockReset();
   lookupRangeMock.mockReset();
   ensure.mockResolvedValue(reply({ status: 'inserted', effectiveDate: today }));
+  onReady.current = async () => undefined;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -139,6 +143,64 @@ it('joins a running run instead of starting a second one', async () => {
   const first = await startMissingRates({ reason: 'automatic' });
   const second = await startMissingRates({ reason: 'automatic' });
   expect(second).toEqual(first);
+});
+
+it('refuses a manual run for a provider that is no longer selected', async () => {
+  await account('a', 'JPY');
+  expect(
+    await startMissingRates({ reason: 'manual', providerId: 'frankfurter' }),
+  ).toEqual({ status: 'superseded' });
+  expect(ensure).not.toHaveBeenCalled();
+  expect(
+    await startMissingRates({ reason: 'manual', providerId: 'fxtest' }),
+  ).toHaveProperty('runId');
+});
+
+it('never hands a request the run of a provider switched away from', async () => {
+  await account('a', 'JPY');
+  ensure.mockImplementation(() => new Promise(() => undefined));
+  const first = await startMissingRates({ reason: 'automatic' });
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'fxtest2',
+  });
+  expect(
+    await startMissingRates({ reason: 'manual', providerId: 'fxtest' }),
+  ).toEqual({ status: 'superseded' });
+  const second = await startMissingRates({
+    reason: 'manual',
+    providerId: 'fxtest2',
+  });
+  expect(second).toHaveProperty('runId');
+  expect(second).not.toEqual(first);
+});
+
+it('starts a new automatic run for a newly selected provider', async () => {
+  await account('a', 'JPY');
+  ensure.mockImplementation(() => new Promise(() => undefined));
+  const first = await startMissingRates({ reason: 'automatic' });
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'fxtest2',
+  });
+  const second = await startMissingRates({ reason: 'automatic' });
+  expect(second).toHaveProperty('runId');
+  expect(second).not.toEqual(first);
+  expect(events().at(-1)).toMatchObject({ state: 'running' });
+});
+
+it('reports a provider switch during setup as superseded', async () => {
+  await account('a', 'JPY');
+  onReady.current = async () => {
+    onReady.current = async () => undefined;
+    await db.update('preferences', {
+      id: 'exchange-rates-provider',
+      value: 'fxtest2',
+    });
+  };
+  expect(
+    await startMissingRates({ reason: 'manual', providerId: 'fxtest' }),
+  ).toEqual({ status: 'superseded' });
 });
 
 it('pauses while both mirrors cool down and resumes at retryAt', async () => {

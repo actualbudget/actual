@@ -540,7 +540,7 @@ describe('missing rates', () => {
     );
     await waitFor(() =>
       expect(server.sent('exchange-rates/missing-start')).toEqual([
-        { reason: 'manual' },
+        { reason: 'manual', providerId: 'fxtest' },
       ]),
     );
   });

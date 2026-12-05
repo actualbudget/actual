@@ -526,16 +526,27 @@ function sanitizeExplicitRanges(
 /** Starts filling every missing daily rate of account history, or joins the current run. */
 export async function startMissingRates({
   reason,
+  providerId,
   extraCurrencies,
   ranges: explicitRanges,
 }: {
   reason: 'automatic' | 'manual';
+  /** The provider the user saw selected; a different current one refuses the request. */
+  providerId?: string;
   /** Extra non-base currencies to include for today (e.g. tabs added in Settings). */
   extraCurrencies?: string[];
   /** Explicit date ranges to fetch instead of scanning account history. */
   ranges?: RateRange[];
-}): Promise<{ runId: string } | { status: 'unavailable' }> {
+}): Promise<
+  { runId: string } | { status: 'unavailable' } | { status: 'superseded' }
+> {
   if (!(await isMulticurrencyAvailable())) return { status: 'unavailable' };
+  // One capture serves the provider check and the run, so a switch after it
+  // supersedes the run instead of changing its provider.
+  const captured = await captureFxContext();
+  if (providerId !== undefined && captured?.providerId !== providerId) {
+    return { status: 'superseded' };
+  }
   const targeted = Boolean(explicitRanges && explicitRanges.length > 0);
   if (
     current &&
@@ -546,7 +557,6 @@ export async function startMissingRates({
     return { runId: current.progress.runId };
   }
   if (current) finish(current, 'stopped', 'superseded');
-  const captured = await captureFxContext();
   const ready = captured && (await readyProvider(captured.providerId));
   if (!captured || !ready) return { status: 'unavailable' };
   const { provider } = ready;
@@ -582,7 +592,8 @@ export async function startMissingRates({
   const settledKeys = new Set(
     [...gaps].map(gap => gap.slice(gapPrefix.length).split('|', 2).join('|')),
   );
-  if (!(await isFxContextCurrent(captured))) return { status: 'unavailable' };
+  // A switch during setup supersedes the request; the provider still exists.
+  if (!(await isFxContextCurrent(captured))) return { status: 'superseded' };
   // A run that started meanwhile: a manual or targeted request replaces an automatic one.
   if (
     current &&

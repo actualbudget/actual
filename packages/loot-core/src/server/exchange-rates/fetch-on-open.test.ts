@@ -170,3 +170,16 @@ it('ignores live exchange_rates inserts so fetching does not re-trigger itself, 
   await tick();
   expect(start).toHaveBeenCalledWith({ reason: 'automatic' });
 });
+
+it('lets a newly selected provider run during the old provider failure wait', async () => {
+  onTestFinished(startMissingRateUpdates());
+  await tick();
+  finished()('failing', { dirty: false, missing: 0 });
+  start.mockClear();
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'frankfurter',
+  });
+  await tick();
+  expect(start).toHaveBeenCalledWith({ reason: 'automatic' });
+});

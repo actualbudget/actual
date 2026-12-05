@@ -3,6 +3,7 @@ import { addSyncListener } from '#server/sync';
 import { isMulticurrencyAvailable } from '#server/util/currency';
 import * as monthUtils from '#shared/months';
 
+import { captureFxContext, readProviderSetting } from './context';
 import {
   onMissingRatesFinished,
   startMissingRates,
@@ -56,6 +57,7 @@ export function startMissingRateUpdates() {
   // After five failed lookups, automatic runs wait an hour.
   let failingUntil = 0;
   let enabled: boolean | null = null;
+  let providerId: string | null = null;
   let day = monthUtils.currentDay();
   let debounce: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -108,6 +110,16 @@ export function startMissingRateUpdates() {
     }
   });
   const onPreferenceChange = async () => {
+    // A changed provider supersedes the current run, and the old provider's
+    // Stop or failure wait no longer applies.
+    await captureFxContext();
+    const selected = await readProviderSetting();
+    if (providerId !== null && selected !== providerId) {
+      held = false;
+      failingUntil = 0;
+      schedule();
+    }
+    providerId = selected;
     const next = await isAutoUpdateEnabled();
     if (next === enabled) return;
     enabled = next;
@@ -134,6 +146,11 @@ export function startMissingRateUpdates() {
   void isAutoUpdateEnabled()
     .then(value => {
       enabled = value;
+    })
+    .catch(() => undefined);
+  void readProviderSetting()
+    .then(value => {
+      providerId = value;
     })
     .catch(() => undefined);
   schedule();

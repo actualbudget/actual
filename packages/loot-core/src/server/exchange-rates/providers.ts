@@ -2,10 +2,20 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import type { ExchangeRateProviderSettings } from '#types/prefs';
 
 import { EXCHANGE_API, lookupExchangeApi } from './exchange-api';
+import {
+  FRANKFURTER,
+  lookupFrankfurter,
+  lookupRangeFrankfurter,
+} from './frankfurter';
 import type { ProviderSettingValues, RateProvider } from './rate-provider';
 
 const BUILT_IN: RateProvider[] = [
   { ...EXCHANGE_API, lookup: lookupExchangeApi },
+  {
+    ...FRANKFURTER,
+    lookup: lookupFrankfurter,
+    lookupRange: lookupRangeFrankfurter,
+  },
 ];
 
 export type ReadyProvider = {

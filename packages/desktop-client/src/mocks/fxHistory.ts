@@ -94,6 +94,8 @@ export function fxServer() {
     'exchange-rates/save',
     'exchange-rates/remove',
     'exchange-rates/pairs',
+    'load-global-prefs',
+    'save-global-prefs',
   ] satisfies Name[];
   for (const name of names) {
     handlers[name] = args => {
@@ -113,6 +115,8 @@ export function fxServer() {
       if (name === 'exchange-rates/import-cancel') return undefined;
       if (name === 'exchange-rates/missing-stop') return undefined;
       if (name === 'exchange-rates/missing-status') return null;
+      if (name === 'load-global-prefs') return {};
+      if (name === 'save-global-prefs') return undefined;
       throw new Error(`unexpected ${name}`);
     };
   }
