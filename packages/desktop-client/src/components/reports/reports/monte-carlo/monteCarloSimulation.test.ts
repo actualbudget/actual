@@ -4325,3 +4325,77 @@ describe('one-off withdrawals', () => {
     expect(monteCarloConfigFromMeta({}).lumpSums).toEqual([]);
   });
 });
+
+describe('rounding noise between income, contributions and spending', () => {
+  // Inflating the same figures along different arithmetic routes can leave
+  // them a ten-billionth of a cent apart; that residue must not become a
+  // withdrawal the pots have to fund
+  it('never touches locked pots when income exactly covers spending and contributions', () => {
+    const result = runMonteCarloSimulation(
+      makeParams(
+        {
+          currentAge: 40,
+          annualWithdrawal: 2_000_000,
+          incomeStreams: [
+            makeIncomeStream({
+              annualAmount: 3_000_000,
+              adjustsWithInflation: true,
+              taxRate: 0.1,
+            }),
+          ],
+          contributions: [
+            makeContribution({
+              annualAmount: 700_000,
+              adjustsWithInflation: true,
+              sourceIncomeStreamId: 'income-1',
+            }),
+          ],
+          inflationMean: 0.03,
+          inflationStdDev: 0.02,
+          captureRunDetail: 0,
+        },
+        { accessAge: 120 },
+      ),
+    );
+
+    expect(result.successRate).toBe(1);
+    const rows = result.runDetail ?? [];
+    expect(rows.length).toBe(30);
+    for (const row of rows) {
+      expect(row.withdrawal).toBe(0);
+      expect(row.unspentIncome).toBe(0);
+      expect(row.spent).toBe(row.plannedSpending);
+    }
+  });
+
+  it('funds spending from a pot refilled to the penny by contributions', () => {
+    const result = runMonteCarloSimulation(
+      makeParams(
+        {
+          annualWithdrawal: 2_000_000,
+          contributions: [
+            makeContribution({
+              id: 'contribution-1',
+              annualAmount: 1_234_567,
+              adjustsWithInflation: true,
+            }),
+            makeContribution({
+              id: 'contribution-2',
+              annualAmount: 765_433,
+              adjustsWithInflation: true,
+            }),
+          ],
+          inflationMean: 0.03,
+          inflationStdDev: 0.02,
+          captureRunDetail: 0,
+        },
+        { startingBalance: 0, expectedReturnMean: 0, returnStdDev: 0 },
+      ),
+    );
+
+    expect(result.successRate).toBe(1);
+    for (const row of result.runDetail ?? []) {
+      expect(row.endBalance).toBe(0);
+    }
+  });
+});
