@@ -1,7 +1,9 @@
 import * as connection from '#platform/server/connection';
+import * as db from '#server/db';
 import { onBudgetClosing } from '#server/mutators';
 import * as prefs from '#server/prefs';
 import { getDefaultCurrencyCode } from '#server/util/currency';
+import { DEFAULT_RATE_PROVIDER } from '#shared/exchange-rate';
 
 export type FxCapture = {
   context: string;
@@ -9,6 +11,8 @@ export type FxCapture = {
   budgetId: string;
   baseCurrency: string;
   amountEncoding: string;
+  /** The provider setting: an adapter id, or `none` when fetching is off. */
+  providerId: string;
 };
 
 let active = false;
@@ -19,12 +23,13 @@ let observedBudget = '';
 let budgetBaselinePending = false;
 let baseCurrency = '';
 let amountEncoding = '';
+let providerId = '';
 let emitted = '';
 const controllers = new Set<AbortController>();
 const listeners = new Set<() => void>();
 
 function contextText() {
-  return `${openGeneration}.${baseCurrency}.${amountEncoding}`;
+  return `${openGeneration}.${baseCurrency}.${amountEncoding}.${providerId}`;
 }
 
 function emit() {
@@ -44,6 +49,15 @@ function invalidate() {
   for (const listener of listeners) listener();
 }
 
+/** Unset means the default provider. */
+export async function readProviderSetting(): Promise<string> {
+  const row = await db.first<{ value: string | null }>(
+    'SELECT value FROM preferences WHERE id = ?',
+    ['exchange-rates-provider'],
+  );
+  return row?.value || DEFAULT_RATE_PROVIDER;
+}
+
 export async function captureFxContext(): Promise<FxCapture | null> {
   while (active && !closing) {
     const before = revision;
@@ -56,6 +70,7 @@ export async function captureFxContext(): Promise<FxCapture | null> {
     }
     const encoding = metadata.amountEncoding ?? '';
     const currency = await getDefaultCurrencyCode();
+    const selected = await readProviderSetting();
     if (!active || closing) return null;
     if (
       before !== revision ||
@@ -64,7 +79,7 @@ export async function captureFxContext(): Promise<FxCapture | null> {
     ) {
       continue;
     }
-    const budget = JSON.stringify([budgetId, currency, encoding]);
+    const budget = JSON.stringify([budgetId, currency, encoding, selected]);
     if (budget !== observedBudget && !budgetBaselinePending) {
       invalidate();
     }
@@ -72,6 +87,7 @@ export async function captureFxContext(): Promise<FxCapture | null> {
     budgetBaselinePending = false;
     baseCurrency = currency;
     amountEncoding = encoding;
+    providerId = selected;
     emit();
     return {
       context: contextText(),
@@ -79,6 +95,7 @@ export async function captureFxContext(): Promise<FxCapture | null> {
       budgetId,
       baseCurrency: currency,
       amountEncoding: encoding,
+      providerId: selected,
     };
   }
   return null;

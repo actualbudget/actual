@@ -2,6 +2,9 @@ import { roundEven } from './amount-rescale';
 
 // Bounds keep exact BigInt arithmetic small: the rate denominator is at most
 // 10^15 and the input is checked for length before any pattern matching.
+/** The provider an unset `exchange-rates-provider` setting selects. */
+export const DEFAULT_RATE_PROVIDER = 'none';
+
 const MAX_RATE_LENGTH = 32;
 const RATE_PATTERN = /^(\d{1,12})(?:\.(\d{1,15}))?$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
