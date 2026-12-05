@@ -45,16 +45,20 @@ import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import { CalculatorKeyboard } from './CalculatorKeyboard';
 
-export const calculatorAmountLargeStyle = {
+const largeAmountBoxStyle = {
   ...styles.veryLargeText,
-  backgroundColor: 'transparent',
-  border: 0,
   borderBottom: '1px solid',
   borderBottomColor: theme.formInputBorder,
-  display: 'block',
-  fieldSizing: 'content',
   minWidth: '80px',
   maxWidth: '100%',
+};
+
+export const calculatorAmountLargeStyle = {
+  border: 0,
+  ...largeAmountBoxStyle,
+  backgroundColor: 'transparent',
+  display: 'block',
+  fieldSizing: 'content',
   outline: 0,
   padding: 0,
   textAlign: 'center',
@@ -103,6 +107,14 @@ const placeholderClassName = css({
   '::placeholder': { color: theme.pageTextSubdued },
 });
 
+// An input inside a box that draws the border, background and color for it
+const bareInputStyle = {
+  border: 0,
+  backgroundColor: 'transparent',
+  boxShadow: 'none',
+  color: 'inherit',
+};
+
 // The sign in front of the amount sits in a box that looks like the input
 const prefixedInputClassName = css({
   flex: '0 1 auto',
@@ -113,24 +125,15 @@ const prefixedInputClassName = css({
   // The input is as wide as its text. An empty one is as wide as its
   // placeholder, which fills in from the right like the amount does.
   textAlign: 'right',
-  '&, &[data-focused]': {
-    border: 0,
-    backgroundColor: 'transparent',
-    boxShadow: 'none',
-    outline: 0,
-  },
+  outline: 0,
+  '&, &[data-focused]': bareInputStyle,
   '::placeholder': { color: theme.pageTextSubdued },
 });
 
 const signedInputClassName = css({
   width: '100%',
   flex: 1,
-  '&, &[data-focused]': {
-    border: 0,
-    backgroundColor: 'transparent',
-    boxShadow: 'none',
-    color: 'inherit',
-  },
+  '&, &[data-focused]': bareInputStyle,
 });
 
 export const CalculatorAmountInput = memo(function CalculatorAmountInput({
@@ -195,7 +198,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   // The start of the number whose decimals are being typed after the decimal
   // key, instead of filling in from the cents
   const decimalEntryRef = useRef<number | null>(null);
-  const lastPointerDownRef = useRef(0);
+  const isTapFocusRef = useRef(false);
 
   const blurRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<HTMLDivElement>(null);
@@ -232,11 +235,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       return;
     }
 
-    if (hasSeparateSign && isNegative) {
-      setExpression(formatAmount(-value));
-    }
     // A tap puts the caret where it landed; any other focus starts at the end
-    if (Date.now() - lastPointerDownRef.current > 1000) {
+    if (isTapFocusRef.current) {
+      isTapFocusRef.current = false;
+    } else {
       setTimeout(() => {
         const input = inputRef.current;
         if (!input) return;
@@ -245,15 +247,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
 
     setFocused(true);
-  }, [
-    inputRef,
-    setExpression,
-    hasSeparateSign,
-    isNegative,
-    value,
-    setFocused,
-    formatAmount,
-  ]);
+  }, [inputRef, setFocused]);
 
   // An expression can cancel out the chosen sign ("10-15" on a negative). A
   // zero has no sign of its own, so it keeps the chosen one
@@ -295,14 +289,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     onBlur?.(e);
   };
 
-  const onChangeAmount = useCallback(
-    (amount: number) => {
-      decimalEntryRef.current = null;
-      setLiveValue(amount);
-      setExpression(formatAmount(hasSeparateSign ? Math.abs(amount) : amount));
-    },
-    [setExpression, setLiveValue, hasSeparateSign, formatAmount],
-  );
+  const onChangeAmount = (amount: number) => {
+    decimalEntryRef.current = null;
+    setLiveValue(amount);
+    setExpression(formatSettled(amount));
+  };
 
   const onChangeExpression = useCallback(
     (text: string, decimalEntry: number | null = null) => {
@@ -337,6 +328,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     caret: number | null,
     inputType: string,
   ) => {
+    setIosInitialInteraction(true);
     if (caret === null) {
       onChangeExpression(rawText);
       return;
@@ -350,7 +342,6 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       (edit.inserted === '-' || edit.inserted === '+') &&
       expression.slice(0, edit.at).trim() === ''
     ) {
-      setIosInitialInteraction(true);
       setCaret(edit.at);
       setSign(edit.inserted === '-');
       return;
@@ -451,7 +442,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       }
       onPaste={onPaste}
       onPointerDown={() => {
-        lastPointerDownRef.current = Date.now();
+        isTapFocusRef.current = !focused;
+      }}
+      onPointerCancel={() => {
+        isTapFocusRef.current = false;
       }}
       onClick={e => {
         // iOS only puts the caret at the start or end of a word, which is
@@ -493,7 +487,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       inputMode="none"
       autoCapitalize="none"
       // Sizes the input to its text where field-sizing is not supported
-      size={hasSignPrefix ? Math.max(expression.length, 4) : undefined}
+      size={hasSignPrefix ? (expression || formatInteger(0)).length : undefined}
       className={
         hasSignPrefix
           ? prefixedInputClassName
@@ -502,20 +496,18 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
               isSigned ? signedInputClassName : placeholderClassName,
             )
       }
-      style={
-        isSigned
-          ? { scrollMarginTop: 100, outline: 0, ...styles.tnum }
-          : hasSignPrefix
-            ? { scrollMarginTop: 100, color: 'inherit' }
-            : {
-                ...amountColorStyle,
-                scrollMarginTop: 100,
-                ...(variant === 'large'
-                  ? calculatorAmountLargeStyle
-                  : calculatorAmountNormalStyle),
-                ...style,
-              }
-      }
+      style={{
+        scrollMarginTop: 100,
+        ...(isSigned
+          ? { outline: 0, ...styles.tnum }
+          : !hasSignPrefix && {
+              ...amountColorStyle,
+              ...(variant === 'large'
+                ? calculatorAmountLargeStyle
+                : calculatorAmountNormalStyle),
+              ...style,
+            }),
+      }}
       disabled={props.disabled}
       {...{
         ...(focused &&
@@ -583,13 +575,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
                   ? 'flex-end'
                   : 'flex-start',
             ...(variant === 'large'
-              ? {
-                  ...styles.veryLargeText,
-                  borderBottom: '1px solid',
-                  borderBottomColor: theme.formInputBorder,
-                  minWidth: 80,
-                  maxWidth: '100%',
-                }
+              ? largeAmountBoxStyle
               : calculatorAmountNormalStyle),
             ...boxStyle,
           }}
@@ -599,7 +585,6 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
             // A tap beside the amount edits it, and does not end an edit
             if (e.target !== inputRef.current) {
               e.preventDefault();
-              lastPointerDownRef.current = 0;
               inputRef.current?.focus();
             }
           }}
@@ -667,7 +652,7 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
     return null;
   }
 
-  const digits = text.slice(start, end).replace(/\D/g, '');
+  const digits = onlyDigits(text.slice(start, end));
   const isZeroed = inputType.startsWith('delete') && Number(digits) === 0;
   // Deleting a number's last digit clears it. Inside an expression it stays
   // 0.00 instead, so the expression still adds up.
@@ -679,7 +664,7 @@ function formatNumberAtCaret(text: string, caret: number, inputType: string) {
         ? ''
         : appendDecimals(digits),
   );
-  const digitsAfterCaret = text.slice(caret, end).replace(/\D/g, '').length;
+  const digitsAfterCaret = onlyDigits(text.slice(caret, end)).length;
 
   return {
     text: text.slice(0, start) + formatted + text.slice(end),

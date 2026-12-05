@@ -84,7 +84,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
         if (
           start &&
           Math.hypot(e.clientX - start.x, e.clientY - start.y) <
-            NEAR_MISS_DISTANCE
+            TAP_MOVE_TOLERANCE
         ) {
           findNearestKey(e.currentTarget, start.x, start.y)?.click();
         }
@@ -174,6 +174,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 // Keys are 6px apart and 8px from the keypad's edge. Further out, below the
 // last row, a tap is not aimed at a key.
 const NEAR_MISS_DISTANCE = 12;
+const TAP_MOVE_TOLERANCE = 10;
 
 function distanceToKey(key: Element, x: number, y: number) {
   const rect = key.getBoundingClientRect();
