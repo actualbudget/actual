@@ -330,21 +330,26 @@ export function SchedulesTable({
   // The pref only updates once its save completes. While a save is pending,
   // show the value being saved so quick successive clicks advance from what
   // is on screen; otherwise follow the pref, including changes synced from
-  // other devices.
+  // other devices. Saves complete in order, so once the latest one settles
+  // the pref holds the latest value.
   const dispatch = useDispatch();
   const [sortPref] = useSyncedPref('schedules-sort');
   const [pendingSort, setPendingSort] = useState<string | null>(null);
+  const latestSortSave = useRef(0);
   const sort = minimal
     ? DEFAULT_SCHEDULE_SORT
     : parseScheduleSort(pendingSort ?? sortPref);
   const onSort = (column: ScheduleSortColumn) => {
     const next = serializeScheduleSort(nextScheduleSort(sort, column));
+    const save = ++latestSortSave.current;
     setPendingSort(next);
     void dispatch(
       saveSyncedPrefs({ prefs: { 'schedules-sort': next } }),
-    ).finally(() =>
-      setPendingSort(current => (current === next ? null : current)),
-    );
+    ).finally(() => {
+      if (latestSortSave.current === save) {
+        setPendingSort(null);
+      }
+    });
   };
   // Header content for a sortable column; plain text in the minimal table.
   const sortableHeader = (
