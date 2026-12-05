@@ -73,6 +73,13 @@ function formatTable(data: unknown): string {
   }
 
   const keys = collectKeys(data);
+  if (keys.length === 0) {
+    const table = new Table();
+    for (const row of data) {
+      table.push([formatCellValue('', row)]);
+    }
+    return table.toString();
+  }
   const table = new Table({ head: keys });
 
   for (const row of data) {
@@ -99,6 +106,9 @@ function formatCsv(data: unknown): string {
   }
 
   const keys = collectKeys(data);
+  if (keys.length === 0) {
+    return data.map(row => formatCsvCell('', row)).join('\n');
+  }
   const header = keys.map(k => formatCsvCell('', k)).join(',');
   const rows = data.map(row => {
     const r = row as Record<string, unknown>;
