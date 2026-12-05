@@ -9,7 +9,6 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
@@ -385,7 +384,7 @@ export function ConfigServer() {
   const [serverConfigView, onSetServerConfigView] = useState<
     'internal' | 'external'
   >(() => {
-    if (isElectron() && !hasExternalServerConfig) {
+    if (Platform.isElectron && !hasExternalServerConfig) {
       return 'internal';
     }
 
@@ -482,7 +481,7 @@ export function ConfigServer() {
                     <Trans>Reload from server</Trans>
                   </Button>
                 )}
-              {isElectron() && (
+              {Platform.isElectron && (
                 <View
                   style={{
                     display: 'flex',
@@ -550,7 +549,7 @@ export function ConfigServer() {
               </Button>
             ) : (
               <>
-                {!isElectron() && !Platform.isNativeMobileApp && (
+                {!Platform.isElectron && !Platform.isNativeMobileApp && (
                   <Button
                     variant="bare"
                     style={{ color: theme.pageTextLink }}
