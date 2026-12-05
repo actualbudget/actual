@@ -31,6 +31,10 @@ function setup(
 }
 
 describe('CalculatorAmountInput', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('enters amounts cents-first but leaves a multiplier as typed', () => {
     const { input, press } = setup();
     press('123+25*2');
@@ -49,6 +53,16 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('13.00');
   });
 
+  it('fills in from the cents again once the edit has ended', () => {
+    const { input, press } = setup();
+    press('12.5');
+    fireEvent.click(screen.getByText('Apply'));
+    input.focus();
+    input.setSelectionRange(5, 5);
+    press('7');
+    expect(input).toHaveValue('125.07');
+  });
+
   it('stops at two decimals after the decimal key', () => {
     const { input, press } = setup();
     press('12.345.');
@@ -63,6 +77,14 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('12.00');
     press('<');
     expect(input).toHaveValue('1.00');
+  });
+
+  it('puts an operator typed in front of the decimals after the amount', () => {
+    const { input, press } = setup();
+    press('12.<<');
+    expect(input).toHaveValue('1.00');
+    press('+5');
+    expect(input).toHaveValue('1.00+0.05');
   });
 
   it('types over a decimal the caret is in front of', () => {
@@ -164,7 +186,6 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('0.05');
     tap(190, 120);
     expect(input).toHaveValue('0.05');
-    vi.restoreAllMocks();
   });
 
   it('saves the amount when focus leaves for another control mid-keypress', () => {

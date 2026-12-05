@@ -43,7 +43,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 }) {
   const initialTransitionRef = useRef(false);
   const [isOpenDebounced, setIsOpenDebounced] = useState(false);
-  const nearMissRef = useRef<{ x: number; y: number } | null>(null);
+  const nearMissRef = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (isOpen === isOpenDebounced) return;
@@ -69,33 +69,43 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
       // the keypad. Browsers hand some of these taps to a key that then
       // ignores them, so they are all kept from the keys and pressed here.
       onPointerDownCapture={e => {
-        nearMissRef.current = null;
+        // Another finger's tap stays as it is
+        if (nearMissRef.current?.id === e.pointerId) {
+          nearMissRef.current = null;
+        }
         if (!findKeyAt(e.currentTarget, e.clientX, e.clientY)) {
           e.stopPropagation();
           e.preventDefault();
           onInteractionStart();
           hapticKeyPress();
-          nearMissRef.current = { x: e.clientX, y: e.clientY };
+          nearMissRef.current = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+          };
         }
       }}
+      // iOS moves focus on the mousedown that follows a tap, however long
+      // the finger was down. Nothing in the keypad takes focus from a tap.
+      onMouseDown={e => e.preventDefault()}
       onPointerUp={e => {
         const start = nearMissRef.current;
         // A finger that moved was scrolling or changed its mind
-        if (
-          start &&
-          Math.hypot(e.clientX - start.x, e.clientY - start.y) <
-            TAP_MOVE_TOLERANCE
-        ) {
+        if (start?.id === e.pointerId && isNear(start, e)) {
           findNearestKey(e.currentTarget, start.x, start.y)?.click();
         }
       }}
-      onPointerCancel={() => {
-        nearMissRef.current = null;
+      onPointerCancel={e => {
+        if (nearMissRef.current?.id === e.pointerId) {
+          nearMissRef.current = null;
+        }
       }}
       onClickCapture={e => {
         // The browser's own click for that tap would press a key twice
-        if (nearMissRef.current && e.nativeEvent.isTrusted) {
+        const start = nearMissRef.current;
+        if (start && e.nativeEvent.isTrusted && isNear(start, e)) {
           e.stopPropagation();
+          nearMissRef.current = null;
         }
       }}
       style={{
@@ -175,6 +185,16 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 // last row, a tap is not aimed at a key.
 const NEAR_MISS_DISTANCE = 12;
 const TAP_MOVE_TOLERANCE = 10;
+
+function isNear(
+  start: { x: number; y: number },
+  point: { clientX: number; clientY: number },
+) {
+  return (
+    Math.hypot(point.clientX - start.x, point.clientY - start.y) <
+    TAP_MOVE_TOLERANCE
+  );
+}
 
 function distanceToKey(key: Element, x: number, y: number) {
   const rect = key.getBoundingClientRect();

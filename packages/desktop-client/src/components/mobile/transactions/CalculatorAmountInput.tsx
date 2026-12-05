@@ -1,6 +1,7 @@
 import React, {
   memo,
   useCallback,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -153,6 +154,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   ...props
 }: CalculatorAmountInputProps) {
   const { t } = useTranslation();
+  const signId = useId();
   const isSigned = variant === 'signed';
   // The sign is tracked apart from the typed, unsigned amount
   const hasSeparateSign = negate || isSigned;
@@ -189,15 +191,16 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const valueIsNegative = () =>
     isNegativeAmount(negate && value === 0 ? -value : value);
   const [isNegative, setIsNegative] = useState(valueIsNegative);
+  // The start of the number whose decimals are being typed after the decimal
+  // key, instead of filling in from the cents
+  const decimalEntryRef = useRef<number | null>(null);
   const revertToValue = () => {
+    decimalEntryRef.current = null;
     setLiveValue(value);
     setExpression(formatSettled(value));
     setIsNegative(valueIsNegative());
   };
 
-  // The start of the number whose decimals are being typed after the decimal
-  // key, instead of filling in from the cents
-  const decimalEntryRef = useRef<number | null>(null);
   const isTapFocusRef = useRef(false);
 
   const blurRef = useRef<HTMLDivElement>(null);
@@ -277,6 +280,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
 
     setFocused(false);
+    decimalEntryRef.current = null;
     if (discardOnBlur && !isApplyingRef.current) {
       revertToValue();
     } else {
@@ -328,7 +332,6 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     caret: number | null,
     inputType: string,
   ) => {
-    setIosInitialInteraction(true);
     if (caret === null) {
       onChangeExpression(rawText);
       return;
@@ -485,6 +488,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       }}
       onBlur={onEditBlur}
       inputMode="none"
+      // The sign in front of the amount is not part of the input's value
+      aria-describedby={hasSignPrefix && isNegative ? signId : undefined}
       autoCapitalize="none"
       // Sizes the input to its text where field-sizing is not supported
       size={hasSignPrefix ? (expression || formatInteger(0)).length : undefined}
@@ -581,8 +586,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           }}
           {...(focused && iosInitialInteraction && { 'data-focused': true })}
           {...(props.disabled && { 'data-disabled': true })}
-          onPointerDown={e => {
-            // A tap beside the amount edits it, and does not end an edit
+          // A tap beside the amount edits it, and does not end an edit. iOS
+          // moves focus on the mousedown that follows a tap, whatever was
+          // done on pointerdown, so this is handled on mousedown.
+          onMouseDown={e => {
             if (e.target !== inputRef.current) {
               e.preventDefault();
               inputRef.current?.focus();
@@ -590,7 +597,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           }}
         >
           {isNegative && (expression !== '' || focused) && (
-            <span aria-hidden data-testid="amount-sign">
+            <span
+              id={signId}
+              aria-label={t('Negative amount')}
+              data-testid="amount-sign"
+            >
               -
             </span>
           )}
@@ -726,8 +737,14 @@ function editAmount(
   const unchanged = { text: before, caret: at, decimalEntry };
 
   if (!number.isFactor && removed === '') {
-    // An operator ends the amount whose decimals are being typed
-    if (isDecimalEntry && inserted !== '' && !NUMBER_CHAR.test(inserted)) {
+    // An operator ends the amount whose decimals are being typed, and one
+    // typed in front of the decimal separator ("1|.00") goes after the amount
+    // instead of splitting it
+    if (
+      (isDecimalEntry || (at === separatorAt && at > number.start)) &&
+      inserted !== '' &&
+      !NUMBER_CHAR.test(inserted)
+    ) {
       return {
         text: before.slice(0, number.end) + inserted + before.slice(number.end),
         caret: number.end + inserted.length,
