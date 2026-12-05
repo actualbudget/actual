@@ -200,14 +200,12 @@ export class Action {
         break;
       case 'set-split-amount':
         switch (this.options.method) {
-          case 'fixed-amount': {
-            let fixedAmount = this.value;
-            if (typeof object.parent_amount === 'number') {
-              if (fixedAmount >= 0 && object.parent_amount < 0) {
-                fixedAmount = -fixedAmount;
-              }
-            }
-            object.amount = fixedAmount;
+          case 'fixed-amount':
+            object.amount = this.value;
+            break;
+          case 'fixed-amount-parent-sign': {
+            const magnitude = Math.abs(this.value);
+            object.amount = object.parent_amount < 0 ? -magnitude : magnitude;
             break;
           }
           case 'formula':

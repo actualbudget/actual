@@ -111,7 +111,7 @@ function SetSplitAmountActionExpression({
           <Text>{t('formula ')}</Text>
           <Text style={valueStyle}>{options.formula}</Text>
         </>
-      ) : method === 'fixed-amount' ? (
+      ) : method === 'fixed-amount' || method === 'fixed-amount-parent-sign' ? (
         <Value style={valueStyle} value={value} field="amount" />
       ) : method === 'fixed-percent' ? (
         <Text style={valueStyle}>{value}%</Text>

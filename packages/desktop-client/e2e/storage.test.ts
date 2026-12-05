@@ -560,7 +560,7 @@ test.describe('Browser storage', () => {
     await expect(
       dialog.getByRole('button', { name: 'Remove from this device' }),
     ).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(fileList.getByText('Test Budget')).toBeVisible();
 

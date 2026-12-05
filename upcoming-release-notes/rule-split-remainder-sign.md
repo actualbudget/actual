@@ -3,4 +3,4 @@ category: Bugfix
 authors: [amtrtt27]
 ---
 
-Fix rule-generated fixed split amounts so they follow the parent transaction's sign, producing the correct remainder on expense transactions.
+Let split rules match a fixed amount to the transaction’s sign so expense remainders are calculated correctly.

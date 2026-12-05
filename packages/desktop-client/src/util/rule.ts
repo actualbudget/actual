@@ -26,6 +26,9 @@ export function groupActionsBySplitIndex(
 export function getAllocationMethods(hasFormulaMode = false) {
   return {
     'fixed-amount': t('a fixed amount'),
+    'fixed-amount-parent-sign': t(
+      'a fixed amount matching the transaction sign',
+    ),
     'fixed-percent': t('a fixed percent of the remainder'),
     ...(hasFormulaMode && { formula: t('based on a formula') }),
     remainder: t('an equal portion of the remainder'),
