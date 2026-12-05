@@ -115,6 +115,7 @@ const CustomTooltip = ({
           zIndex: 1000,
           pointerEvents: 'none',
           borderRadius: 2,
+          // oxlint-disable-next-line actual/no-color-literals
           boxShadow: '0 1px 6px rgba(0, 0, 0, .20)',
           backgroundColor: theme.menuBackground,
           color: theme.menuItemText,
@@ -228,7 +229,9 @@ export function StackedBarGraph({
     .map(c => c[balanceTypeOp])
     .reduce((acc, cur) => (Math.abs(cur) > Math.abs(acc) ? cur : acc), 0);
 
-  const leftMargin = Math.abs(largestValue) > 1000000 ? 20 : 0;
+  // The wide margin only makes room for the Y axis labels, which are not
+  // drawn in compact (dashboard) mode, so skip it there.
+  const leftMargin = !compact && Math.abs(largestValue) > 1000000 ? 20 : 0;
 
   return (
     <Container

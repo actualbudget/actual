@@ -43,6 +43,7 @@ import {
 import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
 import { isTrackingBudget } from './budget/actions';
+import { getCategoriesWithTemplates } from './budget/template-notes';
 import * as cloudStorage from './cloud-storage';
 import type { RemoteFile } from './cloud-storage';
 import * as db from './db';
@@ -97,7 +98,7 @@ async function validateMonth(month) {
 
   if (!IMPORT_MODE) {
     const { start, end } = await handlers['get-budget-bounds']();
-    const range = monthUtils.range(start, end);
+    const range = monthUtils.rangeInclusive(start, end);
     if (!range.includes(month)) {
       throw APIError('No budget exists for month: ' + month);
     }
@@ -121,6 +122,36 @@ async function validateExpenseCategory(debug, id) {
   if (row.is_income !== 0) {
     throw APIError(`${debug}: category "${id}" is not an expense category`);
   }
+}
+
+// A `#template` line that fails to parse becomes an error template, which the
+// template runner skips, so it is rejected here instead.
+async function getCategoryTemplates(debug, categoryId) {
+  // A note's templates are parsed in memory rather than stored in `goal_def`,
+  // so reading them writes nothing. Applying stores them itself.
+  const { source } = await db.first<{ source: string }>(
+    `SELECT COALESCE(JSON_EXTRACT(template_settings, '$.source'), 'notes') AS source
+       FROM categories WHERE id = ?`,
+    [categoryId],
+  );
+  const templates =
+    source === 'ui'
+      ? ((await handlers['budget/get-category-automations'](categoryId))[
+          categoryId
+        ] ?? [])
+      : ((await getCategoriesWithTemplates([categoryId]))[0]?.templates ?? []);
+  if (templates.length === 0) {
+    throw APIError(`${debug}: category "${categoryId}" has no template`);
+  }
+  const parseErrors = templates.flatMap(template =>
+    template.type === 'error'
+      ? [`${template.line}\nError: ${template.error}`]
+      : [],
+  );
+  if (parseErrors.length > 0) {
+    throw APIError(`${debug}: ${parseErrors.join('\n\n')}`);
+  }
+  return templates;
 }
 
 function validateDay(name: string, value: string) {
@@ -448,7 +479,7 @@ handlers['api/query'] = async function ({ query }) {
 handlers['api/budget-months'] = async function () {
   checkFileOpen();
   const { start, end } = await handlers['get-budget-bounds']();
-  return monthUtils.range(start, end);
+  return monthUtils.rangeInclusive(start, end);
 };
 
 handlers['api/budget-month'] = async function ({ month }) {
@@ -577,6 +608,58 @@ handlers['api/budget-reset-hold'] = withMutation(async function ({ month }) {
   return handlers['budget/reset-hold']({ month });
 });
 
+handlers['api/budget-apply-category-template'] = withMutation(async function ({
+  month,
+  categoryId,
+}) {
+  checkFileOpen();
+  await validateMonth(month);
+  await validateExpenseCategory('budget-apply-category-template', categoryId);
+  await getCategoryTemplates('budget-apply-category-template', categoryId);
+  const result = await handlers['budget/apply-single-template']({
+    month,
+    category: categoryId,
+  });
+  if (result.message === 'template-errors') {
+    throw APIError(`budget-apply-category-template: ${result.pre}`);
+  }
+  // The templates were checked above, so a category is always applied.
+  if (result.message !== 'templates-applied') {
+    throw APIError(
+      `budget-apply-category-template: unexpected result "${result.message}"`,
+    );
+  }
+});
+
+handlers['api/budget-get-category-template-amount'] = async function ({
+  month,
+  categoryId,
+}) {
+  checkFileOpen();
+  await validateMonth(month);
+  await validateExpenseCategory(
+    'budget-get-category-template-amount',
+    categoryId,
+  );
+  const templates = await getCategoryTemplates(
+    'budget-get-category-template-amount',
+    categoryId,
+  );
+  const { budgeted, errors } = await handlers[
+    'budget/dry-run-category-template'
+  ]({
+    month,
+    categoryId,
+    templates,
+  });
+  if (errors.length > 0) {
+    throw APIError(
+      `budget-get-category-template-amount: ${errors.join('\n\n')}`,
+    );
+  }
+  return budgeted;
+};
+
 handlers['api/transactions-export'] = async function ({
   transactions,
   categoryGroups,
@@ -674,7 +757,7 @@ handlers['api/transaction-delete'] = withMutation(async function ({ id }) {
   }
 
   const { diff } = deleteTransaction(transactions, id);
-  return handlers['transactions-batch-update'](diff)['deleted'];
+  return (await handlers['transactions-batch-update'](diff))['deleted'];
 });
 
 handlers['api/transactions-merge'] = withMutation(async function ({ ids }) {
@@ -1062,7 +1145,8 @@ handlers['api/schedule-update'] = withMutation(async function ({
       case 'name': {
         const newName = String(value);
         const { data: existing } = await aqlQuery(
-          q('schedules').filter({ name: newName }).select('*'),
+          q('schedules').filter({ name: ':name' }).select('*'),
+          { name: newName },
         );
         if (!existing || existing.length === 0 || existing[0].id === sched.id) {
           sched.name = newName;
@@ -1191,7 +1275,10 @@ handlers['api/get-id-by-name'] = async function ({ type, name }) {
     throw APIError('Provide a valid type');
   }
 
-  const { data } = await aqlQuery(q(type).filter({ name }).select('*'));
+  const { data } = await aqlQuery(
+    q(type).filter({ name: ':name' }).select('*'),
+    { name },
+  );
 
   if (!data || data.length === 0) {
     throw APIError(`Not found: ${type} with name ${name}`);

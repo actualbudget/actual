@@ -24,7 +24,25 @@ describe('buildBudgetAnalysisCsv', () => {
     },
   ];
 
-  const lines = (csv: string) => csv.trimEnd().split('\n');
+  const lines = (csv: string) =>
+    csv
+      .replace(/^\uFEFF/, '')
+      .trimEnd()
+      .split('\n');
+
+  it.each([
+    ['with rows', rows, 'envelope'],
+    ['with no rows', [], 'envelope'],
+    ['with rows', rows, 'tracking'],
+    ['with no rows', [], 'tracking'],
+  ] as const)(
+    'starts with one UTF-8 byte order mark %s on %s budgets',
+    (_name, input, budgetType) => {
+      expect(
+        buildBudgetAnalysisCsv([...input], budgetType).lastIndexOf('\uFEFF'),
+      ).toBe(0);
+    },
+  );
 
   it('produces a header row and one data row per interval', () => {
     expect(lines(buildBudgetAnalysisCsv(rows, 'envelope'))).toHaveLength(3);

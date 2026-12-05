@@ -734,6 +734,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                                   zIndex: 1000,
                                   pointerEvents: 'none',
                                   borderRadius: 2,
+                                  // oxlint-disable-next-line actual/no-color-literals
                                   boxShadow: '0 1px 6px rgba(0, 0, 0, .20)',
                                   backgroundColor: theme.menuBackground,
                                   color: theme.menuItemText,
@@ -758,6 +759,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                       {showsTodayReferenceLine && (
                         <ReferenceLine
                           x={todayReferenceDate}
+                          ifOverflow="visible"
                           stroke={theme.reportsBlue}
                           strokeDasharray="4 4"
                           label={{
