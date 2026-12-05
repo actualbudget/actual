@@ -646,11 +646,11 @@ An automation is an object with a `type` and the fields for that type. Amounts a
 - `starting` on a `periodic` automation is the date the interval is counted from. Left out, an automation that repeats every month budgets in every month, and any other interval starts on the first day of the current month.
 - `priority` defaults to `1`. Lower priorities are budgeted first. A priority of `0` can budget more than is available.
 - `category` on a `percentage` automation is the `id` or name of an income category, `'all income'` or `'available funds'`. A name is stored and returned as the category `id`. `percent` is above `0` and up to `100`.
-- `adjustmentType` is `'percent'` or `'fixed'`. A `'fixed'` `adjustment` is an amount. A `'percent'` `adjustment` is above `-100` and up to `1000`.
+- `adjustmentType` is `'percent'` or `'fixed'`. A `'fixed'` `adjustment` is an amount. A `'percent'` `adjustment` is above `-100` and up to `1000`. Pass both `adjustment` and `adjustmentType`, or neither.
 - `repeat` is a number of months, or a number of years when `annual` is `true`.
 - A category can have one `limit`, one `goal` and one `spend` automation. A `refill` needs a `limit`.
-- `percentage` automations cannot take more than 100% of one source in total.
-- A `schedule` automation is returned with the `name` of its schedule. The `name` is ignored when setting automations. An automation whose schedule cannot be identified, because it was deleted or its name matches more than one schedule, is returned without a `scheduleId` and must be given one before it can be set again.
+- `percentage` automations cannot take more than 100% of one source in total. The same income source with and without `previous` counts as two sources.
+- A `schedule` automation is returned with the `name` of its schedule, when the schedule has one. The `name` is ignored when setting automations. An automation whose schedule cannot be identified, because it was deleted or its name matches more than one schedule, is returned without a `scheduleId` and must be given one before it can be set again.
 - All `schedule` and `by` automations in a category must have the same `priority`.
 - `by`, `spend` and `limit` amounts cannot be negative. `from` on a `spend` automation is on or before `month`.
 
@@ -664,7 +664,7 @@ A cleanup role is an object that says how a category takes part in the end of mo
 | `sink`      | `groupId` (optional), `weight` (default `1`) |
 | `overspend` | `groupId`                                    |
 
-`groupId` is the `id` of a cleanup group. Leave it out, or pass `null`, for a role that is not part of a group. When two entries have the same `role` and `groupId`, the last one is used.
+`groupId` is the `id` of a cleanup group. Leave it out, or pass `null`, for a role that is not part of a group. When two entries have the same `role` and `groupId`, the last one is used. A category cannot be both a `sink` and an `overspend` in the same group. When both are given, the `sink` is kept.
 
 #### Methods
 
@@ -715,9 +715,11 @@ await setCategoryAutomations(categoryId, [
 ```
 
 ```js
-// Send leftover money from a category that uses automations to a group at the end of the month
+// Move leftover money from one category to another at the end of the month.
+// Both categories must already use automations.
 let groupId = await createCleanupGroup('Bills');
-await setCategoryCleanup(categoryId, [{ role: 'source', groupId }]);
+await setCategoryCleanup(fromCategoryId, [{ role: 'source', groupId }]);
+await setCategoryCleanup(toCategoryId, [{ role: 'sink', groupId }]);
 ```
 
 ## Payees

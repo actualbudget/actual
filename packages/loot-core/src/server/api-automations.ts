@@ -427,7 +427,7 @@ export function checkPercentageTotals(
           ? source
           : `${template.previous}|${source}`;
       const total = (percentBySource.get(key) ?? 0) + template.percent;
-      if (total > 100) {
+      if (total > 100 + 1e-9) {
         throw APIError(
           `${debug}: percentage automations take more than 100% of "${template.category}"`,
         );
@@ -656,5 +656,7 @@ export function cleanupToInternal(
   for (const row of rows) {
     unique.set(`${row.role}|${row.groupId ?? ''}`, row);
   }
-  return [...unique.values()];
+  return [...unique.values()].filter(
+    row => row.role !== 'overspend' || !unique.has(`sink|${row.groupId}`),
+  );
 }
