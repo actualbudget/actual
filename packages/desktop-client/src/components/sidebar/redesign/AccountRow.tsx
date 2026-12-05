@@ -16,6 +16,7 @@ import { css } from '@emotion/css';
 import { useReopenAccountMutation, useUpdateAccountMutation } from '#accounts';
 import { isAccountFailedSync } from '#accounts/syncStatus';
 import { useContextMenu } from '#hooks/useContextMenu';
+import { useMultiCurrency } from '#hooks/useMultiCurrency';
 import { useUpdatedAccounts } from '#hooks/useUpdatedAccounts';
 import { openAccountCloseModal, pushModal } from '#modals/modalsSlice';
 import { useDispatch, useSelector } from '#redux';
@@ -51,6 +52,7 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
 
   const reopenAccount = useReopenAccountMutation();
   const updateAccount = useUpdateAccountMutation();
+  const { isEnabled: isMultiCurrencyEnabled } = useMultiCurrency();
 
   const isContextMenuOpen = useSelector(state =>
     state.contextMenu.items.some(
@@ -93,6 +95,23 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
             }),
           ),
       },
+      ...(isMultiCurrencyEnabled
+        ? [
+            {
+              name: 'account-settings',
+              text: t('Account settings'),
+              onClick: () =>
+                dispatch(
+                  pushModal({
+                    modal: {
+                      name: 'account-settings',
+                      options: { accountId: account.id },
+                    },
+                  }),
+                ),
+            },
+          ]
+        : []),
     ],
   });
 
@@ -197,6 +216,7 @@ export function AccountRow({ account, isClosed }: AccountRowProps) {
               )}
               <SidebarBalance
                 binding={bindings.accountBalance(account.id)}
+                account={account}
                 style={{
                   fontSize: 12,
                   color:
