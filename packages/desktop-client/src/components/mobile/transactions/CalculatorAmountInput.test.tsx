@@ -9,19 +9,22 @@ import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 import { CalculatorAmountInput } from './CalculatorAmountInput';
 import type { CalculatorAmountInputProps } from './CalculatorAmountInput';
 
-function setup(prefs: Parameters<typeof mergeSyncedPrefs>[0] = {}) {
+function setup(
+  prefs: Parameters<typeof mergeSyncedPrefs>[0] = {},
+  props: Partial<CalculatorAmountInputProps> = {},
+) {
   const store = createTestAppStore();
   store.dispatch(mergeSyncedPrefs(prefs));
   render(
     <TestProviders store={store}>
-      <CalculatorAmountInput value={0} autoFocus />
+      <CalculatorAmountInput value={0} autoFocus {...props} />
     </TestProviders>,
   );
   const input = screen.getByTestId<HTMLInputElement>('amount-input');
   const press = (keys: string) => {
     for (const key of keys) {
       const name = key === '<' ? '⌫' : key === '*' ? '×' : key;
-      fireEvent.click(screen.getByText(name));
+      fireEvent.click(screen.getByRole('button', { name }));
     }
   };
   return { input, press };
@@ -30,10 +33,79 @@ function setup(prefs: Parameters<typeof mergeSyncedPrefs>[0] = {}) {
 describe('CalculatorAmountInput', () => {
   it('enters amounts cents-first but leaves a multiplier as typed', () => {
     const { input, press } = setup();
-    press('123+2.5*2');
+    press('123+25*2');
     expect(input).toHaveValue('1.23+0.25*2');
     press('=');
     expect(input).toHaveValue('1.73');
+  });
+
+  it('takes the digits before the decimal key as whole units', () => {
+    const { input, press } = setup();
+    press('12.');
+    expect(input).toHaveValue('12.00');
+    press('5');
+    expect(input).toHaveValue('12.50');
+    press('+.5=');
+    expect(input).toHaveValue('13.00');
+  });
+
+  it('stops at two decimals after the decimal key', () => {
+    const { input, press } = setup();
+    press('12.345.');
+    expect(input).toHaveValue('12.34');
+  });
+
+  it('backspaces decimals to zero, then the whole units', () => {
+    const { input, press } = setup();
+    press('12.34<');
+    expect(input).toHaveValue('12.30');
+    press('<<');
+    expect(input).toHaveValue('12.00');
+    press('<');
+    expect(input).toHaveValue('1.00');
+  });
+
+  it('types over a decimal the caret is in front of', () => {
+    const { input, press } = setup();
+    press('12300');
+    input.setSelectionRange(4, 4);
+    press('5');
+    expect(input).toHaveValue('123.50');
+    input.setSelectionRange(1, 1);
+    press('9');
+    expect(input).toHaveValue('1,923.50');
+  });
+
+  it('keeps a typed minus from turning an expense into income', () => {
+    const onEnter = vi.fn();
+    const { input, press } = setup({}, { negate: true, onEnter });
+    press('-123');
+    expect(input).toHaveValue('1.23');
+    expect(screen.getByTestId('amount-sign')).toHaveTextContent('-');
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onEnter).toHaveBeenCalledWith(-1.23);
+  });
+
+  it('makes an expense income with a typed plus', () => {
+    const onEnter = vi.fn();
+    const { input, press } = setup({}, { negate: true, onEnter });
+    press('123');
+    input.setSelectionRange(0, 0);
+    press('+');
+    expect(input).toHaveValue('1.23');
+    expect(screen.queryByTestId('amount-sign')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onEnter).toHaveBeenCalledWith(1.23);
+  });
+
+  it('shows the sign of an expense in front of the amount', () => {
+    render(
+      <TestProviders store={createTestAppStore()}>
+        <CalculatorAmountInput value={-12.5} negate />
+      </TestProviders>,
+    );
+    expect(screen.getByTestId('amount-input')).toHaveValue('12.50');
+    expect(screen.getByTestId('amount-sign')).toHaveTextContent('-');
   });
 
   it('backspaces one digit at a time down to empty', () => {

@@ -35,6 +35,7 @@ import { css, cx } from '@emotion/css';
 
 import { makeAmountFullStyle } from '#components/budget/util';
 import {
+  caretAtPoint,
   caretBeforeDigits,
   getInputType,
   useCaretAfterRender,
@@ -102,6 +103,25 @@ const placeholderClassName = css({
   '::placeholder': { color: theme.pageTextSubdued },
 });
 
+// The sign in front of the amount sits in a box that looks like the input
+const prefixedInputClassName = css({
+  flex: '0 1 auto',
+  fieldSizing: 'content',
+  minWidth: 1,
+  padding: 0,
+  font: 'inherit',
+  // The input is as wide as its text. An empty one is as wide as its
+  // placeholder, which fills in from the right like the amount does.
+  textAlign: 'right',
+  '&, &[data-focused]': {
+    border: 0,
+    backgroundColor: 'transparent',
+    boxShadow: 'none',
+    outline: 0,
+  },
+  '::placeholder': { color: theme.pageTextSubdued },
+});
+
 const signedInputClassName = css({
   width: '100%',
   flex: 1,
@@ -133,6 +153,9 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const isSigned = variant === 'signed';
   // The sign is tracked apart from the typed, unsigned amount
   const hasSeparateSign = negate || isSigned;
+  // The sign button shows the sign of a signed amount; other amounts with a
+  // separate sign show it as text in front of the input
+  const hasSignPrefix = negate && !isSigned;
   const internalInputRef = useRef<HTMLInputElement>(null);
   const inputRef = props.inputRef ?? internalInputRef;
   const [iosInitialInteraction, setIosInitialInteraction] = useState(
@@ -158,7 +181,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const [liveValue, setLiveValue] = useState(() => value);
   const formatSettled = (amount: number) =>
-    formatAmount(isSigned ? Math.abs(amount) : amount);
+    formatAmount(hasSeparateSign ? Math.abs(amount) : amount);
   const [expression, setExpression] = useState(() => formatSettled(liveValue));
   const valueIsNegative = () =>
     isNegativeAmount(negate && value === 0 ? -value : value);
@@ -168,6 +191,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     setExpression(formatSettled(value));
     setIsNegative(valueIsNegative());
   };
+
+  // The start of the number whose decimals are being typed after the decimal
+  // key, instead of filling in from the cents
+  const decimalEntryRef = useRef<number | null>(null);
+  const lastPointerDownRef = useRef(0);
 
   const blurRef = useRef<HTMLDivElement>(null);
   const keyboardRef = useRef<HTMLDivElement>(null);
@@ -207,11 +235,14 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     if (hasSeparateSign && isNegative) {
       setExpression(formatAmount(-value));
     }
-    setTimeout(() => {
-      const input = inputRef.current;
-      if (!input) return;
-      input.setSelectionRange(input.value.length, input.value.length);
-    }, 0);
+    // A tap puts the caret where it landed; any other focus starts at the end
+    if (Date.now() - lastPointerDownRef.current > 1000) {
+      setTimeout(() => {
+        const input = inputRef.current;
+        if (!input) return;
+        input.setSelectionRange(input.value.length, input.value.length);
+      }, 0);
+    }
 
     setFocused(true);
   }, [
@@ -266,6 +297,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
 
   const onChangeAmount = useCallback(
     (amount: number) => {
+      decimalEntryRef.current = null;
       setLiveValue(amount);
       setExpression(formatAmount(hasSeparateSign ? Math.abs(amount) : amount));
     },
@@ -273,12 +305,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   );
 
   const onChangeExpression = useCallback(
-    (text: string) => {
+    (text: string, decimalEntry: number | null = null) => {
+      decimalEntryRef.current = decimalEntry;
       setIosInitialInteraction(true);
       setExpression(text);
-      // An expression ending in an operator ("1.00+") totals what comes before
-      const complete = text.replace(TRAILING_OPERATORS, '');
-      const amount = complete.trim() === '' ? 0 : evalArithmetic(complete);
+      const amount = evaluateExpression(text);
       if (amount === null) {
         return;
       }
@@ -293,19 +324,50 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     ],
   );
 
+  const setSign = (negative: boolean) => {
+    setIsNegative(negative);
+    const amount = evaluateExpression(expression);
+    if (amount !== null) {
+      setLiveValue(negative ? -amount : amount);
+    }
+  };
+
   const onTypeExpression = (
     rawText: string,
     caret: number | null,
     inputType: string,
   ) => {
-    const edit =
-      autoDecimals && caret !== null && isNumberEdit(expression, rawText)
-        ? formatNumberAtCaret(rawText, caret, inputType)
-        : null;
-    if (edit) {
-      setCaret(edit.caret);
+    if (caret === null) {
+      onChangeExpression(rawText);
+      return;
     }
-    onChangeExpression(edit?.text ?? rawText);
+    const edit = findEdit(expression, rawText, caret);
+    // The sign is not part of the expression, so a leading - or + picks the
+    // sign instead of negating an amount that is already negative
+    if (
+      hasSeparateSign &&
+      edit.removed === '' &&
+      (edit.inserted === '-' || edit.inserted === '+') &&
+      expression.slice(0, edit.at).trim() === ''
+    ) {
+      setIosInitialInteraction(true);
+      setCaret(edit.at);
+      setSign(edit.inserted === '-');
+      return;
+    }
+    const formatted = autoDecimals
+      ? editAmount(
+          expression,
+          rawText,
+          edit,
+          inputType,
+          decimalEntryRef.current,
+        )
+      : null;
+    if (formatted) {
+      setCaret(formatted.caret);
+    }
+    onChangeExpression(formatted?.text ?? rawText, formatted?.decimalEntry);
   };
 
   // Pasting over a whole amount enters that amount ("12.5" reads 12.50).
@@ -365,6 +427,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   }, [inputRef, autoFocus]);
 
   const SignIcon = isNegative ? SvgSubtract : SvgAdd;
+  const amountColorStyle = makeAmountFullStyle(liveValue, {
+    positiveColor: theme.numberPositive,
+    negativeColor: theme.numberNegative,
+    zeroColor: theme.pageTextSubdued,
+  });
+  const { textAlign, ...boxStyle } = style ?? {};
 
   const input = (
     <input
@@ -382,6 +450,18 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
         )
       }
       onPaste={onPaste}
+      onPointerDown={() => {
+        lastPointerDownRef.current = Date.now();
+      }}
+      onClick={e => {
+        // iOS only puts the caret at the start or end of a word, which is
+        // the whole amount here. Put it at the digit that was tapped.
+        const target = e.currentTarget;
+        if (isIOS && target.selectionStart === target.selectionEnd) {
+          const caret = caretAtPoint(target, e.clientX);
+          target.setSelectionRange(caret, caret);
+        }
+      }}
       onKeyDown={e => {
         // Leave keys that confirm an IME composition to the IME (Safari
         // reports them with keyCode 229 instead of isComposing)
@@ -412,25 +492,29 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       onBlur={onEditBlur}
       inputMode="none"
       autoCapitalize="none"
-      className={cx(
-        variant !== 'large' && defaultInputClassName,
-        isSigned ? signedInputClassName : placeholderClassName,
-      )}
+      // Sizes the input to its text where field-sizing is not supported
+      size={hasSignPrefix ? Math.max(expression.length, 4) : undefined}
+      className={
+        hasSignPrefix
+          ? prefixedInputClassName
+          : cx(
+              variant !== 'large' && defaultInputClassName,
+              isSigned ? signedInputClassName : placeholderClassName,
+            )
+      }
       style={
         isSigned
           ? { scrollMarginTop: 100, outline: 0, ...styles.tnum }
-          : {
-              ...makeAmountFullStyle(liveValue, {
-                positiveColor: theme.numberPositive,
-                negativeColor: theme.numberNegative,
-                zeroColor: theme.pageTextSubdued,
-              }),
-              scrollMarginTop: 100,
-              ...(variant === 'large'
-                ? calculatorAmountLargeStyle
-                : calculatorAmountNormalStyle),
-              ...style,
-            }
+          : hasSignPrefix
+            ? { scrollMarginTop: 100, color: 'inherit' }
+            : {
+                ...amountColorStyle,
+                scrollMarginTop: 100,
+                ...(variant === 'large'
+                  ? calculatorAmountLargeStyle
+                  : calculatorAmountNormalStyle),
+                ...style,
+              }
       }
       disabled={props.disabled}
       {...{
@@ -485,6 +569,48 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           </Button>
           {input}
         </View>
+      ) : hasSignPrefix ? (
+        <View
+          className={variant === 'large' ? undefined : defaultInputClassName}
+          style={{
+            ...amountColorStyle,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent:
+              variant === 'large' || textAlign === 'center'
+                ? 'center'
+                : textAlign === 'right'
+                  ? 'flex-end'
+                  : 'flex-start',
+            ...(variant === 'large'
+              ? {
+                  ...styles.veryLargeText,
+                  borderBottom: '1px solid',
+                  borderBottomColor: theme.formInputBorder,
+                  minWidth: 80,
+                  maxWidth: '100%',
+                }
+              : calculatorAmountNormalStyle),
+            ...boxStyle,
+          }}
+          {...(focused && iosInitialInteraction && { 'data-focused': true })}
+          {...(props.disabled && { 'data-disabled': true })}
+          onPointerDown={e => {
+            // A tap beside the amount edits it, and does not end an edit
+            if (e.target !== inputRef.current) {
+              e.preventDefault();
+              lastPointerDownRef.current = 0;
+              inputRef.current?.focus();
+            }
+          }}
+        >
+          {isNegative && (expression !== '' || focused) && (
+            <span aria-hidden data-testid="amount-sign">
+              -
+            </span>
+          )}
+          {input}
+        </View>
       ) : (
         input
       )}
@@ -518,6 +644,12 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     </>
   );
 });
+
+// An expression ending in an operator ("1.00+") totals what comes before
+function evaluateExpression(text: string) {
+  const complete = text.replace(TRAILING_OPERATORS, '');
+  return complete.trim() === '' ? 0 : evalArithmetic(complete);
+}
 
 // A number runs up to the nearest operator or parenthesis on either side
 const NUMBER_BEFORE = /[^-+*/^()]*$/;
@@ -565,33 +697,126 @@ function findNumber(text: string, from: number, to: number) {
   };
 }
 
+type Edit = { at: number; removed: string; inserted: string };
+
+// What an edit took out and put in. Everything after the caret is untouched,
+// which tells apart edits that the text alone leaves open: a 0 typed in
+// front of "00" from one typed after it.
+function findEdit(before: string, after: string, caret: number): Edit {
+  const end = Math.max(before.length - (after.length - caret), 0);
+  let at = 0;
+  while (at < end && at < caret && before[at] === after[at]) at++;
+  return {
+    at,
+    removed: before.slice(at, end),
+    inserted: after.slice(at, caret),
+  };
+}
+
+// Digits typed at the end of an amount fill in from the cents. The decimal
+// key instead turns the digits so far into whole units ("0.12" to "12.00")
+// and moves on to the decimals, which are then typed over one by one, as is
+// any decimal the caret is put in front of.
+function editAmount(
+  before: string,
+  after: string,
+  edit: Edit,
+  inputType: string,
+  decimalEntry: number | null,
+): { text: string; caret: number; decimalEntry?: number | null } | null {
+  const { at, removed, inserted } = edit;
+  const { decimalSeparator } = getNumberFormat();
+  const number = findNumber(before, at, at + removed.length);
+  const separator = before
+    .slice(number.start, number.end)
+    .lastIndexOf(decimalSeparator);
+  const separatorAt = separator === -1 ? -1 : number.start + separator;
+  const isInDecimals = separatorAt !== -1 && at > separatorAt;
+  const isDecimalEntry = decimalEntry === number.start && isInDecimals;
+  const replaceAt = (digit: string) => ({
+    text: before.slice(0, at) + digit + before.slice(at + 1),
+    caret: digit === inserted ? at + 1 : at,
+    decimalEntry: number.start,
+  });
+  const unchanged = { text: before, caret: at, decimalEntry };
+
+  if (!number.isFactor && removed === '') {
+    // An operator ends the amount whose decimals are being typed
+    if (isDecimalEntry && inserted !== '' && !NUMBER_CHAR.test(inserted)) {
+      return {
+        text: before.slice(0, number.end) + inserted + before.slice(number.end),
+        caret: number.end + inserted.length,
+      };
+    }
+    if (inserted === decimalSeparator) {
+      if (isInDecimals && (at < number.end || isDecimalEntry)) {
+        return unchanged;
+      }
+      const whole =
+        onlyDigits(before.slice(number.start, at)).replace(/^0+/, '') || '0';
+      const decimals = onlyDigits(before.slice(at, number.end))
+        .slice(0, 2)
+        .padEnd(2, '0');
+      const formatted = removeSpaces(appendDecimals(whole + decimals));
+      return {
+        text:
+          before.slice(0, number.start) + formatted + before.slice(number.end),
+        caret: number.start + formatted.lastIndexOf(decimalSeparator) + 1,
+        decimalEntry: number.start,
+      };
+    }
+    if (/^\d$/.test(inserted) && isInDecimals) {
+      if (at < number.end && /\d/.test(before[at])) {
+        return replaceAt(inserted);
+      }
+      if (isDecimalEntry) {
+        return unchanged;
+      }
+    }
+  }
+
+  if (
+    !number.isFactor &&
+    inserted === '' &&
+    inputType === 'deleteContentBackward'
+  ) {
+    // Backspace steps over the decimal separator, and zeroes a decimal
+    if (removed === decimalSeparator && at === separatorAt) {
+      return { text: before, caret: at };
+    }
+    if (
+      /^\d$/.test(removed) &&
+      isInDecimals &&
+      (at + 1 < number.end || isDecimalEntry)
+    ) {
+      return replaceAt('0');
+    }
+  }
+
+  return isNumberEdit(after, edit)
+    ? formatNumberAtCaret(after, at + inserted.length, inputType)
+    : null;
+}
+
 // Operator and parenthesis edits leave the numbers around them as they are,
 // unless deleting an operator joined two amounts into something that isn't a
 // number ("1.00+2.00" to "1.002.00"). A valid join ("10+20" to "1020") stays.
-function isNumberEdit(before: string, after: string) {
-  let start = 0;
-  while (start < before.length && before[start] === after[start]) start++;
-  let end = 0;
-  while (
-    end < before.length - start &&
-    end < after.length - start &&
-    before[before.length - 1 - end] === after[after.length - 1 - end]
-  ) {
-    end++;
-  }
-  const removed = before.slice(start, before.length - end);
-  const inserted = after.slice(start, after.length - end);
+function isNumberEdit(after: string, { at, removed, inserted }: Edit) {
   if (NUMBER_CHAR.test(removed + inserted)) {
     return true;
   }
   if (inserted !== '') {
     return false;
   }
-  const joined = findNumber(after, start, start);
+  const joined = findNumber(after, at, at);
   const { decimalSeparator } = getNumberFormat();
   return (
     after.slice(joined.start, joined.end).split(decimalSeparator).length > 2
   );
+}
+
+function onlyDigits(text: string) {
+  return text.replace(/\D/g, '');
 }
 
 function removeSpaces(text: string) {

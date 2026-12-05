@@ -45,3 +45,57 @@ export function caretBeforeDigits(
   }
   return caret;
 }
+
+/** The caret position in the input's text that is nearest to a point */
+export function caretAtPoint(input: HTMLInputElement, clientX: number) {
+  const style = getComputedStyle(input);
+  const text = document.createElement('span');
+  text.textContent = input.value;
+  Object.assign(text.style, {
+    position: 'fixed',
+    visibility: 'hidden',
+    whiteSpace: 'pre',
+    fontFamily: style.fontFamily,
+    fontSize: style.fontSize,
+    fontStyle: style.fontStyle,
+    fontWeight: style.fontWeight,
+    fontVariantNumeric: style.fontVariantNumeric,
+    fontFeatureSettings: style.fontFeatureSettings,
+    letterSpacing: style.letterSpacing,
+  });
+  document.body.append(text);
+  const range = document.createRange();
+  const widthTo = (index: number) => {
+    if (!text.firstChild || index === 0) return 0;
+    range.setStart(text.firstChild, 0);
+    range.setEnd(text.firstChild, index);
+    return range.getBoundingClientRect().width;
+  };
+
+  const paddingLeft = parseFloat(style.paddingLeft);
+  const contentWidth =
+    input.clientWidth - paddingLeft - parseFloat(style.paddingRight);
+  const spare = Math.max(contentWidth - widthTo(input.value.length), 0);
+  const indent =
+    style.textAlign === 'center'
+      ? spare / 2
+      : style.textAlign === 'right' || style.textAlign === 'end'
+        ? spare
+        : 0;
+  const x =
+    clientX -
+    input.getBoundingClientRect().left -
+    parseFloat(style.borderLeftWidth) -
+    paddingLeft -
+    indent +
+    input.scrollLeft;
+
+  let caret = 0;
+  for (let index = 1; index <= input.value.length; index++) {
+    if (Math.abs(widthTo(index) - x) < Math.abs(widthTo(caret) - x)) {
+      caret = index;
+    }
+  }
+  text.remove();
+  return caret;
+}
