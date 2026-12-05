@@ -97,7 +97,12 @@ function About() {
         description={
           notifyWhenUpdateIsAvailable &&
           (versionInfo?.isOutdated ? (
-            <Trans>New version available: {versionInfo.latestVersion}</Trans>
+            <Trans>
+              New version available:{' '}
+              {{
+                latestVersion: versionInfo.latestVersion,
+              }}
+            </Trans>
           ) : (
             <Text style={{ color: theme.noticeText, fontWeight: 600 }}>
               <Trans>You're up to date!</Trans>
