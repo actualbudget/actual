@@ -877,6 +877,33 @@ describe('Rule', () => {
       });
     });
 
+    test('preserves explicitly negative fixed amounts', () => {
+      const rule = new Rule({
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+        actions: [
+          {
+            op: 'set-split-amount',
+            field: 'amount',
+            value: -20_000,
+            options: { splitIndex: 1, method: 'fixed-amount' },
+          },
+          {
+            op: 'set-split-amount',
+            field: 'amount',
+            value: 120_000,
+            options: { splitIndex: 2, method: 'fixed-amount' },
+          },
+        ],
+      });
+
+      expect(
+        rule.exec({ imported_payee: 'James', amount: 100_000 }),
+      ).toMatchObject({
+        subtransactions: [{ amount: -20_000 }, { amount: 120_000 }],
+      });
+    });
+
     const prioritizationRule = new Rule({
       conditionsOp: 'and',
       conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],

@@ -203,10 +203,8 @@ export class Action {
           case 'fixed-amount': {
             let fixedAmount = this.value;
             if (typeof object.parent_amount === 'number') {
-              if (object.parent_amount < 0) {
-                fixedAmount = -Math.abs(fixedAmount);
-              } else if (object.parent_amount > 0) {
-                fixedAmount = Math.abs(fixedAmount);
+              if (fixedAmount >= 0 && object.parent_amount < 0) {
+                fixedAmount = -fixedAmount;
               }
             }
             object.amount = fixedAmount;
