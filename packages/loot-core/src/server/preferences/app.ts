@@ -172,6 +172,12 @@ async function saveGlobalPrefs(prefs: GlobalPrefs) {
   if (prefs.showNewsFeed !== undefined) {
     await asyncStorage.setItem('showNewsFeed', prefs.showNewsFeed);
   }
+  if (prefs.exchangeRateProviderSettings !== undefined) {
+    await asyncStorage.setItem(
+      'exchange-rate-provider-settings',
+      prefs.exchangeRateProviderSettings,
+    );
+  }
   return 'ok';
 }
 
@@ -193,6 +199,7 @@ async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     notifyWhenUpdateIsAvailable,
     lastSeenNewsDate,
     showNewsFeed,
+    'exchange-rate-provider-settings': exchangeRateProviderSettings,
   } = await asyncStorage.multiGet([
     'floating-sidebar',
     'category-expanded-state',
@@ -210,6 +217,7 @@ async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     'notifyWhenUpdateIsAvailable',
     'lastSeenNewsDate',
     'showNewsFeed',
+    'exchange-rate-provider-settings',
   ] as const);
   return {
     floatingSidebar: floatingSidebar === 'true',
@@ -240,6 +248,7 @@ async function loadGlobalPrefs(): Promise<GlobalPrefs> {
         : notifyWhenUpdateIsAvailable, // default to true
     lastSeenNewsDate: lastSeenNewsDate || undefined,
     showNewsFeed: showNewsFeed === undefined ? true : showNewsFeed, // default to true
+    exchangeRateProviderSettings: exchangeRateProviderSettings || undefined,
   };
 }
 
