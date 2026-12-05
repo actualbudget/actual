@@ -43,6 +43,10 @@ function providerDescription(provider: string, t: TFunction): string {
   switch (provider) {
     case 'none':
       return t('New rates are not fetched. Rates already saved stay in use.');
+    case 'open-exchange-rates':
+      return t(
+        'Daily rates come from Open Exchange Rates with your App ID, which is kept on this device only. Each day of history uses one request from the monthly allowance of your plan. Open Exchange Rates receives the dates, your App ID and your IP address.',
+      );
     case 'frankfurter':
       return t(
         'Daily rates come from the Frankfurter API, a blend of central bank rates, at api.frankfurter.dev or your own Frankfurter server. It receives the currency codes, the dates and your IP address. No sync server is needed.',
@@ -65,6 +69,7 @@ export function MissingRatesStatus({ fx }: { fx: FxProviderContext }) {
   const dispatch = useDispatch();
   const [providerSettings] = useGlobalPref('exchangeRateProviderSettings');
   const ownSettings = providerSettings?.[provider] ?? {};
+  const needsAppId = provider === 'open-exchange-rates' && !ownSettings.appId;
   // Saves run one at a time, so two edits never read the same stored map, and
   // Get missing rates waits for them, so a run never uses the previous value.
   const pendingSave = useRef(Promise.resolve());
@@ -126,11 +131,12 @@ export function MissingRatesStatus({ fx }: { fx: FxProviderContext }) {
               ['none', t('None')],
               ['exchange-api', 'exchange-api'],
               ['frankfurter', 'Frankfurter'],
+              ['open-exchange-rates', 'Open Exchange Rates'],
             ]}
           />
           {provider !== 'none' && (
             <Button
-              isDisabled={active}
+              isDisabled={active || needsAppId}
               onPress={async () => {
                 const requested = provider;
                 await pendingSave.current.catch(() => undefined);
@@ -169,6 +175,22 @@ export function MissingRatesStatus({ fx }: { fx: FxProviderContext }) {
             </Trans>
           </Text>
         </>
+      )}
+      {provider === 'open-exchange-rates' && (
+        <Input
+          type="password"
+          aria-label={t('Open Exchange Rates App ID')}
+          placeholder={t('App ID')}
+          autoComplete="off"
+          defaultValue={ownSettings.appId ?? ''}
+          onUpdate={value => setOwnSetting('appId', value.trim())}
+          style={{ maxWidth: 320 }}
+        />
+      )}
+      {needsAppId && (
+        <Text style={styles.smallText}>
+          <Trans>Enter an App ID to fetch rates on this device.</Trans>
+        </Text>
       )}
       {provider !== 'none' && (
         <LabeledCheckbox
