@@ -3,11 +3,16 @@ import type { ExchangeRateProviderSettings } from '#types/prefs';
 
 import { EXCHANGE_API, lookupExchangeApi } from './exchange-api';
 import { FRANKFURTER, lookupFrankfurter } from './frankfurter';
+import {
+  lookupOpenExchangeRates,
+  OPEN_EXCHANGE_RATES,
+} from './open-exchange-rates';
 import type { ProviderSettingValues, RateProvider } from './rate-provider';
 
 const BUILT_IN: RateProvider[] = [
   { ...EXCHANGE_API, lookup: lookupExchangeApi },
   { ...FRANKFURTER, lookup: lookupFrankfurter },
+  { ...OPEN_EXCHANGE_RATES, lookup: lookupOpenExchangeRates },
 ];
 
 export type ReadyProvider = {
