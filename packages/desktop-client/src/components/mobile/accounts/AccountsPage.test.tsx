@@ -1,6 +1,5 @@
 import { MemoryRouter, useLocation } from 'react-router';
 
-import { theme } from '@actual-app/components/theme';
 import { generateAccount } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
 import type {
@@ -258,24 +257,6 @@ describe('AccountsPage', () => {
     expect(
       screen.queryByRole('listbox', { name: 'Closed accounts' }),
     ).not.toBeInTheDocument();
-  });
-
-  it('colours positive balances and leaves negative balances neutral', async () => {
-    renderAccountsPage();
-
-    const positiveRow = await screen.findByRole('option', {
-      name: /Savings.*2,500\.50/,
-    });
-    const negativeRow = await screen.findByRole('option', {
-      name: /Credit Card.*-450\.25/,
-    });
-
-    expect(within(positiveRow).getByTestId('account-balance')).toHaveStyle({
-      color: theme.numberPositive,
-    });
-    expect(within(negativeRow).getByTestId('account-balance')).toHaveStyle({
-      color: theme.pageText,
-    });
   });
 
   it('names the sync state of a synced, a syncing and a failed account', async () => {

@@ -44,8 +44,8 @@ import { useDispatch, useSelector } from '#redux';
 import type { Binding, SheetFields } from '#spreadsheet';
 import * as bindings from '#spreadsheet/bindings';
 
-const ROW_HEIGHT = 52;
-const SUMMARY_ROW_HEIGHT = 56;
+const ROW_HEIGHT = 50;
+const SECTION_ROW_HEIGHT = 42;
 const GUTTER_WIDTH = 14;
 const SYNC_DOT_SIZE = 8;
 
@@ -93,7 +93,7 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
       style={{
         flexShrink: 0,
         width: '100%',
-        minHeight: isSummary ? SUMMARY_ROW_HEIGHT : styles.mobileMinHeight,
+        minHeight: isSummary ? ROW_HEIGHT : SECTION_ROW_HEIGHT,
         justifyContent: 'space-between',
         gap: spacing.sm,
         padding: `${spacing.sm}px ${spacing.lg}px`,
@@ -119,9 +119,9 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
       >
         <TextOneLine
           style={{
-            ...styles.smallText,
+            fontSize: isSummary ? 14 : 16,
             fontWeight: 600,
-            color: theme.pageTextLight,
+            color: isSummary ? theme.pageTextLight : theme.pageText,
           }}
           data-testid="name"
         >
@@ -141,7 +141,7 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
             {...props}
             style={{
               flexShrink: 0,
-              fontSize: isSummary ? 20 : 13,
+              fontSize: 16,
               fontWeight: 600,
               color: theme.pageText,
             }}
@@ -286,9 +286,8 @@ function AccountListItem({
                 style={{
                   flexShrink: 0,
                   fontSize: 16,
-                  fontWeight: 500,
-                  color:
-                    props.value > 0 ? theme.numberPositive : theme.pageText,
+                  fontWeight: 400,
+                  color: theme.pageText,
                 }}
                 data-testid="account-balance"
               />
