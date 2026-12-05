@@ -1,3 +1,6 @@
+import { createAccountHint } from './account-hint';
+import type { ImportAccountHint } from './account-hint';
+
 type Division = {
   category?: string;
   subcategory?: string;
@@ -26,13 +29,29 @@ export function qif2json(qif: string, options: { dateFormat?: string } = {}) {
     .map(l => l.trim())
     .filter(Boolean);
   let line = lines.shift();
+
+  // Some exports start with an `!Account` block naming the account the
+  // transactions belong to: `!Account`, `N<name>`, optional `T<type>`, `^`.
+  let account: ImportAccountHint | null = null;
+  if (line && /^!Account\b/i.test(line)) {
+    let name: string | undefined;
+    while ((line = lines.shift()) && line !== '^') {
+      if (line[0] === 'N') {
+        name = line.substring(1);
+      }
+    }
+    account = createAccountHint('qif', name);
+    line = lines.shift();
+  }
   const type = line ? /!Type:([^$]*)$/.exec(line) : null;
   const data: {
     dateFormat: string | undefined;
     type?: string;
+    account: ImportAccountHint | null;
     transactions: QIFTransaction[];
   } = {
     dateFormat: options.dateFormat,
+    account,
     transactions: [],
   };
   const transactions = data.transactions;
