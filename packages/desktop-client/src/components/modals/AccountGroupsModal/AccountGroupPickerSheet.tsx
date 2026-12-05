@@ -1,7 +1,9 @@
 import { useTranslation } from 'react-i18next';
 
+import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import { SvgAdd } from '@actual-app/components/icons/v1';
 import { theme } from '@actual-app/components/theme';
+import { View } from '@actual-app/components/view';
 import type {
   AccountEntity,
   AccountGroupEntity,
@@ -27,7 +29,7 @@ export function AccountGroupPickerSheet({
   const { t } = useTranslation();
   const dispatch = useDispatch();
   const account = useAccount(accountId);
-  const { data: groups = [] } = useAccountGroups();
+  const { data: groups = [], isPlaceholderData } = useAccountGroups();
   const updateAccount = useUpdateAccountMutation();
 
   const selectedGroupId =
@@ -45,6 +47,14 @@ export function AccountGroupPickerSheet({
           });
           close();
         };
+
+        if (isPlaceholderData) {
+          return (
+            <View style={{ alignItems: 'center', padding: 20 }}>
+              <AnimatedLoading width={20} height={20} />
+            </View>
+          );
+        }
 
         return (
           <MobileSheetSection>

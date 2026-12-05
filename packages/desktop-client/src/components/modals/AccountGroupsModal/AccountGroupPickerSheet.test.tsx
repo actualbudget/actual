@@ -4,7 +4,7 @@ import type {
   AccountEntity,
   AccountGroupEntity,
 } from '@actual-app/core/types/models';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { accountGroupQueries } from '#account-groups';
@@ -84,6 +84,33 @@ describe('AccountGroupPickerSheet', () => {
       'aria-pressed',
       'false',
     );
+  });
+
+  it('offers no choice until the groups have loaded', async () => {
+    let resolveGroups: ((value: AccountGroupEntity[]) => void) | undefined;
+    const pendingGroups = new Promise<AccountGroupEntity[]>(resolve => {
+      resolveGroups = resolve;
+    });
+    initServer({
+      'account-groups-get': () => pendingGroups,
+      'accounts-get': async () => [checking],
+    });
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(accountQueries.list().queryKey, [checking]);
+    const store = configureTestAppStore({ queryClient });
+    render(
+      <TestProviders queryClient={queryClient} store={store}>
+        <AccountGroupPickerSheet accountId={checking.id} />
+      </TestProviders>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'None' })).toBeNull();
+
+    await act(async () => resolveGroups?.(groups));
+
+    expect(
+      await screen.findByRole('button', { name: 'Everyday' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('moves the account into the chosen group', async () => {
