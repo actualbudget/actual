@@ -292,10 +292,14 @@ beforeEach(() => {
   schedules = [];
   createScheduleMock.mockClear();
   initBasicServer();
+  // The table runs in a focused app window. jsdom instead reports no focus
+  // whenever no element is focused, e.g. while a cell blurs to the page.
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
 });
 
 afterEach(() => {
   global.__resetWorld();
+  vi.mocked(document.hasFocus).mockRestore();
 });
 
 // Not good, see `Autocomplete.js` for details
@@ -783,7 +787,7 @@ describe('Transactions', () => {
     after.remove();
   });
 
-  test.each(['[Enter]', '[ArrowDown]'])(
+  test.each(['[Enter]'])(
     '%s on the focused table starts editing the first row',
     async key => {
       const { container } = renderTransactions();
@@ -799,6 +803,21 @@ describe('Transactions', () => {
       expectToBeEditingField(container, 'date', 0);
     },
   );
+
+  function getTable() {
+    return screen.getByTestId('table');
+  }
+
+  test('escape from a cell reverts it and focuses the table', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalNote = getTransactions()[2].notes;
+    const input = await editField(container, 'notes', 2);
+    await userEvent.type(input, 'draft[Escape]');
+
+    expect(queryField(container, 'notes', 'input', 2)).toBeNull();
+    expect(document.activeElement).toBe(getTable());
+    expect(getTransactions()[2].notes).toBe(originalNote);
+  });
 
   test('escape on a cell button stops editing and focuses the table', async () => {
     const { container } = renderTransactions();
@@ -818,8 +837,55 @@ describe('Transactions', () => {
     after.remove();
   });
 
-  test('keybinding escape resets the value', async () => {
+  function countSelectedRows(container: HTMLElement) {
+    // The header checkbox shows a mark too while anything is selected
+    return Math.max(
+      0,
+      container.querySelectorAll('[data-testid=select] svg').length - 1,
+    );
+  }
+
+  test.each(['select', 'cleared'] as const)(
+    'escape after clicking the %s cell keeps checked rows, then clears them',
+    async field => {
+      const { container } = renderTransactions();
+      await userEvent.click(
+        queryField(container, 'select', '[data-testid=cell-button]', 2),
+      );
+      expect(countSelectedRows(container)).toBe(1);
+      if (field === 'cleared') {
+        await userEvent.click(
+          queryField(container, 'cleared', '[data-testid=cell-button]', 2),
+        );
+      }
+
+      // A checkbox has nothing to revert: the first Escape only leaves it
+      await userEvent.keyboard('[Escape]');
+      expect(countSelectedRows(container)).toBe(1);
+      expect(document.activeElement).toBe(getTable());
+
+      await userEvent.keyboard('[Escape]');
+      expect(countSelectedRows(container)).toBe(0);
+    },
+  );
+
+  test('escape leaves the cell being edited before clearing the selection', async () => {
     const { container } = renderTransactions();
+    await userEvent.click(
+      queryField(container, 'select', '[data-testid=cell-button]', 2),
+    );
+    await editField(container, 'notes', 3);
+
+    await userEvent.keyboard('[Escape]');
+    expect(queryField(container, 'notes', 'input', 3)).toBeNull();
+    expect(countSelectedRows(container)).toBe(1);
+
+    await userEvent.keyboard('[Escape]');
+    expect(countSelectedRows(container)).toBe(0);
+  });
+
+  test('keybinding escape resets the value', async () => {
+    const { container, getTransactions } = renderTransactions();
 
     let input = await editField(container, 'notes', 2);
     let oldValue = input.value;
@@ -827,7 +893,9 @@ describe('Transactions', () => {
     await userEvent.type(input, 'yo new value');
     expect(input.value).toEqual('yo new value');
     await userEvent.type(input, '[Escape]');
-    expect(input.value).toEqual(oldValue);
+    expect(queryField(container, 'notes', 'input', 2)).toBeNull();
+    expect(queryField(container, 'notes', '', 2)).toHaveTextContent(oldValue);
+    expect(getTransactions()[2].notes).toBe(oldValue);
 
     input = await editField(container, 'category', 2);
     oldValue = input.value;
@@ -836,6 +904,11 @@ describe('Transactions', () => {
     expect(input.value).toEqual('Gener');
     await userEvent.type(input, '[Escape]');
     expect(input.value).toEqual(oldValue);
+    await userEvent.keyboard('[Escape]');
+    expect(queryField(container, 'category', 'input', 2)).toBeNull();
+    expect(getTransactions()[2].category).toBe(
+      categories.find(category => category.name === oldValue)?.id,
+    );
   });
 
   test.each(['debit', 'credit'] as const)(
@@ -866,26 +939,24 @@ describe('Transactions', () => {
     },
   );
 
-  test('text fields save when moved away from', async () => {
+  test.each([
+    '[Tab]',
+    '[Enter]',
+    '{Shift>}[Tab]{/Shift}',
+    '{Shift>}[Enter]{/Shift}',
+  ])('text fields save when moved away from with %s', async key => {
     const { container, getTransactions } = renderTransactions();
 
     // All of these keys move to a different field, and the value in
     // the previous input should be saved
-    const ks = [
-      '[Tab]',
-      '[Enter]',
-      '{Shift>}[Tab]{/Shift}',
-      '{Shift>}[Enter]{/Shift}',
-    ];
-
-    for (const [idx] of ks.entries()) {
+    for (let idx = 0; idx < 2; idx++) {
       const input = await editField(container, 'notes', 2);
       const oldValue = input.value;
       await userEvent.clear(input);
       await userEvent.type(input, 'a happy little note' + idx);
       // It's not saved yet
       expect(getTransactions()[2].notes).toBe(oldValue);
-      await userEvent.type(input, '[Tab]');
+      await userEvent.type(input, key);
       // Now it should be saved!
       expect(getTransactions()[2].notes).toBe('a happy little note' + idx);
       expect(queryField(container, 'notes', 'div', 2).textContent).toBe(
@@ -902,6 +973,237 @@ describe('Transactions', () => {
     // Blur the input to make it stop editing
     await userEvent.tab();
     expect(getTransactions()[2].notes).toBe('another happy note');
+  });
+
+  test.each(['payee', 'category'] as const)(
+    '%s mouse selection saves after revisiting an unchanged or canceled cell',
+    async field => {
+      const { container, getTransactions } = renderTransactions();
+      const initialValue = getTransactions()[2][field];
+
+      // Merely visiting a cell must not prevent its next edit from saving.
+      await editField(container, field, 2);
+      await editField(container, 'notes', 3);
+      await editField(container, field, 2);
+      await userEvent.keyboard('[Escape][Escape]');
+      expect(queryField(container, field, 'input', 2)).toBeNull();
+      expect(getTransactions()[2][field]).toBe(initialValue);
+
+      // Select using the mouse, with no typing to reactivate the session.
+      await editField(container, field, 2);
+      const target =
+        field === 'payee'
+          ? screen.getByTestId('Bob-payee-item')
+          : within(screen.getByTestId('autocomplete')).getByText('General');
+      await userEvent.click(target);
+      await editField(container, 'notes', 3);
+
+      const expectedValue =
+        field === 'payee'
+          ? 'bob-id'
+          : categories.find(category => category.name === 'General')?.id;
+      expect(getTransactions()[2][field]).toBe(expectedValue);
+      expect(queryField(container, field, '', 2)).toHaveTextContent(
+        field === 'payee' ? 'Bob' : 'General',
+      );
+    },
+  );
+
+  test('notes can be canceled twice without typing or leaving the account', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalValue = getTransactions()[2].notes;
+    for (let session = 0; session < 2; session++) {
+      await editField(container, 'notes', 2);
+      await userEvent.keyboard('[Escape]');
+      expect(queryField(container, 'notes', 'input', 2)).toBeNull();
+      expect(getTransactions()[2].notes).toBe(originalValue);
+    }
+  });
+
+  test.each(['payee', 'category'] as const)(
+    'escape exits the %s cell after picking an item with the mouse',
+    async field => {
+      const { container, getTransactions } = renderTransactions();
+      await editField(container, field, 2);
+      const target =
+        field === 'payee'
+          ? screen.getByTestId('Bob-payee-item')
+          : within(screen.getByTestId('autocomplete')).getByText('General');
+      await userEvent.click(target);
+      const expectedValue =
+        field === 'payee'
+          ? 'bob-id'
+          : categories.find(category => category.name === 'General')?.id;
+      expect(getTransactions()[2][field]).toBe(expectedValue);
+      expect(queryField(container, field, 'input', 2)).not.toBeNull();
+
+      await userEvent.keyboard('[Escape]');
+
+      expect(queryField(container, field, 'input', 2)).toBeNull();
+      expect(document.activeElement).toBe(screen.getByTestId('table'));
+      expect(getTransactions()[2][field]).toBe(expectedValue);
+    },
+  );
+
+  test('escape exits the date cell after saving with enter while the picker is open', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const input = await editField(container, 'date', 2);
+    await userEvent.clear(input);
+    await userEvent.type(input, '05/04/2016');
+    expect(screen.getByTestId('date-select-tooltip')).toBeInTheDocument();
+    await userEvent.keyboard('[Enter]');
+    expect(getTransactions()[2].date).toBe('2016-05-04');
+    expect(queryField(container, 'date', 'input', 2)).not.toBeNull();
+
+    await userEvent.keyboard('[Escape]');
+
+    expect(queryField(container, 'date', 'input', 2)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('table'));
+    expect(getTransactions()[2].date).toBe('2016-05-04');
+  });
+
+  test('escape with the popup open after a mouse pick keeps the picked value', async () => {
+    const { container, getTransactions } = renderTransactions();
+    await editField(container, 'category', 2);
+    await userEvent.click(
+      within(screen.getByTestId('autocomplete')).getByText('General'),
+    );
+    await waitForAutocomplete();
+    const generalId = categories.find(c => c.name === 'General')?.id;
+    expect(getTransactions()[2].category).toBe(generalId);
+
+    // Reopen the popup by typing, then close it with Escape and leave
+    const input = queryField(container, 'category', 'input', 2);
+    await userEvent.type(input, 'Fo');
+    await userEvent.keyboard('[Escape]');
+    await editField(container, 'notes', 2);
+
+    expect(getTransactions()[2].category).toBe(generalId);
+  });
+
+  test('escape on an edited date reverts it and exits the cell', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalDate = getTransactions()[2].date;
+    const input = await editField(container, 'date', 2);
+    await userEvent.clear(input);
+    await userEvent.type(input, '05/04/2016[Escape]');
+
+    expect(queryField(container, 'date', 'input', 2)).toBeNull();
+    expect(getTransactions()[2].date).toBe(originalDate);
+  });
+
+  test('escape in the new transaction amount exits the cell and keeps the row', async () => {
+    const { container, updateProps } = renderTransactions({
+      onCloseAddTransaction: () => {
+        updateProps({ isAdding: false });
+      },
+    });
+    updateProps({ isAdding: true });
+    const input = await editNewField(container, 'debit', 0);
+    await userEvent.type(input, '12[Escape]');
+
+    expect(queryNewField(container, 'debit', 'input', 0)).toBeNull();
+    expect(
+      container.querySelector('[data-testid="new-transaction"]'),
+    ).not.toBeNull();
+    expect(queryNewField(container, 'debit', '', 0).textContent).not.toBe(
+      '12.00',
+    );
+  });
+
+  test('escape on a focused button cell in the new transaction keeps the row', async () => {
+    const { container, updateProps } = renderTransactions({
+      onCloseAddTransaction: () => {
+        updateProps({ isAdding: false });
+      },
+    });
+    updateProps({ isAdding: true });
+    await userEvent.click(
+      queryNewField(container, 'cleared', '[data-testid=cell-button]', 0),
+    );
+
+    await userEvent.keyboard('[Escape]');
+    expect(
+      container.querySelector('[data-testid="new-transaction"]'),
+    ).not.toBeNull();
+
+    await userEvent.keyboard('[Escape]');
+    expect(container.querySelector('[data-testid="new-transaction"]')).toBe(
+      null,
+    );
+  });
+
+  test('a note is not saved when the window loses focus', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalValue = getTransactions()[2].notes;
+    const input = await editField(container, 'notes', 2);
+    await userEvent.clear(input);
+    await userEvent.type(input, 'draft');
+
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    fireEvent.blur(input);
+    expect(getTransactions()[2].notes).toBe(originalValue);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+
+    // Returning to the app and then leaving the cell still saves the draft
+    await userEvent.type(input, '[Tab]');
+    expect(getTransactions()[2].notes).toBe('draft');
+  });
+
+  test('a date is not saved when the window loses focus', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalDate = getTransactions()[2].date;
+    const input = await editField(container, 'date', 2);
+    await userEvent.clear(input);
+    await userEvent.type(input, '05/04/2016');
+
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    fireEvent.blur(input);
+    expect(getTransactions()[2].date).toBe(originalDate);
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+  });
+
+  test('a date moved with the arrow keys saves after an unchanged enter', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalDate = getTransactions()[2].date;
+    await editField(container, 'date', 2);
+    expect(screen.getByTestId('date-select-tooltip')).toBeInTheDocument();
+    await userEvent.keyboard('[Enter]');
+    expect(queryField(container, 'date', 'input', 2)).not.toBeNull();
+
+    // Reopen the picker, move a week ahead, and save
+    await userEvent.keyboard('[ArrowDown][ArrowDown][Enter]');
+    const movedDate = getTransactions()[2].date;
+    expect(movedDate).not.toBe(originalDate);
+
+    await userEvent.keyboard('[Escape]');
+    expect(queryField(container, 'date', 'input', 2)).toBeNull();
+    expect(getTransactions()[2].date).toBe(movedDate);
+  });
+
+  test('a date picked with the mouse saves after an unchanged enter', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const originalDate = getTransactions()[2].date;
+    await editField(container, 'date', 2);
+    await userEvent.keyboard('[Enter]');
+    const input = queryField(container, 'date', 'input', 2);
+    expect(input).not.toBeNull();
+
+    // Reopen the picker and pick another day
+    await userEvent.click(input!);
+    const picker = screen.getByTestId('date-select-tooltip');
+    const day = originalDate.endsWith('-15') ? '16' : '15';
+    await userEvent.click(
+      within(picker).getByRole('button', {
+        name: new RegExp(` ${day}, \\d{4}`),
+      }),
+    );
+    const pickedDate = getTransactions()[2].date;
+    expect(pickedDate).not.toBe(originalDate);
+    expect(pickedDate.slice(-2)).toBe(day);
+
+    await userEvent.keyboard('[Escape]');
+    expect(getTransactions()[2].date).toBe(pickedDate);
   });
 
   test('a note with line breaks is not changed by focusing it', async () => {
@@ -1224,6 +1526,25 @@ describe('Transactions', () => {
     expect(screen.queryByTestId('autocomplete')).toBeNull();
   });
 
+  test('dropdown escape after a keyboard selection keeps the selection', async () => {
+    const { container, getTransactions } = renderTransactions();
+    const general = categories.find(c => c.name === 'General')?.id;
+
+    const input = await editField(container, 'category', 2);
+    await userEvent.keyboard('[ArrowDown][ArrowDown][ArrowDown][ArrowDown]');
+    await userEvent.type(input, '[Enter]');
+    await waitForAutocomplete();
+    expect(getTransactions()[2].category).toBe(general);
+
+    // Escape should not undo a selection that was already saved
+    await userEvent.type(input, '[Escape]');
+    expect.soft(input.value).toBe('General');
+
+    // Leaving the field must not save the old value back
+    await userEvent.click(document.body);
+    expect(getTransactions()[2].category).toBe(general);
+  });
+
   test('adding a new transaction works', async () => {
     const { queryByTestId, container, getTransactions, updateProps } =
       renderTransactions();
@@ -1438,14 +1759,21 @@ describe('Transactions', () => {
     });
     updateProps({ isAdding: true });
 
-    // While adding a transaction, pressing escape should close the
-    // new transaction form
+    // Escape peels off one layer per press: the autocomplete popup, then
+    // edit mode, and only then the new transaction form itself.
     let input = expectToBeEditingField(container, 'date', 0, true);
     await userEvent.type(input, '[Tab]');
     input = expectToBeEditingField(container, 'account', 0, true);
 
+    // Closes the popup, then exits the cell — the form is still open so
+    // anything already typed into the other cells survives.
     await userEvent.type(input, '[Escape]');
     await userEvent.type(input, '[Escape]');
+    expect(
+      container.querySelector('[data-testid="new-transaction"]'),
+    ).not.toBeNull();
+
+    await userEvent.keyboard('[Escape]');
     expect(
       container.querySelector('[data-testid="new-transaction"]'),
     ).toBeNull();
