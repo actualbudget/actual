@@ -1,5 +1,9 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type {
+  APIAutomation,
+  APICategoryCleanup,
+} from '@actual-app/core/server/api-automations';
+import type {
   APIAccountEntity,
   APIAccountGroupEntity,
   APICategoryEntity,
@@ -433,6 +437,36 @@ export function getCategoryTemplateAmount(
     month,
     categoryId,
   });
+}
+
+export function getCategoryAutomations(categoryId: APICategoryEntity['id']) {
+  return send('api/category-automations-get', { categoryId });
+}
+
+export function setCategoryAutomations(
+  categoryId: APICategoryEntity['id'],
+  automations: APIAutomation[],
+) {
+  return send('api/category-automations-set', { categoryId, automations });
+}
+
+export function getCategoryCleanup(categoryId: APICategoryEntity['id']) {
+  return send('api/category-cleanup-get', { categoryId });
+}
+
+export function setCategoryCleanup(
+  categoryId: APICategoryEntity['id'],
+  cleanup: APICategoryCleanup[],
+) {
+  return send('api/category-cleanup-set', { categoryId, cleanup });
+}
+
+export function getCleanupGroups() {
+  return send('api/cleanup-groups-get');
+}
+
+export function createCleanupGroup(name: string) {
+  return send('api/cleanup-group-create', { name });
 }
 
 export function createSchedule(schedule: Omit<APIScheduleEntity, 'id'>) {
