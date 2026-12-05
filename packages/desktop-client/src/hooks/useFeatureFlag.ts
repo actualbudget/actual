@@ -16,6 +16,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   mobileCalculator: false,
   monteCarloReport: false,
   nativeAppFeatures: false,
+  transferDetection: false,
 };
 
 export function useFeatureFlag(name: FeatureFlag): boolean {
