@@ -23,7 +23,7 @@ import { getFirstDayOfWeek } from '#components/select/getFirstDayOfWeek';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLanguage } from '#hooks/useLocale';
 
-import { buildDateRangePresets } from './dateRangePresets';
+import { buildDateRangePresets, getActivePresetKey } from './dateRangePresets';
 import { calculateTimeRange } from './reportRanges';
 
 type HeaderProps = {
@@ -113,6 +113,18 @@ export function Header({
     firstDayOfWeekIdx,
   });
 
+  // Which preset committed the current range, so the picker highlights only
+  // that one when several presets cover the same months (e.g. "1 year" and
+  // "Year to date" in December). Preset ranges are month-shaped; normalize
+  // day-shaped bounds the same way the picker does. Resolve against the
+  // presets actually shown, which callers may override.
+  const activePresetKey = getActivePresetKey(
+    dateRangePresets ?? presets,
+    monthUtils.getMonth(start),
+    monthUtils.getMonth(end),
+    mode,
+  );
+
   return (
     <View
       style={{
@@ -179,6 +191,7 @@ export function Header({
               dateRange: t('Date range'),
             }}
             presets={dateRangePresets ?? presets}
+            activePresetKey={activePresetKey}
             onChangeDates={(newStart, newEnd) =>
               onChangeDates(newStart, newEnd, 'static')
             }
