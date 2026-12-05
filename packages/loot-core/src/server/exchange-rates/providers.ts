@@ -1,0 +1,45 @@
+import * as asyncStorage from '#platform/server/asyncStorage';
+import type { ExchangeRateProviderSettings } from '#types/prefs';
+
+import type { ProviderSettingValues, RateProvider } from './rate-provider';
+
+// Empty until the first adapter lands: every id resolves to null, as None does.
+const BUILT_IN: RateProvider[] = [];
+
+export type ReadyProvider = {
+  provider: RateProvider;
+  settings: ProviderSettingValues;
+};
+
+/**
+ * The declared settings this provider has on this device, read only from its
+ * own entry. Null while a required one is empty.
+ */
+export function providerSettings(
+  provider: RateProvider,
+  stored: ExchangeRateProviderSettings | undefined,
+): ProviderSettingValues | null {
+  const own = stored?.[provider.id];
+  const values: { [name: string]: string } = {};
+  for (const { name, required } of provider.settings ?? []) {
+    const value = own?.[name];
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (text) values[name] = text;
+    else if (required) return null;
+  }
+  return values;
+}
+
+/**
+ * The built-in provider for a provider setting, with its settings from this
+ * device. Null for an unknown id or a required setting left empty.
+ */
+export async function readyProvider(id: string): Promise<ReadyProvider | null> {
+  const provider = BUILT_IN.find(candidate => candidate.id === id);
+  if (!provider) return null;
+  const settings = providerSettings(
+    provider,
+    await asyncStorage.getItem('exchange-rate-provider-settings'),
+  );
+  return settings ? { provider, settings } : null;
+}
