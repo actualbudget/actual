@@ -1,3 +1,4 @@
+import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -448,6 +449,61 @@ describe('/server-prefs', () => {
       const savedPrefs = getServerPrefs();
       expect(savedPrefs).toEqual(prefs);
     });
+  });
+});
+
+describe('/validate', () => {
+  let userId, passwordToken, openidToken;
+
+  beforeEach(() => {
+    userId = uuidv4();
+    passwordToken = generateSessionToken();
+    openidToken = generateSessionToken();
+    createUser(userId, 'admin', ADMIN_ROLE);
+    createSession(userId, passwordToken, 'password');
+    createSession(userId, openidToken, 'openid');
+  });
+
+  afterEach(() => {
+    getAccountDb().mutate('DELETE FROM sessions WHERE user_id = ?', [userId]);
+    deleteUser(userId);
+    clearAuth();
+  });
+
+  const validate = async token => {
+    const res = await request(app)
+      .get('/validate')
+      .set('x-actual-token', token);
+    expect(res.statusCode).toEqual(200);
+    return res.body.data;
+  };
+
+  it('reports a password stored with the legacy algorithm', async () => {
+    insertAuthRow('password', 1, await bcrypt.hash('testpassword', 4));
+
+    expect(await validate(passwordToken)).toHaveProperty(
+      'passwordNeedsUpgrade',
+      true,
+    );
+    // Logging in with OpenID again would not upgrade the password
+    expect(await validate(openidToken)).toHaveProperty(
+      'passwordNeedsUpgrade',
+      false,
+    );
+  });
+
+  it('stops reporting the password once a login has upgraded it', async () => {
+    insertAuthRow('password', 1, await bcrypt.hash('testpassword', 4));
+
+    const login = await request(app)
+      .post('/login')
+      .send({ loginMethod: 'password', password: 'testpassword' });
+    expect(login.statusCode).toEqual(200);
+
+    expect(await validate(passwordToken)).toHaveProperty(
+      'passwordNeedsUpgrade',
+      false,
+    );
   });
 });
 

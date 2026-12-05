@@ -92,7 +92,7 @@ function PasswordLogin({ setError, dispatch }) {
 // Electron and the native mobile apps sign in with the provider in the system
 // browser, so they need a return URL that lands back in the app instead of the
 // web view's own origin. The mobile apps register the `actualbudget://` scheme
-// (see useMobileOpenIdCallback for the receiving side); `localhost` is the host
+// (see useMobileAppUrlOpen for the receiving side); `localhost` is the host
 // the server accepts for app-local return URLs. Navigating the web view to the
 // provider is what opens the system browser there: Capacitor hands any
 // top-level navigation to an outside host to the OS and keeps the web view on

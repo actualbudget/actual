@@ -5,11 +5,13 @@ import { Button, ButtonWithLoading } from '@actual-app/components/button';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { send } from '@actual-app/core/platform/client/connection';
 
 import { deleteBudget } from '#budgetfiles/budgetfilesSlice';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import type { Modal as ModalType } from '#modals/modalsSlice';
+import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
 
 type DeleteFileModalProps = Extract<
@@ -39,6 +41,45 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
   const [loadingState, setLoadingState] = useState<'cloud' | 'local' | null>(
     null,
   );
+  // Set once a delete found the copy on this device in storage the browser
+  // keeps Actual out of, with what the browser said about it, if anything
+  const [unreachable, setUnreachable] = useState<{
+    browserError: string | null;
+  } | null>(null);
+  const browserError = unreachable?.browserError;
+
+  async function onDelete(
+    scope: 'cloud' | 'local',
+    payload: Parameters<typeof deleteBudget>[0],
+    close: () => void,
+  ) {
+    setLoadingState(scope);
+    // A request that fails outright is reported by the store
+    const result = await dispatch(deleteBudget(payload))
+      .unwrap()
+      .catch(() => null);
+    setLoadingState(null);
+
+    if (result === 'opfs-unavailable') {
+      // Nothing was deleted: say why, and what can be done about it
+      const info = await send('storage-info').catch(() => null);
+      setUnreachable({ browserError: info?.opfsError ?? null });
+      return;
+    }
+    if (result === 'fail') {
+      dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            message: t('Failed to delete {{fileName}}.', {
+              fileName: file.name,
+            }),
+          },
+        }),
+      );
+    }
+    close();
+  }
 
   return (
     <Modal name="delete-budget">
@@ -58,7 +99,63 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
               lineHeight: '1.5em',
             }}
           >
-            {isCloudFile &&
+            {unreachable && (
+              <>
+                <Text>
+                  <Trans>
+                    This browser is not letting Actual use its private file
+                    system, where the copy of this file on this device is kept.
+                    Nothing was deleted. Restarting the browser may bring it
+                    back.
+                  </Trans>
+                </Text>
+                {file.state === 'synced' ? (
+                  <>
+                    <Text>
+                      <Trans>
+                        If it does not, you can remove this copy and download
+                        the file again from your server. Changes that were never
+                        synced will be lost.
+                      </Trans>
+                    </Text>
+                    <ButtonWithLoading
+                      isLoading={loadingState === 'local'}
+                      style={{
+                        alignSelf: 'center',
+                        padding: '10px 30px',
+                        fontSize: 14,
+                        color: theme.errorText,
+                        borderColor: theme.errorText,
+                      }}
+                      onPress={() =>
+                        onDelete(
+                          'local',
+                          { id: file.id, shouldAbandonUnreachable: true },
+                          () => state.close(),
+                        )
+                      }
+                    >
+                      <Trans>Remove from this device</Trans>
+                    </ButtonWithLoading>
+                  </>
+                ) : (
+                  <Text>
+                    <Trans>
+                      Actual cannot confirm that this file is on a server, so
+                      this copy has been left as it is.
+                    </Trans>
+                  </Text>
+                )}
+                {browserError && (
+                  <Text style={{ color: theme.pageTextSubdued }}>
+                    <Trans>The browser reported: {{ browserError }}</Trans>
+                  </Text>
+                )}
+              </>
+            )}
+
+            {!unreachable &&
+              isCloudFile &&
               (canDeleteFromServer ? (
                 <>
                   <Text>
@@ -82,18 +179,16 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
                         padding: '10px 30px',
                         fontSize: 14,
                       }}
-                      onPress={async () => {
-                        setLoadingState('cloud');
-                        await dispatch(
-                          deleteBudget({
+                      onPress={() =>
+                        onDelete(
+                          'cloud',
+                          {
                             id: 'id' in file ? file.id : undefined,
                             cloudFileId: file.cloudFileId,
-                          }),
-                        );
-                        setLoadingState(null);
-
-                        state.close();
-                      }}
+                          },
+                          () => state.close(),
+                        )
+                      }
                     >
                       <Trans>Delete file from all devices</Trans>
                     </ButtonWithLoading>
@@ -119,7 +214,7 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
                 </Text>
               ))}
 
-            {'id' in file && (
+            {!unreachable && 'id' in file && (
               <>
                 {isCloudFile ? (
                   <Text>
@@ -169,13 +264,9 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
                           backgroundColor: theme.errorText,
                         }),
                   }}
-                  onPress={async () => {
-                    setLoadingState('local');
-                    await dispatch(deleteBudget({ id: file.id }));
-                    setLoadingState(null);
-
-                    state.close();
-                  }}
+                  onPress={() =>
+                    onDelete('local', { id: file.id }, () => state.close())
+                  }
                 >
                   <Trans>Delete file locally</Trans>
                 </ButtonWithLoading>

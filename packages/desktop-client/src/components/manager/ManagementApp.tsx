@@ -22,7 +22,6 @@ import {
   useServerVersion,
 } from '#components/ServerContext';
 import { useMetaThemeColor } from '#hooks/useMetaThemeColor';
-import { useMobileOpenIdCallback } from '#hooks/useMobileOpenIdCallback';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
@@ -66,7 +65,6 @@ function Version() {
 
 export function ManagementApp() {
   useMetaThemeColor(theme.mobileConfigServerViewTheme);
-  useMobileOpenIdCallback();
 
   const files = useSelector(state => state.budgetfiles.allFiles);
   const isLoading = useSelector(state => state.app.loadingText !== null);
@@ -102,21 +100,9 @@ export function ManagementApp() {
           WebkitAppRegion: 'drag',
         }}
       />
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 40,
-          right: 15,
-        }}
-      >
-        <Notifications
-          style={{
-            position: 'relative',
-            left: 'initial',
-            right: 'initial',
-          }}
-        />
-      </View>
+      <Notifications
+        style={{ bottom: 'calc(40px + env(safe-area-inset-bottom))' }}
+      />
 
       {managerHasInitialized && !isLoading && (
         <View

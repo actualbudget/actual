@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { isElectron } from '@actual-app/core/shared/environment';
 import { isNativeMobileApp } from '@actual-app/core/shared/platform';
 import type { FeatureFlag, ServerPrefs } from '@actual-app/core/types/prefs';
 
@@ -19,7 +18,6 @@ import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { FeatureControl } from './FeatureControl';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
-import { StorageBackendToggle } from './StorageBackendToggle';
 
 type FeatureToggleProps = {
   flag: FeatureFlag;
@@ -168,8 +166,6 @@ export function ExperimentalFeatures() {
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
-  // Only the web app has a choice of storage engine
-  const showStoragePrefs = !isElectron();
 
   return (
     <SettingsGroup
@@ -269,7 +265,6 @@ export function ExperimentalFeatures() {
           <Trans>Client-Side plugins (soon)</Trans>
         </ServerFeatureToggle>
       )}
-      {showStoragePrefs && <StorageBackendToggle />}
     </SettingsGroup>
   );
 }

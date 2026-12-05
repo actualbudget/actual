@@ -332,6 +332,13 @@ export type Modal =
       };
     }
   | {
+      name: 'account-group-autocomplete';
+      options: {
+        onSelect: (accountGroupId: string, accountGroupName: string) => void;
+        onClose?: () => void;
+      };
+    }
+  | {
       name: 'account-autocomplete';
       options: {
         onSelect: (accountId: string, accountName: string) => void;

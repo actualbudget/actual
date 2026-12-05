@@ -17,6 +17,7 @@ import { validateGlobalBankSyncSession } from '#util/validate-budget-session';
 
 import {
   enableBankingService,
+  getPreferredBalance,
   isImportableTransaction,
   normalizeAccount,
   normalizeBalance,
@@ -118,8 +119,7 @@ async function buildSessionResult(
         );
       }
 
-      const preferredBalance =
-        balances.find(b => b.balanceType === 'CLAV') ?? balances[0];
+      const preferredBalance = getPreferredBalance(balances);
 
       return {
         ...normalized,
@@ -644,14 +644,9 @@ bankSync.post(
         );
       }
 
-      // Determine starting balance, preferring CLAV balance type. `null`
-      // when the bank reported none, so the client does not treat it as 0.
-      let startingBalance: number | null = null;
-      if (balances.length > 0) {
-        const preferredBalance =
-          balances.find(b => b.balanceType === 'CLAV') ?? balances[0];
-        startingBalance = preferredBalance.balanceAmount.amount;
-      }
+      // Keep missing balances distinct from a bank-reported zero balance.
+      const preferredBalance = getPreferredBalance(balances);
+      const startingBalance = preferredBalance?.balanceAmount.amount ?? null;
 
       // Fetch all paginated transactions
       const rawTransactions = await enableBankingService.getAllTransactions(
