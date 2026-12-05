@@ -307,7 +307,7 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set when the native app refused the server's certificate, so the user can
+  // Set when the app itself refused the server's certificate, so the user can
   // choose to trust it.
   const [untrustedCertificate, setUntrustedCertificate] = useState<{
     url: string;
@@ -531,7 +531,7 @@ export function ConfigServer() {
                   onTrust={onTrustCertificate}
                 />
               )}
-              {isElectron() && (
+              {isElectron() && !untrustedCertificate && (
                 <View
                   style={{
                     display: 'flex',

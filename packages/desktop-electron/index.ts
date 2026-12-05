@@ -41,6 +41,11 @@ import {
 import { getMenu } from './menu';
 import { retry as promiseRetry } from './retry';
 import type { AppInitFailurePayload } from './server';
+import {
+  getRejectedServerCertificate,
+  getTrustedCertificatesPath,
+  trustServerCertificate,
+} from './server-certificates';
 import { isInternalUrl } from './trusted-url';
 import {
   get as getWindowState,
@@ -170,6 +175,9 @@ const getGlobalPrefsPath = () =>
 // EXDEV fallback in saveGlobalPrefs (and by loot-core's asyncStorage), so an
 // interrupted overwrite can be recovered from.
 const getGlobalPrefsRecoveryPath = () => `${getGlobalPrefsPath()}.bak`;
+
+const getTrustedServerCertificatesPath = () =>
+  getTrustedCertificatesPath(process.env.ACTUAL_DATA_DIR!);
 
 function parseGlobalPrefs(contents: string): GlobalPrefsJson {
   const parsed: unknown = JSON.parse(contents);
@@ -758,6 +766,29 @@ ipcMain.handle('restart-server', () => {
 
   void createBackgroundProcess();
 });
+
+ipcMain.handle(
+  'get-rejected-server-certificate',
+  async (_event, url: string) => {
+    const globalPrefs = await loadGlobalPrefs();
+    return getRejectedServerCertificate(
+      getTrustedServerCertificatesPath(),
+      url,
+      globalPrefs['server-self-signed-cert'],
+    );
+  },
+);
+
+ipcMain.handle(
+  'trust-server-certificate',
+  (_event, url: string, fingerprint: string) => {
+    trustServerCertificate(
+      getTrustedServerCertificatesPath(),
+      url,
+      fingerprint,
+    );
+  },
+);
 
 // Lets the user pick a new budget data folder from the startup error screen,
 // when the backend (which normally owns the global preferences) is not

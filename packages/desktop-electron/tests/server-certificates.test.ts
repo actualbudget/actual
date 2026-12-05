@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict';
+import { X509Certificate } from 'node:crypto';
+import fs from 'node:fs';
+import https from 'node:https';
+import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+
+import { generate } from 'selfsigned';
+import { afterAll, beforeAll, beforeEach, test } from 'vitest';
+
+import {
+  acceptTrustedServerCertificates,
+  getRejectedServerCertificate,
+  getTrustedCertificatesPath,
+  trustServerCertificate,
+} from '../server-certificates';
+
+type TestServer = { url: string; fingerprint: string; server: https.Server };
+
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-certs-'));
+const trustedPath = getTrustedCertificatesPath(directory);
+
+let trustedServer: TestServer;
+let otherServer: TestServer;
+
+async function startServer(): Promise<TestServer> {
+  const { private: key, cert } = await generate(
+    [{ name: 'commonName', value: 'actual.test' }],
+    { keySize: 2048 },
+  );
+  const server = https.createServer({ key, cert }, (_request, response) => {
+    response.end('ok');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `https://127.0.0.1:${port}`,
+    fingerprint: new X509Certificate(cert).fingerprint256,
+    server,
+  };
+}
+
+async function fetchFails(url: string) {
+  try {
+    await fetch(url, { headers: { connection: 'close' } });
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+beforeAll(async () => {
+  [trustedServer, otherServer] = await Promise.all([
+    startServer(),
+    startServer(),
+  ]);
+  acceptTrustedServerCertificates(trustedPath);
+});
+
+beforeEach(() => {
+  fs.rmSync(trustedPath, { force: true });
+});
+
+afterAll(() => {
+  for (const { server } of [trustedServer, otherServer]) {
+    server.close();
+    server.closeAllConnections();
+  }
+  fs.rmSync(directory, { recursive: true, force: true });
+});
+
+test('reports the fingerprint of a certificate that is not trusted', async () => {
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, trustedServer.url),
+    trustedServer.fingerprint,
+  );
+  assert.equal(await fetchFails(trustedServer.url), true);
+});
+
+test('reports nothing when there is no certificate to trust', async () => {
+  const { port } = new URL(trustedServer.url);
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, `http://127.0.0.1:${port}`),
+    null,
+  );
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, 'invalid'),
+    null,
+  );
+});
+
+test('accepts a trusted certificate, for that server only', async () => {
+  trustServerCertificate(
+    trustedPath,
+    trustedServer.url,
+    trustedServer.fingerprint,
+  );
+
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, trustedServer.url),
+    null,
+  );
+  // Not kept alive, so that later tests connect (and check) anew.
+  const response = await fetch(trustedServer.url, {
+    headers: { connection: 'close' },
+  });
+  assert.equal(await response.text(), 'ok');
+
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, otherServer.url),
+    otherServer.fingerprint,
+  );
+  assert.equal(await fetchFails(otherServer.url), true);
+});
+
+test('refuses a server whose certificate is not the trusted one', async () => {
+  trustServerCertificate(
+    trustedPath,
+    trustedServer.url,
+    otherServer.fingerprint,
+  );
+
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, trustedServer.url),
+    trustedServer.fingerprint,
+  );
+  assert.equal(await fetchFails(trustedServer.url), true);
+});
+
+test('only trusts a SHA-256 fingerprint of an https server', () => {
+  assert.throws(() =>
+    trustServerCertificate(trustedPath, trustedServer.url, 'AA:BB'),
+  );
+  assert.throws(() =>
+    trustServerCertificate(
+      trustedPath,
+      'http://127.0.0.1',
+      trustedServer.fingerprint,
+    ),
+  );
+  assert.equal(fs.existsSync(trustedPath), false);
+});
