@@ -32,7 +32,7 @@ export function providerSettings(
 
 /**
  * The built-in provider for a provider setting, with its settings from this
- * device. Null for an unknown id or a required setting left empty.
+ * device. Null for `none`, an unknown id or a required setting left empty.
  */
 export async function readyProvider(id: string): Promise<ReadyProvider | null> {
   const provider = BUILT_IN.find(candidate => candidate.id === id);
