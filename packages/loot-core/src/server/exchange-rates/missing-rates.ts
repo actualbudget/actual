@@ -254,16 +254,26 @@ async function pump(run: Run) {
 /** Starts filling every missing daily rate of account history, or joins the current run. */
 export async function startMissingRates({
   reason,
+  providerId,
 }: {
   reason: 'automatic' | 'manual';
-}): Promise<{ runId: string } | { status: 'unavailable' }> {
+  /** The provider the user saw selected; a different current one refuses the request. */
+  providerId?: string;
+}): Promise<
+  { runId: string } | { status: 'unavailable' } | { status: 'superseded' }
+> {
   if (!(await isMulticurrencyAvailable())) return { status: 'unavailable' };
+  // One capture serves the provider check and the run, so a switch after it
+  // supersedes the run instead of changing its provider.
+  const captured = await captureFxContext();
+  if (providerId !== undefined && captured?.providerId !== providerId) {
+    return { status: 'superseded' };
+  }
   if (current && (reason === 'automatic' || current.reason === 'manual')) {
     if (reason === 'automatic') current.dirty = true;
     return { runId: current.progress.runId };
   }
   if (current) finish(current, 'stopped', 'superseded');
-  const captured = await captureFxContext();
   const provider =
     captured && (await readyProvider(captured.providerId))?.provider;
   if (!captured || !provider) return { status: 'unavailable' };
@@ -290,7 +300,8 @@ export async function startMissingRates({
   const settledKeys = new Set(
     [...gaps].map(gap => gap.slice(gapPrefix.length).split('|', 2).join('|')),
   );
-  if (!(await isFxContextCurrent(captured))) return { status: 'unavailable' };
+  // A switch during setup supersedes the request; the provider still exists.
+  if (!(await isFxContextCurrent(captured))) return { status: 'superseded' };
   // A run that started meanwhile: a manual request replaces an automatic one.
   if (current && (reason === 'automatic' || current.reason === 'manual')) {
     if (reason === 'automatic') current.dirty = true;

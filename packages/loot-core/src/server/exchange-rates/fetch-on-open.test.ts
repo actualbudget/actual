@@ -147,3 +147,16 @@ it('replaces an automatic run when the local day changes and rechecks its misses
   await tick(60 * 60 * 1000);
   expect(start).toHaveBeenCalledWith({ reason: 'automatic' });
 });
+
+it('lets a newly selected provider run during the old provider failure wait', async () => {
+  onTestFinished(startMissingRateUpdates());
+  await tick();
+  finished()('failing', { dirty: false, missing: 0 });
+  start.mockClear();
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'frankfurter',
+  });
+  await tick();
+  expect(start).toHaveBeenCalledWith({ reason: 'automatic' });
+});

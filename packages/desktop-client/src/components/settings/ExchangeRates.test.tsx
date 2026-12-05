@@ -18,6 +18,7 @@ import {
 } from '#mocks/fxHistory';
 import type { Reply } from '#mocks/fxHistory';
 import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+import type * as PrefsSlice from '#prefs/prefsSlice';
 
 import { ExchangeRateSettings } from './ExchangeRates';
 
@@ -45,6 +46,19 @@ vi.mock(
   '@actual-app/core/platform/client/connection',
   () => import('#mocks/connection'),
 );
+// The real thunk is bound to the connection the test setup loaded first.
+vi.mock('#prefs/prefsSlice', async importOriginal => {
+  const actual = await importOriginal<typeof PrefsSlice>();
+  const { send } = await import('#mocks/connection');
+  return {
+    ...actual,
+    saveGlobalPrefs:
+      ({ prefs }: { prefs: Record<string, unknown> }) =>
+      async () => {
+        await send('save-global-prefs', prefs);
+      },
+  };
+});
 vi.mock('./Currency', () => ({
   useCurrencyOptions: () => [
     ['', 'None'],
@@ -565,4 +579,97 @@ it('names both currencies and inverts the saved fallback in a collision', async 
       'A fallback of 0.5 USD per 1 JPY is already saved for this date.',
     ),
   ).toBeVisible();
+});
+
+it('waits for a changed server URL to be saved before a manual run', async () => {
+  const { server, wrapper } = setup({
+    ...fxPrefs,
+    'exchange-rates-provider': 'frankfurter',
+  });
+  server.on('exchange-rates/missing-start', () => ({ runId: 'run-1' }));
+  // The save starts by reading the stored map; hold it there.
+  server.hold('load-global-prefs');
+  render(<ExchangeRateSettings />, { wrapper });
+  await userEvent.type(
+    await screen.findByRole('textbox', { name: 'Frankfurter server URL' }),
+    'http://fx.lan:8080',
+  );
+  await userEvent.tab();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Get missing rates' }),
+  );
+  await server.next('load-global-prefs');
+  expect(server.sent('exchange-rates/missing-start')).toEqual([]);
+});
+
+it('drops the unavailable provider notice after a provider switch', async () => {
+  const { server, store, wrapper } = setup({
+    ...fxPrefs,
+    'exchange-rates-provider': 'newer-provider',
+  });
+  server.on('exchange-rates/missing-start', () => ({
+    status: 'unavailable' as const,
+  }));
+  render(<ExchangeRateSettings />, { wrapper });
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Get missing rates' }),
+  );
+  const notice = 'The selected rate provider is not available on this device.';
+  expect(await screen.findByText(notice)).toBeInTheDocument();
+  act(() => {
+    store.dispatch(
+      mergeSyncedPrefs({ 'exchange-rates-provider': 'exchange-api' }),
+    );
+  });
+  expect(screen.queryByText(notice)).toBeNull();
+});
+
+it('saves provider settings one at a time', async () => {
+  const { server, wrapper } = setup({
+    ...fxPrefs,
+    'exchange-rates-provider': 'frankfurter',
+  });
+  server.hold('load-global-prefs');
+  render(<ExchangeRateSettings />, { wrapper });
+  const url = await screen.findByRole('textbox', {
+    name: 'Frankfurter server URL',
+  });
+  await userEvent.type(url, 'http://a.lan');
+  await userEvent.tab();
+  await userEvent.type(url, '/x');
+  await userEvent.tab();
+  await server.next('load-global-prefs');
+  // The second save has not read the map while the first is pending.
+  expect(server.sent('load-global-prefs')).toHaveLength(1);
+});
+
+it('names the selected provider when a manual run waits for a settings save', async () => {
+  const { server, store, wrapper } = setup({
+    ...fxPrefs,
+    'exchange-rates-provider': 'frankfurter',
+  });
+  server.on('exchange-rates/missing-start', () => ({ runId: 'run-1' }));
+  server.hold('load-global-prefs');
+  render(<ExchangeRateSettings />, { wrapper });
+  await userEvent.type(
+    await screen.findByRole('textbox', { name: 'Frankfurter server URL' }),
+    'http://fx.lan:8080',
+  );
+  await userEvent.tab();
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Get missing rates' }),
+  );
+  act(() => {
+    store.dispatch(
+      mergeSyncedPrefs({ 'exchange-rates-provider': 'exchange-api' }),
+    );
+  });
+  const deliver = await server.next('load-global-prefs');
+  act(() => deliver({}));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  await waitFor(() =>
+    expect(server.sent('exchange-rates/missing-start')).toEqual([
+      { reason: 'manual', providerId: 'frankfurter' },
+    ]),
+  );
 });
