@@ -10,11 +10,11 @@ Each tab is one currency paired with the budget currency. An account in another 
 
 Above the tabs, **Fetched rates** says where fetched rates come from, offers **Get missing rates**, holds the automatic updates setting and shows the last update. See [Fetched rates](#fetched-rates) and [Automatic updates](#automatic-updates).
 
-Choose **Add manual entry** to open the **Manual rate** dialog for the selected tab. The rate input takes dollars per 1 unit of the tab's currency. Use the swap button to enter the reverse. **Save fallback** saves a manual fallback for that date only. If the date already has a manual fallback, the dialog offers **Replace saved rate**.
+Choose **Add manual entry** to open the **Manual override** dialog for the selected tab. The rate input takes dollars per 1 unit of the tab's currency. Use the swap button to enter the reverse. **Save override** saves a manual override for that date only. If the date already has a manual override, the dialog offers **Replace saved rate**.
 
-For 10/31/2026, automatic updates have already fetched the euro rate. On **EUR to USD**, **Rate in use today** shows 1.11619968 dollars per euro from exchange-api. The **Saved rates** table shows the date, rate and source. **Edit** opens a manual fallback in the dialog, and **Remove** deletes a row. When the table has another page, **Load more** appears.
+For 10/31/2026, automatic updates have already fetched the euro rate. On **EUR to USD**, **Rate in use today** shows 1.11619968 dollars per euro from exchange-api. The **Saved rates** table shows the date, rate and source. **Edit** opens a manual override in the dialog, and **Remove** deletes a row. When the table has another page, **Load more** appears.
 
-The screenshot shows a manual fallback with automatic updates turned on.
+The screenshot shows a manual override with automatic updates turned on.
 
 <img width="672" alt="The EUR to USD rate history with a manual fallback and automatic updates enabled" src="/img/budgeting/multi-currency-rates@2x.png" />
 
@@ -23,15 +23,15 @@ The screenshot shows a manual fallback with automatic updates turned on.
 For a transaction, Actual uses the first available option in this order:
 
 1. **An amount or rate entered for that transaction.** An entered budget-currency amount sets the recorded conversion; otherwise an entered rate comes before saved rates. A rate typed while importing, syncing, linking or correcting accounts converts that operation only and is never saved.
-2. **A fetched rate for that day.**
-3. **The manual fallback for that day.**
+2. **The manual override for that day.**
+3. **A fetched rate for that day.**
 4. **The most recent earlier fetched rate, up to seven days old.**
 
-Estimates, schedules, account-currency corrections and To Budget valuations use the same order for their own date. A fallback never applies to another day.
+Estimates, schedules, account-currency corrections and To Budget valuations use the same order for their own date. A manual override applies to its own day only and takes precedence over a fetched rate for that day.
 
 Rates from a later day are never used. If no rate applies, Actual reports that the rate is unavailable; it does not assume a 1:1 conversion. A zero amount needs no rate. When a conversion needs input, the prompt lets you enter a rate or a budget-currency amount.
 
-Changing a saved rate does not change the recorded budget-currency amounts of transactions already posted.
+Changing a saved rate does not automatically change the recorded budget-currency amounts of transactions already posted. To revalue existing non-transfer transactions in an open foreign account for a date range after fixing a rate, open that account's menu and choose **Recalculate recorded values…**.
 
 ## Export
 
@@ -57,9 +57,9 @@ Daily rates come from the fawazahmed0 exchange-api, which publishes market data,
 
 Actual reads each daily snapshot from jsDelivr (`cdn.jsdelivr.net`), then from Cloudflare (`currency-api.pages.dev`) when jsDelivr does not have the file. Those hosts can see the currency codes, the snapshot dates and your IP address. Actual requests the quote currency's file too when the direct rate is below 1, so small rates keep their precision. The saved date is the snapshot's day, not a verified capture time.
 
-The provider menu next to **Get missing rates** chooses where rates come from. **exchange-api** is the default. **Frankfurter** reads the daily blend of central bank rates from `api.frankfurter.dev`, which sees the same currency codes, dates and IP address. If you run your own Frankfurter server, enter its URL in the optional field under the menu; it is saved on this device only. The field is not required: leave it empty to use the public API. When Actual is served over HTTPS, the browser also needs an HTTPS server URL. It rounds rates to about five significant digits, so when a rate is below 1, Actual also asks for the inverse rate, which can keep one more digit. Actual saves a Frankfurter rate only for the exact day asked; a day it answers with an earlier date, such as a holiday, counts as not published. **None** stops new fetching: **Get missing rates** and automatic updates are hidden. Rates already saved, fetched ones included, stay in use. Each provider keeps its own fetched rows, so switching fetches the new provider's history too. Rates fetched earlier stay saved; when two providers have a rate for the same day, Actual uses the one whose name sorts first, so remove the old rows in **Saved rates** to use only the new provider.
+The provider menu next to **Get missing rates** chooses where rates come from. **exchange-api** is the default. **Frankfurter** reads the daily blend of central bank rates from `api.frankfurter.dev`, which sees the same currency codes, dates and IP address. History backfills request date ranges of up to one year per call instead of one request per day. If you run your own Frankfurter server, enter its URL in the optional field under the menu; it is saved on this device only. The field is not required: leave it empty to use the public API. When Actual is served over HTTPS, the browser also needs an HTTPS server URL. It rounds rates to about five significant digits, so when a rate is below 1, Actual also asks for the inverse rate, which can keep one more digit. Actual saves a Frankfurter rate only for the exact day asked; a day it answers with an earlier date, such as a holiday, counts as not published. **Open Exchange Rates** needs an App ID from openexchangerates.org. Enter it in the field that appears; Actual keeps it on this device only, so enter it on each device that should fetch. Without one, nothing is fetched. Plans without base currency selection return rates against the US dollar, so Actual divides two of them for other budget currencies. One request returns every currency for a day, and each day of history uses one request from your plan's monthly allowance. After entering the App ID, click **Get missing rates** to start. **None** stops new fetching: **Get missing rates** and automatic updates are hidden. Rates already saved, fetched ones included, stay in use. Each provider keeps its own fetched rows, so switching fetches the new provider's history too. Rates fetched earlier stay saved; when two providers have a rate for the same day, Actual uses the one whose name sorts first, so remove the old rows in **Saved rates** to use only the new provider.
 
-**Get missing rates** fills the daily history that accounts in other currencies need. An open account needs every day from its first transaction through today. A closed account needs its days through its last transaction, or through today while it still holds a balance. Today, month ends and transaction dates are fetched first.
+**Get missing rates** fills the daily history that accounts in other currencies need, plus today's rate for any extra currency tab added on the Exchange rates page. An open account needs every day from its first transaction through today. A closed account needs its days through its last transaction, or through today while it still holds a balance. Today, month ends and transaction dates are fetched first. **Get missing rates** is also available inside the **Change currency** and **Recalculate recorded values** dialogs when dates lack rates.
 
 **Add account** fetches today's rate when none is saved for an account in another currency. Posting a schedule by hand first tries the saved rates. When a rate is missing, Actual fetches the rate for that date and retries before it opens the conversion dialog.
 

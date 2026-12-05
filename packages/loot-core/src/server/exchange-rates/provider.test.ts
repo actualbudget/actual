@@ -8,6 +8,8 @@ import { app, writeFetchedRate, writeManualRate } from './app';
 import { startFxContext } from './context';
 import { lookupFrankfurter } from './frankfurter';
 import type * as Frankfurter from './frankfurter';
+import { lookupOpenExchangeRates } from './open-exchange-rates';
+import type * as OpenExchangeRates from './open-exchange-rates';
 import { ensureRate, forgetMissingRates } from './provider';
 import type * as Providers from './providers';
 import type { RateProvider } from './rate-provider';
@@ -24,6 +26,10 @@ vi.mock('./providers', async importOriginal => {
         : actual.readyProvider(id),
   };
 });
+vi.mock('./open-exchange-rates', async importOriginal => ({
+  ...(await importOriginal<typeof OpenExchangeRates>()),
+  lookupOpenExchangeRates: vi.fn(),
+}));
 vi.mock('./frankfurter', async importOriginal => ({
   ...(await importOriginal<typeof Frankfurter>()),
   lookupFrankfurter: vi.fn(),
@@ -239,5 +245,30 @@ it('passes this device server URL to Frankfurter', async () => {
   expect(lookupFrankfurter).toHaveBeenCalledWith(expect.anything(), {
     signal: expect.anything(),
     settings: { serverUrl: 'http://fx.lan:8080' },
+  });
+});
+
+it('passes this device app id to a provider that needs one, and skips it without one', async () => {
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'open-exchange-rates',
+  });
+  const oxr = vi.mocked(lookupOpenExchangeRates);
+  oxr.mockResolvedValue({ status: 'ok', rate: '0.9' });
+  const storage = vi.mocked(asyncStorage.getItem);
+  // Another provider's value with the same name is not this provider's.
+  storage.mockResolvedValue({ frankfurter: { appId: 'not mine' } });
+  expect(await ensureRate({ quoteCurrency: 'EUR', date: day })).toMatchObject({
+    status: 'failed',
+  });
+  expect(oxr).not.toHaveBeenCalled();
+  storage.mockResolvedValue({ 'open-exchange-rates': { appId: 'key' } });
+  expect(await ensureRate({ quoteCurrency: 'EUR', date: day })).toMatchObject({
+    status: 'inserted',
+    resolution: { source: 'plugin:open-exchange-rates' },
+  });
+  expect(oxr).toHaveBeenCalledWith(expect.anything(), {
+    signal: expect.anything(),
+    settings: { appId: 'key' },
   });
 });

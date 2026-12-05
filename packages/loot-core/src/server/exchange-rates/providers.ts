@@ -7,6 +7,10 @@ import {
   lookupFrankfurter,
   lookupRangeFrankfurter,
 } from './frankfurter';
+import {
+  lookupOpenExchangeRates,
+  OPEN_EXCHANGE_RATES,
+} from './open-exchange-rates';
 import type { ProviderSettingValues, RateProvider } from './rate-provider';
 
 const BUILT_IN: RateProvider[] = [
@@ -16,6 +20,7 @@ const BUILT_IN: RateProvider[] = [
     lookup: lookupFrankfurter,
     lookupRange: lookupRangeFrankfurter,
   },
+  { ...OPEN_EXCHANGE_RATES, lookup: lookupOpenExchangeRates },
 ];
 
 export type ReadyProvider = {
