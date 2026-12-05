@@ -1,7 +1,7 @@
 import { setNumberFormat } from '@actual-app/core/shared/util';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestAppStore, TestProviders } from '#mocks';
 import { mergeSyncedPrefs } from '#prefs/prefsSlice';
@@ -106,6 +106,65 @@ describe('CalculatorAmountInput', () => {
     fireEvent.click(screen.getByText('Apply'));
     expect(onChange).not.toHaveBeenCalled();
     expect(onEnter).toHaveBeenCalledWith(0);
+  });
+
+  it('throws away an edit that was not applied when asked to', () => {
+    const onChange = vi.fn();
+    render(
+      <TestProviders store={createTestAppStore()}>
+        <CalculatorAmountInput
+          value={12.5}
+          autoFocus
+          discardOnBlur
+          onChange={onChange}
+        />
+        <button>Close</button>
+      </TestProviders>,
+    );
+    const input = screen.getByTestId('amount-input');
+    fireEvent.click(screen.getByText('5'));
+    expect(input).toHaveValue('125.05');
+    fireEvent.blur(input, { relatedTarget: screen.getByText('Close') });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveValue('12.50');
+
+    input.focus();
+    fireEvent.click(screen.getByText('5'));
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onChange).toHaveBeenCalledWith(125.05);
+  });
+
+  describe('with a space-comma number format', () => {
+    beforeEach(() => {
+      setNumberFormat({ format: 'space-comma', hideFraction: false });
+    });
+    afterEach(() => {
+      setNumberFormat({ format: 'comma-dot', hideFraction: false });
+    });
+
+    it('leaves out the spaces between thousands', () => {
+      const store = createTestAppStore();
+      store.dispatch(mergeSyncedPrefs({ numberFormat: 'space-comma' }));
+      render(
+        <TestProviders store={store}>
+          <CalculatorAmountInput value={1234.56} autoFocus />
+        </TestProviders>,
+      );
+      const input = screen.getByTestId('amount-input');
+      expect(input).toHaveValue('1234,56');
+      fireEvent.click(screen.getByText('7'));
+      expect(input).toHaveValue('12345,67');
+      fireEvent.click(screen.getByText('='));
+      expect(input).toHaveValue('12345,67');
+    });
+
+    it('has a decimal key that matches the number format', () => {
+      const { input, press } = setup({ numberFormat: 'space-comma' });
+      expect(input).toHaveAttribute('placeholder', '0,00');
+      expect(screen.queryByText('.')).not.toBeInTheDocument();
+      press('100*2,5=');
+      expect(input).toHaveValue('2,50');
+    });
   });
 });
 

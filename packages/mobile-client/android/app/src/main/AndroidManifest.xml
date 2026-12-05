@@ -30,6 +30,23 @@
                 <data android:scheme="actualbudget" />
             </intent-filter>
 
+            <!-- Files offered to "Open with Actual" (Files, mail apps, etc.).
+                 They reach the web app as a content URL; see
+                 useMobileAppUrlOpen. Android has no types for OFX and QFX
+                 files, so those are only offered when the app showing the
+                 file names one of the types below. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-ofx" />
+                <data android:mimeType="application/vnd.intu.qfx" />
+                <data android:mimeType="application/x-qfx" />
+            </intent-filter>
+
         </activity>
 
         <provider

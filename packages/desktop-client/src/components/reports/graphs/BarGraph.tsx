@@ -307,7 +307,9 @@ export function BarGraph({
       return labelWidth * ANGLED_LABEL_WIDTH_PER_CHAR;
     }
 
-    if (Math.abs(largestValue) > 1000000) {
+    // The wide margin only makes room for the Y axis labels, which are not
+    // drawn in compact (dashboard) mode, so skip it there.
+    if (!compact && Math.abs(largestValue) > 1000000) {
       return 20;
     }
 

@@ -340,6 +340,19 @@ export function getPotInvestmentAtAge(
 export const MAX_AMOUNT = 100_000_000_000_000;
 
 /**
+ * Whether an amount is floating-point noise rather than money. The same
+ * configured figures reach a comparison by different arithmetic routes -
+ * inflated, taxed, split across pots - and can disagree in their last
+ * bits, so income that covers the year's spending to the penny can come
+ * out a ten-billionth of a cent short. Anything within a millionth of a
+ * minor unit (or a trillionth of the amount it is measured against, for
+ * very large plans) counts as nothing
+ */
+function isNegligibleAmount(amount: number, scale: number) {
+  return amount <= Math.max(1e-6, scale * 1e-12);
+}
+
+/**
  * The largest integer amount loot-core's safeNumber will format (tighter
  * than MAX_SAFE_INTEGER so display division stays exact). Chart axes must
  * clamp synthesized tick values to this before formatting.
@@ -2171,10 +2184,13 @@ export function runMonteCarloSimulation(
   const potFundedPlannedTodayByYear = new Float64Array(horizonYears + 1);
   for (let year = 1; year <= horizonYears; year++) {
     const { spendableIncome } = settleYearFlows(year, 1, true);
-    potFundedPlannedTodayByYear[year] = Math.max(
-      0,
-      plannedTodayByYear[year] - spendableIncome,
-    );
+    const potFunded = Math.max(0, plannedTodayByYear[year] - spendableIncome);
+    potFundedPlannedTodayByYear[year] = isNegligibleAmount(
+      potFunded,
+      plannedTodayByYear[year],
+    )
+      ? 0
+      : potFunded;
   }
 
   // The first year the pots fund spending - withdrawal rules anchor here
@@ -2359,7 +2375,12 @@ export function runMonteCarloSimulation(
         // the model (route it into a pot with a contribution if wanted)
         const totalPlanned = plannedTodayByYear[year] * cumulativeInflation;
         const incomeTowardsSpending = Math.min(spendableIncome, totalPlanned);
-        const planned = totalPlanned - incomeTowardsSpending;
+        // Income that covers the plan to within rounding noise covers it;
+        // a residue would otherwise be a withdrawal the pots must fund
+        const potFundedPlanned = totalPlanned - incomeTowardsSpending;
+        const planned = isNegligibleAmount(potFundedPlanned, totalPlanned)
+          ? 0
+          : potFundedPlanned;
         const unspentIncome = spendableIncome - incomeTowardsSpending;
         // Every pot experiences the same market year: historical models
         // pick one history year for all pots (normally-drawn pots share
@@ -2640,8 +2661,11 @@ export function runMonteCarloSimulation(
               taxableBase,
             );
             if (gross > accessibleAfterLumpSums) {
+              // Short by rounding noise is not short
+              if (!isNegligibleAmount(gross - accessibleAfterLumpSums, gross)) {
+                lumpSumShortfall = true;
+              }
               gross = accessibleAfterLumpSums;
-              lumpSumShortfall = true;
             }
             const tax = taxOnLumpSumGross(
               gross,
@@ -2692,10 +2716,14 @@ export function runMonteCarloSimulation(
         // nothing accessible (e.g. before delayed contributions start, or
         // while every pot is still locked) is not a failure. Exactly enough
         // is enough - a pot emptied to the penny funded the year, and next
-        // year's income or contributions may refill it
+        // year's income or contributions may refill it - and so is enough
+        // to within rounding noise
+        const netShortfall = netRequired - accessibleNetCapacity;
         if (
           lumpSumShortfall ||
-          (netRequired > 0 && accessibleNetCapacity < netRequired)
+          (netRequired > 0 &&
+            netShortfall > 0 &&
+            !isNegligibleAmount(netShortfall, netRequired))
         ) {
           fundingShortfall = true;
           // The accessible pots can't cover this year's spending (locked
@@ -2740,17 +2768,14 @@ export function runMonteCarloSimulation(
           // taxed on the pot split it would be taken as
           let grossTotal = netRequired;
           if (hasTax) {
-            grossTotal = Math.min(
-              solveGross(netRequired, gross => {
-                computeTakes(gross, year, accessibleAfterLumpSums);
-                return taxForTakes(
-                  cumulativeInflation,
-                  taxableBaseForWithdrawal,
-                );
-              }),
-              accessibleAfterLumpSums,
-            );
+            grossTotal = solveGross(netRequired, gross => {
+              computeTakes(gross, year, accessibleAfterLumpSums);
+              return taxForTakes(cumulativeInflation, taxableBaseForWithdrawal);
+            });
           }
+          // Never take more than the pots hold: a requirement met to
+          // within rounding noise is a hair above what is accessible
+          grossTotal = Math.min(grossTotal, accessibleAfterLumpSums);
 
           computeTakes(grossTotal, year, accessibleAfterLumpSums);
           for (let potIndex = 0; potIndex < potCount; potIndex++) {

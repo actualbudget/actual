@@ -323,6 +323,34 @@ export function normalizeBalance(bal: EnableBankingBalance): BankSyncBalance {
   };
 }
 
+// Preserve the available-balance preference, but do not use an opening balance
+// when the bank also reports a more recent booked balance.
+export function getPreferredBalance(
+  balances: BankSyncBalance[],
+): BankSyncBalance | undefined {
+  const availableBalance = balances.find(b => b.balanceType === 'CLAV');
+  if (availableBalance) {
+    return availableBalance;
+  }
+
+  const bookedBalances = balances
+    .filter(b => b.balanceType === 'CLBD' || b.balanceType === 'ITBD')
+    .sort((a, b) => {
+      const dateOrder = (b.referenceDate ?? '').localeCompare(
+        a.referenceDate ?? '',
+      );
+      if (dateOrder !== 0) {
+        return dateOrder;
+      }
+      // An interim balance can include bookings after the closing balance.
+      return (
+        Number(b.balanceType === 'ITBD') - Number(a.balanceType === 'ITBD')
+      );
+    });
+
+  return bookedBalances[0] ?? balances[0];
+}
+
 export function normalizeAccount(
   account: EnableBankingSessionAccount,
   aspsp?: { name?: string },

@@ -12,6 +12,7 @@ import type {
 } from '@actual-app/core/types/models';
 
 import { AccountAutocomplete } from '#components/autocomplete/AccountAutocomplete';
+import { AccountGroupAutocomplete } from '#components/autocomplete/AccountGroupAutocomplete';
 import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import { CategoryAutocomplete } from '#components/autocomplete/CategoryAutocomplete';
 import { CategoryGroupAutocomplete } from '#components/autocomplete/CategoryGroupAutocomplete';
@@ -39,7 +40,7 @@ type GenericInputProps = {
   | ((
       | {
           type: 'id';
-          field: 'payee' | 'category' | 'category_group';
+          field: 'payee' | 'category' | 'category_group' | 'account_group';
         }
       | {
           type: 'id';
@@ -297,6 +298,43 @@ export const GenericInput = ({
                     pushModal({
                       modal: {
                         name: 'category-group-autocomplete',
+                        options: {
+                          onSelect: newValue => {
+                            if (props.multi === true) {
+                              props.onChange([...props.value, newValue]);
+                              return;
+                            }
+                            props.onChange(newValue);
+                          },
+                        },
+                      },
+                    }),
+                  );
+                },
+              }}
+            />
+          );
+          break;
+
+        case 'account_group':
+          content = (
+            <AccountGroupAutocomplete
+              allowCreate={false}
+              {...multiProps}
+              openOnFocus={!isNarrowWidth}
+              updateOnValueChange={isNarrowWidth}
+              inputProps={{
+                ref,
+                ...(showPlaceholder ? { placeholder: t('nothing') } : null),
+                onClick: () => {
+                  if (!isNarrowWidth) {
+                    return;
+                  }
+
+                  dispatch(
+                    pushModal({
+                      modal: {
+                        name: 'account-group-autocomplete',
                         options: {
                           onSelect: newValue => {
                             if (props.multi === true) {
