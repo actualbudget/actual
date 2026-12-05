@@ -18,7 +18,7 @@ type AmountInputWithMobileCalculatorProps = Pick<
 };
 
 // The keypad covers the lower half of the screen
-function scrollAboveKeypad(event: FocusEvent<HTMLInputElement>) {
+export function scrollAboveKeypad(event: FocusEvent<HTMLInputElement>) {
   event.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 

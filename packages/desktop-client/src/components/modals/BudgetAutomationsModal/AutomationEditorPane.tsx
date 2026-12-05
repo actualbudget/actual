@@ -14,7 +14,7 @@ import type {
   CategoryGroupEntity,
   ScheduleEntity,
 } from '@actual-app/core/types/models';
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 
 import { ActiveEditor } from '#components/budget/goals/ActiveEditor';
 import type { AutomationEntry } from '#components/budget/goals/automationExamples';
@@ -30,7 +30,7 @@ import {
 } from '#components/budget/goals/reducer';
 import { isBlockingAutomationError } from '#components/budget/goals/validateAutomation';
 import type { AutomationErrorKind } from '#components/budget/goals/validateAutomation';
-import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/CalculatorKeyboard';
+import { calculatorScrollRoomClassName } from '#components/mobile/transactions/CalculatorKeyboard';
 
 import { NON_CONTRIBUTION_TYPES, TypePicker } from './TypePicker';
 
@@ -63,12 +63,6 @@ const MOBILE_TOUCH_FIELDS_CLASS = css({
     '& input[type="date"], & input[type="month"]': {
       width: '100%',
     },
-  },
-  // Room to scroll a field above the open mobile calculator keypad
-  '&:has(input[inputmode="none"]:focus)::after': {
-    content: '""',
-    flexShrink: 0,
-    height: CALCULATOR_KEYBOARD_HEIGHT,
   },
 });
 
@@ -213,7 +207,7 @@ export function AutomationEditorPane({
       }}
     >
       <View
-        className={MOBILE_TOUCH_FIELDS_CLASS}
+        className={cx(MOBILE_TOUCH_FIELDS_CLASS, calculatorScrollRoomClassName)}
         style={{ padding: 20, gap: 14, flexShrink: 0 }}
       >
         {activeError && (
