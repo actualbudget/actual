@@ -87,20 +87,26 @@ function fail(debug: string, index: number, message: string): never {
 }
 
 function createReader(debug: string, index: number, input: Input) {
-  function integer(field: string, { min }: { min?: number } = {}): number {
+  function integer(
+    field: string,
+    { min, max }: { min?: number; max?: number } = {},
+  ): number {
     const value = input[field];
-    if (typeof value !== 'number' || !Number.isInteger(value)) {
+    if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
       fail(debug, index, `needs an integer "${field}"`);
     }
     if (min != null && value < min) {
       fail(debug, index, `needs "${field}" of at least ${min}`);
+    }
+    if (max != null && value > max) {
+      fail(debug, index, `needs "${field}" of at most ${max}`);
     }
     return value;
   }
 
   function optionalInteger(
     field: string,
-    options?: { min?: number },
+    options?: { min?: number; max?: number },
   ): number | undefined {
     return input[field] == null ? undefined : integer(field, options);
   }
@@ -229,7 +235,8 @@ function toInternal(debug: string, index: number, value: unknown): Template {
   const read = createReader(debug, index, value);
   const prioritised = {
     directive: 'template' as const,
-    priority: read.optionalInteger('priority', { min: 0 }) ?? 1,
+    priority:
+      read.optionalInteger('priority', { min: 0, max: 2147483647 }) ?? 1,
     ...read.description(),
   };
   const unprioritised = {
@@ -408,7 +415,11 @@ export function checkPercentageTotals(
   const percentBySource = new Map<string, number>();
   for (const template of templates) {
     if (template.type === 'percentage') {
-      const key = `${template.previous}|${template.category.toLocaleLowerCase()}`;
+      const source = template.category.toLocaleLowerCase();
+      const key =
+        source === 'available funds'
+          ? source
+          : `${template.previous}|${source}`;
       const total = (percentBySource.get(key) ?? 0) + template.percent;
       if (total > 100) {
         throw APIError(
