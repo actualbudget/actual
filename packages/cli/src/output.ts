@@ -22,7 +22,22 @@ function formatCellValue(key: string, value: unknown): string {
   if (isAmountValue(key, value)) {
     return (value / 100).toFixed(2);
   }
+  if (value !== null && typeof value === 'object') {
+    return JSON.stringify(value);
+  }
   return String(value ?? '');
+}
+
+function collectKeys(rows: unknown[]): string[] {
+  const keys = new Set<string>();
+  for (const row of rows) {
+    if (row !== null && typeof row === 'object') {
+      for (const key of Object.keys(row)) {
+        keys.add(key);
+      }
+    }
+  }
+  return [...keys];
 }
 
 export function formatOutput(
@@ -57,7 +72,7 @@ function formatTable(data: unknown): string {
     return '(no results)';
   }
 
-  const keys = Object.keys(data[0] as Record<string, unknown>);
+  const keys = collectKeys(data);
   const table = new Table({ head: keys });
 
   for (const row of data) {
@@ -83,7 +98,7 @@ function formatCsv(data: unknown): string {
     return '';
   }
 
-  const keys = Object.keys(data[0] as Record<string, unknown>);
+  const keys = collectKeys(data);
   const header = keys.map(k => formatCsvCell('', k)).join(',');
   const rows = data.map(row => {
     const r = row as Record<string, unknown>;
