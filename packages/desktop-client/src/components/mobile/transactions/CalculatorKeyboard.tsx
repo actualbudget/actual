@@ -43,6 +43,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 }) {
   const initialTransitionRef = useRef(false);
   const [isOpenDebounced, setIsOpenDebounced] = useState(false);
+  const nearMissRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (isOpen === isOpenDebounced) return;
@@ -64,6 +65,39 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
       // A closed keypad sits off screen; keep it out of reach of assistive tech
       inert={!isOpenDebounced}
       onBlur={onBlur}
+      // A tap between the keys presses the nearest one, and never closes
+      // the keypad. Browsers hand some of these taps to a key that then
+      // ignores them, so they are all kept from the keys and pressed here.
+      onPointerDownCapture={e => {
+        nearMissRef.current = null;
+        if (!findKeyAt(e.currentTarget, e.clientX, e.clientY)) {
+          e.stopPropagation();
+          e.preventDefault();
+          onInteractionStart();
+          hapticKeyPress();
+          nearMissRef.current = { x: e.clientX, y: e.clientY };
+        }
+      }}
+      onPointerUp={e => {
+        const start = nearMissRef.current;
+        // A finger that moved was scrolling or changed its mind
+        if (
+          start &&
+          Math.hypot(e.clientX - start.x, e.clientY - start.y) <
+            NEAR_MISS_DISTANCE
+        ) {
+          findNearestKey(e.currentTarget, start.x, start.y)?.click();
+        }
+      }}
+      onPointerCancel={() => {
+        nearMissRef.current = null;
+      }}
+      onClickCapture={e => {
+        // The browser's own click for that tap would press a key twice
+        if (nearMissRef.current && e.nativeEvent.isTrusted) {
+          e.stopPropagation();
+        }
+      }}
       style={{
         background: theme.modalBackground,
         borderColor: theme.tooltipBorder,
@@ -136,6 +170,37 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
     </View>
   );
 });
+
+// Keys are 6px apart and 8px from the keypad's edge. Further out, below the
+// last row, a tap is not aimed at a key.
+const NEAR_MISS_DISTANCE = 12;
+
+function distanceToKey(key: Element, x: number, y: number) {
+  const rect = key.getBoundingClientRect();
+  return Math.hypot(
+    Math.max(rect.left - x, 0, x - rect.right),
+    Math.max(rect.top - y, 0, y - rect.bottom),
+  );
+}
+
+function findKeyAt(keyboard: HTMLElement, x: number, y: number) {
+  return [...keyboard.querySelectorAll('button')].find(
+    key => distanceToKey(key, x, y) === 0,
+  );
+}
+
+function findNearestKey(keyboard: HTMLElement, x: number, y: number) {
+  let nearest: HTMLButtonElement | null = null;
+  let nearestDistance = NEAR_MISS_DISTANCE;
+  for (const key of keyboard.querySelectorAll('button')) {
+    const distance = distanceToKey(key, x, y);
+    if (!key.disabled && distance <= nearestDistance) {
+      nearest = key;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
+}
 
 function NonFocusableButton({
   variant,

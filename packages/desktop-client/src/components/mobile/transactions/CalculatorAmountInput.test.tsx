@@ -145,6 +145,28 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('1234');
   });
 
+  it('presses the nearest key when a tap lands between keys', () => {
+    const { input } = setup();
+    const five = screen.getByRole('button', { name: '5' });
+    const keypad = five.parentElement!;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        return this === five
+          ? new DOMRect(100, 100, 50, 50)
+          : new DOMRect(0, 0, 10, 10);
+      },
+    );
+    const tap = (clientX: number, clientY: number) => {
+      fireEvent.pointerDown(keypad, { clientX, clientY });
+      fireEvent.pointerUp(keypad, { clientX, clientY });
+    };
+    tap(153, 120);
+    expect(input).toHaveValue('0.05');
+    tap(190, 120);
+    expect(input).toHaveValue('0.05');
+    vi.restoreAllMocks();
+  });
+
   it('saves the amount when focus leaves for another control mid-keypress', () => {
     const onChange = vi.fn();
     render(
