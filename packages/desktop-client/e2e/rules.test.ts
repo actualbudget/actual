@@ -126,6 +126,35 @@ test.describe('Rules', () => {
     await expect(rule.actions).toHaveText(['set category to General']);
   });
 
+  test('applies a fixed split with the transaction sign to an expense', async () => {
+    const editRuleModal = await rulesPage.createNewRule();
+    await editRuleModal.fill({
+      conditions: [{ field: 'payee', op: 'is', value: 'Ikea' }],
+      actions: [{ field: 'notes', value: 'Split expense' }],
+      splits: [
+        [
+          {
+            field: 'a fixed amount matching the transaction sign',
+            value: '85',
+          },
+        ],
+        [{ field: 'an equal portion of the remainder' }],
+      ],
+    });
+    await editRuleModal.save();
+
+    const accountPage = await navigation.goToAccountPage(
+      'Capital One Checking',
+    );
+    await accountPage.createSingleTransaction({
+      debit: '100.00',
+      payee: 'Ikea',
+    });
+
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('85.00');
+    await expect(accountPage.getNthTransaction(2).debit).toHaveText('15.00');
+  });
+
   test('creates a split transaction rule and makes sure it is applied when creating a transaction', async () => {
     const editRuleModal = await rulesPage.createNewRule();
     await editRuleModal.fill({

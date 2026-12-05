@@ -170,7 +170,12 @@ export type SetSplitAmountRuleActionEntity = {
   value: number | null;
   options?: {
     splitIndex?: number;
-    method: 'fixed-amount' | 'fixed-percent' | 'formula' | 'remainder';
+    method:
+      | 'fixed-amount'
+      | 'fixed-amount-parent-sign'
+      | 'fixed-percent'
+      | 'formula'
+      | 'remainder';
     formula?: string;
   };
 };

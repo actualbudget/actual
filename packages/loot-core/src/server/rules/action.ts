@@ -203,6 +203,11 @@ export class Action {
           case 'fixed-amount':
             object.amount = this.value;
             break;
+          case 'fixed-amount-parent-sign': {
+            const magnitude = Math.abs(this.value);
+            object.amount = object.parent_amount < 0 ? -magnitude : magnitude;
+            break;
+          }
           case 'formula':
             if (!object._ruleErrors) {
               object._ruleErrors = [];

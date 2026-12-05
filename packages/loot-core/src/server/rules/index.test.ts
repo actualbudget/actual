@@ -843,6 +843,74 @@ describe('Rule', () => {
       );
     });
 
+    test('fixed amount follows the parent sign when calculating remainder', () => {
+      const rule = new Rule({
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+        actions: [
+          {
+            op: 'set-split-amount',
+            field: 'amount',
+            value: 85,
+            options: { splitIndex: 1, method: 'fixed-amount-parent-sign' },
+          },
+          {
+            op: 'set-split-amount',
+            field: 'amount',
+            options: { splitIndex: 2, method: 'remainder' },
+          },
+        ],
+      });
+
+      expect(
+        rule.exec({ imported_payee: 'James', amount: -100 }),
+        'A -100 expense with an 85 fixed split should leave -15, not -185: -100 - (-85) = -15',
+      ).toMatchObject({
+        subtransactions: [{ amount: -85 }, { amount: -15 }],
+      });
+
+      expect(
+        rule.exec({ imported_payee: 'James', amount: 100 }),
+        'A 100 deposit with an 85 fixed split should leave 15: 100 - 85 = 15',
+      ).toMatchObject({
+        subtransactions: [{ amount: 85 }, { amount: 15 }],
+      });
+    });
+
+    test.each([100_000, -100_000])(
+      'preserves signed fixed amounts on a parent of %i',
+      parentAmount => {
+        const offset = parentAmount > 0 ? -20_000 : 20_000;
+        const rule = new Rule({
+          conditionsOp: 'and',
+          conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+          actions: [
+            {
+              op: 'set-split-amount',
+              field: 'amount',
+              value: offset,
+              options: { splitIndex: 1, method: 'fixed-amount' },
+            },
+            {
+              op: 'set-split-amount',
+              field: 'amount',
+              value: parentAmount - offset,
+              options: { splitIndex: 2, method: 'fixed-amount' },
+            },
+          ],
+        });
+
+        expect(
+          rule.exec({ imported_payee: 'James', amount: parentAmount }),
+        ).toMatchObject({
+          subtransactions: [
+            { amount: offset },
+            { amount: parentAmount - offset },
+          ],
+        });
+      },
+    );
+
     const prioritizationRule = new Rule({
       conditionsOp: 'and',
       conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
