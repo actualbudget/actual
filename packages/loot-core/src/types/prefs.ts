@@ -172,7 +172,14 @@ export type GlobalPrefs = Partial<{
   notifyWhenUpdateIsAvailable: boolean;
   lastSeenNewsDate: string; // YYYY-MM-DD of the newest news entry the user has seen on this device
   showNewsFeed: boolean; // Whether in-app notifications (bell, Notifications page, release toast) are shown.
+  /** Exchange rate provider settings on this device; never synced. */
+  exchangeRateProviderSettings: ExchangeRateProviderSettings;
 }>;
+
+/** Each provider's own settings by provider id, then setting name. */
+export type ExchangeRateProviderSettings = {
+  [providerId: string]: { [name: string]: string };
+};
 
 // GlobalPrefsJson represents what's saved in the global-store.json file
 export type GlobalPrefsJson = Partial<{
@@ -202,6 +209,7 @@ export type GlobalPrefsJson = Partial<{
   notifyWhenUpdateIsAvailable?: GlobalPrefs['notifyWhenUpdateIsAvailable'];
   lastSeenNewsDate?: GlobalPrefs['lastSeenNewsDate'];
   showNewsFeed?: GlobalPrefs['showNewsFeed'];
+  'exchange-rate-provider-settings'?: GlobalPrefs['exchangeRateProviderSettings'];
 }>;
 
 export type AuthMethods = 'password' | 'openid';
