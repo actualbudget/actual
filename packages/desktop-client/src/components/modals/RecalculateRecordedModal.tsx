@@ -19,6 +19,7 @@ import {
   correctionErrorMessage,
   mergeOperationRates,
 } from '#components/accounts/CorrectionPreview';
+import { FetchMissingRatesButton } from '#components/accounts/FetchMissingRatesButton';
 import {
   Modal,
   ModalButtons,
@@ -258,6 +259,13 @@ export function RecalculateRecordedModal({
                 <BudgetNotice
                   effects={{ status: 'ready', months: preview.effects }}
                 />
+                {preview.missingRateQuotes.length > 0 && (
+                  <FetchMissingRatesButton
+                    missingRateQuotes={preview.missingRateQuotes}
+                    disabled={busy}
+                    onFetched={refresh}
+                  />
+                )}
                 {preview.missingRates.length > 0 && (
                   <MissingRateForm
                     dates={preview.missingRates}

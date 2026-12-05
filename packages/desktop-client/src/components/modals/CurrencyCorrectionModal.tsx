@@ -194,6 +194,7 @@ export function CurrencyCorrectionModal({
                     mergeOperationRates(current, rates),
                   )
                 }
+                onRatesFetched={refresh}
               />
             )}
             {refusal && (

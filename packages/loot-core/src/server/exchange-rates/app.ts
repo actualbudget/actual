@@ -37,6 +37,11 @@ import {
   importPreviewBegin,
   removeFetched,
 } from './history';
+import {
+  missingRatesStatus,
+  startMissingRates,
+  stopMissingRates,
+} from './missing-rates';
 import { ensureRate } from './provider';
 
 export type ExchangeRatesHandlers = {
@@ -51,6 +56,9 @@ export type ExchangeRatesHandlers = {
   'exchange-rates/history-page': typeof historyPage;
   'exchange-rates/history-export': typeof historyExport;
   'exchange-rates/remove-fetched': typeof removeFetched;
+  'exchange-rates/missing-start': typeof startMissingRates;
+  'exchange-rates/missing-stop': typeof stopMissingRates;
+  'exchange-rates/missing-status': typeof missingRatesStatus;
   'exchange-rates/pairs': typeof ratePairs;
 };
 
@@ -69,6 +77,9 @@ app.method('exchange-rates/import-cancel', importCancel);
 app.method('exchange-rates/history-page', historyPage);
 app.method('exchange-rates/history-export', historyExport);
 app.method('exchange-rates/remove-fetched', removeFetched);
+app.method('exchange-rates/missing-start', startMissingRates);
+app.method('exchange-rates/missing-stop', stopMissingRates);
+app.method('exchange-rates/missing-status', missingRatesStatus);
 app.method('exchange-rates/pairs', ratePairs);
 
 // Rate ids derive from the logical key so offline saves of the same key on

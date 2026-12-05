@@ -13,6 +13,7 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { listen, send } from '@actual-app/core/platform/client/connection';
 import { isReviewedCurrency } from '@actual-app/core/shared/amount-encoding';
+import { DEFAULT_RATE_PROVIDER } from '@actual-app/core/shared/exchange-rate';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   HistoryFilter,
@@ -35,6 +36,7 @@ import { rateSourceName } from '#util/rate-source';
 
 import { useCurrencyOptions } from './Currency';
 import { ExchangeRateHistory } from './ExchangeRateHistory';
+import { MissingRatesStatus } from './MissingRatesStatus';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 
@@ -140,6 +142,7 @@ export function ExchangeRateSettings() {
   const fxRef = useRef(fx);
   fxRef.current = fx;
   const [baseCurrency] = useSyncedPref('defaultCurrencyCode');
+  const [providerPref] = useSyncedPref('exchange-rates-provider');
   const currencyOptions = useCurrencyOptions();
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [version, setVersion] = useState(0);
@@ -621,6 +624,11 @@ export function ExchangeRateSettings() {
           'A manual override applies to its day and takes precedence over a fetched rate for that day. When neither exists, the latest fetched rate from up to seven days earlier is used.',
         )}
       >
+        {(providerPref || DEFAULT_RATE_PROVIDER) !== 'none' && (
+          <MissingRatesStatus
+            extraCurrencies={[...new Set([...(pairs?.saved ?? []), ...added])]}
+          />
+        )}
         <Tabs
           selectedKey={quote}
           onSelectionChange={key => {

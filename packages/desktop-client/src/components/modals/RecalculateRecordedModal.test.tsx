@@ -12,6 +12,7 @@ import {
   createTestQueryClient,
   TestProviders,
 } from '#mocks';
+import { serverPush } from '#mocks/connection';
 import { pushModal } from '#modals/modalsSlice';
 import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
@@ -62,6 +63,7 @@ function setup(handlers: Record<string, ReturnType<typeof vi.fn>>) {
   store.dispatch(
     mergeSyncedPrefs({
       defaultCurrencyCode: 'USD',
+      'exchange-rates-provider': 'fxtest',
       amountEncoding: JSON.stringify({
         version: 1,
         currencyCode: 'USD',
@@ -170,5 +172,50 @@ describe('RecalculateRecordedModal', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Recalculate' })).toBeDisabled();
+  });
+
+  it('fetches targeted missing rates from the modal and refreshes the preview', async () => {
+    const previewHandler = vi
+      .fn()
+      .mockResolvedValueOnce(
+        preview({
+          changed: 0,
+          missingRates: ['2016-12-10'],
+          missingRateQuotes: [{ date: '2016-12-10', currency: 'EUR' }],
+        }),
+      )
+      .mockResolvedValueOnce(preview({ changed: 1 }));
+    const missingStart = vi.fn().mockResolvedValue({ runId: 'run-1' });
+    setup({
+      'accounts/recalculate-recorded-preview': previewHandler,
+      'exchange-rates/missing-start': missingStart,
+    });
+
+    const getButton = await screen.findByRole('button', {
+      name: 'Get missing rates',
+    });
+    await userEvent.click(getButton);
+
+    await waitFor(() => {
+      expect(missingStart).toHaveBeenCalledWith({
+        reason: 'manual',
+        ranges: [
+          { quoteCurrency: 'EUR', from: '2016-12-10', to: '2016-12-10' },
+        ],
+      });
+    });
+
+    serverPush('exchange-rates-update', {
+      runId: 'run-1',
+      context: 'ctx',
+      state: 'done',
+      added: 1,
+      missing: 0,
+      errors: 0,
+    });
+
+    expect(
+      await screen.findByText('Transactions that change: 1.'),
+    ).toBeInTheDocument();
   });
 });

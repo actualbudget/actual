@@ -172,6 +172,7 @@ export function StaleEncodingRepairModal({
                     mergeOperationRates(current, rates),
                   )
                 }
+                onRatesFetched={refresh}
               />
             )}
             {refusal && (

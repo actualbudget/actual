@@ -70,8 +70,8 @@ const fetchedRow = historyRow({
   source: 'plugin:fxtest',
   timestamp: '2026-02-25T00:00:00.000Z',
 });
-// Nothing on this screen reaches the network yet.
-const networkCalls: string[] = [];
+// Product calls that may reach the rate provider.
+const networkCalls = ['exchange-rates/missing-start'];
 
 function setup(prefs: Record<string, string> = fxPrefs) {
   const server = fxServer();

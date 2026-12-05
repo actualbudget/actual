@@ -10,6 +10,7 @@ import {
   chooseOption,
   contextA,
   contextB,
+  fxPrefs,
   fxServer,
   fxStore,
 } from '#mocks/fxHistory';
@@ -118,9 +119,9 @@ function begun(
   return { status: 'ok', context: contextA, operation };
 }
 
-async function setup() {
+async function setup(prefs: Record<string, string> = fxPrefs) {
   const server = fxServer();
-  const store = fxStore();
+  const store = fxStore(prefs);
   const opened: Array<(paths: string[]) => void> = [];
   const openFileDialog = vi.fn(
     () => new Promise<string[]>(resolve => opened.push(resolve)),
@@ -499,5 +500,48 @@ describe('import', () => {
     await quiet();
     expect(server.sent('exchange-rates/import-preview-begin')).toEqual([]);
     expect(server.sent('exchange-rates/import-preview')).toEqual([]);
+  });
+});
+
+describe('missing rates', () => {
+  it('hides Get missing rates while the provider is None', async () => {
+    await setup({ ...fxPrefs, 'exchange-rates-provider': 'none' });
+    expect(
+      screen.queryByRole('button', { name: 'Get missing rates' }),
+    ).toBeNull();
+  });
+
+  it('says so when the selected provider is not available', async () => {
+    const { server } = await setup({
+      ...fxPrefs,
+      'exchange-rates-provider': 'newer-provider',
+    });
+    server.on('exchange-rates/missing-start', () => ({
+      status: 'unavailable' as const,
+    }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Get missing rates' }),
+    );
+    expect(
+      await screen.findByText(
+        'The selected rate provider is not available on this device.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('starts a manual run from Get missing rates', async () => {
+    const { server } = await setup({
+      ...fxPrefs,
+      'exchange-rates-provider': 'fxtest',
+    });
+    server.on('exchange-rates/missing-start', () => ({ runId: 'run-a' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Get missing rates' }),
+    );
+    await waitFor(() =>
+      expect(server.sent('exchange-rates/missing-start')).toEqual([
+        { reason: 'manual' },
+      ]),
+    );
   });
 });

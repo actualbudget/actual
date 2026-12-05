@@ -19,6 +19,8 @@ import { aqlQuery } from '#queries/aqlQuery';
 import type { AppDispatch } from '#redux/store';
 import { confirmReconciledEdit } from '#util/foreign-edit';
 
+import { FetchMissingRatesButton } from './FetchMissingRatesButton';
+
 export type CorrectionMode = 'convert' | 'keep';
 
 export type CorrectionPreview = Awaited<
@@ -223,11 +225,14 @@ export function CorrectionPreviewView({
   preview,
   accountId,
   onRates,
+  onRatesFetched,
 }: {
   preview: CorrectionPreview;
   /** The corrected account, whose own rows carry no account id. */
   accountId: string;
   onRates: (rates: OperationRate[]) => void;
+  /** Refreshes the preview after missing rates are fetched from a provider. */
+  onRatesFetched?: () => void;
 }) {
   const accounts = useAccounts();
   const payees = usePayees();
@@ -331,6 +336,12 @@ export function CorrectionPreviewView({
         </View>
       )}
       <BudgetNotice effects={{ status: 'ready', months: preview.effects }} />
+      {onRatesFetched && preview.missingRateQuotes.length > 0 && (
+        <FetchMissingRatesButton
+          missingRateQuotes={preview.missingRateQuotes}
+          onFetched={onRatesFetched}
+        />
+      )}
       {[...quotes].map(([currency, dates]) => (
         <MissingRateForm
           key={currency}
