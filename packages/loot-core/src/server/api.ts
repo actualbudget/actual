@@ -747,13 +747,24 @@ handlers['api/category-automations-set'] = withMutation(async function ({
         template.category.toLowerCase(),
       )
     ) {
-      const named = await db.all<Pick<db.DbCategory, 'id'>>(
-        `SELECT id FROM categories
-           WHERE is_income = 1 AND tombstone = 0 AND UNICODE_LOWER(name) = ?`,
-        [template.category.toLowerCase()],
+      const byId = await db.first<Pick<db.DbCategory, 'id'>>(
+        'SELECT id FROM categories WHERE is_income = 1 AND tombstone = 0 AND id = ?',
+        [template.category],
       );
-      if (named.length === 1) {
-        template.category = named[0].id;
+      if (!byId) {
+        const named = await db.all<Pick<db.DbCategory, 'id'>>(
+          `SELECT id FROM categories
+             WHERE is_income = 1 AND tombstone = 0 AND UNICODE_LOWER(name) = ?`,
+          [template.category.toLowerCase()],
+        );
+        if (named.length > 1) {
+          throw APIError(
+            `category-automations-set: more than one income category is named "${template.category}", use its id`,
+          );
+        }
+        if (named.length === 1) {
+          template.category = named[0].id;
+        }
       }
     }
   }
