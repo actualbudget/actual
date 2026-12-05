@@ -40,8 +40,10 @@ export function ScheduleSortHeader({
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
+        // Match the other table header labels
         color: theme.tableHeaderText,
-        fontWeight: 300,
+        fontSize: 'inherit',
+        fontWeight: 'inherit',
       }}
     >
       {children}

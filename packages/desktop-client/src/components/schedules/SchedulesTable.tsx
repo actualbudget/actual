@@ -325,10 +325,17 @@ export function SchedulesTable({
 
   // Only the full schedules page offers sorting; the minimal table used for
   // linking schedules keeps the default date order.
+  // The pref is only updated once its save completes, so the current sort is
+  // kept in state too: quick successive clicks then advance from what is on
+  // screen rather than from a value that is still being saved.
   const [sortPref, setSortPref] = useSyncedPref('schedules-sort');
-  const sort = minimal ? DEFAULT_SCHEDULE_SORT : parseScheduleSort(sortPref);
-  const onSort = (column: ScheduleSortColumn) =>
-    setSortPref(serializeScheduleSort(nextScheduleSort(sort, column)));
+  const [sortValue, setSortValue] = useState(sortPref);
+  const sort = minimal ? DEFAULT_SCHEDULE_SORT : parseScheduleSort(sortValue);
+  const onSort = (column: ScheduleSortColumn) => {
+    const next = serializeScheduleSort(nextScheduleSort(sort, column));
+    setSortValue(next);
+    setSortPref(next);
+  };
   // Header content for a sortable column; plain text in the minimal table.
   const sortableHeader = (
     column: ScheduleSortColumn,
