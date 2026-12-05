@@ -369,13 +369,17 @@ describe('calculateBudgetAnalysis', () => {
   const food = makeCategory({ id: 'food', name: 'Food' });
   const rent = makeCategory({ id: 'rent', name: 'Rent' });
 
-  function calculateFrom(
+  // Test months run 2026-01, 2026-02, ... so a December current month keeps
+  // every one of them in the past unless a test says otherwise.
+  function calculateUpTo(
+    currentMonth: string,
     budgetType: BudgetType,
     previous: CategoryValues,
     ...months: CategoryValues[]
   ) {
     return calculateBudgetAnalysis({
       budgetType,
+      currentMonth,
       previousMonth: summarizeMonthCategories(
         categoryCells('food', previous),
         [food],
@@ -390,6 +394,14 @@ describe('calculateBudgetAnalysis', () => {
         ),
       })),
     });
+  }
+
+  function calculateFrom(
+    budgetType: BudgetType,
+    previous: CategoryValues,
+    ...months: CategoryValues[]
+  ) {
+    return calculateUpTo('2026-12', budgetType, previous, ...months);
   }
 
   function calculate(budgetType: BudgetType, ...months: CategoryValues[]) {
@@ -438,6 +450,7 @@ describe('calculateBudgetAnalysis', () => {
       const categories = [food, rent];
       const { intervalData } = calculateBudgetAnalysis({
         budgetType,
+        currentMonth: '2026-12',
         previousMonth: summarizeMonthCategories(
           [
             ...categoryCells('food', { balance: 30, carryover: true }),
@@ -516,6 +529,60 @@ describe('calculateBudgetAnalysis', () => {
       expect(intervalData.map(month => month.cumulativeVariance)).toEqual([
         -50, -50,
       ]);
+    });
+
+    describe('months after the current month', () => {
+      const months = [
+        { budgeted: 100, spent: -130, balance: -30, carryover: true },
+        { budgeted: 100, spent: -60, balance: 10, carryover: true },
+        { budgeted: 100, spent: 0, balance: 110, carryover: true },
+      ];
+
+      it('leaves them out of the variance', () => {
+        const data = calculateUpTo('2026-02', budgetType, {}, ...months);
+
+        expect(data.intervalData.map(month => month.variance)).toEqual([
+          -30,
+          40,
+          null,
+        ]);
+        expect(
+          data.intervalData.map(month => month.cumulativeVariance),
+        ).toEqual([-30, 10, null]);
+        expect(data.totalVariance).toBe(10);
+      });
+
+      it('counts the current month', () => {
+        const data = calculateUpTo('2026-03', budgetType, {}, ...months);
+
+        expect(data.intervalData[2].variance).toBe(100);
+        expect(data.totalVariance).toBe(110);
+      });
+
+      it('reports no variance when the whole period is in the future', () => {
+        const data = calculateUpTo('2025-12', budgetType, {}, ...months);
+
+        expect(data.intervalData.map(month => month.variance)).toEqual([
+          null,
+          null,
+          null,
+        ]);
+        expect(
+          data.intervalData.map(month => month.cumulativeVariance),
+        ).toEqual([null, null, null]);
+        expect(data.totalVariance).toBe(0);
+      });
+
+      it('still counts them in budgeted, spent and balance', () => {
+        const future = calculateUpTo('2026-01', budgetType, {}, ...months);
+        const past = calculateUpTo('2026-12', budgetType, {}, ...months);
+
+        expect(future.totalBudgeted).toBe(past.totalBudgeted);
+        expect(future.totalSpent).toBe(past.totalSpent);
+        expect(future.intervalData.map(month => month.balance)).toEqual(
+          past.intervalData.map(month => month.balance),
+        );
+      });
     });
 
     it('returns zero totals for an empty period', () => {

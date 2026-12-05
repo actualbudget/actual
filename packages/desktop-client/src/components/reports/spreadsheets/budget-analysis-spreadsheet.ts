@@ -17,10 +17,17 @@ export type BudgetAnalysisIntervalData = {
   spent: number;
   balance: number;
   overspendingAdjustment: number;
-  /** Budgeted plus spent for this month alone, ignoring any carryover. */
-  variance: number;
-  /** Sum of `variance` from the start of the period through this month. */
-  cumulativeVariance: number;
+  /**
+   * Budgeted plus spent for this month alone, ignoring any carryover. `null`
+   * for months after the current one, whose unspent budget would otherwise
+   * read as being under budget.
+   */
+  variance: number | null;
+  /**
+   * Sum of `variance` from the start of the period through this month. `null`
+   * for months after the current one.
+   */
+  cumulativeVariance: number | null;
 };
 
 type BudgetAnalysisData = {
@@ -152,10 +159,13 @@ export function summarizeMonthCategories(
 
 export function calculateBudgetAnalysis({
   budgetType,
+  currentMonth,
   previousMonth,
   months,
 }: {
   budgetType: BudgetType;
+  /** Months after this one are left out of the variance. */
+  currentMonth: string;
   previousMonth: MonthCategoryTotals;
   months: Array<MonthCategoryTotals & { date: string }>;
 }): BudgetAnalysisData {
@@ -164,6 +174,7 @@ export function calculateBudgetAnalysis({
   let totalBudgeted = 0;
   let totalSpent = 0;
   let totalOverspendingAdjustment = 0;
+  let totalVariance = 0;
 
   // Seed the balance with what carries in from before the period
   let runningBalance = previousMonth.carryoverToNextMonth;
@@ -186,6 +197,11 @@ export function calculateBudgetAnalysis({
     totalSpent += spent;
     totalOverspendingAdjustment += overspendingAdjustment;
 
+    const isFutureMonth = date > currentMonth;
+    if (!isFutureMonth) {
+      totalVariance += budgeted + spent;
+    }
+
     intervalData.push({
       date,
       budgeted,
@@ -195,8 +211,8 @@ export function calculateBudgetAnalysis({
       // context only and not added here.
       balance: budgeted + spent + runningBalance,
       overspendingAdjustment,
-      variance: budgeted + spent,
-      cumulativeVariance: totalBudgeted + totalSpent,
+      variance: isFutureMonth ? null : budgeted + spent,
+      cumulativeVariance: isFutureMonth ? null : totalVariance,
     });
 
     // Months with no data have nothing to carry over, so the running balance
@@ -212,7 +228,7 @@ export function calculateBudgetAnalysis({
     intervalData,
     totalBudgeted,
     totalSpent,
-    totalVariance: totalBudgeted + totalSpent,
+    totalVariance,
     totalOverspendingAdjustment,
   };
 }
@@ -377,6 +393,13 @@ export function createBudgetAnalysisSpreadsheet({
       months.push({ date, ...(await fetchMonthTotals(date)) });
     }
 
-    setData(calculateBudgetAnalysis({ budgetType, previousMonth, months }));
+    setData(
+      calculateBudgetAnalysis({
+        budgetType,
+        currentMonth: monthUtils.currentMonth(),
+        previousMonth,
+        months,
+      }),
+    );
   };
 }

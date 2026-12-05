@@ -33,8 +33,10 @@ export function buildBudgetAnalysisCsv(
       integerToAmount(row.spent),
       ...(isTracking
         ? [
-            integerToAmount(row.variance),
-            integerToAmount(row.cumulativeVariance),
+            row.variance === null ? '' : integerToAmount(row.variance),
+            row.cumulativeVariance === null
+              ? ''
+              : integerToAmount(row.cumulativeVariance),
           ]
         : [integerToAmount(row.overspendingAdjustment)]),
       integerToAmount(row.balance),

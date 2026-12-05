@@ -153,7 +153,7 @@ function CustomTooltip({
               }
             />
           )}
-          {isTracking && (
+          {isTracking && data.variance !== null && (
             <AlignedText
               left={<Trans>Variance:</Trans>}
               right={
@@ -163,7 +163,7 @@ function CustomTooltip({
               }
             />
           )}
-          {showCumulativeVariance && (
+          {showCumulativeVariance && data.cumulativeVariance !== null && (
             <AlignedText
               left={
                 <SeriesLabel color={theme.reportsBlue}>
@@ -228,7 +228,9 @@ export function BudgetAnalysisGraph({
     item.spent,
     item.balance,
     item.overspendingAdjustment,
-    ...(drawCumulativeVariance ? [item.cumulativeVariance] : []),
+    ...(drawCumulativeVariance && item.cumulativeVariance !== null
+      ? [item.cumulativeVariance]
+      : []),
   ]);
 
   const leftPadding = computePadding(allValues, value =>

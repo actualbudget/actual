@@ -61,6 +61,19 @@ describe('buildBudgetAnalysisCsv', () => {
     );
   });
 
+  it('leaves variance cells empty for months after the current month', () => {
+    const future = {
+      ...rows[0],
+      date: '2024-03',
+      variance: null,
+      cumulativeVariance: null,
+    };
+
+    expect(lines(buildBudgetAnalysisCsv([future], 'tracking'))[1]).toBe(
+      '2024-03,1000,-750,,,250',
+    );
+  });
+
   it('handles negative spent values correctly', () => {
     // spent -110000 → -1100
     const fields = lines(buildBudgetAnalysisCsv(rows, 'envelope'))[2].split(

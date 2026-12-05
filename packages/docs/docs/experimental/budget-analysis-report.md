@@ -24,7 +24,7 @@ The report follows the rules of your budget type. On a tracking budget it works 
 - A category's balance, positive or negative, only carries into the next month if rollover is enabled for that category. Otherwise it starts over, so there is no **Overspending Adjustment** series.
 - **Variance** shows how far over or under budget you were for the selected period. It is your budgeted amount plus your spending, so a negative amount means you are over budget.
 - **Ending balance** only covers the last month of the period if your categories do not roll over, so it can differ a lot from the **Variance**. Both are shown in the summary, and the report card on your dashboard shows the **Variance**.
-- The **Cumulative Variance** line shows how the variance builds up month by month. The current month counts as under budget until you finish spending in it.
+- The **Cumulative Variance** line shows how the variance builds up month by month. The current month counts as under budget until you finish spending in it. Months after the current one are left out of the variance, so planning ahead does not make you look under budget.
 
 ## Display options
 

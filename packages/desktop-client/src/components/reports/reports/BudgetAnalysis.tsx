@@ -655,7 +655,8 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
                       <br />
                       Budgeted, spent and variance show totals over the period.
                       Variance is budgeted plus spent, so a negative amount
-                      means you are over budget. Ending balance shows the
+                      means you are over budget. Months after the current one
+                      are left out of the variance. Ending balance shows the
                       balance of the last month only, so without rollover it can
                       differ from the variance. You can filter by categories to
                       track changes in a specific area.
