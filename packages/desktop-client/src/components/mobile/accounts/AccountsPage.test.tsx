@@ -303,6 +303,17 @@ describe('AccountsPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('names a linked account that has not synced yet as linked', async () => {
+    renderAccountsPage({
+      accounts: [linkedAccount('Checking', { bank_sync_status: null })],
+      groups: [],
+    });
+
+    expect(
+      await screen.findByRole('option', { name: /^Linked Checking/ }),
+    ).toBeInTheDocument();
+  });
+
   it('shows a failed account as syncing while it is being retried', async () => {
     const failed = linkedAccount('Checking', { bank_sync_status: 'failed' });
     const { store } = renderAccountsPage({ accounts: [failed], groups: [] });

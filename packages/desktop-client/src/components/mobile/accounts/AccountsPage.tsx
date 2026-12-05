@@ -164,7 +164,7 @@ function SyncIndicator({ account, isPending }: SyncIndicatorProps) {
     return null;
   }
 
-  let label = t('Synced');
+  let label = account.bank_sync_status === 'ok' ? t('Synced') : t('Linked');
   let indicator = (
     <View
       aria-hidden
