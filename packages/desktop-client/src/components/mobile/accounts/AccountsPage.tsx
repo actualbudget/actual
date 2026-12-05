@@ -55,7 +55,7 @@ import * as bindings from '#spreadsheet/bindings';
 
 const ROW_HEIGHT = 50;
 const SECTION_ROW_HEIGHT = 42;
-const GROUP_ROW_HEIGHT = 44;
+const GROUP_ROW_HEIGHT = 40;
 const GUTTER_WIDTH = 14;
 const SYNC_DOT_SIZE = 8;
 
@@ -222,6 +222,7 @@ type AccountListItemProps = ComponentPropsWithoutRef<
   isUpdated: boolean;
   isPending: boolean;
   hasGutter: boolean;
+  isIndented: boolean;
   getBalanceQuery: (
     accountId: AccountEntity['id'],
   ) => Binding<'account', 'balance'>;
@@ -232,6 +233,7 @@ function AccountListItem({
   isUpdated,
   isPending,
   hasGutter,
+  isIndented,
   getBalanceQuery,
   onSelect,
   ...props
@@ -261,6 +263,7 @@ function AccountListItem({
             justifyContent: 'space-between',
             gap: spacing.sm,
             padding: `${spacing.sm}px ${spacing.lg}px`,
+            paddingLeft: isIndented ? spacing.lg * 2 : spacing.lg,
             borderRadius: 0,
           }}
           data-testid="account-list-item"
@@ -650,7 +653,7 @@ function AccountGroupRow({
   const Cheveron = isOpen ? SvgCheveronDown : SvgCheveronRight;
   const textStyle: CSSProperties = {
     fontSize: 15,
-    fontWeight: 600,
+    fontWeight: 500,
     color: theme.pageText,
   };
 
@@ -664,7 +667,7 @@ function AccountGroupRow({
         alignItems: 'center',
         minHeight: GROUP_ROW_HEIGHT,
         paddingRight: spacing.lg,
-        backgroundColor: theme.tableBackground,
+        backgroundColor: `color-mix(in srgb, ${theme.tableBackground}, ${theme.mobilePageBackground})`,
         borderBottom: `1px solid ${theme.tableBorder}`,
       }}
     >
@@ -838,6 +841,7 @@ const AccountList = forwardRef<HTMLDivElement, AccountListProps>(
             isUpdated={updatedAccounts && updatedAccounts.includes(account.id)}
             isPending={syncingAccountIds.includes(account.id)}
             hasGutter={isIndented || showSyncDot}
+            isIndented={isIndented}
             getBalanceQuery={getBalanceBinding}
             onSelect={onOpenAccount}
           />
