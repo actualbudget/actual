@@ -13,6 +13,7 @@ import { View } from '@actual-app/components/view';
 import { listen, send } from '@actual-app/core/platform/client/connection';
 import { isReviewedCurrency } from '@actual-app/core/shared/amount-encoding';
 import { currencies } from '@actual-app/core/shared/currencies';
+import { DEFAULT_RATE_PROVIDER } from '@actual-app/core/shared/exchange-rate';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   HistoryFilter,
@@ -33,6 +34,7 @@ import { rateSourceName } from '#util/rate-source';
 
 import { useCurrencyOptions } from './Currency';
 import { ExchangeRateHistory } from './ExchangeRateHistory';
+import { MissingRatesStatus } from './MissingRatesStatus';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 
@@ -118,6 +120,7 @@ export function ExchangeRateSettings() {
   const fxRef = useRef(fx);
   fxRef.current = fx;
   const [baseCurrency] = useSyncedPref('defaultCurrencyCode');
+  const [providerPref] = useSyncedPref('exchange-rates-provider');
   const currencyOptions = useCurrencyOptions();
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [version, setVersion] = useState(0);
@@ -646,6 +649,9 @@ export function ExchangeRateSettings() {
           'A fallback rate applies to its day only. A fetched rate for that day comes first; a fallback comes before an earlier fetched rate.',
         )}
       >
+        {(providerPref || DEFAULT_RATE_PROVIDER) !== 'none' && (
+          <MissingRatesStatus />
+        )}
         <Tabs
           selectedKey={quote}
           onSelectionChange={key => {
