@@ -1,3 +1,4 @@
+import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { runMutator } from '#server/mutators';
@@ -5,6 +6,8 @@ import * as prefs from '#server/prefs';
 
 import { app, writeFetchedRate, writeManualRate } from './app';
 import { startFxContext } from './context';
+import { lookupFrankfurter } from './frankfurter';
+import type * as Frankfurter from './frankfurter';
 import { ensureRate, forgetMissingRates } from './provider';
 import type * as Providers from './providers';
 import type { RateProvider } from './rate-provider';
@@ -21,6 +24,10 @@ vi.mock('./providers', async importOriginal => {
         : actual.readyProvider(id),
   };
 });
+vi.mock('./frankfurter', async importOriginal => ({
+  ...(await importOriginal<typeof Frankfurter>()),
+  lookupFrankfurter: vi.fn(),
+}));
 
 const day = '2026-03-11';
 
@@ -198,4 +205,39 @@ it('refuses an ensure request while multicurrency is off', async () => {
     app.handlers['exchange-rates/ensure']({ quoteCurrency: 'EUR', date: day }),
   ).rejects.toThrow('multicurrency-unavailable');
   expect(lookup).not.toHaveBeenCalled();
+});
+
+it('fetches from the selected provider and stores its source', async () => {
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'frankfurter',
+  });
+  vi.mocked(asyncStorage.getItem).mockResolvedValue(undefined);
+  vi.mocked(lookupFrankfurter).mockResolvedValue({ status: 'ok', rate: '0.9' });
+  expect(await ensureRate({ quoteCurrency: 'EUR', date: day })).toMatchObject({
+    status: 'inserted',
+    resolution: { rate: '0.9', source: 'plugin:frankfurter' },
+  });
+  expect(lookup).not.toHaveBeenCalled();
+  expect(lookupFrankfurter).toHaveBeenCalledWith(expect.anything(), {
+    signal: expect.anything(),
+    settings: {},
+  });
+});
+
+it('passes this device server URL to Frankfurter', async () => {
+  await db.update('preferences', {
+    id: 'exchange-rates-provider',
+    value: 'frankfurter',
+  });
+  vi.mocked(asyncStorage.getItem).mockResolvedValue({
+    frankfurter: { serverUrl: ' http://fx.lan:8080 ' },
+    'open-exchange-rates': { serverUrl: 'http://not.mine' },
+  });
+  vi.mocked(lookupFrankfurter).mockResolvedValue({ status: 'ok', rate: '0.9' });
+  await ensureRate({ quoteCurrency: 'EUR', date: day });
+  expect(lookupFrankfurter).toHaveBeenCalledWith(expect.anything(), {
+    signal: expect.anything(),
+    settings: { serverUrl: 'http://fx.lan:8080' },
+  });
 });
