@@ -373,6 +373,34 @@ describe('parseAmountFields unparseable amounts', () => {
     ).toEqual({ amount: null, outflow: null, inflow: null });
   });
 
+  it.each([
+    [
+      'a placeholder in the unused inflow column',
+      { outflow: '12.00', inflow: '-' },
+      { amount: -12, outflow: -12, inflow: 0 },
+    ],
+    [
+      'a placeholder in the unused outflow column',
+      { outflow: '-', inflow: '5.00' },
+      { amount: 5, outflow: 0, inflow: 5 },
+    ],
+  ])('keeps a split-mode row with %s', (_name, fields, expected) => {
+    expect(parseAmountFields(fields, true, false, '', false, '')).toEqual(
+      expected,
+    );
+  });
+
+  it.each([
+    [{ outflow: '-', inflow: '-' }],
+    [{ outflow: 'abc', inflow: 'N/A' }],
+  ])('rejects a split-mode row when neither column parses (%j)', fields => {
+    expect(parseAmountFields(fields, true, false, '', false, '')).toEqual({
+      amount: null,
+      outflow: null,
+      inflow: null,
+    });
+  });
+
   it('keeps coercing an empty amount to 0', () => {
     expect(
       parseAmountFields(

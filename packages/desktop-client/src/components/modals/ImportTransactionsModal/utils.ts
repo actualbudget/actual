@@ -240,8 +240,9 @@ export function parseAmountFields(
   // surface as "no amount" rather than silently coercing to 0, the same way
   // an oversized amount is rejected: importing such a row as 0 would corrupt
   // the data it stands for.
+  const hasText = (raw: unknown) => String(raw ?? '').trim() !== '';
   const unparseable = (raw: unknown, parsed: number | null) =>
-    parsed === null && String(raw ?? '').trim() !== '';
+    parsed === null && hasText(raw);
 
   // Determine the base value of the transaction from the amount or inflow/outflow fields
   if (splitMode && !inOutMode) {
@@ -249,14 +250,17 @@ export function parseAmountFields(
     // if that has a value, we never want to show a number in the
     // inflow. Same for `amount`; we choose outflow first and then inflow
     const parsedOutflow = parseAmount(trans.outflow, n => -Math.abs(n));
-    if (unparseable(trans.outflow, parsedOutflow)) {
+    const parsedInflow = parseAmount(trans.inflow, n => Math.abs(n));
+    // Bank files fill the unused column with a placeholder such as "-", so
+    // the row is unparseable only when neither column yields an amount.
+    if (
+      parsedOutflow === null &&
+      parsedInflow === null &&
+      (hasText(trans.outflow) || hasText(trans.inflow))
+    ) {
       return { amount: null, inflow: null, outflow: null };
     }
     value.outflow = parsedOutflow || 0;
-    const parsedInflow = parseAmount(trans.inflow, n => Math.abs(n));
-    if (unparseable(trans.inflow, parsedInflow)) {
-      return { amount: null, inflow: null, outflow: null };
-    }
     value.inflow = value.outflow ? 0 : parsedInflow || 0;
   } else {
     const parsedAmount = parseAmount(trans.amount, n => n);
