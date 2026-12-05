@@ -478,7 +478,7 @@ function expectToBeEditingField(
 }
 
 describe('Transactions', () => {
-  test('preview transactions show schedule name in notes', async () => {
+  test('preview transactions show schedule name prefixed in notes', async () => {
     const scheduleName = 'Monthly rent';
     schedules = [
       {
@@ -516,8 +516,54 @@ describe('Transactions', () => {
     });
 
     await waitFor(() => {
+      // The schedule name is shown with a prefix so it is not mistaken
+      // for a note that "disappears" once the transaction is posted (#9791).
       expect(queryField(container, 'notes', 'div', 0).textContent).toBe(
-        scheduleName,
+        `Schedule: ${scheduleName}`,
+      );
+    });
+  });
+
+  test('preview transactions with a real note show the note as-is', async () => {
+    schedules = [
+      {
+        id: 'schedule-1',
+        name: 'Monthly rent',
+        rule: 'rule-1',
+        next_date: '2017-01-01',
+        completed: false,
+        posts_transaction: false,
+        tombstone: false,
+        _payee: 'alice-id',
+        _account: accounts[0].id,
+        _amount: -1000,
+        _amountOp: 'is',
+        _date: '2017-01-01',
+        _conditions: [],
+        _actions: [],
+      },
+    ];
+
+    const previewTransaction: TransactionEntity = {
+      id: 'preview/schedule-1/2017-01-01',
+      account: accounts[0].id,
+      amount: -1000,
+      date: '2017-01-01',
+      payee: 'alice-id',
+      notes: 'Pay the landlord',
+      schedule: 'schedule-1',
+      cleared: false,
+      reconciled: false,
+    };
+
+    const { container } = renderTransactions({
+      transactions: [previewTransaction],
+      isAdding: false,
+    });
+
+    await waitFor(() => {
+      expect(queryField(container, 'notes', 'div', 0).textContent).toBe(
+        'Pay the landlord',
       );
     });
   });
