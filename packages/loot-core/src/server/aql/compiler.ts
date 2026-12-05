@@ -639,6 +639,27 @@ const compileFunction = saveStack('function', (state, func) => {
       }
       return args[0];
     }
+
+    // A split child matches whatever its parent's note matches: this returns
+    // the parent's note so a note condition can be checked against both the
+    // row and its parent (#4381). Only reached through `conditionsToAQL`;
+    // display and select code keep using the row's own `notes`.
+    case '$parentNotes': {
+      validateArgLength(args, 1);
+      if (state.implicitTableName !== 'transactions') {
+        throw new CompileError(
+          '$parentNotes is only supported on the transactions table',
+        );
+      }
+      return typed(
+        `IFNULL((` +
+          `SELECT _parent.notes FROM transactions _parent ` +
+          `WHERE _parent.id = ${state.implicitTableId}.parent_id` +
+          `), '')`,
+        'string',
+      );
+    }
+
     default:
       throw new CompileError(`Unknown function: ${name}`);
   }
