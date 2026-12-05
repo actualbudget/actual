@@ -155,6 +155,41 @@ actual budgets hold-next-month --month 2026-03 --amount 10000
 
 # Reset held funds
 actual budgets reset-hold --month 2026-03
+
+# Budget a category from its templates
+actual budgets apply-template --month 2026-03 --category <id>
+
+# Show the amount a category's templates would budget (in integer cents)
+actual budgets template-amount --month 2026-03 --category <id>
+```
+
+### Automations
+
+These commands read and write a category's [budget automations](../experimental/budget-automation.md) and its [end of month cleanup](../experimental/monthly-cleanup.md) roles. The JSON shapes are described in the [API reference](./reference.md#automations).
+
+`automations set` moves a category from template lines in its note to automations, and the template lines are no longer used. `automations get` and `automations get-cleanup` return an empty list for a category that still uses template lines. `automations set-cleanup` needs a category that already uses automations, so run `automations set` first. A cleanup group that no category uses is removed the next time cleanup roles are saved.
+
+```bash
+# List the automations of a category
+actual automations get <categoryId>
+
+# Replace the automations of a category (inline JSON, amounts in integer cents)
+actual automations set <categoryId> --data '[{"type":"periodic","amount":7550,"period":{"period":"month","amount":1}}]'
+
+# Replace the automations of a category (from file)
+actual automations set <categoryId> --file automations.json
+
+# List the cleanup roles of a category
+actual automations get-cleanup <categoryId>
+
+# Replace the cleanup roles of a category
+actual automations set-cleanup <categoryId> --data '[{"role":"source"}]'
+
+# List cleanup groups
+actual automations cleanup-groups
+
+# Create a cleanup group
+actual automations create-cleanup-group --name "Bills"
 ```
 
 ### Categories
