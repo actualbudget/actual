@@ -250,21 +250,27 @@ function toInternal(debug: string, index: number, value: unknown): Template {
       if (!isRecord(value.period)) {
         fail(debug, index, 'needs a "period"');
       }
-      const period = createReader(debug, index, value.period);
+      const periodReader = createReader(debug, index, value.period);
+      const period = {
+        period: periodReader.oneOf('period', [
+          'day',
+          'week',
+          'month',
+          'year',
+        ] as const),
+        amount: periodReader.integer('amount', { min: 1 }),
+      };
+      const isMonthly = period.period === 'month' && period.amount === 1;
       return {
         ...prioritised,
         type: 'periodic',
         amount: integerToAmount(read.integer('amount')),
-        period: {
-          period: period.oneOf('period', [
-            'day',
-            'week',
-            'month',
-            'year',
-          ] as const),
-          amount: period.integer('amount', { min: 1 }),
-        },
-        starting: read.optionalDay('starting') ?? '',
+        period,
+        starting:
+          read.optionalDay('starting') ??
+          (isMonthly
+            ? ''
+            : monthUtils.firstDayOfMonth(monthUtils.currentMonth())),
       };
     }
     case 'by': {

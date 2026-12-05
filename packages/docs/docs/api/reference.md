@@ -643,6 +643,7 @@ An automation is an object with a `type` and the fields for that type. Amounts a
 | `goal`          | `amount`                                                                        |                                                     |
 
 - Every type also accepts a `description`.
+- `starting` on a `periodic` automation is the date the interval is counted from. Left out, an automation that repeats every month budgets in every month, and any other interval starts on the first day of the current month.
 - `priority` defaults to `1`. Lower priorities are budgeted first. A priority of `0` can budget more than is available.
 - `category` on a `percentage` automation is the `id` or name of an income category, `'all income'` or `'available funds'`. A name is stored and returned as the category `id`. `percent` is above `0` and up to `100`.
 - `adjustmentType` is `'percent'` or `'fixed'`. A `'fixed'` `adjustment` is an amount. A `'percent'` `adjustment` is above `-100` and up to `1000`.
