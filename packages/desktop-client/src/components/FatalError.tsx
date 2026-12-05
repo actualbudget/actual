@@ -10,7 +10,7 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { LazyLoadFailedError } from '@actual-app/core/shared/errors';
-import { isElectron } from '@actual-app/core/shared/platform';
+import * as Platform from '@actual-app/core/shared/platform';
 
 import { useModalState } from '#hooks/useModalState';
 
@@ -83,7 +83,7 @@ function RenderSimple({ error }: RenderSimpleProps) {
       </Text>
     );
   } else if ('BackendInitFailure' in error && error.BackendInitFailure) {
-    msg = isElectron ? (
+    msg = Platform.isElectron ? (
       <Text>
         <Trans>
           Actual's backend process failed to start or stopped unexpectedly.
@@ -385,7 +385,9 @@ export function FatalError({ error: rawError }: FatalErrorProps) {
 
         <Paragraph>
           <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-            {isDocumentDirError && isElectron && <ChooseDocumentDirButton />}
+            {isDocumentDirError && Platform.isElectron && (
+              <ChooseDocumentDirButton />
+            )}
             <Button onPress={() => window.Actual.relaunch()}>
               <Trans>Restart app</Trans>
             </Button>
