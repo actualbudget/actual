@@ -184,7 +184,10 @@ export function LineGraph({
     .map(c => c[balanceTypeOp])
     .reduce((acc, cur) => (Math.abs(cur) > Math.abs(acc) ? cur : acc), 0);
 
-  const leftMargin = Math.abs(largestValue) > 1000000 ? 20 : 5;
+  // The wide margin only makes room for the Y axis labels, which are not
+  // drawn in compact (dashboard) mode, so skip it there. The base margin
+  // of 5 stays so the line and dots don't clip at the left edge.
+  const leftMargin = !compact && Math.abs(largestValue) > 1000000 ? 20 : 5;
 
   const trendLines = showTrendLines
     ? computeTrendLines(data.intervalData, data.legend)
