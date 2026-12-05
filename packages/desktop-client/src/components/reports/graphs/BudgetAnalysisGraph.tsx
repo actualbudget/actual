@@ -294,7 +294,8 @@ export function BudgetAnalysisGraph({
             stroke={theme.reportsBlue}
             strokeWidth={2}
             name={cumulativeVarianceLabel}
-            dot={false}
+            // A line needs two points, so a lone value would only show on hover
+            dot={hasSingleCumulativeVariance(graphData)}
             animationDuration={1000}
           />
         );
@@ -387,5 +388,17 @@ export function BudgetAnalysisGraph({
         );
       }}
     </Container>
+  );
+}
+
+/**
+ * Whether exactly one month has a cumulative variance. Months after the current
+ * one have none, so the line can be left with a single point to draw.
+ */
+export function hasSingleCumulativeVariance(
+  intervalData: BudgetAnalysisIntervalData[],
+): boolean {
+  return (
+    intervalData.filter(month => month.cumulativeVariance !== null).length === 1
   );
 }

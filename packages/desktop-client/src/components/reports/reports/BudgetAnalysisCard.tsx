@@ -19,6 +19,7 @@ import { calculateTimeRange } from '#components/reports/reportRanges';
 import { createBudgetAnalysisSpreadsheet } from '#components/reports/spreadsheets/budget-analysis-spreadsheet';
 import { useReport } from '#components/reports/useReport';
 import { useBudgetType } from '#hooks/useBudgetType';
+import { useCurrentMonth } from '#hooks/useCurrentMonth';
 import { useFormat } from '#hooks/useFormat';
 
 type BudgetAnalysisCardProps = {
@@ -41,6 +42,7 @@ export function BudgetAnalysisCard({
   const [nameMenuOpen, setNameMenuOpen] = useState(false);
 
   const budgetType = useBudgetType();
+  const currentMonth = useCurrentMonth();
 
   const timeFrame = meta?.timeFrame ?? {
     start: monthUtils.subMonths(monthUtils.currentMonth(), 5),
@@ -62,6 +64,7 @@ export function BudgetAnalysisCard({
       endDate,
       showHiddenCategories: meta?.showHiddenCategories ?? false,
       budgetType,
+      currentMonth,
     });
   }, [
     meta?.conditions,
@@ -70,6 +73,7 @@ export function BudgetAnalysisCard({
     startDate,
     endDate,
     budgetType,
+    currentMonth,
   ]);
 
   const data = useReport('default', getGraphData);

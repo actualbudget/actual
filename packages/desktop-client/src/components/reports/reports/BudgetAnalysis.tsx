@@ -40,6 +40,7 @@ import {
 import { useReport } from '#components/reports/useReport';
 import { fromDateRepr } from '#components/reports/util';
 import { useBudgetType } from '#hooks/useBudgetType';
+import { useCurrentMonth } from '#hooks/useCurrentMonth';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
@@ -211,6 +212,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
   const firstDayOfWeekIdx = _firstDayOfWeekIdx || '0';
 
   const budgetType = useBudgetType();
+  const currentMonth = useCurrentMonth();
 
   // Normalize in case a persisted timeFrame still holds `yyyy-MM-dd` values.
   const calculateIsConcise = (start: string, end: string) => {
@@ -304,6 +306,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
         endDate,
         showHiddenCategories,
         budgetType,
+        currentMonth,
       }),
     [
       conditions,
@@ -312,6 +315,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
       endDate,
       showHiddenCategories,
       budgetType,
+      currentMonth,
     ],
   );
 

@@ -689,6 +689,48 @@ vi.mock('@actual-app/core/platform/client/connection', () => ({
   send: vi.fn(),
 }));
 
+describe('createBudgetAnalysisSpreadsheet current month', () => {
+  const food = makeCategory({ id: 'food', name: 'Food' });
+
+  function run(currentMonth: string) {
+    return runSpreadsheet(
+      { endDate: '2026-02-28', budgetType: 'tracking', currentMonth },
+      (name, args) =>
+        name === 'get-categories'
+          ? { list: [food], grouped: [] }
+          : [
+              { name: 'sheet!budget-food', value: 100 },
+              {
+                name: 'sheet!sum-amount-food',
+                value: args.month === '2026-01' ? -70 : 0,
+              },
+            ],
+    );
+  }
+
+  it('leaves months after the given current month out of the variance', async () => {
+    const data = await run('2026-01');
+
+    expect(
+      data.intervalData.map(
+        (month: { variance: number | null }) => month.variance,
+      ),
+    ).toEqual([30, null]);
+    expect(data.totalVariance).toBe(30);
+  });
+
+  it('counts a month once it becomes the current month', async () => {
+    const data = await run('2026-02');
+
+    expect(
+      data.intervalData.map(
+        (month: { variance: number | null }) => month.variance,
+      ),
+    ).toEqual([30, 100]);
+    expect(data.totalVariance).toBe(130);
+  });
+});
+
 describe('createBudgetAnalysisSpreadsheet fetching', () => {
   const food = makeCategory({ id: 'food', name: 'Food' });
 
@@ -722,6 +764,7 @@ describe('createBudgetAnalysisSpreadsheet fetching', () => {
         startDate: '2026-01-01',
         endDate: '2026-03-31',
         budgetType,
+        currentMonth: '2026-12',
       })(null as never, setData);
 
       expect(maxInFlight).toBe(1);
@@ -753,6 +796,7 @@ async function runSpreadsheet(
     startDate: '2026-01-01',
     endDate: '2026-01-31',
     budgetType: 'envelope',
+    currentMonth: '2026-12',
     ...props,
   })(null as never, setData);
 

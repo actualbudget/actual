@@ -46,6 +46,8 @@ type createBudgetAnalysisSpreadsheetProps = {
   endDate: string;
   showHiddenCategories?: boolean;
   budgetType: BudgetType;
+  /** Months after this one are left out of the variance. */
+  currentMonth: string;
 };
 
 export function isBaseCategory(
@@ -240,6 +242,7 @@ export function createBudgetAnalysisSpreadsheet({
   endDate,
   showHiddenCategories = false,
   budgetType,
+  currentMonth,
 }: createBudgetAnalysisSpreadsheetProps) {
   return async (
     spreadsheet: ReturnType<typeof useSpreadsheet>,
@@ -396,7 +399,7 @@ export function createBudgetAnalysisSpreadsheet({
     setData(
       calculateBudgetAnalysis({
         budgetType,
-        currentMonth: monthUtils.currentMonth(),
+        currentMonth,
         previousMonth,
         months,
       }),
