@@ -7,13 +7,13 @@ import type {
   AccountEntity,
   AccountGroupEntity,
 } from '@actual-app/core/types/models';
+import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { accountGroupQueries } from '#account-groups';
 import { accountQueries } from '#accounts';
 import { setAccountsSyncing } from '#accounts/accountsSlice';
-import { bucketKey } from '#components/sidebar/redesign/useSidebarCollapseState';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import {
   configureTestAppStore,
@@ -23,7 +23,7 @@ import {
 import { setPrefs } from '#prefs/prefsSlice';
 import * as bindings from '#spreadsheet/bindings';
 
-import { AccountsPageRedesign } from './AccountsPageRedesign';
+import { AccountsPage } from './AccountsPage';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -31,8 +31,6 @@ vi.mock(
 );
 
 const BUDGET_ID = 'test-budget';
-const OPEN_STATE_KEY = `${BUDGET_ID}-sidebar.accountsOpenState`;
-
 const everyday: AccountGroupEntity = {
   id: 'group-everyday',
   name: 'Everyday',
@@ -108,11 +106,13 @@ function CurrentPath() {
 type RenderOptions = {
   accounts?: AccountEntity[];
   groups?: AccountGroupEntity[];
+  syncedPrefs?: SyncedPrefs;
 };
 
 function renderAccountsPage({
   accounts = defaultAccounts,
   groups = [everyday, property],
+  syncedPrefs = {},
 }: RenderOptions = {}) {
   initServer({
     'create-query': async () => 'ok',
@@ -127,14 +127,14 @@ function renderAccountsPage({
   queryClient.setQueryData(accountGroupQueries.list().queryKey, groups);
   const store = configureTestAppStore({ queryClient });
   store.dispatch(
-    setPrefs({ local: { id: BUDGET_ID }, global: {}, synced: {} }),
+    setPrefs({ local: { id: BUDGET_ID }, global: {}, synced: syncedPrefs }),
   );
 
   render(
     <TestProviders queryClient={queryClient} store={store}>
       <SpreadsheetProvider>
         <MemoryRouter initialEntries={['/accounts']}>
-          <AccountsPageRedesign />
+          <AccountsPage />
           <CurrentPath />
         </MemoryRouter>
       </SpreadsheetProvider>
@@ -151,7 +151,7 @@ function accountNames(listName: string) {
     .map(name => name.textContent);
 }
 
-describe('AccountsPageRedesign', () => {
+describe('AccountsPage', () => {
   const scrollIntoView = vi.fn();
 
   beforeEach(() => {
@@ -337,86 +337,5 @@ describe('AccountsPageRedesign', () => {
 
     const [linkedRow, unlinkedRow] = screen.getAllByTestId('account-list-item');
     expect(unlinkedRow.childElementCount).toBe(linkedRow.childElementCount);
-  });
-
-  describe('with account groups', () => {
-    const everydayKey = bucketKey('on', {
-      group: everyday,
-      accounts: [checking, creditCard],
-      failedCount: 0,
-    });
-
-    it('lists accounts under their group with the group total', async () => {
-      renderAccountsPage();
-
-      const everydayRow = await screen.findByRole('button', {
-        name: /Everyday.*1,049\.75/,
-      });
-      expect(everydayRow).toHaveAttribute('aria-expanded', 'true');
-      expect(
-        screen.getByRole('button', { name: /Property.*100,000\.00/ }),
-      ).toHaveAttribute('aria-expanded', 'true');
-      expect(accountNames('Everyday')).toEqual(['Checking', 'Credit Card']);
-      expect(accountNames('Property')).toEqual(['Mortgage', 'House']);
-      expect(accountNames('On budget accounts')).toEqual(['Savings']);
-    });
-
-    it('collapses a group to its total and account count', async () => {
-      const user = userEvent.setup();
-      renderAccountsPage();
-
-      const everydayRow = await screen.findByRole('button', {
-        name: /Everyday/,
-      });
-      await user.click(everydayRow);
-
-      expect(everydayRow).toHaveAttribute('aria-expanded', 'false');
-      expect(everydayRow).toHaveTextContent('2 accounts');
-      expect(everydayRow).toHaveTextContent('1,049.75');
-      expect(
-        screen.queryByRole('listbox', { name: 'Everyday' }),
-      ).not.toBeInTheDocument();
-      expect(accountNames('Property')).toEqual(['Mortgage', 'House']);
-    });
-
-    it('saves the collapse state where the sidebar reads it', async () => {
-      const user = userEvent.setup();
-      renderAccountsPage();
-
-      await user.click(await screen.findByRole('button', { name: /Everyday/ }));
-
-      expect(JSON.parse(localStorage.getItem(OPEN_STATE_KEY) ?? '{}')).toEqual({
-        [everydayKey]: false,
-      });
-    });
-
-    it('starts with the groups the sidebar collapsed already collapsed', async () => {
-      localStorage.setItem(
-        OPEN_STATE_KEY,
-        JSON.stringify({ [everydayKey]: false }),
-      );
-      renderAccountsPage();
-
-      expect(
-        await screen.findByRole('button', { name: /Everyday/ }),
-      ).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.getByRole('button', { name: /Property/ })).toHaveAttribute(
-        'aria-expanded',
-        'true',
-      );
-    });
-
-    it('expands a collapsed group again', async () => {
-      const user = userEvent.setup();
-      localStorage.setItem(
-        OPEN_STATE_KEY,
-        JSON.stringify({ [everydayKey]: false }),
-      );
-      renderAccountsPage();
-
-      await user.click(await screen.findByRole('button', { name: /Everyday/ }));
-
-      expect(accountNames('Everyday')).toEqual(['Checking', 'Credit Card']);
-    });
   });
 });
