@@ -30,6 +30,7 @@ import {
 } from '#components/budget/goals/reducer';
 import { isBlockingAutomationError } from '#components/budget/goals/validateAutomation';
 import type { AutomationErrorKind } from '#components/budget/goals/validateAutomation';
+import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/CalculatorKeyboard';
 
 import { NON_CONTRIBUTION_TYPES, TypePicker } from './TypePicker';
 
@@ -62,6 +63,12 @@ const MOBILE_TOUCH_FIELDS_CLASS = css({
     '& input[type="date"], & input[type="month"]': {
       width: '100%',
     },
+  },
+  // Room to scroll a field above the open mobile calculator keypad
+  '&:has(input[inputmode="none"]:focus)::after': {
+    content: '""',
+    flexShrink: 0,
+    height: CALCULATOR_KEYBOARD_HEIGHT,
   },
 });
 
