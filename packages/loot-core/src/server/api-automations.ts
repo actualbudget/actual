@@ -656,7 +656,5 @@ export function cleanupToInternal(
   for (const row of rows) {
     unique.set(`${row.role}|${row.groupId ?? ''}`, row);
   }
-  return [...unique.values()].filter(
-    row => row.role !== 'overspend' || !unique.has(`sink|${row.groupId}`),
-  );
+  return [...unique.values()];
 }

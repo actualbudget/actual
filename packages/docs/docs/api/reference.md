@@ -664,7 +664,7 @@ A cleanup role is an object that says how a category takes part in the end of mo
 | `sink`      | `groupId` (optional), `weight` (default `1`) |
 | `overspend` | `groupId`                                    |
 
-`groupId` is the `id` of a cleanup group. Leave it out, or pass `null`, for a role that is not part of a group. When two entries have the same `role` and `groupId`, the last one is used. A category cannot be both a `sink` and an `overspend` in the same group. When both are given, the `sink` is kept.
+`groupId` is the `id` of a cleanup group. For `source` and `sink`, leave it out or pass `null` for a role that is not part of a group. `overspend` always needs a group. When two entries have the same `role` and `groupId`, the last one is used.
 
 #### Methods
 
