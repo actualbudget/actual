@@ -815,8 +815,7 @@ test.describe('Native finance workflows', () => {
       .getByRole('link', { name: /^All accounts/ })
       .textContent();
     await keepBothButtons.first().click();
-    await expect(keepBothButtons).toHaveCount(0);
-    await expect(keepBothButtons.first()).toBeVisible();
+    await expect(keepBothButtons).toHaveCount(candidateCount - 1);
     expect(
       await page.getByRole('link', { name: /^All accounts/ }).textContent(),
     ).toBe(allAccountsBalance);
@@ -861,6 +860,83 @@ test.describe('Native finance workflows', () => {
     await expect(page.getByText('Review status: Deferred')).toBeVisible();
     await page.getByRole('button', { name: 'Reopen' }).click();
     await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+  });
+
+  test('queues duplicate merges by score without changing the ledger until apply', async () => {
+    for (const [payee, debit, copies] of [
+      ['Batch duplicate cafe', '23.45', 2],
+      ['Batch duplicate market', '34.56', 2],
+      ['Batch ambiguous transit', '4.56', 3],
+    ] as const) {
+      for (let copy = 0; copy < copies; copy++) {
+        await accountPage.createSingleTransaction({
+          date: '01/01/2016',
+          payee,
+          debit,
+        });
+      }
+    }
+    const balanceBefore = await accountPage.accountBalance.textContent();
+    await page.getByRole('button', { name: 'Review duplicates' }).click();
+    const dialog = page.getByRole('dialog');
+    const cafe = dialog
+      .getByRole('group')
+      .filter({ hasText: 'Batch duplicate cafe' });
+    const market = dialog
+      .getByRole('group')
+      .filter({ hasText: 'Batch duplicate market' });
+    const ambiguous = dialog
+      .getByRole('group')
+      .filter({ hasText: 'Batch ambiguous transit' });
+    await expect(cafe).toContainText('Score: 95');
+    await expect(ambiguous).toHaveCount(3);
+
+    const ambiguousQueueButtons = ambiguous.getByRole('button', {
+      name: 'Queue merge',
+      exact: true,
+    });
+    await ambiguousQueueButtons.first().click();
+    await expect(ambiguousQueueButtons.first()).toBeDisabled();
+    await ambiguous.getByRole('button', { name: 'Unqueue merge' }).click();
+    await expect(ambiguousQueueButtons.first()).toBeEnabled();
+
+    const threshold = dialog.getByRole('spinbutton', { name: 'Minimum score' });
+    const autoQueue = dialog.getByRole('button', { name: 'Queue by score' });
+    await threshold.fill('96');
+    await autoQueue.click();
+    await expect(
+      cafe.getByRole('button', { name: 'Queue merge' }),
+    ).toBeEnabled();
+
+    await cafe.getByRole('button', { name: 'Queue merge' }).click();
+    await expect(
+      cafe.getByRole('button', { name: 'Unqueue merge' }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText('Finding possible duplicates…'),
+    ).not.toBeVisible();
+    await expect(
+      market.getByRole('button', { name: 'Queue merge' }),
+    ).toBeEnabled();
+
+    await threshold.fill('95');
+    await autoQueue.click();
+    await expect(
+      market.getByRole('button', { name: 'Unqueue merge' }),
+    ).toBeVisible();
+    await expect(
+      ambiguous.getByRole('button', { name: 'Unqueue merge' }),
+    ).toHaveCount(0);
+    expect(await accountPage.accountBalance.textContent()).toBe(balanceBefore);
+
+    await dialog.getByRole('button', { name: /^Merge queued pairs/ }).click();
+    await expect(dialog.getByText(/^Merged \d+ duplicate pairs/)).toBeVisible();
+    await expect(cafe).toHaveCount(0);
+    await expect(market).toHaveCount(0);
+    await expect(ambiguous).toHaveCount(3);
+    await expect(accountPage.accountBalance).not.toHaveText(
+      balanceBefore ?? '',
+    );
   });
 
   test('attaches Amazon email details and categorizes without sharing private notes', async () => {

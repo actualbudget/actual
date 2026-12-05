@@ -9,9 +9,10 @@ import { mutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 import { createSchedule, updateSchedule } from '#server/schedules/app';
 import { getServer } from '#server/server-config';
+import { batchMessages } from '#server/sync';
 import { batchUpdateTransactions } from '#server/transactions';
 import { mergeTransactions } from '#server/transactions/merge';
-import { undoable } from '#server/undo';
+import { undoable, withUndo } from '#server/undo';
 import {
   withFinanceReviewDecision,
   withoutFinanceReviewDecision,
@@ -55,6 +56,7 @@ import type {
   FinanceCategorizationStatus,
   FinanceReviewDecision,
   FinanceReviewDecisionRecord,
+  NativeReconciliationCandidate,
 } from '#types/finance';
 import type {
   PayeeEntity,
@@ -67,10 +69,15 @@ import type {
 import { applyFinanceCategorization } from './categorization';
 import {
   listNativeReconciliationCandidates,
+  maximumReconciliationCandidates,
   scoreNativeReconciliationPair,
 } from './reconciliation';
 
 type ReconciliationDecision = 'merge' | 'keep-both' | 'deferred';
+type ReconciliationSelection = Pick<
+  NativeReconciliationCandidate,
+  'candidateKey' | 'fingerprint'
+>;
 
 export function isReconciliationDecision(
   value: unknown,
@@ -81,6 +88,7 @@ export function isReconciliationDecision(
 export type FinanceHandlers = {
   'finance/reconciliation-list': typeof listNativeReconciliationCandidates;
   'finance/reconciliation-decide': typeof decideNativeReconciliationCandidate;
+  'finance/reconciliation-merge-batch': typeof mergeNativeReconciliationBatch;
   'finance/recurring/get-decisions': typeof getRecurringReviewDecisions;
   'finance/recurring/save-decision': typeof saveRecurringReviewDecision;
   'finance/recurring/reopen-decision': typeof reopenRecurringReviewDecision;
@@ -220,13 +228,39 @@ async function decideNativeReconciliationCandidate({
     return { status: 'stale' as const };
   }
 
+  const pair = await getFreshReconciliationPair(candidate);
+  if (!pair) {
+    return { status: 'stale' as const };
+  }
+
+  if (decision === 'merge') {
+    const keptTransactionId = await mergeReconciliationPair(pair);
+    return { status: 'merged' as const, keptTransactionId };
+  }
+
+  const storedDecision: FinanceReviewDecision =
+    decision === 'keep-both' ? 'keep-both' : 'deferred';
+  await prefs.saveFinanceMetadata(
+    withFinanceReviewDecision(prefs.getFinanceMetadata(), {
+      candidateKey,
+      decision: storedDecision,
+      feature: 'reconciliation',
+      updatedAt: new Date().toISOString(),
+    }),
+  );
+  return { status: storedDecision };
+}
+
+async function getFreshReconciliationPair(
+  candidate: NativeReconciliationCandidate,
+) {
   const [left, right] = await Promise.all(
     candidate.transactionIds.map(transactionId =>
       db.getTransaction(transactionId),
     ),
   );
   if (!left || !right) {
-    return { status: 'stale' as const };
+    return null;
   }
 
   const payeeIds = [left.payee, right.payee].filter(
@@ -246,41 +280,87 @@ async function decideNativeReconciliationCandidate({
   );
   if (
     !freshCandidate ||
-    freshCandidate.candidateKey !== candidateKey ||
-    freshCandidate.fingerprint !== fingerprint
+    freshCandidate.candidateKey !== candidate.candidateKey ||
+    freshCandidate.fingerprint !== candidate.fingerprint
   ) {
-    return { status: 'stale' as const };
+    return null;
   }
 
-  if (decision === 'merge') {
-    const leftHasImportEvidence = Boolean(
-      left.imported_id || left.imported_payee,
-    );
-    const rightHasImportEvidence = Boolean(
-      right.imported_id || right.imported_payee,
-    );
-    let preferredFieldsTransactionId: string | undefined;
-    if (leftHasImportEvidence !== rightHasImportEvidence) {
-      preferredFieldsTransactionId = leftHasImportEvidence ? right.id : left.id;
+  return [left, right] as const;
+}
+
+function mergeReconciliationPair(
+  pair: readonly [TransactionEntity, TransactionEntity],
+) {
+  const [left, right] = pair;
+  const leftHasImportEvidence = Boolean(
+    left.imported_id || left.imported_payee,
+  );
+  const rightHasImportEvidence = Boolean(
+    right.imported_id || right.imported_payee,
+  );
+  const preferredFieldsTransactionId =
+    leftHasImportEvidence === rightHasImportEvidence
+      ? undefined
+      : leftHasImportEvidence
+        ? right.id
+        : left.id;
+  return mergeTransactions(
+    pair.map(({ id }) => ({ id })),
+    {
+      preferredFieldsTransactionId,
+    },
+  );
+}
+
+async function mergeNativeReconciliationBatch(
+  selections: readonly ReconciliationSelection[],
+) {
+  if (
+    !Array.isArray(selections) ||
+    selections.length === 0 ||
+    selections.length > maximumReconciliationCandidates ||
+    selections.some(
+      selection =>
+        typeof selection?.candidateKey !== 'string' ||
+        typeof selection.fingerprint !== 'string',
+    )
+  ) {
+    return { status: 'invalid' as const };
+  }
+
+  const candidates = new Map(
+    (await listNativeReconciliationCandidates()).map(candidate => [
+      candidate.candidateKey,
+      candidate,
+    ]),
+  );
+  const selectedTransactionIds = new Set<string>();
+  const pairs: Array<readonly [TransactionEntity, TransactionEntity]> = [];
+  for (const { candidateKey, fingerprint } of selections) {
+    const candidate = candidates.get(candidateKey);
+    if (!candidate || candidate.fingerprint !== fingerprint) {
+      return { status: 'stale' as const };
     }
-    const keptTransactionId = await mergeTransactions(
-      candidate.transactionIds.map(id => ({ id })),
-      { preferredFieldsTransactionId },
-    );
-    return { status: 'merged' as const, keptTransactionId };
+    if (candidate.transactionIds.some(id => selectedTransactionIds.has(id))) {
+      return { status: 'conflict' as const };
+    }
+    const pair = await getFreshReconciliationPair(candidate);
+    if (!pair) {
+      return { status: 'stale' as const };
+    }
+    candidate.transactionIds.forEach(id => selectedTransactionIds.add(id));
+    pairs.push(pair);
   }
 
-  const storedDecision: FinanceReviewDecision =
-    decision === 'keep-both' ? 'keep-both' : 'deferred';
-  await prefs.saveFinanceMetadata(
-    withFinanceReviewDecision(prefs.getFinanceMetadata(), {
-      candidateKey,
-      decision: storedDecision,
-      feature: 'reconciliation',
-      updatedAt: new Date().toISOString(),
+  await withUndo(() =>
+    batchMessages(async () => {
+      for (const pair of pairs) {
+        await mergeReconciliationPair(pair);
+      }
     }),
   );
-  return { status: storedDecision };
+  return { status: 'merged' as const, count: pairs.length };
 }
 
 export const app = createApp<FinanceHandlers>();
@@ -289,6 +369,10 @@ app.method('finance/reconciliation-list', listNativeReconciliationCandidates);
 app.method(
   'finance/reconciliation-decide',
   mutator(undoable(decideNativeReconciliationCandidate)),
+);
+app.method(
+  'finance/reconciliation-merge-batch',
+  mutator(mergeNativeReconciliationBatch),
 );
 
 const recurringReviewDecisions = ['deferred', 'rejected', 'applied'] as const;

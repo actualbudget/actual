@@ -225,6 +225,18 @@ test('runtime-validates every native reconciliation decision value', () => {
 });
 
 describe('native reconciliation ledger decisions', () => {
+  async function insertSecondDuplicatePair(amount = -3999) {
+    for (const id of ['second-left', 'second-right']) {
+      await db.insertTransaction({
+        id,
+        account: 'checking',
+        amount,
+        date: '2026-07-10',
+        payee: 'manual-payee',
+      });
+    }
+  }
+
   beforeEach(async () => {
     await global.emptyDatabase()();
     prefs.unloadPrefs();
@@ -300,6 +312,98 @@ describe('native reconciliation ledger decisions', () => {
 
     expect(await currentTransactions()).toHaveLength(2);
     expect(await app.handlers['finance/reconciliation-list']()).toEqual([]);
+  });
+
+  test('merges independent duplicate pairs as one undoable action', async () => {
+    await insertSecondDuplicatePair();
+    const before = await currentTransactions();
+    const candidates = await app.handlers['finance/reconciliation-list']();
+    expect(candidates).toHaveLength(2);
+
+    const result = await runHandler(
+      app.handlers['finance/reconciliation-merge-batch'],
+      candidates.map(({ candidateKey, fingerprint }) => ({
+        candidateKey,
+        fingerprint,
+      })),
+    );
+
+    expect(result).toEqual({ status: 'merged', count: 2 });
+    expect(await currentTransactions()).toMatchObject([
+      { id: 'provider', imported_id: 'bank-123', notes: 'User note' },
+      { id: 'second-right' },
+    ]);
+    await runMutator(() => undo());
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test('leaves the entire batch unchanged if one pair is stale', async () => {
+    await insertSecondDuplicatePair();
+    const candidates = await app.handlers['finance/reconciliation-list']();
+    await db.updateTransaction({ id: 'second-left', notes: 'New evidence' });
+    const before = await currentTransactions();
+
+    expect(
+      await runHandler(
+        app.handlers['finance/reconciliation-merge-batch'],
+        candidates,
+      ),
+    ).toEqual({ status: 'stale' });
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test('does not commit staged edits when a later pair throws', async () => {
+    await insertSecondDuplicatePair();
+    const candidates = await app.handlers['finance/reconciliation-list']();
+    const before = await currentTransactions();
+    const updateTransaction = db.updateTransaction;
+    const failure = vi
+      .spyOn(db, 'updateTransaction')
+      .mockImplementation(transaction => {
+        if (transaction.id === 'second-right') {
+          throw new Error('Synthetic merge failure');
+        }
+        return updateTransaction(transaction);
+      });
+
+    try {
+      await expect(
+        runHandler(
+          app.handlers['finance/reconciliation-merge-batch'],
+          candidates,
+        ),
+      ).rejects.toThrow('Synthetic merge failure');
+    } finally {
+      failure.mockRestore();
+    }
+
+    expect(await currentTransactions()).toEqual(before);
+    await db.updateTransaction({ id: 'second-right', notes: 'Later edit' });
+    expect(await currentTransactions()).toEqual(
+      before.map(transaction =>
+        transaction.id === 'second-right'
+          ? { ...transaction, notes: 'Later edit' }
+          : transaction,
+      ),
+    );
+  });
+
+  test('rejects a batch that reuses a transaction across pairs', async () => {
+    await insertSecondDuplicatePair(-1299);
+    const before = await currentTransactions();
+    const candidates = await app.handlers['finance/reconciliation-list']();
+    const overlapping = candidates.filter(candidate =>
+      candidate.transactionIds.includes('manual'),
+    );
+    expect(overlapping).toHaveLength(3);
+
+    expect(
+      await runHandler(
+        app.handlers['finance/reconciliation-merge-batch'],
+        overlapping,
+      ),
+    ).toEqual({ status: 'conflict' });
+    expect(await currentTransactions()).toEqual(before);
   });
 });
 

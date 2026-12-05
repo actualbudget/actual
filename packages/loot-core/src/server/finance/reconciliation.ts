@@ -10,7 +10,7 @@ import type {
 } from '#types/finance';
 import type { TransactionEntity } from '#types/models';
 
-const maximumCandidates = 250;
+export const maximumReconciliationCandidates = 250;
 const maximumDateDistanceDays = 7;
 const deferredCandidateLifetimeMilliseconds = 7 * 24 * 60 * 60 * 1000;
 
@@ -98,7 +98,7 @@ export function buildNativeReconciliationCandidates(
         left.transactions[0].date.localeCompare(right.transactions[0].date) ||
         left.candidateKey.localeCompare(right.candidateKey),
     )
-    .slice(0, maximumCandidates);
+    .slice(0, maximumReconciliationCandidates);
 }
 
 function isHiddenReconciliationDecision(
