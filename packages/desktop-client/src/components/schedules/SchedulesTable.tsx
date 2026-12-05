@@ -26,6 +26,8 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { saveSyncedPrefs } from '#prefs/prefsSlice';
+import { useDispatch } from '#redux';
 
 import {
   DEFAULT_SCHEDULE_SORT,
@@ -325,16 +327,24 @@ export function SchedulesTable({
 
   // Only the full schedules page offers sorting; the minimal table used for
   // linking schedules keeps the default date order.
-  // The pref is only updated once its save completes, so the current sort is
-  // kept in state too: quick successive clicks then advance from what is on
-  // screen rather than from a value that is still being saved.
-  const [sortPref, setSortPref] = useSyncedPref('schedules-sort');
-  const [sortValue, setSortValue] = useState(sortPref);
-  const sort = minimal ? DEFAULT_SCHEDULE_SORT : parseScheduleSort(sortValue);
+  // The pref only updates once its save completes. While a save is pending,
+  // show the value being saved so quick successive clicks advance from what
+  // is on screen; otherwise follow the pref, including changes synced from
+  // other devices.
+  const dispatch = useDispatch();
+  const [sortPref] = useSyncedPref('schedules-sort');
+  const [pendingSort, setPendingSort] = useState<string | null>(null);
+  const sort = minimal
+    ? DEFAULT_SCHEDULE_SORT
+    : parseScheduleSort(pendingSort ?? sortPref);
   const onSort = (column: ScheduleSortColumn) => {
     const next = serializeScheduleSort(nextScheduleSort(sort, column));
-    setSortValue(next);
-    setSortPref(next);
+    setPendingSort(next);
+    void dispatch(
+      saveSyncedPrefs({ prefs: { 'schedules-sort': next } }),
+    ).finally(() =>
+      setPendingSort(current => (current === next ? null : current)),
+    );
   };
   // Header content for a sortable column; plain text in the minimal table.
   const sortableHeader = (
