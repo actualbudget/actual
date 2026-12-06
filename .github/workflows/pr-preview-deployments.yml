@@ -1,0 +1,54 @@
+name: PR preview deployments
+
+###########################################################################################
+# Mirrors Netlify's deploy-preview commit statuses as GitHub deployments, so each PR      #
+# shows a "View deployment" link per preview. The 'status' event always runs the DEFAULT #
+# branch's copy of this workflow. It does NOT check out or execute any code from the PR  #
+# - it only reads the status event and creates deployments through the API. Keep it that #
+# way: do not check out the PR head.                                                      #
+###########################################################################################
+
+on:
+  # Netlify reports each preview deploy as a commit status
+  # (e.g. `netlify/actualbudget/deploy-preview`): pending while building,
+  # success once ready or canceled.
+  status:
+
+permissions: {}
+
+jobs:
+  update-preview-deployment:
+    name: Update preview deployment
+    if: >-
+      startsWith(github.event.context, 'netlify/')
+      && endsWith(github.event.context, '/deploy-preview')
+    # One run at a time per preview of a commit, so the "building" run creates
+    # the deployment before the "ready" run updates it. Queued, not cancelled.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.sha }}-${{ github.event.context }}
+      cancel-in-progress: false
+    runs-on: depot-ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: packages/ci-actions
+
+      - name: Update preview deployment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { updatePreviewDeployment } = await import(
+              `${process.env.GITHUB_WORKSPACE}/packages/ci-actions/src/preview-deployments/update.mjs`
+            );
+            await updatePreviewDeployment({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              status: context.payload,
+              log: message => core.info(message),
+            });
