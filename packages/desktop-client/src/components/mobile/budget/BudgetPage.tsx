@@ -724,7 +724,7 @@ function UnreviewedTransactionsBanner(
   props: Omit<GridListItemProps, 'textValue'>,
 ) {
   const { t } = useTranslation();
-  const { count, openUnreviewed } = useUnreviewedTransactions();
+  const { count, hasMore, openUnreviewed } = useUnreviewedTransactions();
 
   if (count === 0) {
     return null;
@@ -742,9 +742,15 @@ function UnreviewedTransactionsBanner(
           }}
         >
           <Text>
-            <Trans count={count}>
-              You have {{ count }} unreviewed transactions
-            </Trans>
+            {hasMore ? (
+              <Trans count={count}>
+                You have {{ count }}+ unreviewed transactions
+              </Trans>
+            ) : (
+              <Trans count={count}>
+                You have {{ count }} unreviewed transactions
+              </Trans>
+            )}
           </Text>
           <Button onPress={openUnreviewed} style={PILL_STYLE}>
             <Text>

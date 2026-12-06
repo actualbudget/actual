@@ -9,8 +9,10 @@ import { unreviewedTransactions } from '#queries';
  * Transactions bank sync tagged for review, for the mobile budget banner and
  * the desktop title bar. `count` is 0 while the `reviewNewTransactions`
  * experiment is off (the query doesn't run then) or still loading, and is
- * capped at 1000 like the uncategorized banner. `openUnreviewed` shows them
- * in the all-accounts view with a tag filter, where they can be searched.
+ * capped at 1000 like the uncategorized banner; `hasMore` is true when there
+ * are more than that, so the count is only a lower bound. `openUnreviewed`
+ * shows them in the all-accounts view with a tag filter, where they can be
+ * searched.
  */
 export function useUnreviewedTransactions() {
   const navigate = useNavigate();
@@ -20,12 +22,13 @@ export function useUnreviewedTransactions() {
     .options({ splits: 'grouped' })
     .select('id');
 
-  const { transactions, isPending } = useTransactions({
+  const { transactions, isPending, hasNextPage } = useTransactions({
     query: isReviewTagEnabled ? query : undefined,
     options: { pageSize: 1000 },
   });
 
   const count = isReviewTagEnabled && !isPending ? transactions.length : 0;
+  const hasMore = count > 0 && hasNextPage;
 
   const openUnreviewed = () => {
     void navigate('/accounts', {
@@ -43,5 +46,5 @@ export function useUnreviewedTransactions() {
     });
   };
 
-  return { count, openUnreviewed };
+  return { count, hasMore, openUnreviewed };
 }
