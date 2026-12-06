@@ -17,6 +17,7 @@ import { app as accountsApp } from './app';
 import {
   addTransactions,
   compareFuzzyMatchCandidates,
+  dedupeBankSyncTransactions,
   reconcileTransactions,
   simpleFinBatchSync,
 } from './sync';
@@ -986,6 +987,119 @@ describe('Account sync', () => {
       expect(transactions[0].amount).toBe(-1239);
     },
   );
+});
+
+describe('dedupeBankSyncTransactions', () => {
+  test('removes the duplicate bank import and keeps the smallest id', async () => {
+    const { id } = await prepareDatabase();
+
+    // Two clients importing the same bank transaction at the same time
+    // each insert their own row: same imported_id, different ids.
+    await db.insertTransaction({
+      id: 'bank-tx-a',
+      account: id,
+      amount: -299,
+      date: '2024-04-05',
+      imported_id: 'provider-tx-1',
+      raw_synced_data: '{"transactionId":"provider-tx-1"}',
+    });
+    await db.insertTransaction({
+      id: 'bank-tx-b',
+      account: id,
+      amount: -299,
+      date: '2024-04-05',
+      imported_id: 'provider-tx-1',
+      raw_synced_data: '{"transactionId":"provider-tx-1"}',
+    });
+
+    const removed = await dedupeBankSyncTransactions();
+    expect(removed).toEqual(['bank-tx-b']);
+
+    const transactions = await getAllTransactions();
+    const live = transactions.filter(
+      t => t.imported_id === 'provider-tx-1' && !t.tombstone,
+    );
+    expect(live).toHaveLength(1);
+    expect(live[0].id).toBe('bank-tx-a');
+  });
+
+  test('removes children of a duplicate split parent', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'split-dup-a',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+      imported_id: 'split-provider-id',
+      raw_synced_data: '{"transactionId":"split-provider-id"}',
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      id: 'split-dup-a-child',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+      is_child: true,
+      parent_id: 'split-dup-a',
+    });
+    await db.insertTransaction({
+      id: 'split-dup-b',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+      imported_id: 'split-provider-id',
+      raw_synced_data: '{"transactionId":"split-provider-id"}',
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      id: 'split-dup-b-child',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+      is_child: true,
+      parent_id: 'split-dup-b',
+    });
+
+    const removed = await dedupeBankSyncTransactions();
+    expect(removed).toEqual(['split-dup-b']);
+
+    const transactions = await getAllTransactions();
+    expect(transactions.filter(t => !t.tombstone).map(t => t.id)).toEqual([
+      'split-dup-a',
+      'split-dup-a-child',
+    ]);
+  });
+
+  test('leaves file-import duplicates alone', async () => {
+    const { id } = await prepareDatabase();
+
+    // File imports also carry an imported_id but no raw_synced_data,
+    // and the import preview lets a user force-add a duplicate on
+    // purpose — those must not be cleaned up here.
+    await db.insertTransaction({
+      id: 'file-tx-a',
+      account: id,
+      amount: -299,
+      date: '2024-04-05',
+      imported_id: 'fitid-1',
+    });
+    await db.insertTransaction({
+      id: 'file-tx-b',
+      account: id,
+      amount: -299,
+      date: '2024-04-05',
+      imported_id: 'fitid-1',
+    });
+
+    const removed = await dedupeBankSyncTransactions();
+    expect(removed).toEqual([]);
+
+    const transactions = await getAllTransactions();
+    expect(
+      transactions.filter(t => t.imported_id === 'fitid-1' && !t.tombstone),
+    ).toHaveLength(2);
+  });
 });
 
 describe('SimpleFin batch sync', () => {
