@@ -582,7 +582,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
   const { data: { grouped: groupedCategories = [] } = { grouped: [] } } =
     useCategories();
 
-  const { data: payees = [] } = usePayees();
+  const { data: payees = [], isSuccess: hasLoadedPayees } = usePayees();
   // Every account has an auto-created "transfer payee" whose transfer_acct
   // points back to it; a transfer transaction on one account uses the other
   // account's transfer payee. Used below to restrict an account -> account
@@ -1164,7 +1164,9 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                       data={displayData}
                       showPercentages={showPercentages}
                       onDrilldownClick={
-                        graphMode === 'spent' && baseGraph != null
+                        graphMode === 'spent' &&
+                        baseGraph != null &&
+                        hasLoadedPayees
                           ? onDrilldownClick
                           : undefined
                       }
