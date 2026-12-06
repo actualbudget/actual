@@ -452,16 +452,18 @@ export function SchedulesTable({
   return (
     <View style={{ ...styles.tableContainer, ...tableStyle }}>
       <TableHeader height={ROW_HEIGHT} inset={15}>
-        <Field width="flex">
+        {/* Sortable headers clip nothing: the button truncates its own label
+            and its padding must not be cut off */}
+        <Field width="flex" truncate={!!minimal}>
           {sortableHeader('name', t('Name'), <Trans>Name</Trans>)}
         </Field>
-        <Field width="flex">
+        <Field width="flex" truncate={!!minimal}>
           {sortableHeader('payee', t('Payee'), <Trans>Payee</Trans>)}
         </Field>
-        <Field width="flex">
+        <Field width="flex" truncate={!!minimal}>
           {sortableHeader('account', t('Account'), <Trans>Account</Trans>)}
         </Field>
-        <Field width={110}>
+        <Field width={110} truncate={!!minimal}>
           {sortableHeader('date', t('Next date'), <Trans>Next date</Trans>)}
         </Field>
         <Field width={120}>

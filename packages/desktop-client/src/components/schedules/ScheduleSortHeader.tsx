@@ -39,6 +39,9 @@ export function ScheduleSortHeader({
         // Like the transactions table: keep the button's padding and shift
         // it left so the label stays aligned with the column's values
         marginLeft: -5,
+        // Fit the label rather than the whole column, but never overflow it
+        alignSelf: 'flex-start',
+        maxWidth: 'calc(100% + 5px)',
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
