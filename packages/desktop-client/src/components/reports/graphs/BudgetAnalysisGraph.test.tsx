@@ -5,9 +5,13 @@ import { describe, expect, it } from 'vitest';
 
 import { TestProviders } from '#mocks';
 
-import { BudgetAnalysisGraph } from './BudgetAnalysisGraph';
+import {
+  BudgetAnalysisGraph,
+  hasSingleCumulativeVariance,
+} from './BudgetAnalysisGraph';
 
 const sampleData = {
+  budgetType: 'envelope' as const,
   intervalData: [
     {
       date: '2024-01',
@@ -15,6 +19,8 @@ const sampleData = {
       spent: -30000,
       balance: 20000,
       overspendingAdjustment: 0,
+      variance: 0,
+      cumulativeVariance: 0,
     },
     {
       date: '2024-02',
@@ -22,6 +28,8 @@ const sampleData = {
       spent: -40000,
       balance: 30000,
       overspendingAdjustment: 0,
+      variance: 0,
+      cumulativeVariance: 0,
     },
   ],
 };
@@ -93,5 +101,24 @@ describe('BudgetAnalysisGraph – balanceOnly', () => {
       </TestProviders>,
     );
     expect(document.querySelector('svg')).toBeInTheDocument();
+  });
+});
+
+describe('hasSingleCumulativeVariance', () => {
+  const month = (cumulativeVariance: number | null) => ({
+    ...sampleData.intervalData[0],
+    cumulativeVariance,
+  });
+
+  it.each([
+    ['no months', [], false],
+    ['a single month', [month(100)], true],
+    ['a single month with a zero variance', [month(0)], true],
+    ['one month followed by future months', [month(100), month(null)], true],
+    ['only future months', [month(null), month(null)], false],
+    ['two months', [month(100), month(-50)], false],
+    ['two months and a future month', [month(0), month(0), month(null)], false],
+  ])('handles %s', (_label, intervalData, expected) => {
+    expect(hasSingleCumulativeVariance(intervalData)).toBe(expected);
   });
 });
