@@ -23,6 +23,35 @@ function transaction(
 const payees = new Map([['merchant', 'Corner Shop']]);
 
 describe('native reconciliation candidates', () => {
+  test('marks a competing match even when it falls below the display limit', () => {
+    const strongerPairs = Array.from({ length: 249 }, (_, index) => {
+      const imported_id = `filler-${index}`;
+      const amount = -5000 - index;
+      return [
+        transaction(`filler-left-${index}`, { imported_id, amount }),
+        transaction(`filler-right-${index}`, { imported_id, amount }),
+      ];
+    }).flat();
+    const candidates = buildNativeReconciliationCandidates(
+      [
+        ...strongerPairs,
+        transaction('target-left'),
+        transaction('target-right'),
+        transaction('competing', { date: '2026-07-11' }),
+      ],
+      payees,
+    );
+
+    expect(
+      candidates.filter(candidate => candidate.amount === -1299),
+    ).toMatchObject([
+      {
+        transactionIds: ['target-left', 'target-right'],
+        hasCompetingSuggestion: true,
+      },
+    ]);
+  });
+
   test('scores an imported pending and posted pair with visible evidence', () => {
     const candidate = scoreNativeReconciliationPair(
       transaction('pending', {

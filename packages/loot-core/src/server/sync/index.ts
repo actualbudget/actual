@@ -311,8 +311,6 @@ export const applyMessages = sequential(async (messages: Message[]) => {
   const prefsToSet: MetadataPrefs = {};
   const oldData = await fetchData();
 
-  undo.appendMessages(messages, oldData);
-
   // It's important to not mutate the clock while processing the
   // messages. We only want to mutate it if the transaction succeeds.
   // The merkle variable will be updated while applying the messages and
@@ -383,6 +381,8 @@ export const applyMessages = sequential(async (messages: Message[]) => {
       );
     }
   });
+
+  undo.appendMessages(messages, oldData);
 
   if (checkSyncingMode('enabled')) {
     // The transaction succeeded, so we can update in-memory objects

@@ -569,6 +569,84 @@ async function expectCategorizationReviewControlsDoNotOverlap(
   await expect(applyButton).toBeVisible();
 }
 
+async function openScoreMergeTestAccount(page: Page) {
+  await page.goto('/');
+  await new ConfigurationPage(page).startFresh();
+  await page
+    .getByTestId('table')
+    .getByRole('button', { name: 'Add account' })
+    .click();
+  const newAccount = page.getByRole('dialog');
+  await newAccount.getByLabel('Name').fill('Score merge test');
+  await newAccount.getByLabel('Balance').fill('0');
+  await newAccount.getByRole('button', { name: 'Create', exact: true }).click();
+  return new Navigation(page).goToAccountPage('Score merge test');
+}
+
+test('merges eligible pairs in one click at the score cutoff and can undo the batch', async ({
+  page,
+}) => {
+  const accountPage = await openScoreMergeTestAccount(page);
+  let transactionCount = 0;
+  for (const [payee, debit, copies] of [
+    ['Score cafe', '23.45', 2],
+    ['Score market', '34.56', 2],
+    ['Ambiguous transit', '4.56', 3],
+  ] as const) {
+    for (let copy = 0; copy < copies; copy++) {
+      await accountPage.createSingleTransaction({ payee, debit });
+      await expect(accountPage.transactionTableRow).toHaveCount(
+        ++transactionCount,
+      );
+    }
+  }
+  await expect(accountPage.accountBalance).toHaveText('-129.70');
+  await page.getByRole('button', { name: 'Review duplicates' }).click();
+  const dialog = page.getByRole('dialog');
+  const threshold = dialog.getByRole('spinbutton', { name: 'Minimum score' });
+  const directMerge = dialog.getByRole('button', { name: /^Merge by score/ });
+  const cafe = dialog.getByRole('group').filter({ hasText: 'Score cafe' });
+  const ambiguous = dialog
+    .getByRole('group')
+    .filter({ hasText: 'Ambiguous transit' });
+  await expect(ambiguous).toHaveCount(3);
+
+  await threshold.fill('96');
+  await expect(directMerge).toHaveText('Merge by score (0)');
+  await expect(directMerge).toBeDisabled();
+  await threshold.fill('95');
+  await expect(directMerge).toHaveText('Merge by score (2)');
+  await expect(accountPage.accountBalance).toHaveText('-129.70');
+  await cafe.getByRole('button', { name: 'Queue merge', exact: true }).click();
+  await expect(directMerge).toBeDisabled();
+  await cafe.getByRole('button', { name: 'Unqueue merge' }).click();
+
+  await directMerge.click();
+  await expect(
+    dialog.getByText('Merged 2 duplicate pairs.', { exact: false }),
+  ).toBeVisible();
+  await expect(ambiguous).toHaveCount(3);
+  await expect(accountPage.accountBalance).toHaveText('-71.69');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await accountPage.transactionTable.click();
+  await page.keyboard.press('Control+z');
+  await expect(accountPage.accountBalance).toHaveText('-129.70');
+
+  await page.getByRole('button', { name: 'Review duplicates' }).click();
+  await threshold.fill('95');
+  await cafe.getByRole('button', { name: 'Queue merge', exact: true }).click();
+  const keepBoth = ambiguous.getByRole('button', { name: 'Keep both' });
+  await keepBoth.first().click();
+  await expect(ambiguous).toHaveCount(2);
+  await keepBoth.first().click();
+  await expect(directMerge).toHaveText('Merge by score (3)');
+  await expect(
+    cafe.getByRole('button', { name: 'Unqueue merge' }),
+  ).toBeVisible();
+  await expect(directMerge).toBeDisabled();
+  await expect(accountPage.accountBalance).toHaveText('-129.70');
+});
+
 test.describe('Native finance workflows', () => {
   let page: Page;
   let navigation: Navigation;
@@ -802,20 +880,26 @@ test.describe('Native finance workflows', () => {
   });
 
   test('reviews duplicate and recurring candidates without changing transactions or schedules', async () => {
+    for (let copy = 0; copy < 2; copy++) {
+      await accountPage.createSingleTransaction({
+        date: '01/01/2016',
+        payee: 'Keep both purchases',
+        debit: '98.76',
+      });
+      await expect(accountPage.transactionTableRow).toHaveCount(copy + 1);
+    }
     await page.getByRole('button', { name: 'Review duplicates' }).click();
     const duplicateDialog = page.getByRole('dialog');
-    await expect(duplicateDialog).toContainText('Same transaction date');
-    await expect(duplicateDialog).toContainText('Same normalized merchant');
-    const keepBothButtons = duplicateDialog.getByRole('button', {
-      name: 'Keep both',
-    });
-    const candidateCount = await keepBothButtons.count();
-    expect(candidateCount).toBeGreaterThan(0);
+    const reviewedPair = duplicateDialog
+      .getByRole('group')
+      .filter({ hasText: 'Keep both purchases' });
+    await expect(reviewedPair).toContainText('Same transaction date');
+    await expect(reviewedPair).toContainText('Same normalized merchant');
     const allAccountsBalance = await page
       .getByRole('link', { name: /^All accounts/ })
       .textContent();
-    await keepBothButtons.first().click();
-    await expect(keepBothButtons).toHaveCount(candidateCount - 1);
+    await reviewedPair.getByRole('button', { name: 'Keep both' }).click();
+    await expect(reviewedPair).toHaveCount(0);
     expect(
       await page.getByRole('link', { name: /^All accounts/ }).textContent(),
     ).toBe(allAccountsBalance);
@@ -862,18 +946,21 @@ test.describe('Native finance workflows', () => {
     await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
   });
 
-  test('queues duplicate merges by score without changing the ledger until apply', async () => {
+  test('queues duplicate merges by score without changing the ledger until apply', async ({
+    page,
+  }) => {
+    const accountPage = await openScoreMergeTestAccount(page);
+    let transactionCount = 0;
     for (const [payee, debit, copies] of [
       ['Batch duplicate cafe', '23.45', 2],
       ['Batch duplicate market', '34.56', 2],
       ['Batch ambiguous transit', '4.56', 3],
     ] as const) {
       for (let copy = 0; copy < copies; copy++) {
-        await accountPage.createSingleTransaction({
-          date: '01/01/2016',
-          payee,
-          debit,
-        });
+        await accountPage.createSingleTransaction({ payee, debit });
+        await expect(accountPage.transactionTableRow).toHaveCount(
+          ++transactionCount,
+        );
       }
     }
     const balanceBefore = await accountPage.accountBalance.textContent();

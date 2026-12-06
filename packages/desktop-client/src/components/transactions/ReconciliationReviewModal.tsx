@@ -9,6 +9,12 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
+import {
+  isReconciliationScoreThreshold,
+  maximumReconciliationScore,
+  minimumReconciliationScore,
+  qualifiesForReconciliationScoreMerge,
+} from '@actual-app/core/shared/finance/reconciliation-score';
 import type { NativeReconciliationCandidate } from '@actual-app/core/types/finance';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
@@ -84,18 +90,46 @@ export function ReconciliationReviewModal() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const loadCandidates = useCallback(async () => {
-    try {
-      setCandidates(await send('finance/reconciliation-list'));
-      setQueuedCandidateKeys(new Set());
-    } catch {
-      setError(
-        t('Could not load duplicate suggestions. Reopen this review to retry.'),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const loadCandidates = useCallback(
+    async (queueToPreserve: readonly NativeReconciliationCandidate[] = []) => {
+      try {
+        const refreshedCandidates = await send('finance/reconciliation-list');
+        const queuedFingerprints = new Map(
+          queueToPreserve.map(candidate => [
+            candidate.candidateKey,
+            candidate.fingerprint,
+          ]),
+        );
+        const preservedQueue = new Set(
+          refreshedCandidates
+            .filter(
+              candidate =>
+                queuedFingerprints.get(candidate.candidateKey) ===
+                candidate.fingerprint,
+            )
+            .map(candidate => candidate.candidateKey),
+        );
+        setCandidates(refreshedCandidates);
+        setQueuedCandidateKeys(preservedQueue);
+        if (preservedQueue.size < queueToPreserve.length) {
+          setNotice(
+            t(
+              'Some queued pairs changed and were unqueued. Review them again.',
+            ),
+          );
+        }
+      } catch {
+        setError(
+          t(
+            'Could not load duplicate suggestions. Reopen this review to retry.',
+          ),
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     void loadCandidates();
@@ -108,10 +142,12 @@ export function ReconciliationReviewModal() {
     queuedCandidates.flatMap(candidate => candidate.transactionIds),
   );
   const scoreThreshold = Number(minimumScore);
-  const validThreshold =
-    Number.isInteger(scoreThreshold) &&
-    scoreThreshold >= 80 &&
-    scoreThreshold <= 120;
+  const validThreshold = isReconciliationScoreThreshold(scoreThreshold);
+  const scoreMatches = validThreshold
+    ? candidates.filter(candidate =>
+        qualifiesForReconciliationScoreMerge(candidate, scoreThreshold),
+      )
+    : [];
 
   function toggleQueue(candidate: NativeReconciliationCandidate) {
     setNotice(null);
@@ -125,25 +161,8 @@ export function ReconciliationReviewModal() {
   }
 
   function queueByScore() {
-    if (!validThreshold) return;
-    const candidateCountByTransaction = new Map<string, number>();
-    for (const candidate of candidates) {
-      for (const id of candidate.transactionIds) {
-        candidateCountByTransaction.set(
-          id,
-          (candidateCountByTransaction.get(id) ?? 0) + 1,
-        );
-      }
-    }
-    const matchingCandidates = candidates.filter(
-      candidate =>
-        candidate.score >= scoreThreshold &&
-        !candidate.reasons.includes('both-imported') &&
-        candidate.transactionIds.every(
-          id =>
-            candidateCountByTransaction.get(id) === 1 &&
-            !queuedTransactionIds.has(id),
-        ),
+    const matchingCandidates = scoreMatches.filter(candidate =>
+      candidate.transactionIds.every(id => !queuedTransactionIds.has(id)),
     );
     if (matchingCandidates.length === 0) {
       setNotice(t('No additional pairs qualify at this score.'));
@@ -163,23 +182,39 @@ export function ReconciliationReviewModal() {
     );
   }
 
-  async function applyQueuedMerges() {
+  async function applyMerges(
+    selectedCandidates: readonly NativeReconciliationCandidate[],
+    minimumScore?: number,
+  ) {
+    if (working || selectedCandidates.length === 0) return;
+
+    const selections = selectedCandidates.map(
+      ({ candidateKey, fingerprint }) => ({
+        candidateKey,
+        fingerprint,
+      }),
+    );
+    const mergingTransactionIds = new Set(
+      selectedCandidates.flatMap(candidate => candidate.transactionIds),
+    );
     setWorking(true);
     setError(null);
     setNotice(null);
     try {
-      const result = await send(
-        'finance/reconciliation-merge-batch',
-        queuedCandidates.map(({ candidateKey, fingerprint }) => ({
-          candidateKey,
-          fingerprint,
-        })),
-      );
+      const result =
+        minimumScore === undefined
+          ? await send('finance/reconciliation-merge-batch', selections)
+          : await send('finance/reconciliation-merge-by-score', {
+              minimumScore,
+              selections,
+            });
       if (result.status === 'merged') {
         setQueuedCandidateKeys(new Set());
         setCandidates(previous =>
           previous.filter(candidate =>
-            candidate.transactionIds.every(id => !queuedTransactionIds.has(id)),
+            candidate.transactionIds.every(
+              id => !mergingTransactionIds.has(id),
+            ),
           ),
         );
         setNotice(
@@ -196,15 +231,23 @@ export function ReconciliationReviewModal() {
         setCandidates([]);
         setError(
           t(
-            'Nothing was merged. The queue changed or contained overlapping pairs. Review the updated suggestions.',
+            'Nothing was merged. One or more pairs changed or are no longer eligible. Review the updated suggestions.',
           ),
         );
         await loadCandidates();
       } else {
-        setError(t('The merge queue could not be applied.'));
+        setError(
+          t(
+            'The merge request was invalid. Reopen duplicate review and try again.',
+          ),
+        );
       }
     } catch {
-      setError(t('The merge queue could not be applied.'));
+      setError(
+        t(
+          'Could not confirm the merge. Reopen duplicate review and check the transactions before trying again.',
+        ),
+      );
     } finally {
       setWorking(false);
     }
@@ -235,8 +278,11 @@ export function ReconciliationReviewModal() {
       setCandidates(previous =>
         previous.filter(item => item.candidateKey !== candidate.candidateKey),
       );
-      if (candidates.length === 1) {
-        await loadCandidates();
+      if (
+        candidates.length === 1 ||
+        (decision === 'keep-both' && candidate.hasCompetingSuggestion)
+      ) {
+        await loadCandidates(queuedCandidates);
       }
     } catch {
       setError(t('The duplicate decision could not be applied.'));
@@ -275,8 +321,8 @@ export function ReconciliationReviewModal() {
               <Text>
                 <Trans>
                   The score adds up matching evidence; it is not a percentage.
-                  Queueing by score skips pairs that share a transaction with
-                  another visible suggestion or have different import IDs.
+                  Score-based actions skip pairs that share a transaction with
+                  another suggestion or have different import IDs.
                 </Trans>
               </Text>
               <View
@@ -293,8 +339,8 @@ export function ReconciliationReviewModal() {
                   <Trans>Minimum score</Trans>
                   <Input
                     type="number"
-                    min={80}
-                    max={120}
+                    min={minimumReconciliationScore}
+                    max={maximumReconciliationScore}
                     step={1}
                     value={minimumScore}
                     onChange={event =>
@@ -312,14 +358,35 @@ export function ReconciliationReviewModal() {
                 </Button>
                 <Button
                   variant="primary"
+                  isDisabled={
+                    working ||
+                    scoreMatches.length === 0 ||
+                    queuedCandidates.length > 0
+                  }
+                  onPress={() => void applyMerges(scoreMatches, scoreThreshold)}
+                >
+                  {t('Merge by score ({{count}})', {
+                    count: scoreMatches.length,
+                  })}
+                </Button>
+                <Button
+                  variant="primary"
                   isDisabled={working || queuedCandidates.length === 0}
-                  onPress={() => void applyQueuedMerges()}
+                  onPress={() => void applyMerges(queuedCandidates)}
                 >
                   {t('Merge queued pairs ({{count}})', {
                     count: queuedCandidates.length,
                   })}
                 </Button>
               </View>
+              {queuedCandidates.length > 0 && (
+                <Text>
+                  <Trans>
+                    Apply or unqueue the selected pairs before using Merge by
+                    score.
+                  </Trans>
+                </Text>
+              )}
             </View>
           )}
           {loading ? (

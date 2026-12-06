@@ -38,6 +38,10 @@ import {
 } from '#shared/finance/amazon-purchase-notes';
 import type { AmazonPurchaseDraft } from '#shared/finance/amazon-purchase-notes';
 import {
+  isReconciliationScoreThreshold,
+  qualifiesForReconciliationScoreMerge,
+} from '#shared/finance/reconciliation-score';
+import {
   detectRecurringPayments,
   validateRecurringPaymentCandidateForApply,
 } from '#shared/finance/recurring-detector';
@@ -89,6 +93,7 @@ export type FinanceHandlers = {
   'finance/reconciliation-list': typeof listNativeReconciliationCandidates;
   'finance/reconciliation-decide': typeof decideNativeReconciliationCandidate;
   'finance/reconciliation-merge-batch': typeof mergeNativeReconciliationBatch;
+  'finance/reconciliation-merge-by-score': typeof mergeNativeReconciliationByScore;
   'finance/recurring/get-decisions': typeof getRecurringReviewDecisions;
   'finance/recurring/save-decision': typeof saveRecurringReviewDecision;
   'finance/recurring/reopen-decision': typeof reopenRecurringReviewDecision;
@@ -313,8 +318,28 @@ function mergeReconciliationPair(
   );
 }
 
-async function mergeNativeReconciliationBatch(
+function mergeNativeReconciliationBatch(
   selections: readonly ReconciliationSelection[],
+) {
+  return applyNativeReconciliationBatch(selections);
+}
+
+async function mergeNativeReconciliationByScore(request: {
+  minimumScore: number;
+  selections: readonly ReconciliationSelection[];
+}) {
+  if (!isReconciliationScoreThreshold(request?.minimumScore)) {
+    return { status: 'invalid' as const };
+  }
+  return applyNativeReconciliationBatch(
+    request.selections,
+    request.minimumScore,
+  );
+}
+
+async function applyNativeReconciliationBatch(
+  selections: readonly ReconciliationSelection[],
+  minimumScore?: number,
 ) {
   if (
     !Array.isArray(selections) ||
@@ -339,7 +364,12 @@ async function mergeNativeReconciliationBatch(
   const pairs: Array<readonly [TransactionEntity, TransactionEntity]> = [];
   for (const { candidateKey, fingerprint } of selections) {
     const candidate = candidates.get(candidateKey);
-    if (!candidate || candidate.fingerprint !== fingerprint) {
+    if (
+      !candidate ||
+      candidate.fingerprint !== fingerprint ||
+      (minimumScore !== undefined &&
+        !qualifiesForReconciliationScoreMerge(candidate, minimumScore))
+    ) {
       return { status: 'stale' as const };
     }
     if (candidate.transactionIds.some(id => selectedTransactionIds.has(id))) {
@@ -373,6 +403,10 @@ app.method(
 app.method(
   'finance/reconciliation-merge-batch',
   mutator(mergeNativeReconciliationBatch),
+);
+app.method(
+  'finance/reconciliation-merge-by-score',
+  mutator(mergeNativeReconciliationByScore),
 );
 
 const recurringReviewDecisions = ['deferred', 'rejected', 'applied'] as const;

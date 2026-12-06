@@ -116,6 +116,7 @@ export type NativeReconciliationCandidate = Readonly<{
   amount: number;
   confidence: 'high' | 'medium' | 'low';
   score: number;
+  hasCompetingSuggestion: boolean;
   reasons: readonly NativeReconciliationReason[];
   transactions: readonly [
     NativeReconciliationTransaction,

@@ -1,6 +1,7 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { getFinanceMetadata } from '#server/prefs';
+import { minimumReconciliationScore } from '#shared/finance/reconciliation-score';
 import { q } from '#shared/query';
 import type {
   FinanceMetadata,
@@ -52,7 +53,17 @@ export function buildNativeReconciliationCandidates(
       .filter(isHiddenReconciliationDecision)
       .map(decision => decision.candidateKey) ?? [],
   );
+  const keptCandidateKeys = new Set(
+    metadata?.reviewDecisions
+      .filter(
+        decision =>
+          decision.feature === 'reconciliation' &&
+          decision.decision === 'keep-both',
+      )
+      .map(decision => decision.candidateKey) ?? [],
+  );
   const candidates: NativeReconciliationCandidate[] = [];
+  const candidateCountByTransaction = new Map<string, number>();
 
   for (const groupedTransactions of transactionsByAccountAndAmount.values()) {
     groupedTransactions.sort(
@@ -81,10 +92,16 @@ export function buildNativeReconciliationCandidates(
           right,
           payeeNames,
         );
-        if (
-          candidate !== null &&
-          !hiddenCandidateKeys.has(candidate.candidateKey)
-        ) {
+        if (!candidate || keptCandidateKeys.has(candidate.candidateKey)) {
+          continue;
+        }
+        for (const id of candidate.transactionIds) {
+          candidateCountByTransaction.set(
+            id,
+            (candidateCountByTransaction.get(id) ?? 0) + 1,
+          );
+        }
+        if (!hiddenCandidateKeys.has(candidate.candidateKey)) {
           candidates.push(candidate);
         }
       }
@@ -98,7 +115,13 @@ export function buildNativeReconciliationCandidates(
         left.transactions[0].date.localeCompare(right.transactions[0].date) ||
         left.candidateKey.localeCompare(right.candidateKey),
     )
-    .slice(0, maximumReconciliationCandidates);
+    .slice(0, maximumReconciliationCandidates)
+    .map(candidate => ({
+      ...candidate,
+      hasCompetingSuggestion: candidate.transactionIds.some(
+        id => candidateCountByTransaction.get(id) !== 1,
+      ),
+    }));
 }
 
 function isHiddenReconciliationDecision(
@@ -173,7 +196,7 @@ export function scoreNativeReconciliationPair(
     reasons.push('cleared-state-differs');
   }
 
-  if (score < 80) {
+  if (score < minimumReconciliationScore) {
     return null;
   }
 
@@ -205,6 +228,7 @@ export function scoreNativeReconciliationPair(
     amount: left.amount,
     confidence: score >= 100 ? 'high' : score >= 90 ? 'medium' : 'low',
     score,
+    hasCompetingSuggestion: false,
     reasons,
     transactions: transactionEvidence,
   };

@@ -1,7 +1,7 @@
 import * as db from '#server/db';
 import { runHandler, runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
-import { clearUndo, undo } from '#server/undo';
+import { clearUndo, redo, undo } from '#server/undo';
 import { categorizationFingerprint } from '#shared/finance-categorization';
 import { withFinanceReviewDecision } from '#shared/finance-metadata';
 import {
@@ -351,6 +351,160 @@ describe('native reconciliation ledger decisions', () => {
     ).toEqual({ status: 'stale' });
     expect(await currentTransactions()).toEqual(before);
   });
+
+  test('merges only the supplied pairs at the cutoff and undoes them together', async () => {
+    await insertSecondDuplicatePair();
+    for (const id of ['unselected-left', 'unselected-right']) {
+      await db.insertTransaction({
+        id,
+        account: 'checking',
+        amount: -4999,
+        date: '2026-07-10',
+        payee: 'manual-payee',
+      });
+    }
+    const before = await currentTransactions();
+    const candidates = await app.handlers['finance/reconciliation-list']();
+    expect(candidates.map(candidate => candidate.score)).toEqual([95, 95, 95]);
+    const selections = candidates.filter(
+      candidate => candidate.amount !== -4999,
+    );
+
+    expect(
+      await runHandler(app.handlers['finance/reconciliation-merge-by-score'], {
+        minimumScore: 95,
+        selections,
+      }),
+    ).toEqual({ status: 'merged', count: 2 });
+    expect(
+      (await currentTransactions()).map(transaction => transaction.id),
+    ).toEqual([
+      'provider',
+      'second-right',
+      'unselected-left',
+      'unselected-right',
+    ]);
+    await runMutator(() => undo());
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test('rejects the score merge when a competing match appears after review', async () => {
+    await insertSecondDuplicatePair();
+    const selections = await app.handlers['finance/reconciliation-list']();
+    await db.insertTransaction({
+      id: 'another-potential-match',
+      account: 'checking',
+      amount: -3999,
+      date: '2026-07-11',
+      payee: 'manual-payee',
+    });
+    const before = await currentTransactions();
+
+    expect(
+      await runHandler(app.handlers['finance/reconciliation-merge-by-score'], {
+        minimumScore: 95,
+        selections,
+      }),
+    ).toEqual({ status: 'stale' });
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test('does not merge a pair with conflicting import IDs by score', async () => {
+    await db.updateTransaction({ id: 'manual', imported_id: 'bank-distinct' });
+    const selections = await app.handlers['finance/reconciliation-list']();
+    const before = await currentTransactions();
+    expect(selections[0]).toMatchObject({ score: 95 });
+
+    expect(
+      await runHandler(app.handlers['finance/reconciliation-merge-by-score'], {
+        minimumScore: 95,
+        selections,
+      }),
+    ).toEqual({ status: 'stale' });
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test('does not score-merge a visible pair with unresolved deferred competitors', async () => {
+    await db.insertTransaction({
+      id: 'repeat',
+      account: 'checking',
+      amount: -1299,
+      date: '2026-07-11',
+      payee: 'manual-payee',
+    });
+    const candidates = await app.handlers['finance/reconciliation-list']();
+    const deferred = candidates.filter(candidate =>
+      candidate.transactionIds.includes('repeat'),
+    );
+    expect(deferred).toHaveLength(2);
+    for (const candidate of deferred) {
+      await runHandler(app.handlers['finance/reconciliation-decide'], {
+        candidateKey: candidate.candidateKey,
+        fingerprint: candidate.fingerprint,
+        decision: 'deferred',
+      });
+    }
+    const selections = await app.handlers['finance/reconciliation-list']();
+    const before = await currentTransactions();
+    expect(selections).toHaveLength(1);
+
+    expect(
+      await runHandler(app.handlers['finance/reconciliation-merge-by-score'], {
+        minimumScore: 95,
+        selections,
+      }),
+    ).toEqual({ status: 'stale' });
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test('redo cannot replay a score merge rolled back by the database', async () => {
+    const selections = await app.handlers['finance/reconciliation-list']();
+    const before = await currentTransactions();
+    const transaction = db.transaction;
+    const failure = vi
+      .spyOn(db, 'transaction')
+      .mockImplementationOnce(callback =>
+        transaction(() => {
+          callback();
+          throw new Error('Synthetic ledger rollback');
+        }),
+      );
+
+    try {
+      await expect(
+        runHandler(app.handlers['finance/reconciliation-merge-by-score'], {
+          minimumScore: 95,
+          selections,
+        }),
+      ).rejects.toThrow('Synthetic ledger rollback');
+    } finally {
+      failure.mockRestore();
+    }
+
+    expect(await currentTransactions()).toEqual(before);
+    await runMutator(() => undo());
+    await runMutator(() => redo());
+    expect(await currentTransactions()).toEqual(before);
+  });
+
+  test.each([96, 95.5, 121])(
+    'does not merge a score-95 pair at threshold %s',
+    async minimumScore => {
+      const selections = await app.handlers['finance/reconciliation-list']();
+      const before = await currentTransactions();
+
+      const result = await runHandler(
+        app.handlers['finance/reconciliation-merge-by-score'],
+        {
+          minimumScore,
+          selections,
+        },
+      );
+
+      expect(result.status).not.toBe('merged');
+      expect(await currentTransactions()).toEqual(before);
+    },
+  );
 
   test('does not commit staged edits when a later pair throws', async () => {
     await insertSecondDuplicatePair();
