@@ -1148,7 +1148,9 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                       data={displayData}
                       showPercentages={showPercentages}
                       onDrilldownClick={
-                        graphMode === 'spent' ? onDrilldownClick : undefined
+                        graphMode === 'spent' && baseGraph != null
+                          ? onDrilldownClick
+                          : undefined
                       }
                     />
                   </View>

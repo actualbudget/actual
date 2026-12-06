@@ -2239,8 +2239,8 @@ export function convertToSankeyData(
     // real accounts - getNodeDrilldown already excludes them from
     // click-to-filter, so gate the in/out/net tooltip totals the same way.
     // AllAccounts is the exception: with "Group accounts" on, it stands in
-    // for every real account, so it should show the same in/out/net totals
-    // one would get with grouping off.
+    // for every real account, so it shows in/out/net totals for the grouped
+    // flows.
     const showInOutTotals =
       (data.type === GraphLayers.Account && Boolean(drilldown)) ||
       key === SpecialNodeKeys.AllAccounts;
