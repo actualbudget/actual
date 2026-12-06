@@ -138,8 +138,9 @@ function OpenIdLogin({ setError }) {
       }
       // Only the login that creates the owner can need the server password.
       const result = await send('subscribe-needs-bootstrap');
+      // If the check fails, show the field: the server may still require it.
       setAskForPassword(
-        'firstOpenIdLoginNeedsPassword' in result &&
+        !('firstOpenIdLoginNeedsPassword' in result) ||
           result.firstOpenIdLoginNeedsPassword,
       );
     }
