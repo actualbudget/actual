@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import React, { useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -25,8 +25,21 @@ import { useContextMenu } from '#hooks/useContextMenu';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
+import { useSyncedPref } from '#hooks/useSyncedPref';
+import { saveSyncedPrefs } from '#prefs/prefsSlice';
+import { useDispatch } from '#redux';
 
+import {
+  DEFAULT_SCHEDULE_SORT,
+  nextScheduleSort,
+  parseScheduleSort,
+  serializeScheduleSort,
+  sortSchedules,
+} from './scheduleSort';
+import type { ScheduleSortColumn } from './scheduleSort';
+import { ScheduleSortHeader } from './ScheduleSortHeader';
 import { StatusBadge } from './StatusBadge';
+
 type SchedulesTableProps = {
   isLoading?: boolean;
   schedules: readonly ScheduleEntity[];
@@ -312,6 +325,50 @@ export function SchedulesTable({
   const { data: payees } = usePayees();
   const { data: accounts = [] } = useAccounts();
 
+  // Only the full schedules page offers sorting; the minimal table used for
+  // linking schedules keeps the default date order.
+  // The pref only updates once its save completes. While a save is pending,
+  // show the value being saved so quick successive clicks advance from what
+  // is on screen; otherwise follow the pref, including changes synced from
+  // other devices. Saves complete in order, so once the latest one settles
+  // the pref holds the latest value.
+  const dispatch = useDispatch();
+  const [sortPref] = useSyncedPref('schedules-sort');
+  const [pendingSort, setPendingSort] = useState<string | null>(null);
+  const latestSortSave = useRef(0);
+  const sort = minimal
+    ? DEFAULT_SCHEDULE_SORT
+    : parseScheduleSort(pendingSort ?? sortPref);
+  const onSort = (column: ScheduleSortColumn) => {
+    const next = serializeScheduleSort(nextScheduleSort(sort, column));
+    const save = ++latestSortSave.current;
+    setPendingSort(next);
+    void dispatch(
+      saveSyncedPrefs({ prefs: { 'schedules-sort': next } }),
+    ).finally(() => {
+      if (latestSortSave.current === save) {
+        setPendingSort(null);
+      }
+    });
+  };
+  // Header content for a sortable column; plain text in the minimal table.
+  const sortableHeader = (
+    column: ScheduleSortColumn,
+    label: string,
+    children: ReactNode,
+  ) =>
+    minimal ? (
+      children
+    ) : (
+      <ScheduleSortHeader
+        label={label}
+        direction={sort.column === column ? sort.direction : null}
+        onPress={() => onSort(column)}
+      >
+        {children}
+      </ScheduleSortHeader>
+    );
+
   const filteredSchedules = useMemo(() => {
     if (!filter) {
       return schedules;
@@ -349,22 +406,14 @@ export function SchedulesTable({
     });
   }, [payees, accounts, schedules, filter, statuses, format, dateFormat]);
 
-  const items: readonly SchedulesTableItem[] = useMemo(() => {
-    const unCompletedSchedules = filteredSchedules.filter(s => !s.completed);
+  const payeesById = new Map(payees?.map(p => [p.id, p.name]));
+  const accountsById = new Map(accounts.map(a => [a.id, a.name]));
+  const sortedSchedules = sortSchedules(filteredSchedules, sort, {
+    payeeName: id => payeesById.get(id),
+    accountName: id => accountsById.get(id),
+  });
 
-    if (!allowCompleted) {
-      return unCompletedSchedules;
-    }
-    if (showCompleted) {
-      return filteredSchedules;
-    }
-
-    const hasCompletedSchedule = filteredSchedules.find(s => s.completed);
-
-    if (!hasCompletedSchedule) return unCompletedSchedules;
-
-    return [...unCompletedSchedules, { id: 'show-completed' }];
-  }, [filteredSchedules, showCompleted, allowCompleted]);
+  const items = getTableItems(sortedSchedules, allowCompleted, showCompleted);
 
   function renderItem({ item }: { item: SchedulesTableItem }) {
     if (item.id === 'show-completed') {
@@ -403,17 +452,19 @@ export function SchedulesTable({
   return (
     <View style={{ ...styles.tableContainer, ...tableStyle }}>
       <TableHeader height={ROW_HEIGHT} inset={15}>
-        <Field width="flex">
-          <Trans>Name</Trans>
+        {/* Sortable headers clip nothing: the button truncates its own label
+            and its padding must not be cut off */}
+        <Field width="flex" truncate={!!minimal}>
+          {sortableHeader('name', t('Name'), <Trans>Name</Trans>)}
         </Field>
-        <Field width="flex">
-          <Trans>Payee</Trans>
+        <Field width="flex" truncate={!!minimal}>
+          {sortableHeader('payee', t('Payee'), <Trans>Payee</Trans>)}
         </Field>
-        <Field width="flex">
-          <Trans>Account</Trans>
+        <Field width="flex" truncate={!!minimal}>
+          {sortableHeader('account', t('Account'), <Trans>Account</Trans>)}
         </Field>
-        <Field width={110}>
-          <Trans>Next date</Trans>
+        <Field width={110} truncate={!!minimal}>
+          {sortableHeader('date', t('Next date'), <Trans>Next date</Trans>)}
         </Field>
         <Field width={120}>
           <Trans>Status</Trans>
@@ -439,4 +490,25 @@ export function SchedulesTable({
       />
     </View>
   );
+}
+
+function getTableItems(
+  schedules: readonly ScheduleEntity[],
+  allowCompleted: boolean,
+  showCompleted: boolean,
+): readonly SchedulesTableItem[] {
+  const unCompletedSchedules = schedules.filter(s => !s.completed);
+
+  if (!allowCompleted) {
+    return unCompletedSchedules;
+  }
+  if (showCompleted) {
+    return schedules;
+  }
+
+  const hasCompletedSchedule = schedules.find(s => s.completed);
+
+  if (!hasCompletedSchedule) return unCompletedSchedules;
+
+  return [...unCompletedSchedules, { id: 'show-completed' }];
 }

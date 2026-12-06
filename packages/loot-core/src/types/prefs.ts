@@ -70,7 +70,10 @@ export type SyncedPrefs = Partial<
     | `flip-amount-${string}-${'csv' | 'qif'}`
     | `flags.${FeatureFlag}`
     | `learn-categories`
-    | `show-hidden-tags`,
+    | `show-hidden-tags`
+    // How the schedules page orders its table, as `${column}:${direction}`
+    // (e.g. 'name:asc'); unset means next date, ascending
+    | 'schedules-sort',
     string
   >
 >;
