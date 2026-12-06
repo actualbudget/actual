@@ -79,6 +79,14 @@ describe('utility functions', () => {
     // amount is ordinary; only the scaled result may be range-checked.
     expect(looselyParseAmount('0.0000001e8')).toBe(10);
     expect(looselyParseAmount('1000000000000000e-14')).toBe(10);
+    // Trailing currency codes or symbols after the exponent still parse as scientific notation.
+    expect(looselyParseAmount('1.23e2 USD')).toBe(123);
+    expect(looselyParseAmount('1.23e2 €')).toBe(123);
+    // Currency codes ending in E glued to an integer have no digit before E
+    // and fall through to ordinary amount parsing.
+    expect(looselyParseAmount('CVE100')).toBe(100);
+    expect(looselyParseAmount('SLE2500')).toBe(2500);
+    expect(looselyParseAmount('-CVE100')).toBe(-100);
   });
 
   test('looseParseAmount works with more than 9 decimal places', () => {
@@ -91,6 +99,11 @@ describe('utility functions', () => {
     expect(looselyParseAmount('-1.1148430000001800')).toBeCloseTo(
       -1.11484300000018,
       15,
+    );
+    expect(looselyParseAmount('3,4500000000')).toBe(3.45);
+    expect(looselyParseAmount('1.234,5678901234 kr')).toBeCloseTo(
+      1234.5678901234,
+      10,
     );
   });
 
