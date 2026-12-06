@@ -10,7 +10,6 @@ export type FeatureFlag =
   | 'budgetAnalysisReport'
   | 'sankeyReport'
   | 'mobileCalculator'
-  | 'monteCarloReport'
   | 'nativeAppFeatures';
 
 /**
