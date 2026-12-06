@@ -64,9 +64,31 @@ const nativePickerInputTypes = new Set([
   'datetime-local',
 ]);
 
+// Chromium doesn't open the native picker when the field itself is tapped
+// (it only opens from the calendar indicator, which can be hidden), so
+// #9071 calls showPicker() on click. Firefox for Android already opens its
+// native picker on tap, so the extra call opens it a second time (#9829):
+// after tapping "Set" the picker reopens instead of staying closed. Only
+// call showPicker() where the browser needs the nudge.
+function browserNeedsPickerNudge(): boolean {
+  const nav = navigator as Navigator & {
+    userAgentData?: { brands?: Array<{ brand: string }> };
+  };
+  const brands = nav.userAgentData?.brands;
+  if (brands) {
+    return brands.some(
+      ({ brand }) => brand === 'Chromium' || brand === 'Google Chrome',
+    );
+  }
+  return /Chrom(e|ium)/.test(navigator.userAgent);
+}
+
 // browsers don't reliably open the native picker when the field itself is
 // tapped (chromium only opens it from the indicator, which can be hidden)
 function showNativePicker(input: HTMLInputElement) {
+  if (!browserNeedsPickerNudge()) {
+    return;
+  }
   try {
     input.showPicker();
   } catch {
