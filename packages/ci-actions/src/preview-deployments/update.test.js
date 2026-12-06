@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { getPreviewDeployment, updatePreviewDeployment } from './update.mjs';
+import { createPreviewDeployment, getReadyPreview } from './update.mjs';
 
 const SHA = '9b0ebee76d614863c1818b7cccba0cb2e718a4ab';
 const DEMO = 'https://deploy-preview-42.demo.actualbudget.org';
@@ -12,70 +12,60 @@ function status(state, targetUrl, site = 'actualbudget') {
     context: `netlify/${site}/deploy-preview`,
     state,
     target_url: targetUrl,
-    description: 'Deploy Preview ready!',
   };
 }
 
-describe('getPreviewDeployment', () => {
-  it('maps a building preview to in_progress', () => {
-    expect(getPreviewDeployment(status('pending', LOG))).toEqual({
+describe('getReadyPreview', () => {
+  it('returns the environment and URL of a ready preview', () => {
+    expect(getReadyPreview(status('success', DEMO))).toEqual({
       environment: 'Demo preview',
-      state: 'in_progress',
-      logUrl: LOG,
+      url: DEMO,
     });
-  });
-
-  it('maps a ready preview to success with its URL', () => {
-    expect(getPreviewDeployment(status('success', DEMO))).toEqual({
-      environment: 'Demo preview',
-      state: 'success',
-      environmentUrl: DEMO,
-    });
-  });
-
-  it('maps a canceled preview to inactive', () => {
     expect(
-      getPreviewDeployment(status('success', LOG, 'actualbudget-storybook')),
-    ).toEqual({
-      environment: 'Storybook preview',
-      state: 'inactive',
-      logUrl: LOG,
-    });
+      getReadyPreview(
+        status(
+          'success',
+          'https://deploy-preview-42--actualbudget-storybook.netlify.app',
+          'actualbudget-storybook',
+        ),
+      )?.environment,
+    ).toBe('Storybook preview');
   });
 
-  it('maps a failed preview to failure', () => {
-    expect(getPreviewDeployment(status('failure', LOG)).state).toBe('failure');
+  it('ignores building, canceled and failed previews', () => {
+    expect(getReadyPreview(status('pending', LOG))).toBeNull();
+    expect(getReadyPreview(status('success', LOG))).toBeNull();
+    expect(getReadyPreview(status('failure', LOG))).toBeNull();
   });
 
   it('ignores statuses that are not Netlify deploy previews', () => {
     expect(
-      getPreviewDeployment({ context: 'ci/build', state: 'success' }),
+      getReadyPreview({
+        context: 'ci/build',
+        state: 'success',
+        target_url: DEMO,
+      }),
     ).toBeNull();
   });
 });
 
-describe('updatePreviewDeployment', () => {
-  function makeGitHub(existing = []) {
+describe('createPreviewDeployment', () => {
+  function makeGitHub() {
     const rest = {
-      listDeployments: vi.fn().mockResolvedValue({ data: existing }),
       createDeployment: vi.fn().mockResolvedValue({ data: { id: 7 } }),
       createDeploymentStatus: vi.fn().mockResolvedValue({}),
     };
     return { rest, github: { rest: { repos: rest } } };
   }
 
-  function update(github, s) {
-    return updatePreviewDeployment({
+  it('creates a successful deployment linking to the preview', async () => {
+    const { github, rest } = makeGitHub();
+    await createPreviewDeployment({
       github,
       owner: 'o',
       repo: 'r',
-      status: s,
+      status: status('success', DEMO),
     });
-  }
-
-  it('creates a deployment when a preview starts building', async () => {
-    const { github, rest } = makeGitHub();
-    await update(github, status('pending', LOG));
 
     expect(rest.createDeployment).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -86,36 +76,23 @@ describe('updatePreviewDeployment', () => {
       }),
     );
     expect(rest.createDeploymentStatus).toHaveBeenCalledWith(
-      expect.objectContaining({ deployment_id: 7, state: 'in_progress' }),
-    );
-  });
-
-  it('marks the existing deployment successful with the preview URL', async () => {
-    const { github, rest } = makeGitHub([{ id: 3 }]);
-    await update(github, status('success', DEMO));
-
-    expect(rest.createDeployment).not.toHaveBeenCalled();
-    expect(rest.createDeploymentStatus).toHaveBeenCalledWith(
       expect.objectContaining({
-        deployment_id: 3,
+        deployment_id: 7,
         state: 'success',
         environment_url: DEMO,
       }),
     );
   });
 
-  it('does not create a deployment for a canceled preview', async () => {
+  it('does nothing for a preview that is not ready', async () => {
     const { github, rest } = makeGitHub();
-    await update(github, status('success', LOG));
+    await createPreviewDeployment({
+      github,
+      owner: 'o',
+      repo: 'r',
+      status: status('success', LOG),
+    });
 
     expect(rest.createDeployment).not.toHaveBeenCalled();
-    expect(rest.createDeploymentStatus).not.toHaveBeenCalled();
-  });
-
-  it('ignores other statuses', async () => {
-    const { github, rest } = makeGitHub();
-    await update(github, { ...status('success', DEMO), context: 'ci/build' });
-
-    expect(rest.listDeployments).not.toHaveBeenCalled();
   });
 });
