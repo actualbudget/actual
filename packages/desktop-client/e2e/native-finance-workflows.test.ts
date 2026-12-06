@@ -647,6 +647,100 @@ test('merges eligible pairs in one click at the score cutoff and can undo the ba
   await expect(accountPage.accountBalance).toHaveText('-129.70');
 });
 
+test('keeps the queued merge action visible at the bottom of duplicate review', async ({
+  page,
+}) => {
+  const accountPage = await openScoreMergeTestAccount(page);
+  let transactionCount = 0;
+  for (const [day, payee, debit] of [
+    ['01', 'Footer cafe', '11.11'],
+    ['02', 'Footer shop', '22.22'],
+    ['03', 'Footer deli', '33.33'],
+    ['04', 'Footer market', '44.44'],
+  ] as const) {
+    for (let copy = 0; copy < 2; copy++) {
+      await accountPage.createSingleTransaction({
+        date: `01/${day}/2016`,
+        payee,
+        debit,
+      });
+      await expect(accountPage.transactionTableRow).toHaveCount(
+        ++transactionCount,
+      );
+    }
+  }
+  await expect(accountPage.accountBalance).toHaveText('-222.20');
+  await page.setViewportSize({ width: 390, height: 590 });
+  await page.getByRole('button', { name: 'Review duplicates' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Modal dialog' });
+  const merge = dialog.getByRole('button', { name: /^Merge queued pairs/ });
+  const lastPair = dialog
+    .getByRole('group')
+    .filter({ hasText: 'Footer market' });
+  const queueLast = lastPair.getByRole('button', {
+    name: 'Queue merge',
+    exact: true,
+  });
+  await expect(merge).toBeDisabled();
+  await expect(merge).toBeInViewport({ ratio: 1 });
+  await expect(queueLast).not.toBeInViewport();
+  const initial = await merge.boundingBox();
+
+  await queueLast.scrollIntoViewIfNeeded();
+  await expect(merge).toBeInViewport({ ratio: 1 });
+  await queueLast.click();
+  await expect(merge).toHaveText('Merge queued pairs (1)');
+  const scrolled = await merge.boundingBox();
+  if (!initial || !scrolled) throw new Error('Expected a visible merge footer');
+  expect(Math.abs(scrolled.y - initial.y)).toBeLessThan(2);
+  await merge.click();
+  await expect(lastPair).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('main')).toContainText(/Balance\s*-177\.76/);
+  await expect(page.getByRole('option', { name: /Footer market/ })).toHaveCount(
+    1,
+  );
+});
+
+test.describe('Minimum score help', () => {
+  test.use({ hasTouch: true });
+
+  test('explains why a pair above the cutoff can still be skipped', async ({
+    page,
+  }) => {
+    const accountPage = await openScoreMergeTestAccount(page);
+    for (const [index, day] of ['01', '03', '05'].entries()) {
+      await accountPage.createSingleTransaction({
+        date: `01/${day}/2016`,
+        payee: 'Repeat cafe',
+        debit: '16.71',
+      });
+      await expect(accountPage.transactionTableRow).toHaveCount(index + 1);
+    }
+    await page.getByRole('button', { name: 'Review duplicates' }).click();
+    const review = page.getByRole('dialog', { name: 'Modal dialog' });
+    await review.getByRole('spinbutton', { name: 'Minimum score' }).fill('84');
+    await expect(review.getByText('Score: 85').first()).toBeVisible();
+    await expect(
+      review.getByRole('button', { name: 'Merge by score (0)' }),
+    ).toBeDisabled();
+
+    const helpButton = review.getByRole('button', {
+      name: 'About minimum score',
+    });
+    const help = page.getByRole('dialog', { name: 'About minimum score' });
+    await helpButton.tap();
+    await expect(help).toContainText('84 or higher');
+    await expect(help).toContainText('share a transaction');
+    await expect(help).toContainText('different import IDs');
+    await page.keyboard.press('Escape');
+    await expect(help).not.toBeVisible();
+    await expect(helpButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(help).toBeVisible();
+  });
+});
+
 test.describe('Native finance workflows', () => {
   let page: Page;
   let navigation: Navigation;

@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Dialog, DialogTrigger } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { SvgInformationCircle } from '@actual-app/components/icons/v2';
 import { Input } from '@actual-app/components/input';
 import { Paragraph } from '@actual-app/components/paragraph';
+import { Popover } from '@actual-app/components/popover';
 import { SpaceBetween } from '@actual-app/components/space-between';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -294,7 +297,13 @@ export function ReconciliationReviewModal() {
   return (
     <Modal
       name="reconciliation-review"
-      containerProps={{ style: { width: 820, maxHeight: 700 } }}
+      containerProps={{
+        style: {
+          width: 820,
+          maxHeight: 'min(700px, calc(var(--visual-viewport-height) * 0.9))',
+          scrollPaddingBottom: 52,
+        },
+      }}
     >
       {({ state }) => (
         <>
@@ -318,13 +327,6 @@ export function ReconciliationReviewModal() {
           {notice && <Text role="status">{notice}</Text>}
           {!loading && candidates.length > 0 && (
             <View style={{ flexShrink: 0, gap: 8, marginBottom: 12 }}>
-              <Text>
-                <Trans>
-                  The score adds up matching evidence; it is not a percentage.
-                  Score-based actions skip pairs that share a transaction with
-                  another suggestion or have different import IDs.
-                </Trans>
-              </Text>
               <View
                 style={{
                   flexDirection: 'row',
@@ -350,6 +352,34 @@ export function ReconciliationReviewModal() {
                     style={{ width: 64 }}
                   />
                 </label>
+                <DialogTrigger>
+                  <Button
+                    variant="bare"
+                    aria-label={t('About minimum score')}
+                    style={{ minWidth: 36, minHeight: 36 }}
+                  >
+                    <SvgInformationCircle width={18} height={18} aria-hidden />
+                  </Button>
+                  <Popover
+                    placement="bottom start"
+                    style={{
+                      maxWidth: 'min(300px, calc(100vw - 32px))',
+                      padding: 12,
+                    }}
+                  >
+                    <Dialog aria-label={t('About minimum score')}>
+                      <Trans>
+                        A pair must score at least the minimum. For example, a
+                        minimum of 84 includes scores of 84 or higher. The score
+                        measures matching evidence, not a percentage.
+                        Score-based actions still skip pairs that share a
+                        transaction with another suggestion or have different
+                        import IDs. You can review and queue these pairs
+                        manually.
+                      </Trans>
+                    </Dialog>
+                  </Popover>
+                </DialogTrigger>
                 <Button
                   isDisabled={working || !validThreshold}
                   onPress={queueByScore}
@@ -367,15 +397,6 @@ export function ReconciliationReviewModal() {
                 >
                   {t('Merge by score ({{count}})', {
                     count: scoreMatches.length,
-                  })}
-                </Button>
-                <Button
-                  variant="primary"
-                  isDisabled={working || queuedCandidates.length === 0}
-                  onPress={() => void applyMerges(queuedCandidates)}
-                >
-                  {t('Merge queued pairs ({{count}})', {
-                    count: queuedCandidates.length,
                   })}
                 </Button>
               </View>
@@ -401,7 +422,7 @@ export function ReconciliationReviewModal() {
               </Text>
             )
           ) : (
-            <View aria-busy={working} style={{ gap: 12, overflowY: 'auto' }}>
+            <View aria-busy={working} style={{ gap: 12 }}>
               {candidates.map(candidate => {
                 const isQueued = queuedCandidateKeys.has(
                   candidate.candidateKey,
@@ -528,6 +549,29 @@ export function ReconciliationReviewModal() {
               })}
             </View>
           )}
+          <View
+            style={{
+              position: 'sticky',
+              bottom: 10,
+              zIndex: 1,
+              flexShrink: 0,
+              alignItems: 'flex-end',
+              marginTop: 12,
+              paddingTop: 8,
+              borderTop: `1px solid ${theme.tableBorder}`,
+              backgroundColor: theme.modalBackground,
+            }}
+          >
+            <Button
+              variant="primary"
+              isDisabled={working || queuedCandidates.length === 0}
+              onPress={() => void applyMerges(queuedCandidates)}
+            >
+              {t('Merge queued pairs ({{count}})', {
+                count: queuedCandidates.length,
+              })}
+            </Button>
+          </View>
         </>
       )}
     </Modal>
