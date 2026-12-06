@@ -62,6 +62,7 @@ export type SankeyNodeDrilldown = {
   // Which side of the ledger this node's value is drawn from - unset for
   // Account nodes, which can be both (see SankeyNode.inflow/outflow below).
   direction?: 'inflow' | 'outflow';
+  categoryIds?: string[];
 };
 
 type SankeyNode = {
@@ -395,6 +396,7 @@ export function buildSankeyData(
   layerTo: GraphLayer,
 ): SankeyData {
   const graph = cloneGraph(baseGraph);
+  const payeeCategoryIds = getPayeeCategoryIds(baseGraph);
 
   const toolTipInfoMap = groupOtherCategories(
     graph,
@@ -413,7 +415,30 @@ export function buildSankeyData(
   const totalsGraph = cloneGraph(sortedGraph);
   filterGraphByLayers(sortedGraph, layerFrom, layerTo);
 
-  return convertToSankeyData(sortedGraph, toolTipInfoMap, totalsGraph);
+  return convertToSankeyData(
+    sortedGraph,
+    toolTipInfoMap,
+    totalsGraph,
+    payeeCategoryIds,
+  );
+}
+
+function getPayeeCategoryIds(graph: Graph): Map<NodeKey, string[]> {
+  const payeeCategoryIds = new Map<NodeKey, string[]>();
+  graph.forEach((data, key) => {
+    if (data.type !== GraphLayers.IncomePayee) {
+      return;
+    }
+    payeeCategoryIds.set(
+      key,
+      Array.from(data.to.keys(), categoryKey =>
+        categoryKey.endsWith(SpecialNodeKeys.NegativeSuffix)
+          ? categoryKey.slice(0, -SpecialNodeKeys.NegativeSuffix.length)
+          : categoryKey,
+      ),
+    );
+  });
+  return payeeCategoryIds;
 }
 
 export function createBudgetSpreadsheet(
@@ -2189,6 +2214,7 @@ const DRILLDOWN_BY_LAYER: Partial<
 function getNodeDrilldown(
   key: NodeKey,
   data: NodeData,
+  payeeCategoryIds: Map<NodeKey, string[]>,
 ): SankeyNodeDrilldown | undefined {
   const { type, isNegative, otherMembers } = data;
   if (
@@ -2221,19 +2247,40 @@ function getNodeDrilldown(
       id: otherMembers[0],
       ids: otherMembers,
       direction: mapping.direction,
+      ...getCategoryScope(mapping.field, otherMembers, payeeCategoryIds),
     };
   }
 
-  return { field: mapping.field, id: key, direction: mapping.direction };
+  return {
+    field: mapping.field,
+    id: key,
+    direction: mapping.direction,
+    ...getCategoryScope(mapping.field, [key], payeeCategoryIds),
+  };
+}
+
+function getCategoryScope(
+  field: SankeyNodeDrilldownField,
+  payeeKeys: NodeKey[],
+  payeeCategoryIds: Map<NodeKey, string[]>,
+): Pick<SankeyNodeDrilldown, 'categoryIds'> {
+  if (field !== 'payee') {
+    return {};
+  }
+  const categoryIds = [
+    ...new Set(payeeKeys.flatMap(key => payeeCategoryIds.get(key) ?? [])),
+  ];
+  return categoryIds.length > 0 ? { categoryIds } : {};
 }
 
 export function convertToSankeyData(
   graph: Graph,
   toolTipInfoMap: TooltipInfoMap,
   totalsGraph: Graph = graph,
+  payeeCategoryIds: Map<NodeKey, string[]> = new Map(),
 ): SankeyData {
   const nodes = Array.from(graph, ([key, data]) => {
-    const drilldown = getNodeDrilldown(key, data);
+    const drilldown = getNodeDrilldown(key, data, payeeCategoryIds);
     // Some synthetic placeholder nodes (e.g. AvailableIncome, the
     // budget-mode overspend node) are typed as Account too, but aren't
     // real accounts - getNodeDrilldown already excludes them from

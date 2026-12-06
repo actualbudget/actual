@@ -824,8 +824,29 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       end,
     );
 
+    const hasCategoryDrilldown = drilldowns.some(
+      drilldown => drilldown.field === 'category',
+    );
+    const payeeCategoryIds = hasCategoryDrilldown
+      ? []
+      : [
+          ...new Set(
+            drilldowns.flatMap(drilldown => drilldown.categoryIds ?? []),
+          ),
+        ];
+
     const drilldownConditions = [
       ...buildIdConditions(drilldowns),
+      ...(payeeCategoryIds.length > 0
+        ? [
+            {
+              field: 'category',
+              op: 'oneOf',
+              value: payeeCategoryIds,
+              type: 'id',
+            } satisfies RuleConditionEntity,
+          ]
+        : []),
       {
         field: 'date',
         op: 'gte',

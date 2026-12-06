@@ -1324,6 +1324,92 @@ describe('sankey-spreadsheet', () => {
     });
   });
 
+  describe('payee drilldowns via buildSankeyData', () => {
+    const base = {
+      accountName: 'Checking',
+      accountId: 'a_checking',
+    };
+    const entries = [
+      {
+        ...base,
+        categoryGroup: 'Income',
+        categoryGroupId: 'g_income',
+        category: 'Salary',
+        categoryId: 'c_salary',
+        value: 5000,
+        isIncome: true,
+        isNegative: false,
+        payeeName: 'Deposit',
+        payeeId: 'p_deposit',
+      },
+      {
+        ...base,
+        categoryGroup: 'Food',
+        categoryGroupId: 'g_food',
+        category: 'Groceries',
+        categoryId: 'c_groceries',
+        value: 50,
+        isIncome: false,
+        isNegative: true,
+        payeeName: 'Deposit',
+        payeeId: 'p_deposit',
+      },
+      {
+        ...base,
+        categoryGroup: 'Bills',
+        categoryGroupId: 'g_bills',
+        category: 'Power',
+        categoryId: 'c_power',
+        value: 30,
+        isIncome: false,
+        isNegative: false,
+        payeeName: 'Refund Shop',
+        payeeId: 'p_refund_shop',
+      },
+    ];
+
+    function payeeDrilldown(topN: number, key: string) {
+      const sankeyData = buildSankeyData(
+        createTransactionsGraph(entries),
+        topN,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      return sankeyData.nodes.find(node => node.key === key)?.drilldown;
+    }
+
+    it('scopes a payee to the categories it feeds, leaving out its spending', () => {
+      expect(payeeDrilldown(100, 'p_deposit')).toMatchObject({
+        field: 'payee',
+        id: 'p_deposit',
+        categoryIds: ['c_salary'],
+      });
+    });
+
+    it('scopes a refund-only payee to the refunded category', () => {
+      expect(payeeDrilldown(100, 'p_refund_shop')).toMatchObject({
+        field: 'payee',
+        id: 'p_refund_shop',
+        categoryIds: ['c_power'],
+      });
+    });
+
+    it('scopes a payee Other bucket to the categories of its members', () => {
+      const drilldown = payeeDrilldown(1, 'payee__OTHER_BUCKET');
+
+      expect(drilldown?.ids).toHaveLength(2);
+      expect(drilldown?.ids).toEqual(
+        expect.arrayContaining(['p_deposit', 'p_refund_shop']),
+      );
+      expect(drilldown?.categoryIds).toHaveLength(2);
+      expect(drilldown?.categoryIds).toEqual(
+        expect.arrayContaining(['c_power', 'c_salary']),
+      );
+    });
+  });
+
   describe('convertToSankeyData', () => {
     it('converts graph to sankey data format', () => {
       const graph: Graph = new Map();
