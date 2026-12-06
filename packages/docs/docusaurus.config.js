@@ -190,10 +190,6 @@ module.exports = {
             from: '/docs/actual-server-repo-move',
             to: '/docs/install/',
           },
-          {
-            from: '/docs/experimental/monte-carlo-analysis',
-            to: '/docs/reports/monte-carlo-analysis',
-          },
         ],
       },
     ],
