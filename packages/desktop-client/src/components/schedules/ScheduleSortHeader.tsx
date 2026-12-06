@@ -36,7 +36,9 @@ export function ScheduleSortHeader({
       onPress={onPress}
       style={{
         justifyContent: 'flex-start',
-        padding: 0,
+        // Like the transactions table: keep the button's padding and shift
+        // it left so the label stays aligned with the column's values
+        marginLeft: -5,
         whiteSpace: 'nowrap',
         overflow: 'hidden',
         textOverflow: 'ellipsis',
