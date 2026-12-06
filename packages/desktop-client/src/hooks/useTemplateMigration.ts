@@ -36,6 +36,7 @@ export function useTemplateMigration() {
   const hasSynced = useRef(false);
   const isRunning = useRef(false);
   const isQueued = useRef(false);
+  const isActive = useRef(false);
 
   const report = useEffectEvent(({ migrated, skipped }: MigrationResult) => {
     if (migrated.length > 0) {
@@ -82,7 +83,7 @@ export function useTemplateMigration() {
   });
 
   const migrate = useEffectEvent(async () => {
-    if (!isEnabled) {
+    if (!isActive.current) {
       return;
     }
     if (isRunning.current) {
@@ -94,20 +95,27 @@ export function useTemplateMigration() {
       do {
         isQueued.current = false;
         try {
-          report(await send('budget/migrate-note-templates', {}));
+          const result = await send('budget/migrate-note-templates', {});
+          if (isActive.current) {
+            report(result);
+          }
         } catch (error) {
           console.error('Failed to move note templates to automations:', error);
         }
-      } while (isQueued.current);
+      } while (isQueued.current && isActive.current);
     } finally {
       isRunning.current = false;
     }
   });
 
   useEffect(() => {
+    isActive.current = isEnabled;
     if (isEnabled && hasSynced.current) {
       void migrate();
     }
+    return () => {
+      isActive.current = false;
+    };
   }, [isEnabled]);
 
   useEffect(() => {

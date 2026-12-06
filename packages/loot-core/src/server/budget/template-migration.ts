@@ -203,22 +203,25 @@ export async function migrateNoteTemplates({
 
 export async function stripMigratedNotes(
   categoryIds: CategoryEntity['id'][],
+  store: () => Promise<void>,
 ): Promise<void> {
   const candidates = await getNoteMigrationCandidates(categoryIds, {
     includeSwitchedBack: true,
   });
   const lookups: NameLookups = { schedules: [], incomeCategories: [] };
+  const strippedNotes: { id: CategoryEntity['id']; note: string }[] = [];
   for (const { id, note } of candidates) {
     if (!note) {
       continue;
     }
     const { strippedNote, unreadableLines } = parseNote(note, lookups);
-    if (unreadableLines.length > 0) {
-      continue;
+    if (unreadableLines.length === 0 && strippedNote !== note) {
+      strippedNotes.push({ id, note: strippedNote });
     }
-    if (strippedNote !== note) {
-      await db.update('notes', { id, note: strippedNote });
-    }
+  }
+  await store();
+  for (const strippedNote of strippedNotes) {
+    await db.update('notes', strippedNote);
   }
 }
 

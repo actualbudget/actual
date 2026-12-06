@@ -77,7 +77,9 @@ async function setCategoryAutomations(
   if (args.settings?.source === 'ui') {
     await textTemplates.stripMigratedNotes(
       args.categoriesWithTemplates.map(({ id }) => id),
+      () => goalActions.storeTemplates(args),
     );
+    return;
   }
   await goalActions.storeTemplates(args);
 }

@@ -7,7 +7,7 @@ All functionality described here may not be available in the latest stable relea
 :::
 
 :::caution
-[Budget automations](./budget-automation.md) are the default way to set up templates. Templates written in category notes are moved to automations when you open your budget, and the template lines are removed from the notes. Text-based templates are deprecated and will be removed in a future release.
+[Budget automations](./budget-automation.md) are the default way to set up templates. Templates written in category notes are moved to automations when you open your budget, and the template lines are removed from the notes. A category with a line that cannot be read keeps running from its notes. A template line added to the notes of a category that already uses automations is ignored, so edit the automation instead. Text-based templates are deprecated and will be removed in a future release.
 :::
 
 Budget templates allow you to automate your budgeting step every month.
