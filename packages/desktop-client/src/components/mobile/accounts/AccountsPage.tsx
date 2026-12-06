@@ -119,7 +119,7 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
       >
         <TextOneLine
           style={{
-            fontSize: isSummary ? 14 : 16,
+            fontSize: 16,
             fontWeight: 600,
             color: isSummary ? theme.pageTextLight : theme.pageText,
           }}
