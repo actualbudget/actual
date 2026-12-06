@@ -17,10 +17,6 @@ vi.mock('#server/db', () => ({
   first: vi.fn(),
 }));
 
-vi.mock('./cleanup-template-notes', () => ({
-  storeNoteCleanups: vi.fn(),
-}));
-
 const MONTH = '2026-08';
 const GROUP_ID = 'pool-1';
 
