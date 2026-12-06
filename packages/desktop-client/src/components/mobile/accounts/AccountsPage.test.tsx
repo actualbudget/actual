@@ -13,6 +13,7 @@ import userEvent from '@testing-library/user-event';
 import { accountGroupQueries } from '#account-groups';
 import { accountQueries } from '#accounts';
 import { setAccountsSyncing } from '#accounts/accountsSlice';
+import { bucketKey } from '#components/sidebar/redesign/useSidebarCollapseState';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import {
   configureTestAppStore,
@@ -30,6 +31,8 @@ vi.mock(
 );
 
 const BUDGET_ID = 'test-budget';
+const OPEN_STATE_KEY = `${BUDGET_ID}-sidebar.accountsOpenState`;
+
 const everyday: AccountGroupEntity = {
   id: 'group-everyday',
   name: 'Everyday',
@@ -141,6 +144,16 @@ function renderAccountsPage({
   );
 
   return { store, queryClient };
+}
+
+function groupRow(name: string) {
+  const row = screen
+    .getAllByTestId('account-group')
+    .find(item => within(item).queryByRole('button', { name }) != null);
+  if (row == null) {
+    throw new Error(`No group row named ${name}`);
+  }
+  return row;
 }
 
 function accountNames(listName: string) {
@@ -329,5 +342,166 @@ describe('AccountsPage', () => {
 
     const [linkedRow, unlinkedRow] = screen.getAllByTestId('account-list-item');
     expect(unlinkedRow.childElementCount).toBe(linkedRow.childElementCount);
+  });
+
+  describe('with the new sidebar enabled', () => {
+    const syncedPrefs: SyncedPrefs = { 'flags.newSidebarUI': 'true' };
+    const everydayKey = bucketKey('on', {
+      group: everyday,
+      accounts: [checking, creditCard],
+      failedCount: 0,
+    });
+
+    it('lists accounts under their group with the group total', async () => {
+      renderAccountsPage({ syncedPrefs });
+
+      expect(
+        await screen.findByRole('button', { name: 'Collapse Everyday' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        screen.getByRole('button', { name: 'Collapse Property' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+      await waitFor(() =>
+        expect(groupRow('Everyday')).toHaveTextContent('1,049.75'),
+      );
+      expect(groupRow('Property')).toHaveTextContent('100,000.00');
+      expect(accountNames('Everyday')).toEqual(['Checking', 'Credit Card']);
+      expect(accountNames('Property')).toEqual(['Mortgage', 'House']);
+      expect(accountNames('On budget accounts')).toEqual(['Savings']);
+    });
+
+    it('collapses a group to its total and account count', async () => {
+      const user = userEvent.setup();
+      renderAccountsPage({ syncedPrefs });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Collapse Everyday' }),
+      );
+
+      expect(
+        screen.getByRole('button', { name: 'Expand Everyday' }),
+      ).toHaveAttribute('aria-expanded', 'false');
+      expect(groupRow('Everyday')).toHaveTextContent('2 accounts');
+      await waitFor(() =>
+        expect(groupRow('Everyday')).toHaveTextContent('1,049.75'),
+      );
+      expect(
+        screen.queryByRole('listbox', { name: 'Everyday' }),
+      ).not.toBeInTheDocument();
+      expect(accountNames('Property')).toEqual(['Mortgage', 'House']);
+    });
+
+    it('saves the collapse state where the sidebar reads it', async () => {
+      const user = userEvent.setup();
+      renderAccountsPage({ syncedPrefs });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Collapse Everyday' }),
+      );
+
+      expect(JSON.parse(localStorage.getItem(OPEN_STATE_KEY) ?? '{}')).toEqual({
+        [everydayKey]: false,
+      });
+    });
+
+    it('starts with the groups the sidebar collapsed already collapsed', async () => {
+      localStorage.setItem(
+        OPEN_STATE_KEY,
+        JSON.stringify({ [everydayKey]: false }),
+      );
+      renderAccountsPage({ syncedPrefs });
+
+      expect(
+        await screen.findByRole('button', { name: 'Expand Everyday' }),
+      ).toHaveAttribute('aria-expanded', 'false');
+      expect(
+        screen.getByRole('button', { name: 'Collapse Property' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('expands a collapsed group again', async () => {
+      const user = userEvent.setup();
+      localStorage.setItem(
+        OPEN_STATE_KEY,
+        JSON.stringify({ [everydayKey]: false }),
+      );
+      renderAccountsPage({ syncedPrefs });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Expand Everyday' }),
+      );
+
+      expect(accountNames('Everyday')).toEqual(['Checking', 'Credit Card']);
+    });
+
+    it('collapses a group when its row is pressed away from the name', async () => {
+      const user = userEvent.setup();
+      renderAccountsPage({ syncedPrefs });
+
+      await screen.findByRole('button', { name: 'Collapse Everyday' });
+      await user.click(
+        await within(groupRow('Everyday')).findByText('1,049.75'),
+      );
+
+      expect(
+        screen.getByRole('button', { name: 'Expand Everyday' }),
+      ).toBeInTheDocument();
+    });
+
+    it('opens the menu of a group from its name and leaves it expanded', async () => {
+      const user = userEvent.setup();
+      const { store } = renderAccountsPage({ syncedPrefs });
+
+      await user.click(await screen.findByRole('button', { name: 'Property' }));
+
+      expect(store.getState().modals.modalStack).toEqual([
+        {
+          name: 'account-group-menu',
+          options: { groupId: property.id, isOffBudget: true },
+        },
+      ]);
+      expect(
+        screen.getByRole('button', { name: 'Collapse Property' }),
+      ).toBeInTheDocument();
+    });
+
+    it('offers adding an account or a group from the header', async () => {
+      const user = userEvent.setup();
+      const { store } = renderAccountsPage({ syncedPrefs });
+
+      await user.click(
+        await screen.findByRole('button', { name: 'Add account or group' }),
+      );
+
+      expect(store.getState().modals.modalStack).toEqual([
+        { name: 'add-account-menu' },
+      ]);
+    });
+  });
+
+  it('adds an account straight from the header while the new sidebar is off', async () => {
+    const user = userEvent.setup();
+    const { store } = renderAccountsPage();
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Add account' }),
+    );
+
+    expect(store.getState().modals.modalStack).toEqual([
+      { name: 'add-account', options: {} },
+    ]);
+  });
+
+  it('lists grouped accounts in their section while the new sidebar is off', async () => {
+    renderAccountsPage();
+
+    await screen.findByRole('option', { name: /Checking/ });
+
+    expect(accountNames('On budget accounts')).toEqual([
+      'Checking',
+      'Savings',
+      'Credit Card',
+    ]);
+    expect(accountNames('Off budget accounts')).toEqual(['Mortgage', 'House']);
   });
 });
