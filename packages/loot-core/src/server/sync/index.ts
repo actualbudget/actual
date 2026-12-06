@@ -883,6 +883,10 @@ let isInSyncWithServer = false;
 export function getIsInSyncWithServer(): boolean {
   return isInSyncWithServer;
 }
+// Whether the running full sync got as far as matching the server. It ends
+// early, without that, when syncing is off or offline, or when the file was
+// closed or its sync reset while waiting for the server.
+let hasSyncedUpWithServer = false;
 export function fullSync(): Promise<FullSyncResult> {
   if (isFullSyncStopped) {
     return Promise.resolve({ messages: [] });
@@ -911,6 +915,7 @@ export function resumeFullSync(): void {
 
 async function runFullSync(): Promise<FullSyncResult> {
   app.events.emit('sync', { type: 'start' });
+  hasSyncedUpWithServer = false;
   let messages;
 
   try {
@@ -975,9 +980,7 @@ async function runFullSync(): Promise<FullSyncResult> {
 
   const tables = getTablesFromMessages(messages);
 
-  // In the other modes the sync returns without contacting the server.
-  // `checkSyncingMode('enabled')` would also accept the offline mode.
-  isInSyncWithServer = SYNCING_MODE === 'enabled';
+  isInSyncWithServer = hasSyncedUpWithServer;
 
   app.events.emit('sync', {
     type: 'success',
@@ -1165,6 +1168,8 @@ async function _fullSync(
       ),
     );
   } else {
+    hasSyncedUpWithServer = true;
+
     // All synced up, store the current time as a simple optimization for the next sync
     const requiresUpdate =
       getClock().timestamp.toString() !== lastSyncedTimestamp;
