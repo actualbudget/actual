@@ -2291,6 +2291,7 @@ function NotesCell({
   onClickTag,
   onExpose,
 }: NotesCellProps) {
+  const { t } = useTranslation();
   // A single-line input drops line breaks from its value, so edit them as
   // spaces, which is also how the cell displays them.
   const editableNote = note.replace(/\r\n|\r|\n/g, ' ');
@@ -2321,7 +2322,13 @@ function NotesCell({
     }
   }
 
-  const displayedNote = note || scheduleNote || '';
+  // For upcoming (unposted) transactions the schedule name is shown as a
+  // fallback in the notes column. Prefix it so it reads as the schedule's
+  // name — not as a note on the transaction that then "disappears" once the
+  // transaction is posted (#9791). A real note, when present, is shown as-is.
+  const displayedNote =
+    note ||
+    (scheduleNote ? t('Schedule: {{name}}', { name: scheduleNote }) : '');
   // Tags can only be removed from the transaction's own note (not the
   // schedule name shown as a fallback), and only where the cell is editable.
   const onNotesChange = !isReadOnly && note ? onUpdate : undefined;
