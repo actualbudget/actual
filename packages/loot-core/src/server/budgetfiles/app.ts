@@ -10,7 +10,9 @@ import { logger } from '#platform/server/log';
 import {
   BudgetInUseError,
   flushSqliteStorage,
+  forgetUnreachableSqliteFiles,
   hasMigratedSqliteFiles,
+  OpfsUnavailableError,
   StorageLostError,
   StorageMigrationError,
   StorageUnavailableError,
@@ -372,10 +374,37 @@ async function unloadBudget() {
 async function deleteBudget({
   id,
   cloudFileId,
+  shouldAbandonUnreachable = false,
 }: {
   id?: Budget['id'];
   cloudFileId?: Budget['cloudFileId'];
-}) {
+  // Go ahead although the browser keeps the local copy out of reach: it
+  // leaves this device's list, and its data stays where it cannot be seen
+  shouldAbandonUnreachable?: boolean;
+}): Promise<'ok' | 'fail' | 'opfs-unavailable'> {
+  // The local copy is looked at before anything goes. Where the browser
+  // keeps it out of reach nothing is deleted, on the server either, until
+  // the caller has agreed to give that copy up
+  let openError: unknown = null;
+  if (id) {
+    // opening and then closing the database is a hack to be able to delete
+    // the budget file if it hasn't been opened yet.  This needs a better
+    // way, but works for now.
+    try {
+      await db.openDatabase(id);
+      db.closeDatabase();
+    } catch (error) {
+      openError = error;
+    }
+  }
+  const isUnreachable = openError instanceof OpfsUnavailableError;
+  if (isUnreachable && !shouldAbandonUnreachable) {
+    return 'opfs-unavailable';
+  }
+  // A copy the browser lost cannot be opened either, and has nothing left
+  // to lose: its records go like any other's
+  const isLost = openError instanceof StorageLostError;
+
   // If it's a cloud file, you can delete it from the server by
   // passing its cloud id
   if (cloudFileId) {
@@ -386,13 +415,14 @@ async function deleteBudget({
 
   // If a local file exists, you can delete it by passing its local id
   if (id) {
-    // opening and then closing the database is a hack to be able to delete
-    // the budget file if it hasn't been opened yet.  This needs a better
-    // way, but works for now.
+    if (openError != null && !isUnreachable && !isLost) {
+      return 'fail';
+    }
     try {
-      await db.openDatabase(id);
-      db.closeDatabase();
       const budgetDir = fs.getBudgetDir(id);
+      if (isUnreachable) {
+        await forgetUnreachableSqliteFiles([fs.join(budgetDir, 'db.sqlite')]);
+      }
       await fs.removeDirRecursively(budgetDir);
     } catch {
       return 'fail';
@@ -458,6 +488,13 @@ async function duplicateBudget({
         await fs.removeDirRecursively(newBudgetDir);
       }
     } catch {} // Ignore cleanup errors
+    // Passed on as it is, for the client to explain: the copy only wraps it
+    const unreachable = [error, error.cause].find(
+      candidate => candidate instanceof OpfsUnavailableError,
+    );
+    if (unreachable) {
+      throw unreachable;
+    }
     throw new Error(`Failed to duplicate budget file: ${error.message}`);
   }
 
@@ -632,6 +669,7 @@ async function _loadBudget(id: Budget['id']): Promise<{
     | 'budget-in-use'
     | 'storage-migration-failed'
     | 'storage-unavailable'
+    | 'opfs-unavailable'
     | 'storage-lost';
   // What the user calls the budget, where it got as far as its
   // preferences, for the client to say which one this is about
@@ -694,7 +732,13 @@ async function _loadBudget(id: Budget['id']): Promise<{
     }
     if (e instanceof StorageUnavailableError) {
       logger.error('Storage unavailable', e);
-      return { error: 'storage-unavailable', budgetName };
+      return {
+        error:
+          e instanceof OpfsUnavailableError
+            ? 'opfs-unavailable'
+            : 'storage-unavailable',
+        budgetName,
+      };
     }
     if (e instanceof StorageLostError) {
       logger.error('Storage lost', e);

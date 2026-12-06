@@ -169,6 +169,8 @@ export function getSyncError(error: string, id: string, meta?: unknown) {
     return `Moving budget "${id}" to the new browser storage failed. Nothing was deleted; open the budget again to retry.`;
   } else if (error === 'storage-unavailable') {
     return `Budget "${id}" is in storage this browser cannot reach right now. Nothing was deleted; reload the page and try again.`;
+  } else if (error === 'opfs-unavailable') {
+    return `This browser is not letting Actual use its private file system, where budget "${id}" is kept. Nothing was deleted. Restarting the browser may fix it; otherwise delete this copy and download the budget again.`;
   } else if (error === 'storage-lost') {
     return `This browser no longer has the local copy of budget "${id}". Browsers can discard it, mostly in private windows. Delete this copy and download the budget again, or restore it from a backup.`;
   } else if (error === 'clock-drift') {

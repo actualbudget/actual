@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import {
@@ -6,6 +7,8 @@ import {
   SvgCheveronUpDown,
 } from '@actual-app/components/icons/v1';
 import { SvgSearchAlternate } from '@actual-app/components/icons/v2';
+import { Menu } from '@actual-app/components/menu';
+import { Popover } from '@actual-app/components/popover';
 import { theme } from '@actual-app/components/theme';
 import { radius, spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
@@ -35,9 +38,16 @@ export function AccountsHeaderRow({
 }: AccountsHeaderRowProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
+  const addButtonRef = useRef<HTMLDivElement>(null);
+  const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
 
-  const onAddAccount = () => {
-    dispatch(replaceModal({ modal: { name: 'add-account', options: {} } }));
+  const onAddMenuSelect = (item: string) => {
+    setIsAddMenuOpen(false);
+    if (item === 'add-account') {
+      dispatch(replaceModal({ modal: { name: 'add-account', options: {} } }));
+    } else if (item === 'add-account-group') {
+      dispatch(replaceModal({ modal: { name: 'new-account-group' } }));
+    }
   };
 
   return (
@@ -83,11 +93,28 @@ export function AccountsHeaderRow({
         isToggledOn={isSearchOpen}
         onPress={onToggleSearch}
       />
-      <SidebarIconButton
-        Icon={SvgAdd}
-        label={t('Add account')}
-        onPress={onAddAccount}
-      />
+      <View innerRef={addButtonRef}>
+        <SidebarIconButton
+          Icon={SvgAdd}
+          label={t('Add account or group')}
+          isMenuOpen={isAddMenuOpen}
+          onPress={() => setIsAddMenuOpen(true)}
+        />
+      </View>
+      <Popover
+        triggerRef={addButtonRef}
+        placement="bottom start"
+        isOpen={isAddMenuOpen}
+        onOpenChange={() => setIsAddMenuOpen(false)}
+      >
+        <Menu
+          onMenuSelect={onAddMenuSelect}
+          items={[
+            { name: 'add-account', text: t('Add account') },
+            { name: 'add-account-group', text: t('Add account group') },
+          ]}
+        />
+      </Popover>
       <View style={{ flex: 1 }} />
       <Link
         variant="internal"

@@ -25,7 +25,7 @@ import {
   useUpdateAccountGroupMutation,
 } from '#account-groups';
 import { useContextMenu } from '#hooks/useContextMenu';
-import { pushModal } from '#modals/modalsSlice';
+import { pushModal, replaceModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import * as bindings from '#spreadsheet/bindings';
 
@@ -66,6 +66,22 @@ export function AccountGroupHeader({
   useContextMenu({
     triggerRef: { current: rowElement },
     items: [
+      {
+        name: 'account-group-add-account',
+        text: t('Add account'),
+        onClick: () =>
+          dispatch(
+            replaceModal({
+              modal: {
+                name: 'add-account',
+                options: {
+                  accountGroupId: group.id,
+                  offBudget: side === 'off',
+                },
+              },
+            }),
+          ),
+      },
       {
         name: 'account-group-rename',
         text: t('Rename group'),

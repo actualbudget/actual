@@ -280,6 +280,17 @@ class FilesService {
     return this.accountDb.first(`SELECT * FROM files WHERE id = ?`, [fileId]);
   }
 
+  // File ids are ASCII, and so is SQLite's NOCASE. Two ids differing only by
+  // case share one blob on a case-insensitive filesystem.
+  hasCaseVariant(fileId: FileId): boolean {
+    return (
+      this.accountDb.first(
+        'SELECT 1 FROM files WHERE id = ? COLLATE NOCASE AND id <> ?',
+        [fileId, fileId],
+      ) != null
+    );
+  }
+
   validate(rawFile: RawFile) {
     const fileId = rawFile.id;
     if (!isValidFileId(fileId)) {
