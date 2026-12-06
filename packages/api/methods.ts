@@ -450,23 +450,25 @@ export function setCategoryAutomations(
   return send('api/category-automations-set', { categoryId, automations });
 }
 
-export function getCategoryCleanup(categoryId: APICategoryEntity['id']) {
-  return send('api/category-cleanup-get', { categoryId });
+export function getCategoryAutomationCleanup(
+  categoryId: APICategoryEntity['id'],
+) {
+  return send('api/category-automation-cleanup-get', { categoryId });
 }
 
-export function setCategoryCleanup(
+export function setCategoryAutomationCleanup(
   categoryId: APICategoryEntity['id'],
   cleanup: APICategoryCleanup[],
 ) {
-  return send('api/category-cleanup-set', { categoryId, cleanup });
+  return send('api/category-automation-cleanup-set', { categoryId, cleanup });
 }
 
-export function getCleanupGroups() {
-  return send('api/cleanup-groups-get');
+export function getAutomationCleanupGroups() {
+  return send('api/automation-cleanup-groups-get');
 }
 
-export function createCleanupGroup(name: string) {
-  return send('api/cleanup-group-create', { name });
+export function createAutomationCleanupGroup(name: string) {
+  return send('api/automation-cleanup-group-create', { name });
 }
 
 export function createSchedule(schedule: Omit<APIScheduleEntity, 'id'>) {

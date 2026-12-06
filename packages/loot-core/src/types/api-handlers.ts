@@ -125,18 +125,18 @@ export type ApiHandlers = {
     automations: APIAutomation[];
   }) => Promise<void>;
 
-  'api/category-cleanup-get': (arg: {
+  'api/category-automation-cleanup-get': (arg: {
     categoryId: APICategoryEntity['id'];
   }) => Promise<APICategoryCleanup[]>;
 
-  'api/category-cleanup-set': (arg: {
+  'api/category-automation-cleanup-set': (arg: {
     categoryId: APICategoryEntity['id'];
     cleanup: APICategoryCleanup[];
   }) => Promise<void>;
 
-  'api/cleanup-groups-get': () => Promise<APICleanupGroup[]>;
+  'api/automation-cleanup-groups-get': () => Promise<APICleanupGroup[]>;
 
-  'api/cleanup-group-create': (arg: {
+  'api/automation-cleanup-group-create': (arg: {
     name: string;
   }) => Promise<APICleanupGroup['id']>;
 

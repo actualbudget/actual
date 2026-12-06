@@ -677,7 +677,7 @@ async function usesAutomations(categoryId) {
   return source === 'ui';
 }
 
-async function getStoredAutomations(categoryId) {
+async function getAutomationsByCategoryId(categoryId) {
   const stored = await handlers['budget/get-category-automations'](categoryId);
   return stored[categoryId] ?? [];
 }
@@ -688,7 +688,7 @@ handlers['api/category-automations-get'] = async function ({ categoryId }) {
   if (!(await usesAutomations(categoryId))) {
     return [];
   }
-  const templates = await getStoredAutomations(categoryId);
+  const templates = await getAutomationsByCategoryId(categoryId);
   const resolved = [];
   for (const template of templates) {
     if (template.type !== 'schedule') {
@@ -787,9 +787,11 @@ handlers['api/category-automations-set'] = withMutation(async function ({
   });
 });
 
-handlers['api/category-cleanup-get'] = async function ({ categoryId }) {
+handlers['api/category-automation-cleanup-get'] = async function ({
+  categoryId,
+}) {
   checkFileOpen();
-  await validateExpenseCategory('category-cleanup-get', categoryId);
+  await validateExpenseCategory('category-automation-cleanup-get', categoryId);
   if (!(await usesAutomations(categoryId))) {
     return [];
   }
@@ -800,22 +802,22 @@ handlers['api/category-cleanup-get'] = async function ({ categoryId }) {
   return cleanup_def ? JSON.parse(cleanup_def) : [];
 };
 
-handlers['api/category-cleanup-set'] = withMutation(async function ({
+handlers['api/category-automation-cleanup-set'] = withMutation(async function ({
   categoryId,
   cleanup,
 }) {
   checkFileOpen();
-  await validateExpenseCategory('category-cleanup-set', categoryId);
+  await validateExpenseCategory('category-automation-cleanup-set', categoryId);
   if (!(await usesAutomations(categoryId))) {
     throw APIError(
-      `category-cleanup-set: category "${categoryId}" does not use automations yet, call setCategoryAutomations first`,
+      `category-automation-cleanup-set: category "${categoryId}" does not use automations yet, call setCategoryAutomations first`,
     );
   }
   const groups = await db.all<Pick<db.DbCleanupGroup, 'id' | 'tombstone'>>(
     'SELECT id, tombstone FROM cleanup_groups',
   );
   const rows = cleanupToInternal(
-    'category-cleanup-set',
+    'category-automation-cleanup-set',
     cleanup,
     new Set(groups.map(group => group.id)),
   );
@@ -828,7 +830,7 @@ handlers['api/category-cleanup-set'] = withMutation(async function ({
     categoriesWithTemplates: [
       {
         id: categoryId,
-        templates: await getStoredAutomations(categoryId),
+        templates: await getAutomationsByCategoryId(categoryId),
         cleanup: rows,
       },
     ],
@@ -836,17 +838,19 @@ handlers['api/category-cleanup-set'] = withMutation(async function ({
   });
 });
 
-handlers['api/cleanup-groups-get'] = async function () {
+handlers['api/automation-cleanup-groups-get'] = async function () {
   checkFileOpen();
   return db.all<APICleanupGroup>(
     'SELECT id, name FROM cleanup_groups WHERE tombstone = 0 ORDER BY name',
   );
 };
 
-handlers['api/cleanup-group-create'] = withMutation(async function ({ name }) {
+handlers['api/automation-cleanup-group-create'] = withMutation(async function ({
+  name,
+}) {
   checkFileOpen();
   if (typeof name !== 'string' || name.trim() === '') {
-    throw APIError('cleanup-group-create: a name is required');
+    throw APIError('automation-cleanup-group-create: a name is required');
   }
   const { id } = await handlers['budget/create-cleanup-group']({ name });
   return id;

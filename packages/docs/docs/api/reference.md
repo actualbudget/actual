@@ -58,10 +58,10 @@ import APIList from './APIList';
 "Cleanup role",
 "getCategoryAutomations",
 "setCategoryAutomations",
-"getCategoryCleanup",
-"setCategoryCleanup",
-"getCleanupGroups",
-"createCleanupGroup"
+"getCategoryAutomationCleanup",
+"setCategoryAutomationCleanup",
+"getAutomationCleanupGroups",
+"createAutomationCleanupGroup"
 ]} />
 
 <APIList title="Payees" sections={[
@@ -680,27 +680,27 @@ Get the automations of a category. Returns an empty list when the category has n
 
 Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and template lines in its note are no longer used. The goal for the current month is updated to match.
 
-#### `getCategoryCleanup`
+#### `getCategoryAutomationCleanup`
 
-<Method name="getCategoryCleanup" args={[{ name: 'categoryId', type: 'id' }]} returns="Promise<CleanupRole[]>" />
+<Method name="getCategoryAutomationCleanup" args={[{ name: 'categoryId', type: 'id' }]} returns="Promise<CleanupRole[]>" />
 
 Get the cleanup roles of a category. Returns an empty list when the category has none, or when it still uses template lines in its note.
 
-#### `setCategoryCleanup`
+#### `setCategoryAutomationCleanup`
 
-<Method name="setCategoryCleanup" args={[{ name: 'categoryId', type: 'id' }, { name: 'cleanup', type: 'CleanupRole[]' }]} returns="Promise<null>" />
+<Method name="setCategoryAutomationCleanup" args={[{ name: 'categoryId', type: 'id' }, { name: 'cleanup', type: 'CleanupRole[]' }]} returns="Promise<null>" />
 
 Replace the cleanup roles of a category. Pass an empty list to remove them all. The category must already use automations, so call `setCategoryAutomations` first. A cleanup group that no category uses is removed.
 
-#### `getCleanupGroups`
+#### `getAutomationCleanupGroups`
 
-<Method name="getCleanupGroups" args={[]} returns="Promise<{ id, name }[]>" />
+<Method name="getAutomationCleanupGroups" args={[]} returns="Promise<{ id, name }[]>" />
 
-Get all cleanup groups. A group that no category uses is removed the next time cleanup roles are saved, but its `id` still works in `setCategoryCleanup`.
+Get all cleanup groups. A group that no category uses is removed the next time cleanup roles are saved, but its `id` still works in `setCategoryAutomationCleanup`.
 
-#### `createCleanupGroup`
+#### `createAutomationCleanupGroup`
 
-<Method name="createCleanupGroup" args={[{ name: 'name', type: 'string' }]} returns="Promise<id>" />
+<Method name="createAutomationCleanupGroup" args={[{ name: 'name', type: 'string' }]} returns="Promise<id>" />
 
 Create a cleanup group. Returns the `id` of the new group, or of the existing group with that name.
 
@@ -717,9 +717,11 @@ await setCategoryAutomations(categoryId, [
 ```js
 // Move leftover money from one category to another at the end of the month.
 // Both categories must already use automations.
-let groupId = await createCleanupGroup('Bills');
-await setCategoryCleanup(fromCategoryId, [{ role: 'source', groupId }]);
-await setCategoryCleanup(toCategoryId, [{ role: 'sink', groupId }]);
+let groupId = await createAutomationCleanupGroup('Bills');
+await setCategoryAutomationCleanup(fromCategoryId, [
+  { role: 'source', groupId },
+]);
+await setCategoryAutomationCleanup(toCategoryId, [{ role: 'sink', groupId }]);
 ```
 
 ## Payees

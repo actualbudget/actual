@@ -573,8 +573,8 @@ describe('API CRUD operations', () => {
     );
   });
 
-  // apis: getCategoryAutomations, setCategoryAutomations, getCategoryCleanup,
-  // setCategoryCleanup, getCleanupGroups, createCleanupGroup
+  // apis: getCategoryAutomations, setCategoryAutomations, getCategoryAutomationCleanup,
+  // setCategoryAutomationCleanup, getAutomationCleanupGroups, createAutomationCleanupGroup
   test('Budgets: successfully manage category automations', async () => {
     const month = '2023-10';
     global.currentMonth = month;
@@ -588,7 +588,9 @@ describe('API CRUD operations', () => {
 
     expect(await api.getCategoryAutomations(categoryId)).toEqual([]);
     await expect(
-      api.setCategoryCleanup(categoryId, [{ role: 'source', groupId: null }]),
+      api.setCategoryAutomationCleanup(categoryId, [
+        { role: 'source', groupId: null },
+      ]),
     ).rejects.toThrow('does not use automations yet');
 
     await api.setCategoryAutomations(categoryId, [
@@ -613,15 +615,15 @@ describe('API CRUD operations', () => {
     ]);
     expect(await api.getCategoryTemplateAmount(month, categoryId)).toBe(7550);
 
-    const cleanupGroupId = await api.createCleanupGroup('Bills');
-    expect(await api.getCleanupGroups()).toEqual([
+    const cleanupGroupId = await api.createAutomationCleanupGroup('Bills');
+    expect(await api.getAutomationCleanupGroups()).toEqual([
       { id: cleanupGroupId, name: 'Bills' },
     ]);
-    await api.setCategoryCleanup(categoryId, [
+    await api.setCategoryAutomationCleanup(categoryId, [
       { role: 'source', groupId: null },
       { role: 'sink', groupId: cleanupGroupId, weight: 2 },
     ]);
-    expect(await api.getCategoryCleanup(categoryId)).toEqual([
+    expect(await api.getCategoryAutomationCleanup(categoryId)).toEqual([
       { role: 'source', groupId: null },
       { role: 'sink', groupId: cleanupGroupId, weight: 2 },
     ]);
@@ -642,7 +644,7 @@ describe('API CRUD operations', () => {
       ]),
     ).rejects.toThrow('does not exist');
     await expect(
-      api.setCategoryCleanup(categoryId, [
+      api.setCategoryAutomationCleanup(categoryId, [
         { role: 'sink', groupId: 'missing', weight: 1 },
       ]),
     ).rejects.toThrow('cleanup group that does not exist');
