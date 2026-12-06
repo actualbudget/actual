@@ -18,6 +18,16 @@ Node.js v22 or higher is required for the @actual-app/sync-server npm package
 npm install --location=global @actual-app/sync-server
 ```
 
+npm 11.16 and later can require explicit approval for dependency install scripts. The native `argon2` and `bcrypt` dependencies use these scripts, so blocking them can prevent the server from starting. The exact warnings depend on the Actual release; older releases may also list `better-sqlite3`.
+
+For a global install, `npm approve-scripts` has no project `package.json` to update. Allow the required scripts during installation instead:
+
+```bash
+npm install --location=global --allow-scripts=argon2,bcrypt @actual-app/sync-server
+```
+
+Alternatively, add `allow-scripts=argon2,bcrypt` to your user npm configuration (`~/.npmrc`). Check the packages named in the warning and adjust the list for the release you are installing.
+
 After installing, you can execute actual-server commands directly in your terminal.
 
 **Usage**
