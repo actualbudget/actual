@@ -111,7 +111,6 @@ function OpenIdLogin({ setError }) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const [warnMasterCreation, setWarnMasterCreation] = useState(false);
-  const loginMethods = useAvailableLoginMethods();
   const [askForPassword, setAskForPassword] = useState(false);
   const [reviewOpenIdConfiguration, setReviewOpenIdConfiguration] =
     useState(false);
@@ -131,16 +130,21 @@ function OpenIdLogin({ setError }) {
   }
 
   useEffect(() => {
-    void send('owner-created').then(created => setWarnMasterCreation(!created));
-  }, []);
-
-  useEffect(() => {
-    if (loginMethods.some(method => method.method === 'password')) {
-      setAskForPassword(true);
-    } else {
-      setAskForPassword(false);
+    async function loadFirstLoginState() {
+      const created = await send('owner-created');
+      setWarnMasterCreation(!created);
+      if (created) {
+        return;
+      }
+      // Only the login that creates the owner can need the server password.
+      const result = await send('subscribe-needs-bootstrap');
+      setAskForPassword(
+        'firstOpenIdLoginNeedsPassword' in result &&
+          result.firstOpenIdLoginNeedsPassword,
+      );
     }
-  }, [loginMethods]);
+    void loadFirstLoginState();
+  }, []);
 
   async function onSubmitOpenId() {
     const { error, redirectUrl } = await send('subscribe-sign-in', {
