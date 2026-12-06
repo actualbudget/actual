@@ -900,6 +900,8 @@ export async function stopFullSync(): Promise<void> {
   isInSyncWithServer = false;
   clearFullSyncTimeout();
   await Promise.allSettled([runningFullSync]);
+  // The running sync can set the flag after the stop began
+  isInSyncWithServer = false;
   await flushRunningMutators();
 }
 
@@ -973,8 +975,9 @@ async function runFullSync(): Promise<FullSyncResult> {
 
   const tables = getTablesFromMessages(messages);
 
-  // In the other modes the sync returns without contacting the server
-  isInSyncWithServer = checkSyncingMode('enabled');
+  // In the other modes the sync returns without contacting the server.
+  // `checkSyncingMode('enabled')` would also accept the offline mode.
+  isInSyncWithServer = SYNCING_MODE === 'enabled';
 
   app.events.emit('sync', {
     type: 'success',
