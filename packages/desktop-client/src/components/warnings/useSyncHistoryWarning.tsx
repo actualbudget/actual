@@ -29,10 +29,9 @@ export function useSyncHistoryWarning(): TitlebarWarning | null {
   useEffect(() => {
     let latestRequest = 0;
 
-    // The backend only gives a count for a file whose last sync with the
-    // server went through. Without a reachable server the reset fails, and a
-    // file whose sync was already reset on another device (its next sync
-    // fails) has to be downloaded again, not uploaded over it.
+    // The backend only gives a count once the last sync matched the server:
+    // resetting sync from a file that is out of step would overwrite the
+    // server's newer copy
     function check() {
       const request = ++latestRequest;
       // A failed count only means not warning: `sendCatch` keeps it from
