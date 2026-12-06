@@ -2,6 +2,7 @@
 import React, {
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -43,7 +44,7 @@ import {
   AvoidRefocusScrollProvider,
   useProperFocus,
 } from '#hooks/useProperFocus';
-import { useSelectedItems } from '#hooks/useSelected';
+import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import { useSheetValue } from '#hooks/useSheetValue';
 import type {
   Binding,
@@ -57,6 +58,8 @@ import {
   ConditionalPrivacyFilter,
   mergeConditionalPrivacyFilterProps,
 } from './PrivacyFilter';
+import { useCellEditor } from './useCellEditor';
+import type { CellEditSession } from './useCellEditor';
 
 export const ROW_HEIGHT = 32;
 
@@ -327,6 +330,7 @@ type InputValueProps = Omit<
 > & {
   value?: string;
   onUpdate?: (newValue: string, isEdited: boolean) => void;
+  onExit?: () => void;
 } & {
   [key: `data-${string}`]: unknown;
 };
@@ -335,42 +339,16 @@ function InputValue({
   value: defaultValue,
   onUpdate,
   onBlur,
+  onExit,
+  onKeyDown: userOnKeyDown,
   ...props
 }: InputValueProps) {
-  const [value, setValue] = useState(defaultValue);
-  const [isEdited, setIsEdited] = useState(false);
-  const [prevDefaultValue, setPrevDefaultValue] = useState(defaultValue);
-
-  if (prevDefaultValue !== defaultValue) {
-    setValue(defaultValue);
-    setIsEdited(false);
-    setPrevDefaultValue(defaultValue);
-  }
-
-  function onBlur_(e) {
-    if (onBlur) {
-      fireBlur(onBlur, e);
-    }
-  }
-
-  function onKeyDown(e) {
-    // Only enter and tab to escape (which allows the user to move
-    // around)
-    if (e.key !== 'Enter' && e.key !== 'Tab') {
-      e.stopPropagation();
-    }
-
-    if (shouldSaveFromKey(e)) {
-      onUpdate?.(value, isEdited);
-    }
-  }
-
-  function onEscape() {
-    if (value !== defaultValue) {
-      setValue(defaultValue);
-    }
-    setIsEdited(false);
-  }
+  const cellEditor = useCellEditor({
+    committedValue: defaultValue ?? '',
+    onUpdate,
+    onExit,
+    onBlur: onBlur ? e => fireBlur(onBlur, e) : undefined,
+  });
 
   const ops = ['+', '-', '*', '/', '^'];
 
@@ -379,23 +357,41 @@ function InputValue({
   }
 
   function setValue_(text) {
-    setIsEdited(true);
     if (valueIsASingleOperator(text)) {
-      setValue(defaultValue + text);
+      cellEditor.setValue(defaultValue + text);
     } else {
-      setValue(text);
+      cellEditor.setValue(text);
+    }
+  }
+
+  function onKeyDown_(e: KeyboardEvent<HTMLInputElement>) {
+    userOnKeyDown?.(e);
+    if (e.defaultPrevented || e.isPropagationStopped()) {
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      cellEditor.onKeyDown(e);
+      return;
+    }
+
+    if (e.key !== 'Enter' && e.key !== 'Tab') {
+      e.stopPropagation();
+    }
+
+    if (shouldSaveFromKey(e)) {
+      cellEditor.commitEdit();
     }
   }
 
   return (
     <Input
       {...props}
-      value={value}
+      value={cellEditor.value}
       onChangeValue={setValue_}
-      onBlur={onBlur_}
-      onUpdate={newValue => onUpdate?.(newValue, isEdited)}
-      onKeyDown={onKeyDown}
-      onEscape={onEscape}
+      onBlur={cellEditor.onBlur}
+      onUpdate={undefined}
+      onKeyDown={onKeyDown_}
       style={{
         ...inputCellStyle,
         ...(props.readOnly ? readonlyInputStyle : null),
@@ -409,12 +405,14 @@ type InputCellProps = ComponentProps<typeof Cell> & {
   inputProps?: ComponentProps<typeof InputValue>;
   onUpdate?: ComponentProps<typeof InputValue>['onUpdate'];
   onBlur?: ComponentProps<typeof InputValue>['onBlur'];
+  onExit?: ComponentProps<typeof InputValue>['onExit'];
   textAlign?: CSSProperties['textAlign'];
 };
 export function InputCell({
   inputProps,
   onUpdate,
   onBlur,
+  onExit,
   textAlign,
   ...props
 }: InputCellProps) {
@@ -425,6 +423,7 @@ export function InputCell({
           value={props.value}
           onUpdate={onUpdate}
           onBlur={onBlur}
+          onExit={onExit}
           style={{ textAlign, ...(inputProps && inputProps.style) }}
           {...inputProps}
         />
@@ -443,63 +442,85 @@ function shouldSaveFromKey(e: KeyboardEvent) {
   }
 }
 
-type CustomCellRenderProps = {
+export type CustomCellRenderProps<T = string | undefined> = {
   onBlur: (ev: FocusEvent) => void;
   onKeyDown: (ev: KeyboardEvent) => void;
-  onUpdate: (value: string) => void;
-  onSave: (value: string) => void;
+  onUpdate: (value: T) => void;
+  onSave: (value: T) => void;
   shouldSaveFromKey: (ev: KeyboardEvent) => boolean;
   inputStyle: CSSProperties;
+  value: T;
+  editSession: CellEditSession<T>;
 };
-type CustomCellProps = Omit<ComponentProps<typeof Cell>, 'children'> & {
-  children?: (props: CustomCellRenderProps) => ReactNode;
-  onUpdate?: (value: string) => void;
+type CustomCellProps<T = string | undefined> = Omit<
+  ComponentProps<typeof Cell>,
+  'children' | 'value'
+> & {
+  value?: T;
+  // Starting value for edits when it differs from the displayed value
+  editValue?: T;
+  children?: (props: CustomCellRenderProps<T>) => ReactNode;
+  onUpdate?: (value: T) => void;
   onBlur?: (ev: UIEvent<unknown>) => void;
+  onExit?: () => void;
 };
-export function CustomCell({
+export function CustomCell<T = string | undefined>({
   value: defaultValue,
+  editValue,
   children,
   onUpdate,
   onBlur,
+  onExit,
   ...props
-}: CustomCellProps) {
-  const [value, setValue] = useState(defaultValue);
-  const [prevDefaultValue, setPrevDefaultValue] = useState(defaultValue);
+}: CustomCellProps<T>) {
+  const committedValue = (
+    editValue !== undefined ? editValue : defaultValue
+  ) as T;
+  const cellEditor = useCellEditor<T>({
+    committedValue,
+    isEditing: props.exposed ?? false,
+    onUpdate: onUpdate ? value => onUpdate(value) : undefined,
+    onExit,
+    onBlur: onBlur ? (e: FocusEvent) => fireBlur(onBlur, e) : undefined,
+  });
 
-  if (prevDefaultValue !== defaultValue) {
-    setValue(defaultValue);
-    setPrevDefaultValue(defaultValue);
-  }
-
-  function onBlur_(e: FocusEvent) {
-    // Only save on blur if the app is focused. Blur events fire when
-    // the app unfocuses, and it's unintuitive to save the value since
-    // the input will be focused again when the app regains focus
-    if (document.hasFocus()) {
-      onUpdate?.(value);
-      fireBlur(onBlur, e);
+  function onKeyDown_(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      cellEditor.onKeyDown(e);
+      return;
     }
-  }
 
-  function onKeyDown(e: KeyboardEvent) {
     if (shouldSaveFromKey(e)) {
-      onUpdate?.(value);
+      cellEditor.commitEdit();
     }
   }
+
+  // Blur also fires when the app loses focus. The input is focused again
+  // when the app returns, so don't save or end the session then.
+  function onBlur_(e: FocusEvent) {
+    if (document.hasFocus()) {
+      cellEditor.onBlur(e);
+    }
+  }
+
+  const editSession: CellEditSession<T> = {
+    onUpdateDraft: cellEditor.setValue,
+    onCommit: cellEditor.commitEdit,
+    onCancel: cellEditor.cancelEdit,
+  };
 
   return (
-    <Cell {...props} value={defaultValue}>
+    <Cell {...props} value={defaultValue as unknown as string}>
       {() =>
         children?.({
           onBlur: onBlur_,
-          onKeyDown,
-          onUpdate: val => setValue(val),
-          onSave: val => {
-            setValue(val);
-            onUpdate?.(val);
-          },
+          onKeyDown: onKeyDown_,
+          onUpdate: cellEditor.setValue,
+          onSave: cellEditor.commitEdit,
           shouldSaveFromKey,
           inputStyle: inputCellStyle,
+          value: cellEditor.value,
+          editSession,
         })
       }
     </Cell>
@@ -613,7 +634,7 @@ export const CellButton = forwardRef<HTMLDivElement, CellButtonProps>(
               },
           ...style,
         }}
-        onFocus={() => onEdit && onEdit()}
+        onFocus={() => onEdit?.()}
         data-testid="cell-button"
         onClick={
           clickBehavior === 'none'
@@ -952,6 +973,7 @@ export type TableProps<T extends TableItem = TableItem> = {
     editing: boolean;
     focusedField: string | null;
     onEdit: TableNavigator<T>['onEdit'];
+    onExit?: () => void;
     index: number;
     position: number;
   }) => ReactNode;
@@ -995,17 +1017,23 @@ export const Table = forwardRef(
     const hasNavigator = navigator != null;
     if (!navigator) {
       navigator = {
+        cursor: null,
+        isEditing: false,
+        beginEdit: () => {},
+        exitEdit: () => {},
         onEdit: () => {},
         onEditFirstField: () => {},
         editingId: null,
         focusedField: null,
-        getNavigatorProps: props => props,
+        getNavigatorProps: (props =>
+          props) as TableNavigator<TableItem>['getNavigatorProps'],
       };
     }
 
     const {
       onEdit,
       onEditFirstField,
+      exitEdit,
       editingId,
       focusedField,
       getNavigatorProps,
@@ -1105,8 +1133,9 @@ export const Table = forwardRef(
       const row = renderItem({
         item,
         editing,
-        focusedField: editing && focusedField,
+        focusedField: editing ? focusedField : null,
         onEdit,
+        onExit: exitEdit,
         index,
         position: style.top,
       });
@@ -1202,19 +1231,8 @@ export const Table = forwardRef(
         return;
       }
 
-      if (editingId != null) {
-        if (
-          e.key === 'Escape' &&
-          e.target instanceof HTMLElement &&
-          e.target.tagName !== 'INPUT'
-        ) {
-          onEdit(null);
-          e.currentTarget.focus();
-        }
-        return;
-      }
-
-      if (e.target !== e.currentTarget) {
+      // The navigator owns keys while editing, Escape included
+      if (editingId != null || e.target !== e.currentTarget) {
         return;
       }
 
@@ -1329,41 +1347,118 @@ export const Table = forwardRef(
 // @ts-expect-error fix me
 Table.displayName = 'Table';
 
-export type TableNavigator<T extends TableItem> = {
+export type TableCursor<T extends TableItem = TableItem> = {
+  id: T['id'];
+  field?: string;
+} | null;
+
+export type TableNavigator<T extends TableItem = TableItem> = {
+  cursor: TableCursor<T>;
+  isEditing: boolean;
+  beginEdit: (id: T['id'], field?: string) => void;
+  exitEdit: () => void;
   onEdit: (id: T['id'] | null, field?: string) => void;
   onEditFirstField: (id: T['id']) => void;
-  editingId: T['id'];
-  focusedField: string;
-  getNavigatorProps: (userProps: object) => {
-    onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
+  editingId: T['id'] | null;
+  focusedField: string | null;
+  getNavigatorProps: <P extends object>(
+    userProps?: P,
+  ) => P & {
+    innerRef: RefObject<HTMLDivElement | null>;
+    onKeyDown: (e: KeyboardEvent) => void;
+    onBlur: (e: FocusEvent) => void;
   };
 };
+
+type Direction = 'left' | 'right' | 'up' | 'down';
 
 export function useTableNavigator<T extends TableItem>(
   data: T[],
   fields: string[] | ((item?: T) => string[]),
 ): TableNavigator<T> {
   const getFields = typeof fields !== 'function' ? () => fields : fields;
-  const [editingId, setEditingId] = useState<T['id']>(null);
-  const [focusedField, setFocusedField] = useState<string>(null);
+  const [cursorState, setCursor] = useState<TableCursor<T>>(null);
+  // A row that leaves the data (filtered out, deleted) drops the cursor
+  const cursorItem =
+    cursorState && data.find(item => item.id === cursorState.id);
+  const cursor = cursorItem ? cursorState : null;
+  const [isEditing, setIsEditing] = useState(false);
+  // A row can be edited before it reaches the data (a new split line comes
+  // back from the server), so only a row that was seen there can leave it
+  const [seenCursorId, setSeenCursorId] = useState<T['id'] | null>(null);
+  if (cursorItem && seenCursorId !== cursorItem.id) {
+    setSeenCursorId(cursorItem.id);
+  }
+  const hasCursorLeft =
+    cursorState != null && !cursorItem && seenCursorId === cursorState.id;
+  // Its editor closes too, so the keys aren't swallowed by a cell that isn't
+  // there, and it doesn't reopen by itself if the row comes back
+  if (isEditing && hasCursorLeft) {
+    setIsEditing(false);
+  }
   const containerRef = useRef<HTMLDivElement>(null);
   const isFlashing = useRef(false);
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // See `onBlur` for why we need this
   const modalState = useModalState();
   const modalStackLength = useRef(modalState.modalStack.length);
 
-  // onEdit is passed to children, so make sure it maintains identity
-  const onEdit = useCallback((id: T['id'] | null, field?: string) => {
-    setEditingId(id);
-    setFocusedField(id ? field : null);
+  // Escape clears the checked rows. Both are null outside a SelectedProvider
+  // (e.g. the budget grid), where it does nothing.
+  const selectedItems = useSelectedItems();
+  const selectedDispatch = useSelectedDispatch();
+
+  // Any edit or exit supersedes a pending flash, so it can't reopen a cell
+  const cancelFlash = useCallback(() => {
+    clearTimeout(flashTimer.current);
+    flashTimer.current = undefined;
+    isFlashing.current = false;
   }, []);
+
+  useEffect(() => cancelFlash, [cancelFlash]);
+
+  // A flash for a row that left can't reopen it if the row comes back
+  useEffect(() => {
+    if (hasCursorLeft) {
+      cancelFlash();
+    }
+  }, [hasCursorLeft, cancelFlash]);
+
+  const beginEdit = useCallback(
+    (id: T['id'], field?: string) => {
+      cancelFlash();
+      setCursor({ id, field });
+      setIsEditing(true);
+    },
+    [cancelFlash],
+  );
+
+  const exitEdit = useCallback(() => {
+    cancelFlash();
+    setIsEditing(false);
+    containerRef.current?.focus();
+  }, [cancelFlash]);
+
+  const onEdit = useCallback(
+    (id: T['id'] | null, field?: string) => {
+      if (id == null) {
+        exitEdit();
+      } else {
+        beginEdit(id, field);
+      }
+    },
+    [beginEdit, exitEdit],
+  );
+
+  const editingId = isEditing && cursor ? cursor.id : null;
+  const focusedField = cursor?.field ?? null;
 
   function onEditFirstField(id: T['id']) {
     const item = data.find(item => item.id === id);
     const [field] = item ? getFields(item) : [];
     if (field != null) {
-      onEdit(id, field);
+      beginEdit(id, field);
     }
   }
 
@@ -1372,103 +1467,97 @@ export function useTableNavigator<T extends TableItem>(
     // pages down" behavior. If we don't do this and the user presses
     // up + space down quickly while nothing is focused, it would page
     // down.
-    containerRef.current.focus();
+    containerRef.current?.focus();
+    const currentCursor = cursor;
+    setIsEditing(false);
 
-    // Not ideal, but works for now. Let the UI show the input
-    // go away, and then bring it back on the same row/field
-    onEdit(null);
-    isFlashing.current = true;
-
-    setTimeout(() => {
-      isFlashing.current = false;
-      onEdit(editingId, focusedField);
-    }, 100);
-  }
-
-  function onFocusPrevious() {
-    const idx = data.findIndex(item => item.id === editingId);
-    if (idx > 0) {
-      const item = data[idx - 1];
-      const fields = getFields(item);
-      onEdit(item.id, fields[fields.length - 1]);
-    } else {
-      flashInput();
+    if (currentCursor) {
+      cancelFlash();
+      isFlashing.current = true;
+      flashTimer.current = setTimeout(() => {
+        beginEdit(currentCursor.id, currentCursor.field);
+      }, 100);
     }
   }
 
-  function onFocusNext() {
-    const idx = data.findIndex(item => item.id === editingId);
-    if (idx < data.length - 1) {
-      const item = data[idx + 1];
-      const fields = getFields(item);
-      onEdit(item.id, fields[0]);
-    } else {
-      flashInput();
+  // The cell next to the cursor, or null at the edge of the table. Left and
+  // right wrap to the neighbouring row; up and down skip rows without the
+  // cursor's field.
+  function findNeighbor(
+    dir: Direction,
+  ): { id: T['id']; field: string | undefined } | null {
+    if (!cursor) {
+      return null;
     }
-  }
+    const idx = data.findIndex(item => item.id === cursor.id);
 
-  function moveHorizontally(dir) {
-    if (editingId) {
-      const fields = getFields(data.find(item => item.id === editingId));
-      const idx = fields.indexOf(focusedField) + dir;
-
-      if (idx < 0) {
-        onFocusPrevious();
-      } else if (idx >= fields.length) {
-        onFocusNext();
-      } else {
-        setFocusedField(fields[idx]);
-      }
-    }
-  }
-
-  function moveVertically(dir) {
-    if (editingId) {
-      const idx = data.findIndex(item => item.id === editingId);
-      let nextIdx = idx;
-
-      while (true) {
-        nextIdx = nextIdx + dir;
-        if (nextIdx >= 0 && nextIdx < data.length) {
-          const next = data[nextIdx];
-          if (getFields(next).includes(focusedField)) {
-            onEdit(next.id, focusedField);
-            break;
-          }
-        } else {
-          flashInput();
-          break;
+    if (dir === 'up' || dir === 'down') {
+      const step = dir === 'up' ? -1 : 1;
+      for (let i = idx + step; i >= 0 && i < data.length; i += step) {
+        if (getFields(data[i]).includes(cursor.field)) {
+          return { id: data[i].id, field: cursor.field };
         }
       }
+      return null;
+    }
+
+    const step = dir === 'left' ? -1 : 1;
+    const fields = getFields(data[idx]);
+    const fieldIdx = fields.indexOf(cursor.field) + step;
+    if (fieldIdx >= 0 && fieldIdx < fields.length) {
+      return { id: cursor.id, field: fields[fieldIdx] };
+    }
+    const nextItem = idx + step >= 0 ? data[idx + step] : undefined;
+    if (!nextItem) {
+      return null;
+    }
+    const nextFields = getFields(nextItem);
+    return {
+      id: nextItem.id,
+      field: step < 0 ? nextFields[nextFields.length - 1] : nextFields[0],
+    };
+  }
+
+  // Moves the edit cursor; at the edge of the table the input flashes
+  function moveEdit(dir: Direction) {
+    if (!cursor) {
+      return;
+    }
+    const next = findNeighbor(dir);
+    if (next) {
+      beginEdit(next.id, next.field);
+    } else {
+      flashInput();
     }
   }
 
-  function onMove(dir) {
-    switch (dir) {
-      case 'left':
-        moveHorizontally(-1);
-        break;
-      case 'right':
-        moveHorizontally(1);
-        break;
-      case 'up':
-        moveVertically(-1);
-        break;
-      case 'down':
-        moveVertically(1);
-        break;
-      default:
-        throw new Error('Unknown direction: ' + dir);
+  // Each press peels off one layer: the edit, then the checked rows
+  function onEscape(): boolean {
+    if (isInCell()) {
+      exitEdit();
+      return true;
     }
+    if (selectedItems != null && selectedItems.size > 0) {
+      selectedDispatch?.({ type: 'select-none' });
+      return true;
+    }
+    return false;
   }
 
-  function getNavigatorProps(userProps) {
+  // Keys pressed while no cell is active belong to the Table (#9494)
+  function isInCell() {
+    return isEditing || isFlashing.current;
+  }
+
+  function getNavigatorProps<
+    P extends { onKeyDown?: (e: KeyboardEvent) => void },
+  >(userProps?: P) {
     return {
       ...userProps,
 
       innerRef: containerRef,
 
-      onKeyDown: e => {
+      onKeyDown: (e: KeyboardEvent) => {
         userProps?.onKeyDown?.(e);
         if (e.isPropagationStopped()) {
           return;
@@ -1477,44 +1566,43 @@ export function useTableNavigator<T extends TableItem>(
         switch (e.key) {
           case 'ArrowUp':
           case 'k':
-            if (e.target.tagName !== 'INPUT') {
-              e.preventDefault();
-              onMove('up');
-            }
-            break;
-
           case 'ArrowDown':
           case 'j':
-            if (e.target.tagName !== 'INPUT') {
+            if (!(e.target instanceof HTMLInputElement)) {
               e.preventDefault();
-              onMove('down');
+              if (isEditing) {
+                moveEdit(e.key === 'ArrowUp' || e.key === 'k' ? 'up' : 'down');
+              }
             }
             break;
 
           case 'Enter':
           case 'Tab':
-            if (e.key === 'Tab' && editingId == null && !isFlashing.current) {
+            if (!isInCell()) {
               break;
             }
 
             e.preventDefault();
             e.stopPropagation();
 
-            onMove(
-              e.key === 'Enter'
-                ? e.shiftKey
-                  ? 'up'
-                  : 'down'
-                : e.shiftKey
-                  ? 'left'
-                  : 'right',
-            );
+            if (e.key === 'Enter') {
+              moveEdit(e.shiftKey ? 'up' : 'down');
+            } else {
+              moveEdit(e.shiftKey ? 'left' : 'right');
+            }
+            break;
+
+          case 'Escape':
+            if (onEscape()) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
             break;
           default:
         }
       },
 
-      onBlur: e => {
+      onBlur: (e: FocusEvent) => {
         // We want to hide the editing field if the user clicked away
         // from the table. We use `relatedTarget` to figure out where
         // the focus is going, and if it's nothing (the user clicked
@@ -1534,17 +1622,29 @@ export function useTableNavigator<T extends TableItem>(
         if (
           document.hasFocus() &&
           (e.relatedTarget == null ||
-            !containerRef.current.contains(e.relatedTarget) ||
+            !containerRef.current?.contains(e.relatedTarget) ||
             containerRef.current === e.relatedTarget) &&
           prevNumModals === numModals
         ) {
-          onEdit(null);
+          // Let the clicked control receive focus. exitEdit also focuses
+          // this table, which is appropriate for Escape but not for blur.
+          setIsEditing(false);
+          // Focus moving to the table itself (a flash) keeps the cursor;
+          // leaving the table drops it
+          if (containerRef.current !== e.relatedTarget) {
+            cancelFlash();
+            setCursor(null);
+          }
         }
       },
     };
   }
 
   return {
+    cursor,
+    isEditing,
+    beginEdit,
+    exitEdit,
     onEdit,
     onEditFirstField,
     editingId,
