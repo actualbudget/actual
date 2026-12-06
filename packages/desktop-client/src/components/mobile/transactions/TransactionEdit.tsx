@@ -97,7 +97,10 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useLocationPermission } from '#hooks/useLocationPermission';
 import { useNavigate } from '#hooks/useNavigate';
-import { useNavigateBack } from '#hooks/useNavigateBack';
+import {
+  addBudgetBehindCurrentPage,
+  useNavigateBack,
+} from '#hooks/useNavigateBack';
 import { useNearbyPayees } from '#hooks/useNearbyPayees';
 import { usePayees } from '#hooks/usePayees';
 import {
@@ -670,13 +673,8 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     const noteRef = useRef<HTMLInputElement | null>(null);
 
     useEffect(() => {
-      // Opened with no earlier history (e.g. the "Add transaction" shortcut):
-      // add the budget behind the form so Back has somewhere to go. Not `/`:
-      // when Transaction is the mobile start page, `/` redirects straight
-      // back to this form.
       if (window.history.length === 1) {
-        window.history.replaceState(null, 'Actual Budget', '/budget');
-        window.history.pushState(null, 'Add Transaction', '/transactions/new');
+        addBudgetBehindCurrentPage();
       }
     }, []);
 

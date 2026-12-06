@@ -1,4 +1,7 @@
-import { hasPreviousHistoryEntry } from './useNavigateBack';
+import {
+  addBudgetBehindCurrentPage,
+  hasPreviousHistoryEntry,
+} from './useNavigateBack';
 
 describe('hasPreviousHistoryEntry', () => {
   it('is false when there is no history state', () => {
@@ -25,5 +28,54 @@ describe('hasPreviousHistoryEntry', () => {
   it('is true for a later entry', () => {
     expect(hasPreviousHistoryEntry({ idx: 1 })).toBe(true);
     expect(hasPreviousHistoryEntry({ idx: 7, usr: null })).toBe(true);
+  });
+});
+
+describe('addBudgetBehindCurrentPage', () => {
+  function waitForPopState() {
+    return new Promise(resolve =>
+      window.addEventListener('popstate', resolve, { once: true }),
+    );
+  }
+
+  it('puts a budget entry that Back can reach behind the current page', async () => {
+    window.history.replaceState(
+      { usr: { from: 'shortcut' }, key: 'form', idx: 0 },
+      '',
+      '/transactions/new?amount=12.34#top',
+    );
+    expect(hasPreviousHistoryEntry(window.history.state)).toBe(false);
+
+    addBudgetBehindCurrentPage();
+
+    expect(window.location.pathname).toBe('/transactions/new');
+    expect(window.location.search).toBe('?amount=12.34');
+    expect(window.location.hash).toBe('#top');
+    expect(window.history.state).toEqual({
+      usr: { from: 'shortcut' },
+      key: 'form',
+      idx: 1,
+    });
+    expect(hasPreviousHistoryEntry(window.history.state)).toBe(true);
+
+    const popped = waitForPopState();
+    window.history.back();
+    await popped;
+
+    expect(window.location.pathname).toBe('/budget');
+    expect(window.history.state).toMatchObject({ usr: null, idx: 0 });
+    expect(hasPreviousHistoryEntry(window.history.state)).toBe(false);
+  });
+
+  it.each([
+    ['there is no history state', null],
+    ['the history state is not an object', 'idx'],
+  ])('still records the index when %s', (_, state) => {
+    window.history.replaceState(state, '', '/transactions/new');
+
+    addBudgetBehindCurrentPage();
+
+    expect(window.history.state).toEqual({ idx: 1 });
+    expect(hasPreviousHistoryEntry(window.history.state)).toBe(true);
   });
 });
