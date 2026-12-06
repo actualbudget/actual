@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@actual-app/components/input';
 import { Select } from '@actual-app/components/select';
 import { SpaceBetween } from '@actual-app/components/space-between';
+import { currentMonth, firstDayOfMonth } from '@actual-app/core/shared/months';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import type { PeriodicTemplate } from '@actual-app/core/types/models/templates';
 
@@ -45,16 +46,23 @@ export const FixedAutomation = ({
     setRawPeriodAmount(String(periodAmount));
   }
 
+  const updatePeriod = (period: PeriodicTemplate['period']) => {
+    const isMonthly = period.period === 'month' && period.amount === 1;
+    dispatch(
+      updateTemplate({
+        type: 'periodic',
+        period,
+        ...(!template.starting &&
+          !isMonthly && { starting: firstDayOfMonth(currentMonth()) }),
+      }),
+    );
+  };
+
   const onPeriodAmountChange = (value: string) => {
     setRawPeriodAmount(value);
     const parsed = Math.trunc(Number(value));
     if (value.trim() !== '' && parsed >= 1 && parsed !== periodAmount) {
-      dispatch(
-        updateTemplate({
-          type: 'periodic',
-          period: { period: periodUnit, amount: parsed },
-        }),
-      );
+      updatePeriod({ period: periodUnit, amount: parsed });
     }
   };
 
@@ -62,12 +70,7 @@ export const FixedAutomation = ({
     const parsed = Math.max(1, Math.trunc(Number(rawPeriodAmount)) || 1);
     setRawPeriodAmount(String(parsed));
     if (parsed !== periodAmount) {
-      dispatch(
-        updateTemplate({
-          type: 'periodic',
-          period: { period: periodUnit, amount: parsed },
-        }),
-      );
+      updatePeriod({ period: periodUnit, amount: parsed });
     }
   };
 
@@ -107,15 +110,7 @@ export const FixedAutomation = ({
           id="period-unit-field"
           value={periodUnit}
           onChange={value =>
-            dispatch(
-              updateTemplate({
-                type: 'periodic',
-                period: {
-                  period: value,
-                  amount: periodAmount,
-                },
-              }),
-            )
+            updatePeriod({ period: value, amount: periodAmount })
           }
           options={periodUnitOptions}
         />
