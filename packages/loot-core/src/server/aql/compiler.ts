@@ -457,6 +457,21 @@ function getCompileError(error, stack) {
 
 //// Compiler
 
+// A string value starting with $ is read as a field reference, and one
+// starting with : as a named parameter. A backslash in front of either keeps
+// it literal, and compileLiteral removes that backslash. escapeAqlString makes
+// any string a literal; unescapeAqlString gives back the text the compiler
+// will use.
+export function escapeAqlString(value: string) {
+  return value
+    .replace(/\\(?=[$:])/g, '\\\\')
+    .replace(/^[$:]/, match => '\\' + match);
+}
+
+export function unescapeAqlString(value: string) {
+  return value.replace(/\\([$:])/g, '$1');
+}
+
 function compileLiteral(value) {
   if (value === undefined) {
     throw new CompileError('`undefined` is not a valid query value');
@@ -465,9 +480,9 @@ function compileLiteral(value) {
   } else if (value instanceof Date) {
     return typed(nativeDateToInt(value), 'date', { literal: true });
   } else if (typeof value === 'string') {
-    // Allow user to escape $, and quote the string to make it a
+    // Allow user to escape $ and :, and quote the string to make it a
     // string literal in the output
-    value = value.replace(/\\\$/g, '$');
+    value = unescapeAqlString(value);
     return typed(value, 'string', { literal: true });
   } else if (typeof value === 'boolean') {
     return typed(value ? 1 : 0, 'boolean', { literal: true });

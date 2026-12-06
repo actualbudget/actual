@@ -13,7 +13,7 @@ export {
   convertFromSelect,
   convertInputType,
 } from './schema-helpers';
-export { compileQuery } from './compiler';
+export { compileQuery, escapeAqlString, unescapeAqlString } from './compiler';
 export { makeViews } from './views';
 export { schema, schemaConfig } from './schema';
 
