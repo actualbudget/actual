@@ -67,8 +67,8 @@ async function expectNoteEditToSync(
   await notesEditor.fill(editedNotes);
   await editingTab.keyboard.press('Tab');
 
-  await expect(notesCell(editingAccount, editedNotes)).toBeVisible();
-  await expect(notesCell(otherAccount, editedNotes)).toBeVisible({
+  await expect(notesCell(editingAccount, editedNotes)).toHaveText(editedNotes);
+  await expect(notesCell(otherAccount, editedNotes)).toHaveText(editedNotes, {
     timeout: 10_000,
   });
 }
