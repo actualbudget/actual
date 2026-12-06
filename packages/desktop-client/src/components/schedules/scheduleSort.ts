@@ -14,7 +14,7 @@ export const DEFAULT_SCHEDULE_SORT: ScheduleSort = {
   direction: 'asc',
 };
 
-/** Reads the stored `schedules-sort` pref, falling back to the default. */
+/** Reads the stored `schedules.sort` pref, falling back to the default. */
 export function parseScheduleSort(value: string | undefined): ScheduleSort {
   const [column, direction] = (value ?? '').split(':');
   const sortColumn = SORT_COLUMNS.find(c => c === column);
@@ -29,8 +29,8 @@ export function serializeScheduleSort(sort: ScheduleSort): string {
 }
 
 /**
- * The sort after a click on a column header. Each column goes ascending,
- * then descending, then back to the default order (next date, ascending).
+ * The sort after a click on a column header: a new column starts ascending,
+ * and clicking the sorted column again flips its direction.
  */
 export function nextScheduleSort(
   current: ScheduleSort,
@@ -39,10 +39,10 @@ export function nextScheduleSort(
   if (current.column !== column) {
     return { column, direction: 'asc' };
   }
-  if (current.direction === 'asc') {
-    return { column, direction: 'desc' };
-  }
-  return DEFAULT_SCHEDULE_SORT;
+  return {
+    column,
+    direction: current.direction === 'asc' ? 'desc' : 'asc',
+  };
 }
 
 const nameCollator = new Intl.Collator(undefined, {

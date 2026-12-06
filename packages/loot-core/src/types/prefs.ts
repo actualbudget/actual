@@ -70,10 +70,7 @@ export type SyncedPrefs = Partial<
     | `flip-amount-${string}-${'csv' | 'qif'}`
     | `flags.${FeatureFlag}`
     | `learn-categories`
-    | `show-hidden-tags`
-    // How the schedules page orders its table, as `${column}:${direction}`
-    // (e.g. 'name:asc'); unset means next date, ascending
-    | 'schedules-sort',
+    | `show-hidden-tags`,
     string
   >
 >;
@@ -109,6 +106,11 @@ export type LocalPrefs = Partial<{
   'flags.updateNotificationShownForVersion': string;
   'tour.introSeen': boolean;
   'schedules.showCompleted': boolean;
+  /**
+   * How the schedules page orders its table, as `${column}:${direction}`
+   * (e.g. 'name:asc'); unset means next date, ascending.
+   */
+  'schedules.sort': string;
   reportsViewLegend: boolean;
   reportsViewSummary: boolean;
   reportsViewLabel: boolean;

@@ -24,10 +24,8 @@ import { useAccounts } from '#hooks/useAccounts';
 import { useContextMenu } from '#hooks/useContextMenu';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
+import { useLocalPref } from '#hooks/useLocalPref';
 import { usePayees } from '#hooks/usePayees';
-import { useSyncedPref } from '#hooks/useSyncedPref';
-import { saveSyncedPrefs } from '#prefs/prefsSlice';
-import { useDispatch } from '#redux';
 
 import {
   DEFAULT_SCHEDULE_SORT,
@@ -327,30 +325,10 @@ export function SchedulesTable({
 
   // Only the full schedules page offers sorting; the minimal table used for
   // linking schedules keeps the default date order.
-  // The pref only updates once its save completes. While a save is pending,
-  // show the value being saved so quick successive clicks advance from what
-  // is on screen; otherwise follow the pref, including changes synced from
-  // other devices. Saves complete in order, so once the latest one settles
-  // the pref holds the latest value.
-  const dispatch = useDispatch();
-  const [sortPref] = useSyncedPref('schedules-sort');
-  const [pendingSort, setPendingSort] = useState<string | null>(null);
-  const latestSortSave = useRef(0);
-  const sort = minimal
-    ? DEFAULT_SCHEDULE_SORT
-    : parseScheduleSort(pendingSort ?? sortPref);
-  const onSort = (column: ScheduleSortColumn) => {
-    const next = serializeScheduleSort(nextScheduleSort(sort, column));
-    const save = ++latestSortSave.current;
-    setPendingSort(next);
-    void dispatch(
-      saveSyncedPrefs({ prefs: { 'schedules-sort': next } }),
-    ).finally(() => {
-      if (latestSortSave.current === save) {
-        setPendingSort(null);
-      }
-    });
-  };
+  const [sortPref, setSortPref] = useLocalPref('schedules.sort');
+  const sort = minimal ? DEFAULT_SCHEDULE_SORT : parseScheduleSort(sortPref);
+  const onSort = (column: ScheduleSortColumn) =>
+    setSortPref(serializeScheduleSort(nextScheduleSort(sort, column)));
   // Header content for a sortable column; plain text in the minimal table.
   const sortableHeader = (
     column: ScheduleSortColumn,

@@ -70,12 +70,15 @@ describe('parseScheduleSort', () => {
 });
 
 describe('nextScheduleSort', () => {
-  it('cycles a column through ascending, descending and the default', () => {
+  it('sorts a new column ascending, then flips it on each click', () => {
     let sort = nextScheduleSort(DEFAULT_SCHEDULE_SORT, 'name');
     expect(sort).toEqual({ column: 'name', direction: 'asc' });
     sort = nextScheduleSort(sort, 'name');
     expect(sort).toEqual({ column: 'name', direction: 'desc' });
-    expect(nextScheduleSort(sort, 'name')).toEqual(DEFAULT_SCHEDULE_SORT);
+    expect(nextScheduleSort(sort, 'name')).toEqual({
+      column: 'name',
+      direction: 'asc',
+    });
   });
 
   it('toggles the date column between ascending and descending', () => {
