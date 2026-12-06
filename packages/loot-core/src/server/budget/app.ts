@@ -22,7 +22,7 @@ import type { TemplateNotification } from './template-notification';
 import * as textTemplates from './text-templates';
 
 function afterRefresh<Args extends unknown[], Result>(
-  refresh: () => Promise<void>,
+  refresh: () => Promise<unknown>,
   action: (...args: Args) => Promise<Result>,
 ) {
   const undoableAction = undoable(action);

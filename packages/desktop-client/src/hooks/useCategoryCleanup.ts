@@ -16,6 +16,7 @@ export function useCategoryCleanup({
   onLoaded?: (cleanup: CleanupTemplate[]) => void;
 }) {
   const [cleanup, setCleanup] = useState<CleanupTemplate[]>([]);
+  const [unreadableLines, setUnreadableLines] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -24,9 +25,10 @@ export function useCategoryCleanup({
       setLoading(true);
       // notes based #cleanup lines may have been edited since they were last
       // parsed into the DB. ui-managed categories own cleanup_def directly, so skip.
-      if (source !== 'ui') {
-        await send('budget/store-note-cleanups', [categoryId]);
-      }
+      const failedLines =
+        source !== 'ui'
+          ? await send('budget/store-note-cleanups', [categoryId])
+          : [];
 
       const result = await aqlQuery(
         q('categories').filter({ id: categoryId }).select(['cleanup_def']),
@@ -37,6 +39,7 @@ export function useCategoryCleanup({
       const parsed: CleanupTemplate[] = raw ? JSON.parse(raw) : [];
       if (mounted) {
         setCleanup(parsed);
+        setUnreadableLines(failedLines);
         onLoaded?.(parsed);
         setLoading(false);
       }
@@ -47,5 +50,5 @@ export function useCategoryCleanup({
     };
   }, [categoryId, source, onLoaded]);
 
-  return { cleanup, loading };
+  return { cleanup, unreadableLines, loading };
 }

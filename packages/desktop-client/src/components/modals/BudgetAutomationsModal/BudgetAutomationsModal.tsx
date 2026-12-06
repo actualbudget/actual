@@ -65,16 +65,21 @@ export function BudgetAutomationsModal({
 
   const categories = useBudgetAutomationCategories();
 
-  const { loading: cleanupLoading } = useCategoryCleanup({
-    categoryId,
-    source,
-    onLoaded: setParsedCleanup,
-  });
+  const { loading: cleanupLoading, unreadableLines: unreadableCleanupLines } =
+    useCategoryCleanup({
+      categoryId,
+      source,
+      onLoaded: setParsedCleanup,
+    });
   const loading = templatesLoading || cleanupLoading || schedulesLoading;
 
-  const unreadableLines = (parsedTemplates ?? []).flatMap(template =>
+  const unreadableTemplateLines = (parsedTemplates ?? []).flatMap(template =>
     template.type === 'error' ? [template.line.trim()] : [],
   );
+  const unreadableLines = [
+    ...unreadableTemplateLines,
+    ...unreadableCleanupLines,
+  ];
   const hasUnsupportedDirective = unreadableLines.length > 0;
 
   const incomeCategories = categories.flatMap(group =>

@@ -288,7 +288,7 @@ describe('saving automations for a category that runs from notes', () => {
     expect(stored.settings).toEqual({ source: 'ui' });
   });
 
-  it('keeps a cleanup line that cannot be read', async () => {
+  it('leaves the note alone when a line cannot be read', async () => {
     await addCategory('cat1', 'Groceries', '#template 50\n#cleanup sink sink');
 
     await app.handlers['budget/set-category-automations']({
@@ -296,7 +296,9 @@ describe('saving automations for a category that runs from notes', () => {
       settings: { source: 'ui' },
     });
 
-    expect((await readCategory('cat1')).note).toBe('#cleanup sink sink');
+    expect((await readCategory('cat1')).note).toBe(
+      '#template 50\n#cleanup sink sink',
+    );
   });
 
   it('leaves the note of an automations category untouched', async () => {

@@ -212,7 +212,10 @@ export async function stripMigratedNotes(
     if (!note) {
       continue;
     }
-    const { strippedNote } = parseNote(note, lookups);
+    const { strippedNote, unreadableLines } = parseNote(note, lookups);
+    if (unreadableLines.length > 0) {
+      continue;
+    }
     if (strippedNote !== note) {
       await db.update('notes', { id, note: strippedNote });
     }

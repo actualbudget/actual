@@ -21,14 +21,18 @@ type CategoryWithCleanupNote = {
   note: string | null;
 };
 
-export async function storeNoteCleanups(categoryIds?: string[]): Promise<void> {
+export async function storeNoteCleanups(
+  categoryIds?: string[],
+): Promise<string[]> {
   const candidates = await getCategoriesWithCleanupNotes(categoryIds);
 
   const parsedByCategory = new Map<string, ParsedCleanupRow[]>();
   const allGroupNames = new Set<string>();
+  const failedLines: string[] = [];
   for (const { id, note } of candidates) {
     if (!note) continue;
-    const rows = parseCleanupNote(note);
+    const { rows, failedLines: failed } = parseCleanupNoteLines(note);
+    failedLines.push(...failed);
     if (rows.length === 0) continue;
     parsedByCategory.set(id, rows);
     for (const r of rows) {
@@ -54,10 +58,7 @@ export async function storeNoteCleanups(categoryIds?: string[]): Promise<void> {
   }
 
   await tombstoneOrphanCleanupGroups();
-}
-
-function parseCleanupNote(note: string): ParsedCleanupRow[] {
-  return parseCleanupNoteLines(note).rows;
+  return failedLines;
 }
 
 export type ParsedCleanupNote = {

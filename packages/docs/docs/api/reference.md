@@ -678,7 +678,7 @@ Get the automations of a category. Returns an empty list when the category has n
 
 <Method name="setCategoryAutomations" args={[{ name: 'categoryId', type: 'id' }, { name: 'automations', type: 'Automation[]' }]} returns="Promise<null>" />
 
-Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and the template lines are removed from its note. The goal for the current month is updated to match.
+Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and the template and cleanup lines are removed from its note, along with any text written directly above a template line. A note with a line that cannot be read is left as it is. The goal for the current month is updated to match.
 
 #### `getCategoryAutomationCleanup`
 
