@@ -1,16 +1,17 @@
-// @ts-strict-ignore
 import * as dateFns from 'date-fns';
 
 import { updateBackups } from './backups';
 
+type TestBackup = { id: string; date: Date };
+
 describe('Backups', () => {
   test('backups work', async () => {
-    async function getUpdatedBackups(backups) {
+    async function getUpdatedBackups(backups: TestBackup[]) {
       const toRemove = await updateBackups(backups);
       return backups.filter(b => !toRemove.includes(b.id));
     }
 
-    function cleanDates(backups) {
+    function cleanDates(backups: TestBackup[]) {
       return backups.map(backup => ({
         id: backup.id,
         date: dateFns.format(backup.date, 'yyyy-MM-dd'),

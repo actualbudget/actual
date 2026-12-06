@@ -29,6 +29,13 @@ import type { ServerHandlers } from '#types/server-handlers';
 import type { SyncResponse } from './accounts/app';
 import { addTransactions } from './accounts/sync';
 import {
+  automationsToExternal,
+  automationsToInternal,
+  checkPercentageTotals,
+  cleanupToInternal,
+} from './api-automations';
+import type { APICleanupGroup } from './api-automations';
+import {
   accountGroupModel,
   accountModel,
   budgetModel,
@@ -43,6 +50,7 @@ import {
 import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
 import { isTrackingBudget } from './budget/actions';
+import { CategoryTemplateContext } from './budget/category-template-context';
 import { getCategoriesWithTemplates } from './budget/template-notes';
 import * as cloudStorage from './cloud-storage';
 import type { RemoteFile } from './cloud-storage';
@@ -660,6 +668,194 @@ handlers['api/budget-get-category-template-amount'] = async function ({
   return budgeted;
 };
 
+async function usesAutomations(categoryId) {
+  const { source } = await db.first<{ source: string }>(
+    `SELECT COALESCE(JSON_EXTRACT(template_settings, '$.source'), 'notes') AS source
+       FROM categories WHERE id = ?`,
+    [categoryId],
+  );
+  return source === 'ui';
+}
+
+async function getAutomationsByCategoryId(categoryId) {
+  const stored = await handlers['budget/get-category-automations'](categoryId);
+  return stored[categoryId] ?? [];
+}
+
+handlers['api/category-automations-get'] = async function ({ categoryId }) {
+  checkFileOpen();
+  await validateExpenseCategory('category-automations-get', categoryId);
+  if (!(await usesAutomations(categoryId))) {
+    return [];
+  }
+  const templates = await getAutomationsByCategoryId(categoryId);
+  const resolved = [];
+  for (const template of templates) {
+    if (template.type !== 'schedule') {
+      resolved.push(template);
+      continue;
+    }
+    const name = template.name?.trim() ?? '';
+    let matches: Pick<db.DbSchedule, 'id' | 'name'>[] = [];
+    if (template.scheduleId) {
+      matches = await db.all(
+        'SELECT id, name FROM schedules WHERE id = ? AND tombstone = 0',
+        [template.scheduleId],
+      );
+    } else if (name !== '') {
+      matches = await db.all(
+        'SELECT id, name FROM schedules WHERE TRIM(name) = ? AND tombstone = 0',
+        [name],
+      );
+    }
+    if (matches.length !== 1) {
+      resolved.push({ ...template, scheduleId: undefined });
+      continue;
+    }
+    resolved.push({
+      ...template,
+      scheduleId: matches[0].id,
+      name: matches[0].name ?? template.name,
+    });
+  }
+  return automationsToExternal(resolved);
+};
+
+handlers['api/category-automations-set'] = withMutation(async function ({
+  categoryId,
+  automations,
+}) {
+  checkFileOpen();
+  await validateExpenseCategory('category-automations-set', categoryId);
+  const templates = automationsToInternal(
+    'category-automations-set',
+    automations,
+  );
+  for (const template of templates) {
+    if (template.type === 'schedule') {
+      const schedule = await db.first<Pick<db.DbSchedule, 'name'>>(
+        'SELECT name FROM schedules WHERE id = ? AND tombstone = 0',
+        [template.scheduleId],
+      );
+      if (schedule?.name) {
+        template.name = schedule.name;
+      }
+    }
+    if (
+      template.type === 'percentage' &&
+      !['all income', 'available funds'].includes(
+        template.category.toLowerCase(),
+      )
+    ) {
+      const byId = await db.first<Pick<db.DbCategory, 'id'>>(
+        'SELECT id FROM categories WHERE is_income = 1 AND tombstone = 0 AND id = ?',
+        [template.category],
+      );
+      if (!byId) {
+        const named = await db.all<Pick<db.DbCategory, 'id'>>(
+          `SELECT id FROM categories
+             WHERE is_income = 1 AND tombstone = 0 AND UNICODE_LOWER(name) = ?`,
+          [template.category.toLowerCase()],
+        );
+        if (named.length > 1) {
+          throw APIError(
+            `category-automations-set: more than one income category is named "${template.category}", use its id`,
+          );
+        }
+        if (named.length === 1) {
+          template.category = named[0].id;
+        }
+      }
+    }
+  }
+  checkPercentageTotals('category-automations-set', templates);
+  try {
+    await CategoryTemplateContext.checkByAndSchedule(templates);
+    await CategoryTemplateContext.checkPercentage(templates);
+  } catch (error) {
+    throw APIError(
+      `category-automations-set: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (!(await usesAutomations(categoryId))) {
+    await handlers['budget/store-note-cleanups']([categoryId]);
+  }
+  await handlers['budget/set-category-automations']({
+    categoriesWithTemplates: [{ id: categoryId, templates }],
+    source: 'ui',
+    month: monthUtils.currentMonth(),
+  });
+});
+
+handlers['api/category-automation-cleanup-get'] = async function ({
+  categoryId,
+}) {
+  checkFileOpen();
+  await validateExpenseCategory('category-automation-cleanup-get', categoryId);
+  if (!(await usesAutomations(categoryId))) {
+    return [];
+  }
+  const { cleanup_def } = await db.first<Pick<db.DbCategory, 'cleanup_def'>>(
+    'SELECT cleanup_def FROM categories WHERE id = ?',
+    [categoryId],
+  );
+  return cleanup_def ? JSON.parse(cleanup_def) : [];
+};
+
+handlers['api/category-automation-cleanup-set'] = withMutation(async function ({
+  categoryId,
+  cleanup,
+}) {
+  checkFileOpen();
+  await validateExpenseCategory('category-automation-cleanup-set', categoryId);
+  if (!(await usesAutomations(categoryId))) {
+    throw APIError(
+      `category-automation-cleanup-set: category "${categoryId}" does not use automations yet, call setCategoryAutomations first`,
+    );
+  }
+  const groups = await db.all<Pick<db.DbCleanupGroup, 'id' | 'tombstone'>>(
+    'SELECT id, tombstone FROM cleanup_groups',
+  );
+  const rows = cleanupToInternal(
+    'category-automation-cleanup-set',
+    cleanup,
+    new Set(groups.map(group => group.id)),
+  );
+  for (const { id, tombstone } of groups) {
+    if (tombstone && rows.some(row => row.groupId === id)) {
+      await db.update('cleanup_groups', { id, tombstone: 0 });
+    }
+  }
+  await handlers['budget/set-category-automations']({
+    categoriesWithTemplates: [
+      {
+        id: categoryId,
+        templates: await getAutomationsByCategoryId(categoryId),
+        cleanup: rows,
+      },
+    ],
+    source: 'ui',
+  });
+});
+
+handlers['api/automation-cleanup-groups-get'] = async function () {
+  checkFileOpen();
+  return db.all<APICleanupGroup>(
+    'SELECT id, name FROM cleanup_groups WHERE tombstone = 0 ORDER BY name',
+  );
+};
+
+handlers['api/automation-cleanup-group-create'] = withMutation(async function ({
+  name,
+}) {
+  checkFileOpen();
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw APIError('automation-cleanup-group-create: a name is required');
+  }
+  const { id } = await handlers['budget/create-cleanup-group']({ name });
+  return id;
+});
+
 handlers['api/transactions-export'] = async function ({
   transactions,
   categoryGroups,
@@ -1145,7 +1341,8 @@ handlers['api/schedule-update'] = withMutation(async function ({
       case 'name': {
         const newName = String(value);
         const { data: existing } = await aqlQuery(
-          q('schedules').filter({ name: newName }).select('*'),
+          q('schedules').filter({ name: ':name' }).select('*'),
+          { name: newName },
         );
         if (!existing || existing.length === 0 || existing[0].id === sched.id) {
           sched.name = newName;
@@ -1274,7 +1471,10 @@ handlers['api/get-id-by-name'] = async function ({ type, name }) {
     throw APIError('Provide a valid type');
   }
 
-  const { data } = await aqlQuery(q(type).filter({ name }).select('*'));
+  const { data } = await aqlQuery(
+    q(type).filter({ name: ':name' }).select('*'),
+    { name },
+  );
 
   if (!data || data.length === 0) {
     throw APIError(`Not found: ${type} with name ${name}`);

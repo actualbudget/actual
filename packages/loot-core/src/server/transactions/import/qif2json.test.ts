@@ -78,4 +78,10 @@ describe('qif2json', () => {
       'Unknown Detail Code: Z',
     );
   });
+
+  test('rejects an empty file as not a QIF file', () => {
+    expect(() => qif2json('')).toThrow(
+      'File does not appear to be a valid qif file',
+    );
+  });
 });

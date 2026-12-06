@@ -87,7 +87,7 @@ vi.mock('#components/reports/useReport', () => ({
 }));
 
 vi.mock('#hooks/useDashboardWidget', () => ({
-  useDashboardWidget: () => ({ data: savedWidget, isPending: false }),
+  useDashboardWidget: () => ({ data: savedWidget, isLoading: false }),
 }));
 
 vi.mock('#hooks/useFormat', () => ({

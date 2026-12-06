@@ -564,6 +564,16 @@ class AccountInternal extends PureComponent<
               }
             }
 
+            if (
+              paged === this.paged &&
+              paged.hasNext &&
+              !this.state.showReconciled &&
+              data.length > 0 &&
+              data.every(t => t.reconciled)
+            ) {
+              void paged.fetchNext();
+            }
+
             setTimeout(() => {
               this.table.current?.setRowAnimation(true);
             }, 0);

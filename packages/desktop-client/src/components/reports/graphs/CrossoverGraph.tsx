@@ -16,6 +16,12 @@ import {
 
 import { FinancialText } from '#components/FinancialText';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
+import {
+  COMPACT_X_AXIS_FONT_SIZE,
+  COMPACT_X_AXIS_HEIGHT,
+  COMPACT_X_AXIS_TICK_SIZE,
+  hasRoomForCompactXAxis,
+} from '#components/reports/compactXAxis';
 import { Container } from '#components/reports/Container';
 import { useFormat } from '#hooks/useFormat';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
@@ -192,7 +198,18 @@ export function CrossoverGraph({
           {!compact && <CartesianGrid strokeDasharray="3 3" />}
           <XAxis
             dataKey="x"
-            tick={{ fill: theme.pageText }}
+            hide={compact && !hasRoomForCompactXAxis(height)}
+            {...(compact && {
+              height: COMPACT_X_AXIS_HEIGHT,
+              tickSize: COMPACT_X_AXIS_TICK_SIZE,
+              tickMargin: 1,
+              interval: 'preserveStartEnd',
+              minTickGap: 10,
+            })}
+            tick={{
+              fill: theme.pageText,
+              ...(compact && { fontSize: COMPACT_X_AXIS_FONT_SIZE }),
+            }}
             tickLine={{ stroke: theme.pageText }}
           />
           <YAxis

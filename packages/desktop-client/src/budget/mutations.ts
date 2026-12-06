@@ -67,9 +67,12 @@ export type BudgetTemplateNotification = Notification & {
   sinkCount?: number | undefined;
 };
 
-// i18next-parser does not extract keys nested inside translation strings.
-// t('budget-template-source', { count: 1, defaultValue_one: '{{count}} source', defaultValue_other: '{{count}} sources' })
-// t('budget-template-sinking-fund', { count: 1, defaultValue_one: '{{count}} sinking fund', defaultValue_other: '{{count}} sinking funds' })
+// i18next-cli does not extract keys nested inside translation strings, and its
+// comment syntax has no per-plural default values, so each form is listed.
+// t('budget-template-source_one', '{{count}} source')
+// t('budget-template-source_other', '{{count}} sources')
+// t('budget-template-sinking-fund_one', '{{count}} sinking fund')
+// t('budget-template-sinking-fund_other', '{{count}} sinking funds')
 function formatCleanupApplied(
   notification: BudgetTemplateNotification,
   t: TFunction,
