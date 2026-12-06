@@ -67,7 +67,7 @@ function UncategorizedButton() {
 }
 
 function UnreviewedButton() {
-  const { count, openUnreviewed } = useUnreviewedTransactions();
+  const { count, hasMore, openUnreviewed } = useUnreviewedTransactions();
   if (count === 0) {
     return null;
   }
@@ -78,7 +78,11 @@ function UnreviewedButton() {
       onPress={openUnreviewed}
       style={{ color: theme.warningText }}
     >
-      <Trans count={count}>{{ count }} unreviewed transactions</Trans>
+      {hasMore ? (
+        <Trans count={count}>{{ count }}+ unreviewed transactions</Trans>
+      ) : (
+        <Trans count={count}>{{ count }} unreviewed transactions</Trans>
+      )}
     </Button>
   );
 }
