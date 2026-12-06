@@ -875,6 +875,14 @@ type FullSyncResult =
 
 let runningFullSync: Promise<FullSyncResult> | null = null;
 let isFullSyncStopped = false;
+
+// Whether the latest full sync of the open budget reached the server and
+// went through. Other code emits `sync` success events after local work, so
+// those say nothing about the server.
+let isInSyncWithServer = false;
+export function getIsInSyncWithServer(): boolean {
+  return isInSyncWithServer;
+}
 export function fullSync(): Promise<FullSyncResult> {
   if (isFullSyncStopped) {
     return Promise.resolve({ messages: [] });
@@ -889,6 +897,7 @@ export function fullSync(): Promise<FullSyncResult> {
 // the budget can be closed.
 export async function stopFullSync(): Promise<void> {
   isFullSyncStopped = true;
+  isInSyncWithServer = false;
   clearFullSyncTimeout();
   await Promise.allSettled([runningFullSync]);
   await flushRunningMutators();
@@ -905,6 +914,7 @@ async function runFullSync(): Promise<FullSyncResult> {
   try {
     messages = await _fullSync(null, 0, null);
   } catch (e) {
+    isInSyncWithServer = false;
     logger.log(e);
 
     if (e instanceof SyncError) {
@@ -962,6 +972,9 @@ async function runFullSync(): Promise<FullSyncResult> {
   }
 
   const tables = getTablesFromMessages(messages);
+
+  // In the other modes the sync returns without contacting the server
+  isInSyncWithServer = checkSyncingMode('enabled');
 
   app.events.emit('sync', {
     type: 'success',
