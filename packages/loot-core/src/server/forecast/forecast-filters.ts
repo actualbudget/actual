@@ -1,4 +1,4 @@
-import { aqlQuery } from '#server/aql';
+import { aqlQuery, unescapeAqlString } from '#server/aql';
 import { conditionsToAQL } from '#server/transactions/transaction-rules';
 import { q } from '#shared/query';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
@@ -127,6 +127,18 @@ function normalizeComparisonValue(value: unknown) {
   return value;
 }
 
+// Read a filter value the way the AQL compiler does: strings from
+// conditionsToAQL carry a backslash in front of a leading $ or :.
+function literalFilterValue(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return unescapeAqlString(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(literalFilterValue);
+  }
+  return value;
+}
+
 /** AQL from {@link conditionsToAQL} uses booleans for account.offbudget; enriched accounts use 0/1. */
 function equalComparableFilterValues(actual: unknown, expected: unknown) {
   const a = normalizeComparisonValue(actual);
@@ -164,7 +176,7 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
   }
 
   if (clause == null || typeof clause !== 'object') {
-    return equalComparableFilterValues(actualValue, clause);
+    return equalComparableFilterValues(actualValue, literalFilterValue(clause));
   }
 
   const typedClause = clause as Record<string, unknown>;
@@ -173,7 +185,8 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
 
   return Object.entries(typedClause)
     .filter(([key]) => key !== '$transform')
-    .every(([operator, expectedValue]) => {
+    .every(([operator, rawExpectedValue]) => {
+      const expectedValue = literalFilterValue(rawExpectedValue);
       const normalizedActualValue = normalizeComparisonValue(
         transformedActualValue,
       );
@@ -296,7 +309,7 @@ export function matchesAQLFilter(
       return evaluateClause(fieldValue, value);
     }
 
-    return equalComparableFilterValues(fieldValue, value);
+    return equalComparableFilterValues(fieldValue, literalFilterValue(value));
   });
 }
 
