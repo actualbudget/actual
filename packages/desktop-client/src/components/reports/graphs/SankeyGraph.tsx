@@ -48,6 +48,7 @@ type SankeyGraphNode = SankeyData['nodes'][number] & {
   key: string;
   color?: string;
   drilldown?: SankeyNodeDrilldown;
+  incomingLinkDrilldown?: SankeyNodeDrilldown;
   inflow?: number;
   outflow?: number;
 };
@@ -113,7 +114,8 @@ function SankeyLink({
   // aggregated "Other" node still filters by whichever side is real
   const drilldowns = [
     payload.source.drilldown,
-    payload.target.drilldown,
+    payload.target.drilldown ??
+      (payload.source.drilldown && payload.target.incomingLinkDrilldown),
   ].filter((drilldown): drilldown is SankeyNodeDrilldown => Boolean(drilldown));
   const handleClick =
     onDrilldownClick && drilldowns.length > 0

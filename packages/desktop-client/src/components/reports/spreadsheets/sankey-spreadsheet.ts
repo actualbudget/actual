@@ -71,6 +71,7 @@ type SankeyNode = {
   key: string;
   color?: string;
   drilldown?: SankeyNodeDrilldown;
+  incomingLinkDrilldown?: SankeyNodeDrilldown;
   // Account nodes can sit between income and expense layers and carry both
   // directions at once, so their displayed total alone can be misleading;
   // these let the UI show the two sides (and their net) instead.
@@ -2259,6 +2260,23 @@ function getNodeDrilldown(
   };
 }
 
+function getRefundCategoryDrilldown(
+  key: NodeKey,
+  data: NodeData,
+): SankeyNodeDrilldown | undefined {
+  if (
+    data.type !== GraphLayers.IncomeCategory ||
+    !key.endsWith(SpecialNodeKeys.NegativeSuffix)
+  ) {
+    return undefined;
+  }
+  return {
+    field: 'category',
+    id: key.slice(0, -SpecialNodeKeys.NegativeSuffix.length),
+    direction: 'inflow',
+  };
+}
+
 function getCategoryScope(
   field: SankeyNodeDrilldownField,
   payeeKeys: NodeKey[],
@@ -2300,6 +2318,7 @@ export function convertToSankeyData(
       percentageLabel: data.percentageLabel ?? '',
       color: data.color ?? undefined,
       drilldown,
+      incomingLinkDrilldown: getRefundCategoryDrilldown(key, data),
       inflow: showInOutTotals ? getIncomingValue(totalsGraph, key) : undefined,
       outflow: showInOutTotals ? getOutgoingValue(totalsGraph, key) : undefined,
     };

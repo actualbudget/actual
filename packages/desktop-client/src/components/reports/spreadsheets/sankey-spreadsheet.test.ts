@@ -1396,6 +1396,30 @@ describe('sankey-spreadsheet', () => {
       });
     });
 
+    it('gives a refund category a drilldown for its incoming links only', () => {
+      const sankeyData = buildSankeyData(
+        createTransactionsGraph(entries),
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const refundCategory = sankeyData.nodes.find(
+        node => node.key === 'c_power__NEGATIVE',
+      );
+      const incomeCategory = sankeyData.nodes.find(
+        node => node.key === 'c_salary',
+      );
+
+      expect(refundCategory?.drilldown).toBeUndefined();
+      expect(refundCategory?.incomingLinkDrilldown).toMatchObject({
+        field: 'category',
+        id: 'c_power',
+      });
+      expect(incomeCategory?.incomingLinkDrilldown).toBeUndefined();
+    });
+
     it('scopes a payee Other bucket to the categories of its members', () => {
       const drilldown = payeeDrilldown(1, 'payee__OTHER_BUCKET');
 
