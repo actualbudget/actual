@@ -1,7 +1,6 @@
 export type FeatureFlag =
   | 'newSidebarUI'
   | 'goalTemplatesEnabled'
-  | 'goalTemplatesUIEnabled'
   | 'actionTemplating'
   | 'formulaMode'
   | 'currency'
@@ -117,6 +116,7 @@ export type LocalPrefs = Partial<{
    * back-to-back sync attempts.
    */
   'bankSync.lastAutomaticRun': number;
+  'goalTemplates.skippedNotice': string;
 }>;
 
 export type Theme = 'light' | 'dark' | 'auto' | 'midnight' | string;

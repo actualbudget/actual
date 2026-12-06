@@ -455,13 +455,6 @@ budgetTypes.forEach(budgetType => {
     test(`applies budget template`, async () => {
       const settingsPage = await navigation.goToSettingsPage();
       await settingsPage.enableExperimentalFeature('Goal templates');
-      const uiToggle = page.getByRole('checkbox', {
-        name: 'Budget automations UI',
-      });
-      await uiToggle.waitFor({ state: 'visible' });
-      if (!(await uiToggle.isChecked())) {
-        await uiToggle.click();
-      }
 
       const budgetPage = await navigation.goToBudgetPage();
 
