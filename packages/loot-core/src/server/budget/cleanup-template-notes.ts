@@ -11,7 +11,7 @@ export const CLEANUP_PREFIX = '#cleanup ';
 
 // The grammar emits `type: null` for the bare `<group>` line; we re-key
 // that to `'overspend'` so the discriminator is a non-null literal.
-type ParsedCleanupRow =
+export type ParsedCleanupRow =
   | { type: 'source'; group: string | null }
   | { type: 'sink'; group: string | null; weight: number }
   | { type: 'overspend'; group: string };
@@ -57,10 +57,23 @@ export async function storeNoteCleanups(categoryIds?: string[]): Promise<void> {
 }
 
 function parseCleanupNote(note: string): ParsedCleanupRow[] {
+  return parseCleanupNoteLines(note).rows;
+}
+
+export type ParsedCleanupNote = {
+  rows: ParsedCleanupRow[];
+  lineIndexes: number[];
+  failedLines: string[];
+};
+
+export function parseCleanupNoteLines(note: string): ParsedCleanupNote {
   const rows: ParsedCleanupRow[] = [];
-  for (const line of note.split('\n')) {
+  const lineIndexes: number[] = [];
+  const failedLines: string[] = [];
+  note.split('\n').forEach((line, index) => {
     const trimmed = line.trim();
-    if (!trimmed.toLowerCase().startsWith(CLEANUP_PREFIX)) continue;
+    if (!trimmed.toLowerCase().startsWith(CLEANUP_PREFIX)) return;
+    lineIndexes.push(index);
     try {
       const raw = parse(trimmed) as {
         type: 'source' | 'sink' | null;
@@ -75,13 +88,27 @@ function parseCleanupNote(note: string): ParsedCleanupRow[] {
             : { type: 'overspend', group: raw.group ?? '' };
       // The grammar should guarantee a non-null group for `overspend`, but
       // guard so a malformed parse can't write a blank-group row.
-      if (row.type === 'overspend' && row.group === '') continue;
+      if (row.type === 'overspend' && row.group === '') {
+        failedLines.push(trimmed);
+        return;
+      }
       rows.push(row);
     } catch {
-      // Match the legacy engine: silently skip unparseable lines.
+      failedLines.push(trimmed);
     }
+  });
+  return { rows, lineIndexes, failedLines };
+}
+
+export async function resolveCleanupRows(
+  rows: ParsedCleanupRow[],
+): Promise<CleanupTemplate[]> {
+  const names = new Set<string>();
+  for (const row of rows) {
+    if (row.group != null) names.add(row.group);
   }
-  return rows;
+  const nameToId = await resolveCleanupGroups(names);
+  return rows.map(row => toCleanupTemplate(row, nameToId));
 }
 
 function toCleanupTemplate(

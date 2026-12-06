@@ -4,11 +4,9 @@ import * as monthUtils from '#shared/months';
 import type { CleanupTemplate } from '#types/models/cleanup-templates';
 
 import { getSheetValue, setBudget, setGoal } from './actions';
-import { storeNoteCleanups } from './cleanup-template-notes';
 import type { TemplateNotification } from './template-notification';
 
 export async function cleanupTemplate({ month }: { month: string }) {
-  await storeNoteCleanups();
   return processCleanup(month);
 }
 
