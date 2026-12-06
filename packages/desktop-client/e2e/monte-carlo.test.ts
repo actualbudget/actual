@@ -25,10 +25,6 @@ test.describe('Monte Carlo analysis', () => {
     await page.goto('/');
     await configurationPage.createTestFile();
 
-    // Still an experimental feature, switched on per budget
-    const settingsPage = await navigation.goToSettingsPage();
-    await settingsPage.enableExperimentalFeature('Monte Carlo Analysis Report');
-
     reportsPage = await navigation.goToReportsPage();
     await reportsPage.waitToLoad();
     await reportsPage.addWidget('Monte Carlo analysis');
