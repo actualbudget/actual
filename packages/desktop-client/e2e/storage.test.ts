@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 
 import {
   addE2EInitScripts,
@@ -523,6 +523,147 @@ test.describe('Browser storage', () => {
     await context.close();
   });
 
+  test('explains a budget the browser keeps out of reach, and leaves it whole', async ({
+    browser,
+  }) => {
+    test.skip(
+      requestedBackend !== 'opfs',
+      'needs a budget kept in the private file system',
+    );
+    const { context, dialogs, balance } = await startWithBudgetOutOfReach(
+      browser,
+      openedPage => {
+        page = openedPage;
+      },
+    );
+
+    // The start says why, in the browser's words, and lists the files
+    expect(dialogs.join('\n')).toMatch(
+      /not letting Actual use its private file system, where budget "Test Budget" is kept\. Nothing was deleted\..*The browser reported: SecurityError: refused for the test/,
+    );
+    const fileList = page.getByLabel('Budget files');
+    await expect(fileList.getByText('Test Budget')).toBeVisible();
+
+    // A delete says so too, and a file that is on no server stays
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Delete file locally' }).click();
+    await expect(
+      dialog.getByText(/cannot confirm that this file is on a server/),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText(
+        'The browser reported: SecurityError: refused for the test',
+      ),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole('button', { name: 'Remove from this device' }),
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(fileList.getByText('Test Budget')).toBeVisible();
+
+    // A duplicate fails once, with the reason, and claims no copy
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await dialog
+      .getByRole('button', { name: 'Duplicate', exact: true })
+      .click();
+    const notifications = page.getByRole('alert');
+    await expect(notifications).toHaveText([
+      /not letting Actual use its private file system/,
+    ]);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(fileList.getByText('Test Budget - copy')).toHaveCount(0);
+
+    // Nothing was touched: the budget opens once the browser gives the
+    // file system back
+    await page.unroute(BACKEND_SCRIPT);
+    await page.reload();
+    await fileList.getByText('Test Budget').click({ timeout: 60_000 });
+    await expectAllySavingsBalance(page, balance);
+    await context.close();
+  });
+
+  test('gives up a budget the browser keeps out of reach when told to', async ({
+    browser,
+  }) => {
+    test.skip(
+      requestedBackend !== 'opfs',
+      'needs a budget kept in the private file system',
+    );
+    const { context } = await startWithBudgetOutOfReach(browser, openedPage => {
+      page = openedPage;
+    });
+    await expect(page.getByText('Test Budget')).toBeVisible();
+
+    // Not without being told to
+    expect(
+      await page.evaluate(() =>
+        window.$send('delete-budget', { id: '_test-budget' }),
+      ),
+    ).toBe('opfs-unavailable');
+    // What the dialog asks for once the file is known to be on a server
+    expect(
+      await page.evaluate(() =>
+        window.$send('delete-budget', {
+          id: '_test-budget',
+          shouldAbandonUnreachable: true,
+        }),
+      ),
+    ).toBe('ok');
+
+    // The record of the budget is gone, the copy itself was not touched
+    const snapshot = await inspectStorage(page);
+    expect(snapshot.sqliteRows).toEqual([]);
+    expect(snapshot.poolFiles.length).toBeGreaterThan(0);
+
+    // And nothing of it is in the way of a budget of that name later
+    await page.unroute(BACKEND_SCRIPT);
+    await page.goto('/');
+    await new ConfigurationPage(page).createTestFile();
+    expect(await readAllySavingsBalance(page)).toBeTruthy();
+    await context.close();
+  });
+
+  test('deletes a budget the browser no longer has, as its message says to', async ({
+    browser,
+  }) => {
+    test.skip(
+      requestedBackend !== 'opfs',
+      'needs a budget kept in the private file system',
+    );
+    page = await browser.newPage();
+    const dialogs: string[] = [];
+    page.on('dialog', dialog => {
+      dialogs.push(dialog.message());
+      void dialog.accept();
+    });
+    await page.goto('/');
+    await new ConfigurationPage(page).createTestFile();
+    // A closed budget holds no file, so the browser can drop them all
+    await page.evaluate(() => window.$send('close-budget'));
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry('actual', { recursive: true });
+    });
+    await page.reload();
+
+    const fileList = page.getByLabel('Budget files');
+    await fileList.getByText('Test Budget').click({ timeout: 60_000 });
+    await expect
+      .poll(() => dialogs.join('\n'))
+      .toMatch(/no longer has the local copy of budget "Test Budget"/);
+
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete file locally' }).click();
+    await expect(page.getByText('Test Budget')).toHaveCount(0);
+    expect((await inspectStorage(page)).sqliteRows).toEqual([]);
+  });
+
   test('a change of engine in another tab does not reload a tab over changes it could not save', async ({
     browser,
   }) => {
@@ -572,6 +713,48 @@ test.describe('Browser storage', () => {
     await expect(unsavedTransaction).toBeVisible({ timeout: 60_000 });
   });
 });
+
+// The script the backend worker runs
+const BACKEND_SCRIPT = '**/kcab/kcab.worker.*.js';
+
+// Creates a budget in the private file system, then starts the app again
+// with the browser refusing the backend that file system, which leaves the
+// page on the list of files. The refusal has to be in place as the backend
+// starts, so it is put in front of its script; the service worker would
+// serve that script from its cache, so the context runs without one
+async function startWithBudgetOutOfReach(
+  browser: Browser,
+  onPage: (page: Page) => void,
+) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  await addE2EInitScripts(context);
+  const page = await context.newPage();
+  onPage(page);
+  const dialogs: string[] = [];
+  page.on('dialog', dialog => {
+    dialogs.push(dialog.message());
+    void dialog.accept();
+  });
+
+  await page.goto('/');
+  await new ConfigurationPage(page).createTestFile();
+  const balance = await readAllySavingsBalance(page);
+
+  await page.route(BACKEND_SCRIPT, async route => {
+    const response = await route.fetch();
+    const refusal = `StorageManager.prototype.getDirectory = () =>
+      Promise.reject(new DOMException('refused for the test', 'SecurityError'));`;
+    await route.fulfill({
+      response,
+      body: refusal + (await response.text()),
+    });
+  });
+  await page.reload();
+  // The budget fails to open, which is said in a dialog
+  await expect.poll(() => dialogs.length, { timeout: 60_000 }).toBe(1);
+  await expect(page.getByLabel('Budget files')).toBeVisible();
+  return { context, dialogs, balance };
+}
 
 // Makes the backend's IndexedDB writes fail the way a full disk does: the
 // request is accepted, then its transaction aborts

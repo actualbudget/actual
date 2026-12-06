@@ -1,4 +1,4 @@
-name: Electron Master
+name: Build release assets
 
 defaults:
   run:
@@ -157,3 +157,54 @@ jobs:
 
     outputs:
       version: ${{ steps.process_version.outputs.version }}
+
+  android:
+    name: Android
+    needs: create-release
+    permissions:
+      contents: write
+    environment: release
+    runs-on: depot-macos-latest
+    concurrency:
+      group: build-android-release
+      queue: max
+      cancel-in-progress: false
+    timeout-minutes: 60
+    env:
+      ANDROID_HOME: /Users/runner/Library/Android/sdk
+      ANDROID_SDK_ROOT: /Users/runner/Library/Android/sdk
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build Android
+        id: build
+        uses: ./.github/actions/build-android
+        with:
+          keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+      - name: Attach Android files to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          APK: ${{ steps.build.outputs.apk }}
+          AAB: ${{ steps.build.outputs.aab }}
+        run: |
+          RELEASE=$(gh release view "$TAG" --json isDraft,assets)
+          if [[ $(jq -r .isDraft <<< "$RELEASE") != true ]]; then
+            echo "::error::Release $TAG is already published; refusing to upload Android files."
+            exit 1
+          fi
+          cp "$APK" "$RUNNER_TEMP/Actual-android.apk"
+          cp "$AAB" "$RUNNER_TEMP/Actual-android.aab"
+          for FILE in Actual-android.apk Actual-android.aab; do
+            if jq -e --arg name "$FILE" '.assets | any(.name == $name)' <<< "$RELEASE" >/dev/null; then
+              echo "$FILE is already attached; skipping."
+            else
+              gh release upload "$TAG" "$RUNNER_TEMP/$FILE"
+            fi
+          done

@@ -271,6 +271,8 @@ export function BarGraph({
     .map(c => c[balanceTypeOp])
     .reduce((acc, cur) => (Math.abs(cur) > Math.abs(acc) ? cur : acc), 0);
 
+  // The wide margin only makes room for the Y axis labels, which are not
+  // drawn in compact (dashboard) mode, so skip it there.
   const leftMargin = !compact && Math.abs(largestValue) > 1000000 ? 20 : 0;
 
   return (

@@ -187,6 +187,24 @@ export function getTestKeyError({ reason }: ErrorWithMeta) {
   }
 }
 
+// The budget is kept in the browser's private file system and the browser
+// keeps Actual out of it, so a reload changes nothing. `browserError` is
+// what the browser answered, where it said anything
+export function getOpfsUnavailableError(
+  id: string,
+  browserError?: string | null,
+) {
+  const message = t(
+    'This browser is not letting Actual use its private file system, where budget "{{id}}" is kept. Nothing was deleted. Restarting the browser may fix it. If it does not, and the budget is on a sync server, delete this copy and download it again.',
+    { id },
+  );
+  return browserError
+    ? message +
+        ' ' +
+        t('The browser reported: {{browserError}}', { browserError })
+    : message;
+}
+
 export function getSyncError(error: string, id: string) {
   if (error === 'out-of-sync-migrations' || error === 'out-of-sync-data') {
     return t('This budget cannot be loaded with this version of the app.');
@@ -214,6 +232,8 @@ export function getSyncError(error: string, id: string) {
       'Budget "{{id}}" is in storage this browser cannot reach right now. Nothing was deleted; reload the page and try again.',
       { id },
     );
+  } else if (error === 'opfs-unavailable') {
+    return getOpfsUnavailableError(id);
   } else if (error === 'storage-lost') {
     return t(
       'This browser no longer has the local copy of budget "{{id}}". Browsers can discard it, mostly in private windows. If the budget is on a sync server, delete this copy and download it again; otherwise restore it from a backup.',

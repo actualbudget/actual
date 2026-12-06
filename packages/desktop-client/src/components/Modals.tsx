@@ -68,6 +68,7 @@ import { ImportYNAB4Modal } from './modals/manager/ImportYNAB4Modal';
 import { ImportYNAB5Modal } from './modals/manager/ImportYNAB5Modal';
 import { ManageRulesModal } from './modals/ManageRulesModal';
 import { MergeUnusedPayeesModal } from './modals/MergeUnusedPayeesModal';
+import { NewAccountGroupModal } from './modals/NewAccountGroupModal';
 import { NewCategoryGroupModal } from './modals/NewCategoryGroupModal';
 import { NewCategoryModal } from './modals/NewCategoryModal';
 import { NotesModal } from './modals/NotesModal';
@@ -146,7 +147,10 @@ export function Modals() {
           return <CreateAccountModal key={key} {...modal.options} />;
 
         case 'add-local-account':
-          return <CreateLocalAccountModal key={key} />;
+          return <CreateLocalAccountModal key={key} {...modal.options} />;
+
+        case 'new-account-group':
+          return <NewAccountGroupModal key={key} />;
 
         case 'account-groups':
           return <AccountGroupsModal key={key} {...modal.options} />;
