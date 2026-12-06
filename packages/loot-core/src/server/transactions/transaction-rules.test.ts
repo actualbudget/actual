@@ -1131,6 +1131,37 @@ describe('Transaction rules', () => {
     expect(transactions.map(t => t.id)).toEqual(['1']);
   });
 
+  test('transactions can be queried by hasTags when tag has a backslash before a colon', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account,
+      notes: 'Follow up #a\\:b issue',
+      amount: 123,
+    });
+
+    await db.insertTransaction({
+      id: '2',
+      date: '2020-10-01',
+      account,
+      notes: 'Follow up #a:b issue',
+      amount: 123,
+    });
+
+    const withBackslash = await getMatchingTransactions([
+      { field: 'notes', op: 'hasTags', value: '#a\\:b' },
+    ]);
+    expect(withBackslash.map(t => t.id)).toEqual(['1']);
+
+    const withoutBackslash = await getMatchingTransactions([
+      { field: 'notes', op: 'hasTags', value: '#a:b' },
+    ]);
+    expect(withoutBackslash.map(t => t.id)).toEqual(['2']);
+  });
+
   test('transactions can be queried by hasAnyTag with two tags returns everything', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
