@@ -71,6 +71,10 @@ export function setSyncingMode(mode: SyncingMode) {
     default:
       throw new Error('setSyncingMode: invalid mode: ' + mode);
   }
+  if (mode !== 'enabled') {
+    // Changes made from here on do not reach the server
+    inSyncGroupId = null;
+  }
   return prevMode;
 }
 
@@ -882,7 +886,12 @@ let isFullSyncStopped = false;
 // makes a sync reset (which changes the group) invalidate it by itself.
 let inSyncGroupId: string | null = null;
 export function getIsInSyncWithServer(): boolean {
-  return inSyncGroupId !== null && inSyncGroupId === prefs.getPrefs()?.groupId;
+  return (
+    // A sync still running when the mode changed could set the group again
+    SYNCING_MODE === 'enabled' &&
+    inSyncGroupId !== null &&
+    inSyncGroupId === prefs.getPrefs()?.groupId
+  );
 }
 // The group the running full sync matched on the server. It stays empty when
 // the sync ends early: syncing is off or offline, or the file was closed or
