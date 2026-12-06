@@ -871,6 +871,101 @@ describe('Transaction rules', () => {
     ]);
   });
 
+  describe('string conditions with a value starting with $ or :', () => {
+    const notes = [
+      '$Netflix',
+      ':Netflix',
+      '$notes',
+      '\\$Netflix',
+      '\\:Netflix',
+      'plain',
+    ];
+
+    async function insertNotes() {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const [i, note] of notes.entries()) {
+        await db.insertTransaction({
+          id: String(i),
+          date: '2026-01-01',
+          account,
+          notes: note,
+          imported_payee: note,
+          amount: 100,
+        });
+      }
+    }
+
+    test.each(notes)('"is" finds notes %s', async note => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'is', value: note },
+      ]);
+      expect(transactions.map(t => t.notes)).toEqual([note]);
+    });
+
+    test.each(notes)('"isNot" excludes notes %s', async note => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'isNot', value: note },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(
+        notes.filter(n => n !== note).sort(),
+      );
+    });
+
+    test('"matches" finds notes with a regex starting with :', async () => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'matches', value: ':Netflix' },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(
+        [':Netflix', '\\:Netflix'].sort(),
+      );
+    });
+
+    test('"contains" and "doesNotContain" with text starting with $', async () => {
+      await insertNotes();
+      const containing = await getMatchingTransactions([
+        { field: 'notes', op: 'contains', value: '$Net' },
+      ]);
+      expect(containing.map(t => t.notes).sort()).toEqual(
+        ['$Netflix', '\\$Netflix'].sort(),
+      );
+
+      const notContaining = await getMatchingTransactions([
+        { field: 'notes', op: 'doesNotContain', value: '$Net' },
+      ]);
+      expect(notContaining.map(t => t.notes).sort()).toEqual(
+        notes.filter(n => !n.includes('$Net')).sort(),
+      );
+    });
+
+    test('"oneOf" and "notOneOf" with values starting with $ or :', async () => {
+      await insertNotes();
+      const oneOf = await getMatchingTransactions([
+        {
+          field: 'imported_payee',
+          op: 'oneOf',
+          value: ['$Netflix', ':Netflix'],
+        },
+      ]);
+      expect(oneOf.map(t => t.imported_payee).sort()).toEqual(
+        ['$Netflix', ':Netflix'].sort(),
+      );
+
+      const notOneOf = await getMatchingTransactions([
+        {
+          field: 'imported_payee',
+          op: 'notOneOf',
+          value: ['$Netflix', ':Netflix'],
+        },
+      ]);
+      expect(notOneOf.map(t => t.imported_payee).sort()).toEqual(
+        notes.filter(n => n !== '$Netflix' && n !== ':Netflix').sort(),
+      );
+    });
+  });
+
   test('transactions can be queried by hasTags', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
