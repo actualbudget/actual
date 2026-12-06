@@ -4,6 +4,7 @@ import { View } from '@actual-app/components/view';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
+import { scrollAboveKeypad } from '#components/util/AmountInputWithMobileCalculator';
 import type { AmountRange } from '#components/util/betweenRange';
 
 type ScheduleCalculatorAmountInputProps = {
@@ -63,6 +64,7 @@ function CentsAmountInput({ id, cents, onChange }: CentsAmountInputProps) {
       variant="signed"
       value={integerToAmount(cents)}
       onChange={amount => onChange(amountToInteger(amount))}
+      onFocus={scrollAboveKeypad}
       style={inputStyle}
     />
   );
