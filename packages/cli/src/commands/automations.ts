@@ -56,7 +56,7 @@ export function registerAutomationsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const result = await api.getCategoryCleanup(categoryId);
+          const result = await api.getCategoryAutomationCleanup(categoryId);
           printOutput(result, opts.format);
         },
         { mutates: false },
@@ -77,9 +77,9 @@ export function registerAutomationsCommand(program: Command) {
         opts,
         async () => {
           const input = readJsonInput(cmdOpts) as Parameters<
-            typeof api.setCategoryCleanup
+            typeof api.setCategoryAutomationCleanup
           >[1];
-          await api.setCategoryCleanup(categoryId, input);
+          await api.setCategoryAutomationCleanup(categoryId, input);
           printOutput({ success: true, id: categoryId }, opts.format);
         },
         { mutates: true },
@@ -94,7 +94,7 @@ export function registerAutomationsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const result = await api.getCleanupGroups();
+          const result = await api.getAutomationCleanupGroups();
           printOutput(result, opts.format);
         },
         { mutates: false },
@@ -110,7 +110,7 @@ export function registerAutomationsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const id = await api.createCleanupGroup(cmdOpts.name);
+          const id = await api.createAutomationCleanupGroup(cmdOpts.name);
           printOutput({ id }, opts.format);
         },
         { mutates: true },
