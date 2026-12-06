@@ -33,17 +33,17 @@ function limitTemplate(
 
 function normalizeSimple(template: SimpleTemplate): Template[] {
   const { monthly, limit, description, priority } = template;
-  const hasMonthly = monthly != null && monthly !== 0;
+  const hasMonthly = monthly != null;
   const normalized: Template[] = [];
 
   if (limit) {
     normalized.push(limitTemplate(limit, hasMonthly ? undefined : description));
-    if (monthly == null) {
+    if (!hasMonthly) {
       normalized.push({ type: 'refill', directive: 'template', priority });
     }
   }
 
-  if (hasMonthly || (monthly === 0 && limit == null)) {
+  if (hasMonthly) {
     normalized.push({
       type: 'periodic',
       amount: monthly,

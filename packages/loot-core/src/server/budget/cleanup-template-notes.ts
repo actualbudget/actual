@@ -7,8 +7,6 @@ import {
 } from './cleanup-groups';
 import { parse } from './cleanup-template.pegjs';
 
-export const CLEANUP_PREFIX = '#cleanup ';
-
 // The grammar emits `type: null` for the bare `<group>` line; we re-key
 // that to `'overspend'` so the discriminator is a non-null literal.
 export type ParsedCleanupRow =
@@ -73,7 +71,7 @@ export function parseCleanupNoteLines(note: string): ParsedCleanupNote {
   const failedLines: string[] = [];
   note.split('\n').forEach((line, index) => {
     const trimmed = line.trim();
-    if (!trimmed.toLowerCase().startsWith(CLEANUP_PREFIX)) return;
+    if (!/^#cleanup(\s|$)/i.test(trimmed)) return;
     lineIndexes.push(index);
     try {
       const raw = parse(trimmed) as {
