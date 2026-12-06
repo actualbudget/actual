@@ -24,6 +24,8 @@ type CreateAccountModalProps = Extract<
 
 export function CreateAccountModal({
   upgradingAccountId,
+  accountGroupId,
+  offBudget,
 }: CreateAccountModalProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -31,8 +33,14 @@ export function CreateAccountModal({
   const { providers, syncServerStatus, permissionWarning } =
     useBuiltInBankSyncProviders({ upgradingAccountId });
 
+  const localAccountOptions = { accountGroupId, offBudget };
+
   const onCreateLocalAccount = () => {
-    dispatch(pushModal({ modal: { name: 'add-local-account' } }));
+    dispatch(
+      pushModal({
+        modal: { name: 'add-local-account', options: localAccountOptions },
+      }),
+    );
   };
 
   const isUsingServer = syncServerStatus !== 'no-server';
@@ -40,9 +48,16 @@ export function CreateAccountModal({
 
   useLayoutEffect(() => {
     if (shouldSkipToLocalAccount) {
-      dispatch(replaceModal({ modal: { name: 'add-local-account' } }));
+      dispatch(
+        replaceModal({
+          modal: {
+            name: 'add-local-account',
+            options: { accountGroupId, offBudget },
+          },
+        }),
+      );
     }
-  }, [dispatch, shouldSkipToLocalAccount]);
+  }, [dispatch, shouldSkipToLocalAccount, accountGroupId, offBudget]);
 
   let title = t('Add account');
 

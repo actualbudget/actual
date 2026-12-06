@@ -30,6 +30,7 @@ import { debounce } from 'es-toolkit/compat';
 import type { TFunction } from 'i18next';
 import type { SankeyData } from 'recharts/types/chart/Sankey';
 
+import { FormattedList } from '#components/common/FormattedList';
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
@@ -53,7 +54,6 @@ import type {
 import { useReport } from '#components/reports/useReport';
 import { useCategories } from '#hooks/useCategories';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
-import { useFormatList } from '#hooks/useFormatList';
 import { useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { useResizeObserver } from '#hooks/useResizeObserver';
@@ -440,7 +440,7 @@ type SankeyInnerProps = {
 function SankeyInner({ widget }: SankeyInnerProps) {
   const locale = useLocale();
   const dispatch = useDispatch();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { isNarrowWidth } = useResponsive();
 
@@ -781,11 +781,6 @@ function SankeyInner({ widget }: SankeyInnerProps) {
         ]
       : [];
 
-  const ignoredFilterFieldsList = useFormatList(
-    ignoredFilterFields,
-    i18n.language,
-  );
-
   if (!datesInitialized || !displayData) {
     return <LoadingIndicator />;
   }
@@ -999,7 +994,10 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                   >
                     <Text size="medium">
                       <Trans>
-                        Filters on <strong>{ignoredFilterFieldsList}</strong>{' '}
+                        Filters on{' '}
+                        <strong>
+                          <FormattedList items={ignoredFilterFields} />
+                        </strong>{' '}
                         are ignored in <strong>Budgeted</strong> mode.
                       </Trans>
                     </Text>

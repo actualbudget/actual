@@ -1,5 +1,6 @@
 import type { SyncResponseWithErrors } from '#server/accounts/app';
 import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
 import * as sheet from '#server/sheet';
 import { getBankSyncError } from '#shared/errors';
 import type { ServerHandlers } from '#types/server-handlers';
@@ -10,7 +11,9 @@ import { installAPI } from './api';
 import { app as budgetApp } from './budget/app';
 import { createAllBudgets, createBudget } from './budget/base';
 import * as prefs from './prefs';
+import { app as schedulesApp } from './schedules/app';
 import { app as transactionsApp } from './transactions/app';
+import { loadRules } from './transactions/transaction-rules';
 
 vi.mock('#shared/errors', () => ({
   getBankSyncError: vi.fn(error => `Bank sync error: ${error.message}`),
@@ -469,6 +472,87 @@ describe('API handlers', () => {
         internalRule,
       );
       expect(handlers['rule-update']).toHaveBeenCalledWith(internalRule);
+    });
+  });
+
+  describe('api/get-id-by-name and api/schedule-update with special names', () => {
+    // Names the AQL compiler would read as a field reference ($), a named
+    // parameter (:) or an escaped $ (\$) if they were passed as a filter value.
+    const names = ['$Netflix', ':Netflix', '$name', '\\$Netflix', '\\:Netflix'];
+
+    beforeEach(global.emptyDatabase());
+
+    beforeEach(async () => {
+      await prefs.loadPrefs();
+      await loadMappings();
+      await loadRules();
+      handlers['schedule/create'] = schedulesApp.handlers['schedule/create'];
+      handlers['schedule/update'] = schedulesApp.handlers['schedule/update'];
+    });
+
+    async function createSchedule(name: string) {
+      return handlers['api/schedule-create']({
+        name,
+        posts_transaction: false,
+        amount: 1000,
+        amountOp: 'is',
+        date: '2026-06-13',
+      });
+    }
+
+    test.each(names)(
+      'finds a schedule named %s by its own name',
+      async name => {
+        const ids: Record<string, string> = {};
+        for (const n of names) {
+          ids[n] = await createSchedule(n);
+        }
+
+        await expect(
+          handlers['api/get-id-by-name']({ type: 'schedules', name }),
+        ).resolves.toBe(ids[name]);
+      },
+    );
+
+    test.each(names)('finds a payee named %s by its own name', async name => {
+      const ids: Record<string, string> = {};
+      for (const n of names) {
+        ids[n] = await db.insertPayee({ name: n });
+      }
+
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'payees', name }),
+      ).resolves.toBe(ids[name]);
+    });
+
+    it('reports not found for a missing name starting with $ or :', async () => {
+      await createSchedule('Hulu');
+
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'schedules', name: '$Missing' }),
+      ).rejects.toThrow('Not found: schedules with name $Missing');
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'schedules', name: ':Missing' }),
+      ).rejects.toThrow('Not found: schedules with name :Missing');
+    });
+
+    test.each(['$Hulu', ':Hulu'])('renames a schedule to %s', async newName => {
+      const id = await createSchedule('Hulu');
+
+      await handlers['api/schedule-update']({ id, fields: { name: newName } });
+
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'schedules', name: newName }),
+      ).resolves.toBe(id);
+    });
+
+    it('refuses to rename a schedule to a name another schedule has', async () => {
+      await createSchedule('$Netflix');
+      const id = await createSchedule('Hulu');
+
+      await expect(
+        handlers['api/schedule-update']({ id, fields: { name: '$Netflix' } }),
+      ).rejects.toThrow('There is already a schedule named: $Netflix');
     });
   });
 });

@@ -18,8 +18,14 @@ import {
   integerToAmount,
   toRelaxedNumber,
 } from '@actual-app/core/shared/util';
+import { useQueryClient } from '@tanstack/react-query';
 
+import { accountGroupQueries } from '#account-groups';
 import { useCreateAccountMutation } from '#accounts';
+import {
+  AccountGroupAutocomplete,
+  NEW_ACCOUNT_GROUP_ID,
+} from '#components/autocomplete/AccountGroupAutocomplete';
 import { Link } from '#components/common/Link';
 import {
   Modal,
@@ -32,25 +38,47 @@ import { Checkbox } from '#components/forms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/CalculatorKeyboard';
 import { validateAccountName } from '#components/util/accountValidation';
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
+import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
-export function CreateLocalAccountModal() {
+const PENDING_GROUP_ID = 'pending-new-group';
+
+type CreateLocalAccountModalProps = NonNullable<
+  Extract<ModalType, { name: 'add-local-account' }>['options']
+>;
+
+export function CreateLocalAccountModal({
+  accountGroupId: initialAccountGroupId,
+  offBudget: initialOffBudget = false,
+}: CreateLocalAccountModalProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const isUsingServer = useSyncServerStatus() !== 'no-server';
+  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const { data: accounts = [] } = useAccounts();
+  const { data: groups = [] } = useAccountGroups();
+  const queryClient = useQueryClient();
   const [name, setName] = useState('');
-  const [offbudget, setOffbudget] = useState(false);
+  const [offbudget, setOffbudget] = useState(initialOffBudget);
   const [balance, setBalance] = useState('0');
   const { isNarrowWidth } = useResponsive();
   const isCalculatorEnabled =
     useFeatureFlag('mobileCalculator') && isNarrowWidth;
+  const [accountGroupId, setAccountGroupId] = useState(
+    initialAccountGroupId ?? null,
+  );
+  const [newGroupName, setNewGroupName] = useState<string | null>(null);
+  const groupOptions =
+    newGroupName == null
+      ? groups
+      : [...groups, { id: PENDING_GROUP_ID, name: newGroupName }];
 
   const [nameError, setNameError] = useState(null);
   const [balanceError, setBalanceError] = useState(false);
@@ -83,9 +111,22 @@ export function CreateLocalAccountModal() {
           name,
           balance: toRelaxedNumber(balance),
           offBudget: offbudget,
+          accountGroupId:
+            isAccountGroupsEnabled && accountGroupId !== PENDING_GROUP_ID
+              ? accountGroupId
+              : null,
+          newAccountGroupName:
+            isAccountGroupsEnabled && accountGroupId === PENDING_GROUP_ID
+              ? (newGroupName ?? undefined)
+              : undefined,
         },
         {
           onSuccess: id => {
+            if (accountGroupId === PENDING_GROUP_ID) {
+              void queryClient.invalidateQueries({
+                queryKey: accountGroupQueries.lists(),
+              });
+            }
             dispatch(closeModal());
             void navigate('/accounts/' + id);
           },
@@ -220,6 +261,40 @@ export function CreateLocalAccountModal() {
                   </div>
                 </View>
               </View>
+
+              {isAccountGroupsEnabled && (
+                <InlineField label={t('Group')} width="100%">
+                  <View style={{ flex: 1 }}>
+                    <AccountGroupAutocomplete
+                      groups={groupOptions}
+                      value={accountGroupId}
+                      inputProps={{
+                        'aria-label': t('Account group'),
+                        placeholder: t('None'),
+                      }}
+                      onSelect={(groupId, rawValue) => {
+                        if (
+                          groupId === NEW_ACCOUNT_GROUP_ID &&
+                          rawValue.trim() !== ''
+                        ) {
+                          setNewGroupName(rawValue.trim());
+                          setAccountGroupId(PENDING_GROUP_ID);
+                          return;
+                        }
+                        if (groupId === PENDING_GROUP_ID) {
+                          return;
+                        }
+                        setNewGroupName(null);
+                        setAccountGroupId(
+                          groupId && groupId !== NEW_ACCOUNT_GROUP_ID
+                            ? groupId
+                            : null,
+                        );
+                      }}
+                    />
+                  </View>
+                </InlineField>
+              )}
 
               <InlineField label={t('Balance')} width="100%">
                 {isCalculatorEnabled ? (
