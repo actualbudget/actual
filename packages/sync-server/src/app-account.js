@@ -18,8 +18,10 @@ import {
   changePassword,
   isValidPassword,
   loginWithPassword,
+  passwordNeedsRehash,
 } from './accounts/password';
 import { errorMiddleware, requestLoggerMiddleware } from './util/middlewares';
+import { validateBudgetSession } from './util/validate-budget-session';
 import { validateAuthHeader, validateSession } from './util/validate-user';
 
 const app = express();
@@ -211,7 +213,14 @@ app.post('/server-prefs', (req, res) => {
 });
 
 app.get('/validate', (req, res) => {
-  const session = validateSession(req, res);
+  const session = validateBudgetSession(req, res);
+  if (session?.apiKeyFileIds) {
+    res.send({
+      status: 'ok',
+      data: { validated: true, loginMethod: 'api-key' },
+    });
+    return;
+  }
   if (session) {
     const user = getUserInfo(session.user_id);
     if (!user) {
@@ -228,6 +237,10 @@ app.get('/validate', (req, res) => {
         userId: session?.user_id,
         displayName: user?.display_name,
         loginMethod: session?.auth_method,
+        // Logging in with the password again is what upgrades it, so this
+        // only concerns sessions that were opened with it
+        passwordNeedsUpgrade:
+          session.auth_method === 'password' && passwordNeedsRehash(),
         prefs: getServerPrefs(),
       },
     });

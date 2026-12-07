@@ -5,6 +5,11 @@ import type {
 } from '#server/accounts/app';
 import type { PayeeNameNormalization } from '#server/accounts/sync';
 import type {
+  APIAutomation,
+  APICategoryCleanup,
+  APICleanupGroup,
+} from '#server/api-automations';
+import type {
   APIAccountEntity,
   APIAccountGroupEntity,
   APICategoryEntity,
@@ -100,6 +105,40 @@ export type ApiHandlers = {
   }) => Promise<boolean>;
 
   'api/budget-reset-hold': (arg: { month: string }) => Promise<void>;
+
+  'api/budget-apply-category-template': (arg: {
+    month: string;
+    categoryId: APICategoryEntity['id'];
+  }) => Promise<void>;
+
+  'api/budget-get-category-template-amount': (arg: {
+    month: string;
+    categoryId: APICategoryEntity['id'];
+  }) => Promise<number>;
+
+  'api/category-automations-get': (arg: {
+    categoryId: APICategoryEntity['id'];
+  }) => Promise<APIAutomation[]>;
+
+  'api/category-automations-set': (arg: {
+    categoryId: APICategoryEntity['id'];
+    automations: APIAutomation[];
+  }) => Promise<void>;
+
+  'api/category-automation-cleanup-get': (arg: {
+    categoryId: APICategoryEntity['id'];
+  }) => Promise<APICategoryCleanup[]>;
+
+  'api/category-automation-cleanup-set': (arg: {
+    categoryId: APICategoryEntity['id'];
+    cleanup: APICategoryCleanup[];
+  }) => Promise<void>;
+
+  'api/automation-cleanup-groups-get': () => Promise<APICleanupGroup[]>;
+
+  'api/automation-cleanup-group-create': (arg: {
+    name: string;
+  }) => Promise<APICleanupGroup['id']>;
 
   'api/transactions-export': (arg: {
     transactions: TransactionEntity[];

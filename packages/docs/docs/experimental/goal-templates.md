@@ -65,10 +65,10 @@ You can also apply selections of templates if you want.
 
 ### Goal Indicators
 
-After having run the templates in a given month and category, the status of a respective category goal will be indicated as a text color of the category balance.
-The image below shows an example of categories in the following states: normal (no goal set), empty (no goal set), goal met(green), goal not met(orange), and a negative balance(red).
+After having run the templates in a given month and category, the status of a respective category goal will be indicated as a text color of the category balance. A category whose goal is not yet met also shows a small ring beside its balance, which fills as the goal is funded. On desktop, hover over the ring to see how much of the goal is funded.
+The image below shows an example of categories in the following states: normal (no goal set), empty (no goal set), goal met (green), goal not met (yellow, with a partly filled ring), and a negative balance (red).
 
-<img width="724" alt="Category balances in the normal, empty, goal met, goal not met and negative states" src="/img/experimental/goal-templates-indicator-colors@2x.webp" />
+<img width="724" alt="Category balances in the normal, empty, goal met, goal not met with a partly filled ring, and negative states" src="/img/experimental/goal-templates-indicator-colors@2x.webp" />
 
 This goal value is based on the maximum amount that the templates in a category request to be budgeted.
 
@@ -233,6 +233,8 @@ If you need to pull funds away from your car savings to cover an emergency house
 If you have extra funds one month and add that to your car savings, the template will budget less in the coming months since you need less.
 
 **Note**: The date must be in YYYY-MM format.
+
+**Note**: A target without a repeat stops applying after its target month. Budgeting a later month ignores that line, and other templates in the category keep running. If the target month is in the past, you'll see a warning so you can remove the line. Keeping it means you can still re-run templates for earlier months. Any money left over stays in the category until you move it.
 
 #### Repeated savings
 

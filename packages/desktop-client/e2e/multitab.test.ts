@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 
-import { disableAnimationsInitScript, expect, test } from './fixtures';
+import { addE2EInitScripts, expect, test } from './fixtures';
+import type { AccountPage } from './page-models/account-page';
 import { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
@@ -29,6 +30,47 @@ async function addTransactionAndCheck(page: Page, notes: string) {
   // The demo account has later-dated transactions, so look for the note
   await expect(accountPage.transactionTable.getByText(notes)).toBeVisible();
   return accountPage;
+}
+
+function notesCell(accountPage: AccountPage, notes: string) {
+  return accountPage.transactionTable
+    .getByTestId('notes')
+    .filter({ hasText: notes });
+}
+
+// Edits a transaction's note in one tab and expects the other tab, open on
+// the same account, to show the edit without a refresh
+async function expectNoteEditToSync(
+  editingTab: Page,
+  otherTab: Page,
+  editedNotes: string,
+) {
+  // The user agent above makes the demo budget random, and the tags in a
+  // demo note can fill the notes cell, so that a click on it lands on a tag
+  // instead of opening the editor. The edit is made to a transaction added
+  // here, whose note is plain text.
+  const originalNotes = 'before edit';
+  const editingAccount = await addTransactionAndCheck(
+    editingTab,
+    originalNotes,
+  );
+  const otherAccount = await new Navigation(otherTab).goToAccountPage(
+    'Ally Savings',
+  );
+  await expect(notesCell(otherAccount, originalNotes)).toBeVisible();
+
+  await notesCell(editingAccount, originalNotes).click();
+  // The cell shows no text while it is edited, so find the editor by role
+  const notesEditor = editingAccount.transactionTable.getByRole('combobox');
+  // Fail quickly if clicking did not activate edit mode
+  await expect(notesEditor).toBeVisible({ timeout: 5000 });
+  await notesEditor.fill(editedNotes);
+  await editingTab.keyboard.press('Tab');
+
+  await expect(notesCell(editingAccount, editedNotes)).toHaveText(editedNotes);
+  await expect(notesCell(otherAccount, editedNotes)).toHaveText(editedNotes, {
+    timeout: 10_000,
+  });
 }
 
 // Simulates the user switching away from a tab and back
@@ -62,7 +104,7 @@ test.describe('Multiple tabs on one budget', () => {
 
   test.beforeEach(async ({ browser }) => {
     context = await browser.newContext({ userAgent: CHROME_USER_AGENT });
-    await context.addInitScript(disableAnimationsInitScript);
+    await addE2EInitScripts(context);
     leader = await context.newPage();
     await leader.goto('/');
     await new ConfigurationPage(leader).createTestFile();
@@ -115,6 +157,18 @@ test.describe('Multiple tabs on one budget', () => {
     await expect(budgetedAmount(leader, 'Food')).toHaveText('123.00');
     await expect(budgetedAmount(follower, 'Food')).toHaveText('123.00');
   });
+
+  test('transaction edits sync to another tab without refresh', async () => {
+    await expectNoteEditToSync(leader, follower, 'regression-9423');
+  });
+
+  test('follower transaction edits sync to leader without refresh', async () => {
+    await expectNoteEditToSync(
+      follower,
+      leader,
+      'regression-9423-from-follower',
+    );
+  });
 });
 
 test.describe('Refreshing a tab', () => {
@@ -122,7 +176,7 @@ test.describe('Refreshing a tab', () => {
     browser,
   }) => {
     const context = await browser.newContext({ userAgent: CHROME_USER_AGENT });
-    await context.addInitScript(disableAnimationsInitScript);
+    await addE2EInitScripts(context);
     const creator = await context.newPage();
     await creator.goto('/');
     // The second tab opens once the first has booted, as a user would
@@ -157,7 +211,7 @@ test.describe('Refreshing a tab', () => {
     browser,
   }) => {
     const context = await browser.newContext({ userAgent: CHROME_USER_AGENT });
-    await context.addInitScript(disableAnimationsInitScript);
+    await addE2EInitScripts(context);
     // The first tab creates the budget and goes back to the file list
     const closer = await context.newPage();
     await closer.goto('/');

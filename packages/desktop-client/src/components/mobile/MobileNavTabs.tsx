@@ -1,7 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { ComponentProps, ComponentType, CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import { animated, config, useSpring } from 'react-spring';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
@@ -15,6 +15,8 @@ import { MOBILE_TAB_PAGES } from '#components/mobile/mobileStartPage';
 import { useMobileTabPageDetails } from '#components/mobile/useMobileTabPageDetails';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
 import { useScrollListener } from '#hooks/useScrollListener';
+import { setNotificationInset } from '#notifications/notificationsSlice';
+import { useDispatch } from '#redux';
 
 const COLUMN_COUNT = 3;
 const ROW_COUNT = 2;
@@ -24,6 +26,7 @@ const TOTAL_HEIGHT = ROW_HEIGHT * ROW_COUNT;
 const OPEN_FULL_Y = 1;
 const OPEN_DEFAULT_Y = TOTAL_HEIGHT - ROW_HEIGHT;
 const HIDDEN_Y = TOTAL_HEIGHT;
+const NOTIFICATION_GAP = 15;
 
 export const MOBILE_NAV_HEIGHT = ROW_HEIGHT + PILL_HEIGHT;
 
@@ -32,6 +35,7 @@ export function MobileNavTabs() {
   const { isNarrowWidth } = useResponsive();
   const isTestEnv = useIsTestEnv();
   const tabPageDetails = useMobileTabPageDetails();
+  const dispatch = useDispatch();
   const [navbarState, setNavbarState] = useState<'default' | 'open' | 'hidden'>(
     'default',
   );
@@ -82,6 +86,37 @@ export function MobileNavTabs() {
     },
     [api, isTestEnv],
   );
+
+  // The same route element serves every settings page (/settings/*), so the
+  // navbar isn't remounted when navigating between them. Reset it on every
+  // route change so a navbar hidden by scrolling doesn't stay hidden.
+  const { pathname } = useLocation();
+  useEffect(() => {
+    openDefault();
+  }, [pathname, openDefault]);
+
+  useEffect(() => {
+    if (!isNarrowWidth) {
+      return;
+    }
+
+    const navHeight =
+      navbarState === 'open'
+        ? TOTAL_HEIGHT + PILL_HEIGHT
+        : navbarState === 'hidden'
+          ? PILL_HEIGHT
+          : MOBILE_NAV_HEIGHT;
+
+    dispatch(
+      setNotificationInset({
+        inset: { bottom: navHeight + NOTIFICATION_GAP },
+      }),
+    );
+
+    return () => {
+      dispatch(setNotificationInset(null));
+    };
+  }, [dispatch, isNarrowWidth, navbarState]);
 
   const navTabs = [
     ...MOBILE_TAB_PAGES.map(({ id, path }) => ({
