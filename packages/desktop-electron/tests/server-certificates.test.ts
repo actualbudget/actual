@@ -149,25 +149,30 @@ test('only trusts a SHA-256 fingerprint of an https server', () => {
   assert.equal(fs.existsSync(trustedPath), false);
 });
 
-test('accepts a certificate that is trusted anyway instead of the trusted one', async () => {
-  const defaultCertificates = tls.getCACertificates('default');
-  tls.setDefaultCACertificates([...defaultCertificates, trustedServer.cert]);
-  try {
-    trustServerCertificate(
-      trustedPath,
-      trustedServer.url,
-      otherServer.fingerprint,
-    );
+// Node gained setDefaultCACertificates in 22.19, later than the oldest version
+// this repository supports.
+test.skipIf(typeof tls.setDefaultCACertificates !== 'function')(
+  'accepts a certificate that is trusted anyway instead of the trusted one',
+  async () => {
+    const defaultCertificates = tls.getCACertificates('default');
+    tls.setDefaultCACertificates([...defaultCertificates, trustedServer.cert]);
+    try {
+      trustServerCertificate(
+        trustedPath,
+        trustedServer.url,
+        otherServer.fingerprint,
+      );
 
-    assert.equal(
-      await getRejectedServerCertificate(trustedPath, trustedServer.url),
-      null,
-    );
-    assert.equal(await fetchFails(trustedServer.url), false);
-  } finally {
-    tls.setDefaultCACertificates(defaultCertificates);
-  }
-});
+      assert.equal(
+        await getRejectedServerCertificate(trustedPath, trustedServer.url),
+        null,
+      );
+      assert.equal(await fetchFails(trustedServer.url), false);
+    } finally {
+      tls.setDefaultCACertificates(defaultCertificates);
+    }
+  },
+);
 
 test('trusts a certificate where the file cannot be replaced by a rename', async () => {
   const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
