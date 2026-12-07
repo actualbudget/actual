@@ -1,6 +1,10 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
+// Capacitor Haptics does not expose Android's semantic haptic feedback effects,
+// such as keyboard presses and gesture threshold crossings. This plugin uses
+// view haptic feedback to request those effects, respect system haptic settings,
+// and avoid the VIBRATE permission.
 const NativeHaptics = registerPlugin<{
   keyPress(): Promise<void>;
   thresholdCrossed(): Promise<void>;
