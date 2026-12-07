@@ -1,10 +1,15 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
-// Inside the Capacitor apps the native haptics engine is used. Elsewhere the
-// Vibration API is used when the browser has it: iOS Safari does not, so the
-// web app stays silent there.
-const isNativeApp = Capacitor.isNativePlatform();
+// Capacitor Haptics does not expose Android's semantic haptic feedback effects,
+// such as keyboard presses and gesture threshold crossings. This plugin uses
+// view haptic feedback to request those effects, respect system haptic settings,
+// and avoid the VIBRATE permission.
+const NativeHaptics = registerPlugin<{
+  keyPress(): Promise<void>;
+  thresholdCrossed(): Promise<void>;
+  thresholdDeactivated(): Promise<void>;
+}>('ActualHaptics');
 
 function vibrateUsingBrowserAPI(durationMs: number) {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -20,7 +25,11 @@ function runIgnoringErrors(action: () => Promise<void>) {
 
 /** A key on an on-screen keypad was pressed. */
 export function hapticKeyPress() {
-  if (isNativeApp) {
+  if (Capacitor.getPlatform() === 'android') {
+    runIgnoringErrors(() => NativeHaptics.keyPress());
+    return;
+  }
+  if (Capacitor.getPlatform() === 'ios') {
     runIgnoringErrors(() => Haptics.impact({ style: ImpactStyle.Light }));
     return;
   }
@@ -32,7 +41,24 @@ export function hapticKeyPress() {
  * revealing its actions or a pull far enough to refresh.
  */
 export function hapticThresholdCrossed() {
-  if (isNativeApp) {
+  if (Capacitor.getPlatform() === 'android') {
+    runIgnoringErrors(() => NativeHaptics.thresholdCrossed());
+    return;
+  }
+  if (Capacitor.getPlatform() === 'ios') {
+    runIgnoringErrors(() => Haptics.impact({ style: ImpactStyle.Medium }));
+    return;
+  }
+  vibrateUsingBrowserAPI(10);
+}
+
+/** A drag retreated past the point at which its action is deactivated. */
+export function hapticThresholdDeactivated() {
+  if (Capacitor.getPlatform() === 'android') {
+    runIgnoringErrors(() => NativeHaptics.thresholdDeactivated());
+    return;
+  }
+  if (Capacitor.getPlatform() === 'ios') {
     runIgnoringErrors(() => Haptics.impact({ style: ImpactStyle.Medium }));
     return;
   }

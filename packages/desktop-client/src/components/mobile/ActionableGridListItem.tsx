@@ -10,7 +10,10 @@ import { theme } from '@actual-app/components/theme';
 import type { WithRequired } from '@actual-app/core/types/util';
 import { useDrag } from '@use-gesture/react';
 
-import { hapticThresholdCrossed } from '#util/haptics';
+import {
+  hapticThresholdCrossed,
+  hapticThresholdDeactivated,
+} from '#util/haptics';
 
 type ActionableGridListItemProps<T> = {
   actions?: ReactNode | ((params: { close: () => void }) => ReactNode);
@@ -54,14 +57,17 @@ export function ActionableGridListItem<T extends object>({
       }
       const currentX = dragStartXRef.current + mx;
 
-      // Tick when the drag crosses the point where letting go flips between
-      // revealed and closed, like native swipe actions do.
+      // Give feedback when the drag crosses the threshold in either direction.
       const isPastThreshold = currentX < -actionsWidth / 2;
       if (first) {
         isPastThresholdRef.current = isPastThreshold;
       } else if (active && isPastThreshold !== isPastThresholdRef.current) {
         isPastThresholdRef.current = isPastThreshold;
-        hapticThresholdCrossed();
+        if (isPastThreshold) {
+          hapticThresholdCrossed();
+        } else {
+          hapticThresholdDeactivated();
+        }
       }
 
       if (active) {

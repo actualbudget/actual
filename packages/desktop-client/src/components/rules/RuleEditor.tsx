@@ -45,6 +45,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { TagMultiAutocomplete } from '#components/autocomplete/TagMultiAutocomplete';
 import { FinancialText } from '#components/FinancialText';
+import { calculatorScrollRoomClassName } from '#components/mobile/transactions/CalculatorKeyboard';
+import { ScheduleCalculatorAmountInput } from '#components/schedules/ScheduleCalculatorAmountInput';
 import { StatusBadge } from '#components/schedules/StatusBadge';
 import { SimpleTransactionsTable } from '#components/transactions/SimpleTransactionsTable';
 import { BetweenAmountInput } from '#components/util/AmountInput';
@@ -311,6 +313,7 @@ function ConditionEditor({
   onAdd,
 }) {
   const { isNarrowWidth } = useResponsive();
+  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const {
     field: originalField,
     op,
@@ -345,13 +348,20 @@ function ConditionEditor({
 
   let valueEditor;
   if (type === 'number' && op === 'isbetween') {
-    valueEditor = (
-      <BetweenAmountInput
-        key={inputKey}
-        defaultValue={value}
-        onChange={v => onChange('value', v)}
-      />
-    );
+    valueEditor =
+      isNarrowWidth && mobileCalculatorEnabled ? (
+        <ScheduleCalculatorAmountInput
+          key={inputKey}
+          amount={value}
+          onChange={v => onChange('value', v)}
+        />
+      ) : (
+        <BetweenAmountInput
+          key={inputKey}
+          defaultValue={value}
+          onChange={v => onChange('value', v)}
+        />
+      );
   } else if (type === 'date' && op === 'isbetween') {
     valueEditor = (
       <BetweenDateInput
@@ -1460,7 +1470,10 @@ export function RuleEditor({
           zIndex: 2,
         }}
       >
-        <View style={{ flexShrink: 0 }}>
+        <View
+          className={calculatorScrollRoomClassName}
+          style={{ flexShrink: 0 }}
+        >
           <View style={{ marginBottom: 30 }}>
             <Text style={{ marginBottom: 15 }}>
               <Trans>

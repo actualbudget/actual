@@ -9,7 +9,11 @@ import {
   screen,
 } from '@testing-library/react';
 
+import { hapticKeyPress } from '#util/haptics';
+
 import { CalculatorButtons } from './CalculatorButtons';
+
+vi.mock('#util/haptics', () => ({ hapticKeyPress: vi.fn() }));
 
 function TestCalculator({ initialValue = '' }: { initialValue?: string }) {
   const [value, setValue] = useState(initialValue);
@@ -291,5 +295,64 @@ describe('CalculatorButtons', () => {
 
     expect(input).toHaveValue('');
     expect(input).toHaveFocus();
+  });
+});
+
+describe('keypad haptics', () => {
+  beforeEach(() => vi.clearAllMocks());
+  afterEach(cleanup);
+
+  it('gives feedback on touch down without activating until release', () => {
+    render(<TestCalculator />);
+    const key = screen.getByRole('button', { name: '1' });
+    const input = screen.getByLabelText('Expression');
+    fireEvent.pointerDown(key, {
+      pointerId: 1,
+      pointerType: 'touch',
+      button: 0,
+    });
+    expect(hapticKeyPress).toHaveBeenCalledTimes(1);
+    expect(input).toHaveValue('');
+    fireEvent.pointerUp(key, { pointerId: 1, pointerType: 'touch', button: 0 });
+    fireEvent.click(key);
+    expect(input).toHaveValue('1');
+    expect(hapticKeyPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not give feedback for a disabled key', () => {
+    render(<TestCalculator />);
+    const key = screen.getByRole<HTMLButtonElement>('button', { name: '1' });
+    key.disabled = true;
+    fireEvent.pointerDown(key, {
+      pointerId: 1,
+      pointerType: 'touch',
+      button: 0,
+    });
+    expect(hapticKeyPress).not.toHaveBeenCalled();
+  });
+
+  it.each(['mouse', 'pen'])(
+    'does not give feedback for %s input',
+    pointerType => {
+      render(<TestCalculator />);
+      const key = screen.getByRole('button', { name: '1' });
+      fireEvent.pointerDown(key, { pointerId: 1, pointerType, button: 0 });
+      fireEvent.pointerUp(key, { pointerId: 1, pointerType, button: 0 });
+      fireEvent.click(key);
+      expect(hapticKeyPress).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not give feedback for keyboard or virtual activation', () => {
+    render(<TestCalculator />);
+    const key = screen.getByRole('button', { name: '1' });
+    act(() => key.focus());
+    fireEvent.keyDown(key, { key: ' ' });
+    fireEvent.keyUp(key, { key: ' ' });
+    fireEvent.click(key);
+    fireEvent.input(screen.getByLabelText('Expression'), {
+      target: { value: '2' },
+    });
+    expect(hapticKeyPress).not.toHaveBeenCalled();
   });
 });
