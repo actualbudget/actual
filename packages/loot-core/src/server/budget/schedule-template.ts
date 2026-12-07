@@ -394,6 +394,9 @@ export async function buildMonthlyOutflow(
   // Budgeting ahead, their unpaid occurrences before the window are still
   // reserved below like the smooth ones': that money sits in the balance.
   fullEntries: ScheduleTemplateTarget[] = [],
+  // Filled with each smooth schedule's skipped occurrences, which the
+  // forecast leaves out, so the per-schedule split can leave them out too.
+  skippedByEntry?: Map<ScheduleTemplateTarget, Set<string>>,
 ): Promise<number[]> {
   const fullScheduleIds = fullEntries.map(entry => entry.scheduleId);
   const reservedEntries = [...smoothEntries, ...fullEntries];
@@ -645,6 +648,7 @@ export async function buildMonthlyOutflow(
   for (const entry of smoothEntries) {
     const occurrencesBetween = lookups.get(entry);
     const skipped = skippedOccurrences(entry, occurrencesBetween);
+    skippedByEntry?.set(entry, skipped);
     const occurrences = withinCutoff(
       entry,
       occurrencesBetween(windowStart, windowEnd),
@@ -889,11 +893,13 @@ export async function runScheduleForecast(
     };
   }
 
+  const skippedByEntry = new Map<ScheduleTemplateTarget, Set<string>>();
   const monthlyOutflow = await buildMonthlyOutflow(
     smoothEntries,
     current_month,
     category,
     fullEntries,
+    skippedByEntry,
   );
   const steadyRate = Math.max(
     0,
@@ -923,7 +929,7 @@ export async function runScheduleForecast(
   // A catch-up above the steady rate goes to the schedules that are behind:
   // each one's shortfall is what falls due through the catch-up beyond what
   // its own monthly rate would have put by. A schedule on pace keeps its
-  // monthly rate.
+  // monthly rate. Skipped occurrences aren't due, as in the forecast.
   const catchUp = candidate - totalMonthlyWeight;
   const catchUpMonths = catchUpEnd + 1;
   const catchUpEndDay = monthUtils.firstDayOfMonth(
@@ -937,7 +943,7 @@ export async function runScheduleForecast(
             entry.dateConditions,
             monthUtils.firstDayOfMonth(current_month),
             catchUpEndDay,
-          ).length *
+          ).filter(date => !skippedByEntry.get(entry)?.has(date)).length *
             entry.perOccurrenceAmount -
             weights[i] * catchUpMonths,
         )

@@ -647,6 +647,42 @@ describe('runScheduleForecast against a real database', () => {
     expect(result.to_budget).toBe(770);
   });
 
+  it('gives the catch-up to the unpaid bill, not the skipped one', async () => {
+    // Nov 5, budgeting November, nothing saved yet. Insurance's yearly $100
+    // due Nov 11 was skipped; Licence's yearly $100 due Dec 11 is unpaid.
+    // Only Licence is behind, so the catch-up is all its own: Insurance
+    // keeps its monthly rate of $100 / 12.
+    vi.mocked(monthUtils.currentDay).mockReturnValue('2026-11-05');
+    const { category, template, scheduleId, conditions } =
+      await setUpYearlyBill();
+    await setNextDate({ id: scheduleId, advance: true });
+    const licenceId = await createSchedule({
+      schedule: { name: 'Licence' },
+      conditions: conditions.map(condition =>
+        condition.field === 'date'
+          ? { ...condition, value: { ...condition.value, start: '2026-12-11' } }
+          : condition,
+      ),
+    });
+    const licence = {
+      ...template,
+      name: 'Licence',
+      scheduleId: licenceId,
+    } as const;
+
+    const result = await runScheduleForecast(
+      [template, licence],
+      '2026-11',
+      0,
+      0,
+      category,
+    );
+
+    expect(result.to_budget).toBe(5000);
+    expect(result.perScheduleMonthly.get(template)).toBe(833);
+    expect(result.perScheduleMonthly.get(licence)).toBe(4167);
+  });
+
   describe('when an edit moves next_date past an unpaid occurrence', () => {
     // Nov 12, budgeting November. The yearly $100 bill due Nov 11 is unpaid.
     // Changing the schedule's account or date moves next_date on from today
