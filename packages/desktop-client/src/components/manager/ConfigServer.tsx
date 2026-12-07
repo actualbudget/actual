@@ -434,7 +434,7 @@ export function ConfigServer() {
           style={{
             position: 'fixed',
             top: 'calc(10px + env(safe-area-inset-top))',
-            left: 10,
+            left: 'calc(10px + env(safe-area-inset-left))',
             margin: 0,
             zIndex: 4000,
           }}
