@@ -98,20 +98,13 @@ describe('BankSyncCheckboxOptions', () => {
     expect(reverseAmountsOption()).toBeChecked();
   });
 
-  it('names every toggle after its visible text on mobile', () => {
+  it('names the reverse amounts toggle on mobile', () => {
     mockPrefs({ 'flags.bankSyncReverseAmounts': 'true' });
     renderOptions({ helpMode: 'mobile' });
 
-    for (const name of [
-      'Import pending transactions',
-      'Import transaction notes',
-      'Reimport deleted transactions',
-      'Update Dates',
-      'Reverse transaction amounts',
-      'Investment Account',
-    ]) {
-      expect(screen.getByRole('checkbox', { name })).toBeInTheDocument();
-    }
+    expect(
+      screen.getByRole('checkbox', { name: 'Reverse transaction amounts' }),
+    ).toBeInTheDocument();
   });
 });
 

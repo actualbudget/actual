@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import type { ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgQuestion } from '@actual-app/components/icons/v1';
@@ -18,7 +19,7 @@ type CheckboxOptionProps = {
   onChange: () => void;
   disabled?: boolean;
   helpMode?: 'desktop' | 'mobile';
-  label: string;
+  children: ReactNode;
 };
 
 function CheckboxOption({
@@ -27,7 +28,7 @@ function CheckboxOption({
   onChange,
   disabled,
   helpMode = 'desktop',
-  label,
+  children,
 }: CheckboxOptionProps) {
   if (helpMode === 'mobile') {
     return (
@@ -38,10 +39,9 @@ function CheckboxOption({
           width: '100%',
         }}
       >
-        <Text>{label}</Text>
+        <Text>{children}</Text>
         <ToggleField
           id={id}
-          aria-label={label}
           isOn={checked}
           onToggle={onChange}
           isDisabled={disabled}
@@ -57,7 +57,7 @@ function CheckboxOption({
       onChange={onChange}
       disabled={disabled}
     >
-      {label}
+      {children}
     </LabeledCheckbox>
   );
 }
@@ -69,7 +69,9 @@ type CheckboxOptionWithHelpProps = {
   disabled?: boolean;
   helpText: string;
   helpMode: 'desktop' | 'mobile';
-  label: string;
+  // Names the mobile toggle, which has no text of its own.
+  toggleAriaLabel?: string;
+  children: ReactNode;
 };
 
 function CheckboxOptionWithHelp({
@@ -79,7 +81,8 @@ function CheckboxOptionWithHelp({
   disabled,
   helpText,
   helpMode,
-  label,
+  toggleAriaLabel,
+  children,
 }: CheckboxOptionWithHelpProps) {
   const { t } = useTranslation();
   const [showHelp, setShowHelp] = useState(false);
@@ -94,7 +97,7 @@ function CheckboxOptionWithHelp({
       >
         <Tooltip content={helpText}>
           <SpaceBetween gap={5}>
-            <Text>{label}</Text>
+            <Text>{children}</Text>
             <SvgQuestion height={12} width={12} cursor="pointer" />
           </SpaceBetween>
         </Tooltip>
@@ -110,7 +113,7 @@ function CheckboxOptionWithHelp({
     >
       <SpaceBetween style={{ justifyContent: 'space-between', width: '100%' }}>
         <SpaceBetween gap={5}>
-          <Text>{label}</Text>
+          <Text>{children}</Text>
           <Button
             variant="bare"
             aria-label={t('Help')}
@@ -126,7 +129,7 @@ function CheckboxOptionWithHelp({
         </SpaceBetween>
         <ToggleField
           id={id}
-          aria-label={label}
+          aria-label={toggleAriaLabel}
           isOn={checked}
           onToggle={onChange}
           isDisabled={disabled}
@@ -192,8 +195,9 @@ export function BankSyncCheckboxOptions({
         onChange={() => setImportPending(!importPending)}
         disabled={!importTransactions}
         helpMode={helpMode}
-        label={t('Import pending transactions')}
-      />
+      >
+        <Trans>Import pending transactions</Trans>
+      </CheckboxOption>
 
       <CheckboxOption
         id="form_notes"
@@ -201,8 +205,9 @@ export function BankSyncCheckboxOptions({
         onChange={() => setImportNotes(!importNotes)}
         disabled={!importTransactions}
         helpMode={helpMode}
-        label={t('Import transaction notes')}
-      />
+      >
+        <Trans>Import transaction notes</Trans>
+      </CheckboxOption>
 
       <CheckboxOptionWithHelp
         id="form_reimport_deleted"
@@ -213,8 +218,9 @@ export function BankSyncCheckboxOptions({
           'By default imported transactions that you delete will be re-imported with the next bank sync operation. To disable this behaviour - untick this box.',
         )}
         helpMode={helpMode}
-        label={t('Reimport deleted transactions')}
-      />
+      >
+        <Trans>Reimport deleted transactions</Trans>
+      </CheckboxOptionWithHelp>
 
       <CheckboxOptionWithHelp
         id="form_update_dates"
@@ -225,8 +231,9 @@ export function BankSyncCheckboxOptions({
           'By enabling this, the transaction date will be overwritten by the one provided by the bank.',
         )}
         helpMode={helpMode}
-        label={t('Update Dates')}
-      />
+      >
+        <Trans>Update Dates</Trans>
+      </CheckboxOptionWithHelp>
 
       {isReverseAmountsEnabled && isEnableBanking && (
         <CheckboxOptionWithHelp
@@ -237,8 +244,10 @@ export function BankSyncCheckboxOptions({
             'Use when the bank reports credit and debit the wrong way round (for example card purchases shown as credits): swaps them so imported amounts get the opposite sign.',
           )}
           helpMode={helpMode}
-          label={t('Reverse transaction amounts')}
-        />
+          toggleAriaLabel={t('Reverse transaction amounts')}
+        >
+          <Trans>Reverse transaction amounts</Trans>
+        </CheckboxOptionWithHelp>
       )}
 
       <CheckboxOptionWithHelp
@@ -249,8 +258,9 @@ export function BankSyncCheckboxOptions({
           'Selecting this option will disable importing transactions and only import the account balance for use in reconciliation',
         )}
         helpMode={helpMode}
-        label={t('Investment Account')}
-      />
+      >
+        <Trans>Investment Account</Trans>
+      </CheckboxOptionWithHelp>
     </>
   );
 }
