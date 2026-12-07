@@ -12,14 +12,13 @@ import { afterAll, beforeAll, beforeEach, test } from 'vitest';
 import {
   acceptTrustedServerCertificates,
   getRejectedServerCertificate,
-  getTrustedCertificatesPath,
   trustServerCertificate,
 } from '../server-certificates';
 
 type TestServer = { url: string; fingerprint: string; server: https.Server };
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-certs-'));
-const trustedPath = getTrustedCertificatesPath(directory);
+const trustedPath = path.join(directory, 'trusted.json');
 
 let trustedServer: TestServer;
 let otherServer: TestServer;

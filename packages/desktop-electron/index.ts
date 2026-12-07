@@ -176,9 +176,6 @@ const getGlobalPrefsPath = () =>
 // interrupted overwrite can be recovered from.
 const getGlobalPrefsRecoveryPath = () => `${getGlobalPrefsPath()}.bak`;
 
-const getTrustedServerCertificatesPath = () =>
-  getTrustedCertificatesPath(process.env.ACTUAL_DATA_DIR!);
-
 function parseGlobalPrefs(contents: string): GlobalPrefsJson {
   const parsed: unknown = JSON.parse(contents);
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -772,7 +769,7 @@ ipcMain.handle(
   async (_event, url: string) => {
     const globalPrefs = await loadGlobalPrefs();
     return getRejectedServerCertificate(
-      getTrustedServerCertificatesPath(),
+      getTrustedCertificatesPath(),
       url,
       globalPrefs['server-self-signed-cert'],
     );
@@ -782,11 +779,7 @@ ipcMain.handle(
 ipcMain.handle(
   'trust-server-certificate',
   (_event, url: string, fingerprint: string) => {
-    trustServerCertificate(
-      getTrustedServerCertificatesPath(),
-      url,
-      fingerprint,
-    );
+    trustServerCertificate(getTrustedCertificatesPath(), url, fingerprint);
   },
 );
 

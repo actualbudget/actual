@@ -3,6 +3,8 @@ import net from 'net';
 import path from 'path';
 import tls from 'tls';
 
+import { readCaCertificatesWith } from './certificates';
+
 // Server certificates the user chose to trust although this app does not, as
 // the mobile apps do: each is accepted only for the host and port it was
 // trusted for, and only while the server keeps presenting that certificate.
@@ -18,29 +20,30 @@ type Endpoint = { host: string; port: number };
 /** SHA-256 fingerprints ("AA:BB:…") by "host:port". */
 type TrustedCertificates = Record<string, string>;
 
-export function getTrustedCertificatesPath(dataDir: string) {
+export function getTrustedCertificatesPath() {
+  const dataDir = process.env.ACTUAL_DATA_DIR;
+  if (!dataDir) {
+    throw new Error('ACTUAL_DATA_DIR is not set');
+  }
   return path.join(dataDir, 'trusted-server-certificates.json');
 }
 
-function normalizeHost(host: string) {
-  // URL keeps the brackets of an IPv6 address, TLS options do not.
-  return host.replace(/^\[|\]$/g, '').toLowerCase();
+function toEndpoint(host: string, port: unknown): Endpoint {
+  return {
+    // URL keeps the brackets of an IPv6 address, TLS options do not.
+    host: host.replace(/^\[|\]$/g, '').toLowerCase(),
+    port: Number(port) || 443,
+  };
 }
 
 function toKey({ host, port }: Endpoint) {
-  return `${normalizeHost(host)}:${port}`;
+  return `${host}:${port}`;
 }
 
 function parseHttpsUrl(url: string): Endpoint | null {
   try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') {
-      return null;
-    }
-    return {
-      host: normalizeHost(parsed.hostname),
-      port: parsed.port ? Number(parsed.port) : 443,
-    };
+    const { protocol, hostname, port } = new URL(url);
+    return protocol === 'https:' ? toEndpoint(hostname, port) : null;
   } catch {
     return null;
   }
@@ -65,10 +68,7 @@ function readExtraCa(certificatePath: string | undefined) {
     return undefined;
   }
   try {
-    return [
-      ...tls.getCACertificates('default'),
-      fs.readFileSync(certificatePath, 'utf8'),
-    ];
+    return readCaCertificatesWith(certificatePath);
   } catch {
     return undefined;
   }
@@ -209,6 +209,7 @@ function getTrustedFingerprint(filePath: string, options: unknown) {
   if (typeof host !== 'string' || !host) {
     return null;
   }
-  const trusted = readTrustedCertificates(filePath);
-  return trusted[toKey({ host, port: Number(port) || 443 })] ?? null;
+  return (
+    readTrustedCertificates(filePath)[toKey(toEndpoint(host, port))] ?? null
+  );
 }

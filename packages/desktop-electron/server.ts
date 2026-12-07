@@ -119,10 +119,7 @@ if (process.env.ACTUAL_SERVER_SELF_SIGNED_CERT) {
   trustSelfSignedCertificate(process.env.ACTUAL_SERVER_SELF_SIGNED_CERT);
 }
 
-// The main process always sets the data dir (see index.ts).
-acceptTrustedServerCertificates(
-  getTrustedCertificatesPath(process.env.ACTUAL_DATA_DIR!),
-);
+acceptTrustedServerCertificates(getTrustedCertificatesPath());
 
 // Start the app
 void lazyLoadBackend(isDev);
