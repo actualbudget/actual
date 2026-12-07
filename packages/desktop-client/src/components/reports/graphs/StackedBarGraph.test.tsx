@@ -21,7 +21,17 @@ let tooltipPayload: TooltipEntry[] = [];
 
 vi.mock('recharts', () => ({
   Bar: () => null,
-  BarChart: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  BarChart: ({
+    children,
+    margin,
+  }: {
+    children: ReactNode;
+    margin?: { left?: number };
+  }) => (
+    <div data-testid="bar-chart" data-left-margin={margin?.left}>
+      {children}
+    </div>
+  ),
   CartesianGrid: () => null,
   LabelList: () => null,
   XAxis: () => null,
@@ -146,5 +156,62 @@ describe('StackedBarGraph tooltip', () => {
 
     expect(screen.getByText('Gifts')).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('...');
+  });
+});
+
+describe('StackedBarGraph left margin', () => {
+  function renderGraph({
+    compact,
+    totalDebts,
+  }: {
+    compact: boolean;
+    totalDebts: number;
+  }) {
+    render(
+      <TestProviders>
+        <MemoryRouter>
+          <StackedBarGraph
+            data={
+              {
+                intervalData: [{ date: 'Jan 2024', totalDebts }],
+                legend: [{ name: 'Food', dataKey: 'Food', color: 'red' }],
+              } as never
+            }
+            filters={[]}
+            groupBy="Category"
+            compact={compact}
+            viewLabels={false}
+            balanceTypeOp="totalDebts"
+          />
+        </MemoryRouter>
+      </TestProviders>,
+    );
+  }
+
+  it('skips the wide left margin in compact mode when the tallest bar is over $10k', () => {
+    renderGraph({ compact: true, totalDebts: 1_500_000 });
+
+    expect(screen.getByTestId('bar-chart')).toHaveAttribute(
+      'data-left-margin',
+      '0',
+    );
+  });
+
+  it('keeps the wide left margin in full mode when the tallest bar is over $10k', () => {
+    renderGraph({ compact: false, totalDebts: 1_500_000 });
+
+    expect(screen.getByTestId('bar-chart')).toHaveAttribute(
+      'data-left-margin',
+      '20',
+    );
+  });
+
+  it('applies no left margin in full mode when values stay under $10k', () => {
+    renderGraph({ compact: false, totalDebts: 500_000 });
+
+    expect(screen.getByTestId('bar-chart')).toHaveAttribute(
+      'data-left-margin',
+      '0',
+    );
   });
 });

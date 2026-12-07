@@ -19,7 +19,7 @@ import type { Action } from '#components/budget/goals/actions';
 import { TWO_UP_FIELD_FLEX } from '#components/budget/goals/editor/fieldLayout';
 import { FormField, FormLabel } from '#components/forms';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
-import { AmountInput } from '#components/util/AmountInput';
+import { AmountInputWithMobileCalculator } from '#components/util/AmountInputWithMobileCalculator';
 import { MonthInput } from '#components/util/MonthInput';
 
 type BySaveAutomationProps = {
@@ -69,7 +69,7 @@ export const BySaveAutomation = ({
       <SpaceBetween align="center" gap={10} style={{ marginTop: 10 }}>
         <FormField style={{ flex: TWO_UP_FIELD_FLEX }}>
           <FormLabel title={t('Total amount')} htmlFor="by-amount-field" />
-          <AmountInput
+          <AmountInputWithMobileCalculator
             id="by-amount-field"
             value={amount}
             sign="+"

@@ -210,6 +210,10 @@ module.exports = {
             from: '/docs/upcoming-release-notes',
             to: '/docs/releases',
           },
+          {
+            from: '/docs/experimental/monte-carlo-analysis',
+            to: '/docs/reports/monte-carlo-analysis',
+          },
         ],
       },
     ],

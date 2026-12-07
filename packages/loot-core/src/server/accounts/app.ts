@@ -559,35 +559,55 @@ async function createAccount({
   balance = 0,
   offBudget = false,
   closed = false,
+  accountGroupId,
+  newAccountGroupName,
 }: {
   name: string;
   balance?: number | undefined;
   offBudget?: boolean | undefined;
   closed?: boolean | undefined;
+  accountGroupId?: AccountGroupEntity['id'] | null | undefined;
+  newAccountGroupName?: AccountGroupEntity['name'] | undefined;
 }) {
-  const id: AccountEntity['id'] = await db.insertAccount({
-    name,
-    offbudget: offBudget ? 1 : 0,
-    closed: closed ? 1 : 0,
-  });
+  let id: AccountEntity['id'] | undefined;
 
-  await db.insertPayee({
-    name: '',
-    transfer_acct: id,
-  });
+  await batchMessages(async () => {
+    const groupName = newAccountGroupName?.trim();
+    const groupId =
+      groupName != null && groupName !== ''
+        ? await db.insertAccountGroup({ name: groupName })
+        : accountGroupId;
 
-  if (balance != null && balance !== 0) {
-    const payee = await getStartingBalancePayee();
-
-    await db.insertTransaction({
-      account: id,
-      amount: amountToInteger(balance),
-      category: offBudget ? null : payee.category,
-      payee: payee.id,
-      date: monthUtils.currentDay(),
-      cleared: true,
-      starting_balance_flag: true,
+    const accountId: AccountEntity['id'] = await db.insertAccount({
+      name,
+      offbudget: offBudget ? 1 : 0,
+      closed: closed ? 1 : 0,
+      ...(groupId != null && { account_group_id: groupId }),
     });
+    id = accountId;
+
+    await db.insertPayee({
+      name: '',
+      transfer_acct: accountId,
+    });
+
+    if (balance != null && balance !== 0) {
+      const payee = await getStartingBalancePayee();
+
+      await db.insertTransaction({
+        account: accountId,
+        amount: amountToInteger(balance),
+        category: offBudget ? null : payee.category,
+        payee: payee.id,
+        date: monthUtils.currentDay(),
+        cleared: true,
+        starting_balance_flag: true,
+      });
+    }
+  });
+
+  if (id == null) {
+    throw new Error('The account was not created');
   }
 
   return id;
@@ -793,6 +813,8 @@ async function checkSecret(name: string) {
 }
 
 let stopPolling = false;
+// Identifies the newest polling loop, so starting a new one ends the old one.
+let currentPollId = 0;
 
 async function pollGoCardlessWebToken({
   requisitionId,
@@ -802,23 +824,33 @@ async function pollGoCardlessWebToken({
   const userToken = await asyncStorage.getItem('user-token');
   if (!userToken) return { error: 'unknown' };
 
-  const startTime = Date.now();
-  stopPolling = false;
+  const pollId = ++currentPollId;
+  // A stopped poll (modal closed) ends silently. A poll replaced by a newer one
+  // still reports back, so whoever is waiting on it is never left hanging.
+  const endIfCancelled = (
+    cb: (data: { status: 'unknown'; message?: string }) => void,
+  ) => {
+    if (stopPolling) {
+      return true;
+    }
+    if (pollId !== currentPollId) {
+      cb({ status: 'unknown', message: 'Linking was restarted' });
+      return true;
+    }
+    return false;
+  };
 
+  // There is deliberately no overall timeout: some banks take longer than any
+  // fixed limit to answer GoCardless. The user can stop the wait by closing the
+  // modal, which calls `stopGoCardlessWebTokenPolling`.
   async function getData(
     cb: (
       data:
-        | { status: 'timeout' }
         | { status: 'unknown'; message?: string }
         | { status: 'success'; data: GoCardlessToken },
     ) => void,
   ) {
-    if (stopPolling) {
-      return;
-    }
-
-    if (Date.now() - startTime >= 1000 * 60 * 10) {
-      cb({ status: 'timeout' });
+    if (endIfCancelled(cb)) {
       return;
     }
 
@@ -827,15 +859,37 @@ async function pollGoCardlessWebToken({
       throw new Error('Failed to get server config.');
     }
 
-    const data = await post(
-      serverConfig.GOCARDLESS_SERVER + '/get-accounts',
-      {
-        requisitionId,
-      },
-      {
-        'X-ACTUAL-TOKEN': userToken,
-      },
-    );
+    let data;
+    try {
+      data = await post(
+        serverConfig.GOCARDLESS_SERVER + '/get-accounts',
+        {
+          requisitionId,
+        },
+        {
+          'X-ACTUAL-TOKEN': userToken,
+        },
+      );
+    } catch (error) {
+      if (endIfCancelled(cb)) {
+        return;
+      }
+
+      // Without a timeout, a failed request must end the wait instead of
+      // leaving the modal spinning forever.
+      logger.error('Failed polling gocardless account linking:', error);
+      cb({
+        status: 'unknown',
+        message: error instanceof Error ? error.message : undefined,
+      });
+      return;
+    }
+
+    // The user may have closed the modal or started a new attempt while the
+    // request was in flight.
+    if (endIfCancelled(cb)) {
+      return;
+    }
 
     if (data) {
       if (data.error_code) {
@@ -853,11 +907,6 @@ async function pollGoCardlessWebToken({
     void getData(data => {
       if (data.status === 'success') {
         resolve({ data: data.data });
-        return;
-      }
-
-      if (data.status === 'timeout') {
-        resolve({ error: data.status });
         return;
       }
 
@@ -1265,6 +1314,11 @@ async function createGoCardlessWebToken({
   accessValidForDays: number;
   returnToApp?: boolean;
 }) {
+  // A new linking attempt starts here. Clearing the stop flag at this point
+  // (rather than when polling starts) keeps a close that arrives while this
+  // request is pending, so the poll that follows does not run.
+  stopPolling = false;
+
   const userToken = await asyncStorage.getItem('user-token');
 
   if (!userToken) {

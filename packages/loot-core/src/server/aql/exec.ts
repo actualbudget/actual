@@ -1,11 +1,11 @@
 import * as db from '#server/db';
-// @ts-strict-ignore
 import type { QueryState } from '#shared/query';
 
 import { compileQuery, defaultConstructQuery } from './compiler';
 import type {
   CompilerState,
   OutputTypes,
+  Schema,
   SchemaConfig,
   SqlPieces,
 } from './compiler';
@@ -111,7 +111,7 @@ export async function runCompiledAqlQuery(
 }
 
 export async function compileAndRunAqlQuery(
-  schema,
+  schema: Schema,
   schemaConfig: SchemaConfig,
   queryState: QueryState,
   options: RunCompiledAqlQueryOptions,

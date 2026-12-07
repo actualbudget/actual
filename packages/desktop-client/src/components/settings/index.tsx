@@ -12,7 +12,7 @@ import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { listen } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 
 import { getLatestAppVersion } from '#app/appSlice';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
@@ -48,6 +48,7 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsPageTitle } from './SettingsPageTitle';
 import { SettingsRow } from './SettingsRow';
 import { SidebarSettings } from './SidebarSettings';
+import { StorageBackendToggle } from './StorageBackendToggle';
 import { ThemeSettings } from './Themes';
 
 function About() {
@@ -96,7 +97,12 @@ function About() {
         description={
           notifyWhenUpdateIsAvailable &&
           (versionInfo?.isOutdated ? (
-            <Trans>New version available: {versionInfo.latestVersion}</Trans>
+            <Trans>
+              New version available:{' '}
+              {{
+                latestVersion: versionInfo.latestVersion,
+              }}
+            </Trans>
           ) : (
             <Text style={{ color: theme.noticeText, fontWeight: 600 }}>
               <Trans>You're up to date!</Trans>
@@ -311,7 +317,7 @@ export function GeneralSettings() {
         </SettingsGroup>
       )}
       <SettingsGroup title={t('Data')}>
-        {isElectron() && <Backups />}
+        {Platform.isElectron && <Backups />}
         <ExportBudget />
       </SettingsGroup>
     </SettingsSections>
@@ -328,6 +334,8 @@ export function AdvancedSettings() {
         <ResetCache />
         <ResetSync />
         <RepairTransactions />
+        {/* Only the web app has a choice of storage engine */}
+        {!Platform.isElectron && <StorageBackendToggle />}
       </SettingsGroup>
     </SettingsSections>
   );
