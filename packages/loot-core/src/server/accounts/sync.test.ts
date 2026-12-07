@@ -1507,5 +1507,58 @@ describe('Enable Banking sync', () => {
         swapCreditDebit: true,
       });
     });
+
+    test.each([
+      ['keeps', 'true', 'Old Payee'],
+      ['updates', 'false', 'New Payee'],
+    ])(
+      '%s the imported payee of a matched transaction when the option is %s',
+      async (_verb, option, expected) => {
+        const acctId = await prepareEnableBankingAccount();
+        await setPref(flagKey, 'true');
+        await setPref(`sync-reverse-amounts-${acctId}`, option);
+        await db.insertTransaction({
+          id: 'existing',
+          account: acctId,
+          amount: -1234,
+          date: '2017-10-02',
+          imported_id: 'eb-tx-1',
+          imported_payee: 'Old Payee',
+        });
+
+        const transactions = ['eb-tx-1', 'eb-tx-2'].map(transactionId => ({
+          transactionId,
+          date: '2017-10-02',
+          payeeName: 'New Payee',
+          transactionAmount: { amount: '-12.34', currency: 'EUR' },
+          booked: true,
+        }));
+        handlers['/enablebanking/transactions'] = () => ({
+          transactions: {
+            all: transactions,
+            booked: transactions,
+            pending: [],
+          },
+          balances: [],
+          startingBalance: null,
+        });
+
+        const result = await accountsApp.handlers['accounts-bank-sync']({
+          ids: [acctId],
+        });
+        expect(result.errors).toHaveLength(0);
+
+        const imported = Object.fromEntries(
+          (await getAllTransactions()).map(t => [
+            t.imported_id,
+            t.imported_payee,
+          ]),
+        );
+        expect(imported).toEqual({
+          'eb-tx-1': expected,
+          'eb-tx-2': 'New Payee',
+        });
+      },
+    );
   });
 });

@@ -680,4 +680,19 @@ describe('swapCreditDebit', () => {
     ).toBe(0);
     expect(normalizeBalance(mockBalance).balanceAmount.amount).toBe(123456);
   });
+
+  it.each(['', 'n/a'])(
+    'does not turn the unreadable balance %j into zero',
+    amount => {
+      expect(
+        normalizeBalance(
+          {
+            balance_amount: { currency: 'EUR', amount },
+            balance_type: 'CLAV',
+          },
+          { swapCreditDebit: true },
+        ).balanceAmount.amount,
+      ).toBeNaN();
+    },
+  );
 });

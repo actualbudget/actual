@@ -34,6 +34,7 @@ const setReverseAmounts = vi.fn();
 function renderOptions({
   reverseAmounts = false,
   isEnableBanking = true,
+  helpMode = 'desktop' as 'desktop' | 'mobile',
 } = {}) {
   render(
     <TestProviders>
@@ -51,6 +52,7 @@ function renderOptions({
         reverseAmounts={reverseAmounts}
         setReverseAmounts={setReverseAmounts}
         isEnableBanking={isEnableBanking}
+        helpMode={helpMode}
       />
     </TestProviders>,
   );
@@ -95,6 +97,22 @@ describe('BankSyncCheckboxOptions', () => {
 
     expect(reverseAmountsOption()).toBeChecked();
   });
+
+  it('names every toggle after its visible text on mobile', () => {
+    mockPrefs({ 'flags.bankSyncReverseAmounts': 'true' });
+    renderOptions({ helpMode: 'mobile' });
+
+    for (const name of [
+      'Import pending transactions',
+      'Import transaction notes',
+      'Reimport deleted transactions',
+      'Update Dates',
+      'Reverse transaction amounts',
+      'Investment Account',
+    ]) {
+      expect(screen.getByRole('checkbox', { name })).toBeInTheDocument();
+    }
+  });
 });
 
 describe('useBankSyncAccountSettings reverse amounts', () => {
@@ -120,6 +138,32 @@ describe('useBankSyncAccountSettings reverse amounts', () => {
       useBankSyncAccountSettings('acct-2'),
     );
     expect(otherAccount.current.reverseAmounts).toBe(false);
+  });
+
+  it('keeps a value synced from another device while the settings are open', () => {
+    mockPrefs({});
+    const { result, rerender } = renderHook(() =>
+      useBankSyncAccountSettings('acct-1'),
+    );
+
+    prefs['sync-reverse-amounts-acct-1'] = 'true';
+    rerender();
+
+    expect(result.current.reverseAmounts).toBe(true);
+
+    act(() => result.current.saveSettings());
+
+    expect(prefs['sync-reverse-amounts-acct-1']).toBe('true');
+  });
+
+  it('saves the option when it is turned off', () => {
+    mockPrefs({ 'sync-reverse-amounts-acct-1': 'true' });
+    const { result } = renderHook(() => useBankSyncAccountSettings('acct-1'));
+
+    act(() => result.current.setReverseAmounts(false));
+    act(() => result.current.saveSettings());
+
+    expect(prefs['sync-reverse-amounts-acct-1']).toBe('false');
   });
 
   it('does not write the option for accounts where it was never changed', () => {

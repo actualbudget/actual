@@ -349,8 +349,9 @@ export function normalizeBalance(
 ): BankSyncBalance {
   const rounded = Math.round(parseFloat(bal.balance_amount.amount) * 100);
   // Reverse the balance with the transactions, so the opening balance the
-  // client derives from both stays consistent. `|| 0` avoids a negative zero.
-  const amount = swapCreditDebit ? -rounded || 0 : rounded;
+  // client derives from both stays consistent. Zero is left alone to avoid a
+  // negative zero, and an unreadable amount stays NaN (sent to the client as null).
+  const amount = swapCreditDebit && rounded !== 0 ? -rounded : rounded;
   return {
     balanceAmount: {
       amount,
