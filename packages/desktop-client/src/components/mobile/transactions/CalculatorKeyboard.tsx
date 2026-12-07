@@ -158,7 +158,9 @@ function NonFocusableButton({
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();
-        hapticKeyPress();
+        if (e.pointerType === 'touch' && !e.currentTarget.disabled) {
+          hapticKeyPress();
+        }
       }}
       onPress={onPress}
     >
