@@ -386,6 +386,11 @@ app.post('/upload-user-file', async (req, res) => {
     return;
   }
 
+  if (!currentFile && filesService.hasCaseVariant(fileId)) {
+    res.status(400).send('fileId conflicts with an existing file');
+    return;
+  }
+
   const errorMessage = validateUploadedFile(groupId, keyId, currentFile);
   if (errorMessage) {
     res.status(400).send(errorMessage);

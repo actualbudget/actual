@@ -726,6 +726,45 @@ describe('/upload-user-file', () => {
     expect(res.text).toEqual('file-access-not-allowed');
   });
 
+  it('returns 400 for a new fileId that differs from an existing one only by case', async () => {
+    const suffix = generateFileId();
+    const fileId = `a${suffix}`;
+    const variantId = `A${suffix}`;
+    if (!isValidFileId(fileId) || !isValidFileId(variantId)) {
+      throw new Error('Generated fileId is invalid');
+    }
+    fs.writeFileSync(getPathForUserFile(fileId), 'existing content');
+    getAccountDb().mutate(
+      'INSERT INTO files (id, group_id, sync_version, name, deleted, owner) VALUES (?, ?, ?, ?, 0, ?)',
+      [fileId, 'group-id', 2, 'existing.txt', OTHER_USER_ID],
+    );
+    onTestFinished(() => {
+      for (const id of [fileId, variantId]) {
+        try {
+          fs.unlinkSync(getPathForUserFile(id));
+        } catch {}
+      }
+    });
+
+    const res = await request(app)
+      .post('/upload-user-file')
+      .set('Content-Type', 'application/encrypted-file')
+      .set('x-actual-token', 'valid-token-user')
+      .set('x-actual-file-id', variantId)
+      .set('x-actual-name', 'hacked.txt')
+      .set('x-actual-format', '2')
+      .send(Buffer.from('overwrite content'));
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.text).toEqual('fileId conflicts with an existing file');
+    expect(fs.readFileSync(getPathForUserFile(fileId), 'utf8')).toEqual(
+      'existing content',
+    );
+    expect(
+      getAccountDb().first('SELECT id FROM files WHERE id = ?', [variantId]),
+    ).toBeFalsy();
+  });
+
   it("allows an admin to overwrite another user's file", async () => {
     const fileId = generateFileId();
     const groupId = 'admin-upload-group-id';

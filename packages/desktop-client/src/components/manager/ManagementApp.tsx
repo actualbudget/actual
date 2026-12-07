@@ -151,8 +151,10 @@ export function ManagementApp() {
               <View
                 style={{
                   position: 'absolute',
-                  top: 0,
-                  right: 0,
+                  // Clear of the status area in the mobile apps (zero
+                  // elsewhere).
+                  top: 'env(safe-area-inset-top)',
+                  right: 'env(safe-area-inset-right)',
                   padding: '6px 10px',
                   zIndex: 4000,
                 }}

@@ -1024,7 +1024,7 @@ export function isAggregateQuery(queryState) {
 }
 
 // TODO: Type this based on schema/index
-type Schema = unknown;
+export type Schema = unknown;
 
 export type SchemaConfig = {
   tableViews?:

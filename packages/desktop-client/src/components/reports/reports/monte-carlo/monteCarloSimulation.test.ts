@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ALLOCATION_PRESETS,
+  createMonteCarloIncomeStream,
   createMonteCarloInvestmentPhase,
+  createMonteCarloPot,
+  createMonteCarloSpendingPhase,
   getHistoricalMixStats,
   getHistoricalPresetStats,
   getMonteCarloHorizonYears,
@@ -220,6 +223,173 @@ describe('surplus pot defaults', () => {
         translate,
       ),
     ).toBe('ISA');
+  });
+});
+
+describe('loading a saved plan', () => {
+  // A plan saved by a newer app version, or edited by hand, can hold
+  // settings and values this version has never heard of; the cast stands
+  // in for a budget that arrived that way
+  function savedPlan(meta: unknown) {
+    return meta as Parameters<typeof monteCarloConfigFromMeta>[0];
+  }
+
+  it('round-trips the defaults', () => {
+    expect(monteCarloConfigFromMeta(MONTE_CARLO_DEFAULTS)).toEqual(
+      MONTE_CARLO_DEFAULTS,
+    );
+  });
+
+  it('loads an older plan that only knew pots and spending', () => {
+    const config = monteCarloConfigFromMeta({
+      pots: [{ id: 'isa', startingBalance: 10_000_000 }],
+      spendingPhases: [{ id: 'retired', annualWithdrawal: 400_000 }],
+    });
+    expect(config).toEqual({
+      ...MONTE_CARLO_DEFAULTS,
+      pots: [{ ...createMonteCarloPot('isa'), startingBalance: 10_000_000 }],
+      spendingPhases: [
+        {
+          ...createMonteCarloSpendingPhase('retired'),
+          annualWithdrawal: 400_000,
+        },
+      ],
+    });
+  });
+
+  it('falls back to the default for a choice it does not know', () => {
+    const config = monteCarloConfigFromMeta(
+      savedPlan({
+        returnModel: 'quantum',
+        withdrawalStrategy: 'random',
+        taxModel: 'progressive',
+        withdrawalRule: { type: 'magic' },
+        pots: [
+          {
+            id: 'isa',
+            allocationPreset: 'crypto',
+            investmentPhases: [
+              {
+                id: 'later',
+                fromAge: 65,
+                transition: 'leap',
+                allocationPreset: 'crypto',
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(config.returnModel).toBe('normal');
+    expect(config.withdrawalStrategy).toBe('proportional');
+    expect(config.taxModel).toBe('flat');
+    expect(config.withdrawalRule.type).toBe('none');
+    const [pot] = config.pots;
+    expect(pot.allocationPreset).toBe(
+      createMonteCarloPot('isa').allocationPreset,
+    );
+    expect(pot.investmentPhases[0].transition).toBe('at-once');
+    // An unknown preset on a phase falls back to the pot's own
+    expect(pot.investmentPhases[0].allocationPreset).toBe(pot.allocationPreset);
+  });
+
+  it('falls back to the default for a number of the wrong type', () => {
+    const config = monteCarloConfigFromMeta(
+      savedPlan({
+        currentAge: '40',
+        targetAge: Number.NaN,
+        simulationCount: null,
+        minimumSpending: 'none',
+        inflationStdDev: Number.POSITIVE_INFINITY,
+        withdrawalRule: { type: 'guardrails', prosperityTriggerPct: '20%' },
+        pots: [{ id: 'isa', startingBalance: 'lots', accessAge: 'never' }],
+        taxBands: [{ id: 'band', from: 0, rate: '20' }],
+        incomeStreams: [{ id: 'pension', annualAmount: [], fromAge: '67' }],
+      }),
+    );
+    expect(config.currentAge).toBe(MONTE_CARLO_DEFAULTS.currentAge);
+    expect(config.targetAge).toBe(MONTE_CARLO_DEFAULTS.targetAge);
+    expect(config.simulationCount).toBe(MONTE_CARLO_DEFAULTS.simulationCount);
+    expect(config.minimumSpending).toBe(MONTE_CARLO_DEFAULTS.minimumSpending);
+    expect(config.inflationStdDev).toBe(MONTE_CARLO_DEFAULTS.inflationStdDev);
+    expect(config.withdrawalRule).toEqual({
+      ...WITHDRAWAL_RULE_DEFAULTS,
+      type: 'guardrails',
+    });
+    expect(config.pots[0].startingBalance).toBe(
+      createMonteCarloPot('isa').startingBalance,
+    );
+    expect(config.pots[0].accessAge).toBeNull();
+    expect(config.taxBands[0].rate).toBe(0);
+    expect(config.incomeStreams[0].annualAmount).toBe(
+      createMonteCarloIncomeStream('pension').annualAmount,
+    );
+    expect(config.incomeStreams[0].fromAge).toBeNull();
+  });
+
+  it('keeps null where null is a setting of its own', () => {
+    const config = monteCarloConfigFromMeta({
+      inflationMean: null,
+      pots: [{ id: 'isa', accessAge: null, accountId: null }],
+      spendingPhases: [{ id: 'now', fromAge: null }],
+      contributions: [
+        {
+          id: 'saving',
+          potId: 'isa',
+          fromAge: null,
+          toAge: null,
+          sourceIncomeStreamId: null,
+        },
+      ],
+    });
+    expect(config.inflationMean).toBeNull();
+    expect(config.pots[0].accessAge).toBeNull();
+    expect(config.pots[0].accountId).toBeNull();
+    expect(config.spendingPhases[0].fromAge).toBeNull();
+    expect(config.contributions[0]).toMatchObject({
+      fromAge: null,
+      toAge: null,
+      sourceIncomeStreamId: null,
+    });
+  });
+
+  it('reads only the settings it knows from a saved withdrawal rule', () => {
+    const config = monteCarloConfigFromMeta(
+      savedPlan({
+        withdrawalRule: {
+          type: 'ratcheting',
+          consecutiveYears: 2,
+          cooldownYears: 5,
+        },
+      }),
+    );
+    expect(config.withdrawalRule).toEqual({
+      ...WITHDRAWAL_RULE_DEFAULTS,
+      type: 'ratcheting',
+      consecutiveYears: 2,
+    });
+  });
+
+  it('treats a list that is not a list as empty', () => {
+    const config = monteCarloConfigFromMeta(
+      savedPlan({
+        pots: 'none',
+        spendingPhases: 7,
+        contributions: {},
+        incomeStreams: null,
+        lumpSums: 42,
+        taxBands: 'flat',
+      }),
+    );
+    expect(config).toEqual(MONTE_CARLO_DEFAULTS);
+  });
+
+  it('loads the defaults from a plan that is not an object', () => {
+    expect(monteCarloConfigFromMeta(null)).toEqual(MONTE_CARLO_DEFAULTS);
+    expect(monteCarloConfigFromMeta(undefined)).toEqual(MONTE_CARLO_DEFAULTS);
+    expect(monteCarloConfigFromMeta(savedPlan('plan'))).toEqual(
+      MONTE_CARLO_DEFAULTS,
+    );
   });
 });
 

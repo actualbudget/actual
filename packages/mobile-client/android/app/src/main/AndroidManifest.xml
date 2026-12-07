@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -60,6 +61,9 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
     </application>
+
+    <!-- Remove the permission added by Capacitor Haptics; view haptic feedback does not require it. -->
+    <uses-permission android:name="android.permission.VIBRATE" tools:node="remove" />
 
     <!-- Permissions -->
 
