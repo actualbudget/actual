@@ -1,6 +1,14 @@
+import type { ReactNode } from 'react';
+import { BrowserRouter, useLocation } from 'react-router';
+
+import { act, renderHook } from '@testing-library/react';
+
+import { useNavigate } from '#hooks/useNavigate';
+
 import {
   addBudgetBehindCurrentPage,
   hasPreviousHistoryEntry,
+  useNavigateBack,
 } from './useNavigateBack';
 
 describe('hasPreviousHistoryEntry', () => {
@@ -76,6 +84,44 @@ describe('addBudgetBehindCurrentPage', () => {
     addBudgetBehindCurrentPage();
 
     expect(window.history.state).toEqual({ idx: 1 });
+    expect(hasPreviousHistoryEntry(window.history.state)).toBe(true);
+  });
+});
+
+describe('useNavigateBack', () => {
+  function renderNavigateBack(path: string) {
+    window.history.replaceState({ usr: null, key: 'first', idx: 0 }, '', path);
+
+    return renderHook(
+      () => ({
+        navigateBack: useNavigateBack(),
+        navigate: useNavigate(),
+        location: useLocation(),
+      }),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <BrowserRouter>{children}</BrowserRouter>
+        ),
+      },
+    ).result;
+  }
+
+  it('replaces a page with no earlier entry with the budget', () => {
+    const result = renderNavigateBack('/categories/uncategorized');
+
+    act(() => result.current.navigateBack());
+
+    expect(result.current.location.pathname).toBe('/budget');
+    expect(hasPreviousHistoryEntry(window.history.state)).toBe(false);
+  });
+
+  it('can open the replaced page again from the budget', () => {
+    const result = renderNavigateBack('/categories/uncategorized');
+
+    act(() => result.current.navigateBack());
+    act(() => result.current.navigate('/categories/uncategorized'));
+
+    expect(result.current.location.pathname).toBe('/categories/uncategorized');
     expect(hasPreviousHistoryEntry(window.history.state)).toBe(true);
   });
 });

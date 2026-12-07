@@ -1,6 +1,9 @@
 import { useCallback } from 'react';
-
-import { useNavigate } from './useNavigate';
+// Not our `useNavigate`: it would record the page we replace as
+// `previousLocation`, and a later link back to that page would then turn
+// into a Back press with nowhere to go.
+// oxlint-disable-next-line eslint/no-restricted-imports
+import { useNavigate } from 'react-router';
 
 // React Router stores the position of each entry in `history.state.idx`;
 // 0 means this is the first page the app opened in this tab. Checking
