@@ -12,7 +12,7 @@ import type {
 import { updateTemplate } from '#components/budget/goals/actions';
 import type { Action } from '#components/budget/goals/actions';
 import { FormField, FormLabel } from '#components/forms';
-import { AmountInput } from '#components/util/AmountInput';
+import { AmountInputWithMobileCalculator } from '#components/util/AmountInputWithMobileCalculator';
 import { PercentInput } from '#components/util/PercentInput';
 
 type AdjustableTemplate =
@@ -104,7 +104,7 @@ export const AmountAdjustment = ({
           />
           {enabled &&
             (adjustmentType === 'fixed' ? (
-              <AmountInput
+              <AmountInputWithMobileCalculator
                 id="adjustment-amount-field"
                 zeroSign="+"
                 value={amountToInteger(adjustment)}

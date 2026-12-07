@@ -29,7 +29,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
-import { AmountInput } from './AmountInput';
+import { AmountInputWithMobileCalculator } from './AmountInputWithMobileCalculator';
 import { PercentInput } from './PercentInput';
 
 type GenericInputProps = {
@@ -493,7 +493,7 @@ export const GenericInput = ({
       switch (props.numberFormatType) {
         case 'currency':
           content = (
-            <AmountInput
+            <AmountInputWithMobileCalculator
               ref={ref}
               value={props.value}
               onUpdate={props.onChange}
