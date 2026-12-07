@@ -112,6 +112,7 @@ type AllTransactionsProps = {
   balancesTotal: IntegerAmount | null;
   showBalances?: boolean | undefined;
   filtered?: boolean | undefined;
+  isDateAscending: boolean;
   children: (
     transactions: TransactionEntity[],
     balances: Record<TransactionEntity['id'], IntegerAmount> | null,
@@ -125,6 +126,7 @@ function AllTransactions({
   balancesTotal,
   showBalances,
   filtered,
+  isDateAscending,
   children,
 }: AllTransactionsProps) {
   const accountId = account?.id;
@@ -164,12 +166,20 @@ function AllTransactions({
   }, [showBalances, previewTransactions, runningBalance]);
 
   const allTransactions = useMemo(() => {
-    // Don't prepend scheduled transactions if we are filtering
-    if (!filtered && previewTransactions.length > 0) {
-      return previewTransactions.concat(transactions);
+    if (filtered || previewTransactions.length === 0) {
+      return transactions;
     }
-    return transactions;
-  }, [filtered, previewTransactions, transactions]);
+
+    if (isDateAscending) {
+      // Keep posted rows before projected rows on the same day. The stable
+      // sort preserves the existing order within each set of rows.
+      return transactions
+        .concat(previewTransactions)
+        .sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    return previewTransactions.concat(transactions);
+  }, [filtered, isDateAscending, previewTransactions, transactions]);
 
   const allBalances = useMemo(() => {
     // Don't prepend scheduled transactions if we are filtering
@@ -1937,6 +1947,9 @@ class AccountInternal extends PureComponent<
         balancesTotal={balancesTotal}
         showBalances={showBalances}
         filtered={transactionsFiltered}
+        isDateAscending={
+          this.state.sort?.field === 'date' && this.state.sort.ascDesc === 'asc'
+        }
       >
         {(allTransactions, allBalances) => (
           <SelectedProviderWithItems
