@@ -1293,6 +1293,124 @@ test.describe('Native finance workflows', () => {
     );
   });
 
+  test('preselects unique Amazon CSV charges and leaves competing orders for review', async () => {
+    const account = new URL(page.url()).pathname.match(
+      /\/accounts\/([^/]+)$/,
+    )?.[1];
+    if (!account) throw new Error('Expected the synthetic test account.');
+    await page.evaluate(async account => {
+      const payee = await window.$send('payee-create', { name: 'Amazon E2E' });
+      await window.$send('transactions-batch-update', {
+        added: [-1175, -1829, -3200].map(amount => ({
+          id: crypto.randomUUID(),
+          account,
+          amount,
+          date: '2017-01-04',
+          payee,
+          imported_payee: 'Amazon E2E',
+          notes: `Original ${(-amount / 100).toFixed(2)}`,
+        })),
+        runTransfers: false,
+      });
+    }, account);
+    await page.reload();
+    await expect(accountPage.transactionTable).toContainText('Original 32.00');
+    await expect(accountPage.transactionTable).toContainText('Amazon E2E');
+    const fixtureRows = await page.evaluate(async account => {
+      const { data } = await window.$query(
+        window.$q('transactions').filter({ account }).select('*'),
+      );
+      return data;
+    }, account);
+    expect(fixtureRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          amount: -1175,
+          date: '2017-01-04',
+          imported_payee: 'Amazon E2E',
+        }),
+      ]),
+    );
+    const header =
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount,Payment Method Type';
+    await page.getByRole('button', { name: 'Amazon review' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Amazon CSV exports').setInputFiles({
+      name: 'Order History.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          header,
+          '999-1111111-2222221,2017-01-02,USD,Test pencils,1,Closed,Shipped,2017-01-03,8.75,Visa - 0001',
+          '999-1111111-2222221,2017-01-02,USD,Test erasers,1,Closed,Shipped,2017-01-04,3.00,Visa - 0001',
+          '999-1111111-2222222,2017-01-02,USD,Test paper,1,Closed,Shipped,2017-01-04,18.29,Visa - 0001',
+          '999-1111111-2222223,2017-01-02,USD,Test pencils holder,1,Closed,Shipped,2017-01-04,32.00,Visa - 0001',
+          '999-1111111-2222224,2017-01-02,USD,Test folders,1,Closed,Shipped,2017-01-04,32.00,Visa - 0001',
+        ].join('\n'),
+      ),
+    });
+    await dialog
+      .getByRole('checkbox', { name: 'This export has no refund CSV' })
+      .check();
+    const reviewCurrency = dialog.getByLabel(
+      'Transaction currency for this review',
+    );
+    if (await reviewCurrency.isVisible()) {
+      await expect(
+        dialog.getByRole('button', { name: 'Upload and review' }),
+      ).toBeDisabled();
+      await reviewCurrency.selectOption('USD');
+    }
+    await dialog.getByRole('button', { name: 'Upload and review' }).click();
+    const attach = dialog.getByRole('button', { name: 'Attach selected (2)' });
+    await expect(attach).toBeEnabled();
+    await expect(
+      dialog
+        .locator('article')
+        .filter({ hasText: 'Test folders' })
+        .getByRole('combobox'),
+    ).toHaveValue('');
+    await expect(accountPage.transactionTable).not.toContainText(
+      'Summary: Test pencils',
+    );
+    await dialog
+      .getByRole('checkbox', { name: 'Show uncertain matches first' })
+      .check();
+    await expect(dialog.locator('article').first()).toContainText(
+      'Needs review',
+    );
+    const paper = dialog.locator('article').filter({ hasText: 'Test paper' });
+    const includePaper = paper.getByRole('checkbox', {
+      name: 'Include in batch',
+    });
+    await includePaper.uncheck();
+    await dialog.getByRole('button', { name: 'Attach selected (1)' }).click();
+    await expect(dialog.getByText('Attachments saved: 1')).toBeVisible();
+    await expect(accountPage.transactionTable).not.toContainText(
+      'Summary: Test paper',
+    );
+    await expect(paper.getByRole('combobox')).not.toHaveValue('');
+    await includePaper.check();
+    await dialog.getByRole('button', { name: 'Attach selected (1)' }).click();
+    await expect(dialog.getByText('Attachments saved: 2')).toBeVisible();
+    await expect(
+      dialog.getByText('Test folders', { exact: true }),
+    ).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await page.reload();
+    await expect(accountPage.transactionTable).toContainText(
+      'Summary: Test pencils',
+    );
+    await expect(accountPage.transactionTable).toContainText('Test erasers');
+    await expect(accountPage.transactionTable).toContainText(
+      'Summary: Test paper',
+    );
+    await expect(accountPage.transactionTable).toContainText('Original 32.00');
+    await expect(accountPage.transactionTable).not.toContainText(
+      'Summary: Test folders',
+    );
+  });
+
   test('reviews the physical Amazon export, attaches a basket, and shares only product evidence', async () => {
     const testInfo = test.info();
     await accountPage.createSingleTransaction({
@@ -1334,7 +1452,16 @@ test.describe('Native finance workflows', () => {
     ];
     const openExport = async () => {
       await page.getByRole('button', { name: 'Amazon review' }).click();
-      await dialog.getByLabel('Amazon CSV exports').setInputFiles(files);
+      for (const file of files) {
+        await dialog.getByLabel('Amazon CSV exports').setInputFiles(file);
+      }
+      const reviewCurrency = dialog.getByLabel(
+        'Transaction currency for this review',
+      );
+      if (await reviewCurrency.isVisible()) {
+        await reviewCurrency.selectOption('USD');
+      }
+      await dialog.getByRole('button', { name: 'Upload and review' }).click();
       await expect(
         dialog.getByText(/ready for review: retail orders 1, refunds 1/i),
       ).toBeVisible();

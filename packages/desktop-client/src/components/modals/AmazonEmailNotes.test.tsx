@@ -37,10 +37,308 @@ vi.mock('#hooks/useFormat', () => ({
   useFormat: () => ({ currency: { code: 'USD' } }),
 }));
 
+async function reviewOrderHistoryCsv(
+  user: ReturnType<typeof userEvent.setup>,
+  file: File,
+) {
+  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await user.click(
+    screen.getByRole('checkbox', { name: 'This export has no refund CSV' }),
+  );
+  await user.click(screen.getByRole('button', { name: 'Upload and review' }));
+}
+
 test('starts without a selected transaction or purchase details', () => {
   render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
   expect(screen.getByLabelText('Amazon emails')).toBeInTheDocument();
   expect(screen.queryByText('Attach purchase details')).not.toBeInTheDocument();
+});
+
+test('does not let the email chooser bypass staging for CSV files', async () => {
+  const user = userEvent.setup({ applyAccept: false });
+  const file = new File(['x'], 'Order History.csv');
+  const read = vi.fn();
+  Object.defineProperty(file, 'text', { value: read });
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Amazon emails'), file);
+  expect(screen.getByRole('alert')).toHaveTextContent('Use Amazon CSV exports');
+  expect(read).not.toHaveBeenCalled();
+});
+
+test('counts a reconciled charge as competing evidence without offering it as a target', async () => {
+  const user = userEvent.setup();
+  const file = new File(['x'], 'Order History.csv');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount\n' +
+      '123-1234567-1234567,2025-01-02,USD,Test pencils,1,Closed,Shipped,2025-01-04,11.75',
+  });
+  render(
+    <AmazonEmailNotes
+      accountId="a"
+      transactions={[
+        {
+          id: 'competing-reconciled',
+          account: 'a',
+          amount: -1175,
+          date: '2025-01-04',
+          payee_name: 'Amazon',
+          reconciled: true,
+        },
+        {
+          id: 'writable',
+          account: 'a',
+          amount: -1175,
+          date: '2025-01-04',
+          payee_name: 'Amazon',
+        },
+      ]}
+      onApplied={vi.fn()}
+    />,
+  );
+  await reviewOrderHistoryCsv(user, file);
+  const selector = await screen.findByRole('combobox');
+  expect(selector).toHaveValue('');
+  expect(within(selector).getAllByRole('option')).toHaveLength(2);
+});
+
+test('does not review an aggregate charge when the ledger also matches separate shipments', async () => {
+  const user = userEvent.setup();
+  const file = new File(['x'], 'Order History.csv');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount,Payment Method Type\n' +
+      '123-1234567-1234567,2025-01-02,USD,Pencils,1,Closed,Shipped,2025-01-03,20.00,Visa - 0001\n' +
+      '123-1234567-1234567,2025-01-02,USD,Paper,1,Closed,Shipped,2025-01-07,30.00,Visa - 0001',
+  });
+  render(
+    <AmazonEmailNotes
+      accountId="a"
+      transactions={[
+        {
+          id: 'first-shipment',
+          account: 'a',
+          amount: -2000,
+          date: '2025-01-03',
+          payee_name: 'Amazon',
+        },
+        {
+          id: 'second-shipment',
+          account: 'a',
+          amount: -3000,
+          date: '2025-01-07',
+          payee_name: 'Amazon',
+        },
+        {
+          id: 'combined',
+          account: 'a',
+          amount: -5000,
+          date: '2025-01-07',
+          payee_name: 'Amazon',
+        },
+      ]}
+      onApplied={vi.fn()}
+    />,
+  );
+  await reviewOrderHistoryCsv(user, file);
+  expect(await screen.findByRole('combobox')).toHaveValue('');
+  expect(
+    screen.getByRole('option', { name: /50\.00 USD/ }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Attach selected (0)' }),
+  ).toBeDisabled();
+});
+
+test('requires refund headers before opening the staged review', async () => {
+  const user = userEvent.setup();
+  const orderCsv =
+    'Order ID,Order Date,Currency,Product Name,Quantity\n123-1234567-1234567,2025-01-02,USD,Test pencils,1';
+  const files = [
+    new File(['x'], 'Order History.csv'),
+    new File(['x'], 'Order History.2.csv'),
+  ];
+  for (const file of files) {
+    Object.defineProperty(file, 'text', { value: async () => orderCsv });
+  }
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  await user.upload(screen.getByLabelText('Amazon CSV exports'), files);
+  await user.click(screen.getByRole('button', { name: 'Upload and review' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Add a valid Refund Details CSV',
+  );
+  expect(
+    screen.queryByRole('heading', { name: 'Review Amazon CSV matches' }),
+  ).not.toBeInTheDocument();
+});
+
+test('stages order and refund CSV files from separate selections before reviewing', async () => {
+  const user = userEvent.setup();
+  const orders = new File(['x'], 'Retail.OrderHistory.1.csv');
+  const refunds = new File(['x'], 'Refund Details.csv');
+  const readOrders = vi
+    .fn()
+    .mockResolvedValue(
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status\n' +
+        '123-1234567-1234567,2025-01-02,USD,Synthetic pencils,1,Closed,Shipped',
+    );
+  const readRefunds = vi
+    .fn()
+    .mockResolvedValue(
+      'Order ID,Refund Date,Currency,Refund Amount,Payment Status\n' +
+        '123-1234567-1234567,2025-01-04,USD,2.50,Completed',
+    );
+  Object.defineProperty(orders, 'text', { value: readOrders });
+  Object.defineProperty(refunds, 'text', { value: readRefunds });
+
+  render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
+  const upload = screen.getByRole('button', { name: 'Upload and review' });
+  expect(upload).toBeDisabled();
+
+  await user.upload(screen.getByLabelText('Amazon CSV exports'), orders);
+  expect(upload).toBeDisabled();
+  await user.upload(screen.getByLabelText('Amazon CSV exports'), refunds);
+  expect(upload).toBeEnabled();
+  expect(readOrders).not.toHaveBeenCalled();
+  expect(readRefunds).not.toHaveBeenCalled();
+  expect(screen.queryByRole('article')).not.toBeInTheDocument();
+
+  await user.click(upload);
+  expect(
+    await screen.findByRole('heading', { name: 'Review Amazon CSV matches' }),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(/ready for review: retail orders 1, refunds 1/i),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Synthetic pencils')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Back to files' })).toBeEnabled();
+});
+
+test('does not preselect older charges or allow two selections for one debit', async () => {
+  const user = userEvent.setup();
+  const file = new File(['x'], 'Order History.csv');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount\n' +
+      '123-1234567-1234567,2025-01-10,USD,Pencils,1,Closed,Shipped,2025-01-10,11.75\n' +
+      '123-1234567-1234568,2025-01-10,USD,Paper,1,Closed,Shipped,2025-01-10,18.29',
+  });
+  render(
+    <AmazonEmailNotes
+      accountId="a"
+      transactions={[
+        {
+          id: 'too-early',
+          account: 'a',
+          amount: -1175,
+          date: '2025-01-03',
+          payee_name: 'Amazon',
+        },
+        {
+          id: 'in-use',
+          account: 'a',
+          amount: -1829,
+          date: '2025-01-11',
+          payee_name: 'Amazon',
+        },
+      ]}
+      onApplied={vi.fn()}
+    />,
+  );
+  await reviewOrderHistoryCsv(user, file);
+  await screen.findByRole('button', { name: 'Attach selected (1)' });
+  const selectors = screen.getAllByRole('combobox');
+  expect(selectors[0]).toHaveValue('');
+  expect(selectors[1]).toHaveValue('in-use');
+  await user.selectOptions(selectors[0], 'in-use');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Choose a different transaction for each selected purchase.',
+  );
+  for (const button of screen.getAllByRole('button', {
+    name: 'Attach purchase details',
+  })) {
+    expect(button).toBeDisabled();
+  }
+});
+
+test('sorts uncertain CSV matches first and applies only checked matches after approval', async () => {
+  const user = userEvent.setup();
+  const callsBeforeUpload = mocks.send.mock.calls.length;
+  const file = new File(['x'], 'Order History.csv');
+  Object.defineProperty(file, 'text', {
+    value: async () =>
+      'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount\n' +
+      '123-1234567-1234567,2025-01-02,USD,Pencils,1,Closed,Shipped,2025-01-04,11.75\n' +
+      '123-1234567-1234568,2025-01-02,USD,Paper,1,Closed,Shipped,2025-01-04,18.29\n' +
+      '123-1234567-1234569,2025-01-02,USD,Uncertain item,1,Closed,Shipped,2025-01-04,22.50',
+  });
+  const onApplied = vi.fn();
+  render(
+    <AmazonEmailNotes
+      accountId="a"
+      transactions={[
+        {
+          id: 'correct-a',
+          account: 'a',
+          amount: -1175,
+          date: '2025-01-04',
+          payee_name: 'Amazon',
+        },
+        {
+          id: 'correct-b',
+          account: 'a',
+          amount: -1829,
+          date: '2025-01-04',
+          payee_name: 'Amazon',
+        },
+        {
+          id: 'wrong-card',
+          account: 'b',
+          amount: -1175,
+          date: '2025-01-04',
+          payee_name: 'Amazon',
+        },
+        ...Array.from({ length: 6 }, (_, index) => ({
+          id: `alternative-${index}`,
+          account: 'a',
+          amount: -1000 - index,
+          date: '2025-01-04',
+          payee_name: 'Amazon',
+        })),
+      ]}
+      onApplied={onApplied}
+    />,
+  );
+  await reviewOrderHistoryCsv(user, file);
+  await screen.findByRole('button', {
+    name: 'Attach selected (2)',
+  });
+  const selectors = screen.getAllByRole('combobox');
+  expect(selectors[0]).toHaveValue('correct-a');
+  expect(selectors[1]).toHaveValue('correct-b');
+  expect(within(selectors[0]).getAllByRole('option')).toHaveLength(6);
+  await user.click(
+    screen.getByRole('checkbox', { name: 'Show uncertain matches first' }),
+  );
+  expect(screen.getAllByRole('article')[0]).toHaveTextContent('Uncertain item');
+  const paper = screen
+    .getAllByRole('article')
+    .find(element => element.textContent?.includes('Paper'))!;
+  const includePaper = within(paper).getByRole('checkbox', {
+    name: 'Include in batch',
+  });
+  expect(includePaper).toBeChecked();
+  await user.click(includePaper);
+  expect(within(paper).getByRole('combobox')).toHaveValue('correct-b');
+  expect(mocks.send).toHaveBeenCalledTimes(callsBeforeUpload);
+  await user.click(screen.getByRole('button', { name: 'Attach selected (1)' }));
+  await waitFor(() => expect(onApplied).toHaveBeenCalledOnce());
+  expect(
+    mocks.send.mock.calls
+      .slice(callsBeforeUpload)
+      .map(([, payload]) => payload.transactionId),
+  ).toEqual(['correct-a']);
+  expect(screen.getByText('Paper')).toBeInTheDocument();
 });
 
 test('previews CSV purchases and displays row errors and uncertain statuses', async () => {
@@ -51,7 +349,7 @@ test('previews CSV purchases and displays row errors and uncertain statuses', as
       'Order ID,Order Date,Currency,Product Name,Quantity,Order Status\n123-1234567-1234567,2025-01-02,USD,Synthetic book,1,Pending\ninvalid,2025-01-02,USD,Other,1,Pending',
   });
   render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
-  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await reviewOrderHistoryCsv(user, file);
   expect(await screen.findByText('Synthetic book')).toBeInTheDocument();
   expect(screen.getByText('Amount unknown')).toBeInTheDocument();
   expect(screen.getAllByText(/status requires manual review/i)).toHaveLength(2);
@@ -82,7 +380,7 @@ test('requires confirmation before attaching an amountless CSV basket', async ()
       onApplied={onApplied}
     />,
   );
-  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await reviewOrderHistoryCsv(user, file);
   await screen.findByText('Synthetic book (quantity 2)');
   await user.selectOptions(
     screen.getByLabelText('Choose a transaction'),
@@ -123,7 +421,7 @@ test('shows CSV skips separately from errors and warnings, even without attachab
       ].join('\n'),
   });
   render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
-  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await reviewOrderHistoryCsv(user, file);
   expect(
     await screen.findByText(/ready for review: retail orders 0, refunds 0/i),
   ).toBeInTheDocument();
@@ -149,7 +447,7 @@ test('keeps later CSV purchases reachable without rendering every card at once',
       `Order ID,Order Date,Currency,Product Name,Quantity,Order Status\n${rows.join('\n')}`,
   });
   render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
-  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await reviewOrderHistoryCsv(user, file);
   expect(await screen.findByText('Product 0')).toBeInTheDocument();
   expect(screen.queryByText('Product 50')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Next page' }));
@@ -171,7 +469,7 @@ test('shows partial-batch diagnostics and associates known order issues before p
       `Order ID,Order Date,Currency,Product Name,Quantity,Order Status\n${rows.join('\n')}`,
   });
   render(<AmazonEmailNotes transactions={[]} onApplied={vi.fn()} />);
-  await user.upload(screen.getByLabelText('Amazon CSV exports'), file);
+  await reviewOrderHistoryCsv(user, file);
   await screen.findByText('Product 0');
   expect(screen.getByText(/1 errors.*1 warnings/i)).toBeInTheDocument();
   const basket = screen.getByText('Product 0').closest('article')!;

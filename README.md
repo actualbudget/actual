@@ -142,13 +142,19 @@ copy. The normal Actual **Undo** action reverses an attachment. Files and
 unmatched previews are transient and closing the review discards them; upload
 them again to continue. No mailbox connection or new database is needed.
 
-Unzip your Amazon export locally. Under **Amazon CSV exports**, select
+Unzip your Amazon export locally. Under **Amazon CSV exports**, add
 `Your Amazon Orders/Order History.csv` and
-`Your Returns & Refunds/Refund Details.csv` (whichever you have).
-Leave out digital orders, delivery photos, and other files. Review the product basket, choose
-an existing transaction, acknowledge an unknown amount, and select **Attach
-purchase details**. Retail baskets have unknown amounts: an order total is not
-assumed to be a bank charge. Upload all numbered parts together; a later
+`Your Returns & Refunds/Refund Details.csv`, either together or in separate
+selections. If the export has no refund CSV, check the no-refund option.
+If the budget has no currency set, choose the account currency for this review.
+Choose **Upload and review** to validate the files and open the review.
+Leave out digital orders, delivery photos, and other files. Actual uses CSV
+line totals and shipment dates to rank up to five likely transactions in the
+open account. It preselects a unique close amount match when the shipment data
+supports it. Use **Show uncertain matches first** to start with exceptions, and
+uncheck **Include in batch** to skip a suggestion. Choose **Attach selected**
+to save the checked matches across review pages. Retail totals are estimates,
+not verified card charges. Upload all numbered parts together; a later
 partial import can replace, rather than merge with, the attached basket. Only
 completed refunds produce priced refund previews; their product scope is
 unknown. Cancelled and zero-quantity product rows are skipped. The preview

@@ -23,11 +23,20 @@ export type AmazonCsvSkippedRows = {
   incompleteRefundRows: number;
 };
 
+export type AmazonCsvChargeEstimate = Readonly<{
+  amount: number;
+  shipmentDates: readonly string[];
+  shipments: readonly { date: string; amount: number }[];
+  canPreselect: boolean;
+}>;
+
 export async function parseAmazonCsvPurchases(
   files: CsvFile[],
   options: CsvOptions = {},
 ): Promise<{
   drafts: AmazonPurchaseDraft[];
+  chargeEstimates: ReadonlyMap<string, AmazonCsvChargeEstimate>;
+  fileKinds: ReadonlySet<'orders' | 'refunds'>;
   warnings: CsvIssue[];
   errors: CsvIssue[];
   skipped: AmazonCsvSkippedRows;
@@ -51,10 +60,24 @@ export async function parseAmazonCsvPurchases(
   const incompleteOrders = new Set<string>();
   const orders = new Map<
     string,
-    { dates: Set<string>; currencies: Set<string>; products: string[] }
+    {
+      dates: Set<string>;
+      currencies: Set<string>;
+      products: string[];
+      estimatedAmount: number;
+      lineAmounts: Set<number>;
+      amountComplete: boolean;
+      shipmentDates: Set<string>;
+      shipmentAmounts: Map<string, number>;
+      shipmentEvidenceComplete: boolean;
+      paymentMethods: Set<string>;
+      hasSingleCardEvidence: boolean;
+      hasOtherPaymentEvidence: boolean;
+    }
   >();
   const refunds: AmazonPurchaseDraft[] = [];
   const seenFiles = new Set<string>();
+  const fileKinds = new Set<'orders' | 'refunds'>();
   const refundCounts = new Map<string, number>();
   let rowCount = 0;
   for (const [fileIndex, file] of files.entries()) {
@@ -104,12 +127,16 @@ export async function parseAmazonCsvPurchases(
       errors.push({ file: file.name, message: 'Unsupported CSV headers.' });
       continue;
     }
+    fileKinds.add(isRetail ? 'orders' : 'refunds');
     const originalQuantityIndex = index('originalquantity');
     const legacyQuantityIndex = index('quantity');
     const quantityIndex =
       originalQuantityIndex >= 0 ? originalQuantityIndex : legacyQuantityIndex;
     const orderStatusIndex = index('orderstatus');
     const shipmentStatusIndex = index('shipmentstatus');
+    const itemAmountIndex = index('totalamount');
+    const shipmentDateIndex = index('shipdate');
+    const paymentMethodIndex = index('paymentmethodtype');
     const paymentStatusIndices = [index('status'), index('paymentstatus')];
     if (isRetail && quantityIndex < 0) {
       warnings.push({
@@ -202,12 +229,67 @@ export async function parseAmazonCsvPurchases(
           dates: new Set<string>(),
           currencies: new Set<string>(),
           products: [],
+          estimatedAmount: 0,
+          lineAmounts: new Set<number>(),
+          amountComplete: true,
+          shipmentDates: new Set<string>(),
+          shipmentAmounts: new Map<string, number>(),
+          shipmentEvidenceComplete: true,
+          paymentMethods: new Set<string>(),
+          hasSingleCardEvidence: true,
+          hasOtherPaymentEvidence: false,
         };
         order.dates.add(date);
         order.currencies.add(currency);
         order.products.push(
           `${product}${quantity === 1 ? '' : ` (quantity ${quantity})`}`,
         );
+        const itemAmount = parseMoney(
+          record[itemAmountIndex] ?? '',
+          getCurrency(currency).decimalPlaces,
+        );
+        if (itemAmount === null) {
+          order.amountComplete = false;
+        } else {
+          order.estimatedAmount += itemAmount;
+          order.lineAmounts.add(itemAmount);
+        }
+        const shipmentDate = parseDate(record[shipmentDateIndex]?.trim());
+        if (shipmentDate) {
+          order.shipmentDates.add(shipmentDate);
+          if (itemAmount !== null) {
+            order.shipmentAmounts.set(
+              shipmentDate,
+              (order.shipmentAmounts.get(shipmentDate) ?? 0) + itemAmount,
+            );
+          }
+        }
+        if (
+          !shipmentDate ||
+          shipmentDate < date ||
+          !hasNormalRetailStatus(orderStatus, shipmentStatus)
+        ) {
+          order.shipmentEvidenceComplete = false;
+        }
+        const paymentMethod = (record[paymentMethodIndex] ?? '')
+          .trim()
+          .toLowerCase();
+        if (
+          paymentMethod &&
+          !/^(not available|not applicable|n\/a)$/.test(paymentMethod)
+        ) {
+          order.paymentMethods.add(paymentMethod);
+        }
+        if (
+          !/^(visa|master\s?card|amex|american express|discover|jcb|diners club)\s*-\s*\d{4}$/.test(
+            paymentMethod,
+          )
+        ) {
+          order.hasSingleCardEvidence = false;
+          if (order.paymentMethods.has(paymentMethod)) {
+            order.hasOtherPaymentEvidence = true;
+          }
+        }
         orders.set(orderId, order);
         if (!hasNormalRetailStatus(orderStatus, shipmentStatus)) {
           warnings.push({
@@ -245,11 +327,38 @@ export async function parseAmazonCsvPurchases(
   }
   if (options.signal?.aborted) throw new Error('CSV import cancelled.');
   options.onProgress?.(files.length, files.length);
+  const chargeEstimates = new Map<string, AmazonCsvChargeEstimate>();
   const drafts: AmazonPurchaseDraft[] = [...orders.entries()].map(
     ([orderId, order]) => {
+      const sourceKey = `csv:${orderId}:order`;
+      if (
+        order.amountComplete &&
+        !incompleteOrders.has(orderId) &&
+        order.currencies.size === 1 &&
+        order.dates.size === 1 &&
+        Number.isSafeInteger(order.estimatedAmount) &&
+        order.estimatedAmount <= 1000000000000
+      ) {
+        chargeEstimates.set(sourceKey, {
+          amount: order.estimatedAmount,
+          shipmentDates: [...order.shipmentDates].sort(),
+          shipments: [...order.shipmentAmounts].map(([date, amount]) => ({
+            date,
+            amount,
+          })),
+          canPreselect:
+            order.shipmentEvidenceComplete &&
+            !order.hasOtherPaymentEvidence &&
+            order.paymentMethods.size <= 1 &&
+            (order.shipmentDates.size === 1 ||
+              (order.hasSingleCardEvidence &&
+                order.paymentMethods.size === 1)) &&
+            order.lineAmounts.size === order.products.length,
+        });
+      }
       const summary = order.products.slice(0, 20).join('; ');
       return {
-        sourceKey: `csv:${orderId}:order`,
+        sourceKey,
         orderId,
         date: order.dates.size === 1 ? [...order.dates][0] : null,
         currency: order.currencies.size === 1 ? [...order.currencies][0] : null,
@@ -262,7 +371,14 @@ export async function parseAmazonCsvPurchases(
       };
     },
   );
-  return { drafts: [...drafts, ...refunds], warnings, errors, skipped };
+  return {
+    drafts: [...drafts, ...refunds],
+    chargeEstimates,
+    fileKinds,
+    warnings,
+    errors,
+    skipped,
+  };
 }
 
 function readQuantity(value: string | undefined): number | null {

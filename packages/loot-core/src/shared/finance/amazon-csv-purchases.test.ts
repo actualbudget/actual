@@ -11,6 +11,62 @@ const second =
 const file = (name: string, contents: string) => ({ name, contents });
 
 describe('Amazon CSV purchases', () => {
+  it('keeps a single-shipment total as a matching estimate without claiming a settled charge', async () => {
+    const result = await parseAmazonCsvPurchases([
+      file(
+        'Order History.csv',
+        'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount\n' +
+          '123-1234567-1234567,2025-01-02,USD,Pencils,2,Closed,Shipped,2025-01-04,8.20\n' +
+          '123-1234567-1234567,2025-01-02,USD,Paper,1,Closed,Shipped,2025-01-04,3.55\n' +
+          '123-1234567-1234567,2025-01-02,USD,Cancelled item,1,Cancelled,,2025-01-04,99.00\n' +
+          '123-1234567-1234568,2025-01-02,USD,Folder,1,Closed,Shipped,2025-01-03,6.25\n' +
+          '123-1234567-1234568,2025-01-02,USD,Dividers,1,Closed,Shipped,2025-01-05,8.25',
+      ),
+    ]);
+    expect(result.drafts.map(draft => draft.amount)).toEqual([null, null]);
+    expect(result.chargeEstimates).toEqual(
+      new Map([
+        [
+          'csv:123-1234567-1234567:order',
+          {
+            amount: 1175,
+            shipmentDates: ['2025-01-04'],
+            shipments: [{ date: '2025-01-04', amount: 1175 }],
+            canPreselect: true,
+          },
+        ],
+        [
+          'csv:123-1234567-1234568:order',
+          {
+            amount: 1450,
+            shipmentDates: ['2025-01-03', '2025-01-05'],
+            shipments: [
+              { date: '2025-01-03', amount: 625 },
+              { date: '2025-01-05', amount: 825 },
+            ],
+            canPreselect: false,
+          },
+        ],
+      ]),
+    );
+  });
+
+  it('does not preselect a card charge for a gift-card order', async () => {
+    const result = await parseAmazonCsvPurchases([
+      file(
+        'Order History.csv',
+        'Order ID,Order Date,Currency,Product Name,Original Quantity,Order Status,Shipment Status,Ship Date,Total Amount,Payment Method Type\n' +
+          '123-1234567-1234567,2025-01-02,USD,Pencils,1,Closed,Shipped,2025-01-04,8.20,Gift Card',
+      ),
+    ]);
+    expect(
+      result.chargeEstimates.get('csv:123-1234567-1234567:order'),
+    ).toMatchObject({
+      amount: 820,
+      canPreselect: false,
+    });
+  });
+
   it('imports the physical export with original quantities and counts intentional skips once', async () => {
     const header =
       'ASIN,"Billing Address","Carrier Name & Tracking Number",Currency,Department,"Gift Message","Gift Recipient Contact","Gift Sender Name","Item Serial Number","Order Date","Order ID","Order Status","Original Quantity","Payment Method Type","Product Condition","Product Name","Purchase Order Number","Ship Date","Shipment Item Subtotal","Shipment Item Subtotal Tax","Shipment Status","Shipping Address","Shipping Charge","Total Amount","Total Discounts","Unit Price","Unit Price Tax",Website';
