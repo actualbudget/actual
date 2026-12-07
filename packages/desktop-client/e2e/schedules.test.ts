@@ -95,6 +95,7 @@ test.describe('Schedules', () => {
   });
 
   test('sorts scheduled previews with posted transactions when Date is oldest first', async () => {
+    await navigation.goToBudgetPage();
     await navigation.createAccount({
       name: 'Schedule sort',
       offBudget: false,
@@ -144,6 +145,7 @@ test.describe('Schedules', () => {
     await scheduleEditModal.add();
 
     const accountPage = await navigation.goToAccountPage('Schedule sort');
+    await accountPage.setTransactionColumnVisibility('balance', true);
     const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
     await expect(accountPage.getNthTransaction(0).category).toHaveText('Due');
     await dateHeader.click();
@@ -161,6 +163,8 @@ test.describe('Schedules', () => {
     await expect(accountPage.getNthTransaction(3).notes).toHaveText(
       'After the schedule',
     );
+    await expect(accountPage.getNthTransaction(2).balance).toHaveText('74.00');
+    await expect(accountPage.getNthTransaction(3).balance).toHaveText('97.00');
   });
 
   test('clamps day 31 to the last day of shorter months', async () => {
