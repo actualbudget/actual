@@ -1,6 +1,7 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { escapeAqlString, q } from '@actual-app/core/shared/query';
+import { escapeLikePattern } from '@actual-app/core/shared/unicodeLike';
 import type {
   AgeOfMoneyGranularity,
   RuleConditionEntity,
@@ -395,20 +396,20 @@ function accountConditionToTransferAcctAql(
     case 'offBudget':
       return { 'payee.transfer_acct.offbudget': true };
     case 'contains': {
-      if (typeof value !== 'string') return null;
+      if (typeof rawValue !== 'string') return null;
       return {
         [`${field}.name`]: {
           $transform: '$lower',
-          $like: `%${value}%`,
+          $like: `%${escapeAqlString(escapeLikePattern(rawValue))}%`,
         },
       };
     }
     case 'doesNotContain': {
-      if (typeof value !== 'string') return null;
+      if (typeof rawValue !== 'string') return null;
       return {
         [`${field}.name`]: {
           $transform: '$lower',
-          $notlike: `%${value}%`,
+          $notlike: `%${escapeAqlString(escapeLikePattern(rawValue))}%`,
         },
       };
     }
