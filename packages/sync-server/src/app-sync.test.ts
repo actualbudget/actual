@@ -1573,6 +1573,17 @@ describe('/sync', () => {
     expect(res.text).toEqual('file-not-found');
   });
 
+  it('returns 400 file-not-found if the request has no file id', async () => {
+    // A budget that was never uploaded has no ids to send. Clients rely on
+    // this answer to offer registering the budget with the server.
+    const syncRequest = createMinimalSyncRequest('', '', '');
+
+    const res = await sendSyncRequest(syncRequest);
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.text).toEqual('file-not-found');
+  });
+
   it('returns 400 if the file sync version is old', async () => {
     const fileId = crypto.randomBytes(16).toString('hex');
     const groupId = 'group-id';
