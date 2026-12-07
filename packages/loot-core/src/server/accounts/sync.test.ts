@@ -1509,11 +1509,12 @@ describe('Enable Banking sync', () => {
     });
 
     test.each([
-      ['keeps', 'true', 'Old Payee'],
-      ['updates', 'false', 'New Payee'],
+      ['keeps', 'on', 'true', 'true', 'Old Payee'],
+      ['updates', 'off', 'false', 'false', 'New Payee'],
+      ['keeps', 'turned off during the download', 'true', 'false', 'Old Payee'],
     ])(
       '%s the imported payee of a matched transaction when the option is %s',
-      async (_verb, option, expected) => {
+      async (_verb, _case, option, optionAfterRequest, expected) => {
         const acctId = await prepareEnableBankingAccount();
         await setPref(flagKey, 'true');
         await setPref(`sync-reverse-amounts-${acctId}`, option);
@@ -1533,15 +1534,21 @@ describe('Enable Banking sync', () => {
           transactionAmount: { amount: '-12.34', currency: 'EUR' },
           booked: true,
         }));
-        handlers['/enablebanking/transactions'] = () => ({
-          transactions: {
-            all: transactions,
-            booked: transactions,
-            pending: [],
-          },
-          balances: [],
-          startingBalance: null,
-        });
+        handlers['/enablebanking/transactions'] = () => {
+          db.runQuery('UPDATE preferences SET value = ? WHERE id = ?', [
+            optionAfterRequest,
+            `sync-reverse-amounts-${acctId}`,
+          ]);
+          return {
+            transactions: {
+              all: transactions,
+              booked: transactions,
+              pending: [],
+            },
+            balances: [],
+            startingBalance: null,
+          };
+        };
 
         const result = await accountsApp.handlers['accounts-bank-sync']({
           ids: [acctId],

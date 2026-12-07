@@ -1156,6 +1156,7 @@ async function processBankSyncDownload(
   initialSync = false,
   customStartingBalance?: number,
   customStartingDate?: string,
+  keepImportedPayee = false,
 ) {
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
@@ -1173,12 +1174,6 @@ async function processBankSyncDownload(
       .filter({ id: `sync-update-dates-${id}` })
       .select('value'),
   ).then(data => String(data?.data?.[0]?.value ?? 'false') === 'true');
-
-  // With credit and debit swapped, the bank can yield another payee for a
-  // transaction that was already imported, so matched ones keep theirs.
-  const keepImportedPayee =
-    acctRow.account_sync_source === 'enableBanking' &&
-    (await isSwapCreditDebitEnabled(id));
 
   /** Starting balance is actually the current balance of the account. */
   const {
@@ -1313,6 +1308,9 @@ export async function syncAccount(
   const newAccount = oldestTransaction == null;
 
   let download;
+  // Read once, so that the download and the reconciliation agree even if the
+  // option changes while the bank request is pending.
+  let swapCreditDebit = false;
   if (acctRow.account_sync_source === 'simpleFin') {
     download = await downloadSimpleFinTransactions(
       acctId,
@@ -1338,13 +1336,14 @@ export async function syncAccount(
     );
   } else if (acctRow.account_sync_source === 'enableBanking') {
     const bankRow = await db.select('banks', acctRow.bank);
+    // The option is stored under the Actual account id, not the bank one.
+    swapCreditDebit = await isSwapCreditDebitEnabled(id);
     download = await downloadEnableBankingTransactions(
       acctId,
       syncStartDate,
       await getImportPending(id),
       bankRow?.name,
-      // The option is stored under the Actual account id, not the bank one.
-      await isSwapCreditDebitEnabled(id),
+      swapCreditDebit,
     );
   } else {
     throw new Error(
@@ -1359,6 +1358,9 @@ export async function syncAccount(
     newAccount,
     customStartingBalance,
     customStartingDate,
+    // With credit and debit swapped, the bank can yield another payee for a
+    // transaction that was already imported, so matched ones keep theirs.
+    swapCreditDebit,
   );
 }
 
