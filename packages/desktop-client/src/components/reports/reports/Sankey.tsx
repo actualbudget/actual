@@ -582,7 +582,12 @@ function SankeyInner({ widget }: SankeyInnerProps) {
   const { data: { grouped: groupedCategories = [] } = { grouped: [] } } =
     useCategories();
 
-  const { data: payees = [], isSuccess: hasLoadedPayees } = usePayees();
+  const {
+    data: payees = [],
+    isSuccess: isPayeesSuccess,
+    isPlaceholderData: isPayeesPlaceholder,
+  } = usePayees();
+  const hasLoadedPayees = isPayeesSuccess && !isPayeesPlaceholder;
   // Every account has an auto-created "transfer payee" whose transfer_acct
   // points back to it; a transfer transaction on one account uses the other
   // account's transfer payee. Used below to restrict an account -> account
