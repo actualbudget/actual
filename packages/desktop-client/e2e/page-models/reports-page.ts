@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { CustomReportPage } from './custom-report-page';
+import { MonteCarloReportPage } from './monte-carlo-report-page';
 
 export class ReportsPage {
   readonly page: Page;
@@ -71,6 +72,24 @@ export class ReportsPage {
     }).toPass({ timeout: 20_000 });
 
     return card;
+  }
+
+  async goToMonteCarloPage() {
+    const card = await this.scrollDashboardCardIntoView(
+      /^Monte Carlo Analysis/,
+    );
+
+    await Promise.all([
+      this.page.waitForURL(/\/reports\/monte-carlo\/.+/),
+      card.click(),
+    ]);
+
+    return new MonteCarloReportPage(this.page);
+  }
+
+  /** The dashboard card titled `name`, brought into view */
+  async getDashboardCard(name: RegExp) {
+    return this.scrollDashboardCardIntoView(name);
   }
 
   async goToBalanceForecastPage() {

@@ -1,7 +1,5 @@
 # Monte Carlo Analysis
 
-<ExperimentalFeatureWarning issueId="8571" />
-
 ## What Does This Report Do?
 
 The Monte Carlo Analysis report helps you answer one of the biggest money questions there is: **"If I stop working and start living off my savings, will the money last?"**
@@ -14,16 +12,7 @@ At the end it tells you a simple, powerful number: **in what percentage of those
 This report is a planning aid, not financial advice, and not a prediction. It can't know the future - it can only show you how your plan holds up across many possible futures.
 :::
 
-![The Monte Carlo Analysis report with the Plan details tab, the headline results and the top of the portfolio chart](/img/experimental/monte-carlo-analysis/monte-carlo-analysis-overview@2x.webp)
-
-## Turning the Report On
-
-Monte Carlo Analysis is an experimental feature, so it's switched off until you enable it:
-
-1. Open **Settings** from the sidebar.
-2. Click **Show advanced settings**.
-3. Open **Experimental features** and acknowledge the warning.
-4. Tick **Monte Carlo Analysis Report**.
+![The Monte Carlo Analysis report with the Plan details tab, the headline results and the top of the portfolio chart](/img/reports/monte-carlo-analysis/monte-carlo-analysis-overview@2x.webp)
 
 ## Adding the Report to Your Dashboard
 
@@ -40,7 +29,7 @@ The configuration area at the top of the report is organized into six tabs.
 
 ### Plan Details
 
-<img width="1184" alt="The Plan details tab with its four groups labeled" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-plan-details@2x.webp" />
+<img width="1184" alt="The Plan details tab with its four groups labeled" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-plan-details@2x.webp" />
 
 The tab is organized into four small groups - **A. Your plan**, **B. Simulation**, **C. Inflation** and **D. Manage surplus**:
 
@@ -61,7 +50,7 @@ The tab is organized into four small groups - **A. Your plan**, **B. Simulation*
 
 ### Investment Pots
 
-<img width="1344" alt="The Investment pots tab with three pots and the Vanguard 401k pot expanded" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-pots@2x.webp" />
+<img width="1344" alt="The Investment pots tab with three pots and the Vanguard 401k pot expanded" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-pots@2x.webp" />
 
 A _pot_ is a chunk of invested money - a pension or retirement account, an investment account, a savings account. You can model one pot or several, each with its own settings:
 
@@ -71,7 +60,8 @@ A _pot_ is a chunk of invested money - a pension or retirement account, an inves
 - **Portfolio allocation** - a one-click preset that fills in a typical expected return and volatility for a given mix of stocks and bonds. A pot that's 100% stocks tends to grow faster but swings harder; a cash pot barely moves in either direction. You can always override the numbers, which switches the pot to **Custom**. If none of the presets match your portfolio, pick **Custom mix** and enter your own stock, bond and cash percentages in the pot's expanded settings - the allocation must total 100%, and until it does the pot falls back to the expected return and volatility you enter. With a historical return model, the mix (a preset's or a custom one) is also the pot's real asset mix - its stock, bond and cash shares take each sampled year's actual S&P 500, 10-year Treasury and T-bill returns, and the return and volatility cells show the mix's measured history instead of editable assumptions (only Custom pots, and a custom mix under the random model, keep using their typed values, via random draws).
 - **Expected return (%)** - the average yearly growth you expect from this pot, before inflation.
 - **Volatility (std dev %)** - how much the returns swing from year to year. Two pots can have the same average return, but the one with higher volatility is riskier: bad early years can do damage that a smooth ride would avoid.
-  Click the arrow at the start of a pot's row to expand its additional settings, organized into groups:
+
+Click the arrow at the start of a pot's row to expand its additional settings, organized into groups:
 
 - **Allocation - Stocks / Bonds / Cash (%)** - only shown for **Custom mix** pots: the pot's own asset shares, as described under Portfolio allocation above. Picking Custom mix in the allocation dropdown expands the row automatically, seeded with the shares of the preset you were on. The allocation must total 100% - a warning appears until it does, and in the meantime the pot uses its typed return and volatility.
 - **Access - Accessible from age** - some pots can't be touched until a certain age; retirement accounts in many countries work this way. Leave this blank if the pot is available now. A locked pot stays invested and keeps growing - it just can't pay your bills until you reach the access age.
@@ -89,7 +79,7 @@ The access age setting is what lets the report model the classic "bridge gap": r
 
 ### Income
 
-<img width="1184" alt="The Income tab with a Social Security income stream from age 67" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-income@2x.webp" />
+<img width="1184" alt="The Income tab with a Social Security income stream from age 67" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-income@2x.webp" />
 
 Income streams are money you receive each year without drawing on your pots - a state pension, a defined-benefit pension, an annuity, rental income, or part-time work in early retirement. They matter because they pay for your spending _first_: with £40,000 of yearly spending and a £12,000 state pension, the pots only need to fund £28,000, and the withdrawal rules and the failure test both work on that smaller amount. Each stream has:
 
@@ -108,7 +98,7 @@ A plan whose income covers its spending doesn't need the pots at all, and empty 
 
 ### Contributions
 
-<img width="1344" alt="The Contributions tab with yearly contributions into the Vanguard 401k pot" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-contributions@2x.webp" />
+<img width="1344" alt="The Contributions tab with yearly contributions into the Vanguard 401k pot" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-contributions@2x.webp" />
 
 If you're still earning, you can model the money you add to your pots each year - pension deposits or brokerage savings, anything that tops up a pot on a regular basis. Each contribution has:
 
@@ -123,7 +113,7 @@ Contributions pair naturally with a spending phase set to 0: while you're workin
 
 ### Spending
 
-<img width="1184" alt="The Spending tab with three spending phases, a one-off withdrawal and its controls labeled" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-withdrawals@2x.webp" />
+<img width="1184" alt="The Spending tab with three spending phases, a one-off withdrawal and its controls labeled" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-withdrawals@2x.webp" />
 
 - **A. Spending phases** - how much you take out each year to live on. You can keep it simple with a single phase, or split your plan into phases with different amounts - for example, $30,000 a year for your first 10 years of retirement while you're travelling, then $20,000 a year onwards. Each phase sets a yearly amount from a chosen age until the next phase begins; the first phase always starts now. Amounts are in today's money - the inflation settings on the Plan Details tab are applied on top, so "$20,000 from age 65" always means $20,000 of today's spending power.
 - **B. Withdrawal order** - only matters if you have more than one pot:
@@ -146,7 +136,7 @@ The inflation settings that grow your spending over time live on the [Plan Detai
 
 ### Tax
 
-<img width="1184" alt="The Tax tab with the flat rate per pot tax model selected" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-tax@2x.webp" />
+<img width="1184" alt="The Tax tab with the flat rate per pot tax model selected" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-tax@2x.webp" />
 
 Withdrawing money from a pension or a taxable account usually costs more than the amount you get to spend. The Tax tab lets the simulation account for that: **your yearly spending is always what you keep after tax**, and the simulation withdraws extra to cover the tax bill. Two models are available:
 
@@ -196,7 +186,7 @@ By default, every money figure in the results is shown in **today's money** - wh
 
 ### The Headline Numbers
 
-<img width="1184" alt="The headline results, showing the success rate and the other summary numbers" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-results@2x.webp" />
+<img width="1184" alt="The headline results, showing the success rate and the other summary numbers" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-results@2x.webp" />
 
 - **Success rate** - the big number: the percentage of replays in which every year's spending was paid for, from income and pots together. There's no single "right" target, but many planners aim for 80–90%. (Running the pots down to nothing isn't a failure by itself - only a year whose spending goes unfunded is.)
 - **Median ending balance** - in the middle-of-the-road replay, how much was left at the end.
@@ -206,7 +196,7 @@ By default, every money figure in the results is shown in **today's money** - wh
 
 ### The Portfolio Performance Chart
 
-<img width="1184" alt="The portfolio performance chart with its percentile bands and median line" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-chart@2x.webp" />
+<img width="1184" alt="The portfolio performance chart with its percentile bands and median line" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-chart@2x.webp" />
 
 The chart shows your total balance from your current age to your target age - but instead of one line, it shows the whole range of futures at once:
 
@@ -218,7 +208,7 @@ The dropdown above the chart switches views. **Single worst run** shows the one 
 
 ### The Cashflow Chart
 
-<img width="1184" alt="The cashflow chart for the median run, with money in above zero and money out below" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-cashflow-chart@2x.webp" />
+<img width="1184" alt="The cashflow chart for the median run, with money in above zero and money out below" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-cashflow-chart@2x.webp" />
 
 Switch the results view from **Chart** to **Cashflow** to see the money flowing through your hands each year, for one simulated run at a time:
 
@@ -235,7 +225,7 @@ Use the dropdown above the chart to pick which run to look at: the worst run, a 
 
 ### The Pot Balances Chart
 
-<img width="1184" alt="The pot balances chart for the median run, with each pot stacked to the plan's total" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-pots-chart@2x.webp" />
+<img width="1184" alt="The pot balances chart for the median run, with each pot stacked to the plan's total" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-pots-chart@2x.webp" />
 
 Switch the results view to **Pots** to see what each of your pots was worth at the end of every year, for one simulated run at a time. The pots are stacked on top of each other, one color per pot (the same colors as the cashflow chart), so the top of the stack is the plan's total balance and the bands inside it show how that total is split. Locked pots and the surplus pot are included, so you can watch a pension sit untouched until its access age, or the surplus pot fill up with income the plan didn't need.
 
@@ -245,17 +235,17 @@ The dropdown above the chart picks the run, exactly as it does for the cashflow 
 
 ### When Did the Pot Run Out?
 
-<img width="1184" alt="The depletion histogram, counting the failed runs by the age they ran out of money" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-histogram@2x.webp" />
+<img width="1184" alt="The depletion histogram, counting the failed runs by the age they ran out of money" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-histogram@2x.webp" />
 
 This bar chart only counts the replays that failed, showing at which age they ran out. If 900 of 5,000 replays failed, these bars add up to 900 - the other 4,100 kept a positive balance the whole way and don't appear here.
 
 ### Exploring Individual Runs
 
-<img width="1344" alt="The simulation runs table with the median run highlighted and the Jump to dropdown boxed" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-runs@2x.webp" />
+<img width="1344" alt="The simulation runs table with the median run highlighted and the Jump to dropdown boxed" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-runs@2x.webp" />
 
 Switch the results view from **Chart** to **Runs** to see every replay listed from worst outcome to best. Rather than paging through thousands of runs, use the **Jump to** dropdown to go straight to the worst, median or best run - or the 25th/75th percentile for a typically-bad or typically-good outcome - with the run highlighted so you can click into it. Click any run to walk through it year by year: the balance at the start of each year, the contributions paid in (when your plan has any, including money saved into the Surplus cash pot), the net income received (when your plan has income streams), the withdrawal taken, any one-off withdrawal taken that year (when your plan has one-offs), what was actually spent (income and withdrawal together, net of tax - shown in red when it fell short of the plan), the investment growth in that year (as money and as a percentage), the year's inflation rate (when inflation is enabled), and the balance at the end. Expand a year with the arrow at the start of its row (or use **Expand all years**) and it opens with a short plain-English summary of what happened that year and why: any change the withdrawal rule made and what triggered it, whether the minimum spending floor stepped in, how the year's spending was funded (income, pots, or a shortfall), any one-off withdrawal taken, and where any money the plan didn't spend went. Below it sits the pot table described further down. Click **Show the working** for the fully labeled breakdown behind the summary: the income received, split into gross, tax and net (and per stream when you have several), with any unspent income called out; the withdrawal split into gross, tax and money to spend; any one-off withdrawals the same way, named when you have several; how the year's spending compared with the plan (as planned, or short by an amount); when a withdrawal rule is active, a sentence showing how the rule arrived at that year's amount (and whether the minimum spending floor stepped in); the contributions added; the fees paid; and a small table showing each pot's balance at the start of the year, what it was invested in that year (when a pot has investment phases), what was contributed into it (for the Surplus cash pot, the money saved into it that year), what it contributed to the withdrawal, what it contributed to any one-off withdrawal (when your plan has one-offs), how much of that counted as taxable income, the tax paid on its share, the fee it was charged that year, its return that year, and its ending balance - so you can watch, for example, the cash pot covering spending after a crash while the stock pots are left alone. With the tax-bands model, the per-pot tax is the year's tax bill shared out in proportion to each pot's taxable income.
 
-<img width="1344" alt="A single run with its cashflow chart, run summary and year-by-year table" src="/img/experimental/monte-carlo-analysis/monte-carlo-analysis-run@2x.webp" />
+<img width="1344" alt="A single run with its cashflow chart, run summary and year-by-year table" src="/img/reports/monte-carlo-analysis/monte-carlo-analysis-run@2x.webp" />
 
 Above the year-by-year table, a summary line totals the run: how much was withdrawn over the whole replay, how much of that went to tax, how much was paid in fees on top, and - when the plan has income streams - how much income was received and the tax paid on it.
 

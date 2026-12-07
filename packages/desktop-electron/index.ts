@@ -541,9 +541,9 @@ async function createWindow() {
   if (isPlaywrightTest) {
     // Append a 'playwright' marker to the default Electron userAgent so
     // navigator.userAgent-based checks in the renderer (Platform.isPlaywright,
-    // environment.isElectron) both light up. Replacing the UA with bare
+    // Platform.isElectron) both light up. Replacing the UA with bare
     // 'playwright' (as playwright.config.ts does for chromium launches) would
-    // strip the 'Electron' substring that isElectron() relies on.
+    // strip the 'Electron' substring that Platform.isElectron relies on.
     win.webContents.setUserAgent(
       `${win.webContents.getUserAgent()} playwright`,
     );

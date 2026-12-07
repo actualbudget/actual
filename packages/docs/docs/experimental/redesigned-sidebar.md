@@ -40,7 +40,7 @@ The **Accounts** heading has a few buttons next to it:
 
 - **A. Collapse or expand all.** Folds every section and group away, or opens them all back up.
 - **B. Find account.** Opens a search box above the list. See [Finding an Account](#finding-an-account).
-- **C. Add account.** Opens the usual dialog for adding a new account.
+- **C. Add.** Opens a menu with **Add account**, which opens the usual dialog for adding a new account, and **Add account group**, which creates a new group. See [Creating a Group](#creating-a-group).
 - **D. Total balance.** The balance of all your open accounts. Click it (or the **Accounts** heading) to see the transactions from every account together.
 
 Below the heading, your accounts are split into sections:
@@ -67,7 +67,19 @@ Account groups list related accounts together under a name you choose, for examp
 - A group only appears in the sidebar once it has at least one account in it.
 - Groups only change how accounts are listed. They don't affect your budget, your balances or your reports.
 
+### Creating a Group
+
+Click the **+** button next to the **Accounts** heading and choose **Add account group**. Type a name and click **Create**. The new group appears in the sidebar once you add an account to it.
+
+You can also create a group while adding an account to it, as described below.
+
 ### Adding an Account to a Group
+
+When you add a new account by hand, choose its group in the **Group** box of the dialog. To create a new group at the same time, type its name and choose **Create** from the list. The group is only created when you add the account.
+
+To add a new account straight to a group, right-click the group in the sidebar and choose **Add account**. The **Group** box is filled in for you.
+
+To move an existing account into a group:
 
 1. Right-click the account in the sidebar and choose **Set account group**. You can also choose **Set account group** from the menu on the account's own page.
 
@@ -91,7 +103,7 @@ The **Account group** dialog also lets you manage your groups:
 - **C. Delete** a group.
 - **D. Find or create** a group by typing its name.
 
-You can also rename or delete a group directly from the sidebar by right-clicking its name.
+You can also rename or delete a group, or add an account to it, directly from the sidebar by right-clicking its name.
 
 <img width="340" alt="The right-click menu for a group" src="/img/experimental/redesigned-sidebar/redesigned-sidebar-group-menu@2x.webp" />
 

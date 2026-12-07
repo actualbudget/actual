@@ -6,11 +6,28 @@ import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { css } from '@emotion/css';
 
 import { CalculatorButtons } from '#components/common/CalculatorButtons';
 import { hapticKeyPress } from '#util/haptics';
 
 export const CALCULATOR_KEYBOARD_HEIGHT = 'min(400px, max(320px, 50dvh))';
+
+/**
+ * For a scrolling form with calculator inputs: adds room below its content
+ * while a keypad is open, so the field being edited can scroll above it.
+ */
+export const calculatorScrollRoomClassName = css({
+  // The focused input matches at once, in time for a scroll on focus; the
+  // open keypad keeps the room while focus is on one of its buttons
+  '&:has(input[inputmode="none"]:focus)::after, &:has([data-calculator-open])::after':
+    {
+      content: '""',
+      display: 'block',
+      flexShrink: 0,
+      height: CALCULATOR_KEYBOARD_HEIGHT,
+    },
+});
 
 export const CalculatorKeyboard = memo(function CalculatorAmountInput({
   keyboardRef,
@@ -64,6 +81,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
       innerRef={keyboardRef}
       // A closed keypad sits off screen; keep it out of reach of assistive tech
       inert={!isOpenDebounced}
+      data-calculator-open={isOpen || undefined}
       onBlur={onBlur}
       // A tap between the keys presses the nearest one, and never closes
       // the keypad. Browsers hand some of these taps to a key that then
@@ -244,7 +262,9 @@ function NonFocusableButton({
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();
-        hapticKeyPress();
+        if (e.pointerType === 'touch' && !e.currentTarget.disabled) {
+          hapticKeyPress();
+        }
       }}
       onPress={onPress}
     >

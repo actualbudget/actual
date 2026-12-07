@@ -13,6 +13,7 @@ import type { TitlebarWarning } from './types';
 import { useEncryptionKeyWarning } from './useEncryptionKeyWarning';
 import { usePasswordHashWarning } from './usePasswordHashWarning';
 import { useStorageWarning } from './useStorageWarning';
+import { useSyncHistoryWarning } from './useSyncHistoryWarning';
 import { WarningList } from './WarningList';
 
 // To add a warning, write a hook that returns a `TitlebarWarning` (or `null`)
@@ -22,6 +23,7 @@ function useTitlebarWarnings(): TitlebarWarning[] {
     useStorageWarning(),
     useEncryptionKeyWarning(),
     usePasswordHashWarning(),
+    useSyncHistoryWarning(),
   ].filter(warning => warning !== null);
 }
 
