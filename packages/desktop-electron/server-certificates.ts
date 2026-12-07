@@ -144,9 +144,22 @@ export function trustServerCertificate(
     ...readTrustedCertificates(filePath),
     [toKey(endpoint)]: fingerprint,
   };
+  const contents = JSON.stringify(trusted, null, 2);
   const temporaryPath = `${filePath}.tmp`;
-  fs.writeFileSync(temporaryPath, JSON.stringify(trusted, null, 2));
-  fs.renameSync(temporaryPath, filePath);
+  fs.writeFileSync(temporaryPath, contents);
+  try {
+    fs.renameSync(temporaryPath, filePath);
+  } catch (error) {
+    fs.rmSync(temporaryPath, { force: true });
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') {
+      throw error;
+    }
+    // Sandboxed installs (e.g. the Microsoft Store package) virtualise the
+    // app data folder, so renaming into it fails as a cross-device move.
+    // Write in place instead: a file cut short by a crash is unreadable, which
+    // trusts nothing until the user trusts the certificate again.
+    fs.writeFileSync(filePath, contents);
+  }
 }
 
 /**
@@ -168,7 +181,7 @@ export function acceptTrustedServerCertificates(filePath: string) {
     const socket: tls.TLSSocket = Reflect.apply(connect, this, [
       {
         ...(options as tls.ConnectionOptions),
-        // The check below replaces the usual one for this server.
+        // The check below stands in for the usual one for this server.
         rejectUnauthorized: false,
         // A resumed session does not carry the certificate to check.
         session: undefined,
@@ -176,19 +189,20 @@ export function acceptTrustedServerCertificates(filePath: string) {
       onSecureConnect,
     ]);
 
-    // Refuse any other certificate before anything learns that the connection
-    // is up, the same way Node refuses a certificate it does not trust.
+    // Refuse a certificate that is neither trusted the usual way (the server
+    // may have replaced its self-signed one with a proper one) nor the one the
+    // user trusted, before anything learns that the connection is up, the
+    // same way Node refuses a certificate it does not trust.
     const emit = socket.emit.bind(socket);
     socket.emit = function (event: string | symbol, ...rest: unknown[]) {
       if (
         event === 'secureConnect' &&
+        !socket.authorized &&
         socket.getPeerX509Certificate()?.fingerprint256 !== fingerprint
       ) {
         socket.destroy(
           Object.assign(
-            new Error(
-              'The server presented a different certificate than the trusted one',
-            ),
+            new Error('The server presented a certificate that is not trusted'),
             { code: 'CERT_UNTRUSTED' },
           ),
         );

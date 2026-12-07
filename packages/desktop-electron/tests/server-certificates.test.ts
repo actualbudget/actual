@@ -5,9 +5,10 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import tls from 'node:tls';
 
 import { generate } from 'selfsigned';
-import { afterAll, beforeAll, beforeEach, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, test, vi } from 'vitest';
 
 import {
   acceptTrustedServerCertificates,
@@ -15,7 +16,12 @@ import {
   trustServerCertificate,
 } from '../server-certificates';
 
-type TestServer = { url: string; fingerprint: string; server: https.Server };
+type TestServer = {
+  url: string;
+  cert: string;
+  fingerprint: string;
+  server: https.Server;
+};
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-certs-'));
 const trustedPath = path.join(directory, 'trusted.json');
@@ -25,7 +31,8 @@ let otherServer: TestServer;
 
 async function startServer(): Promise<TestServer> {
   const { private: key, cert } = await generate(
-    [{ name: 'commonName', value: 'actual.test' }],
+    // A certificate for localhost is also valid for 127.0.0.1.
+    [{ name: 'commonName', value: 'localhost' }],
     { keySize: 2048 },
   );
   const server = https.createServer({ key, cert }, (_request, response) => {
@@ -35,6 +42,7 @@ async function startServer(): Promise<TestServer> {
   const { port } = server.address() as AddressInfo;
   return {
     url: `https://127.0.0.1:${port}`,
+    cert,
     fingerprint: new X509Certificate(cert).fingerprint256,
     server,
   };
@@ -139,4 +147,45 @@ test('only trusts a SHA-256 fingerprint of an https server', () => {
     ),
   );
   assert.equal(fs.existsSync(trustedPath), false);
+});
+
+test('accepts a certificate that is trusted anyway instead of the trusted one', async () => {
+  const defaultCertificates = tls.getCACertificates('default');
+  tls.setDefaultCACertificates([...defaultCertificates, trustedServer.cert]);
+  try {
+    trustServerCertificate(
+      trustedPath,
+      trustedServer.url,
+      otherServer.fingerprint,
+    );
+
+    assert.equal(
+      await getRejectedServerCertificate(trustedPath, trustedServer.url),
+      null,
+    );
+    assert.equal(await fetchFails(trustedServer.url), false);
+  } finally {
+    tls.setDefaultCACertificates(defaultCertificates);
+  }
+});
+
+test('trusts a certificate where the file cannot be replaced by a rename', async () => {
+  const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => {
+    throw Object.assign(new Error('cross-device link'), { code: 'EXDEV' });
+  });
+  try {
+    trustServerCertificate(
+      trustedPath,
+      trustedServer.url,
+      trustedServer.fingerprint,
+    );
+  } finally {
+    rename.mockRestore();
+  }
+
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, trustedServer.url),
+    null,
+  );
+  assert.equal(fs.existsSync(`${trustedPath}.tmp`), false);
 });

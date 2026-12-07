@@ -530,7 +530,7 @@ export function ConfigServer() {
                   onTrust={onTrustCertificate}
                 />
               )}
-              {Platform.isElectron && !untrustedCertificate && (
+              {Platform.isElectron && (
                 <View
                   style={{
                     display: 'flex',
