@@ -26,6 +26,22 @@ describe('transactionsSearch', () => {
   );
 
   it.each([
+    ['a\\:b', '%a\\\\\\:b%'],
+    ['a\\$b', '%a\\\\\\$b%'],
+  ])('escapes %s so the compiler keeps its backslash', (search, pattern) => {
+    const query = transactionsSearch(
+      q('transactions'),
+      search,
+      'yyyy-MM-dd',
+      'kr',
+    );
+
+    expect(query.serialize().filterExpressions).toMatchObject([
+      { $or: { notes: { $like: pattern } } },
+    ]);
+  });
+
+  it.each([
     ['35', '', 3500],
     ['$12.50', '$', 1250],
     ['12,50 kr', 'kr', 1250],
