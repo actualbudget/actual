@@ -498,9 +498,8 @@ class AccountInternal extends PureComponent<
     if (this.unlisten) {
       this.unlisten();
     }
-    if (this.paged) {
-      this.paged.unsubscribe();
-    }
+    this.paged?.unsubscribe();
+    this.paged = null;
   }
 
   fetchAllIds = async () => {
@@ -555,6 +554,10 @@ class AccountInternal extends PureComponent<
 
     const paged = pagedQuery<TransactionEntity>(query.select('*'), {
       onData: async (groupedData, prevData) => {
+        if (paged !== this.paged) {
+          return;
+        }
+
         const data = ungroupTransactions([...groupedData]);
         const firstLoad = prevData == null;
 
@@ -574,10 +577,11 @@ class AccountInternal extends PureComponent<
           // into chunks and yield to the browser between them, keeping the
           // UI responsive while the row update happens in the background.
           startTransition(() => {
-            this.setState({
-              transactions: transactionsSnapshot,
-              ...balances,
-            });
+            this.setState(() =>
+              paged === this.paged
+                ? { transactions: transactionsSnapshot, ...balances }
+                : null,
+            );
           });
           return;
         }
@@ -601,24 +605,28 @@ class AccountInternal extends PureComponent<
         const balances = await this.calculateBalances();
         const filteredAmount = await this.getFilteredAmount();
         this.setState(
-          {
-            transactions: data,
-            transactionsFiltered: isFiltered,
-            loading: false,
-            workingHard: false,
-            ...balances,
-            filteredAmount,
-          },
+          () =>
+            paged === this.paged
+              ? {
+                  transactions: data,
+                  transactionsFiltered: isFiltered,
+                  loading: false,
+                  workingHard: false,
+                  ...balances,
+                  filteredAmount,
+                }
+              : null,
           () => {
+            if (paged !== this.paged) {
+              return;
+            }
+
             if (firstLoad) {
               this.table.current?.scrollToTop();
-              if (paged === this.paged) {
-                void this.showPendingFocus(paged);
-              }
+              void this.showPendingFocus(paged);
             }
 
             if (
-              paged === this.paged &&
               paged.hasNext &&
               !this.state.showReconciled &&
               data.length > 0 &&
@@ -628,7 +636,9 @@ class AccountInternal extends PureComponent<
             }
 
             setTimeout(() => {
-              this.table.current?.setRowAnimation(true);
+              if (paged === this.paged) {
+                this.table.current?.setRowAnimation(true);
+              }
             }, 0);
           },
         );
