@@ -127,8 +127,6 @@ function normalizeComparisonValue(value: unknown) {
   return value;
 }
 
-// Read a filter value the way the AQL compiler does: strings from
-// conditionsToAQL carry a backslash in front of a leading $ or :.
 function literalFilterValue(value: unknown): unknown {
   if (typeof value === 'string') {
     return unescapeAqlString(value);

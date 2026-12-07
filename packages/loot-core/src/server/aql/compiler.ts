@@ -457,11 +457,6 @@ function getCompileError(error, stack) {
 
 //// Compiler
 
-// A string value starting with $ is read as a field reference, and one
-// starting with : as a named parameter. A backslash in front of either keeps
-// it literal, and compileLiteral removes that backslash. escapeAqlString makes
-// any string a literal; unescapeAqlString gives back the text the compiler
-// will use.
 export function escapeAqlString(value: string) {
   return value
     .replace(/\\(?=[$:])/g, '\\\\')

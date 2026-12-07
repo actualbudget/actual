@@ -579,9 +579,7 @@ export function conditionsToAQL(
       field = 'account.account_group_id';
     }
 
-    // A value starting with $ or : would be read as a field or a named
-    // parameter: escape it so it stays a literal. Tag conditions build their
-    // own regex from the value.
+    // Tag conditions build their own regex from the value.
     if (!['hasTags', 'hasAnyTag'].includes(op)) {
       const escape = v => (typeof v === 'string' ? escapeAqlString(v) : v);
       value = Array.isArray(value) ? value.map(escape) : escape(value);
