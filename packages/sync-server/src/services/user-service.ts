@@ -21,6 +21,16 @@ export function getUserById(userId) {
   return id || null;
 }
 
+export function isUserEnabled(userId) {
+  if (!userId) {
+    return false;
+  }
+  const { enabled } =
+    getAccountDb().first('SELECT enabled FROM users WHERE id = ?', [userId]) ||
+    {};
+  return enabled === 1;
+}
+
 export function getFileById(fileId) {
   if (!fileId) {
     return null;
