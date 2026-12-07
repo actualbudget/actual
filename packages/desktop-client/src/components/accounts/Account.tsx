@@ -846,7 +846,9 @@ class AccountInternal extends PureComponent<
     // `$sumOver` sums from each row to the last one in the sort order, which
     // is the running balance only when the newest transaction comes first.
     const isOldestFirst = this.state.sort?.ascDesc === 'asc';
-    const { data }: {
+    const {
+      data,
+    }: {
       data: (Pick<TransactionEntity, 'id' | 'amount' | 'date'> & {
         sum: IntegerAmount;
       })[];
