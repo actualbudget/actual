@@ -10,6 +10,7 @@ import { format } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import {
   extractScheduleConds,
+  getNextDateAfter,
   scheduleIsRecurring,
 } from '@actual-app/core/shared/schedules';
 
@@ -33,12 +34,16 @@ export function ScheduledTransactionMenuModal({
 }: ScheduledTransactionMenuModalProps) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const [, scheduleId, date] = transactionId?.split('/') ?? [];
+  const scheduleId = transactionId?.split('/')?.[1];
   const schedulesQuery = useMemo(
     () => q('schedules').filter({ id: scheduleId }).select('*'),
     [scheduleId],
   );
-  const { isLoading: isSchedulesLoading, schedules } = useSchedules({
+  const {
+    isLoading: isSchedulesLoading,
+    schedules,
+    statuses,
+  } = useSchedules({
     query: schedulesQuery,
   });
 
@@ -54,6 +59,12 @@ export function ScheduledTransactionMenuModal({
   const { date: dateCond } = extractScheduleConds(schedule._conditions);
 
   const canBeSkipped = scheduleIsRecurring(dateCond);
+  // Posting pays the first unpaid date, not the date of the tapped row.
+  const postDate =
+    (dateCond &&
+      statuses.get(schedule.id) === 'paid' &&
+      getNextDateAfter(dateCond, schedule.next_date)) ||
+    schedule.next_date;
   const canBeCompleted = !scheduleIsRecurring(dateCond);
 
   return (
@@ -77,7 +88,7 @@ export function ScheduledTransactionMenuModal({
           <Trans>Scheduled date</Trans>
         </Text>
         <Text style={{ ...styles.mediumText, fontWeight: 600 }}>
-          {format(date || schedule.next_date || '', 'MMMM dd, yyyy', locale)}
+          {format(postDate || '', 'MMMM dd, yyyy', locale)}
         </Text>
       </View>
 
