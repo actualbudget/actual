@@ -127,7 +127,7 @@ const prefixedInputClassName = css({
   // placeholder, which fills in from the right like the amount does.
   textAlign: 'right',
   outline: 0,
-  '&, &[data-focused]': bareInputStyle,
+  ...bareInputStyle,
   '::placeholder': { color: theme.pageTextSubdued },
 });
 
@@ -280,11 +280,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
 
     setFocused(false);
-    decimalEntryRef.current = null;
     if (discardOnBlur && !isApplyingRef.current) {
       revertToValue();
     } else {
-      setExpression(formatSettled(liveValue));
+      onChangeAmount(liveValue);
       followAmountSign();
       if (value !== liveValue) {
         onChange?.(liveValue);
@@ -428,6 +427,27 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   });
   const { textAlign, ...boxStyle } = style ?? {};
 
+  // A signed amount's input sits in a box with the sign button, and one with
+  // a sign prefix in a box with the sign; both boxes are styled as the input
+  let inputClassName = prefixedInputClassName;
+  let inputStyle = {};
+  if (isSigned) {
+    inputClassName = cx(defaultInputClassName, signedInputClassName);
+    inputStyle = { outline: 0, ...styles.tnum };
+  } else if (!hasSignPrefix) {
+    inputClassName = cx(
+      variant !== 'large' && defaultInputClassName,
+      placeholderClassName,
+    );
+    inputStyle = {
+      ...amountColorStyle,
+      ...(variant === 'large'
+        ? calculatorAmountLargeStyle
+        : calculatorAmountNormalStyle),
+      ...style,
+    };
+  }
+
   const input = (
     <input
       ref={inputRef}
@@ -493,26 +513,8 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       autoCapitalize="none"
       // Sizes the input to its text where field-sizing is not supported
       size={hasSignPrefix ? (expression || formatInteger(0)).length : undefined}
-      className={
-        hasSignPrefix
-          ? prefixedInputClassName
-          : cx(
-              variant !== 'large' && defaultInputClassName,
-              isSigned ? signedInputClassName : placeholderClassName,
-            )
-      }
-      style={{
-        scrollMarginTop: 100,
-        ...(isSigned
-          ? { outline: 0, ...styles.tnum }
-          : !hasSignPrefix && {
-              ...amountColorStyle,
-              ...(variant === 'large'
-                ? calculatorAmountLargeStyle
-                : calculatorAmountNormalStyle),
-              ...style,
-            }),
-      }}
+      className={inputClassName}
+      style={{ scrollMarginTop: 100, ...inputStyle }}
       disabled={props.disabled}
       {...{
         ...(focused &&
@@ -623,10 +625,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
           onChangeExpression('');
         }}
         onToggleSign={toggleSign}
-        onReset={() => {
-          onChangeAmount(value);
-          setIsNegative(valueIsNegative());
-        }}
+        onReset={revertToValue}
         onDismiss={() => {
           stopKeepFocus();
           revertToValue();
@@ -729,14 +728,21 @@ function editAmount(
   const separatorAt = separator === -1 ? -1 : number.start + separator;
   const isInDecimals = separatorAt !== -1 && at > separatorAt;
   const isDecimalEntry = decimalEntry === number.start && isInDecimals;
-  const replaceAt = (digit: string) => ({
+  const replaceAt = (digit: string, caret: number) => ({
     text: before.slice(0, at) + digit + before.slice(at + 1),
-    caret: digit === inserted ? at + 1 : at,
+    caret,
     decimalEntry: number.start,
   });
   const unchanged = { text: before, caret: at, decimalEntry };
+  const formatAsTyped = () =>
+    isNumberEdit(after, edit)
+      ? formatNumberAtCaret(after, at + inserted.length, inputType)
+      : null;
+  if (number.isFactor) {
+    return formatAsTyped();
+  }
 
-  if (!number.isFactor && removed === '') {
+  if (removed === '') {
     // An operator ends the amount whose decimals are being typed, and one
     // typed in front of the decimal separator ("1|.00") goes after the amount
     // instead of splitting it
@@ -769,7 +775,7 @@ function editAmount(
     }
     if (/^\d$/.test(inserted) && isInDecimals) {
       if (at < number.end && /\d/.test(before[at])) {
-        return replaceAt(inserted);
+        return replaceAt(inserted, at + 1);
       }
       if (isDecimalEntry) {
         return unchanged;
@@ -777,11 +783,7 @@ function editAmount(
     }
   }
 
-  if (
-    !number.isFactor &&
-    inserted === '' &&
-    inputType === 'deleteContentBackward'
-  ) {
+  if (inserted === '' && inputType === 'deleteContentBackward') {
     // Backspace steps over the decimal separator, and zeroes a decimal
     if (removed === decimalSeparator && at === separatorAt) {
       return { text: before, caret: at };
@@ -791,13 +793,11 @@ function editAmount(
       isInDecimals &&
       (at + 1 < number.end || isDecimalEntry)
     ) {
-      return replaceAt('0');
+      return replaceAt('0', at);
     }
   }
 
-  return isNumberEdit(after, edit)
-    ? formatNumberAtCaret(after, at + inserted.length, inputType)
-    : null;
+  return formatAsTyped();
 }
 
 // Operator and parenthesis edits leave the numbers around them as they are,

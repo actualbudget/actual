@@ -8,7 +8,10 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { css } from '@emotion/css';
 
-import { CalculatorButtons } from '#components/common/CalculatorButtons';
+import {
+  CalculatorButtons,
+  keyHitAreaClassName,
+} from '#components/common/CalculatorButtons';
 import { hapticKeyPress } from '#util/haptics';
 
 export const CALCULATOR_KEYBOARD_HEIGHT = 'min(400px, max(320px, 50dvh))';
@@ -60,7 +63,6 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 }) {
   const initialTransitionRef = useRef(false);
   const [isOpenDebounced, setIsOpenDebounced] = useState(false);
-  const nearMissRef = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (isOpen === isOpenDebounced) return;
@@ -83,49 +85,9 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
       inert={!isOpenDebounced}
       data-calculator-open={isOpen || undefined}
       onBlur={onBlur}
-      // A tap between the keys presses the nearest one, and never closes
-      // the keypad. Browsers hand some of these taps to a key that then
-      // ignores them, so they are all kept from the keys and pressed here.
-      onPointerDownCapture={e => {
-        // Another finger's tap stays as it is
-        if (nearMissRef.current?.id === e.pointerId) {
-          nearMissRef.current = null;
-        }
-        if (!findKeyAt(e.currentTarget, e.clientX, e.clientY)) {
-          e.stopPropagation();
-          e.preventDefault();
-          onInteractionStart();
-          hapticKeyPress();
-          nearMissRef.current = {
-            id: e.pointerId,
-            x: e.clientX,
-            y: e.clientY,
-          };
-        }
-      }}
       // iOS moves focus on the mousedown that follows a tap, however long
       // the finger was down. Nothing in the keypad takes focus from a tap.
       onMouseDown={e => e.preventDefault()}
-      onPointerUp={e => {
-        const start = nearMissRef.current;
-        // A finger that moved was scrolling or changed its mind
-        if (start?.id === e.pointerId && isNear(start, e)) {
-          findNearestKey(e.currentTarget, start.x, start.y)?.click();
-        }
-      }}
-      onPointerCancel={e => {
-        if (nearMissRef.current?.id === e.pointerId) {
-          nearMissRef.current = null;
-        }
-      }}
-      onClickCapture={e => {
-        // The browser's own click for that tap would press a key twice
-        const start = nearMissRef.current;
-        if (start && e.nativeEvent.isTrusted && isNear(start, e)) {
-          e.stopPropagation();
-          nearMissRef.current = null;
-        }
-      }}
       style={{
         background: theme.modalBackground,
         borderColor: theme.tooltipBorder,
@@ -199,48 +161,6 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
   );
 });
 
-// Keys are 6px apart and 8px from the keypad's edge. Further out, below the
-// last row, a tap is not aimed at a key.
-const NEAR_MISS_DISTANCE = 12;
-const TAP_MOVE_TOLERANCE = 10;
-
-function isNear(
-  start: { x: number; y: number },
-  point: { clientX: number; clientY: number },
-) {
-  return (
-    Math.hypot(point.clientX - start.x, point.clientY - start.y) <
-    TAP_MOVE_TOLERANCE
-  );
-}
-
-function distanceToKey(key: Element, x: number, y: number) {
-  const rect = key.getBoundingClientRect();
-  return Math.hypot(
-    Math.max(rect.left - x, 0, x - rect.right),
-    Math.max(rect.top - y, 0, y - rect.bottom),
-  );
-}
-
-function findKeyAt(keyboard: HTMLElement, x: number, y: number) {
-  return [...keyboard.querySelectorAll('button')].find(
-    key => distanceToKey(key, x, y) === 0,
-  );
-}
-
-function findNearestKey(keyboard: HTMLElement, x: number, y: number) {
-  let nearest: HTMLButtonElement | null = null;
-  let nearestDistance = NEAR_MISS_DISTANCE;
-  for (const key of keyboard.querySelectorAll('button')) {
-    const distance = distanceToKey(key, x, y);
-    if (!key.disabled && distance <= nearestDistance) {
-      nearest = key;
-      nearestDistance = distance;
-    }
-  }
-  return nearest;
-}
-
 function NonFocusableButton({
   variant,
   onPress,
@@ -255,6 +175,7 @@ function NonFocusableButton({
   return (
     <Button
       variant={variant}
+      className={keyHitAreaClassName}
       style={{
         flex: 1,
         height: styles.mobileMinHeight,
