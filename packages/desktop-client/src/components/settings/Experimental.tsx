@@ -248,7 +248,9 @@ export function ExperimentalFeatures() {
       </FeatureToggle>
       {isUsingServer && (
         <FeatureToggle flag="bankSyncReverseAmounts">
-          <Trans>Reverse bank sync transaction amounts</Trans>
+          <Trans>
+            Enable Reverse bank sync transaction amounts option per account
+          </Trans>
         </FeatureToggle>
       )}
       {isNativeMobileApp && (
