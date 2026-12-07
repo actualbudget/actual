@@ -5,7 +5,7 @@ import {
   getShortYearFormat,
   getShortYearRegex,
 } from '@actual-app/core/shared/months';
-import { escapeAqlString, q } from '@actual-app/core/shared/query';
+import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
 import {
   amountToInteger,
@@ -103,7 +103,7 @@ export function transactionsSearch(
   const amount = /\p{L}/u.test(amountSearch)
     ? null
     : currencyToAmount(amountSearch.trim());
-  const escapedSearch = escapeAqlString(search.replace(/[\\%?]/g, '\\$&'));
+  const escapedSearch = search.replace(/[\\%?]/g, '\\$&');
 
   // Support various date formats
   let parsedDate;
