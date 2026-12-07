@@ -100,6 +100,41 @@ test.describe('Schedules', () => {
       offBudget: false,
       balance: 100,
     });
+    await page.evaluate(async () => {
+      const $send = (
+        window as unknown as {
+          $send: <T>(type: string, args?: unknown) => Promise<T>;
+        }
+      ).$send;
+      const accounts = await $send<{ id: string; name: string }[]>(
+        'accounts-get',
+      );
+      const account = accounts.find(({ name }) => name === 'Schedule sort');
+      if (!account) {
+        throw new Error('Schedule sort account was not created');
+      }
+
+      // The test clock fixes the schedule and starting balance at 2017-01-01.
+      await $send('transactions-batch-update', {
+        added: [
+          {
+            id: crypto.randomUUID(),
+            account: account.id,
+            date: '2016-12-31',
+            amount: -100,
+            notes: 'Before the schedule',
+          },
+          {
+            id: crypto.randomUUID(),
+            account: account.id,
+            date: '2017-01-02',
+            amount: -200,
+            notes: 'After the schedule',
+          },
+        ],
+      });
+    });
+
     await navigation.goToSchedulesPage();
     const scheduleEditModal = await schedulesPage.addNewSchedule();
     await scheduleEditModal.fill({
@@ -116,10 +151,17 @@ test.describe('Schedules', () => {
     await expect(accountPage.getNthTransaction(0).category).toHaveText('Due');
     await dateHeader.click();
 
-    await expect(accountPage.getNthTransaction(0).payee).toHaveText(
+    await expect(accountPage.transactionTableRow).toHaveCount(4);
+    await expect(accountPage.getNthTransaction(0).notes).toHaveText(
+      'Before the schedule',
+    );
+    await expect(accountPage.getNthTransaction(1).payee).toHaveText(
       'Starting Balance',
     );
-    await expect(accountPage.getNthTransaction(1).category).toHaveText('Due');
+    await expect(accountPage.getNthTransaction(2).category).toHaveText('Due');
+    await expect(accountPage.getNthTransaction(3).notes).toHaveText(
+      'After the schedule',
+    );
   });
 
   test('clamps day 31 to the last day of shorter months', async () => {
