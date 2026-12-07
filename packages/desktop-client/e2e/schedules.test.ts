@@ -106,9 +106,8 @@ test.describe('Schedules', () => {
           $send: <T>(type: string, args?: unknown) => Promise<T>;
         }
       ).$send;
-      const accounts = await $send<{ id: string; name: string }[]>(
-        'accounts-get',
-      );
+      const accounts =
+        await $send<{ id: string; name: string }[]>('accounts-get');
       const account = accounts.find(({ name }) => name === 'Schedule sort');
       if (!account) {
         throw new Error('Schedule sort account was not created');
