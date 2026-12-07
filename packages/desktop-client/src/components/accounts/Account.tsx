@@ -19,6 +19,7 @@ import type { UndoState } from '@actual-app/core/server/undo';
 import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
 import {
+  isPreviewId,
   makeAsNonChildTransactions,
   makeChild,
   ungroupTransaction,
@@ -110,6 +111,7 @@ type AllTransactionsProps = {
   transactions: TransactionEntity[];
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
   balancesTotal: IntegerAmount | null;
+  postedBalancesByDate: Map<TransactionEntity['date'], IntegerAmount> | null;
   showBalances?: boolean | undefined;
   filtered?: boolean | undefined;
   isDateAscending: boolean;
@@ -124,6 +126,7 @@ function AllTransactions({
   transactions,
   balances,
   balancesTotal,
+  postedBalancesByDate,
   showBalances,
   filtered,
   isDateAscending,
@@ -148,22 +151,6 @@ function AllTransactions({
   ]);
 
   transactions ??= [];
-
-  const runningBalance = showBalances ? (balancesTotal ?? 0) : 0;
-
-  const prependBalances = useMemo(() => {
-    if (!showBalances) {
-      return null;
-    }
-
-    return Object.fromEntries(
-      calculateRunningBalancesBottomUp(
-        previewTransactions,
-        'all',
-        runningBalance,
-      ),
-    );
-  }, [showBalances, previewTransactions, runningBalance]);
 
   const allTransactions = useMemo(() => {
     if (filtered || previewTransactions.length === 0) {
@@ -190,12 +177,59 @@ function AllTransactions({
   }, [filtered, isDateAscending, previewTransactions, transactions]);
 
   const allBalances = useMemo(() => {
-    // Don't prepend scheduled transactions if we are filtering
-    if (!filtered && prependBalances && balances) {
-      return { ...prependBalances, ...balances };
+    if (!showBalances || filtered || !balances || !previewTransactions.length) {
+      return balances;
     }
-    return balances;
-  }, [filtered, prependBalances, balances]);
+
+    if (!isDateAscending) {
+      return {
+        ...Object.fromEntries(
+          calculateRunningBalancesBottomUp(
+            previewTransactions,
+            'all',
+            balancesTotal ?? 0,
+          ),
+        ),
+        ...balances,
+      };
+    }
+
+    if (!postedBalancesByDate) {
+      return balances;
+    }
+
+    const result = { ...balances };
+    const posted = postedBalancesByDate.entries();
+    let nextPosted = posted.next();
+    let postedBalance = 0;
+    let scheduledAmount = 0;
+
+    for (const transaction of allTransactions) {
+      if (!isPreviewId(transaction.id) || transaction.is_child) {
+        continue;
+      }
+
+      // Posted transactions appear before scheduled previews on the same date.
+      while (!nextPosted.done && nextPosted.value[0] <= transaction.date) {
+        postedBalance = nextPosted.value[1];
+        nextPosted = posted.next();
+      }
+
+      scheduledAmount += transaction.amount;
+      result[transaction.id] = postedBalance + scheduledAmount;
+    }
+
+    return result;
+  }, [
+    allTransactions,
+    balances,
+    balancesTotal,
+    filtered,
+    isDateAscending,
+    postedBalancesByDate,
+    previewTransactions,
+    showBalances,
+  ]);
 
   if (!previewTransactions?.length || filtered) {
     return children(transactions, balances);
@@ -301,6 +335,7 @@ type AccountInternalState = {
   showBalances?: boolean | undefined;
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
   balancesTotal: IntegerAmount | null;
+  postedBalancesByDate: Map<TransactionEntity['date'], IntegerAmount> | null;
   showCleared?: boolean | undefined;
   prevShowCleared?: boolean | undefined;
   showReconciled: boolean;
@@ -356,6 +391,7 @@ class AccountInternal extends PureComponent<
       showBalances: props.showBalances,
       balances: null,
       balancesTotal: null,
+      postedBalancesByDate: null,
       showCleared: props.showCleared,
       showReconciled: props.showReconciled,
       nameError: '',
@@ -617,6 +653,7 @@ class AccountInternal extends PureComponent<
           showBalances: nextProps.showBalances,
           balances: null,
           balancesTotal: null,
+          postedBalancesByDate: null,
           showCleared: nextProps.showCleared,
           showReconciled: nextProps.showReconciled,
           reconcileAmount: null,
@@ -799,25 +836,40 @@ class AccountInternal extends PureComponent<
       !this.canCalculateBalance() ||
       !this.paged
     ) {
-      return { balances: null, balancesTotal: null };
+      return {
+        balances: null,
+        balancesTotal: null,
+        postedBalancesByDate: null,
+      };
     }
 
     // `$sumOver` sums from each row to the last one in the sort order, which
     // is the running balance only when the newest transaction comes first.
-    const { data }: { data: { id: string; amount: number; sum: number }[] } =
-      await aqlQuery(
-        this.paged.query
-          .options({ splits: 'none' })
-          .select(['amount', { sum: { $sumOver: '$amount' } }]),
-      );
-    const total = data[0]?.sum ?? 0;
     const isOldestFirst = this.state.sort?.ascDesc === 'asc';
+    const { data }: {
+      data: (Pick<TransactionEntity, 'id' | 'amount' | 'date'> & {
+        sum: IntegerAmount;
+      })[];
+    } = await aqlQuery(
+      this.paged.query
+        .options({ splits: 'none' })
+        .select(['amount', 'date', { sum: { $sumOver: '$amount' } }]),
+    );
 
-    const balances = data.reduce((acc: Record<string, number>, row) => {
-      acc[row.id] = isOldestFirst ? total - row.sum + row.amount : row.sum;
-      return acc;
-    }, {});
-    return { balances, balancesTotal: total };
+    const total = data[0]?.sum ?? 0;
+    const balances: Record<TransactionEntity['id'], IntegerAmount> = {};
+    // This query includes the full posted history, even on a paginated account.
+    const postedBalancesByDate = isOldestFirst
+      ? new Map<TransactionEntity['date'], IntegerAmount>()
+      : null;
+
+    for (const { id, date, amount, sum } of data) {
+      const balance = isOldestFirst ? total - sum + amount : sum;
+      balances[id] = balance;
+      postedBalancesByDate?.set(date, balance);
+    }
+
+    return { balances, balancesTotal: total, postedBalancesByDate };
   }
 
   onRunRules = async (ids: string[]) => {
@@ -1084,6 +1136,7 @@ class AccountInternal extends PureComponent<
           showBalances: false,
           balances: null,
           balancesTotal: null,
+          postedBalancesByDate: null,
         });
       } else {
         this.setState(
@@ -1911,6 +1964,7 @@ class AccountInternal extends PureComponent<
       showBalances,
       balances,
       balancesTotal,
+      postedBalancesByDate,
       showCleared,
       showReconciled,
       filteredAmount,
@@ -1953,6 +2007,7 @@ class AccountInternal extends PureComponent<
         transactions={transactions}
         balances={balances}
         balancesTotal={balancesTotal}
+        postedBalancesByDate={postedBalancesByDate}
         showBalances={showBalances}
         filtered={transactionsFiltered}
         isDateAscending={
