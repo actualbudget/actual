@@ -1,5 +1,6 @@
+import { cp } from 'node:fs/promises';
+
 import { rebuild } from '@electron/rebuild';
-import copyFiles from 'copyfiles';
 import { Arch } from 'electron-builder';
 import type { AfterPackContext } from 'electron-builder';
 
@@ -46,9 +47,7 @@ const beforePackHook = async (context: AfterPackContext) => {
     if (context.packager.platform.name === 'windows') {
       console.info(`Windows build - copying appx files...`);
 
-      await new Promise(resolve =>
-        copyFiles(['./appx/**/*', './build'], { error: true }, resolve),
-      );
+      await cp('./appx', './build/appx', { recursive: true });
 
       console.info(`Copied appx files!`);
     }

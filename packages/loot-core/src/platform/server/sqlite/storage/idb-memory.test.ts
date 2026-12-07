@@ -14,6 +14,7 @@ import {
 import * as absurdMigration from './absurd-migration';
 import {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageMigrationError,
   StorageUnavailableError,
 } from './errors';
@@ -814,6 +815,31 @@ describe('IndexedDB in-memory store', () => {
       storage: 'opfs',
       contents: '',
     });
+  });
+
+  it('tells a database held in OPFS apart from storage a reload brings back', async () => {
+    await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
+    const error = await openDatabase(PATH).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(OpfsUnavailableError);
+    // What the client is sent to recognise it by
+    expect(error).toMatchObject({ code: 'opfs-unavailable' });
+  });
+
+  it('gives up a database held in OPFS when asked to, and nothing else', async () => {
+    const own = '/documents/Actual/budget-two/db.sqlite';
+    const store = getSqliteStore();
+    await store.writeFile(own, new Uint8Array([1]));
+    await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
+
+    await store.forgetUnreachableFiles?.([PATH, own]);
+
+    // Only the marker went: a file the store holds itself is not given up
+    expect(await getSqliteFileRow(PATH)).toBeUndefined();
+    expect(Array.from((await rowBytes(own)) ?? [])).toEqual([1]);
+    // The path is free again, to be removed and written like any other
+    await store.removeFile(PATH);
+    await store.writeFile(PATH, new Uint8Array([2]));
+    expect(Array.from((await rowBytes(PATH)) ?? [])).toEqual([2]);
   });
 
   it('keeps transactions working through the facade on file databases', async () => {

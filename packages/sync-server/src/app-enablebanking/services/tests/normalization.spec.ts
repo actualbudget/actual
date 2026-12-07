@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EnableBankingTransaction } from '#app-enablebanking/services/enablebanking-service';
 import {
   isImportableTransaction,
   normalizeAccount,
@@ -8,6 +7,7 @@ import {
   normalizeTransaction,
   normalizeTransactions,
 } from '#app-enablebanking/services/enablebanking-service';
+import type { EnableBankingTransaction } from '#app-enablebanking/services/enablebanking-service';
 
 import {
   mockBalance,
@@ -561,13 +561,13 @@ describe('swapCreditDebit', () => {
       payeeName: 'Card Holder',
     });
     expect(
-      normalizeTransaction(cardPurchase, { swapCreditDebit: false }),
+      normalizeTransaction(cardPurchase, undefined, { swapCreditDebit: false }),
     ).toEqual(normalizeTransaction(cardPurchase));
   });
 
   it('turns a CRDT sample into a DBIT outflow with the merchant as payee', () => {
     expect(
-      normalizeTransaction(cardPurchase, { swapCreditDebit: true }),
+      normalizeTransaction(cardPurchase, undefined, { swapCreditDebit: true }),
     ).toMatchObject({
       credit_debit_indicator: 'DBIT',
       transactionAmount: { amount: '-4.99', currency: 'EUR' },
@@ -577,7 +577,7 @@ describe('swapCreditDebit', () => {
 
   it('turns a DBIT sample into a CRDT inflow with the debtor as payee', () => {
     expect(
-      normalizeTransaction(cardPayment, { swapCreditDebit: true }),
+      normalizeTransaction(cardPayment, undefined, { swapCreditDebit: true }),
     ).toMatchObject({
       credit_debit_indicator: 'CRDT',
       transactionAmount: { amount: '103.86', currency: 'EUR' },
@@ -593,6 +593,7 @@ describe('swapCreditDebit', () => {
         ...withoutIndicator,
         transaction_amount: { currency: 'EUR', amount: '-7.00' },
       },
+      undefined,
       { swapCreditDebit: true },
     );
     expect(result.transactionAmount.amount).toBe('-7.00');
@@ -600,18 +601,41 @@ describe('swapCreditDebit', () => {
   });
 
   it('does not mutate its input', () => {
-    normalizeTransaction(cardPurchase, { swapCreditDebit: true });
+    normalizeTransaction(cardPurchase, undefined, { swapCreditDebit: true });
     expect(cardPurchase.credit_debit_indicator).toBe('CRDT');
   });
 
   it('applies to every transaction of a response', () => {
-    const result = normalizeTransactions([cardPurchase, cardPayment], {
-      swapCreditDebit: true,
-    });
+    const result = normalizeTransactions(
+      [cardPurchase, cardPayment],
+      undefined,
+      {
+        swapCreditDebit: true,
+      },
+    );
     expect(result.map(t => t.transactionAmount.amount)).toEqual([
       '-4.99',
       '103.86',
     ]);
+  });
+
+  it('swaps before the bank adapter runs', () => {
+    // ING Italy falls back to the remittance text when the counterparty for
+    // the direction is missing, so its payee shows which direction it saw.
+    const tx: EnableBankingTransaction = {
+      ...cardPurchase,
+      debtor: null,
+      remittance_information: ['Pagamento presso Bar Roma'],
+    };
+    const ingItaly = { name: 'ING', country: 'IT' };
+
+    expect(normalizeTransaction(tx, ingItaly).payeeName).toBe('Bar Roma');
+    expect(
+      normalizeTransaction(tx, ingItaly, { swapCreditDebit: true }),
+    ).toMatchObject({
+      transactionAmount: { amount: '-4.99', currency: 'EUR' },
+      payeeName: 'Merchant',
+    });
   });
 
   it('derives ids from the bank fields, not from the swapped indicator', () => {
@@ -625,8 +649,9 @@ describe('swapCreditDebit', () => {
       remittance_information: ['Same text'],
     });
     const idOf = (indicator: 'CRDT' | 'DBIT', swapCreditDebit: boolean) =>
-      normalizeTransactions([withoutId(indicator)], { swapCreditDebit })[0]
-        .transactionId;
+      normalizeTransactions([withoutId(indicator)], undefined, {
+        swapCreditDebit,
+      })[0].transactionId;
 
     // The same bank transaction keeps its id when the option is toggled...
     expect(idOf('DBIT', true)).toBe(idOf('DBIT', false));

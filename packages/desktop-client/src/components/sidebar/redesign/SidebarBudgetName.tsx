@@ -11,12 +11,13 @@ import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import { css, cx } from '@emotion/css';
 
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { isTouchDevice } from '#util/isTouchDevice';
 
 type SidebarBudgetNameProps = {
   isEditing: boolean;
@@ -68,7 +69,7 @@ export function SidebarBudgetName({
         <Text
           data-testid="budget-name"
           style={{
-            color: theme.sidebarHeaderText,
+            color: theme.sidebarBudgetName,
             fontSize: 13,
             fontWeight: 600,
             ...styles.ellipsisText,
@@ -89,12 +90,12 @@ export function SidebarBudgetName({
             style={{ color: theme.sidebarTextSubdued }}
           />
         </Button>
-        {isElectron() && (
+        {Platform.isElectron && (
           <Tooltip
             content={t('Load Backup…')}
             placement="bottom start"
             style={styles.tooltip}
-            triggerProps={{ delay: 500 }}
+            triggerProps={{ delay: 500, isDisabled: isTouchDevice() }}
           >
             <Button
               variant="bare"
