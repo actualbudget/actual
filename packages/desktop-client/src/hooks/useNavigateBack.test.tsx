@@ -119,7 +119,9 @@ describe('useNavigateBack', () => {
     const result = renderNavigateBack('/categories/uncategorized');
 
     act(() => result.current.navigateBack());
-    act(() => result.current.navigate('/categories/uncategorized'));
+    act(() => {
+      void result.current.navigate('/categories/uncategorized');
+    });
 
     expect(result.current.location.pathname).toBe('/categories/uncategorized');
     expect(hasPreviousHistoryEntry(window.history.state)).toBe(true);
