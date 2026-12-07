@@ -53,6 +53,17 @@ import APIList from './APIList';
 "deleteCategoryGroup"
 ]} />
 
+<APIList title="Automations" sections={[
+"Automation",
+"Cleanup role",
+"getCategoryAutomations",
+"setCategoryAutomations",
+"getCategoryAutomationCleanup",
+"setCategoryAutomationCleanup",
+"getAutomationCleanupGroups",
+"createAutomationCleanupGroup"
+]} />
+
 <APIList title="Payees" sections={[
 "Payee",
 "getPayees",
@@ -607,6 +618,111 @@ Update fields of a category group. `fields` can specify any field described in [
 <Method name="deleteCategoryGroup" args={[{ name: 'id', type: 'id' }]} returns="Promise<null>" />
 
 Delete a category group.
+
+## Automations
+
+These methods read and write a category's [budget automations](../experimental/budget-automation.md) and its [end of month cleanup](../experimental/monthly-cleanup.md) role. They work on expense categories only.
+
+#### Automation
+
+An automation is an object with a `type` and the fields for that type. Amounts are integers, like every other amount in the API.
+
+| `type`          | Required fields                                                                 | Optional fields                                     |
+| --------------- | ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `periodic`      | `amount`, `period` (`{ period: 'day' \| 'week' \| 'month' \| 'year', amount }`) | `starting` (date), `priority`                       |
+| `by`            | `amount`, `month`                                                               | `annual`, `repeat`, `priority`                      |
+| `spend`         | `amount`, `month`, `from` (month)                                               | `annual`, `repeat`, `priority`                      |
+| `schedule`      | `scheduleId`                                                                    | `full`, `adjustment`, `adjustmentType`, `priority`  |
+| `average`       | `numMonths`                                                                     | `adjustment`, `adjustmentType`, `priority`          |
+| `weeklyAverage` | `numWeeks`, `weekday` (`'sunday'` to `'saturday'`)                              | `adjustment`, `adjustmentType`, `priority`          |
+| `copy`          | `lookBack` (number of months)                                                   | `priority`                                          |
+| `percentage`    | `percent`, `category`                                                           | `previous`, `priority`                              |
+| `refill`        |                                                                                 | `priority`                                          |
+| `remainder`     |                                                                                 | `weight`                                            |
+| `limit`         | `amount`, `period` (`'daily'`, `'weekly'` or `'monthly'`)                       | `hold`, `start` (date, required for a weekly limit) |
+| `goal`          | `amount`                                                                        |                                                     |
+
+- Every type also accepts a `description`.
+- `starting` on a `periodic` automation is the date the interval is counted from. Left out, an automation that repeats every month budgets in every month, and any other interval starts on the first day of the current month.
+- `priority` defaults to `1`. Lower priorities are budgeted first. A priority of `0` can budget more than is available.
+- `category` on a `percentage` automation is the `id` or name of an income category, `'all income'` or `'available funds'`. A name is stored and returned as the category `id`. `percent` is above `0` and up to `100`.
+- `adjustmentType` is `'percent'` or `'fixed'`. A `'fixed'` `adjustment` is an amount. A `'percent'` `adjustment` is above `-100` and up to `1000`. Pass both `adjustment` and `adjustmentType`, or neither.
+- `repeat` is a number of months, or a number of years when `annual` is `true`.
+- A category can have one `limit`, one `goal` and one `spend` automation. A `refill` needs a `limit`.
+- `percentage` automations cannot take more than 100% of one source in total. The same income source with and without `previous` counts as two sources.
+- A `schedule` automation is returned with the `name` of its schedule, when the schedule has one. The `name` is ignored when setting automations. An automation whose schedule cannot be identified, because it was deleted or its name matches more than one schedule, is returned without a `scheduleId` and must be given one before it can be set again.
+- All `schedule` and `by` automations in a category must have the same `priority`.
+- `by`, `spend` and `limit` amounts cannot be negative. `from` on a `spend` automation is on or before `month`.
+
+#### Cleanup role
+
+A cleanup role is an object that says how a category takes part in the end of month cleanup.
+
+| `role`      | Fields                                       |
+| ----------- | -------------------------------------------- |
+| `source`    | `groupId` (optional)                         |
+| `sink`      | `groupId` (optional), `weight` (default `1`) |
+| `overspend` | `groupId`                                    |
+
+`groupId` is the `id` of a cleanup group. For `source` and `sink`, leave it out or pass `null` for a role that is not part of a group. `overspend` always needs a group. When two entries have the same `role` and `groupId`, the last one is used.
+
+#### Methods
+
+#### `getCategoryAutomations`
+
+<Method name="getCategoryAutomations" args={[{ name: 'categoryId', type: 'id' }]} returns="Promise<Automation[]>" />
+
+Get the automations of a category. Returns an empty list when the category has none, or when it still uses template lines in its note.
+
+#### `setCategoryAutomations`
+
+<Method name="setCategoryAutomations" args={[{ name: 'categoryId', type: 'id' }, { name: 'automations', type: 'Automation[]' }]} returns="Promise<null>" />
+
+Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and template lines in its note are no longer used. The goal for the current month is updated to match.
+
+#### `getCategoryAutomationCleanup`
+
+<Method name="getCategoryAutomationCleanup" args={[{ name: 'categoryId', type: 'id' }]} returns="Promise<CleanupRole[]>" />
+
+Get the cleanup roles of a category. Returns an empty list when the category has none, or when it still uses template lines in its note.
+
+#### `setCategoryAutomationCleanup`
+
+<Method name="setCategoryAutomationCleanup" args={[{ name: 'categoryId', type: 'id' }, { name: 'cleanup', type: 'CleanupRole[]' }]} returns="Promise<null>" />
+
+Replace the cleanup roles of a category. Pass an empty list to remove them all. The category must already use automations, so call `setCategoryAutomations` first. A cleanup group that no category uses is removed.
+
+#### `getAutomationCleanupGroups`
+
+<Method name="getAutomationCleanupGroups" args={[]} returns="Promise<{ id, name }[]>" />
+
+Get all cleanup groups. A group that no category uses is removed the next time cleanup roles are saved, but its `id` still works in `setCategoryAutomationCleanup`.
+
+#### `createAutomationCleanupGroup`
+
+<Method name="createAutomationCleanupGroup" args={[{ name: 'name', type: 'string' }]} returns="Promise<id>" />
+
+Create a cleanup group. Returns the `id` of the new group, or of the existing group with that name.
+
+#### Examples
+
+```js
+// Budget 75.50 each month, up to a balance of 200
+await setCategoryAutomations(categoryId, [
+  { type: 'periodic', amount: 7550, period: { period: 'month', amount: 1 } },
+  { type: 'limit', amount: 20000, period: 'monthly' },
+]);
+```
+
+```js
+// Move leftover money from one category to another at the end of the month.
+// Both categories must already use automations.
+let groupId = await createAutomationCleanupGroup('Bills');
+await setCategoryAutomationCleanup(fromCategoryId, [
+  { role: 'source', groupId },
+]);
+await setCategoryAutomationCleanup(toCategoryId, [{ role: 'sink', groupId }]);
+```
 
 ## Payees
 

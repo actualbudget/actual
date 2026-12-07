@@ -12,7 +12,7 @@ import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { listen } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 
 import { getLatestAppVersion } from '#app/appSlice';
 import { closeBudget } from '#budgetfiles/budgetfilesSlice';
@@ -317,7 +317,7 @@ export function GeneralSettings() {
         </SettingsGroup>
       )}
       <SettingsGroup title={t('Data')}>
-        {isElectron() && <Backups />}
+        {Platform.isElectron && <Backups />}
         <ExportBudget />
       </SettingsGroup>
     </SettingsSections>
@@ -335,7 +335,7 @@ export function AdvancedSettings() {
         <ResetSync />
         <RepairTransactions />
         {/* Only the web app has a choice of storage engine */}
-        {!isElectron() && <StorageBackendToggle />}
+        {!Platform.isElectron && <StorageBackendToggle />}
       </SettingsGroup>
     </SettingsSections>
   );

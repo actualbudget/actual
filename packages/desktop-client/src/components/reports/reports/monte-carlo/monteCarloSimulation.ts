@@ -13,6 +13,7 @@ import type {
   MonteCarloTaxModel,
   MonteCarloWidget,
   MonteCarloWithdrawalRuleMeta,
+  MonteCarloWithdrawalRuleType,
   MonteCarloWithdrawalStrategy,
 } from '@actual-app/core/types/models';
 import type { TFunction } from 'i18next';
@@ -877,6 +878,101 @@ export function getMonteCarloHorizonYears(
   );
 }
 
+// --- Loading a saved plan ---------------------------------------------
+// The widget meta is a stable format: a budget syncs it between devices
+// that may run different app versions, so a plan can arrive holding
+// settings and values this version has never heard of, or hand-edited
+// ones of the wrong type. Every field is read defensively - a missing,
+// mistyped or unknown value becomes the default (or null where null is a
+// setting of its own), never an error and never a value the engine was
+// not written for.
+
+/**
+ * The values a saved choice may hold. Objects rather than arrays so that
+ * a value added to the union without a loader entry is a type error
+ */
+const RETURN_MODELS: Record<MonteCarloReturnModel, true> = {
+  normal: true,
+  'historical-bootstrap': true,
+  'historical-block-bootstrap': true,
+  'historical-sequence': true,
+};
+const WITHDRAWAL_STRATEGIES: Record<MonteCarloWithdrawalStrategy, true> = {
+  proportional: true,
+  sequential: true,
+  'best-performer': true,
+  'target-mix': true,
+};
+const WITHDRAWAL_RULE_TYPES: Record<MonteCarloWithdrawalRuleType, true> = {
+  none: true,
+  guardrails: true,
+  ratcheting: true,
+  'floor-ceiling': true,
+  boundaries: true,
+};
+const TAX_MODELS: Record<MonteCarloTaxModel, true> = {
+  flat: true,
+  bands: true,
+};
+const ALLOCATION_PRESET_OPTIONS: Record<MonteCarloAllocationPreset, true> = {
+  'equity-100': true,
+  'equity-80': true,
+  'equity-60': true,
+  'equity-40': true,
+  cash: true,
+  'custom-mix': true,
+  custom: true,
+};
+const INVESTMENT_TRANSITIONS: Record<MonteCarloInvestmentTransition, true> = {
+  'at-once': true,
+  gradual: true,
+};
+
+function isSavedOption<Option extends string>(
+  options: Record<Option, true>,
+  value: unknown,
+): value is Option {
+  return typeof value === 'string' && Object.hasOwn(options, value);
+}
+
+function savedOption<Option extends string>(
+  value: unknown,
+  options: Record<Option, true>,
+  fallback: Option,
+): Option {
+  return isSavedOption(options, value) ? value : fallback;
+}
+
+function savedNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+/** For settings where null means "not set": anything else unusable is null too */
+function savedNumberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function savedBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
+}
+
+function savedText(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
+function savedTextOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function savedList<Item>(value: Item[] | undefined): Item[] {
+  return Array.isArray(value) ? value : [];
+}
+
+/** An item's saved id, or a numbered one when it has none */
+function savedId(value: unknown, prefix: string, index: number): string {
+  return savedText(value, '') || `${prefix}-${index + 1}`;
+}
+
 function hasStartAge(
   phaseMeta: MonteCarloInvestmentPhaseMeta,
 ): phaseMeta is MonteCarloInvestmentPhaseMeta & { fromAge: number } {
@@ -891,51 +987,99 @@ function investmentPhaseFromMeta(
   // Missing fields fall back to the pot's own settings, so a phase that
   // only changes the allocation keeps the pot's fees
   return {
-    id: phaseMeta.id || `phase-${index + 1}`,
+    id: savedId(phaseMeta.id, 'phase', index),
     fromAge: phaseMeta.fromAge,
-    transition: phaseMeta.transition ?? 'at-once',
-    allocationPreset: phaseMeta.allocationPreset ?? pot.allocationPreset,
-    allocationStocks: phaseMeta.allocationStocks ?? pot.allocationStocks,
-    allocationBonds: phaseMeta.allocationBonds ?? pot.allocationBonds,
-    allocationCash: phaseMeta.allocationCash ?? pot.allocationCash,
-    expectedReturnMean: phaseMeta.expectedReturnMean ?? pot.expectedReturnMean,
-    returnStdDev: phaseMeta.returnStdDev ?? pot.returnStdDev,
-    annualFeeFixed: phaseMeta.annualFeeFixed ?? pot.annualFeeFixed,
-    feeAdjustsWithInflation:
-      phaseMeta.feeAdjustsWithInflation ?? pot.feeAdjustsWithInflation,
-    annualFeeRate: phaseMeta.annualFeeRate ?? pot.annualFeeRate,
+    transition: savedOption(
+      phaseMeta.transition,
+      INVESTMENT_TRANSITIONS,
+      'at-once',
+    ),
+    allocationPreset: savedOption(
+      phaseMeta.allocationPreset,
+      ALLOCATION_PRESET_OPTIONS,
+      pot.allocationPreset,
+    ),
+    allocationStocks: savedNumber(
+      phaseMeta.allocationStocks,
+      pot.allocationStocks,
+    ),
+    allocationBonds: savedNumber(
+      phaseMeta.allocationBonds,
+      pot.allocationBonds,
+    ),
+    allocationCash: savedNumber(phaseMeta.allocationCash, pot.allocationCash),
+    expectedReturnMean: savedNumber(
+      phaseMeta.expectedReturnMean,
+      pot.expectedReturnMean,
+    ),
+    returnStdDev: savedNumber(phaseMeta.returnStdDev, pot.returnStdDev),
+    annualFeeFixed: savedNumber(phaseMeta.annualFeeFixed, pot.annualFeeFixed),
+    feeAdjustsWithInflation: savedBoolean(
+      phaseMeta.feeAdjustsWithInflation,
+      pot.feeAdjustsWithInflation,
+    ),
+    annualFeeRate: savedNumber(phaseMeta.annualFeeRate, pot.annualFeeRate),
   };
 }
 
 function potFromMeta(potMeta: MonteCarloPotMeta, index: number): MonteCarloPot {
-  const defaults = createMonteCarloPot(potMeta.id || `pot-${index + 1}`);
+  const defaults = createMonteCarloPot(savedId(potMeta.id, 'pot', index));
   const pot: MonteCarloPot = {
     ...defaults,
-    name: potMeta.name ?? defaults.name,
-    startingBalance: potMeta.startingBalance ?? defaults.startingBalance,
-    allocationPreset: potMeta.allocationPreset ?? defaults.allocationPreset,
-    allocationStocks: potMeta.allocationStocks ?? defaults.allocationStocks,
-    allocationBonds: potMeta.allocationBonds ?? defaults.allocationBonds,
-    allocationCash: potMeta.allocationCash ?? defaults.allocationCash,
-    expectedReturnMean:
-      potMeta.expectedReturnMean ?? defaults.expectedReturnMean,
-    returnStdDev: potMeta.returnStdDev ?? defaults.returnStdDev,
-    accessAge: potMeta.accessAge ?? null,
-    accountId: potMeta.accountId ?? null,
-    withdrawalTaxRate: potMeta.withdrawalTaxRate ?? defaults.withdrawalTaxRate,
-    taxableFraction: potMeta.taxableFraction ?? defaults.taxableFraction,
-    annualFeeFixed: potMeta.annualFeeFixed ?? defaults.annualFeeFixed,
-    feeAdjustsWithInflation:
-      potMeta.feeAdjustsWithInflation ?? defaults.feeAdjustsWithInflation,
-    annualFeeRate: potMeta.annualFeeRate ?? defaults.annualFeeRate,
-    isSurplus: potMeta.isSurplus ?? defaults.isSurplus,
+    name: savedText(potMeta.name, defaults.name),
+    startingBalance: savedNumber(
+      potMeta.startingBalance,
+      defaults.startingBalance,
+    ),
+    allocationPreset: savedOption(
+      potMeta.allocationPreset,
+      ALLOCATION_PRESET_OPTIONS,
+      defaults.allocationPreset,
+    ),
+    allocationStocks: savedNumber(
+      potMeta.allocationStocks,
+      defaults.allocationStocks,
+    ),
+    allocationBonds: savedNumber(
+      potMeta.allocationBonds,
+      defaults.allocationBonds,
+    ),
+    allocationCash: savedNumber(
+      potMeta.allocationCash,
+      defaults.allocationCash,
+    ),
+    expectedReturnMean: savedNumber(
+      potMeta.expectedReturnMean,
+      defaults.expectedReturnMean,
+    ),
+    returnStdDev: savedNumber(potMeta.returnStdDev, defaults.returnStdDev),
+    accessAge: savedNumberOrNull(potMeta.accessAge),
+    accountId: savedTextOrNull(potMeta.accountId),
+    withdrawalTaxRate: savedNumber(
+      potMeta.withdrawalTaxRate,
+      defaults.withdrawalTaxRate,
+    ),
+    taxableFraction: savedNumber(
+      potMeta.taxableFraction,
+      defaults.taxableFraction,
+    ),
+    annualFeeFixed: savedNumber(
+      potMeta.annualFeeFixed,
+      defaults.annualFeeFixed,
+    ),
+    feeAdjustsWithInflation: savedBoolean(
+      potMeta.feeAdjustsWithInflation,
+      defaults.feeAdjustsWithInflation,
+    ),
+    annualFeeRate: savedNumber(potMeta.annualFeeRate, defaults.annualFeeRate),
+    isSurplus: savedBoolean(potMeta.isSurplus, defaults.isSurplus),
   };
   return {
     ...pot,
     // A phase without a start age can't be placed, so it is dropped rather
     // than treated as already reached, which would override the pot's own
     // settings
-    investmentPhases: (potMeta.investmentPhases ?? [])
+    investmentPhases: savedList(potMeta.investmentPhases)
       .filter(hasStartAge)
       .map((phaseMeta, phaseIndex) =>
         investmentPhaseFromMeta(phaseMeta, pot, phaseIndex),
@@ -943,15 +1087,69 @@ function potFromMeta(potMeta: MonteCarloPotMeta, index: number): MonteCarloPot {
   };
 }
 
+function withdrawalRuleFromMeta(
+  ruleMeta: MonteCarloWithdrawalRuleMeta | undefined,
+): MonteCarloWithdrawalRuleConfig {
+  // Field by field rather than spread, so a setting this version doesn't
+  // know stays out of the config and a mistyped one takes its default
+  const defaults = WITHDRAWAL_RULE_DEFAULTS;
+  return {
+    type: savedOption(ruleMeta?.type, WITHDRAWAL_RULE_TYPES, defaults.type),
+    prosperityTriggerPct: savedNumber(
+      ruleMeta?.prosperityTriggerPct,
+      defaults.prosperityTriggerPct,
+    ),
+    prosperityIncreasePct: savedNumber(
+      ruleMeta?.prosperityIncreasePct,
+      defaults.prosperityIncreasePct,
+    ),
+    preservationTriggerPct: savedNumber(
+      ruleMeta?.preservationTriggerPct,
+      defaults.preservationTriggerPct,
+    ),
+    preservationCutPct: savedNumber(
+      ruleMeta?.preservationCutPct,
+      defaults.preservationCutPct,
+    ),
+    balanceThresholdMultiple: savedNumber(
+      ruleMeta?.balanceThresholdMultiple,
+      defaults.balanceThresholdMultiple,
+    ),
+    consecutiveYears: savedNumber(
+      ruleMeta?.consecutiveYears,
+      defaults.consecutiveYears,
+    ),
+    ratchetIncreasePct: savedNumber(
+      ruleMeta?.ratchetIncreasePct,
+      defaults.ratchetIncreasePct,
+    ),
+    floorPct: savedNumber(ruleMeta?.floorPct, defaults.floorPct),
+    ceilingPct: savedNumber(ruleMeta?.ceilingPct, defaults.ceilingPct),
+    upperRateThreshold: savedNumber(
+      ruleMeta?.upperRateThreshold,
+      defaults.upperRateThreshold,
+    ),
+    upperCutPct: savedNumber(ruleMeta?.upperCutPct, defaults.upperCutPct),
+    lowerRateThreshold: savedNumber(
+      ruleMeta?.lowerRateThreshold,
+      defaults.lowerRateThreshold,
+    ),
+    lowerIncreasePct: savedNumber(
+      ruleMeta?.lowerIncreasePct,
+      defaults.lowerIncreasePct,
+    ),
+  };
+}
+
 function taxBandFromMeta(
   bandMeta: MonteCarloTaxBandMeta,
   index: number,
 ): MonteCarloTaxBand {
-  const defaults = createMonteCarloTaxBand(bandMeta.id || `band-${index + 1}`);
+  const defaults = createMonteCarloTaxBand(savedId(bandMeta.id, 'band', index));
   return {
     ...defaults,
-    from: bandMeta.from ?? defaults.from,
-    rate: bandMeta.rate ?? defaults.rate,
+    from: savedNumber(bandMeta.from, defaults.from),
+    rate: savedNumber(bandMeta.rate, defaults.rate),
   };
 }
 
@@ -960,13 +1158,16 @@ function spendingPhaseFromMeta(
   index: number,
 ): MonteCarloSpendingPhase {
   const defaults = createMonteCarloSpendingPhase(
-    phaseMeta.id || `phase-${index + 1}`,
+    savedId(phaseMeta.id, 'phase', index),
   );
   return {
     ...defaults,
-    name: phaseMeta.name ?? defaults.name,
-    fromAge: phaseMeta.fromAge ?? null,
-    annualWithdrawal: phaseMeta.annualWithdrawal ?? defaults.annualWithdrawal,
+    name: savedText(phaseMeta.name, defaults.name),
+    fromAge: savedNumberOrNull(phaseMeta.fromAge),
+    annualWithdrawal: savedNumber(
+      phaseMeta.annualWithdrawal,
+      defaults.annualWithdrawal,
+    ),
   };
 }
 
@@ -975,19 +1176,26 @@ function contributionFromMeta(
   index: number,
 ): MonteCarloContribution {
   const defaults = createMonteCarloContribution(
-    contributionMeta.id || `contribution-${index + 1}`,
-    contributionMeta.potId ?? '',
+    savedId(contributionMeta.id, 'contribution', index),
+    savedText(contributionMeta.potId, ''),
   );
   return {
     ...defaults,
-    name: contributionMeta.name ?? defaults.name,
-    fromAge: contributionMeta.fromAge ?? null,
-    toAge: contributionMeta.toAge ?? null,
-    annualAmount: contributionMeta.annualAmount ?? defaults.annualAmount,
-    adjustsWithInflation:
-      contributionMeta.adjustsWithInflation ?? defaults.adjustsWithInflation,
-    sourceIncomeStreamId: contributionMeta.sourceIncomeStreamId ?? null,
-    beforeTax: contributionMeta.beforeTax ?? defaults.beforeTax,
+    name: savedText(contributionMeta.name, defaults.name),
+    fromAge: savedNumberOrNull(contributionMeta.fromAge),
+    toAge: savedNumberOrNull(contributionMeta.toAge),
+    annualAmount: savedNumber(
+      contributionMeta.annualAmount,
+      defaults.annualAmount,
+    ),
+    adjustsWithInflation: savedBoolean(
+      contributionMeta.adjustsWithInflation,
+      defaults.adjustsWithInflation,
+    ),
+    sourceIncomeStreamId: savedTextOrNull(
+      contributionMeta.sourceIncomeStreamId,
+    ),
+    beforeTax: savedBoolean(contributionMeta.beforeTax, defaults.beforeTax),
   };
 }
 
@@ -996,19 +1204,26 @@ function incomeStreamFromMeta(
   index: number,
 ): MonteCarloIncomeStream {
   const defaults = createMonteCarloIncomeStream(
-    incomeStreamMeta.id || `income-${index + 1}`,
+    savedId(incomeStreamMeta.id, 'income', index),
   );
   return {
     ...defaults,
-    name: incomeStreamMeta.name ?? defaults.name,
-    fromAge: incomeStreamMeta.fromAge ?? null,
-    toAge: incomeStreamMeta.toAge ?? null,
-    annualAmount: incomeStreamMeta.annualAmount ?? defaults.annualAmount,
-    adjustsWithInflation:
-      incomeStreamMeta.adjustsWithInflation ?? defaults.adjustsWithInflation,
-    taxRate: incomeStreamMeta.taxRate ?? defaults.taxRate,
-    taxableFraction:
-      incomeStreamMeta.taxableFraction ?? defaults.taxableFraction,
+    name: savedText(incomeStreamMeta.name, defaults.name),
+    fromAge: savedNumberOrNull(incomeStreamMeta.fromAge),
+    toAge: savedNumberOrNull(incomeStreamMeta.toAge),
+    annualAmount: savedNumber(
+      incomeStreamMeta.annualAmount,
+      defaults.annualAmount,
+    ),
+    adjustsWithInflation: savedBoolean(
+      incomeStreamMeta.adjustsWithInflation,
+      defaults.adjustsWithInflation,
+    ),
+    taxRate: savedNumber(incomeStreamMeta.taxRate, defaults.taxRate),
+    taxableFraction: savedNumber(
+      incomeStreamMeta.taxableFraction,
+      defaults.taxableFraction,
+    ),
   };
 }
 
@@ -1023,62 +1238,84 @@ function lumpSumFromMeta(
   index: number,
 ): MonteCarloLumpSum {
   const defaults = createMonteCarloLumpSum(
-    lumpSumMeta.id || `lump-sum-${index + 1}`,
+    savedId(lumpSumMeta.id, 'lump-sum', index),
     lumpSumMeta.age,
   );
   return {
     ...defaults,
-    name: lumpSumMeta.name ?? defaults.name,
-    amount: lumpSumMeta.amount ?? defaults.amount,
-    adjustsWithInflation:
-      lumpSumMeta.adjustsWithInflation ?? defaults.adjustsWithInflation,
-    sourcePotId: lumpSumMeta.sourcePotId ?? null,
-    taxRate: lumpSumMeta.taxRate ?? defaults.taxRate,
-    taxableFraction: lumpSumMeta.taxableFraction ?? defaults.taxableFraction,
+    name: savedText(lumpSumMeta.name, defaults.name),
+    amount: savedNumber(lumpSumMeta.amount, defaults.amount),
+    adjustsWithInflation: savedBoolean(
+      lumpSumMeta.adjustsWithInflation,
+      defaults.adjustsWithInflation,
+    ),
+    sourcePotId: savedTextOrNull(lumpSumMeta.sourcePotId),
+    taxRate: savedNumber(lumpSumMeta.taxRate, defaults.taxRate),
+    taxableFraction: savedNumber(
+      lumpSumMeta.taxableFraction,
+      defaults.taxableFraction,
+    ),
   };
 }
 
 export function monteCarloConfigFromMeta(
   meta: MonteCarloWidget['meta'] | undefined,
 ): MonteCarloConfig {
+  const defaults = MONTE_CARLO_DEFAULTS;
+  const pots = savedList(meta?.pots);
+  const spendingPhases = savedList(meta?.spendingPhases);
+  const taxBands = savedList(meta?.taxBands);
   return {
-    pots: meta?.pots?.length
-      ? meta.pots.map(potFromMeta)
-      : MONTE_CARLO_DEFAULTS.pots,
-    withdrawalStrategy:
-      meta?.withdrawalStrategy ?? MONTE_CARLO_DEFAULTS.withdrawalStrategy,
-    returnModel: meta?.returnModel ?? MONTE_CARLO_DEFAULTS.returnModel,
-    withdrawalRule: { ...WITHDRAWAL_RULE_DEFAULTS, ...meta?.withdrawalRule },
-    minimumSpending:
-      meta?.minimumSpending ?? MONTE_CARLO_DEFAULTS.minimumSpending,
-    spendingPhases: meta?.spendingPhases?.length
-      ? meta.spendingPhases.map(spendingPhaseFromMeta)
+    pots: pots.length ? pots.map(potFromMeta) : defaults.pots,
+    withdrawalStrategy: savedOption(
+      meta?.withdrawalStrategy,
+      WITHDRAWAL_STRATEGIES,
+      defaults.withdrawalStrategy,
+    ),
+    returnModel: savedOption(
+      meta?.returnModel,
+      RETURN_MODELS,
+      defaults.returnModel,
+    ),
+    withdrawalRule: withdrawalRuleFromMeta(meta?.withdrawalRule),
+    minimumSpending: savedNumber(
+      meta?.minimumSpending,
+      defaults.minimumSpending,
+    ),
+    spendingPhases: spendingPhases.length
+      ? spendingPhases.map(spendingPhaseFromMeta)
       : [createMonteCarloSpendingPhase('phase-1')],
-    contributions: meta?.contributions?.length
-      ? meta.contributions.map(contributionFromMeta)
-      : [],
-    incomeStreams: meta?.incomeStreams?.length
-      ? meta.incomeStreams.map(incomeStreamFromMeta)
-      : [],
+    contributions: savedList(meta?.contributions).map(contributionFromMeta),
+    incomeStreams: savedList(meta?.incomeStreams).map(incomeStreamFromMeta),
     // A lump sum without an age has no year to land in, so it is dropped
     // rather than guessed
-    lumpSums: (meta?.lumpSums ?? []).filter(hasLumpSumAge).map(lumpSumFromMeta),
+    lumpSums: savedList(meta?.lumpSums)
+      .filter(hasLumpSumAge)
+      .map(lumpSumFromMeta),
+    // Null is a setting of its own (flat withdrawals), so only a missing
+    // or unusable value takes the default
     inflationMean:
-      meta?.inflationMean !== undefined
-        ? meta.inflationMean
-        : MONTE_CARLO_DEFAULTS.inflationMean,
-    inflationStdDev:
-      meta?.inflationStdDev ?? MONTE_CARLO_DEFAULTS.inflationStdDev,
-    taxModel: meta?.taxModel ?? MONTE_CARLO_DEFAULTS.taxModel,
-    taxBands: meta?.taxBands?.length
-      ? meta.taxBands.map(taxBandFromMeta)
+      meta?.inflationMean === null
+        ? null
+        : (savedNumberOrNull(meta?.inflationMean) ?? defaults.inflationMean),
+    inflationStdDev: savedNumber(
+      meta?.inflationStdDev,
+      defaults.inflationStdDev,
+    ),
+    taxModel: savedOption(meta?.taxModel, TAX_MODELS, defaults.taxModel),
+    taxBands: taxBands.length
+      ? taxBands.map(taxBandFromMeta)
       : [createMonteCarloTaxBand('band-1')],
-    currentAge: meta?.currentAge ?? MONTE_CARLO_DEFAULTS.currentAge,
-    targetAge: meta?.targetAge ?? MONTE_CARLO_DEFAULTS.targetAge,
-    simulationCount:
-      meta?.simulationCount ?? MONTE_CARLO_DEFAULTS.simulationCount,
-    historicalBlockLength:
-      meta?.historicalBlockLength ?? MONTE_CARLO_DEFAULTS.historicalBlockLength,
+    currentAge: savedNumber(meta?.currentAge, defaults.currentAge),
+    targetAge: savedNumber(meta?.targetAge, defaults.targetAge),
+    simulationCount: savedNumber(
+      meta?.simulationCount,
+      defaults.simulationCount,
+    ),
+    historicalBlockLength: savedNumber(
+      meta?.historicalBlockLength,
+      defaults.historicalBlockLength,
+    ),
   };
 }
 
