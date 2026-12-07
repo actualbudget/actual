@@ -15,7 +15,6 @@ import { closeBudget } from '#budgetfiles/budgetfilesSlice';
 import { useContextMenu } from '#hooks/useContextMenu';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useNavigate } from '#hooks/useNavigate';
-import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
 type BudgetNameProps = {
@@ -71,12 +70,6 @@ function EditableBudgetName() {
         name: 'settings',
         text: t('Settings'),
         onClick: () => void navigate('/settings'),
-      },
-      Platform.isElectron && {
-        name: 'loadBackup',
-        text: t('Load Backup…'),
-        onClick: () =>
-          dispatch(pushModal({ modal: { name: 'load-backup', options: {} } })),
       },
       {
         name: 'close',
