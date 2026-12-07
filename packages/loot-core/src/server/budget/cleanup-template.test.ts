@@ -203,10 +203,11 @@ describe('cleanupTemplate - sink distribution rounding', () => {
     });
   }
 
-  function sinkAmounts() {
-    return ['sink-1', 'sink-2', 'sink-3'].map(
-      id => budgetedFor(id)[0]?.amount ?? 0,
-    );
+  function sinkAmounts(): number[] {
+    return ['sink-1', 'sink-2', 'sink-3'].map(id => {
+      const amount = budgetedFor(id)[0]?.amount;
+      return typeof amount === 'number' ? amount : 0;
+    });
   }
 
   test('group sinks never receive more than the available amount', async () => {
