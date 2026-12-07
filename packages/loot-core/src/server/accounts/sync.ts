@@ -813,6 +813,64 @@ export async function reconcileTransactions(
   };
 }
 
+// Removes duplicate bank-sync imports that slipped in when two clients
+// imported the same bank transactions at the same time.
+//
+// Two clients that both find a sync due in the same minute each fetch
+// from the bank and match against their own local database, which does
+// not yet contain the other client's rows. Both insert, and CRDT merging
+// keeps both rows: they have different ids and nothing is unique on
+// `(account, financial_id)`. The duplicates only become visible locally
+// once the other client's messages arrive in a budget sync, so this runs
+// after a sync merges remote messages (see the `sync` handler).
+//
+// Within each duplicate group the row with the smallest id is kept, so
+// every client that sees the same merged state picks the same survivor
+// and converges instead of tombstoning different rows. Split children of
+// a tombstoned parent go with it (`batchUpdateTransactions` expands
+// `deleted` to children).
+//
+// Only rows that came from a bank sync are considered (`raw_synced_data`
+// is set by `normalizeBankSyncTransactions`). File imports also carry an
+// `imported_id`, and the import preview deliberately lets a user force-add
+// a transaction that already exists — those duplicates are the user's
+// choice and must not be cleaned up here.
+export async function dedupeBankSyncTransactions(): Promise<string[]> {
+  const rows = await db.all<{
+    id: string;
+    acct: string;
+    financial_id: string;
+  }>(
+    `SELECT id, acct, financial_id FROM transactions
+     WHERE tombstone = 0 AND isChild = 0
+       AND financial_id IS NOT NULL AND raw_synced_data IS NOT NULL
+     ORDER BY acct, financial_id, id`,
+  );
+
+  const toDelete: string[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (
+      rows[i].acct === rows[i - 1].acct &&
+      rows[i].financial_id === rows[i - 1].financial_id
+    ) {
+      // Rows are ordered by id within each group, so the first row of a
+      // group (the smallest id) is kept and every later one is removed.
+      toDelete.push(rows[i].id);
+    }
+  }
+
+  if (toDelete.length === 0) {
+    return [];
+  }
+
+  logger.log('Removing duplicate bank-sync transactions:', toDelete);
+  await batchUpdateTransactions({
+    deleted: toDelete.map(id => ({ id })),
+  });
+
+  return toDelete;
+}
+
 // Ranks fuzzy-match candidates by distance from transaction date, nearest first.
 // On a same-distance tie, a candidate that already carries its own imported_id
 // (from a previous, unrelated sync) ranks after one that doesn't. Without this
