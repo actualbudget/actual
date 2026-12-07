@@ -283,8 +283,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     if (discardOnBlur && !isApplyingRef.current) {
       revertToValue();
     } else {
-      onChangeAmount(liveValue);
-      followAmountSign();
+      evaluate();
       if (value !== liveValue) {
         onChange?.(liveValue);
       }
@@ -427,6 +426,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   });
   const { textAlign, ...boxStyle } = style ?? {};
 
+  const stateAttributes = {
+    ...(focused && iosInitialInteraction && { 'data-focused': true }),
+    ...(props.disabled && { 'data-disabled': true }),
+  };
   // A signed amount's input sits in a box with the sign button, and one with
   // a sign prefix in a box with the sign; both boxes are styled as the input
   let inputClassName = prefixedInputClassName;
@@ -516,15 +519,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       className={inputClassName}
       style={{ scrollMarginTop: 100, ...inputStyle }}
       disabled={props.disabled}
-      {...{
-        ...(focused &&
-          iosInitialInteraction && {
-            'data-focused': true,
-          }),
-        ...(props.disabled && {
-          'data-disabled': true,
-        }),
-      }}
+      {...stateAttributes}
     />
   );
 
@@ -586,8 +581,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
               : calculatorAmountNormalStyle),
             ...boxStyle,
           }}
-          {...(focused && iosInitialInteraction && { 'data-focused': true })}
-          {...(props.disabled && { 'data-disabled': true })}
+          {...stateAttributes}
           // A tap beside the amount edits it, and does not end an edit. iOS
           // moves focus on the mousedown that follows a tap, whatever was
           // done on pointerdown, so this is handled on mousedown.
