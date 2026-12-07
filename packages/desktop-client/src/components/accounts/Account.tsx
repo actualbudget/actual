@@ -171,11 +171,19 @@ function AllTransactions({
     }
 
     if (isDateAscending) {
-      // Keep posted rows before projected rows on the same day. The stable
-      // sort preserves the existing order within each set of rows.
-      return transactions
-        .concat(previewTransactions)
-        .sort((a, b) => a.date.localeCompare(b.date));
+      const groups: [TransactionEntity, ...TransactionEntity[]][] = [];
+      for (const transaction of transactions.concat(previewTransactions)) {
+        const group = groups.at(-1);
+        if (transaction.is_child && group) {
+          group.push(transaction);
+        } else {
+          groups.push([transaction]);
+        }
+      }
+
+      // Split children follow their parent even if a rule gave them a different
+      // date. The stable sort keeps posted rows before previews on the same day.
+      return groups.sort(([a], [b]) => a.date.localeCompare(b.date)).flat();
     }
 
     return previewTransactions.concat(transactions);
