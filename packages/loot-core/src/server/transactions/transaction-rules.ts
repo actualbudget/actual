@@ -1,7 +1,7 @@
 // @ts-strict-ignore
 
 import { logger } from '#platform/server/log';
-import { aqlQuery, escapeAqlString, schemaConfig } from '#server/aql';
+import { aqlQuery, schemaConfig } from '#server/aql';
 import * as db from '#server/db';
 import {
   getAccount,
@@ -37,7 +37,7 @@ import {
   parseDate,
   subDays,
 } from '#shared/months';
-import { q } from '#shared/query';
+import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';

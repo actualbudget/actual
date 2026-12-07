@@ -1,6 +1,6 @@
-import { aqlQuery, unescapeAqlString } from '#server/aql';
+import { aqlQuery } from '#server/aql';
 import { conditionsToAQL } from '#server/transactions/transaction-rules';
-import { q } from '#shared/query';
+import { q, unescapeAqlString } from '#shared/query';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
 
 import { getAccountRestrictionMode } from './forecast-accounts';

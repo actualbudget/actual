@@ -1,4 +1,5 @@
 import { getNormalisedString } from '#shared/normalisation';
+import { unescapeAqlString } from '#shared/query';
 import type { QueryState } from '#shared/query';
 
 // @ts-strict-ignore
@@ -456,16 +457,6 @@ function getCompileError(error, stack) {
 }
 
 //// Compiler
-
-export function escapeAqlString(value: string) {
-  return value
-    .replace(/\\(?=[$:])/g, '\\\\')
-    .replace(/^[$:]/, match => '\\' + match);
-}
-
-export function unescapeAqlString(value: string) {
-  return value.replace(/\\([$:])/g, '$1');
-}
 
 function compileLiteral(value) {
   if (value === undefined) {
