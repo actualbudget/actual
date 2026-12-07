@@ -94,6 +94,34 @@ test.describe('Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
+  test('sorts scheduled previews with posted transactions when Date is oldest first', async () => {
+    await navigation.createAccount({
+      name: 'Schedule sort',
+      offBudget: false,
+      balance: 100,
+    });
+    await navigation.goToSchedulesPage();
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'Schedule sort',
+      amount: 25,
+    });
+    await scheduleEditModal.add();
+
+    const accountPage = await navigation.goToAccountPage('Schedule sort');
+    const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
+    await expect(accountPage.getNthTransaction(0).category).toHaveText('Due');
+    await dateHeader.click();
+    await expect(accountPage.getNthTransaction(0).category).toHaveText('Due');
+    await dateHeader.click();
+
+    await expect(accountPage.getNthTransaction(0).payee).toHaveText(
+      'Starting Balance',
+    );
+    await expect(accountPage.getNthTransaction(1).category).toHaveText('Due');
+  });
+
   test('clamps day 31 to the last day of shorter months', async () => {
     const scheduleEditModal = await schedulesPage.addNewSchedule();
     await scheduleEditModal.fill({
