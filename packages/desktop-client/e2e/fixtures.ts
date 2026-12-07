@@ -67,6 +67,13 @@ const storageBackendInitScript = ({
  * gets them automatically; tests that create their own context (several
  * tabs sharing storage) call this themselves.
  */
+// A user agent without "playwright" in it, so the app uses the SharedWorker
+// coordinator (leader tab plus followers) instead of a worker per tab. Tests
+// that open a second tab on the same budget need it: with a worker per tab,
+// the second tab cannot open the budget the first one holds.
+export const CHROME_USER_AGENT =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+
 export async function addE2EInitScripts(target: Page | BrowserContext) {
   await target.addInitScript(disableAnimationsInitScript);
   if (E2E_STORAGE_BACKEND) {

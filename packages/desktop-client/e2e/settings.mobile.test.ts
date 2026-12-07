@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test';
 
-import { expect, test } from './fixtures';
+import { addE2EInitScripts, CHROME_USER_AGENT, expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { MobileNavigation } from './page-models/mobile-navigation';
 import { MobileTransactionEntryPage } from './page-models/mobile-transaction-entry-page';
@@ -105,11 +105,13 @@ test.describe('Mobile Settings', () => {
 
   // The installed app's "Add transaction" shortcut and a new tab both open
   // with no earlier history. This needs a context that can hold a second tab
-  // with the same budget open.
+  // with the same budget open, as a follower of the first.
   async function openFreshTransactionStartPageTab(browser: Browser) {
     const context = await browser.newContext({
       viewport: { width: 350, height: 600 },
+      userAgent: CHROME_USER_AGENT,
     });
+    await addE2EInitScripts(context);
     const setupTab = await context.newPage();
     await setupTab.goto('/');
     await new ConfigurationPage(setupTab).createTestFile();
@@ -126,7 +128,10 @@ test.describe('Mobile Settings', () => {
         window.open('/', '_blank', 'noopener');
       }),
     ]);
-    await expect(freshTab).toHaveURL(/\/transactions\/new$/);
+    // A follower tab loads the budget from the leader, which can be slow
+    await expect(freshTab).toHaveURL(/\/transactions\/new$/, {
+      timeout: 60_000,
+    });
     const transactionEntryPage = new MobileTransactionEntryPage(freshTab);
     // The heading also shows while the budget is still loading, so wait for
     // the form itself: it is what adds the budget behind it in the history

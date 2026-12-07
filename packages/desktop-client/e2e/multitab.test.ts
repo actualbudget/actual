@@ -1,15 +1,10 @@
 import type { BrowserContext, Page } from '@playwright/test';
 
-import { addE2EInitScripts, expect, test } from './fixtures';
+import { addE2EInitScripts, CHROME_USER_AGENT, expect, test } from './fixtures';
 import type { AccountPage } from './page-models/account-page';
 import { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
-
-// A user agent without "playwright" in it, so the app uses the SharedWorker
-// coordinator (leader tab plus followers) instead of a worker per tab
-const CHROME_USER_AGENT =
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
 async function addTransactionAndCheck(page: Page, notes: string) {
   const accountPage = await new Navigation(page).goToAccountPage(
