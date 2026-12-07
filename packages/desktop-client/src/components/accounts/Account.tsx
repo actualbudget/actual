@@ -334,6 +334,10 @@ class AccountInternal extends PureComponent<
   // Counts applyFilters calls, so a call that is still waiting on the
   // backend can tell a newer call has replaced its filters.
   filtersRequestId = 0;
+  // The conditions an applyFilters call is still converting, so actions that
+  // reapply the current filters (sorting, the and/or toggle) reapply these
+  // rather than the ones on screen, which would cancel the pending call.
+  pendingFilterConditions: ConditionEntity[] | null = null;
 
   constructor(props: AccountInternalProps) {
     super(props);
@@ -639,6 +643,7 @@ class AccountInternal extends PureComponent<
     if (this.props.accountId !== nextProps.accountId) {
       // Discard any filter request still pending for the previous account.
       this.filtersRequestId++;
+      this.pendingFilterConditions = null;
       this.pendingFocusId = getFocusTransactionId(nextProps.location);
       this.setState(
         {
@@ -1011,7 +1016,7 @@ class AccountInternal extends PureComponent<
         break;
       case 'remove-sorting': {
         this.setState({ sort: null }, () => {
-          const filterConditions = this.state.filterConditions;
+          const filterConditions = this.getLatestFilterConditions();
           if (filterConditions.length > 0) {
             void this.applyFilters([...filterConditions]);
           } else {
@@ -1580,7 +1585,7 @@ class AccountInternal extends PureComponent<
       filterConditionsOp: value,
       filterId: { ...state.filterId, status: 'changed' } as SavedFilter,
     }));
-    void this.applyFilters([...this.state.filterConditions]);
+    void this.applyFilters([...this.getLatestFilterConditions()]);
     if (this.state.search !== '') {
       this.onSearch(this.state.search);
     }
@@ -1732,8 +1737,14 @@ class AccountInternal extends PureComponent<
     }
   };
 
+  // The filters to reapply: the pending ones if a change is still loading.
+  getLatestFilterConditions() {
+    return this.pendingFilterConditions ?? this.state.filterConditions;
+  }
+
   applyFilters = async (conditions: ConditionEntity[]) => {
     const requestId = ++this.filtersRequestId;
+    this.pendingFilterConditions = conditions.length > 0 ? conditions : null;
     if (conditions.length > 0) {
       const filteredCustomQueryFilters: Partial<RuleConditionEntity>[] =
         conditions.filter(cond => !isTransactionFilterEntity(cond));
@@ -1752,6 +1763,7 @@ class AccountInternal extends PureComponent<
       if (requestId !== this.filtersRequestId) {
         return;
       }
+      this.pendingFilterConditions = null;
       const conditionsOpKey =
         this.state.filterConditionsOp === 'or' ? '$or' : '$and';
       this.currentQuery = this.rootQuery.filter({
@@ -1789,7 +1801,7 @@ class AccountInternal extends PureComponent<
     prevField?: string,
     prevAscDesc?: 'asc' | 'desc',
   ) => {
-    const filterConditions = this.state.filterConditions;
+    const filterConditions = this.getLatestFilterConditions();
     const isFiltered = filterConditions.length > 0;
     const sortField = getField(!field ? this.state.sort?.field : field);
     const sortAscDesc = !ascDesc ? this.state.sort?.ascDesc : ascDesc;
