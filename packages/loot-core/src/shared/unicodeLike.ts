@@ -30,6 +30,10 @@ function likePatternToRegex(pattern: string): RegExp {
   return new RegExp(regexStr, 'i');
 }
 
+export function escapeLikePattern(text: string): string {
+  return text.replace(/[\\%?]/g, '\\$&');
+}
+
 export function unicodeLike(
   pattern: string | null,
   value: string | null,
