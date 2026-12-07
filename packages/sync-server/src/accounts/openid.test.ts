@@ -130,13 +130,32 @@ describe('isValidRedirectUrl', () => {
     expect(isValidRedirectUrl('https://actual.example:5006')).toBe(true);
     expect(isValidRedirectUrl('https://actual.example')).toBe(false);
   });
+
+  // A server configured with a plain HTTP address is often reached through a
+  // proxy that adds HTTPS, on the default port of each.
+  it('accepts HTTPS on the default port for a server configured with HTTP on its default port', () => {
+    getAccountDb().mutate(
+      "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+      [JSON.stringify({ server_hostname: 'http://actual.example' })],
+    );
+
+    expect(isValidRedirectUrl('https://actual.example')).toBe(true);
+    expect(isValidRedirectUrl('https://actual.example:8443')).toBe(false);
+  });
 });
 
 it('accepts a login state only once', async () => {
   const start = await loginWithOpenIdSetup('https://actual.example');
   const state = new URL(start.url ?? '').searchParams.get('state');
 
-  await loginWithOpenIdFinalize({ code: 'code', state });
+  // An existing user, so that the first attempt completes the login.
+  provider.userinfo.mockResolvedValue({
+    sub: 'fixed-id',
+    preferred_username: 'admin',
+  });
+
+  const first = await loginWithOpenIdFinalize({ code: 'code', state });
+  expect(first.url).toContain('https://actual.example/openid-cb?token=');
 
   expect(await loginWithOpenIdFinalize({ code: 'code', state })).toEqual({
     error: 'invalid-or-expired-state',
