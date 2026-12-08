@@ -77,9 +77,14 @@ export function PercentInput({
     // Normalize a pasted '.' decimal (e.g. '12.5%') to ',' first, unless
     // a ',' is already present, in which case '.' is a thousands
     // separator (dot-comma '1.000,33') and the filter below drops it.
-    const { decimalSeparator } = getNumberFormat();
+    // Likewise, when '.' is the configured thousands separator, a pasted
+    // grouping like '1.000' is one thousand, not a decimal, so leave it
+    // for the filter to drop the '.' instead of normalizing it to '1,000'.
+    const { decimalSeparator, thousandsSeparator } = getNumberFormat();
+    const isThousandsGrouping =
+      thousandsSeparator === '.' && /^\d{1,3}(\.\d{3})+%?$/.test(val.trim());
     const normalized =
-      decimalSeparator === ',' && !val.includes(',')
+      decimalSeparator === ',' && !val.includes(',') && !isThousandsGrouping
         ? val.replace('.', ',')
         : val;
     const number = normalized.replace(
