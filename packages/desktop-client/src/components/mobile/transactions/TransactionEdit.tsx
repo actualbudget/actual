@@ -923,11 +923,21 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       ) => {
         let newTransaction = { ...serializedTransaction, [name]: value };
         const alsoChangedFields: Array<keyof TransactionEntity> = [];
-        if (isReviewTagEnabled && name === 'category') {
-          newTransaction = markReviewedOnCategoryChange(
+        // Moving a transaction to an off-budget account clears its category
+        // (the server does that on save), which marks it reviewed like any
+        // other category change.
+        const isOffBudgetMove =
+          name === 'account' &&
+          typeof value === 'string' &&
+          !!accountsById?.[value]?.offbudget;
+        if (isReviewTagEnabled && (name === 'category' || isOffBudgetMove)) {
+          const { notes } = markReviewedOnCategoryChange(
             serializedTransaction,
-            newTransaction,
+            isOffBudgetMove
+              ? { ...newTransaction, category: undefined }
+              : newTransaction,
           );
+          newTransaction = { ...newTransaction, notes };
           if (newTransaction.notes !== serializedTransaction.notes) {
             // Only the updated field is saved unless listed here.
             alsoChangedFields.push('notes');
@@ -944,7 +954,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           hasAccountChanged.current = serializedTransaction.account !== value;
         }
       },
-      [isReviewTagEnabled, onClearActiveEdit, onUpdate],
+      [accountsById, isReviewTagEnabled, onClearActiveEdit, onUpdate],
     );
 
     const onUnlockReconciledInner = useCallback(
