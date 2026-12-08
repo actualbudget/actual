@@ -414,6 +414,73 @@ describe('schedules', () => {
         ),
       ).toBe('2024-03-08');
     });
+
+    it('clamps the lookback for an every-2-days isapprox schedule', () => {
+      expect(
+        getScheduleOccurrenceMatchStartDate(
+          {
+            posts_transaction: false,
+            _conditions: [
+              {
+                op: 'isapprox',
+                field: 'date',
+                value: { start: '2024-03-02', frequency: 'daily', interval: 2 },
+              },
+            ],
+          },
+          occurrenceDate,
+        ),
+      ).toBe('2024-03-09');
+    });
+
+    it('accounts for skipWeekend when clamping the lookback', () => {
+      const afterWeekend = {
+        posts_transaction: false,
+        _conditions: [
+          {
+            op: 'isapprox' as const,
+            field: 'date' as const,
+            value: {
+              start: '2024-03-01',
+              frequency: 'daily' as const,
+              skipWeekend: true,
+              weekendSolveMode: 'after' as const,
+            },
+          },
+        ],
+      };
+
+      // 2024-03-11 is Monday (Sat/Sun moved to Monday), previous occurrence was Friday 2024-03-08.
+      expect(
+        getScheduleOccurrenceMatchStartDate(afterWeekend, '2024-03-11'),
+      ).toBe('2024-03-09');
+      // 2024-03-12 is Tuesday, previous occurrence was Monday 2024-03-11.
+      expect(
+        getScheduleOccurrenceMatchStartDate(afterWeekend, '2024-03-12'),
+      ).toBe('2024-03-12');
+    });
+
+    it('falls back to the default lookback for an invalid recurring date config', () => {
+      const invalidDateValue: Record<string, unknown> = {
+        start: '2024-03-01',
+        frequency: 'invalid',
+      };
+      expect(
+        getScheduleOccurrenceMatchStartDate(
+          {
+            posts_transaction: false,
+            _conditions: [
+              {
+                op: 'isapprox',
+                field: 'date',
+                value: invalidDateValue,
+              },
+            ],
+          },
+          occurrenceDate,
+        ),
+      ).toBe('2024-03-08');
+    });
   });
 
   describe('indexPostedScheduleTransactions', () => {
