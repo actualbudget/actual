@@ -1,6 +1,10 @@
 import MockDate from 'mockdate';
 
-import type { RuleConditionEntity, ScheduleEntity } from '#types/models';
+import type {
+  RecurConfig,
+  RuleConditionEntity,
+  ScheduleEntity,
+} from '#types/models';
 
 import * as monthUtils from './months';
 import {
@@ -461,9 +465,9 @@ describe('schedules', () => {
     });
 
     it('falls back to the default lookback for an invalid recurring date config', () => {
-      const invalidDateValue: Record<string, unknown> = {
+      const invalidDateValue: RecurConfig = {
         start: '2024-03-01',
-        frequency: 'invalid',
+        frequency: 'invalid' as RecurConfig['frequency'],
       };
       expect(
         getScheduleOccurrenceMatchStartDate(
