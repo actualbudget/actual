@@ -177,6 +177,48 @@ describe('bank sync review tag', () => {
     ]);
   });
 
+  test('does not tag the history of an existing account when linking it', async () => {
+    enableReviewTag();
+    const manualId = await db.insertAccount({
+      id: 'acct-manual',
+      name: 'Manual checking',
+    });
+    await db.insertTransaction({
+      account: manualId,
+      amount: -700,
+      date: '2017-09-20',
+    });
+    mockHandlers['/simplefin/transactions'] = () => ({
+      transactions: { all: [HISTORY, COFFEE], booked: [], pending: [] },
+      balances: [],
+      startingBalance: 0,
+    });
+
+    await accountsApp.handlers['simplefin-accounts-link']({
+      externalAccount: {
+        account_id: 'sf-account-2',
+        name: 'Checking',
+        balance: 0,
+        orgId: 'bank-1',
+      },
+      upgradingId: manualId,
+    });
+
+    const transactions = await db.all<
+      Pick<db.DbViewTransactionInternal, 'imported_id' | 'notes'>
+    >(
+      `SELECT imported_id, notes FROM v_transactions_internal
+       WHERE account = ? AND tombstone = 0 AND starting_balance_flag = 0
+       ORDER BY date`,
+      [manualId],
+    );
+    expect(transactions).toEqual([
+      { imported_id: null, notes: null },
+      { imported_id: 'tx-0', notes: null },
+      { imported_id: 'tx-a', notes: null },
+    ]);
+  });
+
   test('keeps notes set by rules and appends the tag', async () => {
     enableReviewTag();
     await sync([HISTORY]);
