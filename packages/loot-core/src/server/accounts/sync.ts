@@ -364,6 +364,28 @@ async function downloadAkahuTransactions(
   return retVal;
 }
 
+// Set when an existing account is linked to bank sync, and cleared once a
+// sync has saved the history that linking backfills. Until then the account's
+// syncs don't tag for review, so a first sync that fails doesn't leave its
+// retry tagging that history as new.
+function getHistoryBackfillPrefId(id: AccountEntity['id']) {
+  return `sync-history-backfill-pending-${id}` as const;
+}
+
+export async function markHistoryBackfillPending(id: AccountEntity['id']) {
+  await db.update('preferences', {
+    id: getHistoryBackfillPrefId(id),
+    value: 'true',
+  });
+}
+
+async function clearHistoryBackfillPending(id: AccountEntity['id']) {
+  await db.update('preferences', {
+    id: getHistoryBackfillPrefId(id),
+    value: 'false',
+  });
+}
+
 function getImportPending(id: string): Promise<boolean> {
   return readBoolPref(`sync-import-pending-${id}`, true);
 }
@@ -1137,7 +1159,6 @@ async function processBankSyncDownload(
   initialSync = false,
   customStartingBalance?: number,
   customStartingDate?: string,
-  isFirstSyncAfterLink = false,
 ) {
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
@@ -1150,6 +1171,11 @@ async function processBankSyncDownload(
   );
 
   const updateDates = await readBoolPref(`sync-update-dates-${id}`, false);
+
+  const isHistoryBackfillPending = await readBoolPref(
+    getHistoryBackfillPrefId(id),
+    false,
+  );
 
   /** Starting balance is actually the current balance of the account. */
   const {
@@ -1233,6 +1259,9 @@ async function processBankSyncDownload(
         strictIdChecking: useStrictIdChecking,
         updateDates,
       });
+      if (isHistoryBackfillPending) {
+        await clearHistoryBackfillPending(id);
+      }
       return {
         ...result,
         added: initialId === null ? result.added : [initialId, ...result.added],
@@ -1245,11 +1274,12 @@ async function processBankSyncDownload(
     account: id,
   }));
 
-  // The first sync of a new account returns early above, and the first
-  // sync after linking an existing account is skipped here: neither tags,
-  // since their history backfill isn't "new" to the user.
+  // The first sync of a new account returns early above, and an existing
+  // account's syncs are skipped here until one saves the history that
+  // linking it backfills: neither tags, since that history isn't "new" to
+  // the user.
   const tagNewForReview =
-    !isFirstSyncAfterLink &&
+    !isHistoryBackfillPending &&
     (await readBoolPref('flags.reviewNewTransactions', false));
 
   return runMutator(async () => {
@@ -1263,6 +1293,9 @@ async function processBankSyncDownload(
         tagNewForReview,
       },
     );
+    if (isHistoryBackfillPending && importTransactions) {
+      await clearHistoryBackfillPending(id);
+    }
 
     if (currentBalance != null) {
       await updateAccountBalance(id, currentBalance);
@@ -1281,7 +1314,6 @@ export async function syncAccount(
   customStartingDate?: string,
   customStartingBalance?: number,
   fileId?: string,
-  isFirstSyncAfterLink = false,
 ) {
   const acctRow = await db.select('accounts', id);
 
@@ -1335,7 +1367,6 @@ export async function syncAccount(
     newAccount,
     customStartingBalance,
     customStartingDate,
-    isFirstSyncAfterLink,
   );
 }
 

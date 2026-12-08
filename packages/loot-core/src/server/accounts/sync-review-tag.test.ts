@@ -219,6 +219,70 @@ describe('bank sync review tag', () => {
     ]);
   });
 
+  test('does not tag the history when retrying a link whose sync failed', async () => {
+    enableReviewTag();
+    const manualId = await db.insertAccount({
+      id: 'acct-manual',
+      name: 'Manual checking',
+    });
+    await db.insertTransaction({
+      account: manualId,
+      amount: -700,
+      date: '2017-09-20',
+    });
+    mockHandlers['/simplefin/transactions'] = () => ({
+      error_type: 'TIMED_OUT',
+      error_code: 'TIMED_OUT',
+    });
+    await expect(
+      accountsApp.handlers['simplefin-accounts-link']({
+        externalAccount: {
+          account_id: 'sf-account-2',
+          name: 'Checking',
+          balance: 0,
+          orgId: 'bank-1',
+        },
+        upgradingId: manualId,
+      }),
+    ).rejects.toMatchObject({ code: 'TIMED_OUT' });
+
+    async function retrySync(transactions: SimpleFinTransaction[]) {
+      mockHandlers['/simplefin/transactions'] = () => ({
+        'sf-account-2': {
+          transactions: { all: transactions, booked: [], pending: [] },
+          balances: [],
+          startingBalance: 0,
+        },
+        errors: {},
+      });
+      stepForwardInTime();
+      const res = await accountsApp.handlers['simplefin-batch-sync']({
+        ids: [manualId],
+      });
+      expect(res[0].res.errors).toHaveLength(0);
+    }
+
+    // The retry backfills the history without tagging it
+    await retrySync([HISTORY, COFFEE]);
+    // and later syncs tag what is new again
+    await retrySync([HISTORY, COFFEE, GROCER]);
+
+    const transactions = await db.all<
+      Pick<db.DbViewTransactionInternal, 'imported_id' | 'notes'>
+    >(
+      `SELECT imported_id, notes FROM v_transactions_internal
+       WHERE account = ? AND tombstone = 0 AND starting_balance_flag = 0
+       ORDER BY date`,
+      [manualId],
+    );
+    expect(transactions).toEqual([
+      { imported_id: null, notes: null },
+      { imported_id: 'tx-0', notes: null },
+      { imported_id: 'tx-a', notes: null },
+      { imported_id: 'tx-b', notes: '#unreviewed' },
+    ]);
+  });
+
   test('keeps notes set by rules and appends the tag', async () => {
     enableReviewTag();
     await sync([HISTORY]);
