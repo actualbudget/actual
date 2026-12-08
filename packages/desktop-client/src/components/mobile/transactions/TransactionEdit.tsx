@@ -942,6 +942,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         const isOffBudgetMove =
           name === 'account' &&
           typeof value === 'string' &&
+          value !== serializedTransaction.account &&
           !!accountsById?.[value]?.offbudget;
         let markReviewed = false;
         if (isReviewTagEnabled && (name === 'category' || isOffBudgetMove)) {
