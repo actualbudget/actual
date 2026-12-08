@@ -84,6 +84,9 @@ describe('utility functions', () => {
     expect(looselyParseAmount('1.23e2 €')).toBe(123);
     expect(looselyParseAmount('1.5 e3')).toBe(1500);
     expect(looselyParseAmount('1.5 E-3')).toBe(0.0015);
+    expect(looselyParseAmount('1.e2')).toBe(100);
+    expect(looselyParseAmount('1,e2')).toBe(100);
+    expect(looselyParseAmount('-1.E-2')).toBe(-0.01);
     // Currency codes ending in E glued to an integer have no digit before E
     // and fall through to ordinary amount parsing.
     expect(looselyParseAmount('CVE100')).toBe(100);
