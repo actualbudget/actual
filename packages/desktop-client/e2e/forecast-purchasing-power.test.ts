@@ -1,5 +1,4 @@
 import { expect, test } from './fixtures';
-import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
 
 test('shows purchasing power and preserves the nominal forecast in a saved widget', async ({
@@ -7,7 +6,15 @@ test('shows purchasing power and preserves the nominal forecast in a saved widge
 }) => {
   test.setTimeout(120_000);
   await page.goto('/');
-  await new ConfigurationPage(page).createTestFile();
+  await page.getByRole('button', { name: 'Try the demo', exact: true }).click();
+  const budget = page.getByTestId('budget-table');
+  const demoFile = page.getByRole('row', { name: /Test Budget/ });
+  // Demo creation can land on the files screen instead of opening the budget.
+  await expect(budget.or(demoFile).first()).toBeVisible({ timeout: 30_000 });
+  if (await demoFile.isVisible()) {
+    await demoFile.getByText('Test Budget', { exact: true }).click();
+  }
+  await expect(budget).toBeVisible();
   const navigation = new Navigation(page);
   const settings = await navigation.goToSettingsPage();
   await settings.enableExperimentalFeature('Balance Forecast Report');
@@ -50,7 +57,13 @@ test('shows purchasing power and preserves the nominal forecast in a saved widge
     ).toBeVisible();
   };
   await save();
-  await page.reload();
+  const reportUrl = page.url();
+  const savedDashboard = await navigation.goToReportsPage();
+  const card = await savedDashboard.getDashboardCard(/^Balance Forecast/i);
+  await expect(card).toContainText('Purchasing power:');
+  await expect(card).not.toContainText('annual inflation');
+  await expect(card.locator('.recharts-line-curve')).toBeVisible();
+  await page.goto(reportUrl);
   await expect(caption).toBeVisible();
   await page.getByRole('button', { name: 'Inflation', exact: true }).click();
   await expect(rate).toHaveValue('3');

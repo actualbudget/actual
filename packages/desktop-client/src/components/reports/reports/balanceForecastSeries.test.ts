@@ -32,6 +32,30 @@ const series: ForecastSeries[] = [
 ];
 
 describe('buildForecastSeriesChart', () => {
+  it('uses nominal amounts and dates for the low even when the adjusted chart has a different low', () => {
+    const { lines } = buildForecastSeriesChart({
+      start: '2026-10',
+      end: '2026-11',
+      granularity: 'Monthly',
+      inflation: { anchorDate: '2026-10-31', inflationRate: 1 },
+      forecasts: [
+        {
+          id: 'checking',
+          forecast: forecast([
+            ['2026-10-31', -195000],
+            ['2026-11-30', -200000],
+          ]),
+        },
+      ],
+    });
+
+    expect(lines[0].points[0].balance).toBeLessThan(lines[0].points[1].balance);
+    expect(lines[0].lowestPoint).toEqual({
+      date: '2026-11',
+      balance: -200000,
+    });
+  });
+
   it('shows every line in nominal money when an adjustment exceeds the currency limit', () => {
     const result = buildForecastSeriesChart({
       series,

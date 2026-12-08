@@ -75,7 +75,11 @@ export function ForecastSeriesSummary({
                   paddingBottom: 8,
                 }}
               >
-                <Trans>Lowest visible point</Trans>
+                {showsPurchasingPower ? (
+                  <Trans>Lowest nominal balance</Trans>
+                ) : (
+                  <Trans>Lowest visible point</Trans>
+                )}
               </th>
             )}
           </tr>

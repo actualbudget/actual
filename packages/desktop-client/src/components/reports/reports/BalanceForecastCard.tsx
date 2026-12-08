@@ -37,7 +37,6 @@ import {
 } from './balanceForecastChartData';
 import { resolveBalanceForecastRange } from './balanceForecastRange';
 import { buildForecastSeriesChart } from './balanceForecastSeries';
-import { ForecastInflationCaption } from './ForecastInflationSettings';
 import { readForecastInflation } from './forecastPurchasingPower';
 import { getForecastSeriesStyle } from './ForecastSeriesKey';
 import { ForecastSeriesSummary } from './ForecastSeriesSummary';
@@ -239,8 +238,12 @@ export function BalanceForecastCard({
                       marginTop: 4,
                     }}
                   >
-                    <Trans>Low</Trans>:{' '}
-                    {format(lowestPoint.balance, 'financial')}
+                    {activeInflation ? (
+                      <Trans>Nominal low</Trans>
+                    ) : (
+                      <Trans>Low</Trans>
+                    )}
+                    : {format(lowestPoint.balance, 'financial')}
                   </Block>
                 </PrivacyFilter>
               ) : null}
@@ -252,11 +255,6 @@ export function BalanceForecastCard({
           <Block style={{ padding: '0 20px 8px', color: theme.errorText }}>
             <Trans>Inflation adjustment unavailable</Trans>
           </Block>
-        )}
-        {activeInflation && !errorMessage && visibleChartData.length > 0 && (
-          <View style={{ padding: '0 20px 8px' }}>
-            <ForecastInflationCaption inflation={activeInflation} />
-          </View>
         )}
         {series && !errorMessage && (
           <View style={{ padding: '0 20px', minHeight: 0, flexShrink: 1 }}>

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBalanceForecastChartData,
   countForecastScheduledOccurrences,
-  getLowestChartDataPoint,
+  getLowestNominalPoint,
   getZeroCrossingGradientOffset,
 } from './balanceForecastChartData';
 
@@ -452,10 +452,10 @@ describe('getZeroCrossingGradientOffset', () => {
   });
 });
 
-describe('getLowestChartDataPoint', () => {
+describe('getLowestNominalPoint', () => {
   it('returns the lowest visible chart point', () => {
     expect(
-      getLowestChartDataPoint([
+      getLowestNominalPoint([
         { date: '2024-03', balance: 100 },
         { date: '2024-04', balance: -50 },
         { date: '2024-05', balance: 25 },
@@ -464,6 +464,6 @@ describe('getLowestChartDataPoint', () => {
   });
 
   it('returns undefined for empty chart data', () => {
-    expect(getLowestChartDataPoint([])).toBeUndefined();
+    expect(getLowestNominalPoint([])).toBeUndefined();
   });
 });

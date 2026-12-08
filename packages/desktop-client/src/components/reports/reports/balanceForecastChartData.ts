@@ -221,12 +221,15 @@ export function getZeroCrossingGradientOffset(chartData: ChartDataPoint[]) {
   return (maxBalance / (maxBalance - minBalance)) * 100;
 }
 
-export function getLowestChartDataPoint(chartData: ChartDataPoint[]) {
-  return chartData.reduce<ChartDataPoint | undefined>((lowestPoint, point) => {
-    if (!lowestPoint || point.balance < lowestPoint.balance) {
-      return point;
-    }
-
-    return lowestPoint;
-  }, undefined);
+export function getLowestNominalPoint(chartData: ChartDataPoint[]) {
+  return chartData.reduce<{ date: string; balance: number } | undefined>(
+    (lowestPoint, point) => {
+      const balance = point.nominalBalance ?? point.balance;
+      if (!lowestPoint || balance < lowestPoint.balance) {
+        return { date: point.date, balance };
+      }
+      return lowestPoint;
+    },
+    undefined,
+  );
 }

@@ -6,7 +6,7 @@ import type {
 
 import {
   buildBalanceForecastChartData,
-  getLowestChartDataPoint,
+  getLowestNominalPoint,
 } from './balanceForecastChartData';
 import { isDisplayableForecastBalance } from './forecastPurchasingPower';
 
@@ -42,7 +42,7 @@ export function buildForecastSeriesChart({
         dataKey: index === 0 ? 'balance' : `series${index}`,
         points,
         endingPoint: points.at(-1),
-        lowestPoint: getLowestChartDataPoint(points),
+        lowestPoint: getLowestNominalPoint(points),
       };
     });
   }

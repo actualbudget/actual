@@ -684,7 +684,12 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                   marginTop: 4,
                 }}
               >
-                <Trans>Lowest visible point</Trans>:{' '}
+                {activeInflation ? (
+                  <Trans>Lowest nominal balance</Trans>
+                ) : (
+                  <Trans>Lowest visible point</Trans>
+                )}
+                :{' '}
                 <FinancialText>
                   <PrivacyFilter>
                     {format(lowestPoint.balance, 'financial')}
