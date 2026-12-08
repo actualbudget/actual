@@ -23,6 +23,7 @@ import * as undo from '@actual-app/core/platform/client/undo';
 import type { UndoState } from '@actual-app/core/server/undo';
 import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
+import { isUnreviewed, setReviewed } from '@actual-app/core/shared/tags';
 import {
   makeAsNonChildTransactions,
   makeChild,
@@ -1335,10 +1336,17 @@ class AccountInternal extends PureComponent<
       return;
     }
 
+    // The review tag lives on a split's parent, where it can be reviewed, so
+    // move it there from the transactions being combined.
+    const isUnreviewedSplit =
+      this.props.isReviewTagEnabled &&
+      transactions.some(t => isUnreviewed(t.notes));
+
     const [firstTransaction] = transactions;
     const parentTransaction = {
       id: uuidv4(),
       is_parent: true,
+      ...(isUnreviewedSplit && { notes: setReviewed(null, false) }),
       cleared: transactions.every(t => !!t.cleared),
       date: firstTransaction.date,
       account: firstTransaction.account,
@@ -1347,7 +1355,10 @@ class AccountInternal extends PureComponent<
         .reduce((total, amount) => total + amount, 0),
     };
     const childTransactions = transactions.map(t =>
-      makeChild(parentTransaction, t),
+      makeChild(
+        parentTransaction,
+        isUnreviewedSplit ? { ...t, notes: setReviewed(t.notes, true) } : t,
+      ),
     );
 
     await send('transactions-batch-update', {
