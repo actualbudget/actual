@@ -1,0 +1,51 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { createTestAppStore, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
+
+import { PercentInput } from './PercentInput';
+
+function setup(numberFormat: string) {
+  const onUpdatePercent = vi.fn();
+  const store = createTestAppStore();
+  store.dispatch(mergeSyncedPrefs({ numberFormat }));
+  render(
+    <TestProviders store={store}>
+      <PercentInput value={0} onUpdatePercent={onUpdatePercent} />
+    </TestProviders>,
+  );
+  return { input: screen.getByRole('textbox'), onUpdatePercent };
+}
+
+describe('PercentInput', () => {
+  it('keeps a comma decimal separator in dot-comma format', () => {
+    const { input, onUpdatePercent } = setup('dot-comma');
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '12,5' } });
+    fireEvent.blur(input);
+
+    expect(onUpdatePercent).toHaveBeenCalledWith(12.5);
+  });
+
+  it('keeps a comma decimal separator in space-comma format', () => {
+    const { input, onUpdatePercent } = setup('space-comma');
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '12,5' } });
+    fireEvent.blur(input);
+
+    expect(onUpdatePercent).toHaveBeenCalledWith(12.5);
+  });
+
+  it('still accepts a dot decimal separator in comma-dot format', () => {
+    const { input, onUpdatePercent } = setup('comma-dot');
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '12.5' } });
+    fireEvent.blur(input);
+
+    expect(onUpdatePercent).toHaveBeenCalledWith(12.5);
+  });
+});

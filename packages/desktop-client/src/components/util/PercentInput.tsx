@@ -3,6 +3,7 @@ import type { CSSProperties, FocusEvent, FocusEventHandler, Ref } from 'react';
 
 import { Input } from '@actual-app/components/input';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
+import { getNumberFormat } from '@actual-app/core/shared/util';
 
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
@@ -63,7 +64,13 @@ export function PercentInput({
   }, [focused]);
 
   function onInputTextChange(val: string) {
-    const number = val.replace(/[^0-9.]/g, '');
+    // Keep the decimal separator for the configured number format, e.g.
+    // ',' in dot-comma/space-comma, so '12,5' is not read as '125'.
+    const { decimalSeparator } = getNumberFormat();
+    const number = val.replace(
+      decimalSeparator === ',' ? /[^0-9,]/g : /[^0-9.]/g,
+      '',
+    );
     setValue(number);
     onChangeValue?.(number);
   }
