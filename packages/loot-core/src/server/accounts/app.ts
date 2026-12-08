@@ -218,6 +218,8 @@ async function linkGoCardlessAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -226,8 +228,6 @@ async function linkGoCardlessAccount({
     bank.bank_id,
     startingDate,
     startingBalance,
-    undefined,
-    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -297,6 +297,8 @@ async function linkSimpleFinAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -306,7 +308,6 @@ async function linkSimpleFinAccount({
     startingDate,
     startingBalance,
     getPrefs()?.cloudFileId,
-    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -377,6 +378,8 @@ async function linkPluggyAiAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -386,7 +389,6 @@ async function linkPluggyAiAccount({
     startingDate,
     startingBalance,
     fileId,
-    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -453,6 +455,8 @@ async function linkAkahuAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -461,8 +465,6 @@ async function linkAkahuAccount({
     bank.bank_id,
     startingDate,
     startingBalance,
-    undefined,
-    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -540,6 +542,8 @@ async function linkEnableBankingAccount({
     throw new Error('id was not assigned in linkEnableBankingAccount');
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -548,8 +552,6 @@ async function linkEnableBankingAccount({
     bank.bank_id,
     startingDate,
     startingBalance,
-    undefined,
-    true,
   );
 
   await handleSyncResponse(syncRes, id);
