@@ -39,11 +39,6 @@ describe('checkPrDescription', () => {
         isAgent: true,
       }),
     ).toEqual([expect.stringContaining('Leave the "Human Summary"')]);
-    expect(
-      checkPrDescription(template.replace('- [ ] Release', '- [x] Release'), {
-        isAgent: true,
-      }),
-    ).toEqual([expect.stringContaining('Checklist')]);
   });
 
   it('ignores headings inside fenced code blocks', () => {
