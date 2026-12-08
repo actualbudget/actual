@@ -10,7 +10,6 @@ import { readCaCertificatesWith } from './certificates';
 // trusted for, and only while the server keeps presenting that certificate.
 
 const PROBE_TIMEOUT_MS = 10_000;
-const FINGERPRINT_PATTERN = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 
 // The real one, which acceptTrustedServerCertificates replaces.
 const connect = tls.connect;
@@ -19,6 +18,11 @@ type Endpoint = { host: string; port: number };
 
 /** SHA-256 fingerprints ("AA:BB:…") by "host:port". */
 type TrustedCertificates = Record<string, string>;
+
+// The certificate last refused for each "host:port". Only that one can be
+// trusted, as in the mobile apps, so a fingerprint the server never presented
+// cannot be pinned.
+const rejectedFingerprints = new Map<string, string>();
 
 export function getTrustedCertificatesPath() {
   const dataDir = process.env.ACTUAL_DATA_DIR;
@@ -113,15 +117,22 @@ export function getRejectedServerCertificate(
     socket.once('secureConnect', () => {
       const fingerprint =
         socket.getPeerX509Certificate()?.fingerprint256 ?? null;
+      const key = toKey(endpoint);
       const isAccepted =
         socket.authorized ||
-        readTrustedCertificates(filePath)[toKey(endpoint)] === fingerprint;
+        readTrustedCertificates(filePath)[key] === fingerprint;
+      if (!isAccepted && fingerprint) {
+        rejectedFingerprints.set(key, fingerprint);
+      }
       finish(isAccepted ? null : fingerprint);
     });
   });
 }
 
-/** Accepts that certificate, and only that one, for the server at `url`. */
+/**
+ * Accepts that certificate, and only that one, for the server at `url`. It has
+ * to be the one getRejectedServerCertificate last refused for that server.
+ */
 export function trustServerCertificate(
   filePath: string,
   url: string,
@@ -133,16 +144,15 @@ export function trustServerCertificate(
       'Only the certificate of an https:// server can be trusted',
     );
   }
-  if (
-    typeof fingerprint !== 'string' ||
-    !FINGERPRINT_PATTERN.test(fingerprint)
-  ) {
-    throw new Error('Not a SHA-256 certificate fingerprint');
+  const key = toKey(endpoint);
+  const rejectedFingerprint = rejectedFingerprints.get(key);
+  if (!rejectedFingerprint || rejectedFingerprint !== fingerprint) {
+    throw new Error('Not the certificate this server presented');
   }
 
   const trusted = {
     ...readTrustedCertificates(filePath),
-    [toKey(endpoint)]: fingerprint,
+    [key]: fingerprint,
   };
   const contents = JSON.stringify(trusted, null, 2);
   const temporaryPath = `${filePath}.tmp`;

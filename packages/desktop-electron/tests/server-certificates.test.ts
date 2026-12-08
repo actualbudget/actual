@@ -48,6 +48,24 @@ async function startServer(): Promise<TestServer> {
   };
 }
 
+// Trusts the certificate the server presents, as the app does: only one that
+// was refused can be trusted.
+async function trustPresentedCertificate({ url, fingerprint }: TestServer) {
+  assert.equal(
+    await getRejectedServerCertificate(trustedPath, url),
+    fingerprint,
+  );
+  trustServerCertificate(trustedPath, url, fingerprint);
+}
+
+// Stores a fingerprint the server does not present, which the app refuses to.
+function pinFingerprint({ url }: TestServer, fingerprint: string) {
+  fs.writeFileSync(
+    trustedPath,
+    JSON.stringify({ [new URL(url).host]: fingerprint }),
+  );
+}
+
 async function fetchFails(url: string) {
   try {
     await fetch(url, { headers: { connection: 'close' } });
@@ -98,11 +116,7 @@ test('reports nothing when there is no certificate to trust', async () => {
 });
 
 test('accepts a trusted certificate, for that server only', async () => {
-  trustServerCertificate(
-    trustedPath,
-    trustedServer.url,
-    trustedServer.fingerprint,
-  );
+  await trustPresentedCertificate(trustedServer);
 
   assert.equal(
     await getRejectedServerCertificate(trustedPath, trustedServer.url),
@@ -122,11 +136,7 @@ test('accepts a trusted certificate, for that server only', async () => {
 });
 
 test('refuses a server whose certificate is not the trusted one', async () => {
-  trustServerCertificate(
-    trustedPath,
-    trustedServer.url,
-    otherServer.fingerprint,
-  );
+  pinFingerprint(trustedServer, otherServer.fingerprint);
 
   assert.equal(
     await getRejectedServerCertificate(trustedPath, trustedServer.url),
@@ -135,9 +145,22 @@ test('refuses a server whose certificate is not the trusted one', async () => {
   assert.equal(await fetchFails(trustedServer.url), true);
 });
 
-test('only trusts a SHA-256 fingerprint of an https server', () => {
+test('only trusts the certificate an https server presented', async () => {
+  await getRejectedServerCertificate(trustedPath, trustedServer.url);
   assert.throws(() =>
-    trustServerCertificate(trustedPath, trustedServer.url, 'AA:BB'),
+    trustServerCertificate(
+      trustedPath,
+      trustedServer.url,
+      otherServer.fingerprint,
+    ),
+  );
+  // A server that was never refused.
+  assert.throws(() =>
+    trustServerCertificate(
+      trustedPath,
+      'https://127.0.0.1:1',
+      trustedServer.fingerprint,
+    ),
   );
   assert.throws(() =>
     trustServerCertificate(
@@ -157,11 +180,7 @@ test.skipIf(typeof tls.setDefaultCACertificates !== 'function')(
     const defaultCertificates = tls.getCACertificates('default');
     tls.setDefaultCACertificates([...defaultCertificates, trustedServer.cert]);
     try {
-      trustServerCertificate(
-        trustedPath,
-        trustedServer.url,
-        otherServer.fingerprint,
-      );
+      pinFingerprint(trustedServer, otherServer.fingerprint);
 
       assert.equal(
         await getRejectedServerCertificate(trustedPath, trustedServer.url),
@@ -179,11 +198,7 @@ test('trusts a certificate where the file cannot be replaced by a rename', async
     throw Object.assign(new Error('cross-device link'), { code: 'EXDEV' });
   });
   try {
-    trustServerCertificate(
-      trustedPath,
-      trustedServer.url,
-      trustedServer.fingerprint,
-    );
+    await trustPresentedCertificate(trustedServer);
   } finally {
     rename.mockRestore();
   }
