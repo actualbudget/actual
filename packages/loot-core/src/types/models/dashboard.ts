@@ -344,6 +344,14 @@ export type MonteCarloTaxBandMeta = {
   rate?: number;
 };
 
+/**
+ * A saved Monte Carlo plan. This is a stable format: budgets sync it
+ * between devices that may run different app versions, so a new setting is
+ * added as an optional field with a default, a renamed field keeps reading
+ * its old name as a fallback, and the loader (monteCarloConfigFromMeta in
+ * desktop-client) replaces a missing, mistyped or unknown value with the
+ * default rather than failing.
+ */
 export type MonteCarloWidget = AbstractWidget<
   'monte-carlo-card',
   {

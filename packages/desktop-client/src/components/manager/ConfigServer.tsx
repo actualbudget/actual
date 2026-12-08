@@ -9,7 +9,6 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
@@ -307,7 +306,7 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set when the native app refused the server's certificate, so the user can
+  // Set when the app itself refused the server's certificate, so the user can
   // choose to trust it.
   const [untrustedCertificate, setUntrustedCertificate] = useState<{
     url: string;
@@ -418,7 +417,7 @@ export function ConfigServer() {
   const [serverConfigView, onSetServerConfigView] = useState<
     'internal' | 'external'
   >(() => {
-    if (isElectron() && !hasExternalServerConfig) {
+    if (Platform.isElectron && !hasExternalServerConfig) {
       return 'internal';
     }
 
@@ -435,7 +434,7 @@ export function ConfigServer() {
           style={{
             position: 'fixed',
             top: 'calc(10px + env(safe-area-inset-top))',
-            left: 10,
+            left: 'calc(10px + env(safe-area-inset-left))',
             margin: 0,
             zIndex: 4000,
           }}
@@ -531,7 +530,7 @@ export function ConfigServer() {
                   onTrust={onTrustCertificate}
                 />
               )}
-              {isElectron() && (
+              {Platform.isElectron && (
                 <View
                   style={{
                     display: 'flex',
@@ -599,7 +598,7 @@ export function ConfigServer() {
               </Button>
             ) : (
               <>
-                {!isElectron() && !Platform.isNativeMobileApp && (
+                {!Platform.isElectron && !Platform.isNativeMobileApp && (
                   <Button
                     variant="bare"
                     style={{ color: theme.pageTextLink }}

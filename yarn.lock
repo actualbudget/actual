@@ -13662,6 +13662,7 @@ __metadata:
     cross-env: "npm:^10.1.0"
     electron: "npm:43.8.1"
     electron-builder: "npm:26.18.0"
+    selfsigned: "npm:^5.5.0"
     typescript-strict-plugin: "npm:^2.4.4"
     vitest: "npm:^5.0.4"
   languageName: unknown
