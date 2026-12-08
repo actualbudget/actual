@@ -614,6 +614,11 @@ const ChildTransactionEdit = forwardRef<
 
 ChildTransactionEdit.displayName = 'ChildTransactionEdit';
 
+type UpdateOptions = {
+  // Remove #unreviewed from the notes as part of this update
+  markReviewed?: boolean;
+};
+
 type TransactionEditInnerProps = {
   isAdding: boolean;
   accounts: AccountEntity[];
@@ -625,7 +630,7 @@ type TransactionEditInnerProps = {
   onUpdate: (
     transaction: TransactionEntity,
     field: keyof TransactionEntity,
-    alsoChangedFields?: Array<keyof TransactionEntity>,
+    options?: UpdateOptions,
   ) => void;
   onDelete: (id: TransactionEntity['id']) => void;
   onSplit: (id: TransactionEntity['id']) => void;
@@ -921,8 +926,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         name: Field,
         value: TransactionEntity[Field],
       ) => {
-        let newTransaction = { ...serializedTransaction, [name]: value };
-        const alsoChangedFields: Array<keyof TransactionEntity> = [];
+        const newTransaction = { ...serializedTransaction, [name]: value };
         // Moving a transaction to an off-budget account clears its category
         // (the server does that on save), which marks it reviewed like any
         // other category change.
@@ -930,6 +934,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           name === 'account' &&
           typeof value === 'string' &&
           !!accountsById?.[value]?.offbudget;
+        let markReviewed = false;
         if (isReviewTagEnabled && (name === 'category' || isOffBudgetMove)) {
           const { notes } = markReviewedOnCategoryChange(
             serializedTransaction,
@@ -937,17 +942,17 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               ? { ...newTransaction, category: undefined }
               : newTransaction,
           );
-          newTransaction = { ...newTransaction, notes };
-          if (newTransaction.notes !== serializedTransaction.notes) {
-            // Only the updated field is saved unless listed here.
-            alsoChangedFields.push('notes');
-            // The notes input is uncontrolled, so show the new text there too.
-            if (noteRef.current) {
-              noteRef.current.value = newTransaction.notes ?? '';
-            }
+          // `serializedTransaction` can predate a notes edit still being
+          // saved (e.g. a picker opened mid-save), so onUpdate removes the tag
+          // from the latest notes rather than saving these ones.
+          markReviewed = notes !== serializedTransaction.notes;
+          // The notes input is uncontrolled and shows the latest text, so
+          // remove the tag there too.
+          if (markReviewed && noteRef.current) {
+            noteRef.current.value = setReviewed(noteRef.current.value, true);
           }
         }
-        onUpdate(newTransaction, name, alsoChangedFields);
+        onUpdate(newTransaction, name, { markReviewed });
         onClearActiveEdit();
 
         if (name === 'account') {
@@ -1792,8 +1797,7 @@ function TransactionEditUnconnected({
     async (
       serializedTransaction: TransactionEntity,
       updatedField: keyof TransactionEntity,
-      // Other fields the caller changed along with `updatedField`.
-      alsoChangedFields: Array<keyof TransactionEntity> = [],
+      { markReviewed = false }: UpdateOptions = {},
     ) => {
       const transaction = deserializeTransaction(
         serializedTransaction,
@@ -1804,10 +1808,7 @@ function TransactionEditUnconnected({
       // Run the rules to auto-fill in any data. Right now we only do
       // this on new transactions because that's how desktop works.
       const newTransaction = { ...transaction };
-      const changedFields = new Set<keyof TransactionEntity>([
-        updatedField,
-        ...alsoChangedFields,
-      ]);
+      const changedFields = new Set<keyof TransactionEntity>([updatedField]);
       if (isTemporary(newTransaction)) {
         trackClearedField(clearedFields.current, newTransaction, updatedField);
         const clearedOnThisRow = getClearedFieldNames(
@@ -1894,6 +1895,9 @@ function TransactionEditUnconnected({
         const merged = { ...latestTransaction };
         for (const field of changedFields) {
           (merged as Record<string, unknown>)[field] = newTransaction[field];
+        }
+        if (markReviewed) {
+          merged.notes = setReviewed(merged.notes, true);
         }
 
         // When editing a split parent without a fresh subtransactions payload
