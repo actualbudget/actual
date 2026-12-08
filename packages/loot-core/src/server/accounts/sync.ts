@@ -1137,6 +1137,7 @@ async function processBankSyncDownload(
   initialSync = false,
   customStartingBalance?: number,
   customStartingDate?: string,
+  isFirstSyncAfterLink = false,
 ) {
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
@@ -1244,13 +1245,12 @@ async function processBankSyncDownload(
     account: id,
   }));
 
-  // Only reached on later syncs: the initial sync above returns early and
-  // deliberately doesn't tag, since its history backfill isn't "new" to
-  // the user.
-  const tagNewForReview = await readBoolPref(
-    'flags.reviewNewTransactions',
-    false,
-  );
+  // The first sync of a new account returns early above, and the first
+  // sync after linking an existing account is skipped here: neither tags,
+  // since their history backfill isn't "new" to the user.
+  const tagNewForReview =
+    !isFirstSyncAfterLink &&
+    (await readBoolPref('flags.reviewNewTransactions', false));
 
   return runMutator(async () => {
     const result = await reconcileTransactions(
@@ -1281,6 +1281,7 @@ export async function syncAccount(
   customStartingDate?: string,
   customStartingBalance?: number,
   fileId?: string,
+  isFirstSyncAfterLink = false,
 ) {
   const acctRow = await db.select('accounts', id);
 
@@ -1334,6 +1335,7 @@ export async function syncAccount(
     newAccount,
     customStartingBalance,
     customStartingDate,
+    isFirstSyncAfterLink,
   );
 }
 
