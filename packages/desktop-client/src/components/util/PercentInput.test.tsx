@@ -6,13 +6,13 @@ import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
 import { PercentInput } from './PercentInput';
 
-function setup(numberFormat: string) {
+function setup(numberFormat: string, value = 0) {
   const onUpdatePercent = vi.fn();
   const store = createTestAppStore();
   store.dispatch(mergeSyncedPrefs({ numberFormat }));
   render(
     <TestProviders store={store}>
-      <PercentInput value={0} onUpdatePercent={onUpdatePercent} />
+      <PercentInput value={value} onUpdatePercent={onUpdatePercent} />
     </TestProviders>,
   );
   return { input: screen.getByRole('textbox'), onUpdatePercent };
@@ -37,6 +37,17 @@ describe('PercentInput', () => {
     fireEvent.blur(input);
 
     expect(onUpdatePercent).toHaveBeenCalledWith(12.5);
+  });
+
+  it('edits an existing fractional value in space-comma format', () => {
+    const { input, onUpdatePercent } = setup('space-comma', 12.5);
+
+    fireEvent.focus(input);
+    expect(input).toHaveValue('12,5');
+    fireEvent.change(input, { target: { value: '12,56' } });
+    fireEvent.blur(input);
+
+    expect(onUpdatePercent).toHaveBeenCalledWith(12.56);
   });
 
   it('still accepts a dot decimal separator in comma-dot format', () => {

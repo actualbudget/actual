@@ -50,8 +50,16 @@ export function PercentInput({
     if (clamped !== initialValue) {
       onUpdatePercent?.(clamped);
     }
-    // drop the symbol while editing so the value can be edited freely
-    setValue(isFocused ? String(clamped) : format(clamped, 'percentage'));
+    // drop the symbol while editing so the value can be edited freely;
+    // use the configured decimal separator so the input filter does not
+    // strip it from an existing fractional value (e.g. '12.5' in
+    // space-comma format becoming '125' on the next keystroke)
+    const { decimalSeparator } = getNumberFormat();
+    setValue(
+      isFocused
+        ? String(clamped).replace('.', decimalSeparator)
+        : format(clamped, 'percentage'),
+    );
   }, [initialValue, max, isFocused, onUpdatePercent, format]);
 
   const ref = useRef<HTMLInputElement>(null);
