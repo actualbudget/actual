@@ -964,6 +964,8 @@ async function runFullSync(): Promise<FullSyncResult> {
           subtype: 'clock-drift',
           meta: e.meta,
         });
+      } else if (e.reason === 'file-not-found') {
+        app.events.emit('sync', { type: 'error', subtype: 'file-not-found' });
       } else {
         app.events.emit('sync', { type: 'error', meta: e.meta });
       }
@@ -1020,6 +1022,13 @@ async function _fullSync(
     !currentId
   ) {
     return [];
+  }
+
+  // A budget that was never uploaded has no file on the server to sync
+  // with. Stopping here gives the same result on every server version, so
+  // the user is always offered to register the budget.
+  if (!cloudFileId) {
+    throw new SyncError('file-not-found');
   }
 
   // Snapshot the point at which we are currently syncing
