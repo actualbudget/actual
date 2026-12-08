@@ -26,6 +26,32 @@ If another device makes a change with a newer version of Actual than the one ins
 
 New features that rely on the server, such as a newly added bank sync provider, only work once your server has been updated to a version that includes them.
 
+### Trusting a Self-Signed Certificate
+
+If your server uses a [self-signed certificate](../config/https.md#use-a-self-signed-certificate), the desktop app does not recognize it. When you click **Connect**, a **Certificate not trusted** message appears with the SHA-256 fingerprint of the certificate the server presented:
+
+<img width="550" alt="The Connect to a server screen showing the Certificate not trusted message, the SHA-256 fingerprint of the certificate and the Trust this certificate button" src="/img/install/desktop-app-trust-certificate@2x.webp" />
+<br />
+
+To connect to the server:
+
+1. Look up the fingerprint of your server's certificate. On the machine that holds the certificate file, run the command below, replacing `selfhost.crt` with the name of your certificate file:
+
+   ```bash
+   openssl x509 -in selfhost.crt -noout -fingerprint -sha256
+   ```
+
+2. Compare the result with the fingerprint that the desktop app shows.
+3. If the two match, click **Trust this certificate**.
+
+:::warning
+Only trust the certificate when the fingerprints match. A different fingerprint can mean that someone is intercepting the connection to your server.
+:::
+
+The desktop app remembers the certificate for that server address and port, so it only asks once. If the server presents a different certificate that the desktop app does not recognize, the message appears again.
+
+If you issue certificates from your own certificate authority, click **select it here** below the message and choose the certificate file of that authority instead. The desktop app then trusts every certificate that authority issued.
+
 ## Setting up the desktop app local server
 
 Setting up the desktop app local server is straightforward. Follow these steps:
