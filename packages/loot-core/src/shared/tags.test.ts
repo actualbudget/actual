@@ -161,6 +161,13 @@ describe('markReviewedOnCategoryChange', () => {
     );
   });
 
+  test('treats every empty category value as the same category', () => {
+    // e.g. bulk editing an uncategorized transaction's category to None
+    const uncategorized = { category: undefined, notes: 'lunch #unreviewed' };
+    const next = { ...uncategorized, category: '' };
+    expect(markReviewedOnCategoryChange(uncategorized, next)).toBe(next);
+  });
+
   test('ignores split children, which never carry the tag', () => {
     const child = { ...unreviewed, category: 'fun', is_child: true };
     expect(markReviewedOnCategoryChange(unreviewed, child)).toBe(child);
