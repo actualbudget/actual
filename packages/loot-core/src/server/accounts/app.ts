@@ -226,6 +226,8 @@ async function linkGoCardlessAccount({
     bank.bank_id,
     startingDate,
     startingBalance,
+    undefined,
+    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -309,6 +311,7 @@ async function linkSimpleFinAccount({
       startingDate,
       startingBalance,
       getPrefs()?.cloudFileId,
+      true,
     );
   } catch (err) {
     // Record the failure like a regular sync does, so the account shows it
@@ -394,6 +397,7 @@ async function linkPluggyAiAccount({
     startingDate,
     startingBalance,
     fileId,
+    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -468,6 +472,8 @@ async function linkAkahuAccount({
     bank.bank_id,
     startingDate,
     startingBalance,
+    undefined,
+    true,
   );
 
   await handleSyncResponse(syncRes, id);
@@ -553,6 +559,8 @@ async function linkEnableBankingAccount({
     bank.bank_id,
     startingDate,
     startingBalance,
+    undefined,
+    true,
   );
 
   await handleSyncResponse(syncRes, id);
