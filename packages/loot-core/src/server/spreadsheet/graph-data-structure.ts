@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 export function Graph() {
   const graph = {
     addNode,
@@ -13,20 +12,20 @@ export function Graph() {
     getEdges,
   };
 
-  const edges = new Map();
-  const incomingEdges = new Map();
+  const edges = new Map<string, Set<string>>();
+  const incomingEdges = new Map<string, Set<string>>();
 
   function getEdges() {
     return { edges, incomingEdges };
   }
 
-  function addNode(node) {
+  function addNode(node: string) {
     edges.set(node, adjacent(node));
     incomingEdges.set(node, adjacentIncoming(node));
     return graph;
   }
 
-  function removeIncomingEdges(node) {
+  function removeIncomingEdges(node: string) {
     const incoming = adjacentIncoming(node);
     incomingEdges.set(node, new Set());
 
@@ -38,24 +37,24 @@ export function Graph() {
     }
   }
 
-  function removeNode(node) {
+  function removeNode(node: string) {
     removeIncomingEdges(node);
     edges.delete(node);
     incomingEdges.delete(node);
     return graph;
   }
 
-  function adjacent(node) {
-    return edges.get(node) || new Set();
+  function adjacent(node: string) {
+    return edges.get(node) || new Set<string>();
   }
 
-  function adjacentIncoming(node) {
-    return incomingEdges.get(node) || new Set();
+  function adjacentIncoming(node: string) {
+    return incomingEdges.get(node) || new Set<string>();
   }
 
   // Adds an edge from node u to node v.
   // Implicitly adds the nodes if they were not already added.
-  function addEdge(node1, node2) {
+  function addEdge(node1: string, node2: string) {
     addNode(node1);
     addNode(node2);
     adjacent(node1).add(node2);
@@ -66,7 +65,7 @@ export function Graph() {
   // Removes the edge from node u to node v.
   // Does not remove the nodes.
   // Does nothing if the edge does not exist.
-  function removeEdge(node1, node2) {
+  function removeEdge(node1: string, node2: string) {
     if (edges.has(node1)) {
       adjacent(node1).delete(node2);
     }
@@ -130,10 +129,10 @@ export function Graph() {
   }
 
   function generateDOT() {
-    const edgeStrings = [];
+    const edgeStrings: string[] = [];
     edges.forEach(function (adj, edge) {
-      if (adj.length !== 0) {
-        edgeStrings.push(`${edge} -> {${adj.join(',')}}`);
+      if (adj.size !== 0) {
+        edgeStrings.push(`${edge} -> {${[...adj].join(',')}}`);
       }
     });
 

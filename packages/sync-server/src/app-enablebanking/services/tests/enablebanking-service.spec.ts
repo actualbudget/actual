@@ -542,6 +542,35 @@ describe('enableBankingService', () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(result).toEqual([mockCreditTransaction]);
     });
+
+    it('falls back to the longest available period when the bank rejects the requested one', async () => {
+      mockFetchResponse(
+        {
+          error: 'WRONG_TRANSACTIONS_PERIOD',
+          message: 'Wrong transactions period requested',
+        },
+        false,
+        422,
+      );
+      mockFetchResponse({
+        transactions: [mockCreditTransaction],
+        continuation_key: 'page2',
+      });
+      mockFetchResponse({ transactions: [mockDebitTransaction] });
+
+      const result = await enableBankingService.getAllTransactions(
+        'uid',
+        '2026-01-01',
+        '2026-03-25',
+      );
+
+      expect(result).toEqual([mockCreditTransaction, mockDebitTransaction]);
+      const urls = mockFetch.mock.calls.map(call => String(call[0]));
+      expect(urls[0]).not.toContain('strategy=');
+      expect(urls[1]).toContain('strategy=longest');
+      expect(urls[2]).toContain('strategy=longest');
+      expect(urls[2]).toContain('continuation_key=page2');
+    });
   });
 
   describe('error handling', () => {

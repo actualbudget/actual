@@ -21,7 +21,6 @@ import type { GroupBucket, SidebarAccountSide } from './useSidebarAccountTree';
 type SideGroupProps = {
   label: string;
   side: 'on' | 'off';
-  showSyncDot: boolean;
   sideData: SidebarAccountSide;
   totalBinding: Binding<
     'account',
@@ -38,7 +37,6 @@ type SideGroupProps = {
 export function SideGroup({
   label,
   side,
-  showSyncDot,
   sideData,
   totalBinding,
   balanceTestId,
@@ -51,7 +49,12 @@ export function SideGroup({
   const { t } = useTranslation();
 
   return (
-    <View style={{ marginTop: spacing.xxs }}>
+    <View
+      style={{
+        marginTop: spacing.xxs,
+        marginBottom: isOpen ? spacing.sm : 0,
+      }}
+    >
       <View
         style={{
           flexDirection: 'row',
@@ -116,7 +119,6 @@ export function SideGroup({
           label={label}
           side={side}
           buckets={sideData.buckets}
-          showSyncDot={showSyncDot}
           isDragDisabled={isDragDisabled}
           isBucketOpen={isBucketOpen}
           onToggleBucket={onToggleBucket}

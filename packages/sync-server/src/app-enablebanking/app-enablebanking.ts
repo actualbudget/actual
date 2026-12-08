@@ -1,6 +1,6 @@
 import createDebug from 'debug';
-import type { Request, Response } from 'express';
 import express from 'express';
+import type { Request, Response } from 'express';
 import ipaddr from 'ipaddr.js';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -15,16 +15,17 @@ import { MOBILE_APP_RETURN_PAGE_HTML } from '#util/mobile-app-return';
 import { isBlockedIp } from '#util/ssrf';
 import { validateGlobalBankSyncSession } from '#util/validate-budget-session';
 
-import type {
-  EnableBankingSession,
-  PsuHeaders,
-} from './services/enablebanking-service';
 import {
   enableBankingService,
+  getPreferredBalance,
   isImportableTransaction,
   normalizeAccount,
   normalizeBalance,
   normalizeTransactions,
+} from './services/enablebanking-service';
+import type {
+  EnableBankingSession,
+  PsuHeaders,
 } from './services/enablebanking-service';
 import { EnableBankingError } from './utils/errors';
 
@@ -73,6 +74,11 @@ function extractPsuHeaders(req: Request): PsuHeaders {
 // though they require them during the authorization step. List their names here.
 const ASPSPS_WITHOUT_DATA_ACCESS_PSU_HEADERS = new Set(['HypoVereinsbank']);
 
+const sessionAspspsByAccountUid = new Map<
+  string,
+  { name?: string; country?: string }
+>();
+
 function dataAccessPsuHeaders(
   aspspName: string | undefined,
   psuHeaders: PsuHeaders | undefined,
@@ -88,6 +94,11 @@ async function buildSessionResult(
   psuHeaders?: PsuHeaders,
 ) {
   const accessHeaders = dataAccessPsuHeaders(session.aspsp?.name, psuHeaders);
+  if (session.aspsp) {
+    for (const account of session.accounts) {
+      sessionAspspsByAccountUid.set(account.uid, session.aspsp);
+    }
+  }
   const accountsWithBalances = await Promise.all(
     session.accounts.map(async account => {
       const normalized = normalizeAccount(account, session.aspsp);
@@ -108,8 +119,7 @@ async function buildSessionResult(
         );
       }
 
-      const preferredBalance =
-        balances.find(b => b.balanceType === 'CLAV') ?? balances[0];
+      const preferredBalance = getPreferredBalance(balances);
 
       return {
         ...normalized,
@@ -561,7 +571,15 @@ app.post(
 bankSync.post(
   '/transactions',
   handleError(async (req: Request, res: Response) => {
-    const { accountId, startDate, aspspName, importPending } = req.body || {};
+    const {
+      accountId,
+      startDate,
+      aspspName,
+      aspspCountry,
+      aspsp: aspspBody,
+      country,
+      importPending,
+    } = req.body || {};
 
     if (!accountId || !startDate) {
       res.send({
@@ -573,6 +591,27 @@ bankSync.post(
       });
       return;
     }
+
+    const cachedAspsp = sessionAspspsByAccountUid.get(accountId);
+    const aspsp =
+      aspspBody ??
+      (aspspName || aspspCountry || country || cachedAspsp
+        ? {
+            name:
+              typeof aspspBody === 'object' && aspspBody?.name
+                ? aspspBody.name
+                : (aspspName ?? cachedAspsp?.name),
+            country:
+              typeof aspspBody === 'object' && aspspBody?.country
+                ? aspspBody.country
+                : (aspspCountry ??
+                  country ??
+                  cachedAspsp?.country ??
+                  (aspspName?.trim().toUpperCase() === 'ING'
+                    ? 'IT'
+                    : undefined)),
+          }
+        : undefined);
 
     try {
       const dateTo = new Date().toISOString().split('T')[0];
@@ -605,14 +644,9 @@ bankSync.post(
         );
       }
 
-      // Determine starting balance, preferring CLAV balance type. `null`
-      // when the bank reported none, so the client does not treat it as 0.
-      let startingBalance: number | null = null;
-      if (balances.length > 0) {
-        const preferredBalance =
-          balances.find(b => b.balanceType === 'CLAV') ?? balances[0];
-        startingBalance = preferredBalance.balanceAmount.amount;
-      }
+      // Keep missing balances distinct from a bank-reported zero balance.
+      const preferredBalance = getPreferredBalance(balances);
+      const startingBalance = preferredBalance?.balanceAmount.amount ?? null;
 
       // Fetch all paginated transactions
       const rawTransactions = await enableBankingService.getAllTransactions(
@@ -628,7 +662,7 @@ bankSync.post(
       const booked: ReturnType<typeof normalizeTransactions> = [];
       const pending: ReturnType<typeof normalizeTransactions> = [];
 
-      for (const normalized of normalizeTransactions(rawTransactions)) {
+      for (const normalized of normalizeTransactions(rawTransactions, aspsp)) {
         // Drop records Actual's client can't insert (empty/non-ISO date or
         // non-numeric amount) — one of them would otherwise abort the entire
         // account sync. Pending transactions that carry a date are unaffected.

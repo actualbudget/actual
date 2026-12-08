@@ -1,5 +1,6 @@
 import type { SyncResponseWithErrors } from '#server/accounts/app';
 import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
 import * as sheet from '#server/sheet';
 import { getBankSyncError } from '#shared/errors';
 import type { ServerHandlers } from '#types/server-handlers';
@@ -7,9 +8,12 @@ import type { ServerHandlers } from '#types/server-handlers';
 import { app as accountGroupsApp } from './account-groups/app';
 import { app as accountsApp } from './accounts/app';
 import { installAPI } from './api';
-import { createBudget } from './budget/base';
+import { app as budgetApp } from './budget/app';
+import { createAllBudgets, createBudget } from './budget/base';
 import * as prefs from './prefs';
+import { app as schedulesApp } from './schedules/app';
 import { app as transactionsApp } from './transactions/app';
+import { loadRules } from './transactions/transaction-rules';
 
 vi.mock('#shared/errors', () => ({
   getBankSyncError: vi.fn(error => `Bank sync error: ${error.message}`),
@@ -307,6 +311,73 @@ describe('API handlers', () => {
     });
   });
 
+  describe('the last month of the budget range', () => {
+    beforeEach(global.emptyDatabase());
+
+    beforeEach(async () => {
+      global.currentMonth = '2026-12';
+
+      await sheet.loadSpreadsheet(db);
+      await prefs.loadPrefs();
+
+      await db.insertCategoryGroup({
+        id: 'income-group',
+        name: 'Income',
+        is_income: 1,
+      });
+
+      // The real bounds: the budget runs to 12 months after the current month
+      handlers['get-budget-bounds'] = createAllBudgets;
+      handlers['budget/budget-amount'] =
+        budgetApp.handlers['budget/budget-amount'];
+    });
+
+    afterEach(() => {
+      global.currentMonth = null;
+    });
+
+    it('api/budget-months includes the last month', async () => {
+      const months = await handlers['api/budget-months']();
+
+      expect(months.at(-1)).toBe('2027-12');
+    });
+
+    it('api/budget-month returns the last month', async () => {
+      const result = await handlers['api/budget-month']({ month: '2027-12' });
+
+      expect(result.month).toBe('2027-12');
+    });
+
+    it('api/budget-month rejects the month after it', async () => {
+      await expect(
+        handlers['api/budget-month']({ month: '2028-01' }),
+      ).rejects.toThrow('No budget exists for month: 2028-01');
+    });
+
+    it('follows the range when budgeting the last month extends it', async () => {
+      await db.insertCategoryGroup({ id: 'expense-group', name: 'Bills' });
+      await db.insertCategory({
+        id: 'rent',
+        name: 'Rent',
+        cat_group: 'expense-group',
+      });
+
+      await handlers['api/budget-month']({ month: '2027-12' });
+      await handlers['api/budget-set-amount']({
+        month: '2027-12',
+        categoryId: 'rent',
+        amount: 5000,
+      });
+      await sheet.waitOnSpreadsheet();
+
+      const months = await handlers['api/budget-months']();
+      expect(months.at(-1)).toBe('2028-03');
+
+      const result = await handlers['api/budget-month']({ month: '2028-03' });
+      expect(result.month).toBe('2028-03');
+    });
+  });
+
   describe('api/transaction-delete', () => {
     beforeEach(global.emptyDatabase());
 
@@ -401,6 +472,87 @@ describe('API handlers', () => {
         internalRule,
       );
       expect(handlers['rule-update']).toHaveBeenCalledWith(internalRule);
+    });
+  });
+
+  describe('api/get-id-by-name and api/schedule-update with special names', () => {
+    // Names the AQL compiler would read as a field reference ($), a named
+    // parameter (:) or an escaped $ (\$) if they were passed as a filter value.
+    const names = ['$Netflix', ':Netflix', '$name', '\\$Netflix', '\\:Netflix'];
+
+    beforeEach(global.emptyDatabase());
+
+    beforeEach(async () => {
+      await prefs.loadPrefs();
+      await loadMappings();
+      await loadRules();
+      handlers['schedule/create'] = schedulesApp.handlers['schedule/create'];
+      handlers['schedule/update'] = schedulesApp.handlers['schedule/update'];
+    });
+
+    async function createSchedule(name: string) {
+      return handlers['api/schedule-create']({
+        name,
+        posts_transaction: false,
+        amount: 1000,
+        amountOp: 'is',
+        date: '2026-06-13',
+      });
+    }
+
+    test.each(names)(
+      'finds a schedule named %s by its own name',
+      async name => {
+        const ids: Record<string, string> = {};
+        for (const n of names) {
+          ids[n] = await createSchedule(n);
+        }
+
+        await expect(
+          handlers['api/get-id-by-name']({ type: 'schedules', name }),
+        ).resolves.toBe(ids[name]);
+      },
+    );
+
+    test.each(names)('finds a payee named %s by its own name', async name => {
+      const ids: Record<string, string> = {};
+      for (const n of names) {
+        ids[n] = await db.insertPayee({ name: n });
+      }
+
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'payees', name }),
+      ).resolves.toBe(ids[name]);
+    });
+
+    it('reports not found for a missing name starting with $ or :', async () => {
+      await createSchedule('Hulu');
+
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'schedules', name: '$Missing' }),
+      ).rejects.toThrow('Not found: schedules with name $Missing');
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'schedules', name: ':Missing' }),
+      ).rejects.toThrow('Not found: schedules with name :Missing');
+    });
+
+    test.each(['$Hulu', ':Hulu'])('renames a schedule to %s', async newName => {
+      const id = await createSchedule('Hulu');
+
+      await handlers['api/schedule-update']({ id, fields: { name: newName } });
+
+      await expect(
+        handlers['api/get-id-by-name']({ type: 'schedules', name: newName }),
+      ).resolves.toBe(id);
+    });
+
+    it('refuses to rename a schedule to a name another schedule has', async () => {
+      await createSchedule('$Netflix');
+      const id = await createSchedule('Hulu');
+
+      await expect(
+        handlers['api/schedule-update']({ id, fields: { name: '$Netflix' } }),
+      ).rejects.toThrow('There is already a schedule named: $Netflix');
     });
   });
 });
