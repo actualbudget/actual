@@ -109,6 +109,21 @@ describe('removeTag whitespace handling', () => {
   test('returns an empty string when only whitespace is left', () => {
     expect(removeTag('  #unreviewed  ', 'unreviewed')).toBe('');
   });
+
+  test('removes repeated tags', () => {
+    expect(removeTag('a #unreviewed #unreviewed b', 'unreviewed')).toBe('a b');
+    expect(removeTag('#unreviewed\t#unreviewed', 'unreviewed')).toBe('');
+  });
+
+  test('handles a long run of spaces quickly', () => {
+    const spaces = ' '.repeat(100_000);
+    const start = performance.now();
+    expect(removeTag(`a${spaces}b #unreviewed`, 'unreviewed')).toBe(
+      `a${spaces}b`,
+    );
+    // The previous regex took seconds here
+    expect(performance.now() - start).toBeLessThan(500);
+  });
 });
 
 describe('isUnreviewed', () => {
@@ -146,7 +161,6 @@ describe('markReviewedOnCategoryChange', () => {
   });
 
   test('removes the tag when the category is cleared', () => {
-    // e.g. moving the transaction to an off-budget account
     expect(
       markReviewedOnCategoryChange(unreviewed, {
         ...unreviewed,
@@ -166,6 +180,15 @@ describe('markReviewedOnCategoryChange', () => {
     const uncategorized = { category: undefined, notes: 'lunch #unreviewed' };
     const next = { ...uncategorized, category: '' };
     expect(markReviewedOnCategoryChange(uncategorized, next)).toBe(next);
+  });
+
+  test('removes the tag when moving off-budget, even without a category', () => {
+    const uncategorized = { category: undefined, notes: 'lunch #unreviewed' };
+    expect(
+      markReviewedOnCategoryChange(uncategorized, uncategorized, {
+        isOffBudgetMove: true,
+      }),
+    ).toEqual({ category: undefined, notes: 'lunch' });
   });
 
   test('ignores split children, which never carry the tag', () => {
