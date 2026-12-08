@@ -78,29 +78,56 @@ export function removeTag(notes: string | null | undefined, tag: string) {
   if (!notes) {
     return '';
   }
-  const pattern = new RegExp(
-    `([ \\t]*)${makeTagRegex(tag).source}([ \\t]*)`,
-    'g',
-  );
-  const cleaned = notes.replace(
-    pattern,
-    (match: string, before: string, after: string, offset: number) => {
-      const next = notes[offset + match.length];
-      const isBetweenText = after !== '' || next === '#';
-      if (!isBetweenText) {
-        return '';
-      }
-      if (before !== '') {
-        return before;
-      }
-      // The tag was written right after other text (`receipt#tag more`),
-      // so the space after it is the only separator left. At the start of
-      // the notes or of a line there is nothing to separate.
-      const previous = notes[offset - 1];
-      return previous !== undefined && !/\s/.test(previous) ? after : '';
-    },
-  );
+  // Finds each tag first and then the spaces around it, rather than
+  // matching the spaces in the regex, which rescans a long run of spaces
+  // from every position in it.
+  let cleaned = '';
+  let lastEnd = 0;
+  for (const match of notes.matchAll(makeTagRegex(tag, 'g'))) {
+    const tagStart = match.index;
+    const tagEnd = tagStart + match[0].length;
+    let start = tagStart;
+    while (start > lastEnd && isBlank(notes[start - 1])) {
+      start--;
+    }
+    let end = tagEnd;
+    while (end < notes.length && isBlank(notes[end])) {
+      end++;
+    }
+    const before = notes.slice(start, tagStart);
+    const after = notes.slice(tagEnd, end);
+    cleaned +=
+      notes.slice(lastEnd, start) +
+      separatorFor(before, after, notes[start - 1], notes[end]);
+    lastEnd = end;
+  }
+  cleaned += notes.slice(lastEnd);
   return cleaned.trim() === '' ? '' : cleaned;
+}
+
+function isBlank(char: string) {
+  return char === ' ' || char === '\t';
+}
+
+// What replaces a removed tag together with the spaces or tabs `before` and
+// `after` it, given the characters just outside them.
+function separatorFor(
+  before: string,
+  after: string,
+  previous: string | undefined,
+  next: string | undefined,
+) {
+  const isBetweenText = after !== '' || next === '#';
+  if (!isBetweenText) {
+    return '';
+  }
+  if (before !== '') {
+    return before;
+  }
+  // The tag was written right after other text (`receipt#tag more`), so the
+  // space after it is the only separator left. At the start of the notes or
+  // of a line there is nothing to separate.
+  return previous !== undefined && !/\s/.test(previous) ? after : '';
 }
 
 export function isUnreviewed(notes: string | null | undefined) {
@@ -122,15 +149,21 @@ export function setReviewed(
 // set by rules or bank sync must leave the tag alone. The tag lives on a
 // split's parent, so a child's category doesn't count. Moving a
 // transaction to an off-budget account clears its category, so that marks
-// it reviewed too: choosing to take it off-budget is a review decision.
+// it reviewed too: choosing to take it off-budget is a review decision, even
+// for a transaction that had no category. Pass `isOffBudgetMove` for that.
 export function markReviewedOnCategoryChange<
   T extends Pick<TransactionEntity, 'category' | 'notes' | 'is_child'>,
->(previous: Pick<TransactionEntity, 'category'> | undefined, next: T): T {
+>(
+  previous: Pick<TransactionEntity, 'category'> | undefined,
+  next: T,
+  { isOffBudgetMove = false }: { isOffBudgetMove?: boolean } = {},
+): T {
   if (
     !previous ||
     next.is_child ||
     // Editors store "no category" as null, '' or undefined
-    (previous.category || null) === (next.category || null) ||
+    (!isOffBudgetMove &&
+      (previous.category || null) === (next.category || null)) ||
     !isUnreviewed(next.notes)
   ) {
     return next;

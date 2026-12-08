@@ -186,9 +186,8 @@ export function useTransactionBatchActions() {
         if (isReviewTagEnabled && name === 'category') {
           transaction = markReviewedOnCategoryChange(trans, transaction);
         } else if (isOffBudgetMove) {
-          const { notes } = markReviewedOnCategoryChange(trans, {
-            ...transaction,
-            category: undefined,
+          const { notes } = markReviewedOnCategoryChange(trans, transaction, {
+            isOffBudgetMove,
           });
           transaction = { ...transaction, notes };
         }
@@ -362,7 +361,9 @@ export function useTransactionBatchActions() {
 
     await send('transactions-batch-update', { updated });
 
-    onSuccess?.(ids, isReviewed);
+    // A split's children share their parent's review state, so report the
+    // transactions toggled rather than the rows selected.
+    onSuccess?.(targetIds, isReviewed);
   };
 
   const onBatchDuplicate = async ({ ids, onSuccess }: BatchDuplicateProps) => {
