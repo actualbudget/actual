@@ -129,7 +129,8 @@ export function markReviewedOnCategoryChange<
   if (
     !previous ||
     next.is_child ||
-    previous.category === next.category ||
+    // Editors store "no category" as null, '' or undefined
+    (previous.category || null) === (next.category || null) ||
     !isUnreviewed(next.notes)
   ) {
     return next;
