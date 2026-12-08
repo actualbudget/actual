@@ -50,6 +50,17 @@ describe('PercentInput', () => {
     expect(onUpdatePercent).toHaveBeenCalledWith(12.56);
   });
 
+  it('accepts a pasted dot decimal in space-comma format', () => {
+    const { input, onUpdatePercent } = setup('space-comma');
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '12.5%' } });
+    expect(input).toHaveValue('12,5');
+    fireEvent.blur(input);
+
+    expect(onUpdatePercent).toHaveBeenCalledWith(12.5);
+  });
+
   it('still accepts a dot decimal separator in comma-dot format', () => {
     const { input, onUpdatePercent } = setup('comma-dot');
 

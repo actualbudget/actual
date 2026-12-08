@@ -74,8 +74,15 @@ export function PercentInput({
   function onInputTextChange(val: string) {
     // Keep the decimal separator for the configured number format, e.g.
     // ',' in dot-comma/space-comma, so '12,5' is not read as '125'.
+    // Normalize a pasted '.' decimal (e.g. '12.5%') to ',' first, unless
+    // a ',' is already present, in which case '.' is a thousands
+    // separator (dot-comma '1.000,33') and the filter below drops it.
     const { decimalSeparator } = getNumberFormat();
-    const number = val.replace(
+    const normalized =
+      decimalSeparator === ',' && !val.includes(',')
+        ? val.replace('.', ',')
+        : val;
+    const number = normalized.replace(
       decimalSeparator === ',' ? /[^0-9,]/g : /[^0-9.]/g,
       '',
     );
