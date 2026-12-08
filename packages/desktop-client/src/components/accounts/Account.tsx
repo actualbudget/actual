@@ -1786,7 +1786,13 @@ class AccountInternal extends PureComponent<
           filterConditions: conditions,
         },
         () => {
-          this.updateQuery(this.currentQuery, true);
+          // A search typed while the filters were converting already ran
+          // against the old query, so apply it to the new one.
+          if (this.state.search !== '') {
+            this.applySearch();
+          } else {
+            this.updateQuery(this.currentQuery, true);
+          }
         },
       );
     } else {
