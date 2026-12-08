@@ -1337,10 +1337,9 @@ class AccountInternal extends PureComponent<
     }
 
     // The review tag lives on a split's parent, where it can be reviewed, so
-    // move it there from the transactions being combined.
-    const isUnreviewedSplit =
-      this.props.isReviewTagEnabled &&
-      transactions.some(t => isUnreviewed(t.notes));
+    // move it there from the transactions being combined. Done even with the
+    // experiment off, so a tag added while it was on stays reviewable.
+    const isUnreviewedSplit = transactions.some(t => isUnreviewed(t.notes));
 
     const [firstTransaction] = transactions;
     const parentTransaction = {
@@ -1393,15 +1392,32 @@ class AccountInternal extends PureComponent<
       t => t.is_parent,
     );
 
+    // Transactions taken out of an unreviewed split are unreviewed too: the
+    // split's review tag is on its parent, which may be deleted here.
+    const keepReviewState = (
+      diff: { updated: TransactionEntity[]; deleted: TransactionEntity[] },
+      parent: TransactionEntity,
+    ) =>
+      isUnreviewed(parent.notes)
+        ? {
+            ...diff,
+            updated: diff.updated.map(t =>
+              t.id === parent.id
+                ? t
+                : { ...t, notes: setReviewed(t.notes, false) },
+            ),
+          }
+        : diff;
+
     for (const groupedTransaction of groupedTransactionsToUpdate) {
       const transactions = ungroupTransaction(groupedTransaction);
       const [parentTransaction, ...childTransactions] = transactions;
 
       if (ids.includes(parentTransaction.id)) {
         // Unsplit all child transactions.
-        const diff = makeAsNonChildTransactions(
-          childTransactions,
-          transactions,
+        const diff = keepReviewState(
+          makeAsNonChildTransactions(childTransactions, transactions),
+          parentTransaction,
         );
 
         changes = {
@@ -1423,9 +1439,9 @@ class AccountInternal extends PureComponent<
         continue;
       }
 
-      const diff = makeAsNonChildTransactions(
-        selectedChildTransactions,
-        transactions,
+      const diff = keepReviewState(
+        makeAsNonChildTransactions(selectedChildTransactions, transactions),
+        parentTransaction,
       );
 
       changes = {

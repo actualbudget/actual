@@ -183,6 +183,15 @@ function deserializeTransaction(
   return { ...realTransaction, date, amount: amountToInteger(amount || 0) };
 }
 
+// Shows new text in the uncontrolled notes input. The callers save the notes
+// themselves, so this doesn't trigger the input's onChange: React ignores an
+// input event for a value it already saw set. It does tell native listeners,
+// such as the tag autocomplete, which would otherwise keep the old text.
+function showNotes(input: HTMLInputElement, notes: string) {
+  input.value = notes;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 export function lookupName(items: CategoryEntity[], id?: CategoryEntity['id']) {
   if (!id) {
     return null;
@@ -938,9 +947,8 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         if (isReviewTagEnabled && (name === 'category' || isOffBudgetMove)) {
           const { notes } = markReviewedOnCategoryChange(
             serializedTransaction,
-            isOffBudgetMove
-              ? { ...newTransaction, category: undefined }
-              : newTransaction,
+            newTransaction,
+            { isOffBudgetMove },
           );
           // `serializedTransaction` can predate a notes edit still being
           // saved (e.g. a picker opened mid-save), so onUpdate removes the tag
@@ -949,7 +957,10 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           // The notes input is uncontrolled and shows the latest text, so
           // remove the tag there too.
           if (markReviewed && noteRef.current) {
-            noteRef.current.value = setReviewed(noteRef.current.value, true);
+            showNotes(
+              noteRef.current,
+              setReviewed(noteRef.current.value, true),
+            );
           }
         }
         onUpdate(newTransaction, name, { markReviewed });
@@ -1575,7 +1586,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                       noteRef.current?.value ?? transaction.notes;
                     const notes = setReviewed(currentNotes, isReviewed);
                     if (noteRef.current) {
-                      noteRef.current.value = notes;
+                      showNotes(noteRef.current, notes);
                     }
                     return onUpdateInner(transaction, 'notes', notes);
                   }}
