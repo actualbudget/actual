@@ -1561,6 +1561,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                 <FieldLabel title={t('Reviewed')} />
                 <ToggleField
                   id="reviewed"
+                  aria-label={t('Reviewed')}
                   isOn={!isUnreviewed(transaction.notes)}
                   onToggle={isReviewed => {
                     // The notes input is uncontrolled and may hold text
