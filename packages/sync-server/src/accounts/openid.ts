@@ -202,7 +202,9 @@ export function loginWithOpenIdFinalize(body) {
   if (!result) {
     result = finalizeOpenIdLogin(body);
     recentCallbacks.set(key, result);
-    const forget = () => recentCallbacks.delete(key);
+    // Not a later attempt's entry, made after this one failed.
+    const forget = () =>
+      recentCallbacks.get(key) === result && recentCallbacks.delete(key);
     setTimeout(forget, 10 * 1000).unref();
     // Only a sign-in that worked needs repeating.
     result.then(({ error }) => error && forget(), forget);
