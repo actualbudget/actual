@@ -125,6 +125,22 @@ export function useTransactionBatchActions() {
 
       const idSet = new Set(ids);
 
+      // Moving a transaction to an off-budget account clears its category
+      // (the server does that on save), which marks it reviewed like any
+      // other category change.
+      let isOffBudgetMove = false;
+      if (
+        isReviewTagEnabled &&
+        name === 'account' &&
+        typeof value === 'string'
+      ) {
+        const { data: targetAccounts } = await aqlQuery(
+          q('accounts').filter({ id: value }).select(['offbudget']),
+        );
+        isOffBudgetMove = !!(targetAccounts as Array<{ offbudget?: number }>)[0]
+          ?.offbudget;
+      }
+
       transactionsToChange.forEach(trans => {
         if (name === 'cleared' && trans.reconciled) {
           // Skip transactions that are reconciled. Don't want to set them as
@@ -169,6 +185,12 @@ export function useTransactionBatchActions() {
 
         if (isReviewTagEnabled && name === 'category') {
           transaction = markReviewedOnCategoryChange(trans, transaction);
+        } else if (isOffBudgetMove) {
+          const { notes } = markReviewedOnCategoryChange(trans, {
+            ...transaction,
+            category: undefined,
+          });
+          transaction = { ...transaction, notes };
         }
 
         if (name === 'account' && trans.account !== value) {
