@@ -582,7 +582,7 @@ export function looselyParseAmount(amount: string) {
   // Scientific notation (e.g. "-1.26E-06" from forex exports): parse the
   // mantissa, then apply the exponent (#9415). Checked after the sign
   // normalization so "(1.26E-06)" / "−1.26E-06" also match.
-  const scientific = amount.match(/^(.*\d)e([+-]?\d+)[^\d.,]*$/i);
+  const scientific = amount.match(/^(.*\d)\s*e([+-]?\d+)[^\d.,]*$/i);
   if (scientific) {
     // Inside scientific notation the mantissa is a plain decimal number, so
     // its last separator is the decimal marker even when three digits follow
