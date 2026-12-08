@@ -185,7 +185,9 @@ export function useTransactionBatchActions() {
 
         if (isReviewTagEnabled && name === 'category') {
           transaction = markReviewedOnCategoryChange(trans, transaction);
-        } else if (isOffBudgetMove) {
+        } else if (isOffBudgetMove && trans.account !== value) {
+          // Only transactions that actually move: one already in that
+          // account keeps its tag.
           const { notes } = markReviewedOnCategoryChange(trans, transaction, {
             isOffBudgetMove,
           });
