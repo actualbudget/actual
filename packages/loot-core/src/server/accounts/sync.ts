@@ -888,7 +888,6 @@ export async function matchTransactions(
           db.DbViewTransaction,
           | 'id'
           | 'is_parent'
-          | 'parent_id'
           | 'date'
           | 'imported_id'
           | 'payee'
