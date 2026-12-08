@@ -178,6 +178,7 @@ These are the codes for the common failures:
 | `missing-key`            | The budget file is end-to-end encrypted, and no encryption password was given.                       |
 | `decrypt-failure`        | The budget file could not be decrypted — the encryption password is wrong.                           |
 | `old-key-style`          | The budget file uses an old, unsupported encryption key style.                                       |
+| `unsupported-key`        | The budget file uses an encryption key this version of the API does not support. Update the API.     |
 | `out-of-sync-migrations` | The budget file is damaged or from a version too old to open. Files from a newer Actual open fine.   |
 
 :::note

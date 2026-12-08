@@ -132,7 +132,7 @@ exports[`resolved theme colors > dark resolves every token 1`] = `
   "menuItemTextHover": "#d9e2ec",
   "menuItemTextSelected": "#cbaeff",
   "menuKeybindingText": "#b98cff",
-  "mobileAccountText": "#0b5fa3",
+  "mobileAccountText": "#a8d5ff",
   "mobileConfigServerViewTheme": "#9446ed",
   "mobileHeaderBackground": "#9446ed",
   "mobileHeaderText": "#ffffff",
@@ -255,10 +255,10 @@ exports[`resolved theme colors > dark resolves every token 1`] = `
   "upcomingBackground": "#44427c",
   "upcomingText": "#cbaeff",
   "warning": "#f5e35d",
-  "warningBackground": "#635900",
+  "warningBackground": "#7c4b00",
   "warningBorder": "#f5e35d",
   "warningText": "#f5e35d",
-  "warningTextDark": "#fff082",
+  "warningTextDark": "#fdeb66",
 }
 `;
 
@@ -394,7 +394,7 @@ exports[`resolved theme colors > light resolves every token 1`] = `
   "menuItemTextHover": "#272630",
   "menuItemTextSelected": "#8719e0",
   "menuKeybindingText": "#8719e0",
-  "mobileAccountText": "#0b5fa3",
+  "mobileAccountText": "#006cbf",
   "mobileConfigServerViewTheme": "#8719e0",
   "mobileHeaderBackground": "#8719e0",
   "mobileHeaderText": "#ffffff",
@@ -656,7 +656,7 @@ exports[`resolved theme colors > midnight resolves every token 1`] = `
   "menuItemTextHover": "#e8ecf0",
   "menuItemTextSelected": "#bb91ff",
   "menuKeybindingText": "#ac6eff",
-  "mobileAccountText": "#0b5fa3",
+  "mobileAccountText": "#a8d5ff",
   "mobileConfigServerViewTheme": "#9446ed",
   "mobileHeaderBackground": "#9446ed",
   "mobileHeaderText": "#ffffff",
@@ -779,9 +779,9 @@ exports[`resolved theme colors > midnight resolves every token 1`] = `
   "upcomingBackground": "#342553",
   "upcomingText": "#bb91ff",
   "warning": "#f5e35d",
-  "warningBackground": "#635900",
+  "warningBackground": "#7c4b00",
   "warningBorder": "#f5e35d",
   "warningText": "#f5e35d",
-  "warningTextDark": "#fff082",
+  "warningTextDark": "#fdeb66",
 }
 `;

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogTrigger } from 'react-aria-components';
 import { ErrorBoundary } from 'react-error-boundary';
 import ReactGridLayout from 'react-grid-layout';
@@ -108,7 +108,6 @@ export function Overview({ dashboard }: OverviewProps) {
   const firstDayOfWeekIdx = _firstDayOfWeekIdx || '0';
   const budgetAnalysisReportEnabled = useFeatureFlag('budgetAnalysisReport');
   const balanceForecastReportEnabled = useFeatureFlag('balanceForecastReport');
-  const monteCarloReportEnabled = useFeatureFlag('monteCarloReport');
 
   const formulaMode = useFeatureFlag('formulaMode');
 
@@ -143,11 +142,37 @@ export function Overview({ dashboard }: OverviewProps) {
   sessionStorage.setItem('url', location.pathname);
 
   const [containerWidth, setContainerWidth] = useState(0);
+  // While dragging, lock the overview's min-height so a shorter layout can't
+  // collapse the scroll container and jump the pointer (#9377).
+  const [dragLockMinHeight, setDragLockMinHeight] = useState<number | null>(
+    null,
+  );
+  const overviewElRef = useRef<HTMLDivElement | null>(null);
   const handleResize = useCallback((contentRect: DOMRectReadOnly) => {
     setContainerWidth(Math.floor(contentRect.width));
   }, []);
-  const containerRef = useResizeObserver<HTMLDivElement>(handleResize);
+  const resizeObserverRef = useResizeObserver<HTMLDivElement>(handleResize);
+  const containerRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      overviewElRef.current = el;
+      // Disconnect when unmounted; the observer callback ignores a falsy node.
+      resizeObserverRef(el);
+    },
+    [resizeObserverRef],
+  );
   const isMounted = containerWidth > 0;
+
+  const unlockDragMinHeight = useCallback(() => {
+    setDragLockMinHeight(null);
+  }, []);
+
+  const lockDragMinHeight = useCallback(() => {
+    const el = overviewElRef.current;
+    if (!el) {
+      return;
+    }
+    setDragLockMinHeight(el.offsetHeight);
+  }, []);
 
   const mobileLayout = useMemo(() => {
     if (!widgets || widgets.length === 0) {
@@ -618,14 +643,10 @@ export function Overview({ dashboard }: OverviewProps) {
                                   },
                                 ]
                               : []),
-                            ...(monteCarloReportEnabled
-                              ? [
-                                  {
-                                    name: 'monte-carlo-card' as const,
-                                    text: t('Monte Carlo analysis'),
-                                  },
-                                ]
-                              : []),
+                            {
+                              name: 'monte-carlo-card' as const,
+                              text: t('Monte Carlo analysis'),
+                            },
                             {
                               name: 'markdown-card' as const,
                               text: t('Text widget'),
@@ -765,7 +786,13 @@ export function Overview({ dashboard }: OverviewProps) {
           <View
             data-testid="reports-overview"
             innerRef={containerRef}
-            style={{ userSelect: 'none', paddingBottom: MOBILE_NAV_HEIGHT }}
+            style={{
+              userSelect: 'none',
+              paddingBottom: MOBILE_NAV_HEIGHT,
+              ...(dragLockMinHeight != null
+                ? { minHeight: dragLockMinHeight }
+                : null),
+            }}
           >
             {isMounted && (
               <ReactGridLayout
@@ -782,6 +809,13 @@ export function Overview({ dashboard }: OverviewProps) {
                 resizeConfig={{
                   enabled: currentBreakpoint === 'desktop' && isEditing,
                 }}
+                // Starts are gated by dragConfig/resizeConfig.enabled (desktop +
+                // editing). Keep stop handlers always mounted so a mid-gesture
+                // breakpoint change still clears the min-height lock.
+                onDragStart={lockDragMinHeight}
+                onDragStop={unlockDragMinHeight}
+                onResizeStart={lockDragMinHeight}
+                onResizeStop={unlockDragMinHeight}
                 onLayoutChange={
                   currentBreakpoint === 'desktop' ? onLayoutChange : undefined
                 }
@@ -926,8 +960,7 @@ export function Overview({ dashboard }: OverviewProps) {
                               onMetaChange(item, newMeta)
                             }
                           />
-                        ) : widget.type === 'monte-carlo-card' &&
-                          monteCarloReportEnabled ? (
+                        ) : widget.type === 'monte-carlo-card' ? (
                           <MonteCarloCard
                             widgetId={item.i}
                             isEditing={isEditing}

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import crypto from 'crypto';
 
 import type * as T from './encryption-internals';
@@ -49,8 +48,12 @@ export const decrypt: typeof T.decrypt = async (masterKey, encrypted, meta) => {
 };
 
 // @ts-expect-error fix me
-export const createKey: typeof T.createKey = async ({ secret, salt }) => {
-  const buffer = createKeyBuffer({ secret, salt });
+export const createKey: typeof T.createKey = async ({
+  secret,
+  salt,
+  iterations,
+}) => {
+  const buffer = createKeyBuffer({ secret, salt, iterations });
   return {
     raw: buffer,
     base64: buffer.toString('base64'),
@@ -74,15 +77,17 @@ function createKeyBuffer({
   numBytes,
   secret,
   salt,
+  iterations,
 }: {
   numBytes?: number;
   secret?: string;
   salt?: string;
+  iterations: number;
 }) {
   return crypto.pbkdf2Sync(
     secret || crypto.randomBytes(128).toString('base64'),
     salt || crypto.randomBytes(32).toString('base64'),
-    10000,
+    iterations,
     numBytes || 32,
     'sha512',
   );
