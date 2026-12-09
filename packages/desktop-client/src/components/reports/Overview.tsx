@@ -20,6 +20,7 @@ import type {
   DashboardWidgetEntity,
   ExportImportDashboard,
   MarkdownWidget,
+  SummaryWidget,
 } from '@actual-app/core/types/models';
 
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
@@ -600,6 +601,17 @@ export function Overview({ dashboard }: OverviewProps) {
                             if (item === 'markdown-card') {
                               onAddWidget<MarkdownWidget>(item, {
                                 content: `### ${t('Text Widget')}\n\n${t('Edit this widget to change the **markdown** content.')}`,
+                              });
+                              return;
+                            }
+
+                            if (item === 'summary-card') {
+                              // New summary cards share one number size with
+                              // each other. Cards that predate this choice
+                              // have no mode saved and keep fitting their own
+                              // card.
+                              onAddWidget<SummaryWidget>(item, {
+                                fontSizeMode: 'matched',
                               });
                               return;
                             }

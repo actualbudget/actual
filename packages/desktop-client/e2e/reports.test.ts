@@ -47,6 +47,9 @@ test.describe('Reports', () => {
       'This Month',
       'Budget Overview',
       '3-Month Average',
+      // Below the fold, but summary cards that match each other render
+      // before they are scrolled into view
+      'Recent Net Worth Change',
     ]);
     await expect(page).toMatchThemeScreenshots();
   });
@@ -72,8 +75,123 @@ test.describe('Reports', () => {
       .not.toBe(initialFontSize);
   });
 
+  test('summary cards set to match each other share one number size', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const matchedCards = [
+      'Total Income (YTD)',
+      'Total Expenses (YTD)',
+      'Avg Per Month',
+    ];
+    // Has the shortest number, so on its own it would be the largest
+    const otherCard = 'Avg Per Transaction';
+    const getFontSizes = (cards: string[]) =>
+      Promise.all(
+        cards.map(card => reportsPage.getSummaryCardNumberFontSize(card)),
+      );
+    const getDistinctFontSizes = async (cards: string[]) => [
+      ...new Set(await getFontSizes(cards)),
+    ];
+
+    // The default dashboard's summary cards all match each other
+    await expect
+      .poll(() => getDistinctFontSizes([...matchedCards, otherCard]))
+      .toHaveLength(1);
+    const [matchedFontSize] = await getFontSizes(matchedCards);
+
+    // A card that fits its own number stops following the others, and they
+    // are unaffected because it was not the one with the least room
+    await reportsPage.selectReportCardMenuItem(otherCard, 'Fit to card');
+    await expect
+      .poll(async () => (await getFontSizes([otherCard]))[0])
+      .toBeGreaterThan(matchedFontSize);
+    expect(await getDistinctFontSizes(matchedCards)).toEqual([matchedFontSize]);
+
+    // The matched cards stay equal while they shrink with the window
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect
+      .poll(async () => {
+        const fontSizes = await getDistinctFontSizes(matchedCards);
+        return fontSizes.length === 1 && fontSizes[0] < matchedFontSize;
+      })
+      .toBe(true);
+
+    // Matching again brings the card back to the shared size
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await reportsPage.selectReportCardMenuItem(otherCard, 'Match other cards');
+    await expect
+      .poll(() => getDistinctFontSizes([...matchedCards, otherCard]))
+      .toEqual([matchedFontSize]);
+  });
+
+  test('new summary cards match the number size of other cards', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const existingCard = 'Avg Per Month';
+    const newCard = /^Summary/;
+
+    await reportsPage.addWidget('Summary card');
+
+    await expect
+      .poll(async () => {
+        const [existingFontSize, newFontSize] = await Promise.all([
+          reportsPage.getSummaryCardNumberFontSize(existingCard),
+          reportsPage.getSummaryCardNumberFontSize(newCard),
+        ]);
+        return existingFontSize === newFontSize;
+      })
+      .toBe(true);
+
+    // The new card's own report page shows the mode it started with
+    await reportsPage.pageContent
+      .getByRole('button', { name: newCard })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Match other cards' }),
+    ).toBeVisible();
+  });
+
+  test('summary cards set to a fixed size use the chosen font size', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const editedCard = 'Total Income (YTD)';
+    const otherCard = 'Avg Per Transaction';
+
+    for (const card of [editedCard, otherCard]) {
+      await reportsPage.selectReportCardMenuItem(card, 'Fixed size');
+    }
+
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(editedCard))
+      .toBe(32);
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(otherCard))
+      .toBe(32);
+
+    // The size itself is chosen on the card's own report page
+    await reportsPage.pageContent
+      .getByRole('button', { name: editedCard })
+      .click();
+    await page.getByLabel('Font size (px)').fill('24');
+    await page.getByRole('button', { name: 'Save widget' }).click();
+    await expect(
+      page.getByText('Dashboard widget successfully saved.'),
+    ).toBeVisible();
+
+    reportsPage = await navigation.goToReportsPage();
+    await reportsPage.waitToLoad();
+
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(editedCard))
+      .toBe(24);
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(otherCard))
+      .toBe(32);
+  });
+
   test('right clicking a report card opens context menu', async () => {
-    await reportsPage.rightClickReportCard('Net Worth');
+    // Anchored so that it does not also match "Recent Net Worth Change"
+    await reportsPage.rightClickReportCard(/^Net Worth/);
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Rename' })).toBeVisible();
