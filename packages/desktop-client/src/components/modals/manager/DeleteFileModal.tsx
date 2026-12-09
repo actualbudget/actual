@@ -50,8 +50,14 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
   const unreachableMessageRef = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
-    if (unreachable) {
-      unreachableMessageRef.current?.focus();
+    const message = unreachableMessageRef.current;
+    // If the delete button had focus when it disappeared, focus falls to the body.
+    if (
+      unreachable &&
+      message &&
+      message.ownerDocument.activeElement === message.ownerDocument.body
+    ) {
+      message.focus();
     }
   }, [unreachable]);
 
