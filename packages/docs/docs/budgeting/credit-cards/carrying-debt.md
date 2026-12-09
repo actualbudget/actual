@@ -69,16 +69,10 @@ Recording new debt can push the **Budgeted** amount for **Bank Card Debt** below
 
 #### Cards with Original Debt and No New Purchases {#debt-no-new}
 
-- If you are _not_ paying off the debt on this card:
-  - When your statement arrives, create the Interest & Fees transaction in the Credit Card account and categorize it to **Bank Card Debt**.
-  - [Reconcile](../../accounts/reconciliation.md) your account.
-  - Make sure the amount in the **Budgeted** column for **Bank Card Debt** is at least the statement Minimum Payment. If you need to add to it to reach the Minimum Payment, _cover_ any overspending by transferring from another category with a positive balance.
-  - Use _Make Transfer_ to transfer the amount in the **Budgeted** column from your Checking account to the Credit Card account. Send that amount to the Credit Card Bank to pay your bill.
-- If you _are_ paying off the debt:
-  - When your statement arrives, create the Interest & Fees transaction in the Credit Card account and categorize it to **Bank Card Debt**.
-  - [Reconcile](../../accounts/reconciliation.md) your account.
-  - Make sure the amount in the **Budgeted** category is higher than the statement Minimum Payment. One day your Minimum Payment will pay off the card completely! Happy Day!
-  - Use _Make Transfer_ to transfer the amount in the **Budgeted** column from your Checking account to the Credit Card account. Send that amount to the Credit Card Bank to pay your bill.
+- When your statement arrives, create the Interest & Fees transaction in the Credit Card account and categorize it to **Bank Card Debt**.
+- [Reconcile](../../accounts/reconciliation.md) your account.
+- Make sure the amount in the **Budgeted** column for **Bank Card Debt** is at least the statement Minimum Payment. If you need to add to it to reach the Minimum Payment, _cover_ any overspending by transferring from another category with a positive balance.
+- Use _Make Transfer_ to transfer the amount in the **Budgeted** column from your Checking account to the Credit Card account. Send that amount to the Credit Card Bank to pay your bill.
 
 #### Cards with New Purchases and Original Debt - Following the [Paying in Full - Within the Budget](./paying-in-full.md) Strategy {#debt-with-new}
 
