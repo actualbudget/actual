@@ -292,7 +292,9 @@ function SummaryInner({ widget }: SummaryInnerProps) {
 
     const typedStaticFontSize = Number(staticFontSizeInput);
     const staticFontSize =
-      typedStaticFontSize > 0 ? typedStaticFontSize : DEFAULT_STATIC_FONT_SIZE;
+      Number.isFinite(typedStaticFontSize) && typedStaticFontSize >= 1
+        ? typedStaticFontSize
+        : DEFAULT_STATIC_FONT_SIZE;
 
     updateDashboardWidgetMutation.mutate(
       {
