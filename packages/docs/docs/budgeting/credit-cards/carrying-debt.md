@@ -46,13 +46,11 @@ Before we get started, check the settings for your Credit Card accounts to make 
 - Create a separate **Bank Card Debt** category in the group for each card carrying debt. Set them all to _Rollover Overspending_. In our example below, we used **Citi Card Debt** and **DEMO Card Debt**.
   - To set _Rollover Overspending_, click on the category's Balance and choose it. A little arrow will now show next to the Balance. When you are rolling over overspending, the negative Budget Balance won't be reflected in your "To Budget" amount. Negative credit card account balances are already subtracted from your "Available funds" On Budget, we don't want to subtract them twice!
 - For each credit card account, input a starting balance equal to the **total** amount owed. Include all transactions to date, as if you wanted to close the account. This starting balance goes in the "Payment" column. Change the category on this starting balance to **Bank Card Debt**.
-- Remember, categorize _any_ purchase that will not be paid for at the next statement as **Bank Card Debt** as it will add to the outstanding debt.
-
-:::note
-
-If you have been paying the statement balance in full every month, but need to incur debt for an emergency purchase enter the transaction normally, but categorize it as **Bank Card Debt**. Use the note field for a note or tag as to why. You can even use a split transaction if you only need to incur debt on part of the purchase!
-
-:::
+- Categorize every new credit card purchase to the category it belongs to, such as "Groceries", "Clothes" or "Transit", just as you would for any other purchase. This keeps your spending reports accurate.
+- If a purchase overspends its category and you can't cover it from another category with a positive balance, you will be adding to your credit card debt. Record that new debt in **Bank Card Debt** to cover the overspending:
+  1. In the **Budgeted** column, lower the amount for **Bank Card Debt** by the overspent amount. It's fine if this makes the **Budgeted** amount negative.
+  2. In the **Budgeted** column, raise the amount for the overspent category by the same amount.
+  3. The overspent category is now back to $0.00, and the **Bank Card Debt** balance has grown by the new debt you took on.
 
 ### Monthly Workflow
 
