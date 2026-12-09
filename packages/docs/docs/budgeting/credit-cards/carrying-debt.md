@@ -63,7 +63,7 @@ Recording new debt can push the **Budgeted** amount for **Bank Card Debt** below
 
 ### Monthly Workflow
 
-- At the beginning of the month, assign the expected minimum payment to the **Budgeted** colum for each **Bank Card Debt** category. One easy way to calculate the Minimum Payment is to use the one from the last statement.
+- At the beginning of the month, assign the expected minimum payment to the **Budgeted** column for each **Bank Card Debt** category. One easy way to calculate the Minimum Payment is to use the one from the last statement.
 - After you have done the rest of your budgeting, _after_ you've accounted for all necessary expense categories, _including_ the minimum payments on each credit card in the **Credit Card Debt** Group, you can add extra to the credit card you want to pay off. Choose to pay off the card with the highest interest rate first. In the **Budgeted** column, **Add** the extra amount to the Minimum Payment you assigned earlier. For example, if your expected Minimum Payment is $50 and you want to pay an extra $100, change your **Budgeted** column to $150 for that card debt category.
 - When you are ready to make a payment to your credit card choose the process below that matches your situation to calculate your payment.
 
