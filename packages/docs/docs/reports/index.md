@@ -76,7 +76,7 @@ To change how a card sizes its number, right-click the card on the dashboard, or
 
 - **Match other cards**: The number is the same size on every summary card that uses this option. The size is the largest one that fits all of those cards, and it follows along when you resize the cards or the window. New summary cards start with this option, and so do the ones on the default dashboard.
 - **Fit to card**: The number is as large as the card allows.
-- **Fixed size**: The number uses a font size that you choose, and only shrinks if it would not fit in the card.
+- **Fixed size**: The number uses a font size that you choose. It is never larger than **Fit to card** would make it, so a number that is too long for the card at your chosen size is shown smaller.
 
 The same options are available as **Card number size** when you open a summary card.
 This is also where you set the font size for the **Fixed size** option, which is 32 pixels until you change it.
