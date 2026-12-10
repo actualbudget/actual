@@ -71,4 +71,34 @@ describe('forecast filters', () => {
       ),
     ).toBe(false);
   });
+
+  it.each(['$Netflix', ':Netflix', '\\$Netflix', 'plain'])(
+    'matches notes %s the same way the query does',
+    note => {
+      const notes = ['$Netflix', ':Netflix', '\\$Netflix', 'plain'];
+      const { filterInfo } = buildFilterInfo(
+        [{ field: 'notes', op: 'is', value: note }],
+        'and',
+      );
+
+      expect(
+        notes.filter(n =>
+          matchesAQLFilter({ notes: n }, filterInfo.filters[0]),
+        ),
+      ).toEqual([note]);
+    },
+  );
+
+  it('matches notes containing text that starts with $', () => {
+    const { filterInfo } = buildFilterInfo(
+      [{ field: 'notes', op: 'contains', value: '$Net' }],
+      'and',
+    );
+
+    expect(
+      ['$Netflix', ':Netflix', '\\$Netflix', 'plain'].filter(n =>
+        matchesAQLFilter({ notes: n }, filterInfo.filters[0]),
+      ),
+    ).toEqual(['$Netflix', '\\$Netflix']);
+  });
 });

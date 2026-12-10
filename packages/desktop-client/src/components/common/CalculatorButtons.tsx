@@ -296,7 +296,9 @@ function CalculatorButton({
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();
-        hapticKeyPress();
+        if (e.pointerType === 'touch' && !e.currentTarget.disabled) {
+          hapticKeyPress();
+        }
       }}
       onPressStart={e => {
         stopRepeating();

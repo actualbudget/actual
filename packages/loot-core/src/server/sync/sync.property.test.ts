@@ -225,6 +225,7 @@ async function run(msgs) {
 
   void prefs.loadPrefs();
   void prefs.savePrefs({
+    cloudFileId: 'file',
     groupId: 'group',
     lastSyncedTimestamp: new Timestamp(
       Date.now(),
