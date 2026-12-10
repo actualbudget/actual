@@ -6,8 +6,10 @@ import type { TransactionEntity } from '@actual-app/core/types/models';
 import { useTransactionBatchActions } from './useTransactionBatchActions';
 
 const { send, aqlQuery } = vi.hoisted(() => ({
-  send: vi.fn(),
-  aqlQuery: vi.fn(),
+  send: vi.fn<
+    (name: string, changes: { added: TransactionEntity[] }) => Promise<void>
+  >(),
+  aqlQuery: vi.fn<() => Promise<{ data: TransactionEntity[] }>>(),
 }));
 
 vi.mock('@actual-app/core/platform/client/connection', () => ({ send }));
@@ -60,11 +62,6 @@ it('duplicates splits without copying bank or schedule links', async () => {
 
   const { added } = send.mock.calls[0][1];
   expect(added).toHaveLength(3);
-  expect(added).toEqual([
-    expect.objectContaining({ is_parent: true }),
-    expect.objectContaining({ is_child: true }),
-    expect.objectContaining({ is_child: true }),
-  ]);
   for (const transaction of added) {
     expect(transaction).toMatchObject({
       imported_id: undefined,

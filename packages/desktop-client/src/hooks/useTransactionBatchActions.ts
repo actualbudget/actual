@@ -112,7 +112,7 @@ export function useTransactionBatchActions() {
 
       transactionsToChange.forEach(trans => {
         if (name === 'cleared' && trans.reconciled) {
-          // Skip them if they are reconciled. Don't want to set them as
+          // Skip transactions that are reconciled. Don't want to set them as
           // uncleared.
           return;
         }
@@ -253,7 +253,7 @@ export function useTransactionBatchActions() {
 
     const openFieldEditor = () => {
       if (name === 'cleared') {
-        // Clear it and it depends on the data
+        // Cleared just toggles it on/off and it depends on the data
         // loaded. Need to clean this up in the future.
         void onChange('cleared', null);
       } else if (name === 'category') {
@@ -355,8 +355,8 @@ export function useTransactionBatchActions() {
                   const parentId = trans.parent_id;
 
                   // First, check if we're actually deleting this transaction by
-                  // checking it's in `idSet`. Then, we don't need to do anything
-                  // if it's a child transaction and the parent is already being deleted
+                  // checking `idSet`. Then, we don't need to do anything if it's
+                  // a child transaction and the parent is already being deleted
                   if (
                     !idSet.has(trans.id) ||
                     (parentId && idSet.has(parentId))
@@ -541,7 +541,7 @@ export function useTransactionBatchActions() {
         // Only clear the category when the transfer is between two accounts
         // of the same budget type (both on-budget or both off-budget),
         // because the category is not relevant for such transfers. A transfer
-        // between an on-budget and an off-budget account means money is
+        // between an on-budget and an off-budget account represents money
         // entering/leaving the budget, so the category must be preserved.
         // This matches the server-side logic in clearCategory (transfer.ts).
         const { data: accounts } = await aqlQuery(
