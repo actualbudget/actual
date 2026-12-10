@@ -247,7 +247,7 @@ export const colors = {
   },
   sidebarTextMuted: {
     all: {
-      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 55%, var(--color-sidebarBackground))',
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 60%, var(--color-sidebarBackground))',
     },
   },
   sidebarTextPositive: { all: { ref: 'sidebarItemBackgroundPositive' } },
