@@ -95,8 +95,8 @@ The **Follows** column names the variable a color is taken from, or worked out f
 | `--color-sidebarItemTextUpdated`            | `#d9e2ec`   | `#d9e2ec`   | `#e8ecf0`   | `--color-sidebarItemText`                                                                 |
 | `--color-sidebarItemTextSelected`           | `#c7a2ff`   | `#c5a3ff`   | `#b380ff`   | `--color-sidebarItemAccentSelected`                                                       |
 | `--color-sidebarBudgetName`                 | `#d9e2ec`   | `#9fb3c8`   | `#98a1ae`   |                                                                                           |
-| `--color-sidebarTextSubdued`                | `#9fb3c8`   | `#9fb3c8`   | `#98a1ae`   |                                                                                           |
-| `--color-sidebarTextMuted`                  | `#627d98`   | `#627d98`   | `#4d5768`   |                                                                                           |
+| `--color-sidebarTextSubdued`                | `#b1bdca`   | `#b1bdca`   | `#bbbec3`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
+| `--color-sidebarTextMuted`                  | `#8998a8`   | `#8998a8`   | `#8e9197`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
 | `--color-sidebarTextPositive`               | `#27ab83`   | `#27ab83`   | `#3ebd93`   | `--color-sidebarItemBackgroundPositive`                                                   |
 | `--color-sidebarTextFailed`                 | `#f86a6a`   | `#f86a6a`   | `#f86a6a`   | `--color-sidebarItemBackgroundFailed`                                                     |
 | `--color-sidebarBackgroundFailedSubtle`     | `#f86a6a29` | `#f86a6a29` | `#f86a6a29` | Mixed from `--color-sidebarItemBackgroundFailed`                                          |
