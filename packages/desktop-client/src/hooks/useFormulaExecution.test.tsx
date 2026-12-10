@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import {
   clearServer,
   initServer,
@@ -10,7 +12,8 @@ import type {
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { TestProviders } from '#mocks';
+import { createTestAppStore, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
 import {
   buildFilteredTransactionsQuery,
@@ -383,5 +386,84 @@ describe('formula execution stability', () => {
       expect(result.current.error).toBe('Formula must start with ='),
     );
     expect(result.current.isLoading).toBe(false);
+  });
+});
+
+describe('BUDGET_QUERY budget type', () => {
+  const monthEndpoints: string[] = [];
+  const budgetQueries: Record<string, QueryConfig> = {
+    Income: {
+      conditions: [categoryCondition('income-cat')],
+      conditionsOp: 'and',
+    },
+  };
+
+  beforeEach(() => {
+    monthEndpoints.length = 0;
+    initServer({
+      'formula-load-user-preferences': async () => ({
+        currency: getCurrency('USD'),
+        numberFormat: 'comma-dot',
+        decimalPlaces: 2,
+        thousandsSeparator: ',',
+        decimalSeparator: '.',
+        locale: 'en-US',
+        currencySymbolPosition: 'before',
+        currencySpaceBetweenAmountAndSymbol: false,
+      }),
+      'get-categories': async () => ({
+        grouped: [],
+        list: [
+          {
+            id: 'income-cat',
+            name: 'Salary',
+            group: 'income-group',
+            is_income: true,
+          },
+        ],
+      }),
+      // The envelope endpoint does not return budget cells for income
+      // categories; the tracking endpoint does.
+      'envelope-budget-month': async () => {
+        monthEndpoints.push('envelope-budget-month');
+        return [{ name: 'budget202701!sum-amount-income-cat', value: 0 }];
+      },
+      'tracking-budget-month': async () => {
+        monthEndpoints.push('tracking-budget-month');
+        return [{ name: 'budget202701!budget-income-cat', value: 300000 }];
+      },
+    } as unknown as Parameters<typeof initServer>[0]);
+  });
+
+  afterEach(async () => {
+    await clearServer();
+  });
+
+  function renderWithBudgetType(budgetType: 'envelope' | 'tracking') {
+    const store = createTestAppStore();
+    store.dispatch(mergeSyncedPrefs({ budgetType }));
+
+    return renderHook(() => useFormulaExecution(formula, budgetQueries, 0), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <TestProviders store={store}>{children}</TestProviders>
+      ),
+    });
+  }
+
+  const formula =
+    '=BUDGET_QUERY("budgeted", QUERY_EXTRACT_CATEGORIES("Income"), "2027-01", "2027-01")';
+
+  it('reads budgeted income from the tracking budget in tracking mode', async () => {
+    const { result } = renderWithBudgetType('tracking');
+
+    await waitFor(() => expect(result.current.result).toBe(3000));
+    expect(monthEndpoints).toEqual(['tracking-budget-month']);
+  });
+
+  it('keeps reading the envelope budget in envelope mode', async () => {
+    const { result } = renderWithBudgetType('envelope');
+
+    await waitFor(() => expect(result.current.result).toBe(0));
+    expect(monthEndpoints).toEqual(['envelope-budget-month']);
   });
 });
