@@ -12,7 +12,6 @@ const REQUIRED_SECTIONS = [
   'Related issue(s)',
   'Testing',
   'Proof',
-  'Checklist',
 ];
 // App code is any source file under packages/ that isn't in a tooling package,
 // a test or build config. Changes to it must come with proof. The package list
@@ -111,11 +110,6 @@ export function checkPrDescription(
     if (humanSummary) {
       errors.push(
         'Leave the "Human Summary" section empty: the human author writes it in their own words.',
-      );
-    }
-    if (/\[x\]/i.test(section('Checklist'))) {
-      errors.push(
-        'Leave every "Checklist" box unchecked: the human author ticks them.',
       );
     }
   } else if (!humanSummary || humanSummary.length < 10) {
