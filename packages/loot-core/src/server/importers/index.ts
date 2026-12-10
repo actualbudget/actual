@@ -10,6 +10,7 @@ export type ImportableBudgetType = 'ynab4' | 'ynab5' | 'actual';
 type Importer = {
   parseFile(buffer: Buffer): unknown;
   getBudgetName(filepath: string, data: unknown): string | null;
+  getCurrencyCode(data: unknown): string;
   doImport(data: unknown): Promise<void>;
 };
 
@@ -41,7 +42,8 @@ export async function handleBudgetImport(
     }
 
     try {
-      await handlers['api/start-import']({ budgetName });
+      const currencyCode = importer.getCurrencyCode(data);
+      await handlers['api/start-import']({ budgetName, currencyCode });
     } catch (e) {
       logger.error('failed to start import', e);
       return { error: 'unknown' };

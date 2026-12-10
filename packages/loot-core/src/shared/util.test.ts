@@ -9,6 +9,7 @@ import {
   integerToCurrencyWithDecimal,
   looselyParseAmount,
   parseStoredDecimalPlaces,
+  roundSplitAmounts,
   setNumberFormat,
   setStoredDecimalPlaces,
   stringToInteger,
@@ -348,6 +349,25 @@ describe('utility functions', () => {
       setStoredDecimalPlaces(4);
       expect(looselyParseAmount('1,234.567')).toBe(1234.567);
       expect(looselyParseAmount('1,234.5670')).toBe(1234.567);
+    });
+
+    test('rounds split children so they still add up to the parent', () => {
+      expect(roundSplitAmounts(-1000, [-333.33, -333.33, -333.34], 0)).toEqual([
+        -333, -333, -334,
+      ]);
+      expect(roundSplitAmounts(-1, [-0.5, -0.5], 0)).toEqual([0, -1]);
+      expect(roundSplitAmounts(-10, [-2.5, -7.5], 2)).toEqual([-250, -750]);
+      // An unbalanced source split is left as it is
+      expect(roundSplitAmounts(-1, [-0.4], 0)).toEqual([0]);
+      // A large balanced source still balances despite float summing error
+      const large = roundSplitAmounts(
+        10000000000,
+        [...Array(12).fill(769230769.23), 769230769.24],
+        0,
+      );
+      expect(large.reduce((total, amount) => total + amount, 0)).toBe(
+        10000000000,
+      );
     });
   });
 });

@@ -3,6 +3,7 @@ import { getClock } from '@actual-app/crdt';
 
 import * as connection from '#platform/server/connection';
 import { logger } from '#platform/server/log';
+import { currencies } from '#shared/currencies';
 import {
   getBankSyncError,
   getDownloadError,
@@ -16,7 +17,7 @@ import {
   ungroupTransactions,
   updateTransaction,
 } from '#shared/transactions';
-import { integerToAmount } from '#shared/util';
+import { integerToAmount, setStoredDecimalPlaces } from '#shared/util';
 import type { Handlers } from '#types/handlers';
 import type {
   AccountEntity,
@@ -424,12 +425,23 @@ handlers['api/bank-sync'] = async function (args) {
   return { newTransactions, matchedTransactions, updatedAccounts };
 };
 
-handlers['api/start-import'] = async function ({ budgetName }) {
+handlers['api/start-import'] = async function ({ budgetName, currencyCode }) {
   // Notify UI to close budget
   await handlers['close-budget']();
 
   // Create the budget
   await handlers['create-budget']({ budgetName, avoidUpload: true });
+
+  if (currencyCode) {
+    const matched = currencies.find(c => c.code === currencyCode);
+    if (matched) {
+      db.runQuery(
+        "INSERT OR REPLACE INTO preferences (id, value) VALUES ('amountDecimalPlaces', ?)",
+        [String(matched.decimalPlaces)],
+      );
+      setStoredDecimalPlaces(matched.decimalPlaces);
+    }
+  }
 
   // Clear out the default expense categories
   db.runQuery('DELETE FROM categories WHERE is_income = 0');

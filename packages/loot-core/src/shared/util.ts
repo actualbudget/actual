@@ -598,6 +598,32 @@ export function integerToAmount(
   return integerAmount / divisor;
 }
 
+// Rounding each split child on its own can leave children that no longer add
+// up to the rounded parent. When the source split balances, the last child
+// absorbs the rounding difference.
+export function roundSplitAmounts(
+  parent: Amount,
+  children: Amount[],
+  decimalPlaces: number = storedDecimalPlaces,
+): IntegerAmount[] {
+  const rounded = children.map(amount =>
+    amountToInteger(amount, decimalPlaces),
+  );
+  // Sum at a fine integer scale, finer than any source format, so float
+  // error that grows with magnitude cannot hide a balanced source
+  const sourceTotal = children.reduce(
+    (total, amount) => total + amountToInteger(amount, 4),
+    0,
+  );
+  if (rounded.length === 0 || sourceTotal !== amountToInteger(parent, 4)) {
+    return rounded;
+  }
+  const roundedTotal = rounded.reduce((total, amount) => total + amount, 0);
+  rounded[rounded.length - 1] +=
+    amountToInteger(parent, decimalPlaces) - roundedTotal;
+  return rounded;
+}
+
 // This is used when the input format could be anything (from
 // financial files and we don't want to parse based on the user's
 // number format, because the user could be importing from many

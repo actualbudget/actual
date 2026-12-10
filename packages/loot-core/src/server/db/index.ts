@@ -30,7 +30,7 @@ import {
 } from '#server/models';
 import { batchMessages, sendMessages } from '#server/sync';
 import * as monthUtils from '#shared/months';
-import { groupById } from '#shared/util';
+import { groupById, setStoredDecimalPlaces } from '#shared/util';
 import type { TransactionEntity } from '#types/models';
 import type { WithRequired } from '#types/util';
 
@@ -85,6 +85,7 @@ export function closeDatabase() {
     sqlite.closeDatabase(db);
     setDatabase(null);
   }
+  setStoredDecimalPlaces(2);
 }
 
 export function setDatabase(db_: Database) {

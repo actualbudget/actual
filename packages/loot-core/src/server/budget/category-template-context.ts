@@ -3,7 +3,11 @@ import * as db from '#server/db';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import { isTemplateExpired } from '#shared/templates';
-import { amountToInteger, integerToAmount } from '#shared/util';
+import {
+  amountToInteger,
+  getStoredDecimalPlaces,
+  integerToAmount,
+} from '#shared/util';
 import type { CategoryEntity } from '#types/models';
 import type {
   AverageTemplate,
@@ -349,7 +353,7 @@ export class CategoryTemplateContext {
     if (this.hideDecimal) {
       // handle hideDecimal
       toBudget = this.removeFraction(toBudget);
-      smallest = 100;
+      smallest = Math.pow(10, getStoredDecimalPlaces());
     }
 
     //check possible overbudget from rounding, 1cent leftover

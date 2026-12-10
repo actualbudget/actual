@@ -12,8 +12,13 @@ import {
   savePrefs as _saveMetadataPrefs,
 } from '#server/prefs';
 import { getServer } from '#server/server-config';
+import { addSyncListener } from '#server/sync';
 import { undoable } from '#server/undo';
-import { stringToInteger } from '#shared/util';
+import {
+  parseStoredDecimalPlaces,
+  setStoredDecimalPlaces,
+  stringToInteger,
+} from '#shared/util';
 import type { GlobalPrefs, MetadataPrefs, SyncedPrefs } from '#types/prefs';
 
 export type PreferencesHandlers = {
@@ -32,6 +37,7 @@ const FORMULA_FORMAT_SYNCED_PREFS = new Set<keyof SyncedPrefs>([
   'numberFormat',
   'hideFraction',
   'defaultCurrencyCode',
+  'amountDecimalPlaces',
   'currencySymbolPosition',
   'currencySpaceBetweenAmountAndSymbol',
 ]);
@@ -43,6 +49,28 @@ app.method('load-global-prefs', loadGlobalPrefs);
 app.method('save-prefs', saveMetadataPrefs);
 app.method('load-prefs', loadMetadataPrefs);
 app.method('save-server-prefs', saveServerPrefs);
+app.service(trackAmountDecimalPlaces);
+
+function trackAmountDecimalPlaces() {
+  const row = db.firstSync<Pick<db.DbPreference, 'value'>>(
+    'SELECT value FROM preferences WHERE id = ?',
+    ['amountDecimalPlaces'],
+  );
+  setStoredDecimalPlaces(parseStoredDecimalPlaces(row?.value));
+
+  return addSyncListener((_oldValues, newValues) => {
+    const prefsMap = newValues.get('preferences');
+    if (prefsMap instanceof Map) {
+      const updated = prefsMap.get('amountDecimalPlaces');
+      if (updated && typeof updated === 'object' && 'value' in updated) {
+        const value =
+          typeof updated.value === 'string' ? updated.value : undefined;
+        setStoredDecimalPlaces(parseStoredDecimalPlaces(value));
+        resetFormulaPreferencesCache();
+      }
+    }
+  });
+}
 
 async function saveSyncedPrefs({
   id,
@@ -52,6 +80,26 @@ async function saveSyncedPrefs({
   value: string | undefined;
 }) {
   if (!id) {
+    return;
+  }
+
+  if (id === 'amountDecimalPlaces') {
+    const nextPrecision = parseStoredDecimalPlaces(value);
+    if (
+      value !== undefined &&
+      value !== '' &&
+      String(nextPrecision) !== value
+    ) {
+      throw new Error(`Invalid amountDecimalPlaces value: ${value}`);
+    }
+
+    await db.update('preferences', {
+      id,
+      value:
+        value === undefined || value === '' ? value : String(nextPrecision),
+    });
+    setStoredDecimalPlaces(nextPrecision);
+    resetFormulaPreferencesCache();
     return;
   }
 

@@ -6,7 +6,12 @@ import { send } from '#server/main-app';
 import { ruleModel } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
-import { groupBy, sortByKey } from '#shared/util';
+import {
+  amountToInteger,
+  groupBy,
+  roundSplitAmounts,
+  sortByKey,
+} from '#shared/util';
 import type { RecurConfig, RecurPattern, RuleEntity } from '#types/models';
 
 import { runImportSteps } from './progress';
@@ -71,9 +76,15 @@ function findIdByName<T extends { id: string; name: string }>(
 }
 
 function amountFromYnab(amount: number) {
-  // YNAB multiplies amount by 1000 and Actual by 100
-  // so, this function divides by 10
-  return Math.round(amount / 10);
+  // YNAB5 stores amounts in milliunits (x1000).
+  return amountToInteger(amount / 1000);
+}
+
+function splitAmountsFromYnab(parent: number, children: number[]) {
+  return roundSplitAmounts(
+    parent / 1000,
+    children.map(amount => amount / 1000),
+  );
 }
 
 function getDayOfMonth(date: string) {
@@ -772,6 +783,12 @@ export async function importTransactions(
           }
 
           const subtransactions = subtransactionsGrouped.get(transaction.id);
+          const subtransactionAmounts = subtransactions
+            ? splitAmountsFromYnab(
+                transaction.amount,
+                subtransactions.map(subtrans => subtrans.amount),
+              )
+            : [];
 
           // Add transaction
           const newTransaction = {
@@ -789,10 +806,10 @@ export async function importTransactions(
               orphanTrxIdSubtrxIdMap.get(transaction.id) ||
               null,
             subtransactions: subtransactions
-              ? subtransactions.map(subtrans => {
+              ? subtransactions.map((subtrans, index) => {
                   return {
                     id: entityIdMap.get(subtrans.id),
-                    amount: amountFromYnab(subtrans.amount),
+                    amount: subtransactionAmounts[index],
                     category: entityIdMap.get(subtrans.category_id) || null,
                     notes: subtrans.memo,
                     transfer_id:
@@ -891,6 +908,7 @@ export async function importScheduledTransactions(
   const payeeTransferAcctHashMap = new Map<string, Payee>(payeesByTransferAcct);
   const scheduleCategoryMap = new Map<string, string>();
   const scheduleSplitsMap = new Map<string, ScheduledSubtransaction[]>();
+  const scheduleSplitAmounts = new Map<string, number[]>();
   const schedulePayeeMap = new Map<string, string>();
   const deferredTicks = new Map<string, ImportTick>();
 
@@ -1010,6 +1028,13 @@ export async function importScheduledTransactions(
 
     if (scheduledSubtransactions.length > 0) {
       scheduleSplitsMap.set(scheduleId, scheduledSubtransactions);
+      scheduleSplitAmounts.set(
+        scheduleId,
+        splitAmountsFromYnab(
+          scheduled.amount,
+          scheduledSubtransactions.map(subtransaction => subtransaction.amount),
+        ),
+      );
       deferredTicks.set(scheduleId, tick);
     } else if (!scheduled.transfer_account_id && scheduled.category_id) {
       const mappedCategoryId = entityIdMap.get(scheduled.category_id);
@@ -1060,7 +1085,7 @@ export async function importScheduledTransactions(
 
         actions.push({
           op: 'set-split-amount',
-          value: amountFromYnab(subtransaction.amount),
+          value: scheduleSplitAmounts.get(scheduleId)?.[index],
           options: { splitIndex, method: 'fixed-amount' },
         });
 
@@ -1160,7 +1185,7 @@ async function importBudgets(
       await Promise.all(
         budget.categories.map(async catBudget => {
           const catId = entityIdMap.get(catBudget.id);
-          const amount = Math.round(catBudget.budgeted / 10);
+          const amount = amountFromYnab(catBudget.budgeted);
 
           if (
             !catId ||
@@ -1202,6 +1227,10 @@ export function parseFile(buffer: Buffer): Budget {
 
 export function getBudgetName(_filepath: string, data: Budget) {
   return data.budget_name || data.name;
+}
+
+export function getCurrencyCode(data: Budget): string {
+  return data.currency_format?.iso_code ?? '';
 }
 
 export async function doImport(data: Budget) {

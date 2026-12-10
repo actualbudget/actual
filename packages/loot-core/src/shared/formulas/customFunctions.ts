@@ -12,7 +12,7 @@ import type { ProcedureAst } from 'hyperformula/typings/parser';
 
 import { getCurrency } from '#shared/currencies';
 import type { Currency } from '#shared/currencies';
-import { integerToAmount } from '#shared/util';
+import { getStoredDecimalPlaces, integerToAmount } from '#shared/util';
 import type { NumberFormats } from '#shared/util';
 
 type CurrencySymbolPosition = 'before' | 'after';
@@ -191,7 +191,10 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
       ast.args,
       state,
       this.metadata('INTEGER_TO_AMOUNT'),
-      (integerAmount: number, decimalPlaces: number = 2) => {
+      (
+        integerAmount: number,
+        decimalPlaces: number = getStoredDecimalPlaces(),
+      ) => {
         return integerToAmount(integerAmount, decimalPlaces);
       },
     );
@@ -552,7 +555,6 @@ CustomFunctionsPlugin.implementedFunctions = {
       {
         argumentType: FunctionArgumentType.NUMBER,
         optionalArg: true,
-        defaultValue: 2,
       },
     ],
   },

@@ -4,7 +4,11 @@ import { getCurrency } from '#shared/currencies';
 import type { Currency } from '#shared/currencies';
 import type { UserPreferences } from '#shared/formulas/customFunctions';
 import { q } from '#shared/query';
-import { getNumberFormat } from '#shared/util';
+import {
+  getNumberFormat,
+  getStoredDecimalPlaces,
+  parseStoredDecimalPlaces,
+} from '#shared/util';
 import type { NumberFormats } from '#shared/util';
 
 type FormulaPreferencesOptions = {
@@ -19,6 +23,7 @@ const LOCALE_NUMBER_FORMAT_SAMPLE = 1_000_000.23;
 type FormulaPreferenceId =
   | 'flags.currency'
   | 'defaultCurrencyCode'
+  | 'amountDecimalPlaces'
   | 'numberFormat'
   | 'hideFraction'
   | 'currencySymbolPosition'
@@ -27,6 +32,7 @@ type FormulaPreferenceId =
 const FORMULA_PREFERENCE_IDS: FormulaPreferenceId[] = [
   'flags.currency',
   'defaultCurrencyCode',
+  'amountDecimalPlaces',
   'numberFormat',
   'hideFraction',
   'currencySymbolPosition',
@@ -154,10 +160,19 @@ export async function loadUserPreferencesForFormulas({
     // Get locale-based defaults as fallback
     const localeDefaults = getLocaleDefaults(locale);
 
+    const storedPrecision = parseStoredDecimalPlaces(
+      preferences.amountDecimalPlaces,
+    );
+    const displayDecimalPlaces = hideFraction
+      ? 0
+      : currencyFromPreference
+        ? Math.min(currency.decimalPlaces, storedPrecision)
+        : storedPrecision;
+
     return {
       currency,
       numberFormat,
-      decimalPlaces: hideFraction ? 0 : currency.decimalPlaces,
+      decimalPlaces: displayDecimalPlaces,
       thousandsSeparator:
         numberFormatSettings.thousandsSeparator ||
         localeDefaults.thousandsSeparator,
@@ -187,7 +202,7 @@ export async function loadUserPreferencesForFormulas({
     return {
       currency,
       numberFormat,
-      decimalPlaces: 2,
+      decimalPlaces: getStoredDecimalPlaces(),
       thousandsSeparator:
         numberFormatSettings.thousandsSeparator ||
         localeDefaults.thousandsSeparator,

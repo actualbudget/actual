@@ -10,6 +10,7 @@ import { setSyncingMode } from '#server/sync';
 import { handlers } from '#server/tests/mockSyncServer';
 import { insertRule, loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
+import { setStoredDecimalPlaces } from '#shared/util';
 import type { ImportTransactionsOpts } from '#types/api-handlers';
 import type { SyncedPrefs } from '#types/prefs';
 
@@ -1347,6 +1348,109 @@ describe('SimpleFin batch sync', () => {
       [acctId],
     );
     expect(account!.bank_sync_status).toBe('not-configured');
+  });
+
+  test('keeps the GoCardless account total when rounding to whole units', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-1', 'gc-bank', 'GoCardless Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-gc-0dp',
+      account_id: 'ext-gc-0dp',
+      name: 'GoCardless Checking',
+      bank: 'bank-1',
+      account_sync_source: 'goCardless',
+    });
+    await db.insertPayee({
+      id: 'transfer-' + acctId,
+      name: '',
+      transfer_acct: acctId,
+    });
+
+    const deposits = ['gc-tx-1', 'gc-tx-2'].map(transactionId => ({
+      transactionId,
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Employer',
+      transactionAmount: { amount: '0.4', currency: 'JPY' },
+    }));
+    previousGoCardlessTransactionsHandler =
+      handlers['/gocardless/transactions'];
+    // Bank balance 1000.00 minus the two booked deposits, in cents
+    handlers['/gocardless/transactions'] = () => ({
+      transactions: { all: deposits, booked: deposits, pending: [] },
+      balances: [],
+      startingBalance: 99920,
+    });
+
+    setStoredDecimalPlaces(0);
+    try {
+      const result = await accountsApp.handlers['accounts-bank-sync']({
+        ids: [acctId],
+      });
+      expect(result.errors).toHaveLength(0);
+
+      const imported = await getAllTransactions();
+      expect(imported.reduce((total, t) => total + t.amount, 0)).toBe(1000);
+    } finally {
+      setStoredDecimalPlaces(2);
+    }
+  });
+
+  test('keeps the GoCardless account total with a half-cent deposit', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-1', 'gc-bank', 'GoCardless Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-gc-half-cent',
+      account_id: 'ext-gc-half-cent',
+      name: 'GoCardless Checking',
+      bank: 'bank-1',
+      account_sync_source: 'goCardless',
+    });
+    await db.insertPayee({
+      id: 'transfer-' + acctId,
+      name: '',
+      transfer_acct: acctId,
+    });
+
+    const deposits = [
+      {
+        transactionId: 'gc-tx-half',
+        booked: true,
+        date: '2017-10-02',
+        payeeName: 'Employer',
+        transactionAmount: { amount: '0.005', currency: 'EUR' },
+      },
+    ];
+    previousGoCardlessTransactionsHandler =
+      handlers['/gocardless/transactions'];
+    // The server subtracts Math.round(0.005 * 100) = 1 cent from 1000.00
+    handlers['/gocardless/transactions'] = () => ({
+      transactions: { all: deposits, booked: deposits, pending: [] },
+      balances: [],
+      startingBalance: 99999,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+
+    const imported = await getAllTransactions();
+    expect(imported.reduce((total, t) => total + t.amount, 0)).toBe(100000);
   });
 });
 

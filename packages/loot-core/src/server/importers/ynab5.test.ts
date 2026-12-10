@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { send } from '#server/main-app';
+import { setStoredDecimalPlaces } from '#shared/util';
 
 import {
   getBudgetName,
+  getCurrencyCode,
   importPayees,
   importScheduledTransactions,
   importTransactions,
@@ -277,5 +279,102 @@ describe('ynab5 parseFile', () => {
     const data = parseFile(toBuffer({ name: 'Bare', accounts: [] }));
 
     expect(data.name).toBe('Bare');
+  });
+
+  it('reads source currency code and converts milliunits to stored precision', async () => {
+    expect(
+      getCurrencyCode({
+        currency_format: { iso_code: 'KWD' },
+      } as Parameters<typeof getCurrencyCode>[0]),
+    ).toBe('KWD');
+
+    const entityIdMap = new Map<string, string>([
+      ['ynab-account-1', 'actual-account-1'],
+    ]);
+    vi.mocked(send).mockResolvedValue([]);
+
+    try {
+      setStoredDecimalPlaces(3);
+      await importTransactions(
+        {
+          accounts: [],
+          payees: [],
+          transactions: [makeTransaction({ amount: -1234 })],
+          subtransactions: [],
+        } as unknown as Parameters<typeof importTransactions>[0],
+        entityIdMap,
+        new Set(),
+      );
+      expect(send).toHaveBeenCalledWith(
+        'api/transactions-add',
+        expect.objectContaining({
+          transactions: [expect.objectContaining({ amount: -1234 })],
+        }),
+      );
+
+      vi.mocked(send).mockClear();
+      setStoredDecimalPlaces(0);
+      await importTransactions(
+        {
+          accounts: [],
+          payees: [],
+          transactions: [makeTransaction({ amount: -1500000 })],
+          subtransactions: [],
+        } as unknown as Parameters<typeof importTransactions>[0],
+        entityIdMap,
+        new Set(),
+      );
+      expect(send).toHaveBeenCalledWith(
+        'api/transactions-add',
+        expect.objectContaining({
+          transactions: [expect.objectContaining({ amount: -1500 })],
+        }),
+      );
+    } finally {
+      setStoredDecimalPlaces(2);
+    }
+  });
+
+  it('keeps split children adding up to the parent at stored precision', async () => {
+    const entityIdMap = new Map<string, string>([
+      ['ynab-account-1', 'actual-account-1'],
+    ]);
+    vi.mocked(send).mockResolvedValue([]);
+
+    try {
+      setStoredDecimalPlaces(0);
+      await importTransactions(
+        {
+          accounts: [],
+          payees: [],
+          transactions: [makeTransaction({ amount: -1000000 })],
+          subtransactions: [-333330, -333330, -333340].map((amount, i) => ({
+            id: `sub-${i}`,
+            transaction_id: 'txn-1',
+            amount,
+            deleted: false,
+          })),
+        } as unknown as Parameters<typeof importTransactions>[0],
+        entityIdMap,
+        new Set(),
+      );
+      expect(send).toHaveBeenCalledWith(
+        'api/transactions-add',
+        expect.objectContaining({
+          transactions: [
+            expect.objectContaining({
+              amount: -1000,
+              subtransactions: [
+                expect.objectContaining({ amount: -333 }),
+                expect.objectContaining({ amount: -333 }),
+                expect.objectContaining({ amount: -334 }),
+              ],
+            }),
+          ],
+        }),
+      );
+    } finally {
+      setStoredDecimalPlaces(2);
+    }
   });
 });

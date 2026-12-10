@@ -590,7 +590,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
     normalized.push({
       payee_name: payeeName,
       trans: {
-        amount: amountToInteger(trans.amount),
+        amount: amountToInteger(Number(trans.amount)),
         payee: trans.payee,
         account: trans.account,
         date,
@@ -1127,6 +1127,21 @@ export async function addTransactions(
   return newTransactions;
 }
 
+function encodeBankWireBalance(value: number | string): number {
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) {
+      throw new Error('Invalid bank balance');
+    }
+    return amountToInteger(parsed);
+  }
+  if (!Number.isFinite(value)) {
+    throw new Error('Invalid bank balance');
+  }
+  // Sync server sends startingBalance as a fixed-2dp integer (x100).
+  return amountToInteger(value / 100);
+}
+
 async function processBankSyncDownload(
   download,
   id,
@@ -1160,43 +1175,55 @@ async function processBankSyncDownload(
 
   if (initialSync) {
     const { transactions } = download;
-    let balanceToUse = currentBalance;
+    const encodedCurrentBalance =
+      currentBalance === null ? null : encodeBankWireBalance(currentBalance);
+    let balanceToUse = encodedCurrentBalance;
 
     // Use custom starting balance if provided, otherwise calculate it
     if (customStartingBalance !== undefined) {
       balanceToUse = customStartingBalance;
-    } else if (acctRow.account_sync_source === 'simpleFin') {
-      const previousBalance = transactions.reduce((total, trans) => {
-        return total - amountToInteger(trans.transactionAmount.amount);
-      }, currentBalance);
-      balanceToUse = previousBalance;
-    } else if (acctRow.account_sync_source === 'pluggyai') {
-      const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
-        (total, trans) => total - trans.transactionAmount.amount * 100,
-        currentBalance,
+    } else if (
+      acctRow.account_sync_source === 'simpleFin' ||
+      acctRow.account_sync_source === 'pluggyai' ||
+      acctRow.account_sync_source === 'akahu'
+    ) {
+      balanceToUse = transactions.reduce(
+        (total, trans) =>
+          total - amountToInteger(Number(trans.transactionAmount.amount)),
+        encodedCurrentBalance,
       );
-      balanceToUse = Math.round(previousBalance);
     } else if (
       acctRow.account_sync_source === 'enableBanking' &&
-      currentBalance !== null
+      encodedCurrentBalance !== null
     ) {
       const importPending = await getImportPending(id);
       const importable = importPending
         ? transactions
         : transactions.filter(trans => Boolean(trans.booked));
-      const previousBalance = importable.reduce((total, trans) => {
-        return total - amountToInteger(trans.transactionAmount.amount);
-      }, currentBalance);
-      balanceToUse = previousBalance;
-    } else if (acctRow.account_sync_source === 'akahu') {
-      const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
+      balanceToUse = importable.reduce(
         (total, trans) =>
-          total - amountToInteger(trans.transactionAmount.amount),
+          total - amountToInteger(Number(trans.transactionAmount.amount)),
+        encodedCurrentBalance,
+      );
+    } else if (
+      acctRow.account_sync_source === 'goCardless' &&
+      currentBalance !== null
+    ) {
+      // GoCardless sends the opening balance in cents with booked amounts
+      // already subtracted. Rebuild the bank balance before rounding so the
+      // imported account still totals it at other precisions.
+      const booked = transactions.filter(trans => Boolean(trans.booked));
+      // Reverse with the server's own cents rounding (round half up)
+      const bankBalanceCents = booked.reduce(
+        (total, trans) =>
+          total + Math.round(Number(trans.transactionAmount.amount) * 100),
         currentBalance,
       );
-      balanceToUse = Math.round(previousBalance);
+      balanceToUse = booked.reduce(
+        (total, trans) =>
+          total - amountToInteger(Number(trans.transactionAmount.amount)),
+        encodeBankWireBalance(bankBalanceCents),
+      );
     }
 
     const oldestTransaction = transactions[transactions.length - 1];
@@ -1258,7 +1285,7 @@ async function processBankSyncDownload(
     );
 
     if (currentBalance != null) {
-      await updateAccountBalance(id, currentBalance);
+      await updateAccountBalance(id, encodeBankWireBalance(currentBalance));
     }
 
     return result;

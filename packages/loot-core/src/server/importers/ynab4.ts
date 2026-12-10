@@ -5,7 +5,12 @@ import { logger } from '#platform/server/log';
 import { send } from '#server/main-app';
 import { safeUnzip } from '#server/util/zip';
 import * as monthUtils from '#shared/months';
-import { amountToInteger, groupBy, sortByKey } from '#shared/util';
+import {
+  amountToInteger,
+  groupBy,
+  roundSplitAmounts,
+  sortByKey,
+} from '#shared/util';
 
 import { runImportSteps } from './progress';
 import type { ImportTick } from './progress';
@@ -195,6 +200,15 @@ export async function importTransactions(
           }
 
           const id = entityIdMap.get(transaction.entityId);
+          const subTransactions = transaction.subTransactions?.filter(
+            st => !st.isTombstone,
+          );
+          const subTransactionAmounts = subTransactions
+            ? roundSplitAmounts(
+                transaction.amount,
+                subTransactions.map(st => st.amount),
+              )
+            : [];
 
           function transferProperties(t: YNAB4.SubTransaction) {
             const transferId = entityIdMap.get(t.transferTransactionId) || null;
@@ -234,18 +248,16 @@ export async function importTransactions(
             ...transferProperties(transaction),
 
             subtransactions:
-              transaction.subTransactions &&
-              transaction.subTransactions
-                .filter(st => !st.isTombstone)
-                .map(t => {
-                  return {
-                    id: entityIdMap.get(t.entityId),
-                    amount: amountToInteger(t.amount),
-                    category: getCategory(t.categoryId),
-                    notes: t.memo || null,
-                    ...transferProperties(t),
-                  };
-                }),
+              subTransactions &&
+              subTransactions.map((t, index) => {
+                return {
+                  id: entityIdMap.get(t.entityId),
+                  amount: subTransactionAmounts[index],
+                  category: getCategory(t.categoryId),
+                  notes: t.memo || null,
+                  ...transferProperties(t),
+                };
+              }),
           };
 
           return newTransaction;
@@ -538,6 +550,10 @@ export function parseFile(buffer: Buffer): YNAB4.YFull {
   } catch {
     throw new Error('Error parsing Budget.yfull file');
   }
+}
+
+export function getCurrencyCode(data: YNAB4.YFull): string {
+  return data.budgetMetaData?.currencyISOSymbol ?? '';
 }
 
 function countLive(entities: { isTombstone?: boolean }[]) {
