@@ -396,6 +396,10 @@ describe('BUDGET_QUERY budget type', () => {
       conditions: [categoryCondition('income-cat')],
       conditionsOp: 'and',
     },
+    Expenses: {
+      conditions: [categoryCondition('expense-cat')],
+      conditionsOp: 'and',
+    },
   };
 
   beforeEach(() => {
@@ -420,17 +424,31 @@ describe('BUDGET_QUERY budget type', () => {
             group: 'income-group',
             is_income: true,
           },
+          {
+            id: 'expense-cat',
+            name: 'Groceries',
+            group: 'expense-group',
+            is_income: false,
+          },
         ],
       }),
       // The envelope endpoint does not return budget cells for income
       // categories; the tracking endpoint does.
       'envelope-budget-month': async () => {
         monthEndpoints.push('envelope-budget-month');
-        return [{ name: 'budget202701!sum-amount-income-cat', value: 0 }];
+        return [
+          { name: 'budget202701!sum-amount-income-cat', value: 0 },
+          // Positive leftover without the carryover flag.
+          { name: 'budget202701!leftover-expense-cat', value: 5000 },
+        ];
       },
       'tracking-budget-month': async () => {
         monthEndpoints.push('tracking-budget-month');
-        return [{ name: 'budget202701!budget-income-cat', value: 300000 }];
+        return [
+          { name: 'budget202701!budget-income-cat', value: 300000 },
+          // Positive leftover without the carryover flag.
+          { name: 'budget202701!leftover-expense-cat', value: 5000 },
+        ];
       },
     } as unknown as Parameters<typeof initServer>[0]);
   });
@@ -439,15 +457,21 @@ describe('BUDGET_QUERY budget type', () => {
     await clearServer();
   });
 
-  function renderWithBudgetType(budgetType: 'envelope' | 'tracking') {
+  function renderWithBudgetType(
+    budgetType: 'envelope' | 'tracking',
+    formulaToRun = formula,
+  ) {
     const store = createTestAppStore();
     store.dispatch(mergeSyncedPrefs({ budgetType }));
 
-    return renderHook(() => useFormulaExecution(formula, budgetQueries, 0), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <TestProviders store={store}>{children}</TestProviders>
-      ),
-    });
+    return renderHook(
+      () => useFormulaExecution(formulaToRun, budgetQueries, 0),
+      {
+        wrapper: ({ children }: { children: ReactNode }) => (
+          <TestProviders store={store}>{children}</TestProviders>
+        ),
+      },
+    );
   }
 
   const formula =
@@ -465,5 +489,20 @@ describe('BUDGET_QUERY budget type', () => {
 
     await waitFor(() => expect(result.current.result).toBe(0));
     expect(monthEndpoints).toEqual(['envelope-budget-month']);
+  });
+
+  const balanceStartFormula =
+    '=BUDGET_QUERY("balance_start", QUERY_EXTRACT_CATEGORIES("Expenses"), "2027-02", "2027-02")';
+
+  it('does not carry a leftover without the carryover flag in tracking mode', async () => {
+    const { result } = renderWithBudgetType('tracking', balanceStartFormula);
+
+    await waitFor(() => expect(result.current.result).toBe(0));
+  });
+
+  it('carries a positive leftover without the carryover flag in envelope mode', async () => {
+    const { result } = renderWithBudgetType('envelope', balanceStartFormula);
+
+    await waitFor(() => expect(result.current.result).toBe(50));
   });
 });

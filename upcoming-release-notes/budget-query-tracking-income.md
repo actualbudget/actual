@@ -1,6 +1,6 @@
 ---
-category: Bugfixes
+category: Bugfix
 authors: [DominikRo]
 ---
 
-Fix `BUDGET_QUERY` in formula cards returning 0 for budgeted income when using tracking budgeting
+Fix formula cards showing 0 for budgeted income when using tracking budgeting

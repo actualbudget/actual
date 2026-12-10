@@ -642,6 +642,21 @@ async function extractQueryTimeframeEnd(
   return endMonth;
 }
 
+// Helper: Whether a category's leftover carries into the next month.
+// Tracking budgets carry it only when the carryover flag is set (see
+// `leftover-` in loot-core's tracking.ts); envelope budgets also carry
+// positive leftovers without the flag.
+function carriesOver(
+  balance: number,
+  hasCarryover: boolean,
+  budgetType: BudgetType,
+): boolean {
+  if (budgetType === 'tracking') {
+    return hasCarryover;
+  }
+  return balance > 0 || (balance < 0 && hasCarryover);
+}
+
 // Helper: Evaluate budget dimension with already-extracted parameters (used by compositional BUDGET_QUERY)
 async function fetchBudgetDimensionValueDirect(
   dimension: string,
@@ -706,7 +721,7 @@ async function fetchBudgetDimensionValueDirect(
       const hasCarryover = Boolean(
         getMonthDataValue(prevMonthData, 'carryover-{catId}', catId),
       );
-      if (catBalance > 0 || (catBalance < 0 && hasCarryover)) {
+      if (carriesOver(catBalance, hasCarryover, budgetType)) {
         runningBalance += catBalance;
       }
     }
@@ -734,7 +749,7 @@ async function fetchBudgetDimensionValueDirect(
         budgeted += catBudgeted;
         spent += catSpent;
 
-        if (catBalance > 0 || (catBalance < 0 && hasCarryover)) {
+        if (carriesOver(catBalance, hasCarryover, budgetType)) {
           carryoverToNextMonth += catBalance;
         }
       }
