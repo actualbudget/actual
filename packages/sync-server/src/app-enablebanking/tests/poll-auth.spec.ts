@@ -270,6 +270,7 @@ describe('Enable Banking Express routes', () => {
       expect(res.body.data.accounts[0].account_id).toBe('account-uid-1');
       expect(res.body.data.accounts[0].name).toBe('Current Account');
       expect(res.body.data.accounts[0].institution).toBe('Nordea');
+      expect(res.body.data.accounts[0].balance).toBe('1000.00');
     });
 
     it('shows the booked balance when an opening balance is returned first', async () => {
@@ -298,7 +299,7 @@ describe('Enable Banking Express routes', () => {
         .send({ code: 'auth-code-booked-balance' });
 
       expect(res.body.status).toBe('ok');
-      expect(res.body.data.accounts[0].balance).toBe(90000);
+      expect(res.body.data.accounts[0].balance).toBe('900.00');
       expect(res.body.data.accounts[0].balances).toHaveLength(2);
     });
 
@@ -337,6 +338,7 @@ describe('Enable Banking Express routes', () => {
       expect(res.body.data.accounts).toHaveLength(2);
       expect(res.body.data.accounts[0].balances).toHaveLength(1);
       expect(res.body.data.accounts[1].balances).toHaveLength(0);
+      expect(res.body.data.accounts[1].balance).toBe('0');
     });
   });
 
@@ -512,9 +514,9 @@ describe('Enable Banking Express routes', () => {
       expect(data.transactions.pending[0].date).toBe('2026-03-02');
 
       expect(data.balances).toHaveLength(1);
-      expect(data.balances[0].balanceAmount.amount).toBe(123456);
+      expect(data.balances[0].balanceAmount.amount).toBe('1234.56');
 
-      expect(data.startingBalance).toBe(123456);
+      expect(data.startingBalance).toBe('1234.56');
     });
 
     it('handles pagination via continuation_key', async () => {

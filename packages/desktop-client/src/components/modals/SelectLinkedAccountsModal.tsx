@@ -14,6 +14,8 @@ import { View } from '@actual-app/components/view';
 import { currentDay, subDays } from '@actual-app/core/shared/months';
 import {
   amountToInteger,
+  decimalToInteger,
+  getStoredDecimalPlaces,
   integerToAmount,
   MAX_SAFE_NUMBER,
 } from '@actual-app/core/shared/util';
@@ -423,11 +425,7 @@ export function SelectLinkedAccountsModal({
   );
 
   function onSetLinkedAccount(
-    externalAccount:
-      | SyncServerGoCardlessAccount
-      | SyncServerSimpleFinAccount
-      | SyncServerPluggyAiAccount
-      | SyncServerAkahuAccount,
+    externalAccount: { account_id: string },
     localAccountId: string | null | undefined,
   ) {
     setChosenAccounts(accounts => {
@@ -669,24 +667,23 @@ type CustomStartingSettings = {
   amount?: number;
 };
 
-/**
- * Converts a provider balance to integer cents, or `null` if it is missing,
- * invalid, or too large to format. Enable Banking already reports cents; other
- * providers report decimal amounts.
- */
-export function externalBalanceToInteger(
-  balance: number | string | null | undefined,
-  syncSource: SelectLinkedAccountsModalProps['syncSource'],
+// Providers send decimal amounts, as strings or numbers. A balance the budget
+// cannot store shows as unknown instead of breaking the list.
+export function previewBalance(
+  balance: ExternalAccount['balance'] | null | undefined,
+  precision: number = getStoredDecimalPlaces(),
 ): IntegerAmount | null {
-  if (balance == null || (typeof balance === 'string' && !balance.trim())) {
+  if (balance == null) return null;
+  if (typeof balance === 'number') {
+    if (!Number.isFinite(balance)) return null;
+    const amount = amountToInteger(balance, precision);
+    return Math.abs(amount) <= MAX_SAFE_NUMBER ? amount : null;
+  }
+  try {
+    return decimalToInteger(balance, precision);
+  } catch {
     return null;
   }
-  const value = Number(balance);
-  const amount =
-    syncSource === 'enableBanking' ? value : amountToInteger(value);
-  return Number.isInteger(amount) && Math.abs(amount) <= MAX_SAFE_NUMBER
-    ? amount
-    : null;
 }
 
 /**
@@ -783,7 +780,7 @@ function TableRow({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
-  const balance = externalBalanceToInteger(externalAccount.balance, syncSource);
+  const balance = previewBalance(externalAccount.balance);
   const startingBalanceInfo = useStartingBalanceInfo(
     showStartingOptions ? undefined : chosenAccount?.id,
   );
@@ -945,7 +942,7 @@ function getInstitutionName(
 
 type StartingOptionsFieldsProps = {
   accountId: string;
-  externalBalance: number | null | undefined;
+  externalBalance: number | string | null | undefined;
   customStartingDate: CustomStartingSettings;
   onSetCustomStartingDate: (
     accountId: string,
@@ -961,7 +958,8 @@ function StartingOptionsFields({
   onSetCustomStartingDate,
   layout,
 }: StartingOptionsFieldsProps) {
-  const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
+  const zeroSign =
+    externalBalance != null && Number(externalBalance) < 0 ? '-' : '+';
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const setAmount = (amount: IntegerAmount) =>
     onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
@@ -1088,7 +1086,7 @@ function AccountCard({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
-  const balance = externalBalanceToInteger(externalAccount.balance, syncSource);
+  const balance = previewBalance(externalAccount.balance);
 
   const availableAccountOptions = getSelectableAccountOptions({
     localAccounts,

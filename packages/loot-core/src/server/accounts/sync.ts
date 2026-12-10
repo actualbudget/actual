@@ -25,9 +25,12 @@ import {
   recalculateSplit,
 } from '#shared/transactions';
 import {
-  amountToInteger,
+  decimalToInteger,
+  getStoredDecimalPlaces,
   hasFieldsChanged,
   integerToAmount,
+  MAX_SAFE_NUMBER,
+  roundEven,
 } from '#shared/util';
 import type {
   AccountEntity,
@@ -258,7 +261,7 @@ async function downloadSimpleFinTransactions(
           retVal[accountId] = {
             transactions: [],
             accountBalance: [],
-            startingBalance: 0,
+            startingBalance: '0',
             error_type: error.error_type,
             error_code: error.error_code,
           };
@@ -551,11 +554,11 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
 
     if (!importPending && !trans.cleared) continue;
 
-    if (!trans.amount) {
-      trans.amount = trans.transactionAmount.amount;
-    }
+    trans.amount = trans.transactionAmount.amount;
 
-    const mapping = mappings.get(trans.amount <= 0 ? 'payment' : 'deposit');
+    const mapping = mappings.get(
+      Number(trans.amount) <= 0 ? 'payment' : 'deposit',
+    );
 
     const date = trans[mapping.get('date')] ?? trans.date;
     const payeeName = trans[mapping.get('payee')] ?? trans.payeeName;
@@ -590,7 +593,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
     normalized.push({
       payee_name: payeeName,
       trans: {
-        amount: amountToInteger(Number(trans.amount)),
+        amount: encodeBankAmount(trans.amount),
         payee: trans.payee,
         account: trans.account,
         date,
@@ -1127,19 +1130,63 @@ export async function addTransactions(
   return newTransactions;
 }
 
-function encodeBankWireBalance(value: number | string): number {
-  if (typeof value === 'string') {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed)) {
-      throw new Error('Invalid bank balance');
-    }
-    return amountToInteger(parsed);
+export function encodeBankAmount(
+  value: string,
+  precision: number = getStoredDecimalPlaces(),
+): number {
+  try {
+    return decimalToInteger(value, precision);
+  } catch {
+    throw new Error('Invalid bank amount');
   }
-  if (!Number.isFinite(value)) {
+}
+
+export function encodeStartingBalance(
+  currentBalance: string,
+  transactions: Array<{ transactionAmount: { amount: string } }>,
+  precision: number = getStoredDecimalPlaces(),
+): number {
+  const previousBalance = transactions.reduce(
+    (total, trans) =>
+      total -
+      BigInt(encodeBankAmount(trans.transactionAmount.amount, precision)),
+    BigInt(encodeBankAmount(currentBalance, precision)),
+  );
+  const result = Number(previousBalance);
+  if (!Number.isSafeInteger(result) || Math.abs(result) > MAX_SAFE_NUMBER) {
     throw new Error('Invalid bank balance');
   }
-  // Sync server sends startingBalance as a fixed-2dp integer (x100).
-  return amountToInteger(value / 100);
+  return result;
+}
+
+// GoCardless sends the opening balance with booked amounts already
+// subtracted. Rebuild the exact bank balance before rounding so the imported
+// account still totals it at other precisions.
+export function encodeGoCardlessStartingBalance(
+  openingBalance: string,
+  booked: Array<{ transactionAmount: { amount: string } }>,
+  precision: number = getStoredDecimalPlaces(),
+): number {
+  const amounts = booked.map(trans => trans.transactionAmount.amount);
+  const scale = Math.max(
+    0,
+    ...[openingBalance, ...amounts].map(
+      amount => amount.split('.')[1]?.length ?? 0,
+    ),
+  );
+  const bankBalance = amounts.reduce(
+    (total, amount) => total + BigInt(decimalToInteger(amount, scale)),
+    BigInt(decimalToInteger(openingBalance, scale)),
+  );
+  const previousBalance = amounts.reduce(
+    (total, amount) => total - BigInt(encodeBankAmount(amount, precision)),
+    roundEven(bankBalance * 10n ** BigInt(precision), 10n ** BigInt(scale)),
+  );
+  const result = Number(previousBalance);
+  if (!Number.isSafeInteger(result) || Math.abs(result) > MAX_SAFE_NUMBER) {
+    throw new Error('Invalid bank balance');
+  }
+  return result;
 }
 
 async function processBankSyncDownload(
@@ -1175,9 +1222,12 @@ async function processBankSyncDownload(
 
   if (initialSync) {
     const { transactions } = download;
-    const encodedCurrentBalance =
-      currentBalance === null ? null : encodeBankWireBalance(currentBalance);
-    let balanceToUse = encodedCurrentBalance;
+    // A custom balance skips encoding, which throws for unstoreable balances
+    let balanceToUse =
+      customStartingBalance ??
+      (currentBalance === null
+        ? null
+        : encodeStartingBalance(currentBalance, []));
 
     // Use custom starting balance if provided, otherwise calculate it
     if (customStartingBalance !== undefined) {
@@ -1187,42 +1237,23 @@ async function processBankSyncDownload(
       acctRow.account_sync_source === 'pluggyai' ||
       acctRow.account_sync_source === 'akahu'
     ) {
-      balanceToUse = transactions.reduce(
-        (total, trans) =>
-          total - amountToInteger(Number(trans.transactionAmount.amount)),
-        encodedCurrentBalance,
-      );
+      balanceToUse = encodeStartingBalance(currentBalance, transactions);
     } else if (
       acctRow.account_sync_source === 'enableBanking' &&
-      encodedCurrentBalance !== null
+      currentBalance !== null
     ) {
       const importPending = await getImportPending(id);
       const importable = importPending
         ? transactions
         : transactions.filter(trans => Boolean(trans.booked));
-      balanceToUse = importable.reduce(
-        (total, trans) =>
-          total - amountToInteger(Number(trans.transactionAmount.amount)),
-        encodedCurrentBalance,
-      );
+      balanceToUse = encodeStartingBalance(currentBalance, importable);
     } else if (
       acctRow.account_sync_source === 'goCardless' &&
       currentBalance !== null
     ) {
-      // GoCardless sends the opening balance in cents with booked amounts
-      // already subtracted. Rebuild the bank balance before rounding so the
-      // imported account still totals it at other precisions.
-      const booked = transactions.filter(trans => Boolean(trans.booked));
-      // Reverse with the server's own cents rounding (round half up)
-      const bankBalanceCents = booked.reduce(
-        (total, trans) =>
-          total + Math.round(Number(trans.transactionAmount.amount) * 100),
+      balanceToUse = encodeGoCardlessStartingBalance(
         currentBalance,
-      );
-      balanceToUse = booked.reduce(
-        (total, trans) =>
-          total - amountToInteger(Number(trans.transactionAmount.amount)),
-        encodeBankWireBalance(bankBalanceCents),
+        transactions.filter(trans => Boolean(trans.booked)),
       );
     }
 
@@ -1285,7 +1316,7 @@ async function processBankSyncDownload(
     );
 
     if (currentBalance != null) {
-      await updateAccountBalance(id, encodeBankWireBalance(currentBalance));
+      await updateAccountBalance(id, encodeBankAmount(currentBalance));
     }
 
     return result;

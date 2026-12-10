@@ -123,7 +123,7 @@ async function buildSessionResult(
 
       return {
         ...normalized,
-        balance: preferredBalance ? preferredBalance.balanceAmount.amount : 0,
+        balance: preferredBalance ? preferredBalance.balanceAmount.amount : '0',
         balances,
       };
     }),

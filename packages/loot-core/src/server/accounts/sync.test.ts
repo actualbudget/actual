@@ -18,8 +18,11 @@ import { app as accountsApp } from './app';
 import {
   addTransactions,
   compareFuzzyMatchCandidates,
+  encodeBankAmount,
+  encodeStartingBalance,
   reconcileTransactions,
   simpleFinBatchSync,
+  syncAccount,
 } from './sync';
 
 vi.mock('#shared/months', async () => ({
@@ -1078,7 +1081,7 @@ describe('SimpleFin batch sync', () => {
       [providerAccountId]: {
         transactions: { all: transactions, booked: transactions, pending: [] },
         balances: [],
-        startingBalance: 10000,
+        startingBalance: '100',
       },
       errors: {},
     });
@@ -1097,6 +1100,38 @@ describe('SimpleFin batch sync', () => {
         .map(t => t.amount)
         .sort((a, b) => a - b),
     ).toEqual([-2550, -1000]);
+  });
+
+  test('uses a custom starting balance without encoding an unstoreable bank balance', async () => {
+    setStoredDecimalPlaces(6);
+    try {
+      const acctId = await db.insertAccount({
+        id: 'acct-custom-balance',
+        account_id: 'sf-account-custom',
+        name: 'Checking',
+        account_sync_source: 'simpleFin',
+      });
+      mockSimpleFinTransactions({
+        transactions: { all: [], booked: [], pending: [] },
+        balances: [],
+        startingBalance: '3000000000.00',
+      });
+
+      await syncAccount(
+        undefined,
+        undefined,
+        acctId,
+        'sf-account-custom',
+        '',
+        undefined,
+        0,
+      );
+
+      const imported = await getAllTransactions();
+      expect(imported.find(t => t.starting_balance_flag)?.amount).toBe(0);
+    } finally {
+      setStoredDecimalPlaces(2);
+    }
   });
 
   test('does not emit transaction CRDT messages when provider category appears later', async () => {
@@ -1128,7 +1163,7 @@ describe('SimpleFin batch sync', () => {
             pending: [],
           },
           balances: [],
-          startingBalance: 0,
+          startingBalance: '0',
         },
         errors: {},
       });
@@ -1193,7 +1228,7 @@ describe('SimpleFin batch sync', () => {
       [presentAccountId]: {
         transactions: { all: [], booked: [], pending: [] },
         balances: [],
-        startingBalance: 0,
+        startingBalance: '0',
       },
       errors: {},
     });
@@ -1249,7 +1284,7 @@ describe('SimpleFin batch sync', () => {
       [presentAccountId]: {
         transactions: { all: [], booked: [], pending: [] },
         balances: [],
-        startingBalance: 0,
+        startingBalance: '0',
       },
       errors: {
         [missingAccountId]: [
@@ -1382,11 +1417,11 @@ describe('SimpleFin batch sync', () => {
     }));
     previousGoCardlessTransactionsHandler =
       handlers['/gocardless/transactions'];
-    // Bank balance 1000.00 minus the two booked deposits, in cents
+    // Bank balance 1000 minus the two booked deposits
     handlers['/gocardless/transactions'] = () => ({
       transactions: { all: deposits, booked: deposits, pending: [] },
       balances: [],
-      startingBalance: 99920,
+      startingBalance: '999.2',
     });
 
     setStoredDecimalPlaces(0);
@@ -1437,11 +1472,11 @@ describe('SimpleFin batch sync', () => {
     ];
     previousGoCardlessTransactionsHandler =
       handlers['/gocardless/transactions'];
-    // The server subtracts Math.round(0.005 * 100) = 1 cent from 1000.00
+    // Bank balance 1000 minus the booked deposit, as an exact decimal
     handlers['/gocardless/transactions'] = () => ({
       transactions: { all: deposits, booked: deposits, pending: [] },
       balances: [],
-      startingBalance: 99999,
+      startingBalance: '999.995',
     });
 
     const result = await accountsApp.handlers['accounts-bank-sync']({
@@ -1557,4 +1592,39 @@ describe('Enable Banking sync', () => {
       expect(sent.importPending).toBe(expected);
     },
   );
+});
+
+describe('bank decimal wire encoding', () => {
+  it.each([
+    ['1234', 0, 1234],
+    ['12.34', 2, 1234],
+    ['1.234', 3, 1234],
+    ['-1.235', 2, -124],
+    ['1.005', 2, 100],
+    ['1.015', 2, 102],
+  ])('encodes %s at %sdp to %s', (value, precision, expected) => {
+    expect(encodeBankAmount(value, precision)).toBe(expected);
+  });
+
+  it.each(['not-a-number', '1e3', ' 12.34', 1.234, null])(
+    'rejects invalid wire amount %s',
+    value => {
+      expect(() => Reflect.apply(encodeBankAmount, null, [value, 2])).toThrow(
+        'Invalid bank amount',
+      );
+    },
+  );
+
+  it('subtracts three-decimal transaction strings from starting balance', () => {
+    expect(
+      encodeStartingBalance(
+        '1500.125',
+        [
+          { transactionAmount: { amount: '250.005' } },
+          { transactionAmount: { amount: '100.5' } },
+        ],
+        3,
+      ),
+    ).toBe(1149620);
+  });
 });

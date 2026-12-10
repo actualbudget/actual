@@ -625,6 +625,56 @@ export function roundSplitAmounts(
   return rounded;
 }
 
+export function roundEven(numerator: bigint, denominator: bigint): bigint {
+  const quotient = numerator / denominator;
+  const remainder = numerator % denominator;
+  const distance = (remainder < 0n ? -remainder : remainder) * 2n;
+  if (
+    distance > denominator ||
+    (distance === denominator && quotient % 2n !== 0n)
+  ) {
+    return quotient + (numerator < 0n ? -1n : 1n);
+  }
+  return quotient;
+}
+
+/** Parse a plain decimal string (major units) directly to an integer at `decimalPlaces` using banker's rounding. */
+export function decimalToInteger(
+  amount: string,
+  decimalPlaces: number = storedDecimalPlaces,
+): IntegerAmount {
+  if (
+    typeof amount !== 'string' ||
+    amount.length > 32 ||
+    !/^-?\d+(?:\.\d+)?$/.test(amount)
+  ) {
+    throw new Error('Invalid decimal amount');
+  }
+  if (
+    !Number.isInteger(decimalPlaces) ||
+    decimalPlaces < 0 ||
+    decimalPlaces > 15
+  ) {
+    throw new Error('Amount precision must be an integer between 0 and 15');
+  }
+  const [whole, fraction = ''] = amount.replace('-', '').split('.');
+  if (fraction.length > 15) {
+    throw new Error('Invalid decimal amount');
+  }
+  const sign = amount.startsWith('-') ? -1n : 1n;
+  const sourceScale = 10n ** BigInt(fraction.length);
+  const targetScale = 10n ** BigInt(decimalPlaces);
+  const scaled = roundEven(
+    sign * BigInt(whole + fraction) * targetScale,
+    sourceScale,
+  );
+  const result = Number(scaled);
+  if (!Number.isSafeInteger(result) || Math.abs(result) > MAX_SAFE_NUMBER) {
+    throw new Error('Decimal amount exceeds safe integer range');
+  }
+  return result === 0 ? 0 : result;
+}
+
 // This is used when the input format could be anything (from
 // financial files and we don't want to parse based on the user's
 // number format, because the user could be importing from many
