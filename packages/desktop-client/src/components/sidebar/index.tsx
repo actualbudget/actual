@@ -6,7 +6,7 @@ import { useDebounceCallback } from 'usehooks-ts';
 
 import { useGlobalPref } from '#hooks/useGlobalPref';
 
-import { SidebarRedesign } from './redesign/SidebarRedesign';
+import { Sidebar } from './Sidebar';
 import { useSidebar } from './SidebarProvider';
 
 export function FloatableSidebar() {
@@ -56,7 +56,7 @@ export function FloatableSidebar() {
           'transform .5s, box-shadow .5s, border-radius .5s, bottom .5s',
       }}
     >
-      <SidebarRedesign />
+      <Sidebar />
     </View>
   );
 }

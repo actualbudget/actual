@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import { accountGroupQueries } from '#account-groups';
 import { accountQueries } from '#accounts';
 import { setAccountsSyncing } from '#accounts/accountsSlice';
-import { bucketKey } from '#components/sidebar/redesign/useSidebarCollapseState';
+import { bucketKey } from '#components/sidebar/useSidebarCollapseState';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import {
   configureTestAppStore,

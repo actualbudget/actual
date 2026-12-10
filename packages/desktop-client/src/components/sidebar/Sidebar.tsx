@@ -14,7 +14,7 @@ import { SidebarHeader } from './SidebarHeader';
 
 const DEFAULT_SIDEBAR_WIDTH = 270;
 
-export function SidebarRedesign() {
+export function Sidebar() {
   const { t } = useTranslation();
   const sidebar = useSidebar();
   const [isFloating = false, setFloatingSidebarPref] =
