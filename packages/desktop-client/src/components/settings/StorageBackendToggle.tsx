@@ -13,14 +13,20 @@ import { send } from '@actual-app/core/platform/client/connection';
 import { Checkbox } from '#components/forms';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
+import {
+  describePreviousStorageError,
+  returnToPreviousStorage,
+} from '#util/previous-storage';
 
+import { FeatureControl } from './FeatureControl';
 import { SettingsRow } from './SettingsRow';
 
 /**
- * Opt-in to the sqlite-wasm storage for budget files (hidden behind a dev
- * flag while it is being tried out). Switching on only stores the choice:
- * budgets move over when they are next opened. Switching off moves every
- * budget back first, so nothing is lost either way. Both relaunch the app.
+ * The way back from the sqlite-wasm storage for budget files, which is
+ * the default, to the previous engine while that still exists. Switching
+ * off moves every budget back first; switching on only stores the choice,
+ * and budgets move over when they are next opened, so nothing is lost
+ * either way. Both relaunch the app.
  */
 export function StorageBackendToggle() {
   const { t } = useTranslation();
@@ -52,30 +58,21 @@ export function StorageBackendToggle() {
   async function toggle() {
     setIsSwitching(true);
     if (isEnabled) {
-      const result = await send('storage-revert').catch(() => ({
-        error: 'revert-failed' as const,
-      }));
-      if ('error' in result) {
+      const error = await returnToPreviousStorage();
+      if (error) {
         dispatch(
           addNotification({
             notification: {
               type: 'error',
-              message:
-                result.error === 'budget-in-use'
-                  ? t('Close Actual in your other tabs first, then try again.')
-                  : t(
-                      'Switching back failed. Your budgets stay on the new storage engine.',
-                    ),
+              message: describePreviousStorageError(error),
             },
           }),
         );
         setIsSwitching(false);
-        return;
       }
-      setStoredStorageBackend('legacy');
-    } else {
-      setStoredStorageBackend('opfs');
+      return;
     }
+    setStoredStorageBackend('opfs');
     window.Actual.relaunch();
   }
 
@@ -85,34 +82,50 @@ export function StorageBackendToggle() {
       : activeBackend === 'memory-idb'
         ? t('in memory, saved to IndexedDB')
         : activeBackend === 'legacy'
-          ? t('absurd-sql, IndexedDB blocks (current engine)')
+          ? t('absurd-sql, IndexedDB blocks (previous engine)')
           : null;
 
   return (
     <SettingsRow
       htmlFor="settings-storage-backend"
-      title={<Trans>New browser storage engine</Trans>}
+      title={<Trans>Browser storage engine</Trans>}
       description={
         <Text style={{ color: theme.warningText }}>
-          <Trans>
-            Keeps budget files in the browser's private file system using
-            SQLite's own WebAssembly build. Budgets move over when they are next
-            opened. Close Actual in all other tabs before changing this; the app
-            reloads.
-          </Trans>{' '}
+          {isEnabled ? (
+            <Trans>
+              Budgets are kept in the browser's private file system using
+              SQLite's own WebAssembly build, or in memory and saved to
+              IndexedDB where that is unavailable. Untick to move every budget
+              in this browser back to the previous engine, which will be removed
+              in a coming release. Export a backup first if a budget exists only
+              on this device, close Actual in all other tabs, and expect the app
+              to reload.
+            </Trans>
+          ) : (
+            <Trans>
+              This browser is using the previous engine, which will be removed
+              in a coming release. Tick to keep budgets in the browser's private
+              file system using SQLite's own WebAssembly build, or in memory and
+              saved to IndexedDB where that is unavailable; each budget moves
+              over when it is next opened. Close Actual in all other tabs first,
+              and expect the app to reload.
+            </Trans>
+          )}{' '}
           {backendDescription && (
             <Trans>Currently active: {{ backendDescription }}.</Trans>
           )}
         </Text>
       }
       control={
-        <Checkbox
-          id="settings-storage-backend"
-          checked={isEnabled}
-          disabled={isSwitching}
-          onChange={() => void toggle()}
-          style={{ marginRight: 0 }}
-        />
+        <FeatureControl feedbackLink="https://github.com/actualbudget/actual/issues/9668">
+          <Checkbox
+            id="settings-storage-backend"
+            checked={isEnabled}
+            disabled={isSwitching}
+            onChange={() => void toggle()}
+            style={{ marginRight: 0 }}
+          />
+        </FeatureControl>
       }
     />
   );

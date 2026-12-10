@@ -3,6 +3,14 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock all external dependencies before importing the app
+vi.mock('#util/validate-budget-session', () => ({
+  validateGlobalBankSyncSession: (
+    _req: unknown,
+    _res: unknown,
+    next: () => void,
+  ) => next(),
+}));
+
 vi.mock('../../services/secrets-service', () => ({
   SecretName: {
     enablebanking_applicationId: 'enablebanking_applicationId',
@@ -188,6 +196,39 @@ describe('Enable Banking Express routes', () => {
     });
   });
 
+  describe('GET /auth_callback', () => {
+    async function startAndFinishAuth(returnToApp: boolean) {
+      mockFetchResponse({ url: 'https://enablebanking.com/auth/redirect' });
+      const start = await request(app)
+        .post('/start-auth')
+        .send({
+          aspsp: { name: 'Nordea', country: 'FI' },
+          redirectUrl: 'https://app.example.com/callback',
+          returnToApp,
+        });
+
+      mockFetchResponse({ session_id: 'session-123', accounts: [] });
+      return request(app)
+        .get('/auth_callback')
+        .query({ code: 'auth-code-123', state: start.body.data.state });
+    }
+
+    it('closes the window for a browser flow', async () => {
+      const res = await startAndFinishAuth(false);
+
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('window.close()');
+      expect(res.text).not.toContain('actualbudget://');
+    });
+
+    it('sends a mobile app flow back to the app', async () => {
+      const res = await startAndFinishAuth(true);
+
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('actualbudget://localhost');
+    });
+  });
+
   describe('POST /complete-auth', () => {
     it('returns error when code is missing', async () => {
       const res = await request(app).post('/complete-auth').send({});
@@ -229,6 +270,36 @@ describe('Enable Banking Express routes', () => {
       expect(res.body.data.accounts[0].account_id).toBe('account-uid-1');
       expect(res.body.data.accounts[0].name).toBe('Current Account');
       expect(res.body.data.accounts[0].institution).toBe('Nordea');
+    });
+
+    it('shows the booked balance when an opening balance is returned first', async () => {
+      mockFetchResponse({
+        session_id: 'session-booked-balance',
+        accounts: [{ uid: 'booked-account', name: 'Current Account' }],
+        aspsp: { name: 'TestBank', country: 'ES' },
+      });
+      mockFetchResponse({
+        balances: [
+          {
+            balance_type: 'OPBD',
+            balance_amount: { currency: 'EUR', amount: '1000.00' },
+            reference_date: '2026-03-01',
+          },
+          {
+            balance_type: 'CLBD',
+            balance_amount: { currency: 'EUR', amount: '900.00' },
+            reference_date: '2026-03-02',
+          },
+        ],
+      });
+
+      const res = await request(app)
+        .post('/complete-auth')
+        .send({ code: 'auth-code-booked-balance' });
+
+      expect(res.body.status).toBe('ok');
+      expect(res.body.data.accounts[0].balance).toBe(90000);
+      expect(res.body.data.accounts[0].balances).toHaveLength(2);
     });
 
     it('handles balance fetch failure gracefully per account', async () => {

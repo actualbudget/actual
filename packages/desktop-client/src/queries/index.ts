@@ -103,6 +103,10 @@ export function transactionsSearch(
   const amount = /\p{L}/u.test(amountSearch)
     ? null
     : currencyToAmount(amountSearch.trim());
+  // Amount clauses below compare against $abs(amount), so the target must
+  // be non-negative too; otherwise a negative search (e.g. "-35") can
+  // never match.
+  const absAmount = amount == null ? null : Math.abs(amount);
   const escapedSearch = search.replace(/[\\%?]/g, '\\$&');
 
   // Support various date formats
@@ -124,14 +128,14 @@ export function transactionsSearch(
       'account.name': { $like: `%${escapedSearch}%` },
       $or: [
         isDateValid(parsedDate) && { date: dayFromDate(parsedDate) },
-        amount != null && {
-          amount: { $transform: '$abs', $eq: amountToInteger(amount) },
+        absAmount != null && {
+          amount: { $transform: '$abs', $eq: amountToInteger(absAmount) },
         },
-        amount != null &&
-          Number.isInteger(amount) && {
+        absAmount != null &&
+          Number.isInteger(absAmount) && {
             amount: {
               $transform: { $abs: { $idiv: ['$', 100] } },
-              $eq: amount,
+              $eq: absAmount,
             },
           },
       ].filter(Boolean),

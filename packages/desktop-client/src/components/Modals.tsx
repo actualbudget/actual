@@ -13,6 +13,7 @@ import { useDispatch } from '#redux';
 
 import { EditSyncAccount } from './banksync/EditSyncAccount';
 import { AccountAutocompleteModal } from './modals/AccountAutocompleteModal';
+import { AccountGroupAutocompleteModal } from './modals/AccountGroupAutocompleteModal';
 import { AccountGroupsModal } from './modals/AccountGroupsModal';
 import { AccountMenuModal } from './modals/AccountMenuModal';
 import { AccountReconcileModal } from './modals/AccountReconcileModal';
@@ -47,6 +48,7 @@ import { EnvelopeBalanceMenuModal } from './modals/EnvelopeBalanceMenuModal';
 import { EnvelopeBudgetMenuModal } from './modals/EnvelopeBudgetMenuModal';
 import { EnvelopeBudgetMonthMenuModal } from './modals/EnvelopeBudgetMonthMenuModal';
 import { EnvelopeBudgetSummaryModal } from './modals/EnvelopeBudgetSummaryModal';
+import { EnvelopeGroupBudgetMenuModal } from './modals/EnvelopeGroupBudgetMenuModal';
 import { EnvelopeIncomeBalanceMenuModal } from './modals/EnvelopeIncomeBalanceMenuModal';
 import { FixEncryptionKeyModal } from './modals/FixEncryptionKeyModal';
 import { GoalTemplateModal } from './modals/GoalTemplateModal';
@@ -66,6 +68,7 @@ import { ImportYNAB4Modal } from './modals/manager/ImportYNAB4Modal';
 import { ImportYNAB5Modal } from './modals/manager/ImportYNAB5Modal';
 import { ManageRulesModal } from './modals/ManageRulesModal';
 import { MergeUnusedPayeesModal } from './modals/MergeUnusedPayeesModal';
+import { NewAccountGroupModal } from './modals/NewAccountGroupModal';
 import { NewCategoryGroupModal } from './modals/NewCategoryGroupModal';
 import { NewCategoryModal } from './modals/NewCategoryModal';
 import { NotesModal } from './modals/NotesModal';
@@ -77,10 +80,13 @@ import { PluggyAiInitialiseModal } from './modals/PluggyAiInitialiseModal';
 import { ScheduledTransactionMenuModal } from './modals/ScheduledTransactionMenuModal';
 import { SelectLinkedAccountsModal } from './modals/SelectLinkedAccountsModal';
 import { SimpleFinInitialiseModal } from './modals/SimpleFinInitialiseModal';
+import { StorageMigrationFailedModal } from './modals/StorageMigrationFailedModal';
+import { TagColorModal } from './modals/TagColorModal';
 import { TrackingBalanceMenuModal } from './modals/TrackingBalanceMenuModal';
 import { TrackingBudgetMenuModal } from './modals/TrackingBudgetMenuModal';
 import { TrackingBudgetMonthMenuModal } from './modals/TrackingBudgetMonthMenuModal';
 import { TrackingBudgetSummaryModal } from './modals/TrackingBudgetSummaryModal';
+import { TrackingGroupBudgetMenuModal } from './modals/TrackingGroupBudgetMenuModal';
 import { TransactionTableColumnsModal } from './modals/TransactionTableColumnsModal';
 import { TransferModal } from './modals/TransferModal';
 import { TransferOwnership } from './modals/TransferOwnership';
@@ -99,7 +105,11 @@ export function Modals() {
   const [budgetId] = useMetadataPref('id');
 
   const onCloseModal = useEffectEvent(() => {
-    if (modalStack.length > 0) {
+    // A budget that failed to move is reported while the app is still
+    // settling on its first page, which must not dismiss the report
+    const isReportingFailedMove =
+      modalStack.at(-1)?.name === 'storage-migration-failed';
+    if (modalStack.length > 0 && !isReportingFailedMove) {
       dispatch(closeModal());
     }
   });
@@ -137,7 +147,10 @@ export function Modals() {
           return <CreateAccountModal key={key} {...modal.options} />;
 
         case 'add-local-account':
-          return <CreateLocalAccountModal key={key} />;
+          return <CreateLocalAccountModal key={key} {...modal.options} />;
+
+        case 'new-account-group':
+          return <NewAccountGroupModal key={key} />;
 
         case 'account-groups':
           return <AccountGroupsModal key={key} {...modal.options} />;
@@ -238,6 +251,9 @@ export function Modals() {
             <CategoryGroupAutocompleteModal key={key} {...modal.options} />
           );
 
+        case 'account-group-autocomplete':
+          return <AccountGroupAutocompleteModal key={key} {...modal.options} />;
+
         case 'account-autocomplete':
           return <AccountAutocompleteModal key={key} {...modal.options} />;
 
@@ -318,6 +334,15 @@ export function Modals() {
 
         case 'category-group-menu':
           return <CategoryGroupMenuModal key={key} {...modal.options} />;
+
+        case 'tag-color':
+          return <TagColorModal key={key} {...modal.options} />;
+
+        case 'envelope-group-budget-menu':
+          return <EnvelopeGroupBudgetMenuModal key={key} {...modal.options} />;
+
+        case 'tracking-group-budget-menu':
+          return <TrackingGroupBudgetMenuModal key={key} {...modal.options} />;
 
         case 'notes':
           return <NotesModal key={key} {...modal.options} />;
@@ -413,6 +438,9 @@ export function Modals() {
 
         case 'out-of-sync-migrations':
           return <OutOfSyncMigrationsModal key={key} />;
+
+        case 'storage-migration-failed':
+          return <StorageMigrationFailedModal key={key} {...modal.options} />;
 
         case 'edit-access':
           return <EditUserAccess key={key} {...modal.options} />;

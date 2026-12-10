@@ -1,18 +1,36 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { FocusEvent, ReactNode, Ref, RefObject } from 'react';
 import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { css } from '@emotion/css';
 
 import { CalculatorButtons } from '#components/common/CalculatorButtons';
 import { hapticKeyPress } from '#util/haptics';
 
 export const CALCULATOR_KEYBOARD_HEIGHT = 'min(400px, max(320px, 50dvh))';
 
+/**
+ * For a scrolling form with calculator inputs: adds room below its content
+ * while a keypad is open, so the field being edited can scroll above it.
+ */
+export const calculatorScrollRoomClassName = css({
+  // The focused input matches at once, in time for a scroll on focus; the
+  // open keypad keeps the room while focus is on one of its buttons
+  '&:has(input[inputmode="none"]:focus)::after, &:has([data-calculator-open])::after':
+    {
+      content: '""',
+      display: 'block',
+      flexShrink: 0,
+      height: CALCULATOR_KEYBOARD_HEIGHT,
+    },
+});
+
 export const CalculatorKeyboard = memo(function CalculatorAmountInput({
+  keyboardRef,
   inputRef,
   header,
   isOpen,
@@ -24,7 +42,9 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
   onDismiss,
   onApply,
   onInteractionStart,
+  onBlur,
 }: {
+  readonly keyboardRef?: Ref<HTMLDivElement>;
   readonly inputRef: RefObject<HTMLInputElement | null>;
   readonly header?: ReactNode;
   readonly isOpen: boolean;
@@ -36,6 +56,7 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
   readonly onDismiss: () => void;
   readonly onApply: () => void;
   readonly onInteractionStart: () => void;
+  readonly onBlur?: (event: FocusEvent<HTMLDivElement>) => void;
 }) {
   const initialTransitionRef = useRef(false);
   const [isOpenDebounced, setIsOpenDebounced] = useState(false);
@@ -56,6 +77,11 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
 
   return (
     <View
+      innerRef={keyboardRef}
+      // A closed keypad sits off screen; keep it out of reach of assistive tech
+      inert={!isOpenDebounced}
+      data-calculator-open={isOpen || undefined}
+      onBlur={onBlur}
       style={{
         background: theme.modalBackground,
         borderColor: theme.tooltipBorder,
@@ -75,7 +101,8 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
         transform: isOpenDebounced ? 'translateY(0)' : 'translateY(100%)',
         transitionProperty: 'transform',
         transitionDuration: '100ms',
-        zIndex: 10,
+        // Above sticky table headers and the mobile nav, below modals
+        zIndex: 300,
         ...styles.shadowLarge,
       }}
     >
@@ -149,7 +176,9 @@ function NonFocusableButton({
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();
-        hapticKeyPress();
+        if (e.pointerType === 'touch' && !e.currentTarget.disabled) {
+          hapticKeyPress();
+        }
       }}
       onPress={onPress}
     >

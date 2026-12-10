@@ -37,7 +37,7 @@ import {
   parseDate,
   subDays,
 } from '#shared/months';
-import { q } from '#shared/query';
+import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
@@ -371,6 +371,7 @@ export async function runRules(
     { includeBalance: false },
   );
   let lastCategoryIdForGroup: string | null = finalTrans.category ?? null;
+  let lastAccountIdForGroup: string | null = finalTrans.account ?? null;
 
   // The running balance is a query over every earlier transaction in
   // the account, so fetch it at most once, and only for a rule that is
@@ -425,6 +426,11 @@ export async function runRules(
           finalTrans,
           lastCategoryIdForGroup,
         );
+        lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+          finalTrans,
+          lastAccountIdForGroup,
+          accountsMap,
+        );
       } else if (RuleIdsLinkedToSchedules.includes(rules[i].id)) {
         // skip all other rules that are linked to other schedules.
         continue;
@@ -442,6 +448,11 @@ export async function runRules(
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
+        );
+        lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+          finalTrans,
+          lastAccountIdForGroup,
+          accountsMap,
         );
       }
     } else if (completedScheduleRuleIds.has(rules[i].id)) {
@@ -461,6 +472,11 @@ export async function runRules(
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
         finalTrans,
         lastCategoryIdForGroup,
+      );
+      lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+        finalTrans,
+        lastAccountIdForGroup,
+        accountsMap,
       );
     }
   }
@@ -559,6 +575,14 @@ export function conditionsToAQL(
       }
     } else if (field === 'category_group') {
       field = 'category.group';
+    } else if (field === 'account_group') {
+      field = 'account.account_group_id';
+    }
+
+    // Tag conditions build their own regex from the value.
+    if (!['hasTags', 'hasAnyTag'].includes(op)) {
+      const escape = v => (typeof v === 'string' ? escapeAqlString(v) : v);
+      value = Array.isArray(value) ? value.map(escape) : escape(value);
     }
 
     const apply = (field, aqlOp, value) => {
@@ -672,13 +696,40 @@ export function conditionsToAQL(
       case 'isNot':
         return apply(field, '$ne', value);
 
-      case 'isbetween':
-        // This operator is only applicable to the specific `between`
-        // number type so we don't use `apply`
+      case 'isbetween': {
         const [low, high] = sortNumbers(value.num1, value.num2);
+        if (type === 'number') {
+          // The sign handling mirrors `Condition.eval`, which only rejects
+          // the opposite sign and so keeps a zero amount inside either an
+          // outflow or an inflow range. Outflows are negated first, so both
+          // bounds read as positive magnitudes.
+          if (options?.outflow) {
+            return {
+              $and: [
+                { amount: { $lte: 0 } },
+                { [field]: { $transform: '$neg', $gte: low } },
+                { [field]: { $transform: '$neg', $lte: high } },
+              ],
+            };
+          }
+          if (options?.inflow) {
+            return {
+              $and: [
+                { amount: { $gte: 0 } },
+                { [field]: { $gte: low } },
+                { [field]: { $lte: high } },
+              ],
+            };
+          }
+          return {
+            $and: [{ amount: { $gte: low } }, { amount: { $lte: high } }],
+          };
+        }
+        // Dates carry plain `YYYY-MM-DD` bounds, which compare directly
         return {
           [field]: [{ $gte: low }, { $lte: high }],
         };
+      }
       case 'contains':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a string match
@@ -1071,6 +1122,8 @@ export type TransactionForRules = TransactionEntity & {
   _account_name?: string;
   /** The transaction's category's group id; see prepareTransactionForRules */
   category_group?: string;
+  /** The transaction's account's group id; see prepareTransactionForRules */
+  account_group?: string | null;
   parent_amount?: number;
   parent_notes?: string;
   parent_imported_payee?: string;
@@ -1221,6 +1274,8 @@ export async function prepareTransactionForRules(
     }
   }
 
+  r.account_group = r._account?.account_group_id ?? null;
+
   return r;
 }
 
@@ -1272,6 +1327,26 @@ async function refreshCategoryGroupIfChanged(
   return currentCategoryId;
 }
 
+async function refreshAccountGroupIfChanged(
+  trans: TransactionForRules,
+  lastAccountId: string | null,
+  accounts: Map<string, db.DbAccount>,
+): Promise<string | null> {
+  const currentAccountId = trans.account ?? null;
+  if (currentAccountId === lastAccountId) {
+    return lastAccountId;
+  }
+
+  const account =
+    currentAccountId == null
+      ? null
+      : (accounts.get(currentAccountId) ??
+        (await getAccount(currentAccountId)));
+  trans.account_group = account?.account_group_id ?? null;
+
+  return currentAccountId;
+}
+
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
 ): Promise<TransactionEntity> {
@@ -1289,6 +1364,10 @@ export async function finalizeTransactionForRules(
   // transaction is returned/persisted.
   if ('category_group' in trans) {
     delete trans.category_group;
+  }
+
+  if ('account_group' in trans) {
+    delete trans.account_group;
   }
 
   if ('_balanceOfPrefetched' in trans) {
