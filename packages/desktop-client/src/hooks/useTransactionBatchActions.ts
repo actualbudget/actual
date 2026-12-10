@@ -494,7 +494,7 @@ export function useTransactionBatchActions() {
     if (transferIds.length > 0) {
       const { data: reconciledTransfers } = await aqlQuery(
         q('transactions')
-          .filter({ id: { $oneof: transferIds } })
+          .filter({ id: { $oneof: transferIds }, reconciled: true })
           .select('*'),
       );
 
@@ -569,7 +569,7 @@ export function useTransactionBatchActions() {
             {
               ...toTrans,
               ...(clearCategory ? { category: null } : {}),
-              payee: toPayee?.id,
+              payee: fromPayee?.id,
               transfer_id: fromTrans.id,
             },
           ],
