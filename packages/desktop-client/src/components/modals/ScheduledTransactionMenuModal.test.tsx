@@ -10,7 +10,7 @@ const weekly = {
   patterns: [],
 };
 
-let status: string;
+let postedDates: string[];
 
 vi.mock('#hooks/useSchedules', () => ({
   useSchedules: () => ({
@@ -23,21 +23,33 @@ vi.mock('#hooks/useSchedules', () => ({
         _conditions: [{ op: 'is', field: 'date', value: weekly }],
       },
     ],
-    statuses: new Map([['gym', status]]),
+    statuses: new Map(),
+  }),
+}));
+
+vi.mock('#hooks/useQuery', () => ({
+  useQuery: () => ({
+    isLoading: false,
+    data: postedDates.map(date => ({ schedule: 'gym', date })),
   }),
 }));
 
 describe('ScheduledTransactionMenuModal', () => {
   // Posting pays the first unpaid date, not the date of the tapped row.
   it.each([
-    ['next_date when it is not paid', 'due', 'January 01, 2017'],
-    ['the date after a paid next_date', 'paid', 'January 08, 2017'],
-  ])('shows %s', (_, scheduleStatus, expected) => {
-    status = scheduleStatus;
+    ['next_date when it is not paid', [], 'January 01, 2017'],
+    ['the date after a paid next_date', ['2017-01-01'], 'January 08, 2017'],
+    [
+      'the first unpaid date after several paid dates',
+      ['2017-01-01', '2017-01-08'],
+      'January 15, 2017',
+    ],
+  ])('shows %s', (_, dates, expected) => {
+    postedDates = dates;
     render(
       <TestProviders>
         <ScheduledTransactionMenuModal
-          transactionId="preview/gym/2017-01-15"
+          transactionId="preview/gym/2017-01-22"
           onPost={vi.fn()}
           onSkip={vi.fn()}
           onComplete={vi.fn()}

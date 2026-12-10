@@ -10,14 +10,18 @@ import { format } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import {
   extractScheduleConds,
-  getNextDateAfter,
+  findFirstUnpaidOccurrence,
+  getHasTransactionsQuery,
+  makeIsOccurrencePaid,
   scheduleIsRecurring,
 } from '@actual-app/core/shared/schedules';
+import type { PostedScheduleTransaction } from '@actual-app/core/shared/schedules';
 
 import { MobileSheet } from '#components/mobile/MobileSheet';
 import { MobileSheetRow } from '#components/mobile/MobileSheetRow';
 import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { useLocale } from '#hooks/useLocale';
+import { useQuery } from '#hooks/useQuery';
 import { useSchedules } from '#hooks/useSchedules';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 
@@ -39,19 +43,20 @@ export function ScheduledTransactionMenuModal({
     () => q('schedules').filter({ id: scheduleId }).select('*'),
     [scheduleId],
   );
-  const {
-    isLoading: isSchedulesLoading,
-    schedules,
-    statuses,
-  } = useSchedules({
+  const { isLoading: isSchedulesLoading, schedules } = useSchedules({
     query: schedulesQuery,
   });
+  const schedule = schedules?.[0];
+  const { isLoading: isPostedLoading, data: postedTransactions } =
+    useQuery<PostedScheduleTransaction>(
+      () => (schedule ? getHasTransactionsQuery([schedule]) : null),
+      [schedule],
+    );
 
-  if (isSchedulesLoading) {
+  if (isSchedulesLoading || isPostedLoading) {
     return null;
   }
 
-  const schedule = schedules?.[0];
   if (!schedule) {
     return null;
   }
@@ -62,8 +67,11 @@ export function ScheduledTransactionMenuModal({
   // Posting pays the first unpaid date, not the date of the tapped row.
   const postDate =
     (dateCond &&
-      statuses.get(schedule.id) === 'paid' &&
-      getNextDateAfter(dateCond, schedule.next_date)) ||
+      findFirstUnpaidOccurrence(
+        dateCond,
+        schedule.next_date,
+        makeIsOccurrencePaid(schedule, postedTransactions ?? []),
+      ).date) ||
     schedule.next_date;
   const canBeCompleted = !scheduleIsRecurring(dateCond);
 

@@ -28,12 +28,14 @@ import { q } from '#shared/query';
 import {
   DEFAULT_UPCOMING_SCHEDULE_DAYS,
   extractScheduleConds,
+  findFirstUnpaidOccurrence,
   getDateWithSkippedWeekend,
   getHasTransactionsQuery,
   getNextDate,
   getNextDateAfter,
   getScheduledAmount,
   getStatus,
+  makeIsOccurrencePaid,
   recurConfigToRSchedule,
 } from '#shared/schedules';
 import type {
@@ -679,30 +681,9 @@ async function skipPaidOccurrences(
   }
 }
 
-// `next_date` is paid exactly when its status says so: any transaction of the
-// schedule from its match start on. Later occurrences need a transaction on
-// their exact date; with the window, one transaction would pay several days of
-// a daily schedule.
 async function getIsOccurrencePaid(schedule: ScheduleEntity) {
   const { data } = await aqlQuery(getHasTransactionsQuery([schedule]));
-  const postedTransactions = data.filter(Boolean);
-  return (date: string) =>
-    postedTransactions.some(t => t.date === date) ||
-    (date === schedule.next_date && postedTransactions.length > 0);
-}
-
-function findFirstUnpaidOccurrence(
-  dateCond: DateCond,
-  from: string,
-  isPaid: (date: string) => boolean,
-) {
-  let date: string | null = from;
-  let skips = 0;
-  while (date != null && isPaid(date)) {
-    date = getNextDateAfter(dateCond, date);
-    skips++;
-  }
-  return { date, skips };
+  return makeIsOccurrencePaid(schedule, data.filter(Boolean));
 }
 
 async function getSchedule(id: string): Promise<ScheduleEntity | null> {
