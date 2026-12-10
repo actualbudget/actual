@@ -1,5 +1,8 @@
 import { theme } from '@actual-app/components/theme';
-import { setNumberFormat } from '@actual-app/core/shared/util';
+import {
+  setNumberFormat,
+  setStoredDecimalPlaces,
+} from '@actual-app/core/shared/util';
 
 import {
   getGoalDifference,
@@ -10,6 +13,7 @@ import {
 
 afterEach(() => {
   setNumberFormat({ format: 'comma-dot', hideFraction: false });
+  setStoredDecimalPlaces(2);
 });
 
 describe('getGoalRingProgress', () => {
@@ -138,6 +142,13 @@ describe('getGoalDifference', () => {
     expect(getGoalDifference(10000, 10060)).toBe(-100);
     // 100 against 101, not the one cent between them
     expect(getGoalDifference(10049, 10050)).toBe(-100);
+  });
+
+  it('measures whole units when decimals are hidden at a finer stored precision', () => {
+    setStoredDecimalPlaces(3);
+    setNumberFormat({ format: 'comma-dot', hideFraction: true });
+    // $1.230 and $1.240 both show as $1
+    expect(getGoalDifference(1230, 1240, 2)).toBe(0);
   });
 
   it('measures whole units for currencies without decimals', () => {

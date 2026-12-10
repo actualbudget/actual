@@ -424,6 +424,7 @@ export function getNumberFormat({
     thousandsSeparator,
     decimalSeparator,
     formatter,
+    hideFraction: currentHideFraction,
   };
 }
 

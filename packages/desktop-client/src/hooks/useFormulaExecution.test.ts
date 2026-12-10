@@ -373,6 +373,54 @@ describe('formula execution stability', () => {
     await waitFor(() => expect(executionCount).toBe(2));
   });
 
+  it('keeps a cancelled run from overwriting the newer preferences', async () => {
+    const prefs = (decimalPlaces: number) => ({
+      currency: getCurrency('USD'),
+      numberFormat: 'comma-dot' as const,
+      decimalPlaces,
+      thousandsSeparator: ',',
+      decimalSeparator: '.',
+      locale: 'en-US',
+      currencySymbolPosition: 'before' as const,
+      currencySpaceBetweenAmountAndSymbol: false,
+    });
+    let resolveStale: (() => void) | undefined;
+    const stale = new Promise<void>(resolve => {
+      resolveStale = resolve;
+    });
+    let prefCalls = 0;
+    initServer({
+      'formula-load-user-preferences': async () => {
+        prefCalls += 1;
+        if (prefCalls === 1) {
+          await stale;
+          return prefs(2);
+        }
+        return prefs(0);
+      },
+      'make-filters-from-conditions': async () => ({ filters: [] }),
+      // The stale run's preferences land while the newer run prefetches
+      query: async () => {
+        resolveStale?.();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        return { data: 100, dependencies: [] };
+      },
+    });
+
+    const { result, rerender } = renderHook(
+      ({ formula }: { formula: string }) =>
+        useFormulaExecution(formula, { Income: {} }),
+      {
+        wrapper: TestProviders,
+        initialProps: { formula: '=FORMATNUMBER(QUERY("Income"))' },
+      },
+    );
+    await waitFor(() => expect(prefCalls).toBe(1));
+    rerender({ formula: '=FORMATNUMBER(QUERY("Income")+0)' });
+
+    await waitFor(() => expect(result.current.result).toBe('1'));
+  });
+
   it('clears the loading state for a formula that does not start with =', async () => {
     const { result } = renderHook(
       () => useFormulaExecution('SUM(1, 2, 3)', {}),

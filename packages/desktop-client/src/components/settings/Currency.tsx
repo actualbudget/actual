@@ -81,6 +81,7 @@ export function CurrencySettings() {
     'defaultCurrencyCode',
   );
   const selectedCurrencyCode = defaultCurrencyCode || '';
+  const [, setAmountDecimalPlacesPref] = useSyncedPref('amountDecimalPlaces');
 
   const [symbolPosition, setSymbolPositionPref] = useSyncedPref(
     'currencySymbolPosition',
@@ -110,9 +111,11 @@ export function CurrencySettings() {
   });
 
   const handleCurrencyChange = (code: string) => {
+    const cur = getCurrency(code);
     setDefaultCurrencyCodePref(code);
+    // None only drops the symbol; it keeps the amount scale
     if (code !== '') {
-      const cur = getCurrency(code);
+      setAmountDecimalPlacesPref(String(cur.decimalPlaces));
       setNumberFormatPref(cur.numberFormat);
       setHideFractionPref(cur.decimalPlaces === 0 ? 'true' : 'false');
       // A currency code used as the symbol (e.g. "CHF 100") needs a space

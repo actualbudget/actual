@@ -143,10 +143,10 @@ export function AmountInput({
       if (digits === '') {
         newText = '';
       } else {
-        // Typed digits are in the currency's smallest unit (cents, whole yen)
+        // Typed digits are in the smallest unit amounts show (cents, whole yen)
         const amount = integerToAmount(
           parseInt(digits, 10),
-          format.currency.decimalPlaces,
+          format.displayDecimalPlaces,
         );
         newText = format.forEdit(amountToInteger(amount));
       }

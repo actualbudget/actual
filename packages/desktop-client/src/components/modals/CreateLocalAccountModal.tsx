@@ -15,8 +15,9 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import {
   amountToInteger,
+  getNumberFormat,
+  getStoredDecimalPlaces,
   integerToAmount,
-  toRelaxedNumber,
 } from '@actual-app/core/shared/util';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -41,6 +42,7 @@ import { validateAccountName } from '#components/util/accountValidation';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
+import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
@@ -65,6 +67,7 @@ export function CreateLocalAccountModal({
   const { data: accounts = [] } = useAccounts();
   const { data: groups = [] } = useAccountGroups();
   const queryClient = useQueryClient();
+  const format = useFormat();
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(initialOffBudget);
   const [balance, setBalance] = useState('0');
@@ -83,7 +86,7 @@ export function CreateLocalAccountModal({
   const [nameError, setNameError] = useState(null);
   const [balanceError, setBalanceError] = useState(false);
 
-  const validateBalance = balance => !isNaN(parseFloat(balance));
+  const validateBalance = balance => format.fromEdit(balance) !== null;
 
   const validateAndSetName = (name: string) => {
     const nameError = validateAccountName(name, '', accounts);
@@ -102,14 +105,15 @@ export function CreateLocalAccountModal({
 
     const nameError = validateAccountName(name, '', accounts);
 
-    const balanceError = !validateBalance(balance);
+    const encodedBalance = format.fromEdit(balance);
+    const balanceError = encodedBalance === null;
     setBalanceError(balanceError);
 
-    if (!nameError && !balanceError) {
+    if (!nameError && encodedBalance !== null) {
       createAccount.mutate(
         {
           name,
-          balance: toRelaxedNumber(balance),
+          balance: integerToAmount(encodedBalance),
           offBudget: offbudget,
           accountGroupId:
             isAccountGroupsEnabled && accountGroupId !== PENDING_GROUP_ID
@@ -300,12 +304,15 @@ export function CreateLocalAccountModal({
                 {isCalculatorEnabled ? (
                   <CalculatorAmountInput
                     variant="signed"
-                    value={toRelaxedNumber(balance)}
-                    // Whole cents with two decimals read the same in every
-                    // number format
+                    value={integerToAmount(format.fromEdit(balance) ?? 0)}
+                    // Keep every stored digit; hideFraction is display-only
                     onChange={amount =>
                       setBalance(
-                        integerToAmount(amountToInteger(amount)).toFixed(2),
+                        getNumberFormat({
+                          decimalPlaces: getStoredDecimalPlaces(),
+                        }).formatter.format(
+                          integerToAmount(amountToInteger(amount)),
+                        ),
                       )
                     }
                     style={{ flex: 1 }}

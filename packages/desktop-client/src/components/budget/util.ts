@@ -8,6 +8,7 @@ import {
   amountToInteger,
   currencyToAmount,
   getNumberFormat,
+  getStoredDecimalPlaces,
   integerToCurrency,
 } from '@actual-app/core/shared/util';
 import type { Handlers } from '@actual-app/core/types/handlers';
@@ -76,14 +77,15 @@ export function makeAmountGrey(value: number | string | null): CSSProperties {
 // and the currency's decimal places.
 function normalizeIntegerValue(
   val: number | null | undefined,
-  decimalPlaces = 2,
+  decimalPlaces = getStoredDecimalPlaces(),
 ) {
   if (typeof val !== 'number') {
     return 0;
   }
-  // Round to the currency's digits when it shows fewer than the stored two
+  // Round to the currency's digits when it shows fewer than stored; hidden
+  // fractions already round to whole units
   const formatter =
-    decimalPlaces < 2
+    !getNumberFormat().hideFraction && decimalPlaces < getStoredDecimalPlaces()
       ? getNumberFormat({ decimalPlaces }).formatter
       : undefined;
   return currencyToAmount(integerToCurrency(val, formatter));

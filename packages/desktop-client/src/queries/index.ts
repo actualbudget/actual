@@ -10,6 +10,7 @@ import type { Query } from '@actual-app/core/shared/query';
 import {
   amountToInteger,
   currencyToAmount,
+  getStoredDecimalPlaces,
 } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
@@ -134,7 +135,9 @@ export function transactionsSearch(
         absAmount != null &&
           Number.isInteger(absAmount) && {
             amount: {
-              $transform: { $abs: { $idiv: ['$', 100] } },
+              $transform: {
+                $abs: { $idiv: ['$', Math.pow(10, getStoredDecimalPlaces())] },
+              },
               $eq: absAmount,
             },
           },

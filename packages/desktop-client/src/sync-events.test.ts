@@ -87,6 +87,21 @@ describe('listenForSyncEvent', () => {
     });
   });
 
+  it.each(['prefs', 'preferences'])(
+    'reloads preferences after %s changes',
+    table => {
+      const { dispatch } = setup();
+      publishSyncEvent(appliedEvent([table]));
+      expect(dispatch).toHaveBeenCalledWith(expect.any(Function));
+    },
+  );
+
+  it('does not reload preferences for unrelated changes', () => {
+    const { dispatch } = setup();
+    publishSyncEvent(appliedEvent(['payees']));
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('leaves budget bounds alone for unrelated changes', () => {
     const { invalidateQueries } = setup();
     publishSyncEvent(appliedEvent(['payees']));

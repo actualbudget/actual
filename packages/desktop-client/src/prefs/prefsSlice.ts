@@ -1,7 +1,9 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import {
   parseNumberFormat,
+  parseStoredDecimalPlaces,
   setNumberFormat,
+  setStoredDecimalPlaces,
 } from '@actual-app/core/shared/util';
 import type {
   GlobalPrefs,
@@ -68,6 +70,9 @@ export const loadPrefs = createAppAsyncThunk(
         format: syncedPrefs.numberFormat,
         hideFraction: syncedPrefs.hideFraction,
       }),
+    );
+    setStoredDecimalPlaces(
+      parseStoredDecimalPlaces(syncedPrefs.amountDecimalPlaces),
     );
 
     // We need to load translations before the app renders
@@ -143,6 +148,11 @@ export const saveSyncedPrefs = createAppAsyncThunk(
         }),
       ),
     );
+    if ('amountDecimalPlaces' in prefs) {
+      setStoredDecimalPlaces(
+        parseStoredDecimalPlaces(prefs.amountDecimalPlaces),
+      );
+    }
     dispatch(mergeSyncedPrefs(prefs));
   },
 );

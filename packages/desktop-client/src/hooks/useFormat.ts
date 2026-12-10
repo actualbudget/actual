@@ -9,8 +9,11 @@ import {
   getNumberFormat,
   integerToAmount,
   integerToCurrency,
+  MAX_SAFE_NUMBER,
   parseNumberFormat,
+  parseStoredDecimalPlaces,
   setNumberFormat,
+  setStoredDecimalPlaces,
 } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 
@@ -32,6 +35,8 @@ export type UseFormatResult = {
     defaultValue?: number | null,
   ) => IntegerAmount | null;
   currency: Currency;
+  /** Decimal places amounts show and edit with, unless fractions are hidden */
+  displayDecimalPlaces: number;
 };
 
 export type FormatResult = {
@@ -43,6 +48,7 @@ function format(
   value: unknown,
   type: FormatType,
   formatter: { format: (value: number) => string },
+  storedPrecision: number,
 ): FormatResult {
   switch (type) {
     case 'string': {
@@ -94,7 +100,11 @@ function format(
 
       return {
         numericValue: localValue,
-        formattedString: integerToCurrency(localValue, formatter),
+        formattedString: integerToCurrency(
+          localValue,
+          formatter,
+          storedPrecision,
+        ),
       };
     }
     default:
@@ -106,14 +116,21 @@ export function useFormat(): UseFormatResult {
   const [numberFormatPref] = useSyncedPref('numberFormat');
   const [hideFractionPref] = useSyncedPref('hideFraction');
   const [defaultCurrencyCodePref] = useSyncedPref('defaultCurrencyCode');
+  const [amountDecimalPlacesPref] = useSyncedPref('amountDecimalPlaces');
   const [symbolPositionPref] = useSyncedPref('currencySymbolPosition');
   const [spaceEnabledPref] = useSyncedPref(
     'currencySpaceBetweenAmountAndSymbol',
   );
 
+  const storedPrecision = parseStoredDecimalPlaces(amountDecimalPlacesPref);
+
   const activeCurrency = useMemo(() => {
     return getCurrency(defaultCurrencyCodePref || '');
   }, [defaultCurrencyCodePref]);
+  const displayDecimalPlaces =
+    activeCurrency.code === ''
+      ? storedPrecision
+      : Math.min(activeCurrency.decimalPlaces, storedPrecision);
 
   const numberFormatConfig = useMemo(
     () =>
@@ -130,7 +147,8 @@ export function useFormat(): UseFormatResult {
   // the global `getNumberFormat()` and to using the reactive `useFormat` hook.
   useEffect(() => {
     setNumberFormat(numberFormatConfig);
-  }, [numberFormatConfig]);
+    setStoredDecimalPlaces(storedPrecision);
+  }, [numberFormatConfig, storedPrecision]);
 
   const applyCurrencyStyling = useCallback(
     (formattedNumericValue: string, currencySymbol: string): string => {
@@ -165,25 +183,26 @@ export function useFormat(): UseFormatResult {
         type === 'financial-with-sign' ||
         type === 'financial-no-decimals';
 
-      let displayDecimalPlaces: number | undefined;
+      let formatDecimalPlaces: number | undefined;
 
       if (isFinancialType) {
         if (type === 'financial-no-decimals' || hideFractionPref === 'true') {
-          displayDecimalPlaces = 0;
+          formatDecimalPlaces = 0;
         } else {
-          displayDecimalPlaces = activeCurrency.decimalPlaces;
+          formatDecimalPlaces = displayDecimalPlaces;
         }
       }
 
       const intlFormatter = getNumberFormat({
         format: numberFormatConfig.format,
-        decimalPlaces: displayDecimalPlaces,
+        decimalPlaces: formatDecimalPlaces,
       }).formatter;
 
       const { numericValue, formattedString } = format(
         value,
         type,
         intlFormatter,
+        storedPrecision,
       );
 
       let styledValue = formattedString;
@@ -205,6 +224,8 @@ export function useFormat(): UseFormatResult {
     },
     [
       activeCurrency,
+      displayDecimalPlaces,
+      storedPrecision,
       numberFormatConfig,
       applyCurrencyStyling,
       hideFractionPref,
@@ -213,22 +234,28 @@ export function useFormat(): UseFormatResult {
 
   const forEdit = useCallback(
     (value: IntegerAmount) => {
-      const amount = integerToAmount(value);
-      // Show a stored fraction (¥1,500.50) so saving the text unedited
-      // doesn't round it away, unless fractions are hidden
+      const amount = integerToAmount(value, storedPrecision);
+      const factor = Math.pow(10, storedPrecision);
+      // Show a stored fraction (e.g. legacy ¥1,500.50 at x100) so saving the
+      // text unedited doesn't round it away, unless fractions are hidden.
       const decimalPlaces =
-        hideFractionPref === 'true'
+        storedPrecision === 0 || hideFractionPref === 'true'
           ? 0
-          : value % 100 !== 0
-            ? 2
-            : activeCurrency.decimalPlaces;
+          : value % factor !== 0
+            ? storedPrecision
+            : displayDecimalPlaces;
       const editFormatter = getNumberFormat({
         format: numberFormatConfig.format,
         decimalPlaces,
       }).formatter;
       return editFormatter.format(amount);
     },
-    [hideFractionPref, activeCurrency.decimalPlaces, numberFormatConfig.format],
+    [
+      hideFractionPref,
+      displayDecimalPlaces,
+      storedPrecision,
+      numberFormatConfig.format,
+    ],
   );
 
   const fromEdit = useCallback(
@@ -245,28 +272,47 @@ export function useFormat(): UseFormatResult {
         return defaultValue;
       }
 
-      // strip directional formatting characters and letters
-      const normalized = trimmed
-        .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
-        .replace(/\p{L}+/gu, '');
+      // strip directional formatting characters, the currency symbol (PEN's
+      // "S/" holds an operator) and letters
+      const unformatted = trimmed.replace(
+        /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,
+        '',
+      );
+      const normalized = (
+        activeCurrency.symbol
+          ? unformatted.replace(activeCurrency.symbol, '')
+          : unformatted
+      ).replace(/\p{L}+/gu, '');
       let numericValue: number | null = evalArithmetic(normalized, null);
 
-      if (numericValue === null || isNaN(numericValue)) {
+      // Formatted amounts never contain these operators, so an expression
+      // that failed to evaluate (such as 1/0) is invalid, not "10".
+      if (
+        (numericValue === null || isNaN(numericValue)) &&
+        !/[*/^()]/.test(normalized)
+      ) {
         numericValue = currencyToAmount(normalized);
       }
 
-      if (numericValue !== null && !isNaN(numericValue)) {
-        return amountToInteger(numericValue);
+      if (numericValue !== null && Number.isFinite(numericValue)) {
+        const amount = amountToInteger(numericValue, storedPrecision);
+        if (
+          Number.isSafeInteger(amount) &&
+          Math.abs(amount) <= MAX_SAFE_NUMBER
+        ) {
+          return amount;
+        }
       }
 
       return defaultValue;
     },
-    [],
+    [activeCurrency.symbol, storedPrecision],
   );
 
   return Object.assign(formatDisplay, {
     forEdit,
     fromEdit,
     currency: activeCurrency,
+    displayDecimalPlaces,
   });
 }

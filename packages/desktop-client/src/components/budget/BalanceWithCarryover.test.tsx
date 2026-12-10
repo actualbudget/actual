@@ -1,5 +1,8 @@
 import { theme } from '@actual-app/components/theme';
-import { setNumberFormat } from '@actual-app/core/shared/util';
+import {
+  setNumberFormat,
+  setStoredDecimalPlaces,
+} from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 import { render, screen, within } from '@testing-library/react';
 
@@ -93,6 +96,7 @@ function renderBalance({
   isIncome = false,
   hideFraction = false,
   budgetType = 'envelope',
+  storedPrecision,
 }: {
   isMobile?: boolean;
   isSheetHeader?: boolean;
@@ -100,6 +104,7 @@ function renderBalance({
   isIncome?: boolean;
   hideFraction?: boolean;
   budgetType?: 'envelope' | 'tracking';
+  storedPrecision?: number;
 } = {}) {
   const client = createTestQueryClient();
   const store = configureTestAppStore({ queryClient: client });
@@ -107,6 +112,12 @@ function renderBalance({
     store.dispatch(mergeSyncedPrefs({ 'flags.goalTemplatesEnabled': 'true' }));
   }
   store.dispatch(mergeSyncedPrefs({ budgetType }));
+  if (storedPrecision !== undefined) {
+    setStoredDecimalPlaces(storedPrecision);
+    store.dispatch(
+      mergeSyncedPrefs({ amountDecimalPlaces: String(storedPrecision) }),
+    );
+  }
   if (hideFraction) {
     setNumberFormat({ format: 'comma-dot', hideFraction: true });
     store.dispatch(mergeSyncedPrefs({ hideFraction: 'true' }));
@@ -154,6 +165,7 @@ function renderBalance({
 
 afterEach(() => {
   setNumberFormat({ format: 'comma-dot', hideFraction: false });
+  setStoredDecimalPlaces(2);
 });
 
 describe('BalanceWithCarryover goal progress ring', () => {
@@ -234,6 +246,17 @@ describe('BalanceWithCarryover goal progress ring', () => {
     expect(
       amount.compareDocumentPosition(ring) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it('compares at the stored precision when the currency is None', () => {
+    setSheetValues({ goal: 1004, longGoal: 1, budget: 0, leftover: 1001 });
+    renderBalance({ storedPrecision: 3 });
+    expect(
+      screen.getByRole('img', { name: /^Underfunded/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('budget202401!leftover-groceries')).toHaveStyle({
+      color: theme.templateNumberUnderFunded,
+    });
   });
 
   it('agrees with the goal status when decimals are hidden', () => {

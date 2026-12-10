@@ -50,7 +50,7 @@ export function useBalanceMenu({
     onFundGoal &&
     goal != null &&
     longGoal !== 1 &&
-    getGoalDifference(budgeted, goal, format.currency.decimalPlaces) < 0
+    getGoalDifference(budgeted, goal, format.displayDecimalPlaces) < 0
       ? Math.min(goal - budgeted, toBudget)
       : 0;
 
