@@ -125,7 +125,13 @@ async function getPRCategoryAndPoints(
  */
 function getReviewMultiplier(prCreatedAt, reviewedAt) {
   const oldFrom = new Date(prCreatedAt);
+  const day = oldFrom.getUTCDate();
   oldFrom.setUTCMonth(oldFrom.getUTCMonth() + CONFIG.OLD_PR_AGE_MONTHS);
+  if (oldFrom.getUTCDate() !== day) {
+    // The target month is shorter (e.g. Dec 31 + 2 months), so the date
+    // overflowed into the next month: step back to the target month's last day
+    oldFrom.setUTCDate(0);
+  }
   return new Date(reviewedAt) >= oldFrom ? CONFIG.OLD_PR_REVIEW_MULTIPLIER : 1;
 }
 
