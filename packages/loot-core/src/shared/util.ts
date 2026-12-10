@@ -246,19 +246,26 @@ export function reapplyThousandSeparators(amountText: string) {
 export function appendDecimals(
   amountText: string,
   hideDecimals = false,
+  decimalPlaces = storedDecimalPlaces,
 ): string {
   const { decimalSeparator: separator } = getNumberFormat();
   let result = amountText;
   if (result.slice(-1) === separator) {
     result = result.slice(0, -1);
   }
-  if (!hideDecimals) {
+  if (!hideDecimals && decimalPlaces > 0) {
     result = result.replaceAll(/[,.]/g, '');
     result = result.replace(/^0+(?!$)/, '');
-    result = result.padStart(3, '0');
-    result = result.slice(0, -2) + separator + result.slice(-2);
+    result = result.padStart(decimalPlaces + 1, '0');
+    result =
+      result.slice(0, -decimalPlaces) +
+      separator +
+      result.slice(-decimalPlaces);
   }
-  return amountToCurrency(currencyToAmount(result));
+  return getNumberFormat({
+    ...numberFormatConfig,
+    decimalPlaces: hideDecimals ? 0 : decimalPlaces,
+  }).formatter.format(currencyToAmount(result) ?? 0);
 }
 
 const NUMBER_FORMATS = [
@@ -299,6 +306,27 @@ let numberFormatConfig: {
   format: 'comma-dot',
   hideFraction: false,
 };
+
+let storedDecimalPlaces = 2;
+
+export function parseStoredDecimalPlaces(value?: string | null): number {
+  if (value == null || value === '') {
+    return 2;
+  }
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 6 ? parsed : 2;
+}
+
+export function getStoredDecimalPlaces(): number {
+  return storedDecimalPlaces;
+}
+
+export function setStoredDecimalPlaces(decimalPlaces: number): void {
+  storedDecimalPlaces =
+    Number.isInteger(decimalPlaces) && decimalPlaces >= 0 && decimalPlaces <= 6
+      ? decimalPlaces
+      : 2;
+}
 
 export function parseNumberFormat({
   format,
@@ -372,8 +400,8 @@ export function getNumberFormat({
           maximumFractionDigits: decimalPlaces,
         }
       : {
-          minimumFractionDigits: currentHideFraction ? 0 : 2,
-          maximumFractionDigits: currentHideFraction ? 0 : 2,
+          minimumFractionDigits: currentHideFraction ? 0 : storedDecimalPlaces,
+          maximumFractionDigits: currentHideFraction ? 0 : storedDecimalPlaces,
         };
 
   const intlFormatter = new Intl.NumberFormat(locale, fractionDigitsOptions);
@@ -411,9 +439,9 @@ export type Amount = number;
  */
 export type CurrencyAmount = string;
 /**
- * The amount with the decimal point removed.
- * For example, 123.45 would be 12345.
- * Always two implied decimals, whatever the currency: ¥1,500 is 150000.
+ * The amount with the decimal point removed, scaled by the budget's stored
+ * decimal places (default 2, e.g. 123.45 -> 12345; 0 for native 0dp currencies;
+ * 3 for native 3dp currencies).
  */
 export type IntegerAmount = number;
 
@@ -448,8 +476,11 @@ export function toRelaxedNumber(currencyAmount: CurrencyAmount): Amount {
 export function integerToCurrency(
   integerAmount: IntegerAmount,
   formatter = getNumberFormat().formatter,
+  decimalPlaces = storedDecimalPlaces,
 ) {
-  return formatter.format(integerToAmount(safeNumber(integerAmount)));
+  return formatter.format(
+    integerToAmount(safeNumber(integerAmount), decimalPlaces),
+  );
 }
 
 export function integerToCurrencyWithDecimal(
@@ -457,7 +488,10 @@ export function integerToCurrencyWithDecimal(
   currencyCode?: string,
 ) {
   if (currencyCode !== undefined) {
-    const dp = getDecimalPlaces(currencyCode);
+    const dp =
+      currencyCode === ''
+        ? storedDecimalPlaces
+        : Math.min(getDecimalPlaces(currencyCode), storedDecimalPlaces);
     return integerToCurrency(
       integerAmount,
       getNumberFormat({ ...numberFormatConfig, decimalPlaces: dp }).formatter,
@@ -465,7 +499,8 @@ export function integerToCurrencyWithDecimal(
   }
 
   // If decimal digits exist, keep them. Otherwise format them as usual.
-  if (integerAmount % 100 !== 0) {
+  const factor = Math.pow(10, storedDecimalPlaces);
+  if (factor > 1 && integerAmount % factor !== 0) {
     return integerToCurrency(
       integerAmount,
       getNumberFormat({
@@ -515,9 +550,10 @@ export function currencyToAmount(currencyAmount: string): Amount | null {
 
 export function currencyToInteger(
   currencyAmount: CurrencyAmount,
+  decimalPlaces = storedDecimalPlaces,
 ): IntegerAmount | null {
   const amount = currencyToAmount(currencyAmount);
-  return amount == null ? null : amountToInteger(amount);
+  return amount == null ? null : amountToInteger(amount, decimalPlaces);
 }
 
 export function stringToInteger(str: string): number | null {
@@ -532,15 +568,31 @@ export function stringToInteger(str: string): number | null {
 
 export function amountToInteger(
   amount: Amount,
-  decimalPlaces: number = 2,
+  decimalPlaces: number = storedDecimalPlaces,
 ): IntegerAmount {
-  const multiplier = Math.pow(10, decimalPlaces);
-  return Math.round(amount * multiplier);
+  const scaled = amount * Math.pow(10, decimalPlaces);
+  // Banker's rounding: .5 ties go to the even neighbour.
+  const low = Math.floor(scaled);
+  const result = isDecimalTie(amount, decimalPlaces)
+    ? low % 2 === 0
+      ? low
+      : low + 1
+    : Math.round(scaled);
+  return result === 0 ? 0 : result;
+}
+
+// Scaling can land a decimal tie just off .5 (1.225 * 100 is
+// 122.50000000000001), so read the tie from the shortest decimal form.
+function isDecimalTie(amount: Amount, decimalPlaces: number): boolean {
+  const [mantissa, exponent] = Math.abs(amount).toExponential().split('e');
+  const digits = mantissa.replace('.', '');
+  const cut = Number(exponent) + decimalPlaces + 1;
+  return cut >= 0 && digits.slice(cut) === '5';
 }
 
 export function integerToAmount(
   integerAmount: IntegerAmount,
-  decimalPlaces: number = 2,
+  decimalPlaces: number = storedDecimalPlaces,
 ): Amount {
   const divisor = Math.pow(10, decimalPlaces);
   return integerAmount / divisor;
@@ -550,14 +602,17 @@ export function integerToAmount(
 // financial files and we don't want to parse based on the user's
 // number format, because the user could be importing from many
 // currencies. We extract out the numbers and just ignore separators.
-export function looselyParseAmount(amount: string) {
+export function looselyParseAmount(
+  amount: string,
+  decimalPlaces: number = storedDecimalPlaces,
+) {
   function safeNumber(v: number): null | number {
-    if (isNaN(v)) {
+    if (!Number.isFinite(v)) {
       return null;
     }
 
-    const value = v * 100;
-    if (value > MAX_SAFE_NUMBER || value < MIN_SAFE_NUMBER) {
+    const value = Math.round(v * Math.pow(10, decimalPlaces));
+    if (!Number.isSafeInteger(value) || Math.abs(value) > MAX_SAFE_NUMBER) {
       return null;
     }
 
@@ -580,11 +635,20 @@ export function looselyParseAmount(amount: string) {
   }
 
   // Look for a decimal marker, then look for either 1-2 or 4-9 decimal places.
-  // This avoids matching against 3 places which may not actually be decimal.
+  // Three trailing digits are a decimal fraction only for budgets storing 3 or
+  // more decimals, unless the separator is repeated earlier as thousands grouping.
   // Only digits count as places, so a currency symbol or code after the
   // number does not change how many there are.
-  const m = amount.match(/[.,](\d{4,9}|\d{1,2})[^\d.,]*$/);
-  if (!m || m.index === undefined) {
+  const m = amount.match(
+    decimalPlaces >= 3
+      ? /[.,](\d{1,9})[^\d.,]*$/
+      : /[.,](\d{4,9}|\d{1,2})[^\d.,]*$/,
+  );
+  const grouped =
+    m?.index !== undefined &&
+    m[1].length === 3 &&
+    amount.slice(0, m.index).includes(m[0][0]);
+  if (!m || m.index === undefined || grouped) {
     return safeNumber(parseFloat(extractNumbers(amount)));
   }
 

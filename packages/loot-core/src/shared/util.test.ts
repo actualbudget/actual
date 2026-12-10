@@ -1,9 +1,16 @@
 import {
+  amountToInteger,
+  appendDecimals,
   currencyToAmount,
   getNumberFormat,
+  getStoredDecimalPlaces,
+  integerToAmount,
+  integerToCurrency,
   integerToCurrencyWithDecimal,
   looselyParseAmount,
+  parseStoredDecimalPlaces,
   setNumberFormat,
+  setStoredDecimalPlaces,
   stringToInteger,
   titleFirst,
 } from './util';
@@ -282,6 +289,65 @@ describe('utility functions', () => {
     test('no currency argument preserves existing behavior', () => {
       expect(integerToCurrencyWithDecimal(1234)).toBe('12.34');
       expect(integerToCurrencyWithDecimal(1200)).toBe('12.00');
+    });
+  });
+
+  describe('amountToInteger', () => {
+    it.each<[number, number, number]>([
+      [0.5, 0, 0],
+      [1.5, 0, 2],
+      [2.5, 0, 2],
+      [-1.5, 0, -2],
+      [-2.5, 0, -2],
+      [0.125, 2, 12],
+      [0.375, 2, 38],
+      [-0.001, 2, 0],
+      [1.225, 2, 122],
+      [-1.225, 2, -122],
+      [1.0005, 3, 1000],
+      [1.2251, 2, 123],
+    ])('rounds %s at %sdp to %s with ties to even', (amount, dp, expected) => {
+      expect(amountToInteger(amount, dp)).toBe(expected);
+    });
+  });
+
+  describe('stored decimal places', () => {
+    afterEach(() => {
+      setStoredDecimalPlaces(2);
+      setNumberFormat({ format: 'comma-dot', hideFraction: false });
+    });
+
+    test('parses valid values and falls back to 2', () => {
+      expect(parseStoredDecimalPlaces('0')).toBe(0);
+      expect(parseStoredDecimalPlaces('3')).toBe(3);
+      expect(parseStoredDecimalPlaces(undefined)).toBe(2);
+      expect(parseStoredDecimalPlaces('invalid')).toBe(2);
+      expect(parseStoredDecimalPlaces('-1')).toBe(2);
+    });
+
+    test('scales conversions and formatting at 0dp and 3dp', () => {
+      setNumberFormat({ format: 'comma-dot', hideFraction: false });
+
+      setStoredDecimalPlaces(0);
+      expect(getStoredDecimalPlaces()).toBe(0);
+      expect(amountToInteger(1500)).toBe(1500);
+      expect(integerToAmount(1500)).toBe(1500);
+      expect(integerToCurrency(1500)).toBe('1,500');
+      expect(integerToCurrencyWithDecimal(1500, 'JPY')).toBe('1,500');
+      expect(appendDecimals('1500')).toBe('1,500');
+
+      setStoredDecimalPlaces(3);
+      expect(amountToInteger(1.234)).toBe(1234);
+      expect(integerToAmount(1234)).toBe(1.234);
+      expect(integerToCurrency(1234)).toBe('1.234');
+      expect(integerToCurrencyWithDecimal(1234, '')).toBe('1.234');
+      expect(appendDecimals('1234')).toBe('1.234');
+      expect(looselyParseAmount('1.234')).toBe(1.234);
+      expect(looselyParseAmount('1,234,567')).toBe(1234567);
+
+      setStoredDecimalPlaces(4);
+      expect(looselyParseAmount('1,234.567')).toBe(1234.567);
+      expect(looselyParseAmount('1,234.5670')).toBe(1234.567);
     });
   });
 });
