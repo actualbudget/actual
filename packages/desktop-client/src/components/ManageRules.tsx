@@ -19,6 +19,7 @@ import type {
   ScheduleEntity,
 } from '@actual-app/core/types/models';
 
+import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { usePayees } from '#hooks/usePayees';
@@ -42,13 +43,19 @@ export type FilterData = {
   payees?: Array<{ id: string; name: string }>;
   categories?: Array<{ id: string; name: string }>;
   accounts?: Array<{ id: string; name: string }>;
+  accountGroups?: Array<{ id: string; name: string }>;
   schedules?: readonly ScheduleEntity[];
 };
 
 export function mapValue(
   field: string,
   value: unknown,
-  { payees = [], categories = [], accounts = [] }: Partial<FilterData>,
+  {
+    payees = [],
+    categories = [],
+    accounts = [],
+    accountGroups = [],
+  }: Partial<FilterData>,
 ) {
   if (!value) return '';
 
@@ -59,6 +66,8 @@ export function mapValue(
     object = categories.find(c => c.id === value);
   } else if (field === 'account') {
     object = accounts.find(a => a.id === value);
+  } else if (field === 'account_group') {
+    object = accountGroups.find(g => g.id === value);
   } else {
     return value;
   }
@@ -135,14 +144,16 @@ export function ManageRules({
   const { data: { list: categories } = { list: [] } } = useCategories();
   const { data: payees } = usePayees();
   const { data: accounts = [] } = useAccounts();
+  const { data: accountGroups = [] } = useAccountGroups();
   const filterData = useMemo(
     () => ({
       payees,
       accounts,
+      accountGroups,
       schedules,
       categories,
     }),
-    [payees, accounts, schedules, categories],
+    [payees, accounts, accountGroups, schedules, categories],
   );
 
   const filteredRules = useMemo(() => {

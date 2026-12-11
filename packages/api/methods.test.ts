@@ -573,6 +573,86 @@ describe('API CRUD operations', () => {
     );
   });
 
+  // apis: getCategoryAutomations, setCategoryAutomations, getCategoryAutomationCleanup,
+  // setCategoryAutomationCleanup, getAutomationCleanupGroups, createAutomationCleanupGroup
+  test('Budgets: successfully manage category automations', async () => {
+    const month = '2023-10';
+    global.currentMonth = month;
+
+    const groupId = await api.createCategoryGroup({ name: 'tests' });
+    const categoryId = await api.createCategory({
+      name: 'test-automations',
+      group_id: groupId,
+    });
+    await api.updateNote(categoryId, '#template 50');
+
+    expect(await api.getCategoryAutomations(categoryId)).toEqual([]);
+    await expect(
+      api.setCategoryAutomationCleanup(categoryId, [
+        { role: 'source', groupId: null },
+      ]),
+    ).rejects.toThrow('does not use automations yet');
+
+    await api.setCategoryAutomations(categoryId, [
+      {
+        type: 'periodic',
+        amount: 7550,
+        period: { period: 'month', amount: 1 },
+      },
+      { type: 'limit', amount: 20000, period: 'monthly' },
+      { type: 'goal', amount: 100000, description: 'House' },
+    ]);
+
+    expect(await api.getCategoryAutomations(categoryId)).toEqual([
+      {
+        type: 'periodic',
+        priority: 1,
+        amount: 7550,
+        period: { period: 'month', amount: 1 },
+      },
+      { type: 'limit', amount: 20000, period: 'monthly', hold: false },
+      { type: 'goal', amount: 100000, description: 'House' },
+    ]);
+    expect(await api.getCategoryTemplateAmount(month, categoryId)).toBe(7550);
+
+    const cleanupGroupId = await api.createAutomationCleanupGroup('Bills');
+    expect(await api.getAutomationCleanupGroups()).toEqual([
+      { id: cleanupGroupId, name: 'Bills' },
+    ]);
+    await api.setCategoryAutomationCleanup(categoryId, [
+      { role: 'source', groupId: null },
+      { role: 'sink', groupId: cleanupGroupId, weight: 2 },
+    ]);
+    expect(await api.getCategoryAutomationCleanup(categoryId)).toEqual([
+      { role: 'source', groupId: null },
+      { role: 'sink', groupId: cleanupGroupId, weight: 2 },
+    ]);
+    expect(await api.getCategoryAutomations(categoryId)).toHaveLength(3);
+
+    await expect(
+      api.setCategoryAutomations(categoryId, [
+        // @ts-expect-error text-only types are not part of the API
+        { type: 'simple', monthly: 50 },
+      ]),
+    ).rejects.toThrow('unknown type "simple"');
+    await expect(
+      api.setCategoryAutomations(categoryId, [{ type: 'refill' }]),
+    ).rejects.toThrow('a refill needs a limit');
+    await expect(
+      api.setCategoryAutomations(categoryId, [
+        { type: 'schedule', scheduleId: 'missing' },
+      ]),
+    ).rejects.toThrow('does not exist');
+    await expect(
+      api.setCategoryAutomationCleanup(categoryId, [
+        { role: 'sink', groupId: 'missing', weight: 1 },
+      ]),
+    ).rejects.toThrow('cleanup group that does not exist');
+
+    await api.setCategoryAutomations(categoryId, []);
+    expect(await api.getCategoryAutomations(categoryId)).toEqual([]);
+  });
+
   //apis: createAccount, getAccounts, updateAccount, closeAccount, deleteAccount, reopenAccount, getAccountBalance
   test('Accounts: successfully complete account operators', async () => {
     const accountId1 = await api.createAccount(

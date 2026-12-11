@@ -223,6 +223,7 @@ type AccountInternalProps = {
     | 'uncategorized'
     | undefined;
   filterConditions: RuleConditionEntity[];
+  filterConditionsOp?: 'and' | 'or';
   showBalances?: boolean;
   showNetWorthChart: boolean;
   setShowNetWorthChart: (newValue: boolean) => void;
@@ -330,7 +331,7 @@ class AccountInternal extends PureComponent<
       search: '',
       filterConditions: props.filterConditions || [],
       filterId: undefined,
-      filterConditionsOp: 'and',
+      filterConditionsOp: props.filterConditionsOp || 'and',
       loading: true,
       workingHard: false,
       reconcileAmount: null,
@@ -563,6 +564,16 @@ class AccountInternal extends PureComponent<
               }
             }
 
+            if (
+              paged === this.paged &&
+              paged.hasNext &&
+              !this.state.showReconciled &&
+              data.length > 0 &&
+              data.every(t => t.reconciled)
+            ) {
+              void paged.fetchNext();
+            }
+
             setTimeout(() => {
               this.table.current?.setRowAnimation(true);
             }, 0);
@@ -678,7 +689,7 @@ class AccountInternal extends PureComponent<
         filters: [
           {
             name: t('Financial files'),
-            extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xml'],
+            extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xlsx', 'xml'],
           },
         ],
       });
@@ -1203,6 +1214,13 @@ class AccountInternal extends PureComponent<
     }));
   };
 
+  onExitReconciling = () => {
+    this.setState(state => ({
+      reconcileAmount: null,
+      showCleared: state.prevShowCleared,
+    }));
+  };
+
   onDoneReconciling = async () => {
     const { accountId } = this.props;
     const account = this.props.accounts.find(
@@ -1214,17 +1232,21 @@ class AccountInternal extends PureComponent<
 
     const { reconcileAmount } = this.state;
 
-    await reconciliation.finishReconciliation(account.id, reconcileAmount, () =>
-      this.lockTransactions(),
+    const didReconcile = await reconciliation.finishReconciliation(
+      account.id,
+      reconcileAmount,
+      () => this.lockTransactions(),
     );
 
-    const lastReconciled = new Date().getTime().toString();
-    this.props.onUpdateAccount({ ...account, last_reconciled: lastReconciled });
+    if (didReconcile) {
+      const lastReconciled = new Date().getTime().toString();
+      this.props.onUpdateAccount({
+        ...account,
+        last_reconciled: lastReconciled,
+      });
+    }
 
-    this.setState(state => ({
-      reconcileAmount: null,
-      showCleared: state.prevShowCleared,
-    }));
+    this.onExitReconciling();
   };
 
   onCreateReconciliationTransaction = async (diff: number) => {
@@ -2009,6 +2031,7 @@ class AccountInternal extends PureComponent<
                 saveNameError={this.state.nameError}
                 onReconcile={this.onReconcile}
                 onDoneReconciling={this.onDoneReconciling}
+                onExitReconciling={this.onExitReconciling}
                 onCreateReconciliationTransaction={
                   this.onCreateReconciliationTransaction
                 }
@@ -2203,6 +2226,7 @@ export function Account() {
   const modalShowing = useSelector(state => state.modals.modalStack.length > 0);
   const accountsSyncing = useSelector(state => state.account.accountsSyncing);
   const filterConditions = location?.state?.filterConditions || [];
+  const filterConditionsOp = location?.state?.filterConditionsOp;
 
   const savedFiters = useTransactionFilters();
 
@@ -2261,6 +2285,7 @@ export function Account() {
             modalShowing={modalShowing}
             accountsSyncing={accountsSyncing}
             filterConditions={filterConditions}
+            filterConditionsOp={filterConditionsOp}
             categoryGroups={categoryGroups}
             accountId={params.id}
             categoryId={location?.state?.categoryId}

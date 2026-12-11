@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EnableBankingTransaction } from '#app-enablebanking/services/enablebanking-service';
 import {
   isImportableTransaction,
   normalizeAccount,
@@ -8,6 +7,7 @@ import {
   normalizeTransaction,
   normalizeTransactions,
 } from '#app-enablebanking/services/enablebanking-service';
+import type { EnableBankingTransaction } from '#app-enablebanking/services/enablebanking-service';
 
 import {
   mockBalance,
@@ -201,6 +201,38 @@ describe('normalizeTransaction', () => {
     expect(normalizeTransaction(noBookingOrValueDate).bookingDate).toBe(
       '2026-02-28',
     );
+  });
+
+  it('should treat 1970-01-01 placeholder booking_date as missing and fall back', () => {
+    const epochBookingDate = {
+      ...mockCreditTransaction,
+      booking_date: '1970-01-01',
+      value_date: '2026-12-07',
+      transaction_date: undefined,
+    };
+    const normalized = normalizeTransaction(epochBookingDate);
+    expect(normalized.date).toBe('2026-12-07');
+    expect(normalized.bookingDate).toBe('2026-12-07');
+
+    const epochBookingAndValueDate = {
+      ...mockCreditTransaction,
+      booking_date: '1970-01-01',
+      value_date: '1970-01-01',
+      transaction_date: '2026-12-06',
+    };
+    expect(normalizeTransaction(epochBookingAndValueDate).bookingDate).toBe(
+      '2026-12-06',
+    );
+
+    const onlyEpochDate = {
+      ...mockCreditTransaction,
+      booking_date: '1970-01-01',
+      value_date: undefined,
+      transaction_date: undefined,
+    };
+    const unimportable = normalizeTransaction(onlyEpochDate);
+    expect(unimportable.date).toBe('');
+    expect(isImportableTransaction(unimportable)).toBe(false);
   });
 });
 

@@ -7,11 +7,9 @@ import {
 } from './cleanup-groups';
 import { parse } from './cleanup-template.pegjs';
 
-export const CLEANUP_PREFIX = '#cleanup ';
-
 // The grammar emits `type: null` for the bare `<group>` line; we re-key
 // that to `'overspend'` so the discriminator is a non-null literal.
-type ParsedCleanupRow =
+export type ParsedCleanupRow =
   | { type: 'source'; group: string | null }
   | { type: 'sink'; group: string | null; weight: number }
   | { type: 'overspend'; group: string };
@@ -21,14 +19,18 @@ type CategoryWithCleanupNote = {
   note: string | null;
 };
 
-export async function storeNoteCleanups(categoryIds?: string[]): Promise<void> {
+export async function storeNoteCleanups(
+  categoryIds?: string[],
+): Promise<string[]> {
   const candidates = await getCategoriesWithCleanupNotes(categoryIds);
 
   const parsedByCategory = new Map<string, ParsedCleanupRow[]>();
   const allGroupNames = new Set<string>();
+  const failedLines: string[] = [];
   for (const { id, note } of candidates) {
     if (!note) continue;
-    const rows = parseCleanupNote(note);
+    const { rows, failedLines: failed } = parseCleanupNoteLines(note);
+    failedLines.push(...failed);
     if (rows.length === 0) continue;
     parsedByCategory.set(id, rows);
     for (const r of rows) {
@@ -54,13 +56,23 @@ export async function storeNoteCleanups(categoryIds?: string[]): Promise<void> {
   }
 
   await tombstoneOrphanCleanupGroups();
+  return failedLines;
 }
 
-function parseCleanupNote(note: string): ParsedCleanupRow[] {
+export type ParsedCleanupNote = {
+  rows: ParsedCleanupRow[];
+  lineIndexes: number[];
+  failedLines: string[];
+};
+
+export function parseCleanupNoteLines(note: string): ParsedCleanupNote {
   const rows: ParsedCleanupRow[] = [];
-  for (const line of note.split('\n')) {
+  const lineIndexes: number[] = [];
+  const failedLines: string[] = [];
+  note.split('\n').forEach((line, index) => {
     const trimmed = line.trim();
-    if (!trimmed.toLowerCase().startsWith(CLEANUP_PREFIX)) continue;
+    if (!/^#cleanup(\s|$)/i.test(trimmed)) return;
+    lineIndexes.push(index);
     try {
       const raw = parse(trimmed) as {
         type: 'source' | 'sink' | null;
@@ -75,13 +87,27 @@ function parseCleanupNote(note: string): ParsedCleanupRow[] {
             : { type: 'overspend', group: raw.group ?? '' };
       // The grammar should guarantee a non-null group for `overspend`, but
       // guard so a malformed parse can't write a blank-group row.
-      if (row.type === 'overspend' && row.group === '') continue;
+      if (row.type === 'overspend' && row.group === '') {
+        failedLines.push(trimmed);
+        return;
+      }
       rows.push(row);
     } catch {
-      // Match the legacy engine: silently skip unparseable lines.
+      failedLines.push(trimmed);
     }
+  });
+  return { rows, lineIndexes, failedLines };
+}
+
+export async function resolveCleanupRows(
+  rows: ParsedCleanupRow[],
+): Promise<CleanupTemplate[]> {
+  const names = new Set<string>();
+  for (const row of rows) {
+    if (row.group != null) names.add(row.group);
   }
-  return rows;
+  const nameToId = await resolveCleanupGroups(names);
+  return rows.map(row => toCleanupTemplate(row, nameToId));
 }
 
 function toCleanupTemplate(

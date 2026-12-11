@@ -343,6 +343,14 @@ export type MonteCarloTaxBandMeta = {
   rate?: number;
 };
 
+/**
+ * A saved Monte Carlo plan. This is a stable format: budgets sync it
+ * between devices that may run different app versions, so a new setting is
+ * added as an optional field with a default, a renamed field keeps reading
+ * its old name as a fallback, and the loader (monteCarloConfigFromMeta in
+ * desktop-client) replaces a missing, mistyped or unknown value with the
+ * default rather than failing.
+ */
 export type MonteCarloWidget = AbstractWidget<
   'monte-carlo-card',
   {
@@ -437,8 +445,16 @@ export type SummaryWidget = AbstractWidget<
     conditionsOp?: 'and' | 'or';
     timeFrame?: TimeFrame;
     content?: string;
+    fontSizeMode?: SummaryFontSizeMode;
+    staticFontSize?: number;
   } | null
 >;
+
+// How a summary card sizes its number on the dashboard:
+// - dynamic: as large as fits the card (the default)
+// - matched: the same size as every other matched card on the dashboard
+// - static: a fixed size in pixels (`staticFontSize`)
+export type SummaryFontSizeMode = 'dynamic' | 'matched' | 'static';
 
 export type BaseSummaryContent = {
   type: 'sum' | 'avgPerMonth' | 'avgPerYear' | 'avgPerTransact';

@@ -35,8 +35,8 @@ export function BudgetAutomationMigrationWarning({
       <View style={{ gap: 4 }}>
         <Text>
           <Trans>
-            Imported from notes-based templates. Review and Save to complete the
-            migration.
+            This category runs from its notes. Save to move it to automations
+            and remove the template lines from the notes.
           </Trans>
         </Text>
         <details>

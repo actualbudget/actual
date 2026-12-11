@@ -10,8 +10,8 @@ import {
   SyncResponseSchema,
   toBinary,
 } from '@actual-app/crdt';
-import type { Request, Response } from 'express';
 import express from 'express';
+import type { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
 import { getAccountDb, isAdmin } from './account-db';
@@ -182,6 +182,14 @@ app.post('/sync', async (req, res): Promise<void> => {
       reason: 'unprocessable-entity',
       status: 'error',
     });
+    return;
+  }
+
+  // A budget that was never uploaded syncs without a file id. That is a
+  // missing file rather than a malformed id: clients offer to register the
+  // budget when they get this answer.
+  if (!fileId) {
+    res.status(400).send('file-not-found');
     return;
   }
 
@@ -383,6 +391,11 @@ app.post('/upload-user-file', async (req, res) => {
   if (fileAccessError) {
     res.status(403);
     res.send(fileAccessError);
+    return;
+  }
+
+  if (!currentFile && filesService.hasCaseVariant(fileId)) {
+    res.status(400).send('fileId conflicts with an existing file');
     return;
   }
 

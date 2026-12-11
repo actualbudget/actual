@@ -1,7 +1,6 @@
 export type FeatureFlag =
   | 'newSidebarUI'
   | 'goalTemplatesEnabled'
-  | 'goalTemplatesUIEnabled'
   | 'actionTemplating'
   | 'formulaMode'
   | 'currency'
@@ -10,7 +9,7 @@ export type FeatureFlag =
   | 'budgetAnalysisReport'
   | 'sankeyReport'
   | 'mobileCalculator'
-  | 'monteCarloReport'
+  | 'nativeAppFeatures'
   | 'transactionSuggestions';
 
 /**
@@ -107,6 +106,11 @@ export type LocalPrefs = Partial<{
   'flags.updateNotificationShownForVersion': string;
   'tour.introSeen': boolean;
   'schedules.showCompleted': boolean;
+  /**
+   * How the schedules page orders its table, as `${column}:${direction}`
+   * (e.g. 'name:asc'); unset means next date, ascending.
+   */
+  'schedules.sort': string;
   reportsViewLegend: boolean;
   reportsViewSummary: boolean;
   reportsViewLabel: boolean;
@@ -119,6 +123,7 @@ export type LocalPrefs = Partial<{
    * back-to-back sync attempts.
    */
   'bankSync.lastAutomaticRun': number;
+  'goalTemplates.skippedNotice': string;
 }>;
 
 export type Theme = 'light' | 'dark' | 'auto' | 'midnight' | string;
