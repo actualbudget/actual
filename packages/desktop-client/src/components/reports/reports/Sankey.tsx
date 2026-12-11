@@ -1194,6 +1194,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                       data={displayData}
                       maxNodesPerLayer={maxNodesPerLayer}
                       showPercentages={showPercentages}
+                      enableMobileInspection
                       onDrilldownClick={
                         graphMode === 'spent' &&
                         baseGraph != null &&

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { Trans } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
+import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { theme } from '@actual-app/components/theme';
 import { css, keyframes } from '@emotion/css';
@@ -62,6 +64,12 @@ type SankeyLinkPayload = {
   drilldowns?: SankeyNodeDrilldown[];
 };
 
+type SankeyInspection = {
+  name: string;
+  value: number;
+  drilldowns: SankeyNodeDrilldown[];
+};
+
 // A link's two endpoint keys, stable across re-renders even if `data.nodes`/
 // `data.links` get reordered (unlike a raw array index).
 function linkKey(source: { key: string }, target: { key: string }) {
@@ -83,6 +91,7 @@ type SankeyLinkProps = {
   onMouseEnter: () => void;
   onMouseLeave: () => void;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
+  onInspect?: (inspection: SankeyInspection) => void;
 };
 
 function SankeyLink({
@@ -100,6 +109,7 @@ function SankeyLink({
   onMouseEnter,
   onMouseLeave,
   onDrilldownClick,
+  onInspect,
 }: SankeyLinkProps) {
   const reducedMotion = useReducedMotion();
 
@@ -123,8 +133,14 @@ function SankeyLink({
     ].filter((drilldown): drilldown is SankeyNodeDrilldown =>
       Boolean(drilldown),
     );
-  const handleClick =
-    onDrilldownClick && drilldowns.length > 0
+  const handleClick = onInspect
+    ? () =>
+        onInspect({
+          name: `${payload.source.name ?? ''} → ${payload.target.name ?? ''}`,
+          value: payload.value,
+          drilldowns,
+        })
+    : onDrilldownClick && drilldowns.length > 0
       ? () => onDrilldownClick(drilldowns)
       : undefined;
 
@@ -163,6 +179,7 @@ type SankeyNodeProps = {
   isCompact: boolean;
   color?: string;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
+  onInspect?: (inspection: SankeyInspection) => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 };
@@ -177,6 +194,7 @@ function SankeyNode({
   showPercentages,
   isCompact,
   onDrilldownClick,
+  onInspect,
   onMouseEnter,
   onMouseLeave,
 }: SankeyNodeProps) {
@@ -189,8 +207,14 @@ function SankeyNode({
   }
   const isOut = x + width + 6 > containerWidth;
   const { drilldown } = payload;
-  const handleClick =
-    onDrilldownClick && drilldown
+  const handleClick = onInspect
+    ? () =>
+        onInspect({
+          name: payload.name ?? '',
+          value: payload.value,
+          drilldowns: drilldown ? [drilldown] : [],
+        })
+    : onDrilldownClick && drilldown
       ? () => onDrilldownClick([drilldown])
       : undefined;
 
@@ -260,6 +284,7 @@ type SankeyGraphProps = {
   maxNodesPerLayer?: number;
   showTooltip?: boolean;
   showPercentages?: boolean;
+  enableMobileInspection?: boolean;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
 };
 export function SankeyGraph({
@@ -268,11 +293,15 @@ export function SankeyGraph({
   maxNodesPerLayer,
   showTooltip = true,
   showPercentages = false,
+  enableMobileInspection = false,
   onDrilldownClick,
 }: SankeyGraphProps) {
   const privacyMode = usePrivacyMode();
   const { isNarrowWidth } = useResponsive();
   const format = useFormat();
+  const [inspection, setInspection] = useState<
+    (SankeyInspection & { data: SankeyData }) | null
+  >(null);
   const [hovered, setHovered] = useState<
     { type: 'node'; key: string } | { type: 'link'; key: string } | null
   >(null);
@@ -317,7 +346,10 @@ export function SankeyGraph({
             : 23;
 
         return (
-          <div ref={setViewportEl} style={{ width: '100%', height: '100%' }}>
+          <div
+            ref={setViewportEl}
+            style={{ width: '100%', height: '100%', position: 'relative' }}
+          >
             <ResponsiveContainer>
               <Sankey
                 data={data}
@@ -329,6 +361,11 @@ export function SankeyGraph({
                     showPercentages={showPercentages}
                     isCompact={isNarrowWidth}
                     onDrilldownClick={onDrilldownClick}
+                    onInspect={
+                      isNarrowWidth && enableMobileInspection
+                        ? item => setInspection({ ...item, data })
+                        : undefined
+                    }
                     onMouseEnter={() =>
                       setHovered({
                         type: 'node',
@@ -358,6 +395,11 @@ export function SankeyGraph({
                       }
                       onMouseLeave={() => setHovered(null)}
                       onDrilldownClick={onDrilldownClick}
+                      onInspect={
+                        isNarrowWidth && enableMobileInspection
+                          ? item => setInspection({ ...item, data })
+                          : undefined
+                      }
                     />
                   );
                 }}
@@ -373,7 +415,7 @@ export function SankeyGraph({
                   bottom: 25,
                 }}
               >
-                {showTooltip && (
+                {showTooltip && !(isNarrowWidth && enableMobileInspection) && (
                   <Tooltip
                     content={({ active, payload }) => {
                       if (!active || !payload?.length) return null;
@@ -542,6 +584,56 @@ export function SankeyGraph({
                 )}
               </Sankey>
             </ResponsiveContainer>
+            {isNarrowWidth &&
+              enableMobileInspection &&
+              inspection?.data === data && (
+                <div
+                  aria-live="polite"
+                  style={{
+                    position: 'fixed',
+                    left: 8,
+                    right: 8,
+                    bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
+                    zIndex: 1000,
+                    padding: 12,
+                    border: `1px solid ${theme.menuBorder}`,
+                    borderRadius: 4,
+                    backgroundColor: theme.menuBackground,
+                    color: theme.menuItemText,
+                  }}
+                >
+                  <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                    {inspection.name}
+                  </div>
+                  <FinancialText
+                    style={{
+                      marginTop: 4,
+                      fontFamily: privacyMode
+                        ? t('Redacted Script')
+                        : undefined,
+                    }}
+                  >
+                    {format(inspection.value, 'financial')}
+                  </FinancialText>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                    {onDrilldownClick && inspection.drilldowns.length > 0 && (
+                      <Button
+                        variant="primary"
+                        style={{ minHeight: 40 }}
+                        onPress={() => onDrilldownClick(inspection.drilldowns)}
+                      >
+                        <Trans>View transactions</Trans>
+                      </Button>
+                    )}
+                    <Button
+                      style={{ minHeight: 40 }}
+                      onPress={() => setInspection(null)}
+                    >
+                      <Trans>Close</Trans>
+                    </Button>
+                  </div>
+                </div>
+              )}
           </div>
         );
       }}
