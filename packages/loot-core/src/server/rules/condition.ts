@@ -152,12 +152,13 @@ export const CONDITION_TYPES = {
       }
 
       if (op === 'matches') {
-        // Keep \B \D \S \W as written (lowercase flips them); another escaped capital is a literal letter
+        // Keep \B \D \S \W as written (lowercase flips them); another escaped capital is a
+        // literal letter, written as \xHH so an unfinished escape before it (\x, \u, \c) cannot absorb it
         return value.replace(/\\.|[^\\]+/g, part =>
           part[0] !== '\\'
             ? part.toLowerCase()
             : /^\\[A-Z]$/.test(part) && !'BDSW'.includes(part[1])
-              ? part[1].toLowerCase()
+              ? '\\x' + part[1].toLowerCase().charCodeAt(0).toString(16)
               : part,
         );
       }
