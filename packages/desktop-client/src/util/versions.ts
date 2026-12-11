@@ -1,7 +1,6 @@
-// @ts-strict-ignore
 import * as Platform from '@actual-app/core/shared/platform';
 
-function parseSemanticVersion(versionString): [number, number, number] {
+function parseSemanticVersion(versionString: string) {
   return versionString
     .replace('v', '')
     .split('.')

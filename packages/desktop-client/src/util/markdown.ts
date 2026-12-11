@@ -1,46 +1,22 @@
-// @ts-strict-ignore
-
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { css } from '@emotion/css';
 import { newlineToBreak } from 'mdast-util-newline-to-break';
+import type {} from 'remark-parse';
+import type { Processor } from 'unified';
 
-export function sequentialNewlinesPlugin() {
+export function sequentialNewlinesPlugin(this: Processor) {
   // Adapted from https://codesandbox.io/s/create-react-app-forked-h3rmcy?file=/src/sequentialNewlinePlugin.js:0-774
   const data = this.data();
 
-  function add(
-    field: string,
-    value: {
-      enter: {
-        lineEndingBlank: (token: unknown) => void;
-      };
-      exit: {
-        lineEndingBlank: (token: unknown) => void;
-      };
-    },
-  ) {
-    const list = data[field] ? data[field] : (data[field] = []);
-
-    list.push(value);
-  }
-
-  add('fromMarkdownExtensions', {
+  (data.fromMarkdownExtensions ??= []).push({
     enter: {
-      lineEndingBlank: function enterLineEndingBlank(token: unknown) {
-        this.enter(
-          {
-            type: 'break',
-            value: '',
-            data: {},
-            children: [],
-          },
-          token,
-        );
+      lineEndingBlank(token) {
+        this.enter({ type: 'break' }, token);
       },
     },
     exit: {
-      lineEndingBlank: function exitLineEndingBlank(token: unknown) {
+      lineEndingBlank(token) {
         this.exit(token);
       },
     },
