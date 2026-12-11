@@ -26,10 +26,4 @@
 
 - [ ] This change has no user-visible effect (e.g. refactor, types, tests), so there is nothing to show
 
-## Checklist
-
-- [ ] Release notes added (see link above)
-- [ ] No obvious regressions in affected areas
-- [ ] Self-review has been performed - I have read every line of this diff and can explain what each change does and why it is needed
-
 <!--- actual-bot-sections --->

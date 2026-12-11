@@ -93,6 +93,7 @@
     "#components/schedules": "./src/components/schedules/index.tsx",
     "#components/schedules/schedule-edit-utils": "./src/components/schedules/schedule-edit-utils.ts",
     "#components/select/getFirstDayOfWeek": "./src/components/select/getFirstDayOfWeek.ts",
+    "#components/sidebar/redesign/accountTreeMoves": "./src/components/sidebar/redesign/accountTreeMoves.ts",
     "#components/sidebar/redesign/useSidebarAccountTree": "./src/components/sidebar/redesign/useSidebarAccountTree.ts",
     "#components/sidebar/redesign/useSidebarCollapseState": "./src/components/sidebar/redesign/useSidebarCollapseState.ts",
     "#components/sidebar/sidebarMenu": "./src/components/sidebar/sidebarMenu.ts",
