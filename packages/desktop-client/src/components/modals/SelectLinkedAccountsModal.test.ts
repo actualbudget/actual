@@ -121,6 +121,7 @@ describe('isUnchangedSimpleFinLink', () => {
     id: 'local-1',
     account_id: 'ext-1',
     account_sync_source: 'simpleFin',
+    last_sync: '1765000000000',
   });
 
   it('skips a SimpleFIN account already linked to the same external account (#4779)', () => {
@@ -132,6 +133,17 @@ describe('isUnchangedSimpleFinLink', () => {
         hasCustomStartingSettings: false,
       }),
     ).toBe(true);
+  });
+
+  it('links again when the first sync of the link never completed', () => {
+    expect(
+      isUnchangedSimpleFinLink({
+        syncSource: 'simpleFin',
+        localAccount: { ...linked, last_sync: null },
+        externalAccountId: 'ext-1',
+        hasCustomStartingSettings: false,
+      }),
+    ).toBe(false);
   });
 
   it('links an account moved to a different external account', () => {
