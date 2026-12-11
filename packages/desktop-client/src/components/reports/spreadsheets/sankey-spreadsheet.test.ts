@@ -1398,6 +1398,25 @@ describe('sankey-spreadsheet', () => {
       }
     });
 
+    it('uses full category-to-account flows for income percentage labels', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'payee-a', GraphLayers.IncomePayee, 'Payee A');
+      addNode(graph, 'payee-b', GraphLayers.IncomePayee, 'Payee B');
+      addNode(graph, 'income-a', GraphLayers.IncomeCategory, 'Income A');
+      addNode(graph, 'income-b', GraphLayers.IncomeCategory, 'Income B');
+      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
+      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
+      addValueToLink(graph, 'payee-a', 'income-a', 90);
+      addValueToLink(graph, 'income-a', 'account-a', 100);
+      addValueToLink(graph, 'payee-b', 'income-b', 10);
+      addValueToLink(graph, 'income-b', 'account-b', 100);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('income-a')?.percentageLabel).toBe('50.0%');
+      expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
+    });
+
     it('includes accounts masked by hidden alignment nodes', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
@@ -1658,6 +1677,57 @@ describe('sankey-spreadsheet', () => {
       expect(nodeKeys).toContain('category__OTHER_BUCKET');
       expect(nodeKeys).not.toContain('small-category');
       expect(nodeKeys).not.toContain('small-category-2');
+    });
+
+    it('groups Spent income categories by their full account flows', () => {
+      const graph: Graph = new Map();
+      for (const [key, label] of [
+        ['payee-a', 'Payee A'],
+        ['payee-b', 'Payee B'],
+        ['payee-c', 'Payee C'],
+      ]) {
+        addNode(graph, key, GraphLayers.IncomePayee, label);
+      }
+      for (const [key, label] of [
+        ['income-a', 'Income A'],
+        ['income-b', 'Income B'],
+        ['income-c', 'Income C'],
+      ]) {
+        addNode(graph, key, GraphLayers.IncomeCategory, label);
+      }
+      for (const [key, label] of [
+        ['account-a', 'Account A'],
+        ['account-b', 'Account B'],
+        ['account-c', 'Account C'],
+      ]) {
+        addNode(graph, key, GraphLayers.Account, label);
+      }
+      addValueToLink(graph, 'payee-a', 'income-a', 90);
+      addValueToLink(graph, 'income-a', 'account-a', 100);
+      addValueToLink(graph, 'payee-b', 'income-b', 10);
+      addValueToLink(graph, 'income-b', 'account-b', 100);
+      addValueToLink(graph, 'payee-c', 'income-c', 200);
+      addValueToLink(graph, 'income-c', 'account-c', 200);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        30,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Account,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).not.toContain('income-a');
+      expect(nodeKeys).not.toContain('income-b');
+      expect(nodeKeys).toContain('income_category__OTHER_BUCKET');
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      expect(
+        sankeyData.links
+          .filter(link => link.source === otherIndex)
+          .reduce((total, link) => total + link.value, 0),
+      ).toBe(200);
     });
 
     it('evaluates category groups together after account-layer alignment', () => {
@@ -1986,11 +2056,17 @@ describe('sankey-spreadsheet', () => {
       addNode(graph, 'loen', GraphLayers.IncomeCategory, 'Løn');
       addNode(graph, 'small-category', GraphLayers.IncomeCategory, 'Small');
       addNode(graph, 'large-category', GraphLayers.IncomeCategory, 'Large');
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
       addValueToLink(graph, 'jyske-bank', 'mine-oplevelse', 5);
       addValueToLink(graph, 'jyske-bank', 'udlaeg', 20);
       addValueToLink(graph, 'jyske-bank', 'loen', 20);
       addValueToLink(graph, 'other-payee', 'small-category', 5);
       addValueToLink(graph, 'other-payee', 'large-category', 50);
+      addValueToLink(graph, 'mine-oplevelse', 'account', 5);
+      addValueToLink(graph, 'udlaeg', 'account', 20);
+      addValueToLink(graph, 'loen', 'account', 20);
+      addValueToLink(graph, 'small-category', 'account', 5);
+      addValueToLink(graph, 'large-category', 'account', 50);
 
       const sankeyData = buildSankeyData(
         graph,

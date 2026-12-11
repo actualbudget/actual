@@ -2156,6 +2156,19 @@ export function getNodeValue(
   key: NodeKey,
   computedLayersByNode?: Map<NodeKey, VisualLayerIndex>,
 ): number {
+  const node = graph.get(key);
+  if (node?.type === GraphLayers.IncomeCategory) {
+    // Incoming links represent only deposits with payees. Use the outgoing
+    // category-to-account links so deposits without payees are included too.
+    let total = 0;
+    node.to.forEach((value, targetKey) => {
+      if (graph.get(targetKey)?.type === GraphLayers.Account) {
+        total += value;
+      }
+    });
+    return total;
+  }
+
   const resolvedLayersByNode =
     computedLayersByNode ?? getComputedNodeLayers(graph);
 
