@@ -1597,57 +1597,58 @@ function groupOtherCategories(
   });
 
   if (maxNodesPerLayer !== undefined) {
-    const computedLayersByNode = getComputedNodeLayers(graph);
-    let currentLayersByNode: Map<NodeKey, VisualLayerIndex> | undefined =
-      computedLayersByNode;
-    const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
+    while (true) {
+      // Plan against the same aligned columns as the final rendered graph.
+      const layoutGraph = cloneGraph(graph);
+      cleanUpNodes(layoutGraph);
+      addHiddenNodes(layoutGraph);
+      const computedLayersByNode = getComputedNodeLayers(layoutGraph);
+      const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
 
-    for (const [key] of graph) {
-      if (isHiddenNodeKey(key)) {
-        continue;
-      }
-
-      const visualLayer = computedLayersByNode.get(key);
-      if (visualLayer === undefined) {
-        continue;
-      }
-
-      const nodes = nodesByLayer.get(visualLayer) ?? [];
-      nodes.push(key);
-      nodesByLayer.set(visualLayer, nodes);
-    }
-
-    for (const nodes of nodesByLayer.values()) {
-      while (nodes.length > maxNodesPerLayer) {
-        const ordinaryNodes = nodes.filter(isGroupableNode);
-        if (ordinaryNodes.length === 0) {
-          break;
+      for (const [key] of layoutGraph) {
+        if (isHiddenNodeKey(key)) {
+          continue;
         }
 
-        currentLayersByNode ??= getComputedNodeLayers(graph);
-        let nodeToDelete = ordinaryNodes[0];
+        const visualLayer = computedLayersByNode.get(key);
+        if (visualLayer === undefined) {
+          continue;
+        }
+
+        const nodes = nodesByLayer.get(visualLayer) ?? [];
+        nodes.push(key);
+        nodesByLayer.set(visualLayer, nodes);
+      }
+
+      let nodeToDelete: NodeKey | undefined;
+      for (const nodes of nodesByLayer.values()) {
+        if (nodes.length <= maxNodesPerLayer) {
+          continue;
+        }
+        const ordinaryNodes = nodes.filter(isGroupableNode);
+        if (ordinaryNodes.length === 0) {
+          continue;
+        }
+
+        nodeToDelete = ordinaryNodes[0];
         let smallestValue = getNodeValue(
           graph,
           nodeToDelete,
-          currentLayersByNode,
+          computedLayersByNode,
         );
         for (const key of ordinaryNodes.slice(1)) {
-          const value = getNodeValue(graph, key, currentLayersByNode);
+          const value = getNodeValue(graph, key, computedLayersByNode);
           if (value < smallestValue) {
             nodeToDelete = key;
             smallestValue = value;
           }
         }
-
-        const node = graph.get(nodeToDelete);
-        const otherKey = node ? getOtherKey(node) : undefined;
-        moveToOther(graph, nodeToDelete, toolTipInfoMap);
-        currentLayersByNode = undefined;
-        nodes.splice(nodes.indexOf(nodeToDelete), 1);
-        if (otherKey && graph.has(otherKey) && !nodes.includes(otherKey)) {
-          nodes.push(otherKey);
-        }
+        break;
       }
+      if (nodeToDelete === undefined) {
+        break;
+      }
+      moveToOther(graph, nodeToDelete, toolTipInfoMap);
     }
   }
 

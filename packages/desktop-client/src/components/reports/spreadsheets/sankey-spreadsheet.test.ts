@@ -1715,6 +1715,78 @@ describe('sankey-spreadsheet', () => {
       expect(categoryNodes.map(node => node.key)).toContain('large-category');
     });
 
+    it('limits category groups that align after account transfers', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
+      addNode(
+        graph,
+        'account-transfer',
+        GraphLayers.Account,
+        'Transfer account',
+      );
+      addNode(graph, 'category', GraphLayers.Category, 'Category');
+      addValueToLink(graph, 'account-root', 'account-transfer', 7);
+
+      for (const [index, value] of [1, 2, 3, 4].entries()) {
+        const key = `group-${index}`;
+        addNode(graph, key, GraphLayers.CategoryGroup, key);
+        addValueToLink(
+          graph,
+          index < 2 ? 'account-root' : 'account-transfer',
+          key,
+          value,
+        );
+        addValueToLink(graph, key, 'category', value);
+      }
+
+      const data = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        3,
+      );
+      const keys = data.nodes.map(node => node.key);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          'account-root',
+          'account-transfer',
+          'group-2',
+          'group-3',
+          'category_group__OTHER_BUCKET',
+          'category',
+        ]),
+      );
+      expect(keys).not.toContain('group-0');
+      expect(keys).not.toContain('group-1');
+      const layout: Graph = new Map();
+      for (const key of keys) {
+        addNode(layout, key, GraphLayers.Account);
+      }
+      for (const link of data.links) {
+        addValueToLink(
+          layout,
+          keys[link.source],
+          keys[link.target],
+          link.value,
+        );
+      }
+      expect(
+        ['group-2', 'group-3', 'category_group__OTHER_BUCKET'].map(key =>
+          getLayer(layout, key),
+        ),
+      ).toEqual([2, 2, 2]);
+      const otherIndex = keys.indexOf('category_group__OTHER_BUCKET');
+      const categoryIndex = keys.indexOf('category');
+      expect(
+        data.links.find(
+          link => link.source === otherIndex && link.target === categoryIndex,
+        )?.value,
+      ).toBe(3);
+    });
+
     it('preserves values and drilldown scopes while grouping repeatedly for the render limit', () => {
       const entries = Array.from({ length: 8 }, (_, index) => ({
         categoryGroup: 'Expenses',
