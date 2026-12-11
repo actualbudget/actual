@@ -115,6 +115,9 @@ export function GetCardData({
     endDate = dateEnd || report.endDate;
   }
 
+  const isRollingWindow =
+    !report.isDateStatic && report.dateRange === 'Rolling window';
+
   const fromDate = convertFromDate(report.interval);
   const rangeInclusive = convertRangeInclusive(report.interval);
 
@@ -152,6 +155,7 @@ export function GetCardData({
       balanceTypeOp: ReportOptions.balanceTypeMap.get(report.balanceType),
       firstDayOfWeekIdx,
       sortByOp: report.sortBy,
+      exactDates: isRollingWindow,
     });
   }, [report, categories, startDate, endDate, firstDayOfWeekIdx, budgetType]);
   const getGraphData = useMemo(() => {
@@ -178,6 +182,7 @@ export function GetCardData({
       firstDayOfWeekIdx,
       sortByOp: report.sortBy,
       dateFormat,
+      exactDates: isRollingWindow,
     });
   }, [
     report,

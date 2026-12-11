@@ -125,9 +125,12 @@ export function ReportSidebar({
 
   // Takes 'MM-dd' values. An end before the start wraps into the next year.
   const onChangeRollingWindow = (
-    startDayMonth: string,
-    endDayMonth: string,
+    startDayMonthValue: string,
+    endDayMonthValue: string,
   ) => {
+    // 29 Feb can't be picked, and would become 1 Mar in a non-leap year
+    const startDayMonth = clampLeapDay(startDayMonthValue);
+    const endDayMonth = clampLeapDay(endDayMonthValue);
     const year = Number(monthUtils.currentDay().slice(0, 4));
     const endYear = endDayMonth >= startDayMonth ? year : year + 1;
     onChangeDates(
@@ -152,6 +155,15 @@ export function ReportSidebar({
     setSessionReport('dateRange', cond);
     onReportChange({ type: 'modify' });
     setDateRange(cond);
+    if (cond === 'Rolling window') {
+      // Keep only the day and month, so that a multi-year range carried over
+      // from another option becomes the window the controls show
+      onChangeRollingWindow(
+        customReportItems.startDate.slice(5),
+        customReportItems.endDate.slice(5),
+      );
+      return;
+    }
     onChangeDates(
       ...getLiveRange(
         cond,
@@ -870,4 +882,8 @@ export function ReportSidebar({
       </View>
     </View>
   );
+}
+
+function clampLeapDay(dayMonth: string) {
+  return dayMonth === '02-29' ? '02-28' : dayMonth;
 }

@@ -529,6 +529,8 @@ function CustomReportInner({
     });
   }, [balanceTypeOp, conditions, onApplyFilter]);
 
+  const isRollingWindow = !isDateStatic && dateRange === 'Rolling window';
+
   const getGroupData = useMemo(() => {
     return createGroupedSpreadsheet({
       startDate,
@@ -546,6 +548,7 @@ function CustomReportInner({
       balanceTypeOp,
       sortByOp,
       firstDayOfWeekIdx,
+      exactDates: isRollingWindow,
     });
   }, [
     startDate,
@@ -563,6 +566,7 @@ function CustomReportInner({
     trimIntervals,
     sortByOp,
     firstDayOfWeekIdx,
+    isRollingWindow,
   ]);
 
   const getGraphData = useMemo(() => {
@@ -589,6 +593,7 @@ function CustomReportInner({
       graphType,
       firstDayOfWeekIdx,
       dateFormat,
+      exactDates: isRollingWindow,
     });
   }, [
     startDate,
@@ -613,6 +618,7 @@ function CustomReportInner({
     graphType,
     firstDayOfWeekIdx,
     dateFormat,
+    isRollingWindow,
   ]);
   const graphData = useReport('default', getGraphData);
   const groupedData = useReport('grouped', getGroupData);
