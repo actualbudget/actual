@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, {
   createContext,
   useContext,
@@ -9,7 +8,7 @@ import React, {
 import type { ReactElement, RefObject } from 'react';
 
 function getFocusedKey(el: HTMLElement): string | null {
-  let node: HTMLElement | ParentNode = el;
+  let node: HTMLElement | ParentNode | null = el;
   // Search up to 10 parent nodes
   for (let i = 0; i < 10 && node; i++) {
     const key = 'dataset' in node ? node.dataset?.focusKey : undefined;
@@ -24,11 +23,13 @@ function getFocusedKey(el: HTMLElement): string | null {
 
 function focusElement(
   el: HTMLElement,
-  refocusContext: AvoidRefocusScrollContextValue,
+  refocusContext: AvoidRefocusScrollContextValue | null,
 ): void {
   if (refocusContext) {
     const key = getFocusedKey(el);
-    el.focus({ preventScroll: key && key === refocusContext.keyRef.current });
+    el.focus({
+      preventScroll: key !== null && key === refocusContext.keyRef.current,
+    });
     refocusContext.onKeyChange(key);
   } else {
     el.focus();
@@ -40,12 +41,12 @@ function focusElement(
 }
 
 type AvoidRefocusScrollContextValue = {
-  keyRef: RefObject<string>;
-  onKeyChange: (key: string) => void;
+  keyRef: RefObject<string | null>;
+  onKeyChange: (key: string | null) => void;
 };
 
 const AvoidRefocusScrollContext =
-  createContext<AvoidRefocusScrollContextValue>(null);
+  createContext<AvoidRefocusScrollContextValue | null>(null);
 
 type AvoidRefocusScrollProviderProps = {
   children: ReactElement;
@@ -54,7 +55,7 @@ type AvoidRefocusScrollProviderProps = {
 export function AvoidRefocusScrollProvider({
   children,
 }: AvoidRefocusScrollProviderProps) {
-  const keyRef = useRef<string>(null);
+  const keyRef = useRef<string | null>(null);
 
   const value = useMemo<AvoidRefocusScrollContextValue>(
     () => ({
@@ -78,7 +79,7 @@ export function useProperFocus(
   shouldFocus = false,
 ): void {
   const context = useContext(AvoidRefocusScrollContext);
-  const prevShouldFocus = useRef(null);
+  const prevShouldFocus = useRef<boolean | null>(null);
 
   useLayoutEffect(() => {
     const prev = prevShouldFocus.current;
