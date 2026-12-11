@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { Trans } from 'react-i18next';
 
@@ -71,6 +71,8 @@ type SankeyInspection = {
   inflow?: number;
   outflow?: number;
   drilldowns: SankeyNodeDrilldown[];
+  trigger?: SVGElement;
+  focusOnOpen?: boolean;
 };
 
 // A link's two endpoint keys, stable across re-renders even if `data.nodes`/
@@ -81,11 +83,11 @@ function linkKey(source: { key: string }, target: { key: string }) {
 
 function handleActivationKey(
   event: KeyboardEvent<SVGElement>,
-  action: () => void,
+  action: (trigger: SVGElement) => void,
 ) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
-    action();
+    action(event.currentTarget);
   }
 }
 
@@ -146,16 +148,20 @@ function SankeyLink({
     ].filter((drilldown): drilldown is SankeyNodeDrilldown =>
       Boolean(drilldown),
     );
-  const handleClick = onInspect
-    ? () =>
-        onInspect({
+  const canActivate = Boolean(
+    onInspect || (onDrilldownClick && drilldowns.length > 0),
+  );
+  const handleActivate = (trigger?: SVGElement) =>
+    onInspect
+      ? onInspect({
           name: `${payload.source.name ?? ''} → ${payload.target.name ?? ''}`,
           value: payload.value,
           drilldowns,
+          ...(trigger ? { trigger, focusOnOpen: true } : {}),
         })
-    : onDrilldownClick && drilldowns.length > 0
-      ? () => onDrilldownClick(drilldowns)
-      : undefined;
+      : onDrilldownClick && drilldowns.length > 0
+        ? onDrilldownClick(drilldowns)
+        : undefined;
 
   return (
     <path
@@ -171,18 +177,18 @@ function SankeyLink({
       stroke={linkColor}
       strokeWidth={strokeWidth}
       strokeOpacity={strokeOpacity}
-      cursor={handleClick ? 'pointer' : 'default'}
-      role={handleClick ? 'button' : undefined}
-      tabIndex={handleClick ? 0 : undefined}
+      cursor={canActivate ? 'pointer' : 'default'}
+      role={canActivate ? 'button' : undefined}
+      tabIndex={canActivate ? 0 : undefined}
       aria-label={
-        handleClick
+        canActivate
           ? `${payload.source.name || payload.source.key} → ${payload.target.name || payload.target.key}`
           : undefined
       }
-      onClick={handleClick}
+      onClick={() => handleActivate()}
       onKeyDown={
-        handleClick
-          ? event => handleActivationKey(event, handleClick)
+        canActivate
+          ? event => handleActivationKey(event, handleActivate)
           : undefined
       }
       onMouseEnter={onMouseEnter}
@@ -232,18 +238,20 @@ function SankeyNode({
   }
   const isOut = x + width + 6 > containerWidth;
   const { drilldown } = payload;
-  const handleClick = onInspect
-    ? () =>
-        onInspect({
+  const canActivate = Boolean(onInspect || (onDrilldownClick && drilldown));
+  const handleActivate = (trigger?: SVGElement) =>
+    onInspect
+      ? onInspect({
           name: payload.name ?? '',
           value: payload.value,
           inflow: payload.inflow,
           outflow: payload.outflow,
           drilldowns: drilldown ? [drilldown] : [],
+          ...(trigger ? { trigger, focusOnOpen: true } : {}),
         })
-    : onDrilldownClick && drilldown
-      ? () => onDrilldownClick([drilldown])
-      : undefined;
+      : onDrilldownClick && drilldown
+        ? onDrilldownClick([drilldown])
+        : undefined;
 
   const fillColor = payload.color ?? theme.reportsBlue;
   const name = payload.name || '';
@@ -283,14 +291,14 @@ function SankeyNode({
             ? fadeInClass(x / containerWidth)
             : hiddenClass
       }
-      cursor={handleClick ? 'pointer' : 'default'}
-      role={handleClick ? 'button' : undefined}
-      tabIndex={handleClick ? 0 : undefined}
-      aria-label={handleClick ? name || payload.key : undefined}
-      onClick={handleClick}
+      cursor={canActivate ? 'pointer' : 'default'}
+      role={canActivate ? 'button' : undefined}
+      tabIndex={canActivate ? 0 : undefined}
+      aria-label={canActivate ? name || payload.key : undefined}
+      onClick={() => handleActivate()}
       onKeyDown={
-        handleClick
-          ? event => handleActivationKey(event, handleClick)
+        canActivate
+          ? event => handleActivationKey(event, handleActivate)
           : undefined
       }
       onMouseEnter={onMouseEnter}
@@ -337,9 +345,30 @@ export function SankeyGraph({
   const [inspection, setInspection] = useState<
     (SankeyInspection & { data: SankeyData }) | null
   >(null);
+  const viewTransactionsRef = useRef<HTMLButtonElement | null>(null);
+  const closeInspectionRef = useRef<HTMLButtonElement | null>(null);
+  const canViewInspectionTransactions = Boolean(
+    onDrilldownClick && inspection?.drilldowns.length,
+  );
   const [hovered, setHovered] = useState<
     { type: 'node'; key: string } | { type: 'link'; key: string } | null
   >(null);
+
+  useEffect(() => {
+    if (inspection?.data !== data || !inspection.focusOnOpen) return;
+    const firstAction = canViewInspectionTransactions
+      ? viewTransactionsRef.current
+      : closeInspectionRef.current;
+    firstAction?.focus();
+  }, [canViewInspectionTransactions, data, inspection]);
+
+  function closeInspection() {
+    const trigger = inspection?.focusOnOpen ? inspection.trigger : undefined;
+    setInspection(null);
+    if (trigger?.isConnected) {
+      trigger.focus();
+    }
+  }
 
   // play the load animation once: wait until the card scrolls into view,
   // run the fade-in, then stay in 'done' so later data changes (filters,
@@ -621,6 +650,7 @@ export function SankeyGraph({
                   <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                     {onDrilldownClick && inspection.drilldowns.length > 0 && (
                       <Button
+                        ref={viewTransactionsRef}
                         variant="primary"
                         style={{ minHeight: 40 }}
                         onPress={() => onDrilldownClick(inspection.drilldowns)}
@@ -629,8 +659,9 @@ export function SankeyGraph({
                       </Button>
                     )}
                     <Button
+                      ref={closeInspectionRef}
                       style={{ minHeight: 40 }}
-                      onPress={() => setInspection(null)}
+                      onPress={closeInspection}
                     >
                       <Trans>Close</Trans>
                     </Button>

@@ -11,7 +11,13 @@ const account = vi.hoisted<{
   inflow: number | undefined;
   outflow: number | undefined;
   privacyMode: boolean;
-}>(() => ({ inflow: 300, outflow: 120, privacyMode: false }));
+  accountVisible: boolean;
+}>(() => ({
+  inflow: 300,
+  outflow: 120,
+  privacyMode: false,
+  accountVisible: true,
+}));
 
 vi.mock('@actual-app/components/hooks/useResponsive', () => ({
   useResponsive: () => responsive,
@@ -63,19 +69,21 @@ vi.mock('recharts', () => ({
         height: 20,
         payload: { key: 'other', name: 'Other', value: 100 },
       })}
-      {node({
-        x: 0,
-        y: 60,
-        width: 10,
-        height: 20,
-        payload: {
-          key: 'account',
-          name: 'Checking',
-          value: 999,
-          inflow: account.inflow,
-          outflow: account.outflow,
-        },
-      })}
+      {account.accountVisible &&
+        node({
+          x: 0,
+          y: 60,
+          width: 10,
+          height: 20,
+          payload: {
+            key: 'account',
+            name: 'Checking',
+            value: 999,
+            drilldown: { field: 'account', id: 'account' },
+            inflow: account.inflow,
+            outflow: account.outflow,
+          },
+        })}
       {link({
         sourceX: 10,
         sourceY: 20,
@@ -118,6 +126,7 @@ describe('SankeyGraph mobile inspection', () => {
     account.inflow = 300;
     account.outflow = 120;
     account.privacyMode = false;
+    account.accountVisible = true;
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -187,6 +196,72 @@ describe('SankeyGraph mobile inspection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Checking' }));
     expect(screen.getByText('999')).toBeInTheDocument();
     expect(screen.queryByText('In')).not.toBeInTheDocument();
+  });
+
+  it('moves keyboard focus into the inspection panel and restores it on close', async () => {
+    const user = userEvent.setup();
+    render(
+      <SankeyGraph
+        data={data}
+        enableMobileInspection
+        onDrilldownClick={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const viewTransactions = screen.getByRole('button', {
+      name: 'View transactions',
+    });
+    expect(viewTransactions).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it('keeps focus on the first available inspection action as actions change', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SankeyGraph data={data} enableMobileInspection />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    rerender(
+      <SankeyGraph
+        data={data}
+        enableMobileInspection
+        onDrilldownClick={vi.fn()}
+      />,
+    );
+    expect(
+      screen.getByRole('button', { name: 'View transactions' }),
+    ).toHaveFocus();
+
+    rerender(<SankeyGraph data={data} enableMobileInspection />);
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close).toHaveFocus();
+    await user.click(close);
+    expect(trigger).toHaveFocus();
+  });
+
+  it('does not restore focus to an unmounted triggering mark', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SankeyGraph data={data} enableMobileInspection />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+
+    account.accountVisible = false;
+    rerender(<SankeyGraph data={data} enableMobileInspection />);
+    expect(trigger).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).not.toBe(trigger);
   });
 
   it('inspects a link and allows closing the details', () => {
@@ -287,6 +362,8 @@ describe('SankeyGraph mobile inspection', () => {
     expect(onDrilldownClick).toHaveBeenLastCalledWith([
       { field: 'category', id: 'category' },
     ]);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Checking' })).toHaveFocus();
     await user.tab();
     expect(link).toHaveFocus();
     await user.keyboard('x');
