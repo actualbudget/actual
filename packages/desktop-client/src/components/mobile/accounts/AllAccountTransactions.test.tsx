@@ -176,11 +176,34 @@ describe('AllAccountTransactions', () => {
       },
     ]);
 
-    await waitFor(() => expect(currentQuery()).toContain('shop'));
-    expect(currentQuery()).toContain('salary');
-    expect(currentQuery()).toContain('first');
-    expect(currentQuery()).toContain('second');
-    expect(currentQuery()).toContain('from-report');
+    await waitFor(() =>
+      expect(JSON.parse(currentQuery()).filterExpressions).toEqual([
+        {
+          $and: [
+            drillDownFilter,
+            {
+              $or: [
+                {
+                  $and: [
+                    { category: { $eq: 'food' } },
+                    { payee: { $eq: 'shop' } },
+                  ],
+                },
+                {
+                  $and: [
+                    { category: { $eq: 'salary' } },
+                    { payee: { $eq: null } },
+                  ],
+                },
+              ],
+            },
+            {
+              $or: [{ notes: { $eq: 'first' } }, { notes: { $eq: 'second' } }],
+            },
+          ],
+        },
+      ]),
+    );
     expect(makeFilters).toHaveBeenCalledWith({
       conditions: [ordinaryCondition],
     });
