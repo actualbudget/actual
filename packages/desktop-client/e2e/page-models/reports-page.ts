@@ -207,4 +207,25 @@ export class ReportsPage {
       .getByRole('button', { name: title })
       .click({ button: 'right' });
   }
+
+  async selectReportCardMenuItem(title: string | RegExp, menuItem: string) {
+    await this.rightClickReportCard(title);
+    await this.page
+      .getByRole('menu')
+      .getByRole('button', { name: menuItem })
+      .click();
+  }
+
+  /** The font size, in pixels, of the number on the summary card `title` */
+  async getSummaryCardNumberFontSize(title: string | RegExp) {
+    const numberText = this.pageContent
+      .getByRole('button', { name: title })
+      .locator('[aria-label*="amount"]')
+      .locator('span')
+      .first();
+
+    return numberText.evaluate(element =>
+      parseFloat(getComputedStyle(element).fontSize),
+    );
+  }
 }
