@@ -3,4 +3,4 @@ category: Maintenance
 authors: [brzzdev]
 ---
 
-Make the desktop-client scrollbar styles and markdown, schedule and version helpers strict TypeScript
+Make the desktop-client style, markdown, rule, schedule, and version helpers strict TypeScript

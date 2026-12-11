@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import type { RuleEntity } from '@actual-app/core/types/models';
 import { t } from 'i18next';
 import { v4 as uuidv4 } from 'uuid';
@@ -32,18 +31,19 @@ export function getAllocationMethods(hasFormulaMode = false) {
   };
 }
 
-export function mapField(field, opts?) {
-  opts = opts || {};
-
+export function mapField(
+  field: string,
+  opts?: { inflow?: boolean; outflow?: boolean },
+) {
   switch (field) {
     case 'imported_payee':
       return t('imported payee');
     case 'payee_name':
       return t('payee (name)');
     case 'amount':
-      if (opts.inflow) {
+      if (opts?.inflow) {
         return t('amount (inflow)');
-      } else if (opts.outflow) {
+      } else if (opts?.outflow) {
         return t('amount (outflow)');
       }
       return t('amount');
@@ -78,7 +78,7 @@ export function mapField(field, opts?) {
   }
 }
 
-export function friendlyOp(op, type?) {
+export function friendlyOp(op: string, type?: string | null) {
   switch (op) {
     case 'oneOf':
       return t('one of');
