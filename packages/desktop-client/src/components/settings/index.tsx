@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Navigate, Outlet } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
@@ -22,11 +22,9 @@ import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { MobilePageHeader, Page } from '#components/Page';
 import { useServerURL, useServerVersion } from '#components/ServerContext';
 import { useAppLockStatus } from '#hooks/useAppLockStatus';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useMetadataPref } from '#hooks/useMetadataPref';
-import { useSyncedPref } from '#hooks/useSyncedPref';
-import { loadPrefs, saveSyncedPrefs } from '#prefs/prefsSlice';
+import { loadPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 
 import { ApiKeys } from './ApiKeys';
@@ -36,6 +34,7 @@ import { Backups } from './Backups';
 import { BudgetTypeSettings } from './BudgetTypeSettings';
 import { CurrencySettings } from './Currency';
 import { EncryptionSettings } from './Encryption';
+import { ExchangeRateSettings } from './ExchangeRates';
 import { ExperimentalFeatures } from './Experimental';
 import { ExportBudget } from './Export';
 import { FormatSettings } from './Format';
@@ -190,9 +189,14 @@ function AdvancedAbout() {
 type SettingsSectionsProps = {
   title: string;
   children: ReactNode;
+  fullWidth?: boolean;
 };
 
-function SettingsSections({ title, children }: SettingsSectionsProps) {
+function SettingsSections({
+  title,
+  children,
+  fullWidth = false,
+}: SettingsSectionsProps) {
   const { isNarrowWidth } = useResponsive();
 
   const sections = (
@@ -201,7 +205,7 @@ function SettingsSections({ title, children }: SettingsSectionsProps) {
       style={{
         marginTop: isNarrowWidth ? 10 : 0,
         flexShrink: 0,
-        maxWidth: 640,
+        maxWidth: fullWidth ? undefined : 640,
         width: '100%',
         gap: spacing.xl,
         paddingBottom: MOBILE_NAV_HEIGHT,
@@ -286,9 +290,17 @@ export function GeneralSettings() {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const [fileId] = useMetadataPref('cloudFileId');
-  const isCurrencyExperimentalEnabled = useFeatureFlag('currency');
   const serverURL = useServerURL();
   const [appLockStatus, setAppLockStatus] = useAppLockStatus();
+  const { hash } = useLocation();
+
+  useEffect(() => {
+    if (hash !== '#export-data') return;
+    const frame = requestAnimationFrame(() =>
+      document.getElementById('export-data')?.scrollIntoView(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [hash]);
 
   return (
     <SettingsSections title={t('General')}>
@@ -296,7 +308,7 @@ export function GeneralSettings() {
       <ThemeSettings />
       {!isNarrowWidth && <SidebarSettings />}
       <FormatSettings />
-      {isCurrencyExperimentalEnabled && <CurrencySettings />}
+      <CurrencySettings />
       <LanguageSettings />
       <SettingsGroup title={t('Budget')}>
         <BudgetTypeSettings />
@@ -318,8 +330,21 @@ export function GeneralSettings() {
       )}
       <SettingsGroup title={t('Data')}>
         {Platform.isElectron && <Backups />}
-        <ExportBudget />
+        <View id="export-data">
+          <ExportBudget />
+        </View>
       </SettingsGroup>
+    </SettingsSections>
+  );
+}
+
+export function ExchangeRatesSettings() {
+  const { t } = useTranslation();
+
+  // The section hides itself without multicurrency.
+  return (
+    <SettingsSections title={t('Exchange rates')} fullWidth>
+      <ExchangeRateSettings />
     </SettingsSections>
   );
 }
@@ -355,10 +380,6 @@ export function Settings() {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const dispatch = useDispatch();
-  const isCurrencyExperimentalEnabled = useFeatureFlag('currency');
-  const [defaultCurrencyCode] = useSyncedPref('defaultCurrencyCode');
-  const hasDefaultCurrencyCode =
-    defaultCurrencyCode != null && defaultCurrencyCode !== '';
 
   useEffect(() => {
     const unlisten = listen('prefs-updated', () => {
@@ -368,12 +389,6 @@ export function Settings() {
     void dispatch(loadPrefs());
     return () => unlisten();
   }, [dispatch]);
-
-  useEffect(() => {
-    if (!isCurrencyExperimentalEnabled && hasDefaultCurrencyCode) {
-      void dispatch(saveSyncedPrefs({ prefs: { defaultCurrencyCode: '' } }));
-    }
-  }, [dispatch, isCurrencyExperimentalEnabled, hasDefaultCurrencyCode]);
 
   if (isNarrowWidth) {
     return <Outlet />;

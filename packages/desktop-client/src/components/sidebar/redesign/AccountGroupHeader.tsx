@@ -25,6 +25,8 @@ import {
   useUpdateAccountGroupMutation,
 } from '#account-groups';
 import { useContextMenu } from '#hooks/useContextMenu';
+import { useCurrentEstimateLines } from '#hooks/useCurrentEstimateLines';
+import { useSheetValue } from '#hooks/useSheetValue';
 import { pushModal, replaceModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import * as bindings from '#spreadsheet/bindings';
@@ -109,6 +111,20 @@ export function AccountGroupHeader({
     ],
   });
 
+  const balanceBinding = bindings.accountGroupBalance(group.id, side === 'off');
+  const storedBaseAmount = useSheetValue<
+    'account',
+    `account-group-balance-${string}`
+  >(balanceBinding);
+  // The group's current-rate total describes its balance on hover and to
+  // screen readers, like the On/Off budget totals.
+  const estimateLines = useCurrentEstimateLines({
+    accountGroup: {
+      accountIds: accounts.map(account => account.id),
+      storedBaseAmount,
+    },
+  });
+
   const treeState = useContext(TreeStateContext);
   const key = treeKeys.group(group.id);
 
@@ -191,11 +207,14 @@ export function AccountGroupHeader({
                 {!isExpanded && <CountPill count={accounts.length} />}
                 <SyncErrorRollup count={failedCount} />
                 <View style={{ flex: 1 }} />
+                {estimateLines.length > 0 && (
+                  <Text style={styles.visuallyHidden}>
+                    {estimateLines.join('. ')}
+                  </Text>
+                )}
                 <SidebarBalance
-                  binding={bindings.accountGroupBalance(
-                    group.id,
-                    side === 'off',
-                  )}
+                  binding={balanceBinding}
+                  title={estimateLines.join('\n')}
                   style={{
                     fontSize: 11,
                     fontWeight: groupLabelStyle.fontWeight,

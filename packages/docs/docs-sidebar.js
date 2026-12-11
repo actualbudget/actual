@@ -218,6 +218,7 @@ const sidebars = {
             'experimental/budget-analysis-report',
             'experimental/sankey-report',
             'experimental/redesigned-sidebar',
+            'experimental/exchange-rates',
           ],
         },
       ],

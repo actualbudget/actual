@@ -7,7 +7,7 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 type SettingsGroupProps = {
-  title: ReactNode;
+  title?: ReactNode;
   description?: ReactNode;
   children: ReactNode;
 };
@@ -19,22 +19,26 @@ export function SettingsGroup({
 }: SettingsGroupProps) {
   return (
     <View style={{ flexShrink: 0, gap: spacing.sm }}>
-      <View style={{ gap: spacing.xxs }}>
-        <h2 style={{ ...styles.mediumText, fontWeight: 600, margin: 0 }}>
-          {title}
-        </h2>
-        {description && (
-          <Text
-            style={{
-              ...styles.smallText,
-              lineHeight: 1.5,
-              color: theme.settingsCardTextSubdued,
-            }}
-          >
-            {description}
-          </Text>
-        )}
-      </View>
+      {(title || description) && (
+        <View style={{ gap: spacing.xxs }}>
+          {title && (
+            <h2 style={{ ...styles.mediumText, fontWeight: 600, margin: 0 }}>
+              {title}
+            </h2>
+          )}
+          {description && (
+            <Text
+              style={{
+                ...styles.smallText,
+                lineHeight: 1.5,
+                color: theme.settingsCardTextSubdued,
+              }}
+            >
+              {description}
+            </Text>
+          )}
+        </View>
+      )}
       <View
         style={{
           color: theme.settingsCardText,

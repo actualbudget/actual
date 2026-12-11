@@ -1,3 +1,4 @@
+import { getRecordedAmountPrecision } from '#server/util/currency';
 import * as monthUtils from '#shared/months';
 import { amountToInteger, integerToAmount } from '#shared/util';
 import type { CleanupTemplate } from '#types/models/cleanup-templates';
@@ -186,7 +187,10 @@ function createReader(debug: string, index: number, input: Input) {
     }
     if (adjustmentType === 'fixed') {
       return {
-        adjustment: integerToAmount(integer('adjustment')),
+        adjustment: integerToAmount(
+          integer('adjustment'),
+          getRecordedAmountPrecision(),
+        ),
         adjustmentType,
       };
     }
@@ -264,7 +268,10 @@ function toInternal(debug: string, index: number, value: unknown): Template {
       return {
         ...prioritised,
         type: 'periodic',
-        amount: integerToAmount(read.integer('amount')),
+        amount: integerToAmount(
+          read.integer('amount'),
+          getRecordedAmountPrecision(),
+        ),
         period,
         starting:
           read.optionalDay('starting') ??
@@ -277,7 +284,10 @@ function toInternal(debug: string, index: number, value: unknown): Template {
       return {
         ...prioritised,
         type: 'by',
-        amount: integerToAmount(read.integer('amount', { min: 0 })),
+        amount: integerToAmount(
+          read.integer('amount', { min: 0 }),
+          getRecordedAmountPrecision(),
+        ),
         month: read.month('month'),
         ...read.repeat(),
       };
@@ -291,7 +301,10 @@ function toInternal(debug: string, index: number, value: unknown): Template {
       return {
         ...prioritised,
         type: 'spend',
-        amount: integerToAmount(read.integer('amount', { min: 0 })),
+        amount: integerToAmount(
+          read.integer('amount', { min: 0 }),
+          getRecordedAmountPrecision(),
+        ),
         month,
         from,
         ...read.repeat(),
@@ -367,7 +380,10 @@ function toInternal(debug: string, index: number, value: unknown): Template {
       return {
         ...unprioritised,
         type: 'limit',
-        amount: integerToAmount(read.integer('amount', { min: 0 })),
+        amount: integerToAmount(
+          read.integer('amount', { min: 0 }),
+          getRecordedAmountPrecision(),
+        ),
         period,
         hold: read.optionalBoolean('hold') ?? false,
         ...(start != null && { start }),
@@ -377,7 +393,10 @@ function toInternal(debug: string, index: number, value: unknown): Template {
       return {
         type: 'goal',
         directive: 'goal',
-        amount: integerToAmount(read.integer('amount')),
+        amount: integerToAmount(
+          read.integer('amount'),
+          getRecordedAmountPrecision(),
+        ),
         ...read.description(),
       };
     default:
@@ -444,7 +463,7 @@ function fixedAdjustment(template: Adjusted): Adjusted {
   return {
     adjustment:
       template.adjustmentType === 'fixed'
-        ? amountToInteger(template.adjustment)
+        ? amountToInteger(template.adjustment, getRecordedAmountPrecision())
         : template.adjustment,
     adjustmentType: template.adjustmentType,
   };
@@ -464,7 +483,7 @@ function limitToExternal(limit: EmbeddedLimit | undefined): APIAutomation[] {
   return [
     {
       type: 'limit',
-      amount: amountToInteger(limit.amount),
+      amount: amountToInteger(limit.amount, getRecordedAmountPrecision()),
       period: limit.period,
       hold: limit.hold ?? false,
       ...(limit.start != null && { start: limit.start }),
@@ -484,7 +503,10 @@ function toExternal(template: Template): APIAutomation[] {
           ...described,
           type: 'periodic',
           priority: template.priority,
-          amount: amountToInteger(template.amount),
+          amount: amountToInteger(
+            template.amount,
+            getRecordedAmountPrecision(),
+          ),
           period: template.period,
           ...(template.starting && { starting: template.starting }),
         },
@@ -496,7 +518,10 @@ function toExternal(template: Template): APIAutomation[] {
           ...described,
           type: 'by',
           priority: template.priority,
-          amount: amountToInteger(template.amount),
+          amount: amountToInteger(
+            template.amount,
+            getRecordedAmountPrecision(),
+          ),
           month: template.month,
           ...(template.annual != null && { annual: template.annual }),
           ...(template.repeat != null && { repeat: template.repeat }),
@@ -508,7 +533,10 @@ function toExternal(template: Template): APIAutomation[] {
           ...described,
           type: 'spend',
           priority: template.priority,
-          amount: amountToInteger(template.amount),
+          amount: amountToInteger(
+            template.amount,
+            getRecordedAmountPrecision(),
+          ),
           month: template.month,
           from: template.from,
           ...(template.annual != null && { annual: template.annual }),
@@ -580,7 +608,10 @@ function toExternal(template: Template): APIAutomation[] {
         {
           ...described,
           type: 'limit',
-          amount: amountToInteger(template.amount),
+          amount: amountToInteger(
+            template.amount,
+            getRecordedAmountPrecision(),
+          ),
           period: template.period,
           hold: template.hold ?? false,
           ...(template.start != null && { start: template.start }),
@@ -591,7 +622,10 @@ function toExternal(template: Template): APIAutomation[] {
         {
           ...described,
           type: 'goal',
-          amount: amountToInteger(template.amount),
+          amount: amountToInteger(
+            template.amount,
+            getRecordedAmountPrecision(),
+          ),
         },
       ];
     case 'simple':
