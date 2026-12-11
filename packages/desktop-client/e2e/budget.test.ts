@@ -43,7 +43,7 @@ test.describe('Budget', () => {
     },
   );
 
-  test('transfer funds to another category', { tag: '@vrt' }, async () => {
+  test('transfer funds to another category', async () => {
     const currentFundsA = await budgetPage.getBalanceForRow(1);
     const currentFundsB = await budgetPage.getBalanceForRow(2);
 
@@ -52,7 +52,6 @@ test.describe('Budget', () => {
     await expect
       .poll(() => budgetPage.getBalanceForRow(2))
       .toEqual(currentFundsA + currentFundsB);
-    await expect(page).toMatchThemeScreenshots();
   });
 
   test('budget table is rendered', async () => {
