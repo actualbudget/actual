@@ -572,7 +572,9 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     widget?.meta?.mode ?? 'spent',
   );
 
-  const [categoryPercentage, setCategoryPercentage] = useState<number>(1);
+  const [categoryPercentage, setCategoryPercentage] = useState<number>(
+    widget?.meta?.categoryPercentage ?? 1,
+  );
 
   const [chartHeight, setChartHeight] = useState(0);
   const throttledSetChartHeight = useMemo(

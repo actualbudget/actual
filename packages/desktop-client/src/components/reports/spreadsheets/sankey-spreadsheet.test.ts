@@ -1325,6 +1325,65 @@ describe('sankey-spreadsheet', () => {
   });
 
   describe('percentage filtering via buildSankeyData', () => {
+    it.each(['per-group', 'budget-order'] as const)(
+      'uses one global Other bucket below all categories in %s mode',
+      categorySort => {
+        const graph: Graph = new Map();
+        addNode(graph, 'account', GraphLayers.Account, 'Account');
+        addNode(graph, 'group-a', GraphLayers.CategoryGroup, 'Group A');
+        addNode(graph, 'group-b', GraphLayers.CategoryGroup, 'Group B');
+        addNode(graph, 'large-a', GraphLayers.Category, 'Large A');
+        addNode(graph, 'small-a', GraphLayers.Category, 'Small A');
+        addNode(graph, 'large-b', GraphLayers.Category, 'Large B');
+        addNode(graph, 'small-b', GraphLayers.Category, 'Small B');
+
+        addValueToLink(graph, 'account', 'group-a', 50);
+        addValueToLink(graph, 'account', 'group-b', 50);
+        addValueToLink(graph, 'group-a', 'large-a', 46);
+        addValueToLink(graph, 'group-a', 'small-a', 4);
+        addValueToLink(graph, 'group-b', 'large-b', 46);
+        addValueToLink(graph, 'group-b', 'small-b', 4);
+
+        const sankeyData = buildSankeyData(
+          graph,
+          5,
+          [],
+          categorySort,
+          GraphLayers.Account,
+          GraphLayers.Category,
+        );
+
+        const nodeKeys = sankeyData.nodes.map(node => node.key);
+        const otherKey = 'category__OTHER_BUCKET';
+        const otherIndex = nodeKeys.indexOf(otherKey);
+        const categoryIndices = ['large-a', 'large-b'].map(key =>
+          nodeKeys.indexOf(key),
+        );
+
+        expect(nodeKeys.filter(key => key.endsWith('__OTHER_BUCKET'))).toEqual([
+          otherKey,
+        ]);
+        expect(nodeKeys).not.toContain('small-a');
+        expect(nodeKeys).not.toContain('small-b');
+        expect(otherIndex).toBeGreaterThan(Math.max(...categoryIndices));
+
+        expect(
+          sankeyData.links.some(
+            link =>
+              nodeKeys[link.source] === 'group-a' &&
+              nodeKeys[link.target] === otherKey,
+          ),
+        ).toBe(true);
+        expect(
+          sankeyData.links.some(
+            link =>
+              nodeKeys[link.source] === 'group-b' &&
+              nodeKeys[link.target] === otherKey,
+          ),
+        ).toBe(true);
+      },
+    );
+
     it('groups nodes below the percentage threshold and keeps the threshold value', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account', GraphLayers.Account, 'Account');

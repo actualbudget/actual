@@ -410,7 +410,6 @@ export function buildSankeyData(
   const toolTipInfoMap = groupOtherCategories(
     graph,
     categoryPercentage,
-    categorySort,
     maxNodesPerLayer,
   );
   const sortedGraph = sortGraph(graph, categorySort, categories);
@@ -1424,7 +1423,6 @@ function isHiddenNodeKey(key: NodeKey): boolean {
 function groupOtherCategories(
   graph: Graph,
   categoryPercentage: number,
-  categorySort: SortMode = 'per-group',
   maxNodesPerLayer?: number,
 ): TooltipInfoMap {
   const toolTipInfoMap: TooltipInfoMap = new Map();
@@ -1496,7 +1494,7 @@ function groupOtherCategories(
           continue;
         }
 
-        const otherKey = getOtherKey(graph, nodeKey, categorySort === 'global');
+        const otherKey = getOtherKey(graph, nodeKey, true);
         const nodesForOther = ordinaryNodes.filter(candidateKey => {
           if (singletonNodes.has(candidateKey)) {
             return false;
@@ -1517,8 +1515,7 @@ function groupOtherCategories(
             : 0;
           return (
             candidatePercentage < categoryPercentage &&
-            getOtherKey(graph, candidateKey, categorySort === 'global') ===
-              otherKey
+            getOtherKey(graph, candidateKey, true) === otherKey
           );
         });
 
@@ -1535,12 +1532,7 @@ function groupOtherCategories(
 
       if (nodeToDelete === undefined) break; // safety
 
-      moveToOther(
-        graph,
-        nodeToDelete,
-        toolTipInfoMap,
-        categorySort === 'global',
-      );
+      moveToOther(graph, nodeToDelete, toolTipInfoMap, true);
       const otherKey = otherKeyForNode;
       if (!otherKey) {
         break;
@@ -1971,7 +1963,38 @@ export function sortGraph(
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.LastMonthOverspent);
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.ForNextMonth);
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.FromPrevMonth);
+  moveOtherNodesToBottomOfLayers(sortedEntries, graph);
   return new Map(sortedEntries);
+}
+
+function moveOtherNodesToBottomOfLayers(
+  entries: Array<[NodeKey, NodeData]>,
+  graph: Graph,
+) {
+  const layersByNode = getComputedNodeLayers(graph);
+  const positionsByLayer = new Map<VisualLayerIndex, number[]>();
+
+  entries.forEach(([key], index) => {
+    const layer = layersByNode.get(key);
+    if (layer === undefined) {
+      return;
+    }
+
+    const positions = positionsByLayer.get(layer) ?? [];
+    positions.push(index);
+    positionsByLayer.set(layer, positions);
+  });
+
+  for (const positions of positionsByLayer.values()) {
+    const nodes = positions.map(index => entries[index]);
+    const orderedNodes = [
+      ...nodes.filter(([key]) => !key.endsWith(SpecialNodeKeys.OtherSuffix)),
+      ...nodes.filter(([key]) => key.endsWith(SpecialNodeKeys.OtherSuffix)),
+    ];
+    positions.forEach((position, index) => {
+      entries[position] = orderedNodes[index];
+    });
+  }
 }
 
 export function moveNodeToEnd(
