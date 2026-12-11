@@ -548,6 +548,7 @@ function OptionsButton({
   onToggleShowTransfers,
 }: OptionsButtonProps) {
   const { t } = useTranslation();
+  const { isNarrowWidth } = useResponsive();
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -568,11 +569,16 @@ function OptionsButton({
             if (item === 'show-transfers') onToggleShowTransfers();
           }}
           items={[
-            {
-              name: 'show-percentages',
-              text: t('Show as percentages'),
-              toggle: showPercentages,
-            },
+            // Compact charts do not display node percentages.
+            ...(!isNarrowWidth
+              ? [
+                  {
+                    name: 'show-percentages',
+                    text: t('Show as percentages'),
+                    toggle: showPercentages,
+                  },
+                ]
+              : []),
             {
               name: 'group-accounts',
               text: t('Group accounts in Spent view'),
