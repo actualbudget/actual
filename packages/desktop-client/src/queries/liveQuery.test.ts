@@ -17,20 +17,6 @@ function wait(n: number) {
   );
 }
 
-function isCountQuery({ selectExpressions }: QueryState) {
-  if (selectExpressions.length !== 1) {
-    return false;
-  }
-  const [select] = selectExpressions;
-  return (
-    typeof select === 'object' &&
-    typeof select.result === 'object' &&
-    select.result !== null &&
-    '$count' in select.result &&
-    select.result.$count === '*'
-  );
-}
-
 const eventListeners = new Map<string, EventListener[]>();
 
 function clearEventListeners() {
@@ -56,9 +42,7 @@ function mockPublishEvent<K extends keyof ServerEvents>(
 }
 
 async function mockQuery(query: QueryState, delay?: number) {
-  if (!isCountQuery(query)) {
-    tracer.event('server-query');
-  }
+  tracer.event('server-query');
   if (delay) {
     await wait(delay);
   }
@@ -222,10 +206,8 @@ describe('liveQuery', () => {
   it(`cancels existing requests`, async () => {
     let requestId = 0;
     mockServer({
-      query: async query => {
-        if (!isCountQuery(query)) {
-          requestId++;
-        }
+      query: async () => {
+        requestId++;
         await wait(500);
         return { data: requestId, dependencies: ['transactions'] };
       },

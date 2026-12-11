@@ -242,10 +242,8 @@ export class PagedQuery<TResponse = unknown> extends LiveQuery<TResponse> {
   fetchNext: () => Promise<void> = once(this._fetchNext);
 
   optimisticUpdate = (updateFn: (data: Data<TResponse>) => Data<TResponse>) => {
-    const previousData = this.data;
+    const previousLength = this.data?.length ?? 0;
     this._optimisticUpdate(updateFn);
-    if (previousData != null && this.data != null) {
-      this._totalCount += this.data.length - previousData.length;
-    }
+    this._totalCount += (this.data?.length ?? 0) - previousLength;
   };
 }

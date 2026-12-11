@@ -1,7 +1,10 @@
 import * as connection from '@actual-app/core/platform/client/connection';
 import { subDays } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
-import type { QueryState } from '@actual-app/core/shared/query';
+import type {
+  ObjectExpression,
+  QueryState,
+} from '@actual-app/core/shared/query';
 import { execTracer } from '@actual-app/core/shared/test-helpers';
 import type { ServerEvents } from '@actual-app/core/types/server-events';
 
@@ -10,7 +13,6 @@ import { pagedQuery } from './pagedQuery';
 type QueryResult = { data: unknown; dependencies: string[] };
 type EventListener = Parameters<typeof connection.listen>[1];
 type Row = { id: number; date: string };
-type SelectedRow = Pick<Row, 'id'>;
 
 let tracer = execTracer();
 
@@ -20,18 +22,8 @@ function wait(n: number) {
   );
 }
 
-function isCountQuery({ selectExpressions }: QueryState) {
-  if (selectExpressions.length !== 1) {
-    return false;
-  }
-  const [select] = selectExpressions;
-  return (
-    typeof select === 'object' &&
-    typeof select.result === 'object' &&
-    select.result !== null &&
-    '$count' in select.result &&
-    select.result.$count === '*'
-  );
+function isCountQuery({ calculation }: QueryState) {
+  return calculation;
 }
 
 function select<T extends Record<string, unknown>>(
@@ -57,8 +49,8 @@ function limitOffset<T>(
   return data.slice(start, start + end);
 }
 
-function getDateFilter({ filterExpressions }: QueryState) {
-  const date = filterExpressions[0]?.date;
+function getDateFilter(filter: ObjectExpression | undefined) {
+  const date = filter?.date;
   if (typeof date !== 'object' || date === null) {
     return null;
   }
@@ -77,7 +69,7 @@ function runPagedQuery(query: QueryState, data: Row[]) {
       return data.filter(row => row.id === filter.id);
     }
 
-    const dateFilter = getDateFilter(query);
+    const dateFilter = getDateFilter(filter);
     if (dateFilter != null) {
       const { op, value } = dateFilter;
 
@@ -407,43 +399,43 @@ describe('pagedQuery', () => {
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
 
-    await tracer.expect('data', async (d: SelectedRow[]) => {
-      expect(d.length).toBe(500);
-      expect(d[0].id).toBe(data[0].id);
+    await tracer.expect('data', async (d: unknown) => {
+      expect(d).toHaveLength(500);
+      expect(d).toHaveProperty([0, 'id'], data[0].id);
     });
 
     expect(paged.totalCount).toBe(data.length);
 
     await paged.fetchNext();
     tracer.expectNow('server-query', ['id']);
-    tracer.expectNow('page-data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(500);
-      expect(d[0].id).toBe(data[500].id);
+    tracer.expectNow('page-data', (d: unknown) => {
+      expect(d).toHaveLength(500);
+      expect(d).toHaveProperty([0, 'id'], data[500].id);
     });
-    tracer.expectNow('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(1000);
-    });
-    expect(paged.hasNext).toBe(true);
-
-    await paged.fetchNext();
-    tracer.expectNow('server-query', ['id']);
-    tracer.expectNow('page-data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(500);
-      expect(d[0].id).toBe(data[1000].id);
-    });
-    tracer.expectNow('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(1500);
+    tracer.expectNow('data', (d: unknown) => {
+      expect(d).toHaveLength(1000);
     });
     expect(paged.hasNext).toBe(true);
 
     await paged.fetchNext();
     tracer.expectNow('server-query', ['id']);
-    tracer.expectNow('page-data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(2);
-      expect(d[0].id).toBe(data[1500].id);
+    tracer.expectNow('page-data', (d: unknown) => {
+      expect(d).toHaveLength(500);
+      expect(d).toHaveProperty([0, 'id'], data[1000].id);
     });
-    tracer.expectNow('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(1502);
+    tracer.expectNow('data', (d: unknown) => {
+      expect(d).toHaveLength(1500);
+    });
+    expect(paged.hasNext).toBe(true);
+
+    await paged.fetchNext();
+    tracer.expectNow('server-query', ['id']);
+    tracer.expectNow('page-data', (d: unknown) => {
+      expect(d).toHaveLength(2);
+      expect(d).toHaveProperty([0, 'id'], data[1500].id);
+    });
+    tracer.expectNow('data', (d: unknown) => {
+      expect(d).toHaveLength(1502);
     });
 
     expect(paged.data).toEqual(selectData(data, ['id']));
@@ -514,19 +506,19 @@ describe('pagedQuery', () => {
 
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(20);
+    await tracer.expect('data', (d: unknown) => {
+      expect(d).toHaveLength(20);
     });
 
     await paged.fetchNext();
 
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('page-data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(20);
-      expect(d[0].id).toBe(data[20].id);
+    await tracer.expect('page-data', (d: unknown) => {
+      expect(d).toHaveLength(20);
+      expect(d).toHaveProperty([0, 'id'], data[20].id);
     });
-    await tracer.expect('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(40);
+    await tracer.expect('data', (d: unknown) => {
+      expect(d).toHaveLength(40);
     });
 
     // Simulate a sync event
@@ -537,9 +529,9 @@ describe('pagedQuery', () => {
 
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', (d: SelectedRow[]) => {
+    await tracer.expect('data', (d: unknown) => {
       // All 40 we fetched again
-      expect(d.length).toBe(40);
+      expect(d).toHaveLength(40);
     });
   });
 
@@ -572,18 +564,18 @@ describe('pagedQuery', () => {
 
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(40);
+    await tracer.expect('data', (d: unknown) => {
+      expect(d).toHaveLength(40);
     });
 
     // Now the paged request reruns
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('page-data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(20);
-      expect(d[0].id).toBe(data[40].id);
+    await tracer.expect('page-data', (d: unknown) => {
+      expect(d).toHaveLength(20);
+      expect(d).toHaveProperty([0, 'id'], data[40].id);
     });
-    await tracer.expect('data', (d: SelectedRow[]) => {
-      expect(d.length).toBe(60);
+    await tracer.expect('data', (d: unknown) => {
+      expect(d).toHaveLength(60);
     });
 
     // Make sure the page promise is never resolved until everything
@@ -677,7 +669,10 @@ describe('pagedQuery', () => {
       query: async query => {
         const result = runPagedQuery(query, data);
         // A sync deletes it while the extra page after it loads
-        if (getDateFilter(query)?.op === '$lt' && data[300].id === 300) {
+        if (
+          getDateFilter(query.filterExpressions[0])?.op === '$lt' &&
+          data[300].id === 300
+        ) {
           data.splice(300, 1);
           mockPublishEvent('sync-event', {
             type: 'success',
