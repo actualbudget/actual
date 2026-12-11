@@ -1638,8 +1638,8 @@ describe('sankey-spreadsheet', () => {
         GraphLayers.Category,
         'Small category 2',
       );
-      addValueToLink(graph, 'account', 'large-category', 895);
-      addValueToLink(graph, 'account', 'threshold-category', 100);
+      addValueToLink(graph, 'account', 'large-category', 985);
+      addValueToLink(graph, 'account', 'threshold-category', 10);
       addValueToLink(graph, 'account', 'small-category', 3);
       addValueToLink(graph, 'account', 'small-category-2', 2);
 
