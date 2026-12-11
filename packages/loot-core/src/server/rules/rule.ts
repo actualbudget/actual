@@ -61,19 +61,43 @@ function execSplitActions(actions: Action[], transaction) {
 
   // Distribute to fixed-percent splits.
   const remainingAfterFixedAmounts = getSplitRemainder(newTransactions);
-  splitAmountActions
-    .filter(action => action.options.method === 'fixed-percent')
-    .forEach(action => {
-      const splitTransactionIndex = (action.options?.splitIndex ?? 0) + 1;
-      const percent = action.value / 100;
-      const amount = Math.round(remainingAfterFixedAmounts * percent);
-      newTransactions[splitTransactionIndex].amount = amount;
-    });
-
-  // Distribute to remainder splits.
+  const percentActions = splitAmountActions.filter(
+    action => action.options.method === 'fixed-percent',
+  );
   const remainderActions = splitAmountActions.filter(
     action => action.options.method === 'remainder',
   );
+  const percentTotal = percentActions.reduce(
+    (total, action) => total + action.value,
+    0,
+  );
+  // When the percents cover everything (100% and no remainder split), round
+  // the running total rather than each split, so the cents lost to rounding
+  // still end up in a split and the splits add up to the parent.
+  const percentsCoverAll =
+    remainderActions.length === 0 && Math.abs(percentTotal - 100) < 1e-9;
+  let allocatedPercent = 0;
+  let allocatedAmount = 0;
+  percentActions.forEach((action, i) => {
+    const splitTransactionIndex = (action.options?.splitIndex ?? 0) + 1;
+    if (percentsCoverAll) {
+      allocatedPercent += action.value;
+      const allocatedSoFar =
+        i === percentActions.length - 1
+          ? remainingAfterFixedAmounts
+          : Math.round((remainingAfterFixedAmounts * allocatedPercent) / 100);
+      newTransactions[splitTransactionIndex].amount =
+        allocatedSoFar - allocatedAmount;
+      allocatedAmount = allocatedSoFar;
+    } else {
+      const percent = action.value / 100;
+      newTransactions[splitTransactionIndex].amount = Math.round(
+        remainingAfterFixedAmounts * percent,
+      );
+    }
+  });
+
+  // Distribute to remainder splits.
   const remainingAfterFixedPercents = getSplitRemainder(newTransactions);
   if (remainderActions.length !== 0) {
     const amountPerRemainderSplit = Math.round(
