@@ -1704,6 +1704,45 @@ describe('sankey-spreadsheet', () => {
       expect(incomeCategory?.incomingLinkDrilldown).toBeUndefined();
     });
 
+    it('filters payments from income categories by the real category ID', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...base,
+          categoryGroup: 'Income',
+          categoryGroupId: 'g_income',
+          category: 'Salary',
+          categoryId: 'c_salary',
+          value: 40,
+          isIncome: true,
+          isNegative: true,
+          payeeName: 'Jyske Bank',
+          payeeId: 'p_jyske',
+        },
+      ]);
+      const sankeyData = convertToSankeyData(graph, new Map());
+      const accountIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'a_checking',
+      );
+      const negativeIncomeCategoryIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'c_salary__NEGATIVE',
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === accountIndex &&
+          candidate.target === negativeIncomeCategoryIndex,
+      );
+
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'account', id: 'a_checking' }),
+        expect.objectContaining({
+          field: 'category',
+          id: 'c_salary',
+          direction: 'outflow',
+        }),
+        expect.objectContaining({ field: 'payee', id: 'p_jyske' }),
+      ]);
+    });
+
     it('scopes a payee Other bucket to the categories of its members', () => {
       const drilldown = payeeDrilldown(1, 'payee__OTHER_BUCKET');
 

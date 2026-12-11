@@ -266,6 +266,7 @@ export type NodeData = {
   labelKey?: string;
   labelParams?: Record<string, string>;
   isNegative?: boolean;
+  drilldownPayeeId?: NodeKey;
   // Original node keys folded into this node by groupOtherCategories, when
   // this is an aggregated "Other" bucket - see getNodeDrilldown.
   otherMembers?: NodeKey[];
@@ -1147,18 +1148,24 @@ export function createTransactionsGraph(
         if (entry.isNegative) {
           // Account > Income category
           addAccountNode(entry.accountId, entry.accountName);
+          const negativeIncomeCategoryKey =
+            entry.categoryId + SpecialNodeKeys.NegativeSuffix;
           addNodeWithLabel(
             graph,
-            entry.categoryId + SpecialNodeKeys.NegativeSuffix,
+            negativeIncomeCategoryKey,
             GraphLayers.CategoryGroup,
             entry.payeeName || entry.category,
             undefined,
             true,
           );
+          const negativeIncomeCategory = graph.get(negativeIncomeCategoryKey);
+          if (negativeIncomeCategory && entry.payeeId) {
+            negativeIncomeCategory.drilldownPayeeId = entry.payeeId;
+          }
           addValueToLink(
             graph,
             entry.accountId,
-            entry.categoryId + SpecialNodeKeys.NegativeSuffix,
+            negativeIncomeCategoryKey,
             entry.value,
           );
         } else {
@@ -2435,20 +2442,26 @@ function getNodeDrilldown(
   };
 }
 
-function getRefundCategoryDrilldown(
+function getSpecialCategoryDrilldown(
   key: NodeKey,
   data: NodeData,
 ): SankeyNodeDrilldown | undefined {
-  if (
-    data.type !== GraphLayers.IncomeCategory ||
-    !key.endsWith(SpecialNodeKeys.NegativeSuffix)
-  ) {
+  if (!key.endsWith(SpecialNodeKeys.NegativeSuffix)) {
     return undefined;
   }
+
+  const direction =
+    data.type === GraphLayers.IncomeCategory
+      ? 'inflow'
+      : data.type === GraphLayers.CategoryGroup && data.isNegative
+        ? 'outflow'
+        : undefined;
+  if (!direction) return undefined;
+
   return {
     field: 'category',
     id: key.slice(0, -SpecialNodeKeys.NegativeSuffix.length),
-    direction: 'inflow',
+    direction,
   };
 }
 
@@ -2493,7 +2506,7 @@ export function convertToSankeyData(
       percentageLabel: data.percentageLabel ?? '',
       color: data.color ?? undefined,
       drilldown,
-      incomingLinkDrilldown: getRefundCategoryDrilldown(key, data),
+      incomingLinkDrilldown: getSpecialCategoryDrilldown(key, data),
       inflow: showInOutTotals ? getIncomingValue(totalsGraph, key) : undefined,
       outflow: showInOutTotals ? getOutgoingValue(totalsGraph, key) : undefined,
     };
@@ -2565,6 +2578,11 @@ export function convertToSankeyData(
               : undefined,
           )
         : undefined;
+      const specialCategoryDrilldown =
+        targetDrilldown ??
+        (sourceDrilldown && targetData
+          ? getSpecialCategoryDrilldown(targetKey, targetData)
+          : undefined);
 
       return {
         source: nodes.findIndex(n => n.key === key) ?? -1,
@@ -2573,10 +2591,10 @@ export function convertToSankeyData(
         tooltipInfo,
         drilldowns: [
           sourceDrilldown,
-          targetDrilldown ??
-            (sourceDrilldown && targetData
-              ? getRefundCategoryDrilldown(targetKey, targetData)
-              : undefined),
+          specialCategoryDrilldown,
+          targetData?.drilldownPayeeId
+            ? { field: 'payee', id: targetData.drilldownPayeeId }
+            : undefined,
         ].filter((drilldown): drilldown is SankeyNodeDrilldown =>
           Boolean(drilldown),
         ),
