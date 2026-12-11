@@ -51,6 +51,7 @@ import type {
   Graph,
   GraphLayer,
   SankeyNodeDrilldown,
+  SankeyTransactionScope,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import { useReport } from '#components/reports/useReport';
 import { useCategories } from '#hooks/useCategories';
@@ -154,6 +155,67 @@ export function buildPayeeCategoryPairCondition(
       })),
     },
   };
+}
+
+export function buildTransactionScopeCondition(
+  scopes: SankeyTransactionScope[],
+  customName: string,
+): RuleConditionEntity {
+  return {
+    field: 'category',
+    op: 'is',
+    value: scopes[0].categoryId,
+    type: 'id',
+    customName,
+    queryFilter: {
+      $or: scopes.map(({ accountId, categoryId, payeeId }) => ({
+        $and: [
+          { category: { $eq: categoryId } },
+          { payee: { $eq: payeeId } },
+          ...(accountId ? [{ account: { $eq: accountId } }] : []),
+        ],
+      })),
+    },
+  };
+}
+
+export function buildSankeySelectionConditions(
+  drilldowns: SankeyNodeDrilldown[],
+  transferPayeeIdsByAccount: Map<string, string[]>,
+  customName: string,
+): RuleConditionEntity[] {
+  const transactionScopes = [
+    ...new Map(
+      drilldowns
+        .flatMap(drilldown => drilldown.transactionScopes ?? [])
+        .map(scope => [
+          JSON.stringify([scope.accountId, scope.categoryId, scope.payeeId]),
+          scope,
+        ]),
+    ).values(),
+  ];
+  if (transactionScopes.length > 0) {
+    return [buildTransactionScopeCondition(transactionScopes, customName)];
+  }
+
+  const payeeCategoryPairs = [
+    ...new Map(
+      drilldowns
+        .flatMap(drilldown => drilldown.payeeCategoryPairs ?? [])
+        .map(pair => [JSON.stringify([pair.payeeId, pair.categoryId]), pair]),
+    ).values(),
+  ];
+  const idConditions = buildIdConditions(drilldowns, transferPayeeIdsByAccount);
+  if (payeeCategoryPairs.length > 0) {
+    return [
+      ...idConditions.filter(
+        condition =>
+          condition.field !== 'payee' && condition.field !== 'category',
+      ),
+      buildPayeeCategoryPairCondition(payeeCategoryPairs, customName),
+    ];
+  }
+  return idConditions;
 }
 
 export function Sankey() {
@@ -834,30 +896,12 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       end,
     );
 
-    const payeeCategoryPairs = [
-      ...new Map(
-        drilldowns
-          .flatMap(drilldown => drilldown.payeeCategoryPairs ?? [])
-          .map(pair => [JSON.stringify([pair.payeeId, pair.categoryId]), pair]),
-      ).values(),
-    ];
-    const idConditions = buildIdConditions(
-      drilldowns,
-      transferPayeeIdsByAccount,
-    );
     const drilldownConditions = [
-      ...(payeeCategoryPairs.length > 0
-        ? [
-            ...idConditions.filter(
-              condition =>
-                condition.field !== 'payee' && condition.field !== 'category',
-            ),
-            buildPayeeCategoryPairCondition(
-              payeeCategoryPairs,
-              t('Selected transactions'),
-            ),
-          ]
-        : idConditions),
+      ...buildSankeySelectionConditions(
+        drilldowns,
+        transferPayeeIdsByAccount,
+        t('Selected transactions'),
+      ),
       {
         field: 'date',
         op: 'gte',

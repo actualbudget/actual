@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildPayeeCategoryPairCondition } from './Sankey';
+import {
+  buildPayeeCategoryPairCondition,
+  buildSankeySelectionConditions,
+  buildTransactionScopeCondition,
+} from './Sankey';
 
 describe('buildPayeeCategoryPairCondition', () => {
   it('matches only the payee/category pairs represented by a Sankey link', () => {
@@ -35,5 +39,64 @@ describe('buildPayeeCategoryPairCondition', () => {
         ],
       },
     });
+  });
+});
+
+describe('buildTransactionScopeCondition', () => {
+  it('selects represented account/category/payee combinations, including no payee', () => {
+    const condition = buildTransactionScopeCondition(
+      [
+        { accountId: 'checking', categoryId: 'food', payeeId: 'shop' },
+        { accountId: 'savings', categoryId: 'food', payeeId: null },
+        { accountId: null, categoryId: 'salary', payeeId: 'employer' },
+      ],
+      'Selected transactions',
+    );
+
+    expect(condition.queryFilter).toEqual({
+      $or: [
+        {
+          $and: [
+            { category: { $eq: 'food' } },
+            { payee: { $eq: 'shop' } },
+            { account: { $eq: 'checking' } },
+          ],
+        },
+        {
+          $and: [
+            { category: { $eq: 'food' } },
+            { payee: { $eq: null } },
+            { account: { $eq: 'savings' } },
+          ],
+        },
+        {
+          $and: [
+            { category: { $eq: 'salary' } },
+            { payee: { $eq: 'employer' } },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('uses the netted flow scopes instead of an arbitrary payee or amount sign', () => {
+    const scope = {
+      accountId: 'checking',
+      categoryId: 'salary',
+      payeeId: 'first',
+    };
+    const conditions = buildSankeySelectionConditions(
+      [
+        { field: 'account', id: 'checking', transactionScopes: [scope, scope] },
+        { field: 'category', id: 'salary', direction: 'outflow' },
+        { field: 'payee', id: 'another-payee' },
+      ],
+      new Map(),
+      'Selected transactions',
+    );
+
+    expect(conditions).toEqual([
+      buildTransactionScopeCondition([scope], 'Selected transactions'),
+    ]);
   });
 });

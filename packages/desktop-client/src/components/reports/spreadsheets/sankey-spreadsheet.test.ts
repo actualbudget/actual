@@ -1844,14 +1844,272 @@ describe('sankey-spreadsheet', () => {
       );
 
       expect(link?.drilldowns).toEqual([
-        expect.objectContaining({ field: 'account', id: 'a_checking' }),
+        expect.objectContaining({
+          field: 'account',
+          id: 'a_checking',
+          transactionScopes: [
+            {
+              accountId: 'a_checking',
+              categoryId: 'c_salary',
+              payeeId: 'p_jyske',
+            },
+          ],
+        }),
         expect.objectContaining({
           field: 'category',
           id: 'c_salary',
           direction: 'outflow',
         }),
-        expect.objectContaining({ field: 'payee', id: 'p_jyske' }),
       ]);
+    });
+
+    it('scopes an expense category to its net expense aggregates', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...entries[1],
+          value: 80,
+          payeeId: 'p_shop',
+          payeeName: 'Shop',
+        },
+        {
+          ...entries[1],
+          value: 20,
+          isNegative: false,
+          payeeId: 'p_refund',
+          payeeName: 'Refund',
+        },
+      ]);
+      const data = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const category = data.nodes.find(node => node.key === 'c_groceries');
+
+      expect(category?.drilldown).toMatchObject({
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_groceries',
+            payeeId: 'p_shop',
+          },
+        ],
+      });
+    });
+
+    it('includes all accounts in a grouped net aggregate', () => {
+      const grouped = aggregateCategoryData(
+        [
+          { ...entries[1], value: 100, payeeId: 'p_shop' },
+          {
+            ...entries[1],
+            accountId: 'a_savings',
+            accountName: 'Savings',
+            value: 20,
+            isNegative: false,
+            payeeId: 'p_shop',
+          },
+        ],
+        true,
+      );
+      const data = buildSankeyData(
+        createTransactionsGraph(grouped, [], true),
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+
+      expect(
+        data.nodes.find(node => node.key === 'c_groceries')?.drilldown,
+      ).toMatchObject({
+        transactionScopes: [
+          { accountId: null, categoryId: 'c_groceries', payeeId: 'p_shop' },
+        ],
+      });
+    });
+
+    it('keeps account-specific scopes on links to Other categories', () => {
+      const graph = createTransactionsGraph([
+        { ...entries[1], categoryId: 'small-a', value: 1, payeeId: 'p_a' },
+        {
+          ...entries[1],
+          accountId: 'a_savings',
+          accountName: 'Savings',
+          categoryId: 'small-b',
+          value: 1,
+          payeeId: 'p_b',
+        },
+        { ...entries[1], categoryId: 'large', value: 98, payeeId: 'p_large' },
+      ]);
+      const data = buildSankeyData(
+        graph,
+        5,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+      );
+      const source = data.nodes.findIndex(node => node.key === 'g_food');
+      const target = data.nodes.findIndex(
+        node => node.key === 'category__OTHER_BUCKET',
+      );
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+
+      expect(link?.drilldowns?.[0]).toMatchObject({
+        transactionScopes: expect.arrayContaining([
+          { accountId: 'a_checking', categoryId: 'small-a', payeeId: 'p_a' },
+          { accountId: 'a_savings', categoryId: 'small-b', payeeId: 'p_b' },
+        ]),
+      });
+      expect(link?.drilldowns?.[0].transactionScopes).toHaveLength(2);
+
+      const ungrouped = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+      );
+      expect(
+        ungrouped.nodes.find(node => node.key === 'small-a')?.drilldown,
+      ).toMatchObject({
+        transactionScopes: [
+          { accountId: 'a_checking', categoryId: 'small-a', payeeId: 'p_a' },
+        ],
+      });
+    });
+
+    it('retains the original payee/category pairs when both ends are grouped', () => {
+      const graph = createTransactionsGraph([
+        { ...entries[0], categoryId: 'small-a', payeeId: 'p_a', value: 1 },
+        { ...entries[0], categoryId: 'small-b', payeeId: 'p_b', value: 1 },
+        { ...entries[0], categoryId: 'large', payeeId: 'p_large', value: 98 },
+      ]);
+      const data = buildSankeyData(
+        graph,
+        5,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const source = data.nodes.findIndex(
+        node => node.key === 'payee__OTHER_BUCKET',
+      );
+      const target = data.nodes.findIndex(
+        node => node.key === 'income_category__OTHER_BUCKET',
+      );
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+
+      expect(link?.drilldowns?.[0].transactionScopes).toEqual(
+        expect.arrayContaining([
+          { accountId: 'a_checking', categoryId: 'small-a', payeeId: 'p_a' },
+          { accountId: 'a_checking', categoryId: 'small-b', payeeId: 'p_b' },
+        ]),
+      );
+      expect(link?.drilldowns?.[0].transactionScopes).toHaveLength(2);
+    });
+
+    it('makes an Other bucket of refunds without payees drill down to those refunds', () => {
+      const graph = createTransactionsGraph([
+        { ...entries[2], categoryId: 'refund-a', payeeId: '', value: 1 },
+        { ...entries[2], categoryId: 'refund-b', payeeId: '', value: 1 },
+        { ...entries[0], categoryId: 'large', payeeId: 'p_large', value: 98 },
+      ]);
+      const data = buildSankeyData(
+        graph,
+        5,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const otherPayees = data.nodes.find(
+        node => node.key === 'payee__OTHER_BUCKET',
+      );
+
+      expect(otherPayees?.drilldown?.transactionScopes).toEqual(
+        expect.arrayContaining([
+          { accountId: 'a_checking', categoryId: 'refund-a', payeeId: null },
+          { accountId: 'a_checking', categoryId: 'refund-b', payeeId: null },
+        ]),
+      );
+      expect(otherPayees?.drilldown?.transactionScopes).toHaveLength(2);
+    });
+
+    it('scopes income payments to every payee represented by each account link', () => {
+      const payment = {
+        ...entries[0],
+        value: 40,
+        isNegative: true,
+      };
+      const graph = createTransactionsGraph([
+        { ...payment, payeeId: 'p_first', payeeName: 'First' },
+        { ...payment, payeeId: 'p_second', payeeName: 'Second' },
+        { ...payment, payeeId: '', payeeName: '' },
+        {
+          ...payment,
+          accountId: 'a_savings',
+          accountName: 'Savings',
+          payeeId: 'p_other',
+          payeeName: 'Other',
+        },
+      ]);
+      const data = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const source = data.nodes.findIndex(node => node.key === 'a_checking');
+      const target = data.nodes.findIndex(
+        node => node.key === 'c_salary__NEGATIVE',
+      );
+      expect(data.nodes[target].name).toBe('translated: Salary');
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+
+      expect(link?.value).toBe(120);
+      expect(link?.drilldowns).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            transactionScopes: expect.arrayContaining([
+              {
+                accountId: 'a_checking',
+                categoryId: 'c_salary',
+                payeeId: 'p_first',
+              },
+              {
+                accountId: 'a_checking',
+                categoryId: 'c_salary',
+                payeeId: 'p_second',
+              },
+              {
+                accountId: 'a_checking',
+                categoryId: 'c_salary',
+                payeeId: null,
+              },
+            ]),
+          }),
+        ]),
+      );
+      const scopes = link?.drilldowns?.flatMap(
+        item => item.transactionScopes ?? [],
+      );
+      expect(scopes).toHaveLength(3);
     });
 
     it('scopes a payee Other bucket to the categories of its members', () => {

@@ -64,8 +64,14 @@ export type SankeyNodeDrilldown = {
   direction?: 'inflow' | 'outflow';
   categoryIds?: string[];
   payeeCategoryPairs?: SankeyPayeeCategoryPair[];
+  transactionScopes?: SankeyTransactionScope[];
 };
 type SankeyPayeeCategoryPair = { payeeId: string; categoryId: string };
+export type SankeyTransactionScope = {
+  accountId: string | null;
+  categoryId: string;
+  payeeId: string | null;
+};
 
 type SankeyNode = {
   name: string;
@@ -268,7 +274,7 @@ export type NodeData = {
   labelKey?: string;
   labelParams?: Record<string, string>;
   isNegative?: boolean;
-  drilldownPayeeId?: NodeKey;
+  transactionScopesByTarget?: Map<NodeKey, SankeyTransactionScope[]>;
   // Original node keys folded into this node by groupOtherCategories, when
   // this is an aggregated "Other" bucket - see getNodeDrilldown.
   otherMembers?: NodeKey[];
@@ -611,6 +617,14 @@ function cloneGraph(graph: Graph): Graph {
     clonedGraph.set(key, {
       ...node,
       to: new Map(node.to),
+      transactionScopesByTarget: node.transactionScopesByTarget
+        ? new Map(
+            Array.from(node.transactionScopesByTarget, ([target, scopes]) => [
+              target,
+              [...scopes],
+            ]),
+          )
+        : undefined,
       tooltipInfo: node.tooltipInfo?.map(info => ({ ...info })),
     });
   }
@@ -1142,6 +1156,25 @@ export function createTransactionsGraph(
     }
   }
 
+  function addTransactionLink(
+    from: NodeKey,
+    to: NodeKey,
+    entry: CategoryEntry,
+  ) {
+    addValueToLink(graph, from, to, entry.value);
+    if (entry.value === 0) return;
+    addTransactionScopesToLink(graph, from, to, [
+      {
+        accountId:
+          entry.accountId === SpecialNodeKeys.AllAccounts
+            ? null
+            : (entry.accountId ?? null),
+        categoryId: entry.categoryId,
+        payeeId: entry.payeeId || null,
+      },
+    ]);
+  }
+
   const graph: Graph = new Map();
 
   categoryData.forEach(entry => {
@@ -1152,6 +1185,13 @@ export function createTransactionsGraph(
           addAccountNode(entry.accountId, entry.accountName);
           const negativeIncomeCategoryKey =
             entry.categoryId + SpecialNodeKeys.NegativeSuffix;
+          const existingNode = graph.get(negativeIncomeCategoryKey);
+          if (
+            existingNode &&
+            existingNode.labelKey !== (entry.payeeName || entry.category)
+          ) {
+            existingNode.labelKey = entry.category;
+          }
           addNodeWithLabel(
             graph,
             negativeIncomeCategoryKey,
@@ -1160,16 +1200,7 @@ export function createTransactionsGraph(
             undefined,
             true,
           );
-          const negativeIncomeCategory = graph.get(negativeIncomeCategoryKey);
-          if (negativeIncomeCategory && entry.payeeId) {
-            negativeIncomeCategory.drilldownPayeeId = entry.payeeId;
-          }
-          addValueToLink(
-            graph,
-            entry.accountId,
-            negativeIncomeCategoryKey,
-            entry.value,
-          );
+          addTransactionLink(entry.accountId, negativeIncomeCategoryKey, entry);
         } else {
           // Payee > Income category > Account
           addNode(
@@ -1179,7 +1210,7 @@ export function createTransactionsGraph(
             entry.category,
           );
           addAccountNode(entry.accountId, entry.accountName);
-          addValueToLink(graph, entry.categoryId, entry.accountId, entry.value);
+          addTransactionLink(entry.categoryId, entry.accountId, entry);
           if (entry.payeeId) {
             addNode(
               graph,
@@ -1187,7 +1218,7 @@ export function createTransactionsGraph(
               GraphLayers.IncomePayee,
               entry.payeeName,
             );
-            addValueToLink(graph, entry.payeeId, entry.categoryId, entry.value);
+            addTransactionLink(entry.payeeId, entry.categoryId, entry);
           }
         }
       } else {
@@ -1206,18 +1237,8 @@ export function createTransactionsGraph(
             GraphLayers.Category,
             entry.category,
           );
-          addValueToLink(
-            graph,
-            entry.accountId,
-            entry.categoryGroupId,
-            entry.value,
-          );
-          addValueToLink(
-            graph,
-            entry.categoryGroupId,
-            entry.categoryId,
-            entry.value,
-          );
+          addTransactionLink(entry.accountId, entry.categoryGroupId, entry);
+          addTransactionLink(entry.categoryGroupId, entry.categoryId, entry);
         } else {
           // Payee > Category > Account
           const categoryKey = entry.categoryId + SpecialNodeKeys.NegativeSuffix;
@@ -1228,7 +1249,7 @@ export function createTransactionsGraph(
             entry.category,
           );
           addAccountNode(entry.accountId, entry.accountName);
-          addValueToLink(graph, categoryKey, entry.accountId, entry.value);
+          addTransactionLink(categoryKey, entry.accountId, entry);
           if (entry.payeeId) {
             addNode(
               graph,
@@ -1236,7 +1257,7 @@ export function createTransactionsGraph(
               GraphLayers.IncomePayee,
               entry.payeeName,
             );
-            addValueToLink(graph, entry.payeeId, categoryKey, entry.value);
+            addTransactionLink(entry.payeeId, categoryKey, entry);
           } else {
             const noPayeeKey = entry.categoryId + SpecialNodeKeys.NoPayeeSuffix;
             addNode(
@@ -1245,7 +1266,7 @@ export function createTransactionsGraph(
               GraphLayers.IncomePayee,
               t('(No payee)'),
             );
-            addValueToLink(graph, noPayeeKey, categoryKey, entry.value);
+            addTransactionLink(noPayeeKey, categoryKey, entry);
           }
         }
       }
@@ -1309,6 +1330,22 @@ export function addValueToLink(
   if (fromNode) {
     fromNode.to.set(to, (fromNode.to.get(to) ?? 0) + value);
   }
+}
+
+function addTransactionScopesToLink(
+  graph: Graph,
+  from: NodeKey,
+  to: NodeKey,
+  scopes: SankeyTransactionScope[],
+) {
+  const node = graph.get(from);
+  if (!node || scopes.length === 0) return;
+
+  const scopesByTarget = node.transactionScopesByTarget ?? new Map();
+  const existing = scopesByTarget.get(to) ?? [];
+  existing.push(...scopes);
+  scopesByTarget.set(to, existing);
+  node.transactionScopesByTarget = scopesByTarget;
 }
 
 export function getLayer(
@@ -1698,6 +1735,12 @@ function moveToOther(
       // recursive layer computation.
       if (fromKey !== otherKey) {
         addValueToLink(graph, fromKey, otherKey, linkValue);
+        addTransactionScopesToLink(
+          graph,
+          fromKey,
+          otherKey,
+          fromData.transactionScopesByTarget?.get(key) ?? [],
+        );
         newAddTooltipInfo(
           toolTipInfoMap,
           fromKey,
@@ -1724,6 +1767,12 @@ function moveToOther(
       // Avoid creating self-links (otherKey -> otherKey)
       if (otherKey !== toKey) {
         addValueToLink(graph, otherKey, toKey, linkValue);
+        addTransactionScopesToLink(
+          graph,
+          otherKey,
+          toKey,
+          fromData?.transactionScopesByTarget?.get(toKey) ?? [],
+        );
         newAddTooltipInfo(
           toolTipInfoMap,
           otherKey,
@@ -1806,6 +1855,7 @@ export function deleteLink(graph: Graph, from: NodeKey, to: NodeKey) {
   const fromNode = graph.get(from);
   if (fromNode) {
     fromNode.to.delete(to);
+    fromNode.transactionScopesByTarget?.delete(to);
   }
 }
 
@@ -2545,14 +2595,51 @@ function getCategoryScope(
   return categoryIds.length > 0 ? { categoryIds } : {};
 }
 
+function uniqueTransactionScopes(scopes: SankeyTransactionScope[]) {
+  return [
+    ...new Map(
+      scopes.map(scope => [
+        JSON.stringify([scope.accountId, scope.categoryId, scope.payeeId]),
+        scope,
+      ]),
+    ).values(),
+  ];
+}
+
 export function convertToSankeyData(
   graph: Graph,
   toolTipInfoMap: TooltipInfoMap,
   totalsGraph: Graph = graph,
   payeeCategoryIds: Map<NodeKey, string[]> = new Map(),
 ): SankeyData {
+  const scopesByNode = new Map<NodeKey, SankeyTransactionScope[]>();
+  totalsGraph.forEach((node, sourceKey) => {
+    node.transactionScopesByTarget?.forEach((scopes, targetKey) => {
+      for (const key of [sourceKey, targetKey]) {
+        const existing = scopesByNode.get(key) ?? [];
+        existing.push(...scopes);
+        scopesByNode.set(key, existing);
+      }
+    });
+  });
   const nodes = Array.from(graph, ([key, data]) => {
-    const drilldown = getNodeDrilldown(key, data, payeeCategoryIds);
+    const transactionScopes = uniqueTransactionScopes(
+      scopesByNode.get(key) ?? [],
+    );
+    const nodeDrilldown =
+      getNodeDrilldown(key, data, payeeCategoryIds) ??
+      (key.endsWith(SpecialNodeKeys.OtherSuffix) &&
+      (data.type === GraphLayers.IncomeCategory ||
+        data.type === GraphLayers.IncomePayee) &&
+      transactionScopes.length > 0
+        ? { field: 'category' as const, id: transactionScopes[0].categoryId }
+        : undefined);
+    const drilldown =
+      nodeDrilldown &&
+      nodeDrilldown.field !== 'account' &&
+      transactionScopes.length
+        ? { ...nodeDrilldown, transactionScopes }
+        : nodeDrilldown;
     // Some synthetic placeholder nodes (e.g. AvailableIncome, the
     // budget-mode overspend node) are typed as Account too, but aren't
     // real accounts - getNodeDrilldown already excludes them from
@@ -2656,20 +2743,28 @@ export function convertToSankeyData(
           ? getSpecialCategoryDrilldown(targetKey, targetData)
           : undefined);
 
+      const transactionScopes = uniqueTransactionScopes(
+        data.transactionScopesByTarget?.get(targetKey) ?? [],
+      );
+      const drilldowns = [linkSourceDrilldown, specialCategoryDrilldown].filter(
+        (drilldown): drilldown is SankeyNodeDrilldown => Boolean(drilldown),
+      );
+      if (transactionScopes.length > 0) {
+        if (drilldowns.length === 0) {
+          drilldowns.push({
+            field: 'category',
+            id: transactionScopes[0].categoryId,
+          });
+        }
+        drilldowns[0] = { ...drilldowns[0], transactionScopes };
+      }
+
       return {
         source: nodes.findIndex(n => n.key === key) ?? -1,
         target: nodes.findIndex(n => n.key === targetKey) ?? -1,
         value,
         tooltipInfo,
-        drilldowns: [
-          linkSourceDrilldown,
-          specialCategoryDrilldown,
-          targetData?.drilldownPayeeId
-            ? { field: 'payee', id: targetData.drilldownPayeeId }
-            : undefined,
-        ].filter((drilldown): drilldown is SankeyNodeDrilldown =>
-          Boolean(drilldown),
-        ),
+        drilldowns,
         color: color ?? undefined,
       };
     }),
