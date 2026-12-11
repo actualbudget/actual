@@ -1,41 +1,72 @@
-// @ts-strict-ignore
 import * as connection from '@actual-app/core/platform/client/connection';
 import { subDays } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
-import { resetTracer, tracer } from '@actual-app/core/shared/test-helpers';
+import type { QueryState } from '@actual-app/core/shared/query';
+import { execTracer } from '@actual-app/core/shared/test-helpers';
+import type { ServerEvents } from '@actual-app/core/types/server-events';
 
 import { pagedQuery } from './pagedQuery';
 
-function wait(n) {
-  return new Promise(resolve => setTimeout(() => resolve(`wait(${n})`), n));
-}
+type QueryResult = { data: unknown; dependencies: string[] };
+type EventListener = Parameters<typeof connection.listen>[1];
+type Row = { id: number; date: string };
+type SelectedRow = Pick<Row, 'id'>;
 
-function isCountQuery(query) {
-  if (query.selectExpressions.length === 1) {
-    const select = query.selectExpressions[0];
-    return select.result && select.result.$count === '*';
-  }
+let tracer = execTracer();
 
-  return false;
-}
-
-function select(row, selectExpressions) {
-  return Object.fromEntries(
-    selectExpressions.map(fieldName => [fieldName, row[fieldName]]),
+function wait(n: number) {
+  return new Promise<string>(resolve =>
+    setTimeout(() => resolve(`wait(${n})`), n),
   );
 }
 
-function selectData(data, selectExpressions) {
+function isCountQuery({ selectExpressions }: QueryState) {
+  if (selectExpressions.length !== 1) {
+    return false;
+  }
+  const [select] = selectExpressions;
+  return (
+    typeof select === 'object' &&
+    typeof select.result === 'object' &&
+    select.result !== null &&
+    '$count' in select.result &&
+    select.result.$count === '*'
+  );
+}
+
+function select<T extends Record<string, unknown>>(
+  row: T,
+  selectExpressions: QueryState['selectExpressions'],
+) {
+  return Object.fromEntries(
+    Object.entries(row).filter(([field]) => selectExpressions.includes(field)),
+  );
+}
+
+function selectData(data: Row[], selectExpressions: string[]) {
   return data.map(row => select(row, selectExpressions));
 }
 
-function limitOffset(data, limit, offset) {
+function limitOffset<T>(
+  data: T[],
+  limit: number | null,
+  offset: number | null,
+) {
   const start = offset != null ? offset : 0;
   const end = limit != null ? limit : data.length;
   return data.slice(start, start + end);
 }
 
-function runPagedQuery(query, data) {
+function getDateFilter({ filterExpressions }: QueryState) {
+  const date = filterExpressions[0]?.date;
+  if (typeof date !== 'object' || date === null) {
+    return null;
+  }
+  const [[op, value]] = Object.entries(date);
+  return typeof value === 'string' ? { op, value } : null;
+}
+
+function runPagedQuery(query: QueryState, data: Row[]) {
   if (isCountQuery(query)) {
     return data.length;
   }
@@ -46,20 +77,21 @@ function runPagedQuery(query, data) {
       return data.filter(row => row.id === filter.id);
     }
 
-    if (filter.date != null) {
-      const op = Object.keys(filter.date)[0];
+    const dateFilter = getDateFilter(query);
+    if (dateFilter != null) {
+      const { op, value } = dateFilter;
 
       return limitOffset(
         data
           .filter(row => {
             return op === '$gte'
-              ? row.date >= filter.date[op]
+              ? row.date >= value
               : op === '$lte'
-                ? row.date <= filter.date[op]
+                ? row.date <= value
                 : op === '$lt'
-                  ? row.date < filter.date[op]
+                  ? row.date < value
                   : op === '$gt'
-                    ? row.date > filter.date[op]
+                    ? row.date > value
                     : false;
           })
           .map(row => select(row, query.selectExpressions)),
@@ -78,57 +110,58 @@ function runPagedQuery(query, data) {
   throw new Error('Unable to execute query: ' + JSON.stringify(query, null, 2));
 }
 
-const eventListeners = new Map();
+const eventListeners = new Map<string, EventListener[]>();
 
 function clearEventListeners() {
   eventListeners.clear();
 }
 
-function mockListen(name, listener): () => void {
-  if (!eventListeners.get(name)) {
-    eventListeners.set(name, []);
-  }
-  eventListeners.get(name).push(listener);
+function mockListen(name: string, listener: EventListener): () => void {
+  eventListeners.set(name, [...(eventListeners.get(name) ?? []), listener]);
 
   return () => {
-    const arr = eventListeners.get(name);
     eventListeners.set(
       name,
-      arr.filter(l => l !== listener),
+      (eventListeners.get(name) ?? []).filter(l => l !== listener),
     );
   };
 }
 
-function mockPublishEvent(name, args) {
-  const listeners = eventListeners.get(name);
-  if (listeners) {
-    listeners.forEach(listener => {
-      listener(args);
-    });
-  }
-}
-
-async function mockSend(name, args, { delay }) {
-  switch (name) {
-    case 'query':
-      const query = args;
-      if (!isCountQuery(query)) {
-        tracer.event('server-query');
-      }
-      if (delay) {
-        await wait(delay);
-      }
-      return { data: query.selectExpressions, dependencies: ['transactions'] };
-    default:
-      throw new Error(`Command not implemented: ${name}`);
-  }
-}
-
-function mockServer({ send = mockSend, listen = mockListen }) {
-  vi.spyOn(connection, 'send').mockImplementation((name, args) => {
-    return send(name, args, { delay: 0 });
+function mockPublishEvent<K extends keyof ServerEvents>(
+  name: K,
+  args: ServerEvents[K],
+) {
+  eventListeners.get(name)?.forEach(listener => {
+    listener(args);
   });
-  vi.spyOn(connection, 'listen').mockImplementation(listen);
+}
+
+async function mockQuery(query: QueryState, delay?: number) {
+  if (!isCountQuery(query)) {
+    tracer.event('server-query');
+  }
+  if (delay) {
+    await wait(delay);
+  }
+  return { data: query.selectExpressions, dependencies: ['transactions'] };
+}
+
+function mockServer({
+  query = mockQuery,
+}: {
+  query?: (query: QueryState) => Promise<QueryResult>;
+}) {
+  vi.spyOn(connection, 'send').mockImplementation(async (name, args) => {
+    if (
+      name !== 'query' ||
+      typeof args !== 'object' ||
+      !('selectExpressions' in args)
+    ) {
+      throw new Error(`Command not implemented: ${name}`);
+    }
+    return query(args);
+  });
+  vi.spyOn(connection, 'listen').mockImplementation(mockListen);
 }
 
 function clearMockServer() {
@@ -136,42 +169,32 @@ function clearMockServer() {
   vi.clearAllMocks();
 }
 
-function mockBasicServer(delay?) {
-  mockServer({
-    send: (name, args) => {
-      return mockSend(name, args, { delay });
-    },
-  });
+function mockBasicServer(delay?: number) {
+  mockServer({ query: query => mockQuery(query, delay) });
 }
 
 function mockPagingServer(
-  dataLength,
+  dataLength: number,
   { delay, eventType = 'select' }: { delay?: number; eventType?: string } = {},
 ) {
-  const data = [];
+  const data: Row[] = [];
   for (let i = 0; i < dataLength; i++) {
     data.push({ id: i, date: subDays('2020-05-01', Math.floor(i / 5)) });
   }
 
   mockServer({
-    send: async (name, args) => {
-      switch (name) {
-        case 'query':
-          const query = args;
-          tracer.event(
-            'server-query',
-            eventType === 'select' ? query.selectExpressions : query,
-          );
-          if (delay) {
-            await wait(delay);
-          }
-          return {
-            data: runPagedQuery(query, data),
-            dependencies: ['transactions'],
-          };
-        default:
-          throw new Error(`Command not implemented: ${name}`);
+    query: async query => {
+      tracer.event(
+        'server-query',
+        eventType === 'select' ? query.selectExpressions : query,
+      );
+      if (delay) {
+        await wait(delay);
       }
+      return {
+        data: runPagedQuery(query, data),
+        dependencies: ['transactions'],
+      };
     },
   });
 
@@ -180,7 +203,7 @@ function mockPagingServer(
 
 describe('pagedQuery', () => {
   beforeEach(() => {
-    resetTracer();
+    tracer = execTracer();
     clearMockServer();
   });
 
@@ -250,18 +273,12 @@ describe('pagedQuery', () => {
   it(`cancels existing requests`, async () => {
     let requestId = 0;
     mockServer({
-      send: async (name, args) => {
-        switch (name) {
-          case 'query':
-            const query = args;
-            if (!isCountQuery(query)) {
-              requestId++;
-            }
-            await wait(500);
-            return { data: requestId, dependencies: ['transactions'] };
-          default:
-            throw new Error(`Command not implemented: ${name}`);
+      query: async query => {
+        if (!isCountQuery(query)) {
+          requestId++;
         }
+        await wait(500);
+        return { data: requestId, dependencies: ['transactions'] };
       },
     });
 
@@ -351,7 +368,7 @@ describe('pagedQuery', () => {
     await tracer.expect('data', ['*']);
   });
 
-  it(`unsubscribes correctly`, () => async done => {
+  it(`unsubscribes correctly`, () => async (done: () => void) => {
     mockBasicServer();
     tracer.start();
 
@@ -377,7 +394,7 @@ describe('pagedQuery', () => {
     done();
   });
 
-  it('pagedQuery makes requests in pages', () => async done => {
+  it('pagedQuery makes requests in pages', () => async (done: () => void) => {
     const data = mockPagingServer(1502);
     tracer.start();
 
@@ -390,7 +407,7 @@ describe('pagedQuery', () => {
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
 
-    await tracer.expect('data', async d => {
+    await tracer.expect('data', async (d: SelectedRow[]) => {
       expect(d.length).toBe(500);
       expect(d[0].id).toBe(data[0].id);
     });
@@ -399,33 +416,33 @@ describe('pagedQuery', () => {
 
     await paged.fetchNext();
     tracer.expectNow('server-query', ['id']);
-    tracer.expectNow('page-data', d => {
+    tracer.expectNow('page-data', (d: SelectedRow[]) => {
       expect(d.length).toBe(500);
       expect(d[0].id).toBe(data[500].id);
     });
-    tracer.expectNow('data', d => {
+    tracer.expectNow('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(1000);
     });
     expect(paged.hasNext).toBe(true);
 
     await paged.fetchNext();
     tracer.expectNow('server-query', ['id']);
-    tracer.expectNow('page-data', d => {
+    tracer.expectNow('page-data', (d: SelectedRow[]) => {
       expect(d.length).toBe(500);
       expect(d[0].id).toBe(data[1000].id);
     });
-    tracer.expectNow('data', d => {
+    tracer.expectNow('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(1500);
     });
     expect(paged.hasNext).toBe(true);
 
     await paged.fetchNext();
     tracer.expectNow('server-query', ['id']);
-    tracer.expectNow('page-data', d => {
+    tracer.expectNow('page-data', (d: SelectedRow[]) => {
       expect(d.length).toBe(2);
       expect(d[0].id).toBe(data[1500].id);
     });
-    tracer.expectNow('data', d => {
+    tracer.expectNow('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(1502);
     });
 
@@ -456,32 +473,33 @@ describe('pagedQuery', () => {
     await tracer.expect('data', selectData(data, ['id']).slice(0, 10));
   });
 
-  it('pagedQuery only runs `fetchNext` once at a time', () => async done => {
-    mockPagingServer(1000, { delay: 200 });
-    tracer.start();
+  it('pagedQuery only runs `fetchNext` once at a time', () =>
+    async (done: () => void) => {
+      mockPagingServer(1000, { delay: 200 });
+      tracer.start();
 
-    const query = q('transactions').select('id');
-    const paged = pagedQuery(query, {
-      onData: data => tracer.event('data', data),
+      const query = q('transactions').select('id');
+      const paged = pagedQuery(query, {
+        onData: data => tracer.event('data', data),
+      });
+
+      await tracer.expect('server-query', [{ result: { $count: '*' } }]);
+      await tracer.expect('server-query', ['id']);
+      await tracer.expect('data', vi.fn());
+
+      void paged.fetchNext();
+      void paged.fetchNext();
+      await wait(2);
+      void paged.fetchNext();
+
+      await tracer.expect('server-query', ['id']);
+      await tracer.expect('data', vi.fn());
+
+      // Wait a bit and make sure nothing comes through
+      const p = Promise.race([tracer.expect('server-query'), wait(200)]);
+      expect(await p).toEqual('wait(200)');
+      done();
     });
-
-    await tracer.expect('server-query', [{ result: { $count: '*' } }]);
-    await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', vi.fn());
-
-    void paged.fetchNext();
-    void paged.fetchNext();
-    await wait(2);
-    void paged.fetchNext();
-
-    await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', vi.fn());
-
-    // Wait a bit and make sure nothing comes through
-    const p = Promise.race([tracer.expect('server-query'), wait(200)]);
-    expect(await p).toEqual('wait(200)');
-    done();
-  });
 
   it('pagedQuery refetches all paged data on update', async () => {
     const data = mockPagingServer(500, { delay: 200 });
@@ -496,18 +514,18 @@ describe('pagedQuery', () => {
 
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', d => {
+    await tracer.expect('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(20);
     });
 
     await paged.fetchNext();
 
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('page-data', d => {
+    await tracer.expect('page-data', (d: SelectedRow[]) => {
       expect(d.length).toBe(20);
       expect(d[0].id).toBe(data[20].id);
     });
-    await tracer.expect('data', d => {
+    await tracer.expect('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(40);
     });
 
@@ -519,7 +537,7 @@ describe('pagedQuery', () => {
 
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', d => {
+    await tracer.expect('data', (d: SelectedRow[]) => {
       // All 40 we fetched again
       expect(d.length).toBe(40);
     });
@@ -554,17 +572,17 @@ describe('pagedQuery', () => {
 
     await tracer.expect('server-query', [{ result: { $count: '*' } }]);
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('data', d => {
+    await tracer.expect('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(40);
     });
 
     // Now the paged request reruns
     await tracer.expect('server-query', ['id']);
-    await tracer.expect('page-data', d => {
+    await tracer.expect('page-data', (d: SelectedRow[]) => {
       expect(d.length).toBe(20);
       expect(d[0].id).toBe(data[40].id);
     });
-    await tracer.expect('data', d => {
+    await tracer.expect('data', (d: SelectedRow[]) => {
       expect(d.length).toBe(60);
     });
 
@@ -585,7 +603,7 @@ describe('pagedQuery', () => {
 
     tracer.start();
 
-    const item = data.find(row => row.id === 300);
+    const item = data[300];
     void paged.refetchUpToRow(item.id, { field: 'date', order: 'desc' });
 
     await tracer.expect(
@@ -646,20 +664,20 @@ describe('pagedQuery', () => {
       });
       await refetch;
 
-      expect(paged.data.some(row => row.id === 300)).toBe(true);
+      expect(paged.data?.some(row => row.id === 300)).toBe(true);
     },
   );
 
   it('pagedQuery drops a row deleted while fetching up to it', async () => {
-    const data = [];
+    const data: Row[] = [];
     for (let i = 0; i < 500; i++) {
       data.push({ id: i, date: subDays('2020-05-01', Math.floor(i / 5)) });
     }
     mockServer({
-      send: async (name, query) => {
+      query: async query => {
         const result = runPagedQuery(query, data);
         // A sync deletes it while the extra page after it loads
-        if (query.filterExpressions[0]?.date?.$lt && data[300].id === 300) {
+        if (getDateFilter(query)?.op === '$lt' && data[300].id === 300) {
           data.splice(300, 1);
           mockPublishEvent('sync-event', {
             type: 'success',
@@ -677,7 +695,7 @@ describe('pagedQuery', () => {
 
     await paged.refetchUpToRow(300, { field: 'date', order: 'desc' });
 
-    expect(paged.data.some(row => row.id === 300)).toBe(false);
+    expect(paged.data?.some(row => row.id === 300)).toBe(false);
   });
 
   it('does not spin forever when unsubscribed during a refetch', async () => {
@@ -685,35 +703,28 @@ describe('pagedQuery', () => {
     // switching accounts while a scroll-triggered `fetchNext` was pending)
     // used to leave `inflightRequestId` set forever, making `fetchNext` spin
     // in an infinite microtask loop that froze the app at 100% CPU.
-    const data = [];
+    const data: Array<{ id: number }> = [];
     for (let i = 0; i < 400; i++) {
       data.push({ id: i });
     }
 
     // Server that blocks every page query until we release it, so the test
     // controls exactly when each in-flight request resolves.
-    const pending = [];
+    const pending: Array<() => void> = [];
     mockServer({
-      send: async (name, args) => {
-        switch (name) {
-          case 'query': {
-            const query = args;
-            if (isCountQuery(query)) {
-              return { data: data.length, dependencies: ['transactions'] };
-            }
-            await new Promise(resolve => pending.push(resolve));
-            return {
-              data: limitOffset(
-                data.map(row => select(row, query.selectExpressions)),
-                query.limit,
-                query.offset,
-              ),
-              dependencies: ['transactions'],
-            };
-          }
-          default:
-            throw new Error(`Command not implemented: ${name}`);
+      query: async query => {
+        if (isCountQuery(query)) {
+          return { data: data.length, dependencies: ['transactions'] };
         }
+        await new Promise<void>(resolve => pending.push(resolve));
+        return {
+          data: limitOffset(
+            data.map(row => select(row, query.selectExpressions)),
+            query.limit,
+            query.offset,
+          ),
+          dependencies: ['transactions'],
+        };
       },
     });
 
@@ -723,9 +734,9 @@ describe('pagedQuery', () => {
     });
 
     await wait(1);
-    pending.shift()();
+    pending.shift()?.();
     await wait(1);
-    expect(paged.data.length).toBe(150);
+    expect(paged.data?.length).toBe(150);
 
     // A scroll near the bottom starts fetching the next page...
     let fetchNextSettled = false;
@@ -744,7 +755,7 @@ describe('pagedQuery', () => {
     // ...and the account switch unsubscribes before either request finishes.
     paged.unsubscribe();
     while (pending.length) {
-      pending.shift()();
+      pending.shift()?.();
     }
 
     // Pump the microtask queue a bounded number of times. Timers never fire
@@ -768,12 +779,12 @@ describe('pagedQuery', () => {
     // finish.
     for (let i = 0; i < 20 && !fetchNextSettled; i++) {
       while (pending.length) {
-        pending.shift()();
+        pending.shift()?.();
       }
       await wait(1);
     }
     await fetchNextPromise;
     expect(fetchNextSettled).toBe(true);
-    expect(paged.data.length).toBe(300);
+    expect(paged.data?.length).toBe(300);
   });
 });
