@@ -33,7 +33,7 @@ test.describe('Mobile Schedules', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await schedulesPage.waitForLoadingToComplete();
 
     // Check that the header is present
@@ -54,7 +54,7 @@ test.describe('Mobile Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('page handles empty state gracefully', async () => {
+  test('page handles empty state gracefully', { tag: '@vrt' }, async () => {
     // Search for something that won't match to get empty state
     await schedulesPage.searchFor('NonExistentSchedule123456789');
 
@@ -64,7 +64,7 @@ test.describe('Mobile Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('clicking on a schedule opens edit form', async () => {
+  test('clicking on a schedule opens edit form', { tag: '@vrt' }, async () => {
     await schedulesPage.waitForLoadingToComplete();
 
     // Wait for at least one schedule to be present
@@ -87,7 +87,7 @@ test.describe('Mobile Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('searches and filters schedules', async () => {
+  test('searches and filters schedules', { tag: '@vrt' }, async () => {
     await schedulesPage.waitForLoadingToComplete();
 
     // Wait for schedules to load
@@ -116,24 +116,28 @@ test.describe('Mobile Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('displays schedule details correctly in list', async () => {
-    await schedulesPage.waitForLoadingToComplete();
+  test(
+    'displays schedule details correctly in list',
+    { tag: '@vrt' },
+    async () => {
+      await schedulesPage.waitForLoadingToComplete();
 
-    // Wait for schedules to load
-    await expect(async () => {
-      const scheduleCount = await schedulesPage.getScheduleCount();
-      expect(scheduleCount).toBeGreaterThan(0);
-    }).toPass();
+      // Wait for schedules to load
+      await expect(async () => {
+        const scheduleCount = await schedulesPage.getScheduleCount();
+        expect(scheduleCount).toBeGreaterThan(0);
+      }).toPass();
 
-    // Get the first schedule and verify it has content
-    const firstSchedule = schedulesPage.getNthSchedule(0);
-    await expect(firstSchedule).toBeVisible();
+      // Get the first schedule and verify it has content
+      const firstSchedule = schedulesPage.getNthSchedule(0);
+      await expect(firstSchedule).toBeVisible();
 
-    // Verify schedule contains expected text elements
-    const scheduleText = await firstSchedule.textContent();
-    expect(scheduleText).toBeTruthy();
-    expect(scheduleText?.length).toBeGreaterThan(0);
+      // Verify schedule contains expected text elements
+      const scheduleText = await firstSchedule.textContent();
+      expect(scheduleText).toBeTruthy();
+      expect(scheduleText?.length).toBeGreaterThan(0);
 
-    await expect(page).toMatchThemeScreenshots();
-  });
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 });

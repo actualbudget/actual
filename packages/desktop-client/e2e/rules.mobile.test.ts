@@ -33,7 +33,7 @@ test.describe('Mobile Rules', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await rulesPage.searchFor('Dominion');
 
     // Check that the header is present
@@ -52,13 +52,17 @@ test.describe('Mobile Rules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('clicking add button opens rule creation form', async () => {
-    await rulesPage.clickAddRule();
+  test(
+    'clicking add button opens rule creation form',
+    { tag: '@vrt' },
+    async () => {
+      await rulesPage.clickAddRule();
 
-    await expect(page).toMatchThemeScreenshots();
-  });
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 
-  test('clicking on a rule opens edit form', async () => {
+  test('clicking on a rule opens edit form', { tag: '@vrt' }, async () => {
     await expect(async () => {
       const ruleCount = await rulesPage.getRuleCount();
       expect(ruleCount).toBeGreaterThan(0);
@@ -73,7 +77,7 @@ test.describe('Mobile Rules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('page handles empty state gracefully', async () => {
+  test('page handles empty state gracefully', { tag: '@vrt' }, async () => {
     // Search for something that won't match to get empty state
     await rulesPage.searchFor('NonExistentRule123456789');
 
