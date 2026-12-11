@@ -11,6 +11,7 @@ import {
   SvgOpenParenthesis,
   SvgSum,
 } from '@actual-app/components/icons/v2';
+import { Input } from '@actual-app/components/input';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
@@ -18,6 +19,7 @@ import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   SummaryContent,
+  SummaryFontSizeMode,
   SummaryWidget,
   TimeFrame,
 } from '@actual-app/core/types/models';
@@ -31,10 +33,12 @@ import { Checkbox } from '#components/forms';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { PrivacyFilter } from '#components/PrivacyFilter';
+import { DEFAULT_STATIC_FONT_SIZE } from '#components/reports/constants';
 import { Header } from '#components/reports/Header';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { calculateTimeRange } from '#components/reports/reportRanges';
 import { summarySpreadsheet } from '#components/reports/spreadsheets/summary-spreadsheet';
+import { getSummaryFontSizeModeOptions } from '#components/reports/summaryFontSizeModes';
 import { useReport } from '#components/reports/useReport';
 import { fromDateRepr } from '#components/reports/util';
 import { FieldSelect } from '#components/rules/RuleEditor';
@@ -104,6 +108,16 @@ function SummaryInner({ widget }: SummaryInnerProps) {
           divisorConditions: [],
           divisorConditionsOp: 'and',
         },
+  );
+
+  // How the card sizes its number on the dashboard. This page always shows
+  // its own number at one size, so these only take effect on the card.
+  const [fontSizeMode, setFontSizeMode] = useState<SummaryFontSizeMode>(
+    widget?.meta?.fontSizeMode ?? 'dynamic',
+  );
+  // Kept as typed so that the field can be cleared while editing
+  const [staticFontSizeInput, setStaticFontSizeInput] = useState(
+    String(widget?.meta?.staticFontSize ?? DEFAULT_STATIC_FONT_SIZE),
   );
 
   const divisorFilters = useRuleConditionFilters(
@@ -276,6 +290,12 @@ function SummaryInner({ widget }: SummaryInnerProps) {
       return;
     }
 
+    const typedStaticFontSize = Number(staticFontSizeInput);
+    const staticFontSize =
+      Number.isFinite(typedStaticFontSize) && typedStaticFontSize >= 1
+        ? typedStaticFontSize
+        : DEFAULT_STATIC_FONT_SIZE;
+
     updateDashboardWidgetMutation.mutate(
       {
         widget: {
@@ -290,6 +310,8 @@ function SummaryInner({ widget }: SummaryInnerProps) {
               mode,
             },
             content: JSON.stringify(content),
+            fontSizeMode,
+            staticFontSize,
           },
         },
       },
@@ -384,6 +406,8 @@ function SummaryInner({ widget }: SummaryInnerProps) {
             justifyContent: 'flex-start',
             alignItems: 'center',
             flexDirection: 'row',
+            flexWrap: 'wrap',
+            rowGap: 8,
             padding: 16,
           }}
         >
@@ -417,6 +441,33 @@ function SummaryInner({ widget }: SummaryInnerProps) {
               )
             }
           />
+          <span style={{ marginRight: 4 }}>
+            <Trans>Card number size</Trans>
+          </span>
+          <FieldSelect
+            style={{ marginRight: 16 }}
+            fields={getSummaryFontSizeModeOptions(t)}
+            value={fontSizeMode}
+            onChange={setFontSizeMode}
+          />
+          {fontSizeMode === 'static' && (
+            <>
+              <label
+                htmlFor="summary-static-font-size"
+                style={{ marginRight: 8 }}
+              >
+                <Trans>Font size (px)</Trans>
+              </label>
+              <Input
+                id="summary-static-font-size"
+                type="number"
+                min={1}
+                style={{ width: 70 }}
+                value={staticFontSizeInput}
+                onChangeValue={setStaticFontSizeInput}
+              />
+            </>
+          )}
         </View>
         {content.type === 'percentage' && (
           <View style={{ flexDirection: 'row', marginLeft: 16 }}>
