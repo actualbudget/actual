@@ -565,6 +565,98 @@ describe('Transaction rules', () => {
     expect(transaction.notes).toBe('bills-matched');
   });
 
+  test('account_group condition matches accounts in that group (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const saverId = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const looseId = await db.insertAccount({ name: 'loose' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account_group', value: savingsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'savings-matched' }],
+    });
+
+    const grouped = await runRules({
+      date: '2020-01-01',
+      account: saverId,
+      notes: '',
+    });
+    const ungrouped = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      notes: '',
+    });
+
+    expect(grouped.notes).toBe('savings-matched');
+    expect(grouped).not.toHaveProperty('account_group');
+    expect(ungrouped.notes).toBe('');
+    expect(ungrouped).not.toHaveProperty('account_group');
+  });
+
+  test('account_group isNot condition matches ungrouped accounts (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const looseId = await db.insertAccount({ name: 'loose' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [
+        { op: 'isNot', field: 'account_group', value: savingsGroupId },
+      ],
+      actions: [{ op: 'set', field: 'notes', value: 'not-savings' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      notes: '',
+    });
+
+    expect(transaction.notes).toBe('not-savings');
+  });
+
+  test('account_group condition observes an account set earlier in the same rule chain (live)', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const saverId = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const looseId = await db.insertAccount({ name: 'loose' });
+    await db.insertPayee({ id: 'bank_id', name: 'Bank' });
+
+    await insertRule({
+      stage: 'pre',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: 'bank_id' }],
+      actions: [{ op: 'set', field: 'account', value: saverId }],
+    });
+
+    await insertRule({
+      stage: 'post',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account_group', value: savingsGroupId }],
+      actions: [{ op: 'set', field: 'notes', value: 'savings-matched' }],
+    });
+
+    const transaction = await runRules({
+      date: '2020-01-01',
+      account: looseId,
+      payee: 'bank_id',
+      notes: '',
+    });
+
+    expect(transaction.account).toBe(saverId);
+    expect(transaction.notes).toBe('savings-matched');
+    expect(transaction).not.toHaveProperty('account_group');
+  });
+
   test('transactions can be queried by rule', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
@@ -705,6 +797,173 @@ describe('Transaction rules', () => {
     expect(transactions.map(t => t.id)).toEqual(['5', '1']);
 
     // todo: isapprox
+  });
+
+  test('transactions can be queried by account group', async () => {
+    await loadRules();
+    const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });
+    const cardsGroupId = await db.insertAccountGroup({ name: 'Cards' });
+    const saver = await db.insertAccount({
+      name: 'saver',
+      account_group_id: savingsGroupId,
+    });
+    const amex = await db.insertAccount({
+      name: 'amex',
+      account_group_id: cardsGroupId,
+    });
+    const loose = await db.insertAccount({ name: 'loose' });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account: saver,
+      amount: 100,
+    });
+    await db.insertTransaction({
+      id: '2',
+      date: '2020-10-02',
+      account: amex,
+      amount: -200,
+    });
+    await db.insertTransaction({
+      id: '3',
+      date: '2020-10-03',
+      account: loose,
+      amount: 300,
+    });
+
+    let transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'is', value: savingsGroupId },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'isNot', value: savingsGroupId },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['3', '2']);
+
+    transactions = await getMatchingTransactions([
+      {
+        field: 'account_group',
+        op: 'oneOf',
+        value: [savingsGroupId, cardsGroupId],
+      },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['2', '1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'notOneOf', value: [cardsGroupId] },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['3', '1']);
+
+    transactions = await getMatchingTransactions([
+      { field: 'account_group', op: 'contains', value: 'sav' },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+  });
+
+  test('account_group conditions map to the account group id path', () => {
+    const { filters } = conditionsToAQL([
+      { field: 'account_group', op: 'is', value: 'g1' },
+    ]);
+    expect(filters).toStrictEqual([
+      { 'account.account_group_id': { $eq: 'g1' } },
+    ]);
+  });
+
+  describe('string conditions with a value starting with $ or :', () => {
+    const notes = [
+      '$Netflix',
+      ':Netflix',
+      '$notes',
+      '\\$Netflix',
+      '\\:Netflix',
+      'plain',
+    ];
+
+    async function insertNotes() {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const [i, note] of notes.entries()) {
+        await db.insertTransaction({
+          id: String(i),
+          date: '2026-01-01',
+          account,
+          notes: note,
+          imported_payee: note,
+          amount: 100,
+        });
+      }
+    }
+
+    test.each(notes)('"is" finds notes %s', async note => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'is', value: note },
+      ]);
+      expect(transactions.map(t => t.notes)).toEqual([note]);
+    });
+
+    test.each(notes)('"isNot" excludes notes %s', async note => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'isNot', value: note },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(
+        notes.filter(n => n !== note).sort(),
+      );
+    });
+
+    test('"matches" finds notes with a regex starting with :', async () => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'matches', value: ':Netflix' },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(
+        [':Netflix', '\\:Netflix'].sort(),
+      );
+    });
+
+    test('"contains" and "doesNotContain" with text starting with $', async () => {
+      await insertNotes();
+      const containing = await getMatchingTransactions([
+        { field: 'notes', op: 'contains', value: '$Net' },
+      ]);
+      expect(containing.map(t => t.notes).sort()).toEqual(
+        ['$Netflix', '\\$Netflix'].sort(),
+      );
+
+      const notContaining = await getMatchingTransactions([
+        { field: 'notes', op: 'doesNotContain', value: '$Net' },
+      ]);
+      expect(notContaining.map(t => t.notes).sort()).toEqual(
+        notes.filter(n => !n.includes('$Net')).sort(),
+      );
+    });
+
+    test('"oneOf" and "notOneOf" with values starting with $ or :', async () => {
+      await insertNotes();
+      const oneOf = await getMatchingTransactions([
+        {
+          field: 'imported_payee',
+          op: 'oneOf',
+          value: ['$Netflix', ':Netflix'],
+        },
+      ]);
+      expect(oneOf.map(t => t.imported_payee).sort()).toEqual(
+        ['$Netflix', ':Netflix'].sort(),
+      );
+
+      const notOneOf = await getMatchingTransactions([
+        {
+          field: 'imported_payee',
+          op: 'notOneOf',
+          value: ['$Netflix', ':Netflix'],
+        },
+      ]);
+      expect(notOneOf.map(t => t.imported_payee).sort()).toEqual(
+        notes.filter(n => n !== '$Netflix' && n !== ':Netflix').sort(),
+      );
+    });
   });
 
   test('transactions can be queried by hasTags', async () => {
@@ -965,6 +1224,37 @@ describe('Transaction rules', () => {
     ]);
 
     expect(transactions.map(t => t.id)).toEqual(['1']);
+  });
+
+  test('transactions can be queried by hasTags when tag has a backslash before a colon', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+
+    await db.insertTransaction({
+      id: '1',
+      date: '2020-10-01',
+      account,
+      notes: 'Follow up #a\\:b issue',
+      amount: 123,
+    });
+
+    await db.insertTransaction({
+      id: '2',
+      date: '2020-10-01',
+      account,
+      notes: 'Follow up #a:b issue',
+      amount: 123,
+    });
+
+    const withBackslash = await getMatchingTransactions([
+      { field: 'notes', op: 'hasTags', value: '#a\\:b' },
+    ]);
+    expect(withBackslash.map(t => t.id)).toEqual(['1']);
+
+    const withoutBackslash = await getMatchingTransactions([
+      { field: 'notes', op: 'hasTags', value: '#a:b' },
+    ]);
+    expect(withoutBackslash.map(t => t.id)).toEqual(['2']);
   });
 
   test('transactions can be queried by hasAnyTag with two tags returns everything', async () => {

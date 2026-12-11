@@ -675,6 +675,44 @@ describe('Age of Money calculations', () => {
       });
     });
 
+    it('treats account group filters like account filters', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account_group', op: 'is', value: 'cards' },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              { 'payee.transfer_acct.account_group_id': { $ne: 'cards' } },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('keeps transfers to ungrouped accounts for an empty account group list', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account_group', op: 'oneOf', value: [] },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              { 'payee.transfer_acct': { $ne: null } },
+            ],
+          },
+        ],
+      });
+    });
+
     it('keeps transfers within a multi-account filter excluded', () => {
       const conditions: RuleConditionEntity[] = [
         { field: 'account', op: 'oneOf', value: ['chequing', 'savings'] },
@@ -782,6 +820,30 @@ describe('Age of Money calculations', () => {
       ];
 
       expect(buildTransferInclusionFilter(conditions)).toEqual(defaultFilter);
+    });
+
+    it('escapes account text the way the main filter does', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account', op: 'contains', value: 'a\\:b' },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              {
+                'payee.transfer_acct.name': {
+                  $transform: '$lower',
+                  $notlike: '%a\\\\:b%',
+                },
+              },
+            ],
+          },
+        ],
+      });
     });
   });
 

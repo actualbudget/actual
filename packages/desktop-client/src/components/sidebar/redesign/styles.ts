@@ -13,6 +13,10 @@ export const groupLabelStyle = {
   color: theme.sidebarTextSubdued,
 } satisfies CSSProperties;
 
+export const focusRingStyle = {
+  boxShadow: `inset 0 0 0 2px ${theme.sidebarItemAccentSelected}`,
+} satisfies CSSProperties;
+
 export const dropZoneStyle = {
   backgroundColor: theme.sidebarItemBackgroundHover,
   boxShadow: `inset 0 0 0 1px ${theme.sidebarItemAccentSelected}`,

@@ -232,16 +232,24 @@ export const colors = {
     },
   },
   sidebarItemText: { light: 'navy150', dark: 'navy150', midnight: 'gray100' },
+  sidebarItemTextSubdued: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 88%, var(--color-sidebarBackground))',
+    },
+  },
   sidebarItemTextUpdated: { all: { ref: 'sidebarItemText' } },
   sidebarItemTextSelected: { all: { ref: 'sidebarItemAccentSelected' } },
   sidebarBudgetName: { light: 'navy150', dark: 'navy300', midnight: 'gray300' },
-  sidebarHeaderText: { light: 'white', dark: 'white', midnight: 'gray100' },
   sidebarTextSubdued: {
-    light: 'navy300',
-    dark: 'navy300',
-    midnight: 'gray300',
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 80%, var(--color-sidebarBackground))',
+    },
   },
-  sidebarTextMuted: { light: 'navy500', dark: 'navy500', midnight: 'gray500' },
+  sidebarTextMuted: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 60%, var(--color-sidebarBackground))',
+    },
+  },
   sidebarTextPositive: { all: { ref: 'sidebarItemBackgroundPositive' } },
   sidebarTextFailed: { all: { ref: 'sidebarItemBackgroundFailed' } },
   sidebarBackgroundFailedSubtle: {
@@ -333,7 +341,7 @@ export const colors = {
   mobileNavBackground: { all: { ref: 'backgroundRaised' } },
   mobileNavItem: { all: { ref: 'text' } },
   mobileNavItemSelected: { all: { ref: 'accentText' } },
-  mobileAccountText: { all: 'blue800' },
+  mobileAccountText: { all: { statusOf: 'info', part: 'text' } },
   mobileTransactionSelected: { all: { ref: 'accentBorder' } },
 
   mobileViewTheme: { all: { ref: 'mobileHeaderBackground' } },

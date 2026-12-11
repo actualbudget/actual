@@ -259,7 +259,9 @@ export function AreaGraph({
 
   const off = gradientOffset();
 
-  const leftMargin = Math.abs(absDataMax) > 1000000 ? 20 : 0;
+  // The wide margin only makes room for the Y axis labels, which are not
+  // drawn in compact (dashboard) mode, so skip it there.
+  const leftMargin = !compact && Math.abs(absDataMax) > 1000000 ? 20 : 0;
   return (
     <Container
       style={{

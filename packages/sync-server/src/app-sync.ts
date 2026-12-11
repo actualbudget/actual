@@ -185,6 +185,14 @@ app.post('/sync', async (req, res): Promise<void> => {
     return;
   }
 
+  // A budget that was never uploaded syncs without a file id. That is a
+  // missing file rather than a malformed id: clients offer to register the
+  // budget when they get this answer.
+  if (!fileId) {
+    res.status(400).send('file-not-found');
+    return;
+  }
+
   const filesService = new FilesService(getAccountDb());
 
   const currentFile = verifyFileExists(
@@ -383,6 +391,11 @@ app.post('/upload-user-file', async (req, res) => {
   if (fileAccessError) {
     res.status(403);
     res.send(fileAccessError);
+    return;
+  }
+
+  if (!currentFile && filesService.hasCaseVariant(fileId)) {
+    res.status(400).send('fileId conflicts with an existing file');
     return;
   }
 

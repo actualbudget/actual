@@ -30,6 +30,20 @@ export class StorageUnavailableError extends Error {
   }
 }
 
+// The bytes are in an OPFS pool and this worker runs without OPFS: the
+// browser has none for this page, or refused it when the worker started.
+// Unlike the other unavailable cases a reload changes nothing, and the
+// budget can be given up on this device, so it is told apart. `code` is
+// what the client receives
+export class OpfsUnavailableError extends StorageUnavailableError {
+  readonly code = 'opfs-unavailable';
+
+  constructor(path: string) {
+    super(`${path} is stored in OPFS, which is not available here`);
+    this.name = 'OpfsUnavailableError';
+  }
+}
+
 // The browser no longer has the bytes of a file its marker says it holds.
 // Unlike storage that is out of reach, nothing brings them back
 export class StorageLostError extends Error {

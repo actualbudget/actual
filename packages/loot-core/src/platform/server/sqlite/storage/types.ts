@@ -27,6 +27,10 @@ export type SqliteFileStore = {
   // the copy is never older than the file; a file recorded but never saved
   // just loses its row
   revertFile(path: string): Promise<void>;
+  // Gives up files whose bytes this store cannot reach (the fallback, for
+  // files in an OPFS pool): only their rows go, the bytes stay where they
+  // are. Files the store holds itself are left alone
+  forgetUnreachableFiles?(paths: string[]): Promise<void>;
   exists(path: string): Promise<boolean>;
   // Persist anything pending (the fallback store writes lazily)
   flush(): Promise<void>;
