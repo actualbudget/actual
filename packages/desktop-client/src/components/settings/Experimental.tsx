@@ -163,6 +163,7 @@ export function ExperimentalFeatures() {
   const [, setGoalTemplatesUIPref] = useSyncedPref(
     'flags.goalTemplatesUIEnabled',
   );
+  const isUsingServer = useSyncServerStatus() !== 'no-server';
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
@@ -245,6 +246,13 @@ export function ExperimentalFeatures() {
       >
         <Trans>Budget Analysis Report</Trans>
       </FeatureToggle>
+      {isUsingServer && (
+        <FeatureToggle flag="bankSyncReverseAmounts">
+          <Trans>
+            Enable Reverse bank sync transaction amounts option per account
+          </Trans>
+        </FeatureToggle>
+      )}
       {isNativeMobileApp && (
         <FeatureToggle flag="nativeAppFeatures">
           <Trans>Native app features (app lock)</Trans>

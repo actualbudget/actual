@@ -365,11 +365,27 @@ function getImportPending(id: string): Promise<boolean> {
   ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
 }
 
+// Some banks report the credit/debit indicator the wrong way round (e.g. card
+// purchases as credit). The Enable Banking server swaps it before it derives
+// the amount sign and the payee, but only when both the experimental flag and
+// the per-account option are enabled.
+async function isSwapCreditDebitEnabled(id: string) {
+  const [isFlagEnabled, isAccountEnabled] = await Promise.all(
+    ['flags.bankSyncReverseAmounts', `sync-reverse-amounts-${id}`].map(prefId =>
+      aqlQuery(q('preferences').filter({ id: prefId }).select('value')).then(
+        data => String(data?.data?.[0]?.value ?? 'false') === 'true',
+      ),
+    ),
+  );
+  return isFlagEnabled && isAccountEnabled;
+}
+
 async function downloadEnableBankingTransactions(
   acctId: string,
   since: string,
   importPending: boolean,
   aspspName?: string,
+  swapCreditDebit = false,
 ) {
   const userToken = await asyncStorage.getItem('user-token');
   if (!userToken) return;
@@ -383,6 +399,7 @@ async function downloadEnableBankingTransactions(
       startDate: since,
       aspspName,
       importPending,
+      ...(swapCreditDebit ? { swapCreditDebit } : {}),
     },
     {
       'X-ACTUAL-TOKEN': userToken,
@@ -631,6 +648,7 @@ export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
   isPreview?: boolean;
   defaultCleared?: boolean;
   updateDates?: boolean;
+  keepImportedPayee?: boolean;
 };
 
 export type ReconcileTransactionsResult = {
@@ -653,6 +671,7 @@ export async function reconcileTransactions(
     isPreview = false,
     defaultCleared = true,
     updateDates = false,
+    keepImportedPayee = false,
     reimportDeleted,
     payeeNameNormalization,
   }: ReconcileTransactionsOptions = {},
@@ -704,7 +723,10 @@ export async function reconcileTransactions(
         imported_id: trans.imported_id || null,
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
-        imported_payee: trans.imported_payee || null,
+        imported_payee:
+          (keepImportedPayee && existing.imported_payee) ||
+          trans.imported_payee ||
+          null,
         notes: existing.notes || trans.notes || null,
         cleared: existing.cleared || trans.cleared || false,
         raw_synced_data:
@@ -1134,6 +1156,7 @@ async function processBankSyncDownload(
   initialSync = false,
   customStartingBalance?: number,
   customStartingDate?: string,
+  keepImportedPayee = false,
 ) {
   // If syncing an account from sync source it must not use strictIdChecking. This allows
   // the fuzzy search to match transactions where the import IDs are different. It is a known quirk
@@ -1233,6 +1256,7 @@ async function processBankSyncDownload(
         isBankSyncAccount: true,
         strictIdChecking: useStrictIdChecking,
         updateDates,
+        keepImportedPayee,
       });
       return {
         ...result,
@@ -1254,6 +1278,7 @@ async function processBankSyncDownload(
         isBankSyncAccount: true,
         strictIdChecking: useStrictIdChecking,
         updateDates,
+        keepImportedPayee,
       },
     );
 
@@ -1283,6 +1308,9 @@ export async function syncAccount(
   const newAccount = oldestTransaction == null;
 
   let download;
+  // Read once, so that the download and the reconciliation agree even if the
+  // option changes while the bank request is pending.
+  let swapCreditDebit = false;
   if (acctRow.account_sync_source === 'simpleFin') {
     download = await downloadSimpleFinTransactions(
       acctId,
@@ -1308,11 +1336,14 @@ export async function syncAccount(
     );
   } else if (acctRow.account_sync_source === 'enableBanking') {
     const bankRow = await db.select('banks', acctRow.bank);
+    // The option is stored under the Actual account id, not the bank one.
+    swapCreditDebit = await isSwapCreditDebitEnabled(id);
     download = await downloadEnableBankingTransactions(
       acctId,
       syncStartDate,
       await getImportPending(id),
       bankRow?.name,
+      swapCreditDebit,
     );
   } else {
     throw new Error(
@@ -1327,6 +1358,9 @@ export async function syncAccount(
     newAccount,
     customStartingBalance,
     customStartingDate,
+    // With credit and debit swapped, the bank can yield another payee for a
+    // transaction that was already imported, so matched ones keep theirs.
+    swapCreditDebit,
   );
 }
 
