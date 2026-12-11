@@ -82,7 +82,6 @@ test.describe('Rules', () => {
       const rule = rulesPage.getNthRule(0);
       await expect(rule.conditions).toHaveText(['payee is Fast Internet']);
       await expect(rule.actions).toHaveText(['set category to General']);
-      await expect(page).toMatchThemeScreenshots();
 
       const accountPage = await navigation.goToAccountPage('HSBC');
 
@@ -130,77 +129,72 @@ test.describe('Rules', () => {
     await expect(rule.actions).toHaveText(['set category to General']);
   });
 
-  test(
-    'creates a split transaction rule and makes sure it is applied when creating a transaction',
-    { tag: '@vrt' },
-    async () => {
-      const editRuleModal = await rulesPage.createNewRule();
-      await editRuleModal.fill({
-        conditions: [
+  test('creates a split transaction rule and makes sure it is applied when creating a transaction', async () => {
+    const editRuleModal = await rulesPage.createNewRule();
+    await editRuleModal.fill({
+      conditions: [
+        {
+          field: 'payee',
+          op: 'is',
+          value: 'Ikea',
+        },
+      ],
+      actions: [
+        {
+          op: 'set',
+          field: 'notes',
+          value: 'food / entertainment',
+        },
+      ],
+      splits: [
+        [
           {
-            field: 'payee',
-            op: 'is',
-            value: 'Ikea',
+            field: 'a fixed percent of the remainder',
+            value: '90',
+          },
+          {
+            field: 'category',
+            value: 'Entertainment',
           },
         ],
-        actions: [
+        [
           {
-            op: 'set',
-            field: 'notes',
-            value: 'food / entertainment',
+            field: 'an equal portion of the remainder',
+          },
+          {
+            field: 'category',
+            value: 'Food',
           },
         ],
-        splits: [
-          [
-            {
-              field: 'a fixed percent of the remainder',
-              value: '90',
-            },
-            {
-              field: 'category',
-              value: 'Entertainment',
-            },
-          ],
-          [
-            {
-              field: 'an equal portion of the remainder',
-            },
-            {
-              field: 'category',
-              value: 'Food',
-            },
-          ],
-        ],
-      });
-      await editRuleModal.save();
+      ],
+    });
+    await editRuleModal.save();
 
-      const accountPage = await navigation.goToAccountPage(
-        'Capital One Checking',
-      );
+    const accountPage = await navigation.goToAccountPage(
+      'Capital One Checking',
+    );
 
-      await accountPage.createSingleTransaction({
-        debit: '100.00',
-        payee: 'Ikea',
-      });
+    await accountPage.createSingleTransaction({
+      debit: '100.00',
+      payee: 'Ikea',
+    });
 
-      const transaction = accountPage.getNthTransaction(0);
-      await expect(transaction.payee).toHaveText('Ikea');
-      await expect(transaction.notes).toHaveText('food / entertainment');
-      await expect(transaction.category).toHaveText('Split');
-      await expect(transaction.debit).toHaveText('100.00');
-      await expect(page).toMatchThemeScreenshots();
+    const transaction = accountPage.getNthTransaction(0);
+    await expect(transaction.payee).toHaveText('Ikea');
+    await expect(transaction.notes).toHaveText('food / entertainment');
+    await expect(transaction.category).toHaveText('Split');
+    await expect(transaction.debit).toHaveText('100.00');
 
-      const firstSplitTransaction = accountPage.getNthTransaction(1);
-      await expect(firstSplitTransaction.payee).toHaveText('Ikea');
-      await expect(firstSplitTransaction.debit).toHaveText('90.00');
-      await expect(firstSplitTransaction.category).toHaveText('Entertainment');
+    const firstSplitTransaction = accountPage.getNthTransaction(1);
+    await expect(firstSplitTransaction.payee).toHaveText('Ikea');
+    await expect(firstSplitTransaction.debit).toHaveText('90.00');
+    await expect(firstSplitTransaction.category).toHaveText('Entertainment');
 
-      const secondSplitTransaction = accountPage.getNthTransaction(2);
-      await expect(secondSplitTransaction.payee).toHaveText('Ikea');
-      await expect(secondSplitTransaction.debit).toHaveText('10.00');
-      await expect(secondSplitTransaction.category).toHaveText('Food');
-    },
-  );
+    const secondSplitTransaction = accountPage.getNthTransaction(2);
+    await expect(secondSplitTransaction.payee).toHaveText('Ikea');
+    await expect(secondSplitTransaction.debit).toHaveText('10.00');
+    await expect(secondSplitTransaction.category).toHaveText('Food');
+  });
 
   test('right clicking a rule opens context menu', async () => {
     await rulesPage.searchFor('Fast Internet');

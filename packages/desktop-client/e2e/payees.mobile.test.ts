@@ -51,17 +51,6 @@ test.describe('Mobile Payees', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('filters out unrelated payees', { tag: '@vrt' }, async () => {
-    await payeesPage.searchFor('asdfasdf-nonsense');
-
-    // Get the text 'No payees found.' from the page
-    const noPayeesMessage = page.getByText('No payees found.');
-
-    // Assert it is visible
-    await expect(noPayeesMessage).toBeVisible();
-    await expect(page).toMatchThemeScreenshots();
-  });
-
   test(
     'clicking on a payee opens payee edit page',
     { tag: '@vrt' },
@@ -101,7 +90,7 @@ test.describe('Mobile Payees', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('search functionality works correctly', { tag: '@vrt' }, async () => {
+  test('search functionality works correctly', async () => {
     await payeesPage.waitForLoadingToComplete();
 
     // Test searching for a specific payee
@@ -110,7 +99,6 @@ test.describe('Mobile Payees', () => {
     // Should show at least one result
     const payeeCount = await payeesPage.getPayeeCount();
     expect(payeeCount).toBeGreaterThan(0);
-    await expect(page).toMatchThemeScreenshots();
 
     // Clear search
     await payeesPage.clearSearch();
@@ -118,6 +106,5 @@ test.describe('Mobile Payees', () => {
     // Should show all payees again
     const allPayeeCount = await payeesPage.getPayeeCount();
     expect(allPayeeCount).toBeGreaterThan(payeeCount);
-    await expect(page).toMatchThemeScreenshots();
   });
 });

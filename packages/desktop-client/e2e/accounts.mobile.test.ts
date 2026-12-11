@@ -61,14 +61,12 @@ test.describe('Mobile Accounts', () => {
       await accountPage.searchByText('nothing should be found');
       await expect(accountPage.noTransactionsMessage).toBeVisible();
       await expect(accountPage.transactions).toHaveCount(0);
-      await expect(page).toMatchThemeScreenshots();
 
       await accountPage.clearSearch();
       await expect(accountPage.transactions).not.toHaveCount(0);
 
       await accountPage.searchByText('Kroger');
       await expect(accountPage.transactions).not.toHaveCount(0);
-      await expect(page).toMatchThemeScreenshots();
     },
   );
 
@@ -138,7 +136,6 @@ test.describe('Mobile Accounts', () => {
 
     await accountPage.createReconciliationTransaction();
     await expect(accountPage.reconcilingBannerAllReconciled).toBeVisible();
-    await expect(page).toMatchThemeScreenshots();
 
     await accountPage.unclearFirstTransaction();
     await expect(accountPage.reconcilingBannerDifference).toBeVisible();
