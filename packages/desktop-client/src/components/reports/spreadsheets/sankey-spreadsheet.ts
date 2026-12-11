@@ -1520,7 +1520,10 @@ function groupOtherCategories(
 ): TooltipInfoMap {
   const toolTipInfoMap: TooltipInfoMap = new Map();
   const structuralKeys = new Set<string>(Object.values(SpecialNodeKeys));
-  const computedLayersByNode = getComputedNodeLayers(graph);
+  const percentageGraph = cloneGraph(graph);
+  cleanUpNodes(percentageGraph);
+  addHiddenNodes(percentageGraph);
+  const computedLayersByNode = getComputedNodeLayers(percentageGraph);
   const layerSums = new Map<string, number>();
 
   function getPercentageGroup(data: NodeData, layer: VisualLayerIndex): string {

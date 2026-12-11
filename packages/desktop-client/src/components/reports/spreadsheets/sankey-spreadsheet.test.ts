@@ -1660,6 +1660,47 @@ describe('sankey-spreadsheet', () => {
       expect(nodeKeys).not.toContain('small-category-2');
     });
 
+    it('evaluates category groups together after account-layer alignment', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
+      addNode(
+        graph,
+        'account-transfer',
+        GraphLayers.Account,
+        'Transfer account',
+      );
+      addNode(graph, 'group-large', GraphLayers.CategoryGroup, 'Large group');
+      addNode(graph, 'group-small', GraphLayers.CategoryGroup, 'Small group');
+      addNode(graph, 'category-large', GraphLayers.Category, 'Large category');
+      addNode(graph, 'category-small', GraphLayers.Category, 'Small category');
+      addValueToLink(graph, 'account-root', 'account-transfer', 1);
+      addValueToLink(graph, 'account-root', 'group-large', 98.5);
+      addValueToLink(graph, 'account-root', 'group-small', 1.5);
+      addValueToLink(graph, 'group-large', 'category-large', 98.5);
+      addValueToLink(graph, 'group-small', 'category-small', 1.5);
+
+      for (let index = 0; index < 100; index += 1) {
+        const groupKey = `transfer-group-${index}`;
+        const categoryKey = `transfer-category-${index}`;
+        addNode(graph, groupKey, GraphLayers.CategoryGroup, groupKey);
+        addNode(graph, categoryKey, GraphLayers.Category, categoryKey);
+        addValueToLink(graph, 'account-transfer', groupKey, 1);
+        addValueToLink(graph, groupKey, categoryKey, 1);
+      }
+
+      const data = buildSankeyData(
+        graph,
+        1,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+      );
+      const keys = data.nodes.map(node => node.key);
+      expect(keys).not.toContain('group-small');
+      expect(keys).toContain('category_group__OTHER_BUCKET');
+    });
+
     it('keeps a single below-threshold node visible instead of grouping it', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account', GraphLayers.Account, 'Account');
