@@ -65,6 +65,79 @@ import { useDispatch } from '#redux';
 import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 import { mapField } from '#util/rule';
 
+function drilldownIds(drilldown: SankeyNodeDrilldown): string[] {
+  return drilldown.ids && drilldown.ids.length > 0
+    ? drilldown.ids
+    : [drilldown.id];
+}
+
+function buildSingleIdCondition(
+  drilldown: SankeyNodeDrilldown,
+): RuleConditionEntity {
+  const field =
+    drilldown.field === 'group' ? 'category_group' : drilldown.field;
+  const ids = drilldownIds(drilldown);
+  return ids.length > 1
+    ? { field, op: 'oneOf', value: ids, type: 'id' }
+    : { field, op: 'is', value: ids[0], type: 'id' };
+}
+
+function buildIdConditions(
+  drilldowns: SankeyNodeDrilldown[],
+  transferPayeeIdsByAccount: Map<string, string[]>,
+): RuleConditionEntity[] {
+  let conditions: RuleConditionEntity[];
+  if (
+    drilldowns.length === 2 &&
+    drilldowns[0].field === 'account' &&
+    drilldowns[1].field === 'account'
+  ) {
+    const [source, target] = drilldowns;
+    const targetPayeeIds = drilldownIds(target).flatMap(
+      id => transferPayeeIdsByAccount.get(id) ?? [],
+    );
+    conditions = [buildSingleIdCondition(source)];
+    if (targetPayeeIds.length > 0) {
+      conditions.push({
+        field: 'payee',
+        op: 'oneOf',
+        value: targetPayeeIds,
+        type: 'id',
+      });
+    }
+  } else if (
+    drilldowns.length === 2 &&
+    drilldowns[0].field === drilldowns[1].field
+  ) {
+    const { field } = drilldowns[0];
+    conditions = [
+      {
+        field: field === 'group' ? 'category_group' : field,
+        op: 'oneOf',
+        value: drilldowns.flatMap(drilldownIds),
+        type: 'id',
+      },
+    ];
+  } else {
+    conditions = drilldowns.map(buildSingleIdCondition);
+  }
+
+  if (!drilldowns.some(drilldown => drilldown.field === 'category')) {
+    const categoryIds = [
+      ...new Set(drilldowns.flatMap(drilldown => drilldown.categoryIds ?? [])),
+    ];
+    if (categoryIds.length > 0) {
+      conditions.push({
+        field: 'category',
+        op: 'oneOf',
+        value: categoryIds,
+        type: 'id',
+      });
+    }
+  }
+  return conditions;
+}
+
 export function Sankey() {
   const params = useParams();
   const { data: widget, isLoading } = useDashboardWidget<SankeyWidget>({
@@ -731,93 +804,6 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     setTimeFrameMode(mode);
   }
 
-  // An aggregated "Other" bucket's drilldown lists every original node it
-  // absorbed (see SankeyNodeDrilldown.ids) instead of a single id.
-  function drilldownIds(drilldown: SankeyNodeDrilldown): string[] {
-    return drilldown.ids && drilldown.ids.length > 0
-      ? drilldown.ids
-      : [drilldown.id];
-  }
-
-  // Turns a single drilldown into an id filter condition, "is" for a real
-  // entity or "oneOf" for an aggregated "Other" bucket.
-  function buildSingleIdCondition(
-    drilldown: SankeyNodeDrilldown,
-  ): RuleConditionEntity {
-    const resolvedField =
-      drilldown.field === 'group' ? 'category_group' : drilldown.field;
-    const ids = drilldownIds(drilldown);
-    return ids.length > 1
-      ? ({
-          field: resolvedField,
-          op: 'oneOf',
-          value: ids,
-          type: 'id',
-        } satisfies RuleConditionEntity)
-      : ({
-          field: resolvedField,
-          op: 'is',
-          value: ids[0],
-          type: 'id',
-        } satisfies RuleConditionEntity);
-  }
-
-  // Turns one or two drilldowns (a node has one; a link has one per
-  // endpoint) into id filter conditions. Two drilldowns on different
-  // fields (e.g. a category -> account link) go together with "and". Two
-  // on the *same* "account" field (an account -> account transfer link)
-  // match only the source account's own ledger row for the transfer -
-  // a transfer is stored as one linked row per account, so showing both
-  // would just be the same transfer's two mirrored entries rather than
-  // two different transactions.
-  function buildIdConditions(
-    drilldowns: SankeyNodeDrilldown[],
-  ): RuleConditionEntity[] {
-    if (
-      drilldowns.length === 2 &&
-      drilldowns[0].field === drilldowns[1].field &&
-      drilldowns[0].field === 'account'
-    ) {
-      const [source, target] = drilldowns;
-      const targetPayeeIds = drilldownIds(target).flatMap(
-        id => transferPayeeIdsByAccount.get(id) ?? [],
-      );
-
-      const idCondition = buildSingleIdCondition(source);
-
-      if (targetPayeeIds.length === 0) {
-        return [idCondition];
-      }
-
-      return [
-        idCondition,
-        {
-          field: 'payee',
-          op: 'oneOf',
-          value: targetPayeeIds,
-          type: 'id',
-        } satisfies RuleConditionEntity,
-      ];
-    }
-
-    if (
-      drilldowns.length === 2 &&
-      drilldowns[0].field === drilldowns[1].field
-    ) {
-      const { field } = drilldowns[0];
-      return [
-        {
-          field: field === 'group' ? 'category_group' : field,
-          op: 'oneOf',
-          value: drilldowns.flatMap(drilldownIds),
-          type: 'id',
-        } satisfies RuleConditionEntity,
-      ];
-    }
-
-    return drilldowns.map(buildSingleIdCondition);
-  }
-
   // Filters the accounts page down to the transactions behind a clicked
   // node or link.
   async function onDrilldownClick(drilldowns: SankeyNodeDrilldown[]) {
@@ -828,29 +814,8 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       end,
     );
 
-    const hasCategoryDrilldown = drilldowns.some(
-      drilldown => drilldown.field === 'category',
-    );
-    const payeeCategoryIds = hasCategoryDrilldown
-      ? []
-      : [
-          ...new Set(
-            drilldowns.flatMap(drilldown => drilldown.categoryIds ?? []),
-          ),
-        ];
-
     const drilldownConditions = [
-      ...buildIdConditions(drilldowns),
-      ...(payeeCategoryIds.length > 0
-        ? [
-            {
-              field: 'category',
-              op: 'oneOf',
-              value: payeeCategoryIds,
-              type: 'id',
-            } satisfies RuleConditionEntity,
-          ]
-        : []),
+      ...buildIdConditions(drilldowns, transferPayeeIdsByAccount),
       {
         field: 'date',
         op: 'gte',

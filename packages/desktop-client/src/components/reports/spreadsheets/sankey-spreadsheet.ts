@@ -84,6 +84,7 @@ type SankeyLink = {
   target: number;
   value: number;
   tooltipInfo?: Array<{ name: string; value: number }>;
+  drilldowns?: SankeyNodeDrilldown[];
   color?: string;
 };
 
@@ -268,6 +269,8 @@ export type NodeData = {
   // Original node keys folded into this node by groupOtherCategories, when
   // this is an aggregated "Other" bucket - see getNodeDrilldown.
   otherMembers?: NodeKey[];
+  otherMembersBySource?: Map<NodeKey, NodeKey[]>;
+  otherMembersByTarget?: Map<NodeKey, NodeKey[]>;
   tooltipInfo?: Array<{ name: string; value: number }>;
   percentageLabel?: string;
   color?: string;
@@ -1611,6 +1614,15 @@ function moveToOther(
   const fromNodes = Array.from(graph).filter(([, data]) => data.to.has(key));
 
   const otherKey = getOtherKey(graph, key, globalOther);
+  // Refunds use an income-side graph node with a synthetic suffix, but the
+  // transaction filter must use the underlying expense category's real ID.
+  const drilldownMembers = key.endsWith(SpecialNodeKeys.NoPayeeSuffix)
+    ? []
+    : key.endsWith(SpecialNodeKeys.NegativeSuffix)
+      ? nodeData.type === GraphLayers.IncomeCategory
+        ? [key.slice(0, -SpecialNodeKeys.NegativeSuffix.length)]
+        : []
+      : (nodeData.otherMembers ?? [key]);
 
   // Make sure the Other node exists
   addNode(graph, otherKey, nodeData.type, 'Other');
@@ -1631,6 +1643,15 @@ function moveToOther(
   fromNodes.forEach(([fromKey, fromData]) => {
     const linkValue = fromData.to.get(key);
     if (linkValue !== undefined) {
+      if (drilldownMembers.length > 0 && otherNodeData) {
+        const membersBySource =
+          otherNodeData.otherMembersBySource ?? new Map<NodeKey, NodeKey[]>();
+        membersBySource.set(fromKey, [
+          ...(membersBySource.get(fromKey) ?? []),
+          ...drilldownMembers,
+        ]);
+        otherNodeData.otherMembersBySource = membersBySource;
+      }
       // Avoid creating self-links (otherKey -> otherKey) which can break
       // recursive layer computation.
       if (fromKey !== otherKey) {
@@ -1649,6 +1670,15 @@ function moveToOther(
     const fromData = graph.get(key);
     const linkValue = fromData?.to.get(toKey);
     if (linkValue !== undefined) {
+      if (drilldownMembers.length > 0 && otherNodeData) {
+        const membersByTarget =
+          otherNodeData.otherMembersByTarget ?? new Map<NodeKey, NodeKey[]>();
+        membersByTarget.set(toKey, [
+          ...(membersByTarget.get(toKey) ?? []),
+          ...drilldownMembers,
+        ]);
+        otherNodeData.otherMembersByTarget = membersByTarget;
+      }
       // Avoid creating self-links (otherKey -> otherKey)
       if (otherKey !== toKey) {
         addValueToLink(graph, otherKey, toKey, linkValue);
@@ -2359,6 +2389,7 @@ function getNodeDrilldown(
   key: NodeKey,
   data: NodeData,
   payeeCategoryIds: Map<NodeKey, string[]>,
+  otherMembersOverride?: NodeKey[],
 ): SankeyNodeDrilldown | undefined {
   const { type, isNegative, otherMembers } = data;
   if (
@@ -2383,15 +2414,16 @@ function getNodeDrilldown(
   if (key.endsWith(SpecialNodeKeys.OtherSuffix)) {
     // The bucket itself isn't a real entity - drill down into everything
     // it absorbed instead.
-    if (!otherMembers || otherMembers.length === 0) {
+    const members = otherMembersOverride ?? otherMembers;
+    if (!members || members.length === 0) {
       return undefined;
     }
     return {
       field: mapping.field,
-      id: otherMembers[0],
-      ids: otherMembers,
+      id: members[0],
+      ids: members,
       direction: mapping.direction,
-      ...getCategoryScope(mapping.field, otherMembers, payeeCategoryIds),
+      ...getCategoryScope(mapping.field, members, payeeCategoryIds),
     };
   }
 
@@ -2514,11 +2546,40 @@ export function convertToSankeyData(
         color = data.color;
       }
 
+      const targetData = graph.get(targetKey);
+      const sourceDrilldown = getNodeDrilldown(
+        key,
+        data,
+        payeeCategoryIds,
+        key.endsWith(SpecialNodeKeys.OtherSuffix)
+          ? (data.otherMembersByTarget?.get(targetKey) ?? [])
+          : undefined,
+      );
+      const targetDrilldown = targetData
+        ? getNodeDrilldown(
+            targetKey,
+            targetData,
+            payeeCategoryIds,
+            targetKey.endsWith(SpecialNodeKeys.OtherSuffix)
+              ? (targetData.otherMembersBySource?.get(key) ?? [])
+              : undefined,
+          )
+        : undefined;
+
       return {
         source: nodes.findIndex(n => n.key === key) ?? -1,
         target: nodes.findIndex(n => n.key === targetKey) ?? -1,
         value,
         tooltipInfo,
+        drilldowns: [
+          sourceDrilldown,
+          targetDrilldown ??
+            (sourceDrilldown && targetData
+              ? getRefundCategoryDrilldown(targetKey, targetData)
+              : undefined),
+        ].filter((drilldown): drilldown is SankeyNodeDrilldown =>
+          Boolean(drilldown),
+        ),
         color: color ?? undefined,
       };
     }),

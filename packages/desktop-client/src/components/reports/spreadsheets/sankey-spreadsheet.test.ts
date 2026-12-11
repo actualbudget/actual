@@ -1440,6 +1440,93 @@ describe('sankey-spreadsheet', () => {
         sankeyData.nodes.some(node => node.key === 'account__OTHER_BUCKET'),
       ).toBe(false);
     });
+
+    it('uses the tooltip category for a payee to income-category Other link', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'jyske-bank', GraphLayers.IncomePayee, 'Jyske Bank');
+      addNode(graph, 'other-payee', GraphLayers.IncomePayee, 'Other payee');
+      addNode(
+        graph,
+        'mine-oplevelse',
+        GraphLayers.IncomeCategory,
+        'Mine oplevelse',
+      );
+      addNode(graph, 'udlaeg', GraphLayers.IncomeCategory, 'Udlæg');
+      addNode(graph, 'loen', GraphLayers.IncomeCategory, 'Løn');
+      addNode(graph, 'small-category', GraphLayers.IncomeCategory, 'Small');
+      addNode(graph, 'large-category', GraphLayers.IncomeCategory, 'Large');
+      addValueToLink(graph, 'jyske-bank', 'mine-oplevelse', 5);
+      addValueToLink(graph, 'jyske-bank', 'udlaeg', 20);
+      addValueToLink(graph, 'jyske-bank', 'loen', 20);
+      addValueToLink(graph, 'other-payee', 'small-category', 5);
+      addValueToLink(graph, 'other-payee', 'large-category', 50);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        10,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.IncomeCategory,
+      );
+      const sourceIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'jyske-bank',
+      );
+      const otherIndex = sankeyData.nodes.findIndex(node =>
+        node.key.endsWith('__OTHER_BUCKET'),
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === sourceIndex && candidate.target === otherIndex,
+      );
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'payee', id: 'jyske-bank' }),
+        expect.objectContaining({
+          field: 'category',
+          ids: ['mine-oplevelse'],
+        }),
+      ]);
+    });
+
+    it("scopes an account to Other link to that account's categories", () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
+      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
+      addNode(graph, 'category-a', GraphLayers.Category, 'Category A');
+      addNode(graph, 'category-b', GraphLayers.Category, 'Category B');
+      addNode(graph, 'category-large', GraphLayers.Category, 'Large category');
+      addValueToLink(graph, 'account-a', 'category-a', 1);
+      addValueToLink(graph, 'account-b', 'category-b', 1);
+      addValueToLink(graph, 'account-b', 'category-large', 98);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        10,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+      );
+      const sourceIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'account-a',
+      );
+      const otherIndex = sankeyData.nodes.findIndex(node =>
+        node.key.endsWith('__OTHER_BUCKET'),
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === sourceIndex && candidate.target === otherIndex,
+      );
+
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'account', id: 'account-a' }),
+        expect.objectContaining({
+          field: 'category',
+          id: 'category-a',
+          ids: ['category-a'],
+        }),
+      ]);
+    });
   });
 
   describe('payee drilldowns via buildSankeyData', () => {
@@ -1485,6 +1572,85 @@ describe('sankey-spreadsheet', () => {
         payeeId: 'p_refund_shop',
       },
     ];
+
+    it('uses real category IDs for a payee link to grouped refunds', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...base,
+          categoryGroup: 'Expenses',
+          categoryGroupId: 'g_expense',
+          category: 'Mine oplevelser',
+          categoryId: 'mine',
+          value: 200,
+          isIncome: false,
+          isNegative: false,
+          payeeName: 'Jyske Bank',
+          payeeId: 'jyske',
+        },
+        {
+          ...base,
+          categoryGroup: 'Expenses',
+          categoryGroupId: 'g_expense',
+          category: 'Other refund',
+          categoryId: 'refund',
+          value: 200,
+          isIncome: false,
+          isNegative: false,
+          payeeName: 'Other payee',
+          payeeId: 'other',
+        },
+        {
+          ...base,
+          categoryGroup: 'Income',
+          categoryGroupId: 'g_income',
+          category: 'Udlæg',
+          categoryId: 'udlaeg',
+          value: 2000,
+          isIncome: true,
+          isNegative: false,
+          payeeName: 'Jyske Bank',
+          payeeId: 'jyske',
+        },
+        {
+          ...base,
+          categoryGroup: 'Income',
+          categoryGroupId: 'g_income',
+          category: 'Løn',
+          categoryId: 'loen',
+          value: 2000,
+          isIncome: true,
+          isNegative: false,
+          payeeName: 'Jyske Bank',
+          payeeId: 'jyske',
+        },
+      ]);
+      const data = buildSankeyData(
+        graph,
+        10,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const source = data.nodes.findIndex(node => node.key === 'jyske');
+      const target = data.nodes.findIndex(
+        node => node.key === 'income_category__OTHER_BUCKET',
+      );
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+      expect(link?.tooltipInfo).toEqual([
+        expect.objectContaining({ name: 'Mine oplevelser', value: 200 }),
+      ]);
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'payee', id: 'jyske' }),
+        expect.objectContaining({
+          field: 'category',
+          id: 'mine',
+          ids: ['mine'],
+        }),
+      ]);
+    });
 
     function payeeDrilldown(topN: number, key: string) {
       const sankeyData = buildSankeyData(

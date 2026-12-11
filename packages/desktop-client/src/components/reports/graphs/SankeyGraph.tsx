@@ -58,6 +58,7 @@ type SankeyLinkPayload = {
   target: SankeyGraphNode;
   value: number;
   color?: string;
+  drilldowns?: SankeyNodeDrilldown[];
 };
 
 // A link's two endpoint keys, stable across re-renders even if `data.nodes`/
@@ -112,11 +113,15 @@ function SankeyLink({
   // a link is drilldownable if either endpoint maps to a real entity -
   // e.g. a category -> account link filters by both, but a link into an
   // aggregated "Other" node still filters by whichever side is real
-  const drilldowns = [
-    payload.source.drilldown,
-    payload.target.drilldown ??
-      (payload.source.drilldown && payload.target.incomingLinkDrilldown),
-  ].filter((drilldown): drilldown is SankeyNodeDrilldown => Boolean(drilldown));
+  const drilldowns =
+    payload.drilldowns ??
+    [
+      payload.source.drilldown,
+      payload.target.drilldown ??
+        (payload.source.drilldown && payload.target.incomingLinkDrilldown),
+    ].filter((drilldown): drilldown is SankeyNodeDrilldown =>
+      Boolean(drilldown),
+    );
   const handleClick =
     onDrilldownClick && drilldowns.length > 0
       ? () => onDrilldownClick(drilldowns)
