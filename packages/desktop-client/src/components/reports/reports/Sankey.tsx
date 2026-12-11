@@ -1003,6 +1003,26 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     return <LoadingIndicator />;
   }
 
+  const headerActions = (
+    <>
+      <View style={{ marginRight: 4 }}>
+        <OptionsButton
+          showPercentages={showPercentages}
+          onTogglePercentages={() => setShowPercentages(v => !v)}
+          groupAccounts={groupAccounts}
+          onToggleGroupAccounts={() => setGroupAccounts(v => !v)}
+          showTransfers={showTransfers}
+          onToggleShowTransfers={() => setShowTransfers(v => !v)}
+        />
+      </View>
+      {widget && (
+        <Button variant="primary" onPress={onSaveWidget}>
+          <Trans>Save widget</Trans>
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <Page
       header={
@@ -1048,21 +1068,25 @@ function SankeyInner({ widget }: SankeyInnerProps) {
         filterExclude={['date']}
         inlineContent={
           <>
-            <View
-              style={{
-                width: 1,
-                height: 28,
-                backgroundColor: theme.pillBorderDark,
-              }}
-            />
+            {!isNarrowWidth && (
+              <View
+                style={{
+                  width: 1,
+                  height: 28,
+                  backgroundColor: theme.pillBorderDark,
+                }}
+              />
+            )}
             <GraphModeSelector mode={graphMode} onChange={setGraphMode} />
-            <View
-              style={{
-                width: 1,
-                height: 28,
-                backgroundColor: theme.pillBorderDark,
-              }}
-            />
+            {!isNarrowWidth && (
+              <View
+                style={{
+                  width: 1,
+                  height: 28,
+                  backgroundColor: theme.pillBorderDark,
+                }}
+              />
+            )}
             <PercentageSelector
               value={categoryPercentage}
               onChange={setCategoryPercentage}
@@ -1071,15 +1095,17 @@ function SankeyInner({ widget }: SankeyInnerProps) {
               value={categorySort}
               onChange={setCategorySort}
             />
-            <View
-              style={{
-                width: 1,
-                height: 28,
-                backgroundColor: theme.pillBorderDark,
-                marginRight: 10,
-                marginLeft: 10,
-              }}
-            />
+            {!isNarrowWidth && (
+              <View
+                style={{
+                  width: 1,
+                  height: 28,
+                  backgroundColor: theme.pillBorderDark,
+                  marginRight: 10,
+                  marginLeft: 10,
+                }}
+              />
+            )}
             <SvgLayers style={{ width: 12, height: 12 }} />
             <LayerSelector
               direction="from"
@@ -1106,26 +1132,18 @@ function SankeyInner({ widget }: SankeyInnerProps) {
           </>
         }
       >
-        <View style={{ marginRight: 4 }}>
-          <OptionsButton
-            showPercentages={showPercentages}
-            onTogglePercentages={() => setShowPercentages(v => !v)}
-            groupAccounts={groupAccounts}
-            onToggleGroupAccounts={() => setGroupAccounts(v => !v)}
-            showTransfers={showTransfers}
-            onToggleShowTransfers={() => setShowTransfers(v => !v)}
-          />
-        </View>
-        {widget && (
-          <Button variant="primary" onPress={onSaveWidget}>
-            <Trans>Save widget</Trans>
-          </Button>
+        {isNarrowWidth ? (
+          <SpaceBetween direction="vertical" gap={5} align="stretch">
+            {headerActions}
+          </SpaceBetween>
+        ) : (
+          headerActions
         )}
       </Header>
       <View
         style={{
           backgroundColor: theme.tableBackground,
-          padding: 20,
+          padding: isNarrowWidth ? 4 : 20,
           paddingTop: 0,
           flex: '1 0 auto',
           overflowY: 'visible',
@@ -1147,7 +1165,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
             <View
               style={{
                 backgroundColor: theme.tableBackground,
-                padding: 20,
+                padding: isNarrowWidth ? 0 : 20,
                 paddingTop: 0,
                 flex: '1 0 auto',
                 overflowY: 'auto',
@@ -1157,7 +1175,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
                 style={{
                   flexDirection: 'column',
                   flexGrow: 1,
-                  padding: 10,
+                  padding: isNarrowWidth ? 4 : 10,
                   paddingTop: 10,
                 }}
               >

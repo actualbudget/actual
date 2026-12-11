@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { theme } from '@actual-app/components/theme';
 import { css, keyframes } from '@emotion/css';
 import { t } from 'i18next';
@@ -159,6 +160,7 @@ type SankeyNodeProps = {
   containerWidth: number;
   phase: 'waiting' | 'animating' | 'done';
   showPercentages?: boolean;
+  isCompact: boolean;
   color?: string;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
   onMouseEnter?: () => void;
@@ -173,6 +175,7 @@ function SankeyNode({
   containerWidth,
   phase,
   showPercentages,
+  isCompact,
   onDrilldownClick,
   onMouseEnter,
   onMouseLeave,
@@ -192,6 +195,12 @@ function SankeyNode({
       : undefined;
 
   const fillColor = payload.color ?? theme.reportsBlue;
+  const name = payload.name || '';
+  const nameCharacters = Array.from(name);
+  const label =
+    isCompact && nameCharacters.length > 11
+      ? `${nameCharacters.slice(0, 9).join('')}..`
+      : name;
 
   const renderText = (
     text: string,
@@ -229,16 +238,18 @@ function SankeyNode({
       onMouseLeave={onMouseLeave}
     >
       <Rectangle x={x} y={y} width={width} height={height} fill={fillColor} />
-      {renderText(payload.name || '', height / 2)}
-      {renderText(
-        showPercentages && payload.percentageLabel
-          ? payload.percentageLabel
-          : format(payload.value, 'financial'),
-        height / 2 + 13,
-        11,
-        0.5,
-        privacyMode ? t('Redacted Script') : undefined,
-      )}
+      {isCompact && label !== name && <title>{name}</title>}
+      {renderText(label, height / 2 + (isCompact ? 4 : 0), isCompact ? 12 : 13)}
+      {!isCompact &&
+        renderText(
+          showPercentages && payload.percentageLabel
+            ? payload.percentageLabel
+            : format(payload.value, 'financial'),
+          height / 2 + 13,
+          11,
+          0.5,
+          privacyMode ? t('Redacted Script') : undefined,
+        )}
     </Layer>
   );
 }
@@ -260,6 +271,7 @@ export function SankeyGraph({
   onDrilldownClick,
 }: SankeyGraphProps) {
   const privacyMode = usePrivacyMode();
+  const { isNarrowWidth } = useResponsive();
   const format = useFormat();
   const [hovered, setHovered] = useState<
     { type: 'node'; key: string } | { type: 'link'; key: string } | null
@@ -315,6 +327,7 @@ export function SankeyGraph({
                     containerWidth={width}
                     phase={phase}
                     showPercentages={showPercentages}
+                    isCompact={isNarrowWidth}
                     onDrilldownClick={onDrilldownClick}
                     onMouseEnter={() =>
                       setHovered({
