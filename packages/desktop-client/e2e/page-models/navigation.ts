@@ -64,6 +64,12 @@ async function fillReactInput(locator: Locator, value: string): Promise<void> {
   }, value);
 }
 
+const SECTION_LINK_NAMES: Record<string, string | undefined> = {
+  'All accounts': 'Accounts',
+  'On budget': 'On budget',
+  'Off budget': 'Off budget',
+};
+
 export class Navigation {
   readonly page: Page;
 
@@ -72,9 +78,16 @@ export class Navigation {
   }
 
   async goToAccountPage(accountName: string) {
-    await this.page
-      .getByRole('link', { name: new RegExp(`^${accountName}`) })
-      .click();
+    const sectionLinkName = SECTION_LINK_NAMES[accountName];
+    if (sectionLinkName != null) {
+      await this.page
+        .getByRole('navigation', { name: 'Sidebar' })
+        .getByRole('link', { name: new RegExp(`^${sectionLinkName}`) })
+        .first()
+        .click();
+    } else {
+      await this.getAccountRow(accountName).click();
+    }
 
     return new AccountPage(this.page);
   }
@@ -127,7 +140,13 @@ export class Navigation {
   }
 
   async createAccount(data: AccountEntry) {
-    await this.page.getByRole('button', { name: 'Add account' }).click();
+    await this.page
+      .getByRole('button', { name: 'Add account or group' })
+      .click();
+    await this.page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Add account', exact: true })
+      .click();
 
     // Wait for the form heading to confirm it is fully mounted before
     // touching any fields.
@@ -135,15 +154,16 @@ export class Navigation {
       .getByRole('heading', { name: 'Add account' })
       .waitFor({ state: 'visible' });
 
-    await fillReactInput(this.page.getByLabel('Name'), data.name);
-    await fillReactInput(this.page.getByLabel('Balance'), String(data.balance));
+    const dialog = this.page.getByRole('dialog');
+    await fillReactInput(dialog.getByLabel('Name'), data.name);
+    await fillReactInput(dialog.getByLabel('Balance'), String(data.balance));
 
     if (data.offBudget) {
-      await this.page.getByLabel('Off budget').click();
+      await dialog.getByLabel('Off budget').click();
     }
 
     await clickReactAriaButton(
-      this.page.getByRole('button', { name: 'Create', exact: true }),
+      dialog.getByRole('button', { name: 'Create', exact: true }),
     );
 
     const accountPage = new AccountPage(this.page);
@@ -159,12 +179,12 @@ export class Navigation {
   }
 
   async rightClickAccount(accountName: string) {
-    await this.page
-      .getByRole('link', { name: new RegExp(`^${accountName}`) })
-      .click({ button: 'right' });
+    await this.getAccountRow(accountName).click({ button: 'right' });
   }
 
-  async rightClickBudgetName() {
-    await this.page.getByTestId('budget-name').click({ button: 'right' });
+  getAccountRow(accountName: string) {
+    return this.page
+      .getByRole('navigation', { name: 'Sidebar' })
+      .getByRole('row', { name: new RegExp(`^${accountName}`) });
   }
 }

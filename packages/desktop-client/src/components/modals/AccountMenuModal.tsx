@@ -7,7 +7,6 @@ import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { validateAccountName } from '#components/util/accountValidation';
 import { useAccount } from '#hooks/useAccount';
 import { useAccounts } from '#hooks/useAccounts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useNotes } from '#hooks/useNotes';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
@@ -30,7 +29,6 @@ export function AccountMenuModal({
 }: AccountMenuModalProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
-  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const account = useAccount(accountId);
   const { data: accounts = [] } = useAccounts();
   const notes = useNotes(`account-${accountId}`);
@@ -72,21 +70,19 @@ export function AccountMenuModal({
               label={t('Edit notes')}
               onPress={() => onEditNotes?.(account.id)}
             />
-            {isAccountGroupsEnabled && (
-              <MobileSheetRow
-                label={t('Set account group')}
-                onPress={() =>
-                  dispatch(
-                    pushModal({
-                      modal: {
-                        name: 'account-groups',
-                        options: { accountId: account.id },
-                      },
-                    }),
-                  )
-                }
-              />
-            )}
+            <MobileSheetRow
+              label={t('Set account group')}
+              onPress={() =>
+                dispatch(
+                  pushModal({
+                    modal: {
+                      name: 'account-groups',
+                      options: { accountId: account.id },
+                    },
+                  }),
+                )
+              }
+            />
             {onReconcile && (
               <MobileSheetRow
                 label={t('Reconcile')}
