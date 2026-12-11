@@ -678,7 +678,7 @@ Get the automations of a category. Returns an empty list when the category has n
 
 <Method name="setCategoryAutomations" args={[{ name: 'categoryId', type: 'id' }, { name: 'automations', type: 'Automation[]' }]} returns="Promise<null>" />
 
-Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and template lines in its note are no longer used. The goal for the current month is updated to match.
+Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and the template and cleanup lines are removed from its note, along with any text written directly above a template line. A note with a line that cannot be read is left as it is. The goal for the current month is updated to match.
 
 #### `getCategoryAutomationCleanup`
 
@@ -973,7 +973,7 @@ await api.getScheduleDates(
 
 ## Notes
 
-Notes can be attached to any entity (categories, budget months, etc.) by ID. They are also used to define budget templates and savings goals (e.g. `#template 250`, `#goal 1000`).
+Notes can be attached to any entity (categories, budget months, etc.) by ID. Template lines in a category note (e.g. `#template 250`, `#goal 1000`) are only used while the category has not been moved to [budget automations](../experimental/budget-automation.md).
 
 #### `getNote`
 

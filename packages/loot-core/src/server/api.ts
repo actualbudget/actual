@@ -51,7 +51,7 @@ import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
 import { isTrackingBudget } from './budget/actions';
 import { CategoryTemplateContext } from './budget/category-template-context';
-import { getCategoriesWithTemplates } from './budget/template-notes';
+import { getNoteTemplates } from './budget/text-templates';
 import * as cloudStorage from './cloud-storage';
 import type { RemoteFile } from './cloud-storage';
 import * as db from './db';
@@ -147,7 +147,7 @@ async function getCategoryTemplates(debug, categoryId) {
       ? ((await handlers['budget/get-category-automations'](categoryId))[
           categoryId
         ] ?? [])
-      : ((await getCategoriesWithTemplates([categoryId]))[0]?.templates ?? []);
+      : ((await getNoteTemplates([categoryId]))[0]?.templates ?? []);
   if (templates.length === 0) {
     throw APIError(`${debug}: category "${categoryId}" has no template`);
   }
@@ -782,7 +782,7 @@ handlers['api/category-automations-set'] = withMutation(async function ({
   }
   await handlers['budget/set-category-automations']({
     categoriesWithTemplates: [{ id: categoryId, templates }],
-    source: 'ui',
+    settings: { source: 'ui' },
     month: monthUtils.currentMonth(),
   });
 });
@@ -834,7 +834,7 @@ handlers['api/category-automation-cleanup-set'] = withMutation(async function ({
         cleanup: rows,
       },
     ],
-    source: 'ui',
+    settings: { source: 'ui' },
   });
 });
 

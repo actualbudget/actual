@@ -85,14 +85,13 @@ export function CategoryAutomationButton({
   const month = monthsContext?.months?.[0];
 
   const goalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const goalTemplatesUIEnabled = useFeatureFlag('goalTemplatesUIEnabled');
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const { data: categoriesData } = useCategories();
   const hasAutomations =
     category.template_settings?.source === 'ui' &&
     (!!category.goal_def?.length || !!category.cleanup_def?.length);
 
-  if (!goalTemplatesEnabled || !goalTemplatesUIEnabled) {
+  if (!goalTemplatesEnabled) {
     return null;
   }
 
