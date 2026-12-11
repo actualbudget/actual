@@ -314,6 +314,19 @@ describe('Condition', () => {
     expect(cond.eval({ notes: 'foo' })).toBe(false);
   });
 
+  test('matches keeps uppercase regex escapes', () => {
+    let cond = new Condition('matches', 'notes', '^\\D+$', null);
+    expect(cond.eval({ notes: 'Coffee' })).toBe(true);
+    expect(cond.eval({ notes: 'Order 12345' })).toBe(false);
+
+    cond = new Condition('matches', 'notes', '^\\S+$', null);
+    expect(cond.eval({ notes: 'one' })).toBe(true);
+    expect(cond.eval({ notes: 'two words' })).toBe(false);
+
+    cond = new Condition('matches', 'notes', '^FO*$', null);
+    expect(cond.eval({ notes: 'foo' })).toBe(true);
+  });
+
   test('number validates value', () => {
     new Condition('isapprox', 'amount', 34, null);
 

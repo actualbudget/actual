@@ -151,6 +151,13 @@ export const CONDITION_TYPES = {
         return value;
       }
 
+      if (op === 'matches') {
+        // Keep escapes like \D and \S as written: lowercasing them flips their meaning
+        return value.replace(/\\.|[^\\]+/g, part =>
+          part[0] === '\\' ? part : part.toLowerCase(),
+        );
+      }
+
       return value.toLowerCase();
     },
   },
