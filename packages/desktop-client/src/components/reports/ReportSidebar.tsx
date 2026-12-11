@@ -31,6 +31,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
 
 import { CategorySelector } from './CategorySelector';
+import { DayMonthSelect } from './DayMonthSelect';
 import { defaultsList, disabledList } from './disabledList';
 import { getLiveRange } from './getLiveRange';
 import { getIntervalFormat, ReportOptions } from './ReportOptions';
@@ -122,6 +123,28 @@ export function ReportSidebar({
   const locale = useLocale();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
+  // Takes 'MM-dd' values. An end before the start wraps into the next year.
+  const onChangeRollingWindow = (
+    startDayMonth: string,
+    endDayMonth: string,
+  ) => {
+    const year = Number(monthUtils.currentDay().slice(0, 4));
+    const endYear = endDayMonth >= startDayMonth ? year : year + 1;
+    onChangeDates(
+      ...getLiveRange(
+        'Rolling window',
+        earliestTransaction,
+        latestTransaction,
+        customReportItems.includeCurrentInterval,
+        firstDayOfWeekIdx,
+        {
+          start: `${year}-${startDayMonth}`,
+          end: `${endYear}-${endDayMonth}`,
+        },
+      ),
+    );
+  };
+
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef(null);
 
@@ -136,6 +159,10 @@ export function ReportSidebar({
         latestTransaction,
         customReportItems.includeCurrentInterval,
         firstDayOfWeekIdx,
+        {
+          start: customReportItems.startDate,
+          end: customReportItems.endDate,
+        },
       ),
     );
   };
@@ -681,7 +708,62 @@ export function ReportSidebar({
                 </Tooltip>
               )}
           </View>
-        ) : (
+        ) : null}
+        {!customReportItems.isDateStatic &&
+          customReportItems.dateRange === 'Rolling window' && (
+            <>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  padding: 5,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ width: 50, textAlign: 'right', marginRight: 5 }}>
+                  <Trans>From:</Trans>
+                </Text>
+                <DayMonthSelect
+                  value={customReportItems.startDate.slice(5)}
+                  onChange={value =>
+                    onChangeRollingWindow(
+                      value,
+                      customReportItems.endDate.slice(5),
+                    )
+                  }
+                />
+              </View>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  padding: 5,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ width: 50, textAlign: 'right', marginRight: 5 }}>
+                  <Trans>To:</Trans>
+                </Text>
+                <DayMonthSelect
+                  value={customReportItems.endDate.slice(5)}
+                  onChange={value =>
+                    onChangeRollingWindow(
+                      customReportItems.startDate.slice(5),
+                      value,
+                    )
+                  }
+                />
+              </View>
+              <Text
+                style={{
+                  ...styles.verySmallText,
+                  color: theme.pageTextLight,
+                  padding: 5,
+                }}
+              >
+                <Trans>The window moves forward a year at a time.</Trans>
+              </Text>
+            </>
+          )}
+        {customReportItems.isDateStatic && (
           <>
             <View
               style={{

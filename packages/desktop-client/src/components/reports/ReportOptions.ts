@@ -244,6 +244,17 @@ const dateRangeOptions: dateRangeProps[] = [
     Quarterly: true,
     Yearly: true,
   },
+  {
+    description: t('Rolling window'),
+    key: 'Rolling window',
+    name: 'rollingWindow',
+    type: 'Month',
+    Daily: false,
+    Weekly: true,
+    Monthly: true,
+    Quarterly: true,
+    Yearly: true,
+  },
 ];
 
 type intervalOptionsProps = {

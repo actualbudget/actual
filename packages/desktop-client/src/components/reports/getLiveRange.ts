@@ -1,6 +1,7 @@
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { TimeFrame } from '@actual-app/core/types/models';
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
+import { addYears } from 'date-fns';
 
 import { ReportOptions } from './ReportOptions';
 import { getSpecificRange, validateRange } from './reportRanges';
@@ -11,11 +12,24 @@ export function getLiveRange(
   latestTransaction: string,
   includeCurrentInterval: boolean,
   firstDayOfWeekIdx?: SyncedPrefs['firstDayOfWeekIdx'],
+  // The saved dates the rolling window is anchored to
+  rollingWindow?: { start: string; end: string },
 ): [string, string, TimeFrame['mode']] {
   let dateStart = earliestTransaction;
   let dateEnd = latestTransaction;
   const rangeName = ReportOptions.dateRangeMap.get(cond);
   switch (rangeName) {
+    case 'rollingWindow': {
+      // Not clamped to the earliest transaction: the saved dates are the
+      // anchor for the window, so clamping would shift it permanently.
+      if (rollingWindow) {
+        [dateStart, dateEnd] = rollDateWindow(
+          rollingWindow.start,
+          rollingWindow.end,
+        );
+      }
+      break;
+    }
     case 'yearToDate': {
       [dateStart, dateEnd] = validateRange(
         earliestTransaction,
@@ -108,4 +122,20 @@ export function getLiveRange(
   }
 
   return [dateStart, dateEnd, 'sliding-window'];
+}
+
+// Moves the window by whole years so that it is the most recent occurrence
+// that has already started, e.g. a 6 Apr - 5 Apr window viewed on 1 Jan 2017
+// becomes 2016-04-06 - 2017-04-05.
+export function rollDateWindow(start: string, end: string): [string, string] {
+  const today = monthUtils.currentDay();
+  const shift = (date: string, years: number) =>
+    monthUtils.dayFromDate(addYears(monthUtils.parseDate(date), years));
+
+  let years = Number(today.slice(0, 4)) - Number(start.slice(0, 4));
+  if (shift(start, years) > today) {
+    years -= 1;
+  }
+
+  return [shift(start, years), shift(end, years)];
 }
