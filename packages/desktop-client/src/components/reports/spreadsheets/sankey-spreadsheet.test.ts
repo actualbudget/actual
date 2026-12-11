@@ -1855,7 +1855,26 @@ describe('sankey-spreadsheet', () => {
     });
 
     it('scopes a payee Other bucket to the categories of its members', () => {
-      const drilldown = payeeDrilldown(1, 'payee__OTHER_BUCKET');
+      const graph = createTransactionsGraph([
+        ...entries,
+        {
+          ...entries[0],
+          value: 1_000_000,
+          payeeName: 'Large deposit',
+          payeeId: 'p_large_deposit',
+        },
+      ]);
+      const sankeyData = buildSankeyData(
+        graph,
+        1,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const drilldown = sankeyData.nodes.find(
+        node => node.key === 'payee__OTHER_BUCKET',
+      )?.drilldown;
 
       expect(drilldown?.ids).toHaveLength(2);
       expect(drilldown?.ids).toEqual(
