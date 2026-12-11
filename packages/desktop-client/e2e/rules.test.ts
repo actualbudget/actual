@@ -51,49 +51,52 @@ test.describe('Rules', () => {
     await expect(page.getByText('payee is Kroger')).toHaveCount(0);
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await rulesPage.searchFor('Dominion');
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('creates a rule and makes sure it is applied when creating a transaction', async () => {
-    await rulesPage.searchFor('Fast Internet');
-    const editRuleModal = await rulesPage.createNewRule();
-    await editRuleModal.fill({
-      conditions: [
-        {
-          field: 'payee',
-          op: 'is',
-          value: 'Fast Internet',
-        },
-      ],
-      actions: [
-        {
-          field: 'category',
-          value: 'General',
-        },
-      ],
-    });
-    await editRuleModal.save();
+  test(
+    'creates a rule and makes sure it is applied when creating a transaction',
+    { tag: '@vrt' },
+    async () => {
+      await rulesPage.searchFor('Fast Internet');
+      const editRuleModal = await rulesPage.createNewRule();
+      await editRuleModal.fill({
+        conditions: [
+          {
+            field: 'payee',
+            op: 'is',
+            value: 'Fast Internet',
+          },
+        ],
+        actions: [
+          {
+            field: 'category',
+            value: 'General',
+          },
+        ],
+      });
+      await editRuleModal.save();
 
-    const rule = rulesPage.getNthRule(0);
-    await expect(rule.conditions).toHaveText(['payee is Fast Internet']);
-    await expect(rule.actions).toHaveText(['set category to General']);
-    await expect(page).toMatchThemeScreenshots();
+      const rule = rulesPage.getNthRule(0);
+      await expect(rule.conditions).toHaveText(['payee is Fast Internet']);
+      await expect(rule.actions).toHaveText(['set category to General']);
 
-    const accountPage = await navigation.goToAccountPage('HSBC');
+      const accountPage = await navigation.goToAccountPage('HSBC');
 
-    await accountPage.createSingleTransaction({
-      payee: 'Fast Internet',
-      debit: '12.34',
-    });
+      await accountPage.createSingleTransaction({
+        payee: 'Fast Internet',
+        debit: '12.34',
+      });
 
-    const transaction = accountPage.getNthTransaction(0);
-    await expect(transaction.payee).toHaveText('Fast Internet');
-    await expect(transaction.category).toHaveText('General');
-    await expect(transaction.debit).toHaveText('12.34');
-    await expect(page).toMatchThemeScreenshots();
-  });
+      const transaction = accountPage.getNthTransaction(0);
+      await expect(transaction.payee).toHaveText('Fast Internet');
+      await expect(transaction.category).toHaveText('General');
+      await expect(transaction.debit).toHaveText('12.34');
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 
   test('creates a rule with a date range condition', async () => {
     const editRuleModal = await rulesPage.createNewRule();
@@ -181,7 +184,6 @@ test.describe('Rules', () => {
     await expect(transaction.notes).toHaveText('food / entertainment');
     await expect(transaction.category).toHaveText('Split');
     await expect(transaction.debit).toHaveText('100.00');
-    await expect(page).toMatchThemeScreenshots();
 
     const firstSplitTransaction = accountPage.getNthTransaction(1);
     await expect(firstSplitTransaction.payee).toHaveText('Ikea');

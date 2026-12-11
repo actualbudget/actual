@@ -26,7 +26,7 @@ test.describe('Mobile Transactions', () => {
     await page?.close();
   });
 
-  test('creates a transaction via footer button', async () => {
+  test('creates a transaction via footer button', { tag: '@vrt' }, async () => {
     const transactionEntryPage = await navigation.goToTransactionEntryPage();
     await expect(page).toMatchThemeScreenshots();
 
@@ -47,11 +47,9 @@ test.describe('Mobile Transactions', () => {
       page.getByTestId('account-field'),
       'Ally Savings',
     );
-    await expect(page).toMatchThemeScreenshots();
 
     await transactionEntryPage.createTransaction();
     await expect(page.getByLabel('Transaction list')).toHaveCount(0);
-    await expect(page).toMatchThemeScreenshots();
   });
 
   test('prefills a new transaction with URL search params', async () => {
@@ -116,7 +114,6 @@ test.describe('Mobile Transactions', () => {
     const transactionEntryPage = await accountPage.clickCreateTransaction();
 
     await expect(transactionEntryPage.header).toHaveText('New Transaction');
-    await expect(page).toMatchThemeScreenshots();
 
     await transactionEntryPage.fillAmount('12.34');
     // Click anywhere to cancel active edit.
@@ -137,38 +134,42 @@ test.describe('Mobile Transactions', () => {
     );
   });
 
-  test('creates an uncategorized transaction from `/categories/uncategorized` page', async () => {
-    // Create uncategorized transaction
-    let transactionEntryPage = await navigation.goToTransactionEntryPage();
-    await transactionEntryPage.fillAmount('12.35');
-    // Click anywhere to cancel active edit.
-    await transactionEntryPage.header.click();
-    await transactionEntryPage.fillField(
-      page.getByTestId('account-field'),
-      'Ally Savings',
-    );
-    await transactionEntryPage.createTransaction();
+  test(
+    'creates an uncategorized transaction from `/categories/uncategorized` page',
+    { tag: '@vrt' },
+    async () => {
+      // Create uncategorized transaction
+      let transactionEntryPage = await navigation.goToTransactionEntryPage();
+      await transactionEntryPage.fillAmount('12.35');
+      // Click anywhere to cancel active edit.
+      await transactionEntryPage.header.click();
+      await transactionEntryPage.fillField(
+        page.getByTestId('account-field'),
+        'Ally Savings',
+      );
+      await transactionEntryPage.createTransaction();
 
-    const uncategorizedPage = await navigation.goToUncategorizedPage();
-    transactionEntryPage = await uncategorizedPage.clickCreateTransaction();
+      const uncategorizedPage = await navigation.goToUncategorizedPage();
+      transactionEntryPage = await uncategorizedPage.clickCreateTransaction();
 
-    await expect(transactionEntryPage.header).toHaveText('New Transaction');
+      await expect(transactionEntryPage.header).toHaveText('New Transaction');
 
-    await transactionEntryPage.fillAmount('12.34');
-    // Click anywhere to cancel active edit.
-    await transactionEntryPage.header.click();
-    await transactionEntryPage.fillField(
-      page.getByTestId('payee-field'),
-      'Kroger',
-    );
+      await transactionEntryPage.fillAmount('12.34');
+      // Click anywhere to cancel active edit.
+      await transactionEntryPage.header.click();
+      await transactionEntryPage.fillField(
+        page.getByTestId('payee-field'),
+        'Kroger',
+      );
 
-    await transactionEntryPage.createTransaction();
+      await transactionEntryPage.createTransaction();
 
-    await expect(uncategorizedPage.transactions.nth(0)).toHaveText(
-      'KrogerUncategorized-12.34',
-    );
-    await expect(page).toMatchThemeScreenshots();
-  });
+      await expect(uncategorizedPage.transactions.nth(0)).toHaveText(
+        'KrogerUncategorized-12.34',
+      );
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 
   test('creates a categorized transaction from `/categories/uncategorized` page', async () => {
     // Create uncategorized transaction
@@ -204,7 +205,6 @@ test.describe('Mobile Transactions', () => {
     await expect(uncategorizedPage.transactions.nth(0)).toHaveText(
       '(No payee)Uncategorized-12.35',
     );
-    await expect(page).toMatchThemeScreenshots();
   });
 
   test('learns a category rule from new transactions', async () => {

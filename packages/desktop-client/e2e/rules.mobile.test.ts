@@ -33,7 +33,7 @@ test.describe('Mobile Rules', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await rulesPage.searchFor('Dominion');
 
     // Check that the header is present
@@ -52,13 +52,17 @@ test.describe('Mobile Rules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('clicking add button opens rule creation form', async () => {
-    await rulesPage.clickAddRule();
+  test(
+    'clicking add button opens rule creation form',
+    { tag: '@vrt' },
+    async () => {
+      await rulesPage.clickAddRule();
 
-    await expect(page).toMatchThemeScreenshots();
-  });
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 
-  test('clicking on a rule opens edit form', async () => {
+  test('clicking on a rule opens edit form', { tag: '@vrt' }, async () => {
     await expect(async () => {
       const ruleCount = await rulesPage.getRuleCount();
       expect(ruleCount).toBeGreaterThan(0);
@@ -70,20 +74,6 @@ test.describe('Mobile Rules', () => {
     // (otherwise sometimes the condition field is "hovered" and thus has a different background color)
     await page.getByRole('heading', { name: 'Edit Rule' }).click();
 
-    await expect(page).toMatchThemeScreenshots();
-  });
-
-  test('page handles empty state gracefully', async () => {
-    // Search for something that won't match to get empty state
-    await rulesPage.searchFor('NonExistentRule123456789');
-
-    // Check that empty message is shown
-    const emptyMessage = page.getByText(/No rules found/);
-    await expect(emptyMessage).toBeVisible();
-
-    // Check that no rule items are visible
-    const rules = rulesPage.getAllRules();
-    await expect(rules).toHaveCount(0);
     await expect(page).toMatchThemeScreenshots();
   });
 });

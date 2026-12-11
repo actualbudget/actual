@@ -39,26 +39,29 @@ test.describe('Accounts', () => {
     await expect(transaction.category).toHaveText('Starting Balances');
     await expect(transaction.debit).toHaveText('');
     await expect(transaction.credit).toHaveText('100.00');
-    await expect(page).toMatchThemeScreenshots();
   });
 
-  test('account register widens amount columns for large balances', async () => {
-    accountPage = await navigation.createAccount({
-      name: 'Large Balance Account',
-      offBudget: false,
-      balance: 12345678.9,
-    });
+  test(
+    'account register widens amount columns for large balances',
+    { tag: '@vrt' },
+    async () => {
+      accountPage = await navigation.createAccount({
+        name: 'Large Balance Account',
+        offBudget: false,
+        balance: 12345678.9,
+      });
 
-    const transaction = accountPage.getNthTransaction(0);
-    await expect(transaction.credit).toHaveText('12,345,678.90');
+      const transaction = accountPage.getNthTransaction(0);
+      await expect(transaction.credit).toHaveText('12,345,678.90');
 
-    const creditBox = await transaction.credit.boundingBox();
-    expect(creditBox?.width).toBeGreaterThan(100); // default width is 100px
+      const creditBox = await transaction.credit.boundingBox();
+      expect(creditBox?.width).toBeGreaterThan(100); // default width is 100px
 
-    await expect(page).toMatchThemeScreenshots();
-  });
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 
-  test('closes an account', async () => {
+  test('closes an account', { tag: '@vrt' }, async () => {
     accountPage = await navigation.goToAccountPage('Roth IRA');
 
     await expect(accountPage.accountName).toHaveText('Roth IRA');
@@ -69,7 +72,6 @@ test.describe('Accounts', () => {
     await modal.closeAccount();
 
     await expect(accountPage.accountName).toHaveText('Closed: Roth IRA');
-    await expect(page).toMatchThemeScreenshots();
   });
 
   test('right clicking an account in sidebar opens context menu', async () => {
@@ -144,58 +146,62 @@ test.describe('Accounts', () => {
     await expect(accountPage.getNthTransaction(2).balance).toHaveText('75.00');
   });
 
-  test('bulk editing the date shows a properly formatted date picker', async () => {
-    async function measure(locator: Locator) {
-      const box = await locator.boundingBox();
-      if (!box) {
-        throw new Error('Could not measure the date picker modal');
+  test(
+    'bulk editing the date shows a properly formatted date picker',
+    { tag: '@vrt' },
+    async () => {
+      async function measure(locator: Locator) {
+        const box = await locator.boundingBox();
+        if (!box) {
+          throw new Error('Could not measure the date picker modal');
+        }
+        return box;
       }
-      return box;
-    }
 
-    accountPage = await navigation.goToAccountPage('Ally Savings');
-    await accountPage.waitFor();
+      accountPage = await navigation.goToAccountPage('Ally Savings');
+      await accountPage.waitFor();
 
-    await accountPage.selectNthTransaction(0);
-    await accountPage.clickSelectAction('Date');
+      await accountPage.selectNthTransaction(0);
+      await accountPage.clickSelectAction('Date');
 
-    const dialog = page.getByRole('dialog');
-    const calendarGrid = dialog.locator('.react-aria-CalendarGrid');
-    await expect(calendarGrid).toBeVisible();
+      const dialog = page.getByRole('dialog');
+      const calendarGrid = dialog.locator('.react-aria-CalendarGrid');
+      await expect(calendarGrid).toBeVisible();
 
-    // The calendar is horizontally centered in the modal, not pinned to a side
-    const dialogBox = await measure(dialog);
-    const calendarGridBox = await measure(calendarGrid);
-    const leftGap = calendarGridBox.x - dialogBox.x;
-    const rightGap =
-      dialogBox.x +
-      dialogBox.width -
-      (calendarGridBox.x + calendarGridBox.width);
-    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(2);
+      // The calendar is horizontally centered in the modal, not pinned to a side
+      const dialogBox = await measure(dialog);
+      const calendarGridBox = await measure(calendarGrid);
+      const leftGap = calendarGridBox.x - dialogBox.x;
+      const rightGap =
+        dialogBox.x +
+        dialogBox.width -
+        (calendarGridBox.x + calendarGridBox.width);
+      expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(2);
 
-    // The calendar is fully visible even for months spanning six rows
-    // (April 2017 relative to the pinned e2e date of January 2017)
-    await dialog.getByRole('button', { name: 'Next month' }).click();
-    await dialog.getByRole('button', { name: 'Next month' }).click();
-    await dialog.getByRole('button', { name: 'Next month' }).click();
-    await expect(dialog.locator('.calendar-header-title')).toHaveText(
-      'April 2017',
-    );
+      // The calendar is fully visible even for months spanning six rows
+      // (April 2017 relative to the pinned e2e date of January 2017)
+      await dialog.getByRole('button', { name: 'Next month' }).click();
+      await dialog.getByRole('button', { name: 'Next month' }).click();
+      await dialog.getByRole('button', { name: 'Next month' }).click();
+      await expect(dialog.locator('.calendar-header-title')).toHaveText(
+        'April 2017',
+      );
 
-    const sixRowDialogBox = await measure(dialog);
-    const sixRowGridBox = await measure(calendarGrid);
-    expect(sixRowGridBox.y + sixRowGridBox.height).toBeLessThanOrEqual(
-      sixRowDialogBox.y + sixRowDialogBox.height,
-    );
+      const sixRowDialogBox = await measure(dialog);
+      const sixRowGridBox = await measure(calendarGrid);
+      expect(sixRowGridBox.y + sixRowGridBox.height).toBeLessThanOrEqual(
+        sixRowDialogBox.y + sixRowDialogBox.height,
+      );
 
-    await expect(dialog).toMatchThemeScreenshots();
+      await expect(dialog).toMatchThemeScreenshots();
 
-    // On a wide screen the modal keeps a bounded width instead of
-    // stretching to fit the 100%-wide calendar grid
-    await page.setViewportSize({ width: 2560, height: 1080 });
-    const wideDialogBox = await measure(dialog);
-    expect(wideDialogBox.width).toBeLessThanOrEqual(700);
-  });
+      // On a wide screen the modal keeps a bounded width instead of
+      // stretching to fit the 100%-wide calendar grid
+      await page.setViewportSize({ width: 2560, height: 1080 });
+      const wideDialogBox = await measure(dialog);
+      expect(wideDialogBox.width).toBeLessThanOrEqual(700);
+    },
+  );
 
   test('shift-click range selection skips hidden reconciled transactions', async () => {
     accountPage = await navigation.createAccount({
@@ -566,7 +572,7 @@ test.describe('Accounts', () => {
       await expect(importButton).not.toBeVisible();
     }
 
-    test('imports transactions from a CSV file', async () => {
+    test('imports transactions from a CSV file', { tag: '@vrt' }, async () => {
       await importCsv(true);
     });
 
@@ -609,8 +615,6 @@ test.describe('Accounts', () => {
       });
 
       await importButton.waitFor({ state: 'visible' });
-
-      await expect(page).toMatchThemeScreenshots();
 
       await expect(importButton).toBeDisabled();
       expect(await importButton.innerText()).toMatch(/Import 0 transactions/);

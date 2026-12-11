@@ -31,7 +31,7 @@ test.describe('Mobile Bank Sync', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await bankSyncPage.waitToLoad();
 
     await expect(
@@ -47,13 +47,13 @@ test.describe('Mobile Bank Sync', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('searches for accounts', async () => {
+  test('searches for accounts', { tag: '@vrt' }, async () => {
     await bankSyncPage.searchFor('Checking');
     await expect(bankSyncPage.searchBox).toHaveValue('Checking');
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('page handles empty state gracefully', async () => {
+  test('page handles empty state gracefully', { tag: '@vrt' }, async () => {
     await bankSyncPage.searchFor('NonExistentAccount123456789');
 
     const emptyMessage = page.getByText(/No accounts found/);
