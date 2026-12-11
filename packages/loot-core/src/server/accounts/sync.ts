@@ -813,6 +813,29 @@ export async function reconcileTransactions(
   };
 }
 
+type FuzzyMatchCandidate = Pick<
+  db.DbViewTransaction,
+  'id' | 'parent_id' | 'date' | 'payee'
+>;
+
+type FuzzyMatchStep = {
+  trans: { date: string; payee?: string | null };
+  match: unknown;
+  fuzzyDataset: FuzzyMatchCandidate[] | null;
+};
+
+function getFuzzyMatchDistance(
+  transactionDate: string,
+  candidate: Pick<db.DbViewTransaction, 'date'>,
+): number {
+  return Math.abs(
+    dateFns.differenceInMilliseconds(
+      dateFns.parseISO(transactionDate),
+      dateFns.parseISO(db.fromDateRepr(candidate.date)),
+    ),
+  );
+}
+
 // Ranks fuzzy-match candidates by distance from transaction date, nearest first.
 // On a same-distance tie, a candidate that already carries its own imported_id
 // (from a previous, unrelated sync) ranks after one that doesn't. Without this
@@ -823,18 +846,8 @@ export function compareFuzzyMatchCandidates(
   a: Pick<db.DbViewTransaction, 'date' | 'imported_id'>,
   b: Pick<db.DbViewTransaction, 'date' | 'imported_id'>,
 ): number {
-  const aDistance = Math.abs(
-    dateFns.differenceInMilliseconds(
-      dateFns.parseISO(transactionDate),
-      dateFns.parseISO(db.fromDateRepr(a.date)),
-    ),
-  );
-  const bDistance = Math.abs(
-    dateFns.differenceInMilliseconds(
-      dateFns.parseISO(transactionDate),
-      dateFns.parseISO(db.fromDateRepr(b.date)),
-    ),
-  );
+  const aDistance = getFuzzyMatchDistance(transactionDate, a);
+  const bDistance = getFuzzyMatchDistance(transactionDate, b);
   const aHasImportedId = Number(a.imported_id != null);
   const bHasImportedId = Number(b.imported_id != null);
   return aDistance - bDistance || aHasImportedId - bHasImportedId;
@@ -1014,41 +1027,62 @@ export async function matchTransactions(
   // matching always happens first, i.e. a transaction should match
   // match with low fidelity if a later transaction is going to match
   // the same one with high fidelity.
-  const transactionsStep2 = transactionsStep1.map(data => {
-    if (!data.match && data.fuzzyDataset) {
-      // Try to find one where the payees match.
-      const match = data.fuzzyDataset.find(
-        row =>
-          !hasMatched.has(row.id) &&
-          !exactMatchedParentIds.has(row.parent_id) &&
-          data.trans.payee === row.payee,
-      );
-
-      if (match) {
-        hasMatched.add(match.id);
-        return { ...data, match };
-      }
-    }
-    return data;
-  });
+  const transactionsStep2 = assignFuzzyMatches(
+    transactionsStep1,
+    (data, row) => data.trans.payee === row.payee,
+  );
 
   // The final fuzzy matching pass. This is the lowest fidelity
   // matching: it just find the first transaction that hasn't been
   // matched yet. Remember the dataset only contains transactions
   // around the same date with the same amount.
-  const transactionsStep3 = transactionsStep2.map(data => {
-    if (!data.match && data.fuzzyDataset) {
-      const match = data.fuzzyDataset.find(
-        row =>
-          !hasMatched.has(row.id) && !exactMatchedParentIds.has(row.parent_id),
-      );
-      if (match) {
-        hasMatched.add(match.id);
-        return { ...data, match };
+  const transactionsStep3 = assignFuzzyMatches(transactionsStep2, () => true);
+
+  // Within a pass, candidate pairs are assigned nearest date first across
+  // the whole import rather than in import order. Otherwise a transaction
+  // earlier in the import (bank sync is newest first) can claim an existing
+  // transaction days away that is an exact-date match for a later one,
+  // which then gets added as a duplicate.
+  function assignFuzzyMatches<T extends FuzzyMatchStep>(
+    transactionsStep: T[],
+    isEligible: (data: T, row: FuzzyMatchCandidate) => boolean,
+  ): T[] {
+    const candidatePairs = transactionsStep.flatMap((data, index) =>
+      data.match || !data.fuzzyDataset
+        ? []
+        : data.fuzzyDataset
+            .filter(row => isEligible(data, row))
+            .map((row, rank) => ({
+              index,
+              rank,
+              row,
+              distance: getFuzzyMatchDistance(data.trans.date, row),
+            })),
+    );
+
+    // Ties keep the previous order: import order, then the dataset's own
+    // ranking (which prefers candidates without an imported_id).
+    candidatePairs.sort(
+      (a, b) => a.distance - b.distance || a.index - b.index || a.rank - b.rank,
+    );
+
+    const matches = new Map<number, FuzzyMatchCandidate>();
+    for (const { index, row } of candidatePairs) {
+      if (
+        matches.has(index) ||
+        hasMatched.has(row.id) ||
+        exactMatchedParentIds.has(row.parent_id)
+      ) {
+        continue;
       }
+      hasMatched.add(row.id);
+      matches.set(index, row);
     }
-    return data;
-  });
+
+    return transactionsStep.map((data, index) =>
+      matches.has(index) ? { ...data, match: matches.get(index) } : data,
+    );
+  }
 
   return {
     payeesToCreate,

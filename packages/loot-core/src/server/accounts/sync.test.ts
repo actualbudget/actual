@@ -986,6 +986,96 @@ describe('Account sync', () => {
       expect(transactions[0].amount).toBe(-1239);
     },
   );
+
+  test('bank sync adds a same-amount transaction when the earlier one is still reported', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'earlier',
+      account: id,
+      amount: -5000,
+      date: '2024-04-01',
+      imported_id: 'trans_a',
+    });
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'trans_b',
+          transactionAmount: { amount: '-50.00' },
+          date: '2024-04-08',
+          payeeName: 'Transfer',
+          booked: true,
+        },
+        {
+          transactionId: 'trans_a',
+          transactionAmount: { amount: '-50.00' },
+          date: '2024-04-01',
+          payeeName: 'Transfer',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    expect(result.added).toHaveLength(1);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'earlier').imported_id).toBe(
+      'trans_a',
+    );
+    expect(transactions.find(t => t.imported_id === 'trans_b')).toMatchObject({
+      amount: -5000,
+    });
+  });
+
+  test('bank sync fuzzy-matches each transaction to its closest-dated candidate', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'earlier',
+      account: id,
+      amount: -5000,
+      date: '2024-04-01',
+      imported_id: 'trans_a',
+    });
+
+    // The provider re-issued the earlier transaction under a new id
+    // (trans_a2) in the same download that brings a new transaction of the
+    // same amount a week later. Downloads are newest first, so trans_b is
+    // fuzzy-matched first.
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'trans_b',
+          transactionAmount: { amount: '-50.00' },
+          date: '2024-04-08',
+          payeeName: 'Transfer',
+          booked: true,
+        },
+        {
+          transactionId: 'trans_a2',
+          transactionAmount: { amount: '-50.00' },
+          date: '2024-04-01',
+          payeeName: 'Transfer',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    expect(result.added).toHaveLength(1);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'earlier')).toMatchObject({
+      imported_id: 'trans_a2',
+      date: 20240401,
+    });
+    expect(transactions.find(t => t.imported_id === 'trans_b')).toMatchObject({
+      amount: -5000,
+      date: 20240408,
+    });
+  });
 });
 
 describe('SimpleFin batch sync', () => {
