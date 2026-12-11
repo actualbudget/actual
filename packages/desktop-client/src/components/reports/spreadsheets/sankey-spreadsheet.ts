@@ -739,61 +739,74 @@ async function fetchCategoryData(
   end: string,
   groupAccounts: boolean,
 ): Promise<CategoryEntry[]> {
-  const nested = await Promise.all(
-    categoryGroups.map(async (categoryGroup: CategoryGroupEntity) => {
-      const entries = await Promise.all(
-        (categoryGroup.categories || []).map(async category => {
-          const results = await aqlQuery(
-            q('transactions')
-              .filter({ [conditionsOpKey]: filters })
-              .filter({
-                $and: [
-                  { date: { $gte: monthUtils.firstDayOfMonth(start) } },
-                  { date: { $lte: monthUtils.lastDayOfMonth(end) } },
-                ],
-              })
-              .filter({ category: category.id, 'account.offbudget': false })
-              .groupBy([
-                { $id: '$category' },
-                { $id: '$account' },
-                { $id: '$payee' },
-              ])
-              .select([
-                { accountId: { $id: '$account.id' } },
-                { accountName: { $id: '$account.name' } },
-                { amount: { $sum: '$amount' } },
-                { payeeId: { $id: '$payee.id' } },
-                { payeeName: { $id: '$payee.name' } },
-              ]),
-          );
-          return results.data.map(
-            (row: {
-              amount?: number;
-              accountName?: string;
-              accountId?: string;
-              payeeName?: string;
-              payeeId?: string;
-            }) =>
-              ({
-                categoryGroup: categoryGroup.name,
-                categoryGroupId: categoryGroup.id,
-                category: category.name,
-                categoryId: category.id,
-                value: Math.abs(row.amount ?? 0),
-                isIncome: categoryGroup.is_income ?? false,
-                isNegative: row.amount !== undefined && row.amount < 0,
-                accountName: row.accountName ?? '',
-                accountId: row.accountId ?? '',
-                payeeName: row.payeeName ?? '',
-                payeeId: row.payeeId ?? '',
-              }) satisfies CategoryEntry,
-          );
-        }),
-      );
-      return entries.flat();
-    }),
+  const categories = categoryGroups.flatMap(categoryGroup =>
+    (categoryGroup.categories ?? []).map(category => ({
+      categoryGroup,
+      category,
+    })),
   );
-  const allCategoryData = nested.flat();
+  if (categories.length === 0) return [];
+
+  const results = await aqlQuery(
+    q('transactions')
+      .filter({ [conditionsOpKey]: filters })
+      .filter({
+        $and: [
+          { date: { $gte: monthUtils.firstDayOfMonth(start) } },
+          { date: { $lte: monthUtils.lastDayOfMonth(end) } },
+        ],
+      })
+      .filter({
+        category: { $oneof: categories.map(({ category }) => category.id) },
+        'account.offbudget': false,
+      })
+      .groupBy([{ $id: '$category' }, { $id: '$account' }, { $id: '$payee' }])
+      .select([
+        { categoryId: { $id: '$category' } },
+        { accountId: { $id: '$account.id' } },
+        { accountName: { $id: '$account.name' } },
+        { amount: { $sum: '$amount' } },
+        { payeeId: { $id: '$payee.id' } },
+        { payeeName: { $id: '$payee.name' } },
+      ]),
+  );
+
+  type CategoryRow = {
+    categoryId?: string;
+    amount?: number;
+    accountName?: string;
+    accountId?: string;
+    payeeName?: string;
+    payeeId?: string;
+  };
+  const rowsByCategory = new Map<string, CategoryRow[]>();
+  results.data.forEach((row: CategoryRow) => {
+    if (!row.categoryId) return;
+    const rows = rowsByCategory.get(row.categoryId) ?? [];
+    rows.push(row);
+    rowsByCategory.set(row.categoryId, rows);
+  });
+
+  // Preserve the original category order even when the database returns its
+  // grouped rows in a different order.
+  const allCategoryData = categories.flatMap(({ categoryGroup, category }) =>
+    (rowsByCategory.get(category.id) ?? []).map(
+      row =>
+        ({
+          categoryGroup: categoryGroup.name,
+          categoryGroupId: categoryGroup.id,
+          category: category.name,
+          categoryId: category.id,
+          value: Math.abs(row.amount ?? 0),
+          isIncome: categoryGroup.is_income ?? false,
+          isNegative: row.amount !== undefined && row.amount < 0,
+          accountName: row.accountName ?? '',
+          accountId: row.accountId ?? '',
+          payeeName: row.payeeName ?? '',
+          payeeId: row.payeeId ?? '',
+        }) satisfies CategoryEntry,
+    ),
+  );
 
   return aggregateCategoryData(allCategoryData, groupAccounts);
 }
@@ -1585,6 +1598,8 @@ function groupOtherCategories(
 
   if (maxNodesPerLayer !== undefined) {
     const computedLayersByNode = getComputedNodeLayers(graph);
+    let currentLayersByNode: Map<NodeKey, VisualLayerIndex> | undefined =
+      computedLayersByNode;
     const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
 
     for (const [key] of graph) {
@@ -1609,15 +1624,25 @@ function groupOtherCategories(
           break;
         }
 
-        const nodeToDelete = ordinaryNodes.reduce((smallest, key) =>
-          getNodeValue(graph, key) < getNodeValue(graph, smallest)
-            ? key
-            : smallest,
+        currentLayersByNode ??= getComputedNodeLayers(graph);
+        let nodeToDelete = ordinaryNodes[0];
+        let smallestValue = getNodeValue(
+          graph,
+          nodeToDelete,
+          currentLayersByNode,
         );
+        for (const key of ordinaryNodes.slice(1)) {
+          const value = getNodeValue(graph, key, currentLayersByNode);
+          if (value < smallestValue) {
+            nodeToDelete = key;
+            smallestValue = value;
+          }
+        }
 
         const node = graph.get(nodeToDelete);
         const otherKey = node ? getOtherKey(node) : undefined;
         moveToOther(graph, nodeToDelete, toolTipInfoMap);
+        currentLayersByNode = undefined;
         nodes.splice(nodes.indexOf(nodeToDelete), 1);
         if (otherKey && graph.has(otherKey) && !nodes.includes(otherKey)) {
           nodes.push(otherKey);
@@ -1825,6 +1850,17 @@ export function sortGraph(
   categorySort: SortMode = 'per-group',
   categories: CategoryGroupEntity[],
 ): Graph {
+  const computedLayersByNode = getComputedNodeLayers(graph);
+  const nodeValues = new Map<NodeKey, number>();
+  function nodeValue(key: NodeKey): number {
+    const cached = nodeValues.get(key);
+    if (cached !== undefined) return cached;
+
+    const value = getNodeValue(graph, key, computedLayersByNode);
+    nodeValues.set(key, value);
+    return value;
+  }
+
   function sortRelatedNodesAroundAnchors(
     entries: Array<[string, NodeData]>,
     anchorLayer: GraphLayer,
@@ -1853,8 +1889,7 @@ export function sortGraph(
         .map(key => entries.find(([entryKey]) => entryKey === key))
         .filter((entry): entry is [string, NodeData] => entry !== undefined);
       relatedEntries.sort(
-        ([keyA], [keyB]) =>
-          getNodeValue(graph, keyB) - getNodeValue(graph, keyA),
+        ([keyA], [keyB]) => nodeValue(keyB) - nodeValue(keyA),
       );
 
       const relatedKeysToMove = new Set(relatedKeys);
@@ -1879,7 +1914,7 @@ export function sortGraph(
   let sortedEntries: Array<[string, NodeData]>;
   if (categorySort === 'global') {
     sortedEntries = Array.from(graph.entries()).sort(
-      ([keyA], [keyB]) => getNodeValue(graph, keyB) - getNodeValue(graph, keyA),
+      ([keyA], [keyB]) => nodeValue(keyB) - nodeValue(keyA),
     );
     sortedEntries.forEach(([key]) => {
       if (key.endsWith(SpecialNodeKeys.OtherSuffix)) {
@@ -1888,7 +1923,7 @@ export function sortGraph(
     });
   } else if (categorySort === 'per-group') {
     sortedEntries = Array.from(graph.entries()).sort(
-      ([keyA], [keyB]) => getNodeValue(graph, keyB) - getNodeValue(graph, keyA),
+      ([keyA], [keyB]) => nodeValue(keyB) - nodeValue(keyA),
     );
 
     sortRelatedNodesAroundAnchors(
@@ -1951,15 +1986,14 @@ export function sortGraph(
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.LastMonthOverspent);
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.ForNextMonth);
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.FromPrevMonth);
-  moveOtherNodesToBottomOfLayers(sortedEntries, graph);
+  moveOtherNodesToBottomOfLayers(sortedEntries, computedLayersByNode);
   return new Map(sortedEntries);
 }
 
 function moveOtherNodesToBottomOfLayers(
   entries: Array<[NodeKey, NodeData]>,
-  graph: Graph,
+  layersByNode: Map<NodeKey, VisualLayerIndex>,
 ) {
-  const layersByNode = getComputedNodeLayers(graph);
   const positionsByLayer = new Map<VisualLayerIndex, number[]>();
 
   entries.forEach(([key], index) => {

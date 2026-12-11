@@ -1,5 +1,10 @@
+import {
+  clearServer,
+  initServer,
+} from '@actual-app/core/platform/client/connection';
+import type { QueryState } from '@actual-app/core/shared/query';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   addHiddenNodes,
@@ -13,6 +18,7 @@ import {
   convertToSankeyData,
   createBudgetGraph,
   createTransactionsGraph,
+  createTransactionsSpreadsheet,
   deleteLink,
   filterCategoryGroups,
   filterGraphByLayers,
@@ -29,6 +35,11 @@ import {
 } from './sankey-spreadsheet';
 import type { Graph, NodeData } from './sankey-spreadsheet';
 
+vi.mock(
+  '@actual-app/core/platform/client/connection',
+  () => import('#mocks/connection'),
+);
+
 // Mock i18n
 vi.mock('i18next', () => ({
   t: (key: string, params?: Record<string, string>) => {
@@ -43,6 +54,205 @@ vi.mock('i18next', () => ({
 }));
 
 describe('sankey-spreadsheet', () => {
+  describe('transaction spreadsheet', () => {
+    afterEach(async () => {
+      await clearServer();
+    });
+
+    it('fetches category aggregates once and preserves their order and account netting', async () => {
+      const queries: QueryState[] = [];
+      const filters = [{ payee: { $eq: 'p_shop' } }, { amount: { $gt: 0 } }];
+      initServer({
+        'make-filters-from-conditions': async () => ({ filters }),
+        query: async query => {
+          queries.push(query);
+          return {
+            data: [
+              {
+                categoryId: 'food',
+                accountId: 'checking',
+                accountName: 'Checking',
+                payeeId: 'p_shop',
+                payeeName: 'Shop',
+                amount: -100,
+              },
+              {
+                categoryId: 'food',
+                accountId: 'savings',
+                accountName: 'Savings',
+                payeeId: 'p_shop',
+                payeeName: 'Shop',
+                amount: 20,
+              },
+              {
+                categoryId: 'salary',
+                accountId: 'checking',
+                accountName: 'Checking',
+                payeeId: null,
+                payeeName: null,
+                amount: 500,
+              },
+            ],
+            dependencies: [],
+          };
+        },
+      });
+      const categories = [
+        {
+          id: 'income',
+          name: 'Income',
+          is_income: true,
+          categories: [{ id: 'salary', name: 'Salary', group: 'income' }],
+        },
+        {
+          id: 'expenses',
+          name: 'Expenses',
+          is_income: false,
+          categories: [{ id: 'food', name: 'Food', group: 'expenses' }],
+        },
+      ];
+
+      const ungrouped = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-02',
+        categories,
+        [],
+        'or',
+        false,
+        false,
+      )();
+      expect(queries).toHaveLength(1);
+      expect(queries[0].filterExpressions).toContainEqual({ $or: filters });
+      expect(queries[0].filterExpressions).toContainEqual({
+        $and: [
+          { date: { $gte: '2024-01-01' } },
+          { date: { $lte: '2024-02-29' } },
+        ],
+      });
+      expect(queries[0].filterExpressions).toContainEqual({
+        category: { $oneof: ['salary', 'food'] },
+        'account.offbudget': false,
+      });
+      expect(queries[0].groupExpressions).toEqual([
+        { $id: '$category' },
+        { $id: '$account' },
+        { $id: '$payee' },
+      ]);
+      expect(ungrouped.data).toEqual([
+        expect.objectContaining({
+          categoryId: 'salary',
+          categoryGroupId: 'income',
+          isIncome: true,
+          value: 500,
+          payeeId: '',
+        }),
+        expect.objectContaining({
+          categoryId: 'food',
+          accountId: 'checking',
+          isNegative: true,
+          value: 100,
+        }),
+        expect.objectContaining({
+          categoryId: 'food',
+          accountId: 'savings',
+          isNegative: false,
+          value: 20,
+        }),
+      ]);
+
+      const grouped = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-02',
+        categories,
+        [],
+        'or',
+        true,
+        false,
+      )();
+      expect(queries).toHaveLength(2);
+      expect(grouped.data).toEqual([
+        expect.objectContaining({
+          categoryId: 'salary',
+          value: 500,
+          isNegative: false,
+        }),
+        expect.objectContaining({
+          categoryId: 'food',
+          value: 80,
+          isNegative: true,
+          accountId: 'all_income',
+        }),
+      ]);
+    });
+
+    it('does not query transactions when there are no categories', async () => {
+      const query = vi.fn(async () => ({ data: [], dependencies: [] }));
+      initServer({
+        'make-filters-from-conditions': async () => ({ filters: [] }),
+        query,
+      });
+
+      const result = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-01',
+        [],
+        [],
+        'and',
+        false,
+        false,
+      )();
+      expect(result.data).toEqual([]);
+      expect(query).not.toHaveBeenCalled();
+    });
+
+    it('still fetches transfers when there are no categories', async () => {
+      const query = vi.fn(async () => ({
+        data: [
+          {
+            id: 'outgoing',
+            transfer_id: 'incoming',
+            accountId: 'a',
+            accountName: 'A',
+            amount: -50,
+          },
+          {
+            id: 'incoming',
+            transfer_id: 'outgoing',
+            accountId: 'b',
+            accountName: 'B',
+            amount: 50,
+          },
+        ],
+        dependencies: [],
+      }));
+      initServer({
+        'make-filters-from-conditions': async () => ({ filters: [] }),
+        query,
+      });
+
+      const result = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-01',
+        [],
+        [],
+        'and',
+        false,
+        true,
+      )();
+      expect(result.data).toEqual([]);
+      expect(result.transferData).toEqual([
+        {
+          fromAccountId: 'a',
+          fromAccountName: 'A',
+          toAccountId: 'b',
+          toAccountName: 'B',
+          amount: 50,
+        },
+      ]);
+      expect(query).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('isGraphLayer', () => {
     it('returns true for valid graph layers', () => {
       expect(isGraphLayer('payee')).toBe(true);
@@ -1096,6 +1306,37 @@ describe('sankey-spreadsheet', () => {
       expect(payee2Index).toBeLessThan(payee1Index);
       expect(payee3Index).toBeLessThan(payee1Index);
     });
+
+    it('preserves value ordering in a large graph', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      const groups = Array.from({ length: 6 }, (_, index) => `group-${index}`);
+      const totals = new Map(groups.map(group => [group, 0]));
+      groups.forEach(group =>
+        addNode(graph, group, GraphLayers.CategoryGroup, group),
+      );
+      for (let index = 0; index < 240; index += 1) {
+        const key = `category-${index}`;
+        const group = groups[index % groups.length];
+        const value = ((index * 31) % 97) + 1;
+        addNode(graph, key, GraphLayers.Category, key);
+        addValueToLink(graph, group, key, value);
+        totals.set(group, (totals.get(group) ?? 0) + value);
+      }
+      groups.forEach(group =>
+        addValueToLink(graph, 'account', group, totals.get(group) ?? 0),
+      );
+
+      const sorted = sortGraph(graph, 'per-group', []);
+      const keys = Array.from(sorted.keys());
+      for (const group of groups) {
+        const values = keys
+          .filter(key => graph.get(group)?.to.has(key))
+          .map(key => graph.get(group)?.to.get(key) ?? 0);
+        expect(values).toHaveLength(40);
+        expect(values).toEqual([...values].sort((a, b) => b - a));
+      }
+    });
   });
 
   describe('addPercentageLabels', () => {
@@ -1472,6 +1713,52 @@ describe('sankey-spreadsheet', () => {
       );
       expect(categoryNodes).toHaveLength(2);
       expect(categoryNodes.map(node => node.key)).toContain('large-category');
+    });
+
+    it('preserves values and drilldown scopes while grouping repeatedly for the render limit', () => {
+      const entries = Array.from({ length: 8 }, (_, index) => ({
+        categoryGroup: 'Expenses',
+        categoryGroupId: 'group',
+        category: `Category ${index + 1}`,
+        categoryId: `category-${index + 1}`,
+        value: index + 1,
+        isIncome: false,
+        isNegative: true,
+        accountName: 'Checking',
+        accountId: 'account',
+        payeeName: `Payee ${index + 1}`,
+        payeeId: `payee-${index + 1}`,
+      }));
+      const data = buildSankeyData(
+        createTransactionsGraph(entries),
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        4,
+      );
+      const keys = data.nodes.map(node => node.key);
+      const source = keys.indexOf('group');
+      const target = keys.indexOf('category__OTHER_BUCKET');
+      const otherLink = data.links.find(
+        link => link.source === source && link.target === target,
+      );
+
+      expect(keys).toEqual(
+        expect.arrayContaining(['category-8', 'category-7', 'category-6']),
+      );
+      expect(otherLink?.value).toBe(15);
+      expect(otherLink?.drilldowns?.[0].transactionScopes).toEqual(
+        expect.arrayContaining(
+          entries.slice(0, 5).map(entry => ({
+            accountId: entry.accountId,
+            categoryId: entry.categoryId,
+            payeeId: entry.payeeId,
+          })),
+        ),
+      );
+      expect(otherLink?.drilldowns?.[0].transactionScopes).toHaveLength(5);
     });
 
     it('never groups account nodes into Other', () => {
