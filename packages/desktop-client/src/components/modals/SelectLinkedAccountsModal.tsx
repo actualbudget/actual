@@ -106,6 +106,34 @@ export function getSelectableAccountOptions({
 }
 
 /**
+ * Whether a row would only link a SimpleFIN account to the external account it
+ * is already linked to. That changes nothing, but linking still syncs the
+ * account, one request per account, so adding one SimpleFIN account used to
+ * sync every linked account (#4779). Rows with custom starting settings are
+ * still linked. Other providers are always linked again: re-linking a
+ * GoCardless account, for example, moves it to the new requisition.
+ */
+export function isUnchangedSimpleFinLink({
+  syncSource,
+  localAccount,
+  externalAccountId,
+  hasCustomStartingSettings,
+}: {
+  syncSource: SelectLinkedAccountsModalProps['syncSource'];
+  localAccount: AccountEntity | undefined;
+  externalAccountId: string;
+  hasCustomStartingSettings: boolean;
+}): boolean {
+  return (
+    syncSource === 'simpleFin' &&
+    !hasCustomStartingSettings &&
+    localAccount != null &&
+    localAccount.account_sync_source === 'simpleFin' &&
+    localAccount.account_id === externalAccountId
+  );
+}
+
+/**
  * Helper to determine if the chosen account option represents creating a new account.
  */
 function isNewAccountOption(
@@ -313,6 +341,21 @@ export function SelectLinkedAccountsModal({
         // Skip linking accounts that were previously linked with
         // a different bank.
         if (externalAccountIndex === -1) {
+          return;
+        }
+
+        // Skip SimpleFIN accounts that are already linked to this account
+        if (
+          isUnchangedSimpleFinLink({
+            syncSource: propsWithSortedExternalAccounts.syncSource,
+            localAccount: localAccounts.find(
+              acc => acc.id === chosenLocalAccountId,
+            ),
+            externalAccountId: chosenExternalAccountId,
+            hasCustomStartingSettings:
+              customStartingDates[chosenExternalAccountId] != null,
+          })
+        ) {
           return;
         }
 
