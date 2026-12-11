@@ -28,7 +28,7 @@ test.describe('Payees', () => {
     await page?.close();
   });
 
-  test('checks the payees page visuals', async () => {
+  test('checks the payees page visuals', { tag: '@vrt' }, async () => {
     // This is a simple visual check to ensure the page loads
     await expect(page).toMatchThemeScreenshots();
 

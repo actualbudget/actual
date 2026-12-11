@@ -26,77 +26,83 @@ test.describe('Mobile budget automations', () => {
     await page.close();
   });
 
-  test('opens automations from the category menu and drills into the editor', async () => {
-    const budgetPage = await navigation.goToBudgetPage();
-    const categoryName = await budgetPage.getCategoryNameForRow(1);
+  test(
+    'opens automations from the category menu and drills into the editor',
+    { tag: '@vrt' },
+    async () => {
+      const budgetPage = await navigation.goToBudgetPage();
+      const categoryName = await budgetPage.getCategoryNameForRow(1);
 
-    const categoryMenuModal = await budgetPage.openCategoryMenu(categoryName);
-    const automationsModal = await categoryMenuModal.editAutomations();
+      const categoryMenuModal = await budgetPage.openCategoryMenu(categoryName);
+      const automationsModal = await categoryMenuModal.editAutomations();
 
-    await expect(automationsModal.getByText(categoryName)).toBeVisible();
-    const addAutomation = automationsModal.getByRole('button', {
-      name: 'Add an automation',
-    });
-    await expect(addAutomation).toBeVisible();
+      await expect(automationsModal.getByText(categoryName)).toBeVisible();
+      const addAutomation = automationsModal.getByRole('button', {
+        name: 'Add an automation',
+      });
+      await expect(addAutomation).toBeVisible();
 
-    await expect(
-      automationsModal.getByRole('button', { name: 'Cancel' }),
-    ).toBeInViewport({ ratio: 1 });
-    await expect(
-      automationsModal.getByRole('button', { name: 'Save', exact: true }),
-    ).toBeInViewport({ ratio: 1 });
+      await expect(
+        automationsModal.getByRole('button', { name: 'Cancel' }),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(
+        automationsModal.getByRole('button', { name: 'Save', exact: true }),
+      ).toBeInViewport({ ratio: 1 });
 
-    await expect(page).toMatchThemeScreenshots();
+      await expect(page).toMatchThemeScreenshots();
 
-    await addAutomation.click();
-    const backButton = automationsModal.getByRole('button', {
-      name: 'Back',
-      exact: true,
-    });
-    await expect(backButton).toBeVisible();
-    await expect(automationsModal.getByText('Automation type')).toBeVisible();
+      await addAutomation.click();
+      const backButton = automationsModal.getByRole('button', {
+        name: 'Back',
+        exact: true,
+      });
+      await expect(backButton).toBeVisible();
+      await expect(automationsModal.getByText('Automation type')).toBeVisible();
 
-    const fieldHeight = (selector: string) =>
-      automationsModal
-        .locator(selector)
-        .evaluate(el => Math.round(el.getBoundingClientRect().height));
+      const fieldHeight = (selector: string) =>
+        automationsModal
+          .locator(selector)
+          .evaluate(el => Math.round(el.getBoundingClientRect().height));
 
-    // on mobile every field is the touch-friendly height and consistent
-    await automationsModal.getByRole('button', { name: /% of income/ }).click();
-    const percentHeight = await fieldHeight('#percent-field');
-    expect(percentHeight).toBeGreaterThanOrEqual(36);
-    expect(
-      Math.abs((await fieldHeight('#category-field')) - percentHeight),
-    ).toBeLessThanOrEqual(3);
+      // on mobile every field is the touch-friendly height and consistent
+      await automationsModal
+        .getByRole('button', { name: /% of income/ })
+        .click();
+      const percentHeight = await fieldHeight('#percent-field');
+      expect(percentHeight).toBeGreaterThanOrEqual(36);
+      expect(
+        Math.abs((await fieldHeight('#category-field')) - percentHeight),
+      ).toBeLessThanOrEqual(3);
 
-    await automationsModal
-      .getByRole('button', { name: /Save by date/ })
-      .click();
-    const amountHeight = await fieldHeight('#by-amount-field');
-    expect(amountHeight).toBeGreaterThanOrEqual(36);
-    expect(
-      Math.abs((await fieldHeight('#by-month-field')) - amountHeight),
-    ).toBeLessThanOrEqual(3);
+      await automationsModal
+        .getByRole('button', { name: /Save by date/ })
+        .click();
+      const amountHeight = await fieldHeight('#by-amount-field');
+      expect(amountHeight).toBeGreaterThanOrEqual(36);
+      expect(
+        Math.abs((await fieldHeight('#by-month-field')) - amountHeight),
+      ).toBeLessThanOrEqual(3);
 
-    const viewport = page.viewportSize();
-    const editorBox = await automationsModal.boundingBox();
-    if (!viewport || !editorBox) {
-      throw new Error('expected a visible modal and viewport');
-    }
-    expect(editorBox.height).toBeLessThanOrEqual(viewport.height + 1);
-    await expect(backButton).toBeInViewport({ ratio: 1 });
-    await expect(
-      automationsModal.getByRole('button', { name: 'Save', exact: true }),
-    ).toHaveCount(0);
-    await expect(page).toMatchThemeScreenshots();
+      const viewport = page.viewportSize();
+      const editorBox = await automationsModal.boundingBox();
+      if (!viewport || !editorBox) {
+        throw new Error('expected a visible modal and viewport');
+      }
+      expect(editorBox.height).toBeLessThanOrEqual(viewport.height + 1);
+      await expect(backButton).toBeInViewport({ ratio: 1 });
+      await expect(
+        automationsModal.getByRole('button', { name: 'Save', exact: true }),
+      ).toHaveCount(0);
+      await expect(page).toMatchThemeScreenshots();
 
-    await backButton.click();
-    await expect(addAutomation).toBeVisible();
-    await expect(
-      automationsModal.getByRole('button', { name: 'Save', exact: true }),
-    ).toBeInViewport({ ratio: 1 });
+      await backButton.click();
+      await expect(addAutomation).toBeVisible();
+      await expect(
+        automationsModal.getByRole('button', { name: 'Save', exact: true }),
+      ).toBeInViewport({ ratio: 1 });
 
-    await automationsModal.getByRole('button', { name: 'Cancel' }).click();
-    await expect(automationsModal).toBeHidden();
-  });
+      await automationsModal.getByRole('button', { name: 'Cancel' }).click();
+      await expect(automationsModal).toBeHidden();
+    },
+  );
 });

@@ -53,7 +53,7 @@ test.describe('Transactions', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
@@ -63,7 +63,7 @@ test.describe('Transactions', () => {
       await accountPage.removeFilter(0);
     });
 
-    test('by date', async () => {
+    test('by date', { tag: '@vrt' }, async () => {
       const filterTooltip = await accountPage.filterBy('Date');
       await expect(filterTooltip.locator).toMatchThemeScreenshots();
 
@@ -81,7 +81,7 @@ test.describe('Transactions', () => {
       await expect(page).toMatchThemeScreenshots();
     });
 
-    test('by date range', async () => {
+    test('by date range', { tag: '@vrt' }, async () => {
       const filterTooltip = await accountPage.filterBy('Date');
       await filterTooltip.selectOp('is between');
 
@@ -112,7 +112,7 @@ test.describe('Transactions', () => {
       await expect(accountPage.transactionTableRow.first()).toBeVisible();
     });
 
-    test('by amount range', async () => {
+    test('by amount range', { tag: '@vrt' }, async () => {
       const filterTooltip = await accountPage.filterBy('Amount');
       await filterTooltip.selectOp('is between');
 
@@ -132,7 +132,7 @@ test.describe('Transactions', () => {
       await expect(page).toMatchThemeScreenshots();
     });
 
-    test('by category', async () => {
+    test('by category', { tag: '@vrt' }, async () => {
       const filterTooltip = await accountPage.filterBy('Category');
       await expect(filterTooltip.locator).toMatchThemeScreenshots();
 
@@ -157,7 +157,7 @@ test.describe('Transactions', () => {
       await expect(page).toMatchThemeScreenshots();
     });
 
-    test('by category group', async () => {
+    test('by category group', { tag: '@vrt' }, async () => {
       // Use Capital One Checking because it has transactions that aren't just Clothing
       accountPage = await navigation.goToAccountPage('Capital One Checking');
 
@@ -193,7 +193,7 @@ test.describe('Transactions', () => {
       await expect(page).toMatchThemeScreenshots();
     });
 
-    test('by payee', async () => {
+    test('by payee', { tag: '@vrt' }, async () => {
       accountPage = await navigation.goToAccountPage('Capital One Checking');
       const filterTooltip = await accountPage.filterBy('Payee');
       const filtersMenuTooltip = page.getByTestId('filters-menu-tooltip');
@@ -266,7 +266,7 @@ test.describe('Transactions', () => {
     });
   });
 
-  test('creates a test transaction', async () => {
+  test('creates a test transaction', { tag: '@vrt' }, async () => {
     await accountPage.createSingleTransaction({
       payee: 'Home Depot',
       notes: 'Notes field',
@@ -300,7 +300,7 @@ test.describe('Transactions', () => {
     ).toBeFocused();
   });
 
-  test('creates a split test transaction', async () => {
+  test('creates a split test transaction', { tag: '@vrt' }, async () => {
     await accountPage.createSplitTransaction([
       {
         payee: 'Krogger',
@@ -339,7 +339,7 @@ test.describe('Transactions', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('creates a transfer test transaction', async () => {
+  test('creates a transfer test transaction', { tag: '@vrt' }, async () => {
     await accountPage.enterSingleTransaction({
       payee: 'Bank of America',
       notes: 'Notes field',
@@ -519,7 +519,7 @@ test.describe('Transactions', () => {
   });
 
   test.describe('column manager', () => {
-    test('hides and reorders columns', async () => {
+    test('hides and reorders columns', { tag: '@vrt' }, async () => {
       const header = page.getByTestId('transaction-table-header');
       await expect(header).toContainText('Notes');
 
