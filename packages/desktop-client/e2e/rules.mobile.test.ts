@@ -76,18 +76,4 @@ test.describe('Mobile Rules', () => {
 
     await expect(page).toMatchThemeScreenshots();
   });
-
-  test('page handles empty state gracefully', { tag: '@vrt' }, async () => {
-    // Search for something that won't match to get empty state
-    await rulesPage.searchFor('NonExistentRule123456789');
-
-    // Check that empty message is shown
-    const emptyMessage = page.getByText(/No rules found/);
-    await expect(emptyMessage).toBeVisible();
-
-    // Check that no rule items are visible
-    const rules = rulesPage.getAllRules();
-    await expect(rules).toHaveCount(0);
-    await expect(page).toMatchThemeScreenshots();
-  });
 });

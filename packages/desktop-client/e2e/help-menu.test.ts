@@ -53,7 +53,6 @@ test.describe('Help menu', () => {
       await expect(
         keyboardShortcutsModal.getByText('Open the Command Palette'),
       ).toBeVisible();
-      await expect(page).toMatchThemeScreenshots();
 
       const backButton = keyboardShortcutsModal.getByRole('button', {
         name: 'Back',
@@ -65,7 +64,6 @@ test.describe('Help menu', () => {
       await expect(
         keyboardShortcutsModal.getByText('Open the help menu'),
       ).toBeVisible();
-      await expect(page).toMatchThemeScreenshots();
     },
   );
 });

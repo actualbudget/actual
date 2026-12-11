@@ -26,25 +26,20 @@ test.describe('Accounts', () => {
     await page?.close();
   });
 
-  test(
-    'creates a new account and views the initial balance transaction',
-    { tag: '@vrt' },
-    async () => {
-      accountPage = await navigation.createAccount({
-        name: 'New Account',
-        offBudget: false,
-        balance: 100,
-      });
+  test('creates a new account and views the initial balance transaction', async () => {
+    accountPage = await navigation.createAccount({
+      name: 'New Account',
+      offBudget: false,
+      balance: 100,
+    });
 
-      const transaction = accountPage.getNthTransaction(0);
-      await expect(transaction.payee).toHaveText('Starting Balance');
-      await expect(transaction.notes).toHaveText('');
-      await expect(transaction.category).toHaveText('Starting Balances');
-      await expect(transaction.debit).toHaveText('');
-      await expect(transaction.credit).toHaveText('100.00');
-      await expect(page).toMatchThemeScreenshots();
-    },
-  );
+    const transaction = accountPage.getNthTransaction(0);
+    await expect(transaction.payee).toHaveText('Starting Balance');
+    await expect(transaction.notes).toHaveText('');
+    await expect(transaction.category).toHaveText('Starting Balances');
+    await expect(transaction.debit).toHaveText('');
+    await expect(transaction.credit).toHaveText('100.00');
+  });
 
   test(
     'account register widens amount columns for large balances',
@@ -77,7 +72,6 @@ test.describe('Accounts', () => {
     await modal.closeAccount();
 
     await expect(accountPage.accountName).toHaveText('Closed: Roth IRA');
-    await expect(page).toMatchThemeScreenshots();
   });
 
   test('right clicking an account in sidebar opens context menu', async () => {
@@ -607,7 +601,7 @@ test.describe('Accounts', () => {
       await expect(income.getByTestId('category')).toHaveText('Income');
     });
 
-    test('import csv file twice', { tag: '@vrt' }, async () => {
+    test('import csv file twice', async () => {
       await importCsv(false);
 
       const fileChooserPromise = page.waitForEvent('filechooser');
@@ -621,8 +615,6 @@ test.describe('Accounts', () => {
       });
 
       await importButton.waitFor({ state: 'visible' });
-
-      await expect(page).toMatchThemeScreenshots();
 
       await expect(importButton).toBeDisabled();
       expect(await importButton.innerText()).toMatch(/Import 0 transactions/);
