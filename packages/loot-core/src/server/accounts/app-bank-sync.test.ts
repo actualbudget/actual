@@ -330,6 +330,63 @@ describe('accountsBankSync', () => {
   });
 });
 
+describe('simplefin-accounts-link', () => {
+  const linkHandler = app.handlers['simplefin-accounts-link'];
+  const externalAccount = {
+    account_id: 'ext-2',
+    name: 'Savings',
+    institution: 'Demo Bank',
+    orgDomain: 'demo.example',
+    orgId: 'demo',
+    balance: 0,
+  };
+
+  async function setupSyncedAccount() {
+    await setupSimpleFinAccounts([
+      { id: 'acct1', name: 'Checking', accountId: 'ext-1' },
+    ]);
+    await db.update('accounts', {
+      id: 'acct1',
+      last_sync: '1765000000000',
+      bank_sync_status: 'ok',
+    });
+  }
+
+  it('clears the old status when a link to a new external account fails to sync', async () => {
+    await setupSyncedAccount();
+    vi.mocked(bankSync.syncAccount).mockRejectedValue(new Error('timeout'));
+
+    await expect(
+      linkHandler({ externalAccount, upgradingId: 'acct1' }),
+    ).rejects.toThrow('timeout');
+
+    const acct = await db.first<db.DbAccount>(
+      'SELECT * FROM accounts WHERE id = ?',
+      ['acct1'],
+    );
+    expect(acct.account_id).toBe('ext-2');
+    expect(acct.bank_sync_status).toBeNull();
+  });
+
+  it('sets the status to ok when the link syncs', async () => {
+    await setupSyncedAccount();
+    vi.mocked(bankSync.syncAccount).mockResolvedValue({
+      added: [],
+      updated: [],
+      updatedPreview: [],
+    });
+
+    await linkHandler({ externalAccount, upgradingId: 'acct1' });
+
+    const acct = await db.first<db.DbAccount>(
+      'SELECT * FROM accounts WHERE id = ?',
+      ['acct1'],
+    );
+    expect(acct.account_id).toBe('ext-2');
+    expect(acct.bank_sync_status).toBe('ok');
+  });
+});
+
 describe('bank sync handlers must not nest mutators', () => {
   it('does not register the sync handlers as mutating methods', () => {
     expect(isMutating(app.handlers['accounts-bank-sync'])).toBe(false);

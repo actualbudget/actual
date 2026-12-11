@@ -110,8 +110,10 @@ export function getSelectableAccountOptions({
  * is already linked to. That changes nothing, but linking still syncs the
  * account, one request per account, so adding one SimpleFIN account used to
  * sync every linked account (#4779). Rows with custom starting settings are
- * still linked, and so are accounts that have never synced, so a first link
- * whose sync failed can be retried. Other providers are always linked again: re-linking a
+ * still linked, and so are accounts whose last sync did not succeed: the
+ * server clears the status whenever it sets a SimpleFIN link, so a link whose
+ * first sync failed (including after unlinking or moving the account) can be
+ * retried. Other providers are always linked again: re-linking a
  * GoCardless account, for example, moves it to the new requisition.
  */
 export function isUnchangedSimpleFinLink({
@@ -131,7 +133,7 @@ export function isUnchangedSimpleFinLink({
     localAccount != null &&
     localAccount.account_sync_source === 'simpleFin' &&
     localAccount.account_id === externalAccountId &&
-    localAccount.last_sync != null
+    localAccount.bank_sync_status === 'ok'
   );
 }
 

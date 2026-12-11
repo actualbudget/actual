@@ -277,6 +277,9 @@ async function linkSimpleFinAccount({
       account_id: externalAccount.account_id,
       bank: bank.id,
       account_sync_source: 'simpleFin',
+      // The status belongs to the previous link until this link's first sync
+      // succeeds. The link dialog uses 'ok' to skip links that are set up.
+      bank_sync_status: null,
     });
   } else {
     id = uuidv4();

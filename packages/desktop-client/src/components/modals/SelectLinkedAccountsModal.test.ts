@@ -122,6 +122,7 @@ describe('isUnchangedSimpleFinLink', () => {
     account_id: 'ext-1',
     account_sync_source: 'simpleFin',
     last_sync: '1765000000000',
+    bank_sync_status: 'ok',
   });
 
   it('skips a SimpleFIN account already linked to the same external account (#4779)', () => {
@@ -135,11 +136,26 @@ describe('isUnchangedSimpleFinLink', () => {
     ).toBe(true);
   });
 
-  it('links again when the first sync of the link never completed', () => {
+  it.each([null, 'failed', 'rate-limit-exceeded', 'pending'] as const)(
+    'links again when the last sync status is %s, so a failed link can be retried',
+    status => {
+      expect(
+        isUnchangedSimpleFinLink({
+          syncSource: 'simpleFin',
+          localAccount: { ...linked, bank_sync_status: status },
+          externalAccountId: 'ext-1',
+          hasCustomStartingSettings: false,
+        }),
+      ).toBe(false);
+    },
+  );
+
+  it('links again after unlinking and relinking when the new sync failed, even with an old last_sync', () => {
+    // Unlinking keeps last_sync; relinking clears the status until it syncs.
     expect(
       isUnchangedSimpleFinLink({
         syncSource: 'simpleFin',
-        localAccount: { ...linked, last_sync: null },
+        localAccount: { ...linked, bank_sync_status: null },
         externalAccountId: 'ext-1',
         hasCustomStartingSettings: false,
       }),
