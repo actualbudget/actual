@@ -83,7 +83,7 @@ describe('getTransferLinkUpdates', () => {
     { id: 'savings', offbudget: false },
     { id: '401k', offbudget: true },
   ];
-  const leg = (id, account, amount) => ({
+  const leg = (id: string, account: string, amount: number) => ({
     id,
     account,
     amount,
