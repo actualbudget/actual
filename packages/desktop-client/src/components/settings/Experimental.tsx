@@ -3,6 +3,8 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
+import { send } from '@actual-app/core/platform/client/connection';
+import { isSupportedCurrencyCode } from '@actual-app/core/shared/fx/currency';
 import { isNativeMobileApp } from '@actual-app/core/shared/platform';
 import type { FeatureFlag, ServerPrefs } from '@actual-app/core/types/prefs';
 
@@ -26,6 +28,10 @@ type FeatureToggleProps = {
   children: ReactNode;
   feedbackLink?: string;
   note?: ReactNode;
+  isSubFeature?: boolean;
+  subFeatures?: ReactNode;
+  onEnable?: () => void;
+  onDisable?: () => void;
 };
 
 function FeatureToggle({
@@ -35,6 +41,10 @@ function FeatureToggle({
   error,
   children,
   note,
+  isSubFeature = false,
+  subFeatures,
+  onEnable,
+  onDisable,
 }: FeatureToggleProps) {
   const enabled = useFeatureFlag(flagName);
   const [_, setFlagPref] = useSyncedPref(`flags.${flagName}`);
@@ -44,6 +54,7 @@ function FeatureToggle({
     <SettingsRow
       htmlFor={id}
       title={children}
+      isNested={isSubFeature}
       description={
         (note || (disableToggle && error)) && (
           <FeatureDetails note={note} error={disableToggle ? error : null} />
@@ -56,13 +67,20 @@ function FeatureToggle({
             checked={enabled}
             onChange={() => {
               setFlagPref(String(!enabled));
+              if (enabled) {
+                onDisable?.();
+              } else {
+                onEnable?.();
+              }
             }}
             disabled={disableToggle}
             style={{ marginRight: 0 }}
           />
         </FeatureControl>
       }
-    />
+    >
+      {subFeatures}
+    </SettingsRow>
   );
 }
 
@@ -147,6 +165,10 @@ function ServerFeatureToggle({
 
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
+  const currencyEnabled = useFeatureFlag('currency');
+  const multiCurrencyEnabled = useFeatureFlag('multiCurrency');
+  const [, setMultiCurrencyPref] = useSyncedPref('flags.multiCurrency');
+  const [defaultCurrencyCode = ''] = useSyncedPref('defaultCurrencyCode');
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
@@ -185,6 +207,33 @@ export function ExperimentalFeatures() {
       <FeatureToggle
         flag="currency"
         feedbackLink="https://github.com/actualbudget/actual/issues/5191"
+        onDisable={() => {
+          // Only saved when it was on, so the budget's preferences stay as
+          // they were for anyone who never used multiple currencies
+          if (multiCurrencyEnabled) {
+            setMultiCurrencyPref('false');
+          }
+        }}
+        subFeatures={
+          currencyEnabled && (
+            <FeatureToggle
+              flag="multiCurrency"
+              feedbackLink="https://github.com/actualbudget/actual/issues/5191"
+              isSubFeature
+              onEnable={() => {
+                // Accounts without a currency of their own take the
+                // default, so changing it later doesn't relabel them
+                if (isSupportedCurrencyCode(defaultCurrencyCode)) {
+                  void send('accounts-pin-currency', {
+                    currency: defaultCurrencyCode,
+                  });
+                }
+              }}
+            >
+              <Trans>Multiple currencies</Trans>
+            </FeatureToggle>
+          )
+        }
       >
         <Trans>Currency support</Trans>
       </FeatureToggle>
