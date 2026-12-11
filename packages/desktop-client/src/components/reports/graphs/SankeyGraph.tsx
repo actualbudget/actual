@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { Trans } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
@@ -74,6 +74,16 @@ type SankeyInspection = {
 // `data.links` get reordered (unlike a raw array index).
 function linkKey(source: { key: string }, target: { key: string }) {
   return `${source.key}->${target.key}`;
+}
+
+function handleActivationKey(
+  event: KeyboardEvent<SVGElement>,
+  action: () => void,
+) {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    action();
+  }
 }
 
 type SankeyLinkProps = {
@@ -159,7 +169,19 @@ function SankeyLink({
       strokeWidth={strokeWidth}
       strokeOpacity={strokeOpacity}
       cursor={handleClick ? 'pointer' : 'default'}
+      role={handleClick ? 'button' : undefined}
+      tabIndex={handleClick ? 0 : undefined}
+      aria-label={
+        handleClick
+          ? `${payload.source.name || payload.source.key} → ${payload.target.name || payload.target.key}`
+          : undefined
+      }
       onClick={handleClick}
+      onKeyDown={
+        handleClick
+          ? event => handleActivationKey(event, handleClick)
+          : undefined
+      }
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{ transition: 'stroke-opacity 0.2s ease' }}
@@ -257,7 +279,15 @@ function SankeyNode({
             : hiddenClass
       }
       cursor={handleClick ? 'pointer' : 'default'}
+      role={handleClick ? 'button' : undefined}
+      tabIndex={handleClick ? 0 : undefined}
+      aria-label={handleClick ? name || payload.key : undefined}
       onClick={handleClick}
+      onKeyDown={
+        handleClick
+          ? event => handleActivationKey(event, handleClick)
+          : undefined
+      }
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >

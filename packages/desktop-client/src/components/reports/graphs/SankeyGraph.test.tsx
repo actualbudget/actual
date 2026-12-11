@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, SVGProps } from 'react';
 
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SankeyGraph } from './SankeyGraph';
@@ -21,13 +22,9 @@ vi.mock('#components/reports/Container', () => ({
   }) => children(390, 500),
 }));
 vi.mock('recharts', () => ({
-  Layer: ({
-    children,
-    onClick,
-  }: {
-    children: ReactNode;
-    onClick?: () => void;
-  }) => <g onClick={onClick}>{children}</g>,
+  Layer: ({ children, ...props }: SVGProps<SVGGElement>) => (
+    <g {...props}>{children}</g>
+  ),
   Rectangle: () => <rect />,
   ResponsiveContainer: ({ children }: { children: ReactNode }) => (
     <svg>{children}</svg>
@@ -52,6 +49,13 @@ vi.mock('recharts', () => ({
           drilldown: { field: 'category', id: 'category' },
         },
       })}
+      {node({
+        x: 0,
+        y: 30,
+        width: 10,
+        height: 20,
+        payload: { key: 'other', name: 'Other', value: 100 },
+      })}
       {link({
         sourceX: 10,
         sourceY: 20,
@@ -65,6 +69,20 @@ vi.mock('recharts', () => ({
           target: { key: 'category', name: 'Long category name' },
           value: 567,
           drilldowns: [{ field: 'payee', id: 'payee' }],
+        },
+      })}
+      {link({
+        sourceX: 10,
+        sourceY: 50,
+        sourceControlX: 50,
+        targetX: 100,
+        targetY: 50,
+        targetControlX: 60,
+        linkWidth: 10,
+        payload: {
+          source: { key: 'other', name: 'Other' },
+          target: { key: 'total', name: 'Total' },
+          value: 100,
         },
       })}
     </>
@@ -188,6 +206,75 @@ describe('SankeyGraph mobile inspection', () => {
     ]);
     expect(
       screen.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('activates desktop drilldowns by keyboard and skips noninteractive marks', async () => {
+    responsive.isNarrowWidth = false;
+    const user = userEvent.setup();
+    const onDrilldownClick = vi.fn();
+    const { container } = render(
+      <SankeyGraph data={data} onDrilldownClick={onDrilldownClick} />,
+    );
+    const node = screen.getByRole('button', { name: 'Long category name' });
+    const link = screen.getByRole('button', {
+      name: 'Long payee name → Long category name',
+    });
+
+    await user.tab();
+    expect(node).toHaveFocus();
+    await user.keyboard('x');
+    expect(onDrilldownClick).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+    expect(onDrilldownClick).toHaveBeenLastCalledWith([
+      { field: 'category', id: 'category' },
+    ]);
+    await user.tab();
+    expect(link).toHaveFocus();
+    await user.keyboard('x');
+    expect(onDrilldownClick).toHaveBeenCalledTimes(1);
+    await user.keyboard(' ');
+    expect(onDrilldownClick).toHaveBeenLastCalledWith([
+      { field: 'payee', id: 'payee' },
+    ]);
+    expect(onDrilldownClick).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Other').closest('g')).not.toHaveAttribute(
+      'tabindex',
+    );
+    expect(container.querySelectorAll('path')[1]).not.toHaveAttribute(
+      'tabindex',
+    );
+  });
+
+  it('keeps all marks out of the tab order without an action', () => {
+    responsive.isNarrowWidth = false;
+    const { container } = render(<SankeyGraph data={data} />);
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(container.querySelectorAll('[tabindex]')).toHaveLength(0);
+  });
+
+  it('allows keyboard inspection of marks without drilldowns', async () => {
+    const user = userEvent.setup();
+    render(<SankeyGraph data={data} enableMobileInspection />);
+
+    const node = screen.getByRole('button', { name: 'Other' });
+    node.focus();
+    await user.keyboard(' ');
+    expect(screen.getByText('100')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'View transactions' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+
+    const link = screen.getByRole('button', { name: 'Other → Total' });
+    link.focus();
+    await user.keyboard('{Enter}');
+    expect(
+      screen.getByText('Other → Total', { selector: 'div' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
   });
 });
