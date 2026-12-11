@@ -1413,6 +1413,33 @@ describe('sankey-spreadsheet', () => {
       expect(categoryNodes).toHaveLength(2);
       expect(categoryNodes.map(node => node.key)).toContain('large-category');
     });
+
+    it('never groups account nodes into Other', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'large-account', GraphLayers.Account, 'Large account');
+      addNode(graph, 'small-account', GraphLayers.Account, 'Small account');
+      addNode(graph, 'category', GraphLayers.Category, 'Category');
+      addValueToLink(graph, 'large-account', 'category', 99);
+      addValueToLink(graph, 'small-account', 'category', 1);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        10,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        1,
+      );
+
+      const accountNodes = sankeyData.nodes.filter(
+        node => node.key === 'large-account' || node.key === 'small-account',
+      );
+      expect(accountNodes).toHaveLength(2);
+      expect(
+        sankeyData.nodes.some(node => node.key === 'account__OTHER_BUCKET'),
+      ).toBe(false);
+    });
   });
 
   describe('payee drilldowns via buildSankeyData', () => {

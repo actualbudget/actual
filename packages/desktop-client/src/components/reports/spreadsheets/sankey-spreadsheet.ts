@@ -1447,6 +1447,7 @@ function groupOtherCategories(
     const node = graph.get(key);
     return Boolean(
       node &&
+      node.type !== GraphLayers.Account &&
       !key.endsWith(SpecialNodeKeys.OtherSuffix) &&
       !structuralKeys.has(key) &&
       !node.isNegative,
