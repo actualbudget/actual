@@ -79,7 +79,7 @@ Heads up! You probably don't want to hard-code the passwords like that, especial
 For even more security, you can generate budget-scoped API keys rather than providing your password.
 
 1. In your budget, go to **Settings → General → Security → API keys** and select **Add key**.
-2. Enter a name for your API key and select **Create key**.
+2. Enter a name for your API key and configure any additional permissions, then select **Create key**.
 3. Copy the generated key (it will not be displayed again).
 4. The key will appear in the **API keys** section in case you need to revoke it later.
 
@@ -178,6 +178,7 @@ These are the codes for the common failures:
 | `missing-key`            | The budget file is end-to-end encrypted, and no encryption password was given.                       |
 | `decrypt-failure`        | The budget file could not be decrypted — the encryption password is wrong.                           |
 | `old-key-style`          | The budget file uses an old, unsupported encryption key style.                                       |
+| `unsupported-key`        | The budget file uses an encryption key this version of the API does not support. Update the API.     |
 | `out-of-sync-migrations` | The budget file is damaged or from a version too old to open. Files from a newer Actual open fine.   |
 
 :::note

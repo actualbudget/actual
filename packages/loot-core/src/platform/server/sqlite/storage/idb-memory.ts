@@ -12,14 +12,15 @@ import {
   completeMigration,
   deleteLegacyDatabase,
   legacySnapshot,
+  matchesLegacyDatabase,
   readLegacyDatabaseBytes,
   verifyMigratedDatabase,
   writeLegacyDatabaseBytes,
 } from './absurd-migration';
 import {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageMigrationError,
-  StorageUnavailableError,
 } from './errors';
 import {
   deleteSqliteFileRow,
@@ -174,9 +175,7 @@ export function createMemoryIdbStore({
   // reach: never shadow them with an empty database, or take them over
   function assertNotInOpfs(path: string, row: Data | undefined) {
     if (row?.storage === 'opfs') {
-      throw new StorageUnavailableError(
-        `${path} is stored in OPFS, which is not available here`,
-      );
+      throw new OpfsUnavailableError(path);
     }
   }
 
@@ -204,19 +203,27 @@ export function createMemoryIdbStore({
       return { bytes: null, rev };
     }
     onMigrationProgress?.('verify');
+    const snapshot = legacySnapshot(bytes);
     const check = openMemoryDatabase(bytes);
     try {
       verifyMigratedDatabase(check);
+      // On this store this guards the read, not the write: the row is
+      // written by the cutover below and is not read back
+      if (!(await matchesLegacyDatabase(path, bytes, snapshot))) {
+        throw new Error('the moved file differs from the absurd-sql copy');
+      }
     } catch (error) {
       onMigrationProgress?.('failed');
-      throw new StorageMigrationError(path, error);
+      throw error instanceof BudgetInUseError
+        ? error
+        : new StorageMigrationError(path, error);
     } finally {
       check.close();
     }
     await completeMigration(
       { filepath: path, contents: bytes, storage: 'memory-idb', rev: rev + 1 },
       rev,
-      legacySnapshot(bytes),
+      snapshot,
       onMigrationProgress,
     );
     return { bytes, rev: rev + 1 };
@@ -510,6 +517,24 @@ export function createMemoryIdbStore({
         unsaved.delete(path);
       } finally {
         releaseLock();
+      }
+    },
+
+    // The pool is out of reach from here, so only the row goes: the budget
+    // leaves this device's list and can be downloaded again, and its bytes
+    // stay in the pool until a file of that name is written over them. Under
+    // the budget lock, which a worker that does have the pool open holds
+    async forgetUnreachableFiles(paths) {
+      for (const path of paths) {
+        const releaseLock = await lockBudget(path);
+        try {
+          const row = await getSqliteFileRow(path);
+          if (row?.storage === 'opfs') {
+            await deleteSqliteFileRow(path);
+          }
+        } finally {
+          releaseLock();
+        }
       }
     },
 

@@ -43,11 +43,6 @@ vi.mock('./statements', () => ({
   getActiveSchedules: vi.fn(),
 }));
 
-vi.mock('./template-notes', () => ({
-  checkTemplateNotes: vi.fn(),
-  storeNoteTemplates: vi.fn(),
-}));
-
 const category: CategoryEntity = {
   id: 'cat-1',
   name: 'Groceries',
@@ -314,7 +309,7 @@ describe('storeTemplates with a month', () => {
 
     await storeTemplates({
       categoriesWithTemplates: [{ id: category.id, templates: [monthly] }],
-      source: 'ui',
+      settings: { source: 'ui' },
       month: '2024-01',
     });
 
@@ -341,7 +336,7 @@ describe('storeTemplates with a month', () => {
           templates: [{ type: 'goal', amount: 1500, directive: 'goal' }],
         },
       ],
-      source: 'ui',
+      settings: { source: 'ui' },
       month: '2024-01',
     });
 
@@ -358,7 +353,7 @@ describe('storeTemplates with a month', () => {
 
     await storeTemplates({
       categoriesWithTemplates: [{ id: category.id, templates: [] }],
-      source: 'ui',
+      settings: { source: 'ui' },
       month: '2024-01',
     });
 
@@ -376,7 +371,7 @@ describe('storeTemplates with a month', () => {
 
     await storeTemplates({
       categoriesWithTemplates: [{ id: category.id, templates: [monthly] }],
-      source: 'ui',
+      settings: { source: 'ui' },
       month: '2024-01',
     });
 
@@ -398,7 +393,7 @@ describe('storeTemplates with a month', () => {
       categoriesWithTemplates: [
         { id: incomeCategory.id, templates: [monthly] },
       ],
-      source: 'ui',
+      settings: { source: 'ui' },
       month: '2024-01',
     });
 
@@ -415,7 +410,7 @@ describe('storeTemplates with a month', () => {
       categoriesWithTemplates: [
         { id: incomeCategory.id, templates: [monthly] },
       ],
-      source: 'ui',
+      settings: { source: 'ui' },
       month: '2024-01',
     });
 
@@ -432,7 +427,7 @@ describe('storeTemplates with a month', () => {
 
     await storeTemplates({
       categoriesWithTemplates: [{ id: category.id, templates: [monthly] }],
-      source: 'notes',
+      settings: { source: 'notes' },
     });
 
     expect(db.updateWithSchema).toHaveBeenCalled();

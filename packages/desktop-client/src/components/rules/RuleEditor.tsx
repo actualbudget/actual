@@ -45,9 +45,16 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { TagMultiAutocomplete } from '#components/autocomplete/TagMultiAutocomplete';
 import { FinancialText } from '#components/FinancialText';
+import { calculatorScrollRoomClassName } from '#components/mobile/transactions/CalculatorKeyboard';
+import { ScheduleCalculatorAmountInput } from '#components/schedules/ScheduleCalculatorAmountInput';
 import { StatusBadge } from '#components/schedules/StatusBadge';
 import { SimpleTransactionsTable } from '#components/transactions/SimpleTransactionsTable';
 import { BetweenAmountInput } from '#components/util/AmountInput';
+import { BetweenDateInput } from '#components/util/BetweenDateInput';
+import {
+  normalizeConditionRange,
+  rangeForCondition,
+} from '#components/util/betweenRange';
 import { DisplayId } from '#components/util/DisplayId';
 import { GenericInput } from '#components/util/GenericInput';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -284,7 +291,10 @@ function FieldError({ type }) {
 
 function Editor({ error, style, children }) {
   return (
-    <View style={style} data-testid="editor-row">
+    <View
+      style={{ boxShadow: `inset 0 0 0 1px ${theme.tableBorder}`, ...style }}
+      data-testid="editor-row"
+    >
       <SpaceBetween gap={5} style={{ alignItems: 'center' }}>
         {children}
       </SpaceBetween>
@@ -303,6 +313,7 @@ function ConditionEditor({
   onAdd,
 }) {
   const { isNarrowWidth } = useResponsive();
+  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const {
     field: originalField,
     op,
@@ -312,6 +323,7 @@ function ConditionEditor({
     error,
     inputKey,
   } = condition;
+  const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
   const translatedConditions = useMemo(() => {
     const retValue = [...conditionFields];
@@ -336,10 +348,27 @@ function ConditionEditor({
 
   let valueEditor;
   if (type === 'number' && op === 'isbetween') {
+    valueEditor =
+      isNarrowWidth && mobileCalculatorEnabled ? (
+        <ScheduleCalculatorAmountInput
+          key={inputKey}
+          amount={value}
+          onChange={v => onChange('value', v)}
+        />
+      ) : (
+        <BetweenAmountInput
+          key={inputKey}
+          defaultValue={value}
+          onChange={v => onChange('value', v)}
+        />
+      );
+  } else if (type === 'date' && op === 'isbetween') {
     valueEditor = (
-      <BetweenAmountInput
+      <BetweenDateInput
         key={inputKey}
-        defaultValue={value}
+        // Both bounds are filled in when the condition enters state
+        value={value}
+        dateFormat={dateFormat}
         onChange={v => onChange('value', v)}
       />
     );
@@ -989,15 +1018,9 @@ function ConditionsList({
             // tries to parse the value as a float and we had to
             // special-case isbetween. I don't know why we need that
             // behavior and we can probably get rid of `makeValue`
-            return makeValue(
-              {
-                num1: cond.value,
-                num2: cond.value,
-              },
-              { ...cond, op: value },
-            );
+            return makeValue(rangeForCondition(cond), { ...cond, op: value });
           } else if (cond.op === 'isbetween' && op !== 'isbetween') {
-            return makeValue(cond.value.num1 || 0, {
+            return makeValue(rangeForCondition(cond).num1, {
               ...cond,
               op: value,
             });
@@ -1062,6 +1085,7 @@ const getUnparsedActions = splits => getActions(splits).map(unparse);
 const conditionFields = [
   'imported_payee',
   'account',
+  'account_group',
   'category',
   'category_group',
   'date',
@@ -1094,7 +1118,10 @@ export function RuleEditor({
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const [conditions, setConditions] = useState(
-    defaultRule.conditions.map(parse).map(c => ({ ...c, inputKey: uuidv4() })),
+    defaultRule.conditions
+      .map(parse)
+      .map(normalizeConditionRange)
+      .map(c => ({ ...c, inputKey: uuidv4() })),
   );
   const [actionSplits, setActionSplits] = useState(() => {
     const parsedActions = defaultRule.actions.map(parse);
@@ -1175,8 +1202,9 @@ export function RuleEditor({
 
   function addActionToSplitAfterIndex(splitIndex, actionIndex) {
     let newAction;
-    if (splitIndex && !actionSplits[splitIndex]?.actions?.length) {
-      actionSplits[splitIndex] = { id: uuidv4(), actions: [] };
+    let split = actionSplits[splitIndex];
+    if (splitIndex && !split?.actions?.length) {
+      split = { id: uuidv4(), actions: [] };
       newAction = {
         op: 'set-split-amount',
         options: { method: 'remainder', splitIndex },
@@ -1187,7 +1215,7 @@ export function RuleEditor({
       const fieldsArray =
         splitIndex === 0 ? getActionFields() : getSplitActionFields();
       let fields = fieldsArray.map(f => f[0]);
-      for (const action of actionSplits[splitIndex].actions) {
+      for (const action of split.actions) {
         fields = fields.filter(f => f !== action.field);
       }
       const field = fields[0] || 'category';
@@ -1201,10 +1229,10 @@ export function RuleEditor({
       };
     }
 
-    const actionsCopy = [...actionSplits[splitIndex].actions];
+    const actionsCopy = [...split.actions];
     actionsCopy.splice(actionIndex + 1, 0, newAction);
     const copy = [...actionSplits];
-    copy[splitIndex] = { ...actionSplits[splitIndex], actions: actionsCopy };
+    copy[splitIndex] = { ...split, actions: actionsCopy };
     setActionSplits(copy);
   }
 
@@ -1442,7 +1470,10 @@ export function RuleEditor({
           zIndex: 2,
         }}
       >
-        <View style={{ flexShrink: 0 }}>
+        <View
+          className={calculatorScrollRoomClassName}
+          style={{ flexShrink: 0 }}
+        >
           <View style={{ marginBottom: 30 }}>
             <Text style={{ marginBottom: 15 }}>
               <Trans>

@@ -6,10 +6,12 @@ import { expectSnapshotWithDiffer } from '#mocks/util';
 import * as connection from '#platform/server/connection';
 import * as fs from '#platform/server/fs';
 import { logger } from '#platform/server/log';
+import * as sqlite from '#platform/server/sqlite';
 import * as monthUtils from '#shared/months';
 
 import * as budgetActions from './budget/actions';
 import * as budget from './budget/base';
+import * as cloudStorage from './cloud-storage';
 import * as db from './db';
 import { SyncError } from './errors';
 import { handlers, lib } from './main';
@@ -127,6 +129,134 @@ describe('Budgets', () => {
     } finally {
       openSpy.mockRestore();
     }
+  });
+
+  describe('a budget the browser keeps out of reach', () => {
+    const budgetDir = fs.join(__dirname, '/../mocks/files/budgets/test-budget');
+    const unreachable = () =>
+      new sqlite.OpfsUnavailableError(fs.join(budgetDir, 'db.sqlite'));
+
+    test('is told apart from one a reload brings back', async () => {
+      await createTestBudget('default-budget-template');
+      const openSpy = vi
+        .spyOn(db, 'openDatabase')
+        .mockRejectedValue(unreachable());
+      const errorSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => null);
+      try {
+        const { error } = await runHandler(handlers['load-budget'], {
+          id: 'test-budget',
+        });
+        expect(error).toBe('opfs-unavailable');
+      } finally {
+        openSpy.mockRestore();
+        errorSpy.mockRestore();
+      }
+    });
+
+    test('is deleted nowhere until the caller agrees to give the copy up', async () => {
+      await createTestBudget('default-budget-template');
+      const openSpy = vi
+        .spyOn(db, 'openDatabase')
+        .mockRejectedValue(unreachable());
+      const removeFromServer = vi
+        .spyOn(cloudStorage, 'removeFile')
+        .mockResolvedValue(undefined);
+      const forget = vi.spyOn(sqlite, 'forgetUnreachableSqliteFiles');
+      try {
+        expect(
+          await runHandler(handlers['delete-budget'], {
+            id: 'test-budget',
+            cloudFileId: 'cloud-id',
+          }),
+        ).toBe('opfs-unavailable');
+        expect(removeFromServer).not.toHaveBeenCalled();
+        expect(forget).not.toHaveBeenCalled();
+        expect(await fs.exists(budgetDir)).toBe(true);
+
+        expect(
+          await runHandler(handlers['delete-budget'], {
+            id: 'test-budget',
+            shouldAbandonUnreachable: true,
+          }),
+        ).toBe('ok');
+        expect(forget).toHaveBeenCalledWith([fs.join(budgetDir, 'db.sqlite')]);
+        expect(removeFromServer).not.toHaveBeenCalled();
+        expect(await fs.exists(budgetDir)).toBe(false);
+      } finally {
+        openSpy.mockRestore();
+        removeFromServer.mockRestore();
+        forget.mockRestore();
+      }
+    });
+
+    test('is deleted like any other once the browser has lost it', async () => {
+      await createTestBudget('default-budget-template');
+      const openSpy = vi
+        .spyOn(db, 'openDatabase')
+        .mockRejectedValue(
+          new sqlite.StorageLostError(fs.join(budgetDir, 'db.sqlite')),
+        );
+      try {
+        expect(
+          await runHandler(handlers['delete-budget'], { id: 'test-budget' }),
+        ).toBe('ok');
+        expect(await fs.exists(budgetDir)).toBe(false);
+      } finally {
+        openSpy.mockRestore();
+      }
+    });
+
+    test('does not change what happens to a budget that fails to open otherwise', async () => {
+      await createTestBudget('default-budget-template');
+      const openSpy = vi
+        .spyOn(db, 'openDatabase')
+        .mockRejectedValue(new Error('cannot open'));
+      const removeFromServer = vi
+        .spyOn(cloudStorage, 'removeFile')
+        .mockResolvedValue(undefined);
+      try {
+        expect(
+          await runHandler(handlers['delete-budget'], {
+            id: 'test-budget',
+            cloudFileId: 'cloud-id',
+            shouldAbandonUnreachable: true,
+          }),
+        ).toBe('fail');
+        expect(removeFromServer).toHaveBeenCalledWith('cloud-id');
+        expect(await fs.exists(budgetDir)).toBe(true);
+      } finally {
+        openSpy.mockRestore();
+        removeFromServer.mockRestore();
+      }
+    });
+
+    test('fails a duplicate with the reason the client can explain', async () => {
+      await createTestBudget('default-budget-template');
+      const copySpy = vi
+        .spyOn(fs, 'copyFile')
+        .mockRejectedValue(
+          new Error('Failed to copy file', { cause: unreachable() }),
+        );
+      try {
+        await expect(
+          runHandler(handlers['duplicate-budget'], {
+            id: 'test-budget',
+            newName: 'Copy of test budget',
+            cloudSync: false,
+            open: 'none',
+          }),
+        ).rejects.toMatchObject({ code: 'opfs-unavailable' });
+        // Nothing of the copy is left behind
+        const budgets = await fs.listDir(fs.join(budgetDir, '..'));
+        expect(budgets.filter(name => !name.startsWith('.'))).toEqual([
+          'test-budget',
+        ]);
+      } finally {
+        copySpy.mockRestore();
+      }
+    });
   });
 
   test('budget detects out of sync migrations', async () => {
@@ -482,6 +612,37 @@ describe('Categories', () => {
     expect(categories.find(cat => cat.name === 'bar')).not.toBeNull();
   });
 
+  test('requires a transfer when only a budgeted amount is left', async () => {
+    await sheet.loadSpreadsheet(db);
+
+    await runMutator(async () => {
+      await db.insertCategoryGroup({ id: 'group1', name: 'group1' });
+      await db.insertCategoryGroup({
+        id: 'group2',
+        name: 'group2',
+        is_income: 1,
+      });
+      await db.insertCategory({ id: 'foo', name: 'foo', cat_group: 'group1' });
+    });
+    await budget.createAllBudgets();
+
+    expect(
+      await runHandler(handlers['must-category-transfer'], { id: 'foo' }),
+    ).toBe(false);
+
+    // No transaction uses the category, yet a budgeted amount still makes
+    // the delete dialog ask for a transfer, so its message must mention
+    // budgeted amounts too (#9365).
+    await budgetActions.setBudget({
+      category: 'foo',
+      month: monthUtils.currentMonth(),
+      amount: 1000,
+    });
+    expect(
+      await runHandler(handlers['must-category-transfer'], { id: 'foo' }),
+    ).toBe(true);
+  });
+
   test('transfers properly when deleted', async () => {
     await sheet.loadSpreadsheet(db);
 
@@ -645,7 +806,7 @@ describe('Budget shutdown', () => {
   }
 
   test('finishes sync and schedule persistence before unloading, without admitting new syncs', async () => {
-    await prefs.savePrefs({ groupId: 'group' });
+    await prefs.savePrefs({ cloudFileId: 'file', groupId: 'group' });
     fs._setDocumentDir(__dirname);
     setSyncingMode('enabled');
     const syncGate = deferred();

@@ -47,6 +47,9 @@ test.describe('Reports', () => {
       'This Month',
       'Budget Overview',
       '3-Month Average',
+      // Below the fold, but summary cards that match each other render
+      // before they are scrolled into view
+      'Recent Net Worth Change',
     ]);
     await expect(page).toMatchThemeScreenshots();
   });
@@ -72,8 +75,123 @@ test.describe('Reports', () => {
       .not.toBe(initialFontSize);
   });
 
+  test('summary cards set to match each other share one number size', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const matchedCards = [
+      'Total Income (YTD)',
+      'Total Expenses (YTD)',
+      'Avg Per Month',
+    ];
+    // Has the shortest number, so on its own it would be the largest
+    const otherCard = 'Avg Per Transaction';
+    const getFontSizes = (cards: string[]) =>
+      Promise.all(
+        cards.map(card => reportsPage.getSummaryCardNumberFontSize(card)),
+      );
+    const getDistinctFontSizes = async (cards: string[]) => [
+      ...new Set(await getFontSizes(cards)),
+    ];
+
+    // The default dashboard's summary cards all match each other
+    await expect
+      .poll(() => getDistinctFontSizes([...matchedCards, otherCard]))
+      .toHaveLength(1);
+    const [matchedFontSize] = await getFontSizes(matchedCards);
+
+    // A card that fits its own number stops following the others, and they
+    // are unaffected because it was not the one with the least room
+    await reportsPage.selectReportCardMenuItem(otherCard, 'Fit to card');
+    await expect
+      .poll(async () => (await getFontSizes([otherCard]))[0])
+      .toBeGreaterThan(matchedFontSize);
+    expect(await getDistinctFontSizes(matchedCards)).toEqual([matchedFontSize]);
+
+    // The matched cards stay equal while they shrink with the window
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect
+      .poll(async () => {
+        const fontSizes = await getDistinctFontSizes(matchedCards);
+        return fontSizes.length === 1 && fontSizes[0] < matchedFontSize;
+      })
+      .toBe(true);
+
+    // Matching again brings the card back to the shared size
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await reportsPage.selectReportCardMenuItem(otherCard, 'Match other cards');
+    await expect
+      .poll(() => getDistinctFontSizes([...matchedCards, otherCard]))
+      .toEqual([matchedFontSize]);
+  });
+
+  test('new summary cards match the number size of other cards', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const existingCard = 'Avg Per Month';
+    const newCard = /^Summary/;
+
+    await reportsPage.addWidget('Summary card');
+
+    await expect
+      .poll(async () => {
+        const [existingFontSize, newFontSize] = await Promise.all([
+          reportsPage.getSummaryCardNumberFontSize(existingCard),
+          reportsPage.getSummaryCardNumberFontSize(newCard),
+        ]);
+        return existingFontSize === newFontSize;
+      })
+      .toBe(true);
+
+    // The new card's own report page shows the mode it started with
+    await reportsPage.pageContent
+      .getByRole('button', { name: newCard })
+      .click();
+    await expect(
+      page.getByRole('button', { name: 'Match other cards' }),
+    ).toBeVisible();
+  });
+
+  test('summary cards set to a fixed size use the chosen font size', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    const editedCard = 'Total Income (YTD)';
+    const otherCard = 'Avg Per Transaction';
+
+    for (const card of [editedCard, otherCard]) {
+      await reportsPage.selectReportCardMenuItem(card, 'Fixed size');
+    }
+
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(editedCard))
+      .toBe(32);
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(otherCard))
+      .toBe(32);
+
+    // The size itself is chosen on the card's own report page
+    await reportsPage.pageContent
+      .getByRole('button', { name: editedCard })
+      .click();
+    await page.getByLabel('Font size (px)').fill('24');
+    await page.getByRole('button', { name: 'Save widget' }).click();
+    await expect(
+      page.getByText('Dashboard widget successfully saved.'),
+    ).toBeVisible();
+
+    reportsPage = await navigation.goToReportsPage();
+    await reportsPage.waitToLoad();
+
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(editedCard))
+      .toBe(24);
+    await expect
+      .poll(() => reportsPage.getSummaryCardNumberFontSize(otherCard))
+      .toBe(32);
+  });
+
   test('right clicking a report card opens context menu', async () => {
-    await reportsPage.rightClickReportCard('Net Worth');
+    // Anchored so that it does not also match "Recent Net Worth Change"
+    await reportsPage.rightClickReportCard(/^Net Worth/);
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Rename' })).toBeVisible();
@@ -710,6 +828,190 @@ test.describe('Reports', () => {
     });
   });
 });
+
+async function openSpendingReport(page: Page, firstDate = '02/01/2024') {
+  const configurationPage = new ConfigurationPage(page);
+  const navigation = new Navigation(page);
+  await page.goto('/');
+  await configurationPage.startFresh();
+
+  const account = await navigation.createAccount({
+    name: 'Checking',
+    balance: 0,
+  });
+  for (const [date, debit] of [
+    [firstDate, '340.00'],
+    ['03/15/2026', '300.00'],
+    ['07/02/2026', '200.00'],
+    ['11/01/2026', '180.00'],
+  ]) {
+    await account.enterSingleTransaction({ payee: 'Groceries', debit });
+    const dateCell = account.newTransactionRow.getByTestId('date');
+    await dateCell.click();
+    const dateInput = dateCell.getByRole('textbox');
+    await dateInput.fill(date);
+    await dateInput.press('Tab');
+    await account.addEnteredTransaction();
+  }
+
+  const reports = await navigation.goToReportsPage();
+  await reports.waitToLoad();
+  const report = await reports.goToCustomReportPage();
+  await report.selectMode('time');
+  await report.selectViz('Stacked Bar Graph');
+  await page
+    .getByRole('button', { name: 'Last 6 months', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'All time', exact: true }).click();
+  await report.showSummaryButton.click();
+
+  return {
+    navigation,
+    report,
+    total: page.getByText('TOTAL SPENDING', { exact: true }).locator('..'),
+    average: page.getByText('AVERAGE SPENDING', { exact: true }).locator('..'),
+    tableAverage: page
+      .getByTestId('report-row-Totals')
+      .locator(':scope > div > div:last-child'),
+  };
+}
+
+async function addReportDateFilter(
+  page: Page,
+  operator: string,
+  ...dates: string[]
+) {
+  const filter = page
+    .getByRole('button', { name: /Unsaved report/ })
+    .locator('../..')
+    .getByRole('button', { name: '', exact: true });
+  await filter.click();
+  await page
+    .getByTestId('filters-select-tooltip')
+    .getByRole('button', { name: 'Date', exact: true })
+    .click();
+  const menu = page.getByTestId('filters-menu-tooltip');
+  await menu.getByRole('button', { name: operator, exact: true }).click();
+  const inputs = menu.getByRole('textbox');
+  for (const [index, date] of dates.entries()) {
+    const input = inputs.nth(index);
+    await input.fill(date);
+    await input.blur();
+  }
+  await menu.getByRole('button', { name: 'Apply', exact: true }).click();
+}
+
+test('uses filtered months for average spending in a custom report', async ({
+  page,
+}) => {
+  const { report, total, average, tableAverage } =
+    await openSpendingReport(page);
+  await expect(total).toContainText('-1,020.00');
+  await expect(average).toContainText('-30.00');
+
+  await addReportDateFilter(page, 'is between', '03/15/2026', '07/02/2026');
+
+  await expect(total).toContainText('-500.00');
+  // The two partial boundary months and the three empty months all count.
+  await expect(average).toContainText('-100.00');
+
+  await report.selectViz('Data Table');
+  const tableTotals = page.getByTestId('report-row-Totals');
+  await expect(tableTotals.getByText('-500.00', { exact: true })).toBeVisible();
+  await expect(tableAverage).toHaveText('-100.00');
+  await expect(average).toContainText('-100.00');
+});
+
+test('shows a zero average when a date filter is outside the report range', async ({
+  page,
+}) => {
+  const { report, total, average, tableAverage } =
+    await openSpendingReport(page);
+  await addReportDateFilter(page, 'is less than', '01/01/2020');
+
+  await expect(total).toContainText('0.00');
+  await expect(average).toContainText('0.00');
+
+  await report.selectViz('Data Table');
+  await expect(tableAverage).toHaveText('0.00');
+});
+
+test('uses filtered quarters for average spending in a custom report and its dashboard widget', async ({
+  page,
+}) => {
+  const { navigation, report, total, average, tableAverage } =
+    await openSpendingReport(page, '10/01/2025');
+  await report.pageContent
+    .getByRole('button', { name: 'Monthly', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Quarterly', exact: true }).click();
+  await expect(average).toContainText('-204.00');
+
+  await addReportDateFilter(page, 'is between', '07/01/2026', '09/30/2026');
+  await expect(total).toContainText('-200.00');
+  await expect(average).toContainText('-200.00');
+
+  await report.selectViz('Data Table');
+  await expect(tableAverage).toHaveText('-200.00');
+
+  const reportName = 'Quarterly spending';
+  await page.getByRole('button', { name: /Unsaved report/ }).click();
+  await page.getByRole('button', { name: 'Save new report' }).click();
+  await page.getByRole('textbox', { name: 'Report Name' }).fill(reportName);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('button', { name: reportName })).toBeVisible();
+  const dashboard = await navigation.goToReportsPage();
+  const widget = dashboard.pageContent.locator('.react-grid-item').last();
+  await widget.scrollIntoViewIfNeeded();
+  await expect(widget.getByRole('heading', { name: reportName })).toBeVisible();
+  await expect(widget.locator(tableAverage)).toHaveText('-200.00');
+});
+
+for (const { interval, firstDate, from, to, spending, averageSpending } of [
+  {
+    interval: 'Yearly',
+    firstDate: '10/01/2025',
+    from: '07/01/2026',
+    to: '09/30/2026',
+    spending: '-200.00',
+    averageSpending: '-200.00',
+  },
+  {
+    interval: 'Weekly',
+    firstDate: '10/01/2025',
+    from: '06/28/2026',
+    to: '07/06/2026',
+    spending: '-200.00',
+    averageSpending: '-100.00',
+  },
+  {
+    interval: 'Daily',
+    firstDate: '01/02/2017',
+    from: '01/02/2017',
+    to: '01/03/2017',
+    spending: '-340.00',
+    averageSpending: '-170.00',
+  },
+]) {
+  test(`uses date filters for ${interval.toLowerCase()} average spending in a custom report`, async ({
+    page,
+  }) => {
+    const { report, total, average, tableAverage } = await openSpendingReport(
+      page,
+      firstDate,
+    );
+    await report.pageContent
+      .getByRole('button', { name: 'Monthly', exact: true })
+      .click();
+    await page.getByRole('button', { name: interval, exact: true }).click();
+    await addReportDateFilter(page, 'is between', from, to);
+    await expect(total).toContainText(spending);
+    await expect(average).toContainText(averageSpending);
+
+    await report.selectViz('Data Table');
+    await expect(tableAverage).toHaveText(averageSpending);
+  });
+}
 
 test.describe('Reports without transactions', () => {
   let page: Page;

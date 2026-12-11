@@ -10,6 +10,9 @@ import { logger } from '#platform/server/log';
 import {
   BudgetInUseError,
   flushSqliteStorage,
+  forgetUnreachableSqliteFiles,
+  hasMigratedSqliteFiles,
+  OpfsUnavailableError,
   StorageLostError,
   StorageMigrationError,
   StorageUnavailableError,
@@ -371,10 +374,37 @@ async function unloadBudget() {
 async function deleteBudget({
   id,
   cloudFileId,
+  shouldAbandonUnreachable = false,
 }: {
   id?: Budget['id'];
   cloudFileId?: Budget['cloudFileId'];
-}) {
+  // Go ahead although the browser keeps the local copy out of reach: it
+  // leaves this device's list, and its data stays where it cannot be seen
+  shouldAbandonUnreachable?: boolean;
+}): Promise<'ok' | 'fail' | 'opfs-unavailable'> {
+  // The local copy is looked at before anything goes. Where the browser
+  // keeps it out of reach nothing is deleted, on the server either, until
+  // the caller has agreed to give that copy up
+  let openError: unknown = null;
+  if (id) {
+    // opening and then closing the database is a hack to be able to delete
+    // the budget file if it hasn't been opened yet.  This needs a better
+    // way, but works for now.
+    try {
+      await db.openDatabase(id);
+      db.closeDatabase();
+    } catch (error) {
+      openError = error;
+    }
+  }
+  const isUnreachable = openError instanceof OpfsUnavailableError;
+  if (isUnreachable && !shouldAbandonUnreachable) {
+    return 'opfs-unavailable';
+  }
+  // A copy the browser lost cannot be opened either, and has nothing left
+  // to lose: its records go like any other's
+  const isLost = openError instanceof StorageLostError;
+
   // If it's a cloud file, you can delete it from the server by
   // passing its cloud id
   if (cloudFileId) {
@@ -385,13 +415,14 @@ async function deleteBudget({
 
   // If a local file exists, you can delete it by passing its local id
   if (id) {
-    // opening and then closing the database is a hack to be able to delete
-    // the budget file if it hasn't been opened yet.  This needs a better
-    // way, but works for now.
+    if (openError != null && !isUnreachable && !isLost) {
+      return 'fail';
+    }
     try {
-      await db.openDatabase(id);
-      db.closeDatabase();
       const budgetDir = fs.getBudgetDir(id);
+      if (isUnreachable) {
+        await forgetUnreachableSqliteFiles([fs.join(budgetDir, 'db.sqlite')]);
+      }
       await fs.removeDirRecursively(budgetDir);
     } catch {
       return 'fail';
@@ -457,6 +488,13 @@ async function duplicateBudget({
         await fs.removeDirRecursively(newBudgetDir);
       }
     } catch {} // Ignore cleanup errors
+    // Passed on as it is, for the client to explain: the copy only wraps it
+    const unreachable = [error, error.cause].find(
+      candidate => candidate instanceof OpfsUnavailableError,
+    );
+    if (unreachable) {
+      throw unreachable;
+    }
     throw new Error(`Failed to duplicate budget file: ${error.message}`);
   }
 
@@ -631,7 +669,15 @@ async function _loadBudget(id: Budget['id']): Promise<{
     | 'budget-in-use'
     | 'storage-migration-failed'
     | 'storage-unavailable'
+    | 'opfs-unavailable'
     | 'storage-lost';
+  // What the user calls the budget, where it got as far as its
+  // preferences, for the client to say which one this is about
+  budgetName?: string;
+  // With `storage-migration-failed`: whether the budget could be opened
+  // on the previous storage engine instead, or null where that could not
+  // be found out
+  canKeepPreviousStorage?: boolean | null;
 }> {
   let dir: string;
   try {
@@ -650,31 +696,56 @@ async function _loadBudget(id: Budget['id']): Promise<{
     return { error: 'budget-not-found' };
   }
 
+  // Kept from this load's own preferences: the ones in memory are
+  // whichever budget's were loaded last
+  let budgetName: string | undefined;
   try {
     resetFormulaPreferencesCache();
-    await prefs.loadPrefs(id);
+    ({ budgetName } = await prefs.loadPrefs(id));
     await db.openDatabase(id);
   } catch (e) {
     captureBreadcrumb({ message: 'Error loading budget ' + id });
     await closeBudget();
     // Expected conditions on the web storage, not bugs
     if (e instanceof BudgetInUseError) {
-      return { error: 'budget-in-use' };
+      return { error: 'budget-in-use', budgetName };
     }
     if (e instanceof StorageMigrationError) {
       logger.error('Storage migration failed', e);
-      return { error: 'storage-migration-failed' };
+      return {
+        error: 'storage-migration-failed',
+        budgetName,
+        // Offered while no other budget lives in the new storage: going
+        // back moves every budget there back first, which with others
+        // moved is left to the setting. This budget's own row does not
+        // count; it has one when it was being taken over from the
+        // fallback store, and goes back like any other. A lookup that
+        // fails says neither
+        canKeepPreviousStorage: await hasMigratedSqliteFiles(
+          undefined,
+          fs.join(dir, 'db.sqlite'),
+        ).then(
+          hasOthers => !hasOthers,
+          () => null,
+        ),
+      };
     }
     if (e instanceof StorageUnavailableError) {
       logger.error('Storage unavailable', e);
-      return { error: 'storage-unavailable' };
+      return {
+        error:
+          e instanceof OpfsUnavailableError
+            ? 'opfs-unavailable'
+            : 'storage-unavailable',
+        budgetName,
+      };
     }
     if (e instanceof StorageLostError) {
       logger.error('Storage lost', e);
-      return { error: 'storage-lost' };
+      return { error: 'storage-lost', budgetName };
     }
     captureException(e);
-    return { error: 'opening-budget' };
+    return { error: 'opening-budget', budgetName };
   }
 
   // Older versions didn't tag the file with the current user, so do
@@ -697,7 +768,7 @@ async function _loadBudget(id: Budget['id']): Promise<{
       captureException(e);
       logger.info('Error updating budget ' + id, e);
       logger.log('Error updating budget', e);
-      result = { error: 'loading-budget' };
+      result = { error: 'loading-budget', budgetName };
     }
 
     await closeBudget();

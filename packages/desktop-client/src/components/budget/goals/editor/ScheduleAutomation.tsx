@@ -47,6 +47,8 @@ export const ScheduleAutomation = ({
       }),
     );
 
+  const nameMatches = schedules.filter(s => s.name === template.name);
+
   return selectableSchedules.length ? (
     <>
       <SpaceBetween
@@ -61,7 +63,7 @@ export const ScheduleAutomation = ({
             defaultLabel={t('Select a schedule')}
             value={
               template.scheduleId ??
-              selectableSchedules.find(s => s.name === template.name)?.id
+              (nameMatches.length === 1 ? nameMatches[0].id : undefined)
             }
             onChange={scheduleId => {
               const picked = selectableSchedules.find(s => s.id === scheduleId);
