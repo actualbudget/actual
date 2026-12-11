@@ -152,9 +152,13 @@ export const CONDITION_TYPES = {
       }
 
       if (op === 'matches') {
-        // Keep escapes like \D and \S as written: lowercasing them flips their meaning
+        // Keep \B \D \S \W as written (lowercase flips them); another escaped capital is a literal letter
         return value.replace(/\\.|[^\\]+/g, part =>
-          part[0] === '\\' ? part : part.toLowerCase(),
+          part[0] !== '\\'
+            ? part.toLowerCase()
+            : /^\\[A-Z]$/.test(part) && !'BDSW'.includes(part[1])
+              ? part[1].toLowerCase()
+              : part,
         );
       }
 

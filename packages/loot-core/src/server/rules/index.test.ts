@@ -325,6 +325,13 @@ describe('Condition', () => {
 
     cond = new Condition('matches', 'notes', '^FO*$', null);
     expect(cond.eval({ notes: 'foo' })).toBe(true);
+
+    cond = new Condition('matches', 'notes', '^\\A+$', null);
+    expect(cond.eval({ notes: 'AAA' })).toBe(true);
+
+    cond = new Condition('matches', 'notes', 'a\\Nb', null);
+    expect(cond.eval({ notes: 'anb' })).toBe(true);
+    expect(cond.eval({ notes: 'a\nb' })).toBe(false);
   });
 
   test('number validates value', () => {
