@@ -21,6 +21,7 @@ import { FinancialText } from '#components/FinancialText';
 import { Container } from '#components/reports/Container';
 import type { SankeyNodeDrilldown } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import { useFormat } from '#hooks/useFormat';
+import type { UseFormatResult } from '#hooks/useFormat';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useReducedMotion } from '#hooks/useReducedMotion';
 
@@ -67,6 +68,8 @@ type SankeyLinkPayload = {
 type SankeyInspection = {
   name: string;
   value: number;
+  inflow?: number;
+  outflow?: number;
   drilldowns: SankeyNodeDrilldown[];
 };
 
@@ -234,6 +237,8 @@ function SankeyNode({
         onInspect({
           name: payload.name ?? '',
           value: payload.value,
+          inflow: payload.inflow,
+          outflow: payload.outflow,
           drilldowns: drilldown ? [drilldown] : [],
         })
     : onDrilldownClick && drilldown
@@ -521,55 +526,12 @@ export function SankeyGraph({
                             )}
                             <div style={{ lineHeight: 1.4 }}>
                               {showInOutNet && hoveredNode ? (
-                                <>
-                                  <AlignedText
-                                    left={t('In')}
-                                    right={
-                                      <FinancialText
-                                        style={{
-                                          color: theme.reportsNumberPositive,
-                                          fontFamily: redactedFont,
-                                        }}
-                                      >
-                                        {format(
-                                          hoveredNode.inflow ?? 0,
-                                          'financial',
-                                        )}
-                                      </FinancialText>
-                                    }
-                                  />
-                                  <AlignedText
-                                    left={t('Out')}
-                                    right={
-                                      <FinancialText
-                                        style={{
-                                          color: theme.reportsNumberNegative,
-                                          fontFamily: redactedFont,
-                                        }}
-                                      >
-                                        {format(
-                                          -(hoveredNode.outflow ?? 0),
-                                          'financial',
-                                        )}
-                                      </FinancialText>
-                                    }
-                                  />
-                                  <AlignedText
-                                    left={t('Net')}
-                                    right={
-                                      <FinancialText
-                                        style={{ fontFamily: redactedFont }}
-                                      >
-                                        {format(
-                                          (hoveredNode.inflow ?? 0) -
-                                            (hoveredNode.outflow ?? 0),
-                                          'financial',
-                                        )}
-                                      </FinancialText>
-                                    }
-                                    style={{ fontWeight: 600 }}
-                                  />
-                                </>
+                                renderAccountTotals(
+                                  hoveredNode.inflow ?? 0,
+                                  hoveredNode.outflow ?? 0,
+                                  format,
+                                  redactedFont,
+                                )
                               ) : tooltipInfo && tooltipInfo.length > 0 ? (
                                 <>
                                   {tooltipInfo.map(item => (
@@ -635,16 +597,27 @@ export function SankeyGraph({
                   <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
                     {inspection.name}
                   </div>
-                  <FinancialText
-                    style={{
-                      marginTop: 4,
-                      fontFamily: privacyMode
-                        ? t('Redacted Script')
-                        : undefined,
-                    }}
-                  >
-                    {format(inspection.value, 'financial')}
-                  </FinancialText>
+                  <div style={{ marginTop: 4 }}>
+                    {inspection.inflow !== undefined &&
+                    inspection.outflow !== undefined ? (
+                      renderAccountTotals(
+                        inspection.inflow,
+                        inspection.outflow,
+                        format,
+                        privacyMode ? t('Redacted Script') : undefined,
+                      )
+                    ) : (
+                      <FinancialText
+                        style={{
+                          fontFamily: privacyMode
+                            ? t('Redacted Script')
+                            : undefined,
+                        }}
+                      >
+                        {format(inspection.value, 'financial')}
+                      </FinancialText>
+                    )}
+                  </div>
                   <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                     {onDrilldownClick && inspection.drilldowns.length > 0 && (
                       <Button
@@ -668,5 +641,52 @@ export function SankeyGraph({
         );
       }}
     </Container>
+  );
+}
+
+function renderAccountTotals(
+  inflow: number,
+  outflow: number,
+  format: UseFormatResult,
+  redactedFont?: string,
+) {
+  return (
+    <>
+      <AlignedText
+        left={t('In')}
+        right={
+          <FinancialText
+            style={{
+              color: theme.reportsNumberPositive,
+              fontFamily: redactedFont,
+            }}
+          >
+            {format(inflow, 'financial')}
+          </FinancialText>
+        }
+      />
+      <AlignedText
+        left={t('Out')}
+        right={
+          <FinancialText
+            style={{
+              color: theme.reportsNumberNegative,
+              fontFamily: redactedFont,
+            }}
+          >
+            {format(-outflow, 'financial')}
+          </FinancialText>
+        }
+      />
+      <AlignedText
+        left={t('Net')}
+        right={
+          <FinancialText style={{ fontFamily: redactedFont }}>
+            {format(inflow - outflow, 'financial')}
+          </FinancialText>
+        }
+        style={{ fontWeight: 600 }}
+      />
+    </>
   );
 }

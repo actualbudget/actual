@@ -7,12 +7,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SankeyGraph } from './SankeyGraph';
 
 const responsive = vi.hoisted(() => ({ isNarrowWidth: true }));
+const account = vi.hoisted<{
+  inflow: number | undefined;
+  outflow: number | undefined;
+  privacyMode: boolean;
+}>(() => ({ inflow: 300, outflow: 120, privacyMode: false }));
 
 vi.mock('@actual-app/components/hooks/useResponsive', () => ({
   useResponsive: () => responsive,
 }));
 vi.mock('#hooks/useFormat', () => ({ useFormat: () => String }));
-vi.mock('#hooks/usePrivacyMode', () => ({ usePrivacyMode: () => false }));
+vi.mock('#hooks/usePrivacyMode', () => ({
+  usePrivacyMode: () => account.privacyMode,
+}));
 vi.mock('#hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
 vi.mock('#components/reports/Container', () => ({
   Container: ({
@@ -56,6 +63,19 @@ vi.mock('recharts', () => ({
         height: 20,
         payload: { key: 'other', name: 'Other', value: 100 },
       })}
+      {node({
+        x: 0,
+        y: 60,
+        width: 10,
+        height: 20,
+        payload: {
+          key: 'account',
+          name: 'Checking',
+          value: 999,
+          inflow: account.inflow,
+          outflow: account.outflow,
+        },
+      })}
       {link({
         sourceX: 10,
         sourceY: 20,
@@ -95,6 +115,9 @@ const data = { nodes: [], links: [] };
 describe('SankeyGraph mobile inspection', () => {
   beforeEach(() => {
     responsive.isNarrowWidth = true;
+    account.inflow = 300;
+    account.outflow = 120;
+    account.privacyMode = false;
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -129,6 +152,41 @@ describe('SankeyGraph mobile inspection', () => {
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'category', id: 'category' },
     ]);
+  });
+
+  it('shows account inflow, outflow and net instead of the graph value', () => {
+    render(<SankeyGraph data={data} enableMobileInspection />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Checking' }));
+    expect(screen.getByText('In')).toBeInTheDocument();
+    expect(screen.getByText('Out')).toBeInTheDocument();
+    expect(screen.getByText('Net')).toBeInTheDocument();
+    expect(screen.getByText('300')).toBeInTheDocument();
+    expect(screen.getByText('-120')).toBeInTheDocument();
+    expect(screen.getByText('180')).toBeInTheDocument();
+    expect(screen.queryByText('999')).not.toBeInTheDocument();
+  });
+
+  it('shows zero ledger totals in privacy mode', () => {
+    account.inflow = 0;
+    account.outflow = 0;
+    account.privacyMode = true;
+    render(<SankeyGraph data={data} enableMobileInspection />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Checking' }));
+    expect(screen.getAllByText('0')).toHaveLength(3);
+    for (const value of screen.getAllByText('0')) {
+      expect(value).toHaveStyle({ fontFamily: 'Redacted Script' });
+    }
+  });
+
+  it('falls back to the graph value when ledger totals are incomplete', () => {
+    account.outflow = undefined;
+    render(<SankeyGraph data={data} enableMobileInspection />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Checking' }));
+    expect(screen.getByText('999')).toBeInTheDocument();
+    expect(screen.queryByText('In')).not.toBeInTheDocument();
   });
 
   it('inspects a link and allows closing the details', () => {
