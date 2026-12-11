@@ -34,8 +34,9 @@ for (const width of [1280, 375]) {
             });
             return;
           }
-          if (path === '/account/needs-bootstrap')
-            {data = { bootstrapped: true };}
+          if (path === '/account/needs-bootstrap') {
+            data = { bootstrapped: true };
+          }
           if (path === '/account/validate') data = { validated: true };
           if (path === '/sync/list-user-files') data = [];
           if (path === '/account/login-methods') {
