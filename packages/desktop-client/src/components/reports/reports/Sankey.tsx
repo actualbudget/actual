@@ -138,6 +138,24 @@ function buildIdConditions(
   return conditions;
 }
 
+export function buildPayeeCategoryPairCondition(
+  pairs: Array<{ payeeId: string; categoryId: string }>,
+  customName: string,
+): RuleConditionEntity {
+  return {
+    field: 'category',
+    op: 'is',
+    value: pairs[0].categoryId,
+    type: 'id',
+    customName,
+    queryFilter: {
+      $or: pairs.map(({ payeeId, categoryId }) => ({
+        $and: [{ payee: { $eq: payeeId } }, { category: { $eq: categoryId } }],
+      })),
+    },
+  };
+}
+
 export function Sankey() {
   const params = useParams();
   const { data: widget, isLoading } = useDashboardWidget<SankeyWidget>({
@@ -814,8 +832,30 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       end,
     );
 
+    const payeeCategoryPairs = [
+      ...new Map(
+        drilldowns
+          .flatMap(drilldown => drilldown.payeeCategoryPairs ?? [])
+          .map(pair => [JSON.stringify([pair.payeeId, pair.categoryId]), pair]),
+      ).values(),
+    ];
+    const idConditions = buildIdConditions(
+      drilldowns,
+      transferPayeeIdsByAccount,
+    );
     const drilldownConditions = [
-      ...buildIdConditions(drilldowns, transferPayeeIdsByAccount),
+      ...(payeeCategoryPairs.length > 0
+        ? [
+            ...idConditions.filter(
+              condition =>
+                condition.field !== 'payee' && condition.field !== 'category',
+            ),
+            buildPayeeCategoryPairCondition(
+              payeeCategoryPairs,
+              t('Selected transactions'),
+            ),
+          ]
+        : idConditions),
       {
         field: 'date',
         op: 'gte',

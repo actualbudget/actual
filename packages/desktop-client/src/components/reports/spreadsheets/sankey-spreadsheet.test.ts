@@ -1488,6 +1488,58 @@ describe('sankey-spreadsheet', () => {
       ]);
     });
 
+    it('preserves payee/category pairs for an Other-to-Other link', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'small-payee-a', GraphLayers.IncomePayee, 'Payee A');
+      addNode(graph, 'small-payee-b', GraphLayers.IncomePayee, 'Payee B');
+      addNode(graph, 'large-payee', GraphLayers.IncomePayee, 'Large payee');
+      addNode(
+        graph,
+        'small-category-a',
+        GraphLayers.IncomeCategory,
+        'Category A',
+      );
+      addNode(
+        graph,
+        'small-category-b',
+        GraphLayers.IncomeCategory,
+        'Category B',
+      );
+      addNode(
+        graph,
+        'large-category',
+        GraphLayers.IncomeCategory,
+        'Large category',
+      );
+      addValueToLink(graph, 'small-payee-a', 'small-category-a', 1);
+      addValueToLink(graph, 'small-payee-b', 'small-category-b', 1);
+      addValueToLink(graph, 'large-payee', 'large-category', 98);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        5,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.IncomeCategory,
+      );
+      const sourceIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'payee__OTHER_BUCKET',
+      );
+      const targetIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'income_category__OTHER_BUCKET',
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === sourceIndex && candidate.target === targetIndex,
+      );
+
+      expect(link?.drilldowns?.[0].payeeCategoryPairs).toEqual([
+        { payeeId: 'small-payee-a', categoryId: 'small-category-a' },
+        { payeeId: 'small-payee-b', categoryId: 'small-category-b' },
+      ]);
+    });
+
     it("scopes an account to Other link to that account's categories", () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-a', GraphLayers.Account, 'Account A');

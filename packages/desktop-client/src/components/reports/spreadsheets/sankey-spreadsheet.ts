@@ -63,7 +63,9 @@ export type SankeyNodeDrilldown = {
   // Account nodes, which can be both (see SankeyNode.inflow/outflow below).
   direction?: 'inflow' | 'outflow';
   categoryIds?: string[];
+  payeeCategoryPairs?: SankeyPayeeCategoryPair[];
 };
+type SankeyPayeeCategoryPair = { payeeId: string; categoryId: string };
 
 type SankeyNode = {
   name: string;
@@ -272,6 +274,7 @@ export type NodeData = {
   otherMembers?: NodeKey[];
   otherMembersBySource?: Map<NodeKey, NodeKey[]>;
   otherMembersByTarget?: Map<NodeKey, NodeKey[]>;
+  otherPayeeCategoryPairsBySource?: Map<NodeKey, SankeyPayeeCategoryPair[]>;
   tooltipInfo?: Array<{ name: string; value: number }>;
   percentageLabel?: string;
   color?: string;
@@ -1650,6 +1653,46 @@ function moveToOther(
   fromNodes.forEach(([fromKey, fromData]) => {
     const linkValue = fromData.to.get(key);
     if (linkValue !== undefined) {
+      const sourceData = graph.get(fromKey);
+      const sourcePayeeIds =
+        sourceData?.type === GraphLayers.IncomePayee
+          ? fromKey.endsWith(SpecialNodeKeys.OtherSuffix)
+            ? (sourceData.otherMembersByTarget?.get(key) ?? [])
+            : fromKey.endsWith(SpecialNodeKeys.NoPayeeSuffix)
+              ? []
+              : [fromKey]
+          : [];
+      if (
+        fromKey.endsWith(SpecialNodeKeys.OtherSuffix) &&
+        sourcePayeeIds.length > 0 &&
+        sourceData
+      ) {
+        const payeesByTarget =
+          sourceData.otherMembersByTarget ?? new Map<NodeKey, NodeKey[]>();
+        payeesByTarget.set(otherKey, [
+          ...(payeesByTarget.get(otherKey) ?? []),
+          ...sourcePayeeIds,
+        ]);
+        sourceData.otherMembersByTarget = payeesByTarget;
+      }
+      if (
+        nodeData.type === GraphLayers.IncomeCategory &&
+        sourcePayeeIds.length > 0 &&
+        drilldownMembers.length > 0 &&
+        otherNodeData
+      ) {
+        const pairs = drilldownMembers.flatMap(categoryId =>
+          sourcePayeeIds.map(payeeId => ({ payeeId, categoryId })),
+        );
+        const pairsBySource =
+          otherNodeData.otherPayeeCategoryPairsBySource ??
+          new Map<NodeKey, SankeyPayeeCategoryPair[]>();
+        pairsBySource.set(fromKey, [
+          ...(pairsBySource.get(fromKey) ?? []),
+          ...pairs,
+        ]);
+        otherNodeData.otherPayeeCategoryPairsBySource = pairsBySource;
+      }
       if (drilldownMembers.length > 0 && otherNodeData) {
         const membersBySource =
           otherNodeData.otherMembersBySource ?? new Map<NodeKey, NodeKey[]>();
@@ -2568,6 +2611,12 @@ export function convertToSankeyData(
           ? (data.otherMembersByTarget?.get(targetKey) ?? [])
           : undefined,
       );
+      const payeeCategoryPairs =
+        targetData?.otherPayeeCategoryPairsBySource?.get(key);
+      const linkSourceDrilldown =
+        sourceDrilldown && payeeCategoryPairs?.length
+          ? { ...sourceDrilldown, payeeCategoryPairs }
+          : sourceDrilldown;
       const targetDrilldown = targetData
         ? getNodeDrilldown(
             targetKey,
@@ -2590,7 +2639,7 @@ export function convertToSankeyData(
         value,
         tooltipInfo,
         drilldowns: [
-          sourceDrilldown,
+          linkSourceDrilldown,
           specialCategoryDrilldown,
           targetData?.drilldownPayeeId
             ? { field: 'payee', id: targetData.drilldownPayeeId }
