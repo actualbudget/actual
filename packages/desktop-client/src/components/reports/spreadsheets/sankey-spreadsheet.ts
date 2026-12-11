@@ -421,6 +421,7 @@ export function buildSankeyData(
   const sortedGraph = sortGraph(graph, categorySort, categories);
   cleanUpNodes(sortedGraph);
   addHiddenNodes(sortedGraph);
+  moveOtherNodesToBottomOfLayers(sortedGraph);
   addPercentageLabels(sortedGraph);
   addColors(sortedGraph);
   // filterGraphByLayers deletes nodes (and the links stored on them) outside
@@ -2078,14 +2079,12 @@ export function sortGraph(
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.LastMonthOverspent);
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.ForNextMonth);
   moveNodeToEnd(sortedEntries, SpecialNodeKeys.FromPrevMonth);
-  moveOtherNodesToBottomOfLayers(sortedEntries, computedLayersByNode);
   return new Map(sortedEntries);
 }
 
-function moveOtherNodesToBottomOfLayers(
-  entries: Array<[NodeKey, NodeData]>,
-  layersByNode: Map<NodeKey, VisualLayerIndex>,
-) {
+function moveOtherNodesToBottomOfLayers(graph: Graph) {
+  const entries = Array.from(graph.entries());
+  const layersByNode = getComputedNodeLayers(graph);
   const positionsByLayer = new Map<VisualLayerIndex, number[]>();
 
   entries.forEach(([key], index) => {
@@ -2108,6 +2107,11 @@ function moveOtherNodesToBottomOfLayers(
     positions.forEach((position, index) => {
       entries[position] = orderedNodes[index];
     });
+  }
+
+  graph.clear();
+  for (const [key, node] of entries) {
+    graph.set(key, node);
   }
 }
 

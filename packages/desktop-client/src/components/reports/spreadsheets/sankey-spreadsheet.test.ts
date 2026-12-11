@@ -1936,6 +1936,70 @@ describe('sankey-spreadsheet', () => {
       ).toBe(3);
     });
 
+    it('places Other last after account-layer alignment', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
+      addNode(
+        graph,
+        'account-transfer',
+        GraphLayers.Account,
+        'Transfer account',
+      );
+      addNode(graph, 'group-small-a', GraphLayers.CategoryGroup, 'Small A');
+      addNode(graph, 'group-small-b', GraphLayers.CategoryGroup, 'Small B');
+      addNode(
+        graph,
+        'available_income',
+        GraphLayers.CategoryGroup,
+        'Protected group',
+      );
+      addNode(graph, 'category-small-a', GraphLayers.Category, 'Category A');
+      addNode(graph, 'category-small-b', GraphLayers.Category, 'Category B');
+      addNode(
+        graph,
+        'category-normal',
+        GraphLayers.Category,
+        'Normal category',
+      );
+      addValueToLink(graph, 'account-root', 'account-transfer', 100);
+      addValueToLink(graph, 'account-root', 'group-small-a', 1);
+      addValueToLink(graph, 'account-root', 'group-small-b', 1);
+      addValueToLink(graph, 'account-transfer', 'available_income', 0.5);
+      addValueToLink(graph, 'group-small-a', 'category-small-a', 1);
+      addValueToLink(graph, 'group-small-b', 'category-small-b', 1);
+      addValueToLink(graph, 'available_income', 'category-normal', 0.5);
+
+      const data = buildSankeyData(
+        graph,
+        50,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+      );
+      const keys = data.nodes.map(node => node.key);
+      const finalGraph: Graph = new Map();
+      for (const key of keys) {
+        addNode(finalGraph, key, GraphLayers.Account);
+      }
+      for (const link of data.links) {
+        addValueToLink(
+          finalGraph,
+          keys[link.source],
+          keys[link.target],
+          link.value,
+        );
+      }
+
+      const otherKey = 'category_group__OTHER_BUCKET';
+      expect(keys).toContain(otherKey);
+      const otherLayer = getLayer(finalGraph, otherKey);
+      const nodesInOtherLayer = keys.filter(
+        key => getLayer(finalGraph, key) === otherLayer,
+      );
+      expect(nodesInOtherLayer.at(-1)).toBe(otherKey);
+    });
+
     it('preserves values and drilldown scopes while grouping repeatedly for the render limit', () => {
       const entries = Array.from({ length: 8 }, (_, index) => ({
         categoryGroup: 'Expenses',
