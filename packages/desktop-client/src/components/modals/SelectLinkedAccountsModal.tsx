@@ -111,9 +111,9 @@ export function getSelectableAccountOptions({
  * account, one request per account, so adding one SimpleFIN account used to
  * sync every linked account (#4779). Rows with custom starting settings are
  * still linked, and so are accounts whose last sync did not succeed: the
- * server clears the status whenever it sets a SimpleFIN link, so a link whose
- * first sync failed (including after unlinking or moving the account) can be
- * retried. Other providers are always linked again: re-linking a
+ * server clears the status whenever it sets a SimpleFIN link and records the
+ * error if that link's sync fails, so a failed link (including after
+ * unlinking or moving the account) can be retried. Other providers are always linked again: re-linking a
  * GoCardless account, for example, moves it to the new requisition.
  */
 export function isUnchangedSimpleFinLink({

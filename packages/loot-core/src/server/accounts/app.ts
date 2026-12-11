@@ -278,7 +278,7 @@ async function linkSimpleFinAccount({
       bank: bank.id,
       account_sync_source: 'simpleFin',
       // The status belongs to the previous link until this link's first sync
-      // succeeds. The link dialog uses 'ok' to skip links that are set up.
+      // finishes. The link dialog uses 'ok' to skip links that are set up.
       bank_sync_status: null,
     });
   } else {
@@ -298,16 +298,24 @@ async function linkSimpleFinAccount({
     });
   }
 
-  const syncRes = await bankSync.syncAccount(
-    undefined,
-    undefined,
-    id,
-    externalAccount.account_id,
-    bank.bank_id,
-    startingDate,
-    startingBalance,
-    getPrefs()?.cloudFileId,
-  );
+  let syncRes;
+  try {
+    syncRes = await bankSync.syncAccount(
+      undefined,
+      undefined,
+      id,
+      externalAccount.account_id,
+      bank.bank_id,
+      startingDate,
+      startingBalance,
+      getPrefs()?.cloudFileId,
+    );
+  } catch (err) {
+    // Record the failure like a regular sync does, so the account shows it
+    // and the link dialog offers the link again.
+    await persistBankSyncError(id, err as Error);
+    throw err;
+  }
 
   await handleSyncResponse(syncRes, id);
 

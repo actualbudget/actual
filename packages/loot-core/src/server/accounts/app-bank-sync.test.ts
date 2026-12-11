@@ -352,7 +352,15 @@ describe('simplefin-accounts-link', () => {
     });
   }
 
-  it('clears the old status when a link to a new external account fails to sync', async () => {
+  async function statusOf(id: string) {
+    const acct = await db.first<db.DbAccount>(
+      'SELECT * FROM accounts WHERE id = ?',
+      [id],
+    );
+    return acct.bank_sync_status;
+  }
+
+  it('replaces the old ok status with the failure when a link to a new external account fails to sync', async () => {
     await setupSyncedAccount();
     vi.mocked(bankSync.syncAccount).mockRejectedValue(new Error('timeout'));
 
@@ -365,7 +373,43 @@ describe('simplefin-accounts-link', () => {
       ['acct1'],
     );
     expect(acct.account_id).toBe('ext-2');
-    expect(acct.bank_sync_status).toBeNull();
+    expect(acct.bank_sync_status).toBe('failed');
+  });
+
+  it('keeps a failure status when retrying a failed link fails again', async () => {
+    await setupSyncedAccount();
+    await db.update('accounts', {
+      id: 'acct1',
+      bank_sync_status: 'rate-limit-exceeded',
+    });
+    vi.mocked(bankSync.syncAccount).mockRejectedValue({
+      type: 'BankSyncError',
+      reason: 'rate limit exceeded',
+      category: 'RATE_LIMIT_EXCEEDED',
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'rate limit exceeded',
+    });
+
+    await expect(
+      linkHandler({
+        externalAccount: { ...externalAccount, account_id: 'ext-1' },
+        upgradingId: 'acct1',
+      }),
+    ).rejects.toMatchObject({ category: 'RATE_LIMIT_EXCEEDED' });
+
+    expect(await statusOf('acct1')).toBe('rate-limit-exceeded');
+  });
+
+  it('records the failure when the first sync of a new account fails', async () => {
+    vi.mocked(bankSync.syncAccount).mockRejectedValue(new Error('timeout'));
+
+    await expect(linkHandler({ externalAccount })).rejects.toThrow('timeout');
+
+    const acct = await db.first<db.DbAccount>(
+      'SELECT * FROM accounts WHERE account_id = ?',
+      ['ext-2'],
+    );
+    expect(acct.bank_sync_status).toBe('failed');
   });
 
   it('sets the status to ok when the link syncs', async () => {
