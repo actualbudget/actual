@@ -22,7 +22,7 @@ The chart has two main view modes:
 - **Sorting**: sort nodes per group, sort all nodes globally, or sort nodes according to their budget order.
 - **Layers**: show a subset of the graph by selecting the starting and ending layers. Spent view includes layers from Payee through Category, while Budgeted view includes layers from Income category through Category. Use the reset button to return to the default layers.
 - **Options**:
-  - Switch between viewing percentages or monetary values.
+  - **Show as percentages** switches node labels between percentages and monetary values. This option is available on desktop only.
   - Group all accounts in Spent view. This is useful if most of your spending happens from accounts without direct income, such as when you spend from credit cards but receive your salary in a different account.
   - Show transfers between accounts in Spent view. Transfers are shown when accounts are not grouped.
 
@@ -35,7 +35,7 @@ In Spent view, click a node or flow that represents transactions to see them. On
 - A Sankey chart cannot directly represent negative numbers. In some cases, such as when funds are reallocated from categories with negative budgeting (e.g. using savings to cover overspending), the chart structure may differ from the main budget overview. As a result, some category totals and flows in this diagram may not exactly match the summary figures elsewhere in the app.
 - Nodes below the selected grouping threshold are grouped into an **Other** node within their layer.
 - The chart also groups smaller nodes as needed to fit the available vertical space, even when **No grouping** is selected. Hover an **Other** flow to see which nodes it contains and their values.
-- When **Show as percentages** is enabled, node labels show each node's share of its layer's value instead of monetary values. Account percentages use the total across account nodes.
+- On desktop, when **Show as percentages** is enabled, node labels show each node's share of its layer's value instead of monetary values. Account percentages use the total across account nodes. On mobile, the **Options** menu does not include this control, and the chart hides numeric node labels.
 - In Budgeted view, filters on fields other than Category and Category group are ignored. The report displays a warning when this happens.
 
 ## Quick Troubleshooting
