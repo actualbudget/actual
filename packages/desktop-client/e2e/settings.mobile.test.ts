@@ -26,7 +26,7 @@ test.describe('Mobile Settings', () => {
     await page?.close();
   });
 
-  test('checks that settings page can be opened', async () => {
+  test('checks that settings page can be opened', { tag: '@vrt' }, async () => {
     const settingsPage = await navigation.goToSettingsPage();
     await expect(page).toMatchThemeScreenshots();
 
