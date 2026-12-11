@@ -1531,7 +1531,7 @@ function groupOtherCategories(
           continue;
         }
 
-        const otherKey = getOtherKey(graph, nodeKey, true);
+        const otherKey = getOtherKey(node);
         const nodesForOther = ordinaryNodes.filter(candidateKey => {
           if (singletonNodes.has(candidateKey)) {
             return false;
@@ -1552,7 +1552,7 @@ function groupOtherCategories(
             : 0;
           return (
             candidatePercentage < categoryPercentage &&
-            getOtherKey(graph, candidateKey, true) === otherKey
+            getOtherKey(candidate) === otherKey
           );
         });
 
@@ -1569,7 +1569,7 @@ function groupOtherCategories(
 
       if (nodeToDelete === undefined) break; // safety
 
-      moveToOther(graph, nodeToDelete, toolTipInfoMap, true);
+      moveToOther(graph, nodeToDelete, toolTipInfoMap);
       const otherKey = otherKeyForNode;
       if (!otherKey) {
         break;
@@ -1615,11 +1615,9 @@ function groupOtherCategories(
             : smallest,
         );
 
-        const nodeType = graph.get(nodeToDelete)?.type;
-        const otherKey = nodeType
-          ? `${nodeType}${SpecialNodeKeys.OtherSuffix}`
-          : undefined;
-        moveToOther(graph, nodeToDelete, toolTipInfoMap, true);
+        const node = graph.get(nodeToDelete);
+        const otherKey = node ? getOtherKey(node) : undefined;
+        moveToOther(graph, nodeToDelete, toolTipInfoMap);
         nodes.splice(nodes.indexOf(nodeToDelete), 1);
         if (otherKey && graph.has(otherKey) && !nodes.includes(otherKey)) {
           nodes.push(otherKey);
@@ -1641,7 +1639,6 @@ function moveToOther(
   graph: Graph,
   key: NodeKey,
   toolTipInfoMap: TooltipInfoMap,
-  globalOther: boolean = false,
 ) {
   const nodeData = graph.get(key);
   if (!nodeData) {
@@ -1652,7 +1649,7 @@ function moveToOther(
   const toNodes = Array.from(graph.get(key)?.to.keys() ?? []);
   const fromNodes = Array.from(graph).filter(([, data]) => data.to.has(key));
 
-  const otherKey = getOtherKey(graph, key, globalOther);
+  const otherKey = getOtherKey(nodeData);
   // Refunds use an income-side graph node with a synthetic suffix, but the
   // transaction filter must use the underlying expense category's real ID.
   const drilldownMembers = key.endsWith(SpecialNodeKeys.NoPayeeSuffix)
@@ -1794,38 +1791,8 @@ function moveToOther(
   graph.delete(key);
 }
 
-function getOtherKey(
-  graph: Graph,
-  key: NodeKey,
-  globalOther: boolean,
-): NodeKey {
-  const nodeData = graph.get(key);
-  if (!nodeData) {
-    return `${key}${SpecialNodeKeys.OtherSuffix}`;
-  }
-
-  if (globalOther) {
-    return nodeData.type + SpecialNodeKeys.OtherSuffix;
-  }
-
-  let otherKey = nodeData.type + SpecialNodeKeys.OtherSuffix;
-
-  if (nodeData.type === GraphLayers.Category) {
-    const categoryGroupResult = getCategoryGroup(graph, key);
-    if (categoryGroupResult) {
-      const categoryGroupKey = categoryGroupResult[0];
-      otherKey = categoryGroupKey + SpecialNodeKeys.OtherSuffix;
-    }
-  } else if (nodeData.type === GraphLayers.IncomePayee) {
-    const incomeCategoryKey = Array.from(graph.get(key)?.to.keys() ?? []).find(
-      k => graph.get(k)?.type === GraphLayers.IncomeCategory,
-    );
-    if (incomeCategoryKey) {
-      otherKey = incomeCategoryKey + SpecialNodeKeys.OtherSuffix;
-    }
-  }
-
-  return otherKey;
+function getOtherKey(node: NodeData): NodeKey {
+  return node.type + SpecialNodeKeys.OtherSuffix;
 }
 
 function newAddTooltipInfo(
@@ -1843,12 +1810,6 @@ function newAddTooltipInfo(
   if (!existingInfo.find(info => info.name === name)) {
     innerMap.set(to, [...existingInfo, { name, value }]);
   }
-}
-
-export function getCategoryGroup(graph: Graph, key: NodeKey) {
-  return Array.from(graph).filter(
-    ([, data]) => data.to.has(key) && data.type === GraphLayers.CategoryGroup,
-  )[0];
 }
 
 export function deleteLink(graph: Graph, from: NodeKey, to: NodeKey) {
@@ -1888,12 +1849,7 @@ export function sortGraph(
               )
               .map(([key]) => key);
 
-      const otherKey = `${anchorKey}${SpecialNodeKeys.OtherSuffix}`;
-      const relatedOtherKey =
-        graph.get(otherKey)?.type === relatedLayer ? otherKey : undefined;
-      const orderedRelatedKeys = relatedKeys.filter(key => key !== otherKey);
-
-      const relatedEntries = orderedRelatedKeys
+      const relatedEntries = relatedKeys
         .map(key => entries.find(([entryKey]) => entryKey === key))
         .filter((entry): entry is [string, NodeData] => entry !== undefined);
       relatedEntries.sort(
@@ -1901,14 +1857,7 @@ export function sortGraph(
           getNodeValue(graph, keyB) - getNodeValue(graph, keyA),
       );
 
-      const otherEntry = relatedOtherKey
-        ? entries.find(([entryKey]) => entryKey === relatedOtherKey)
-        : undefined;
-
-      const relatedKeysToMove = new Set(orderedRelatedKeys);
-      if (relatedOtherKey) {
-        relatedKeysToMove.add(relatedOtherKey);
-      }
+      const relatedKeysToMove = new Set(relatedKeys);
       const entriesWithoutRelated = entries.filter(
         ([entryKey]) => !relatedKeysToMove.has(entryKey),
       );
@@ -1921,11 +1870,7 @@ export function sortGraph(
 
       const insertionIndex =
         placement === 'before' ? anchorIndex : anchorIndex + 1;
-      const nodesToInsert = otherEntry
-        ? [...relatedEntries, otherEntry]
-        : relatedEntries;
-
-      entriesWithoutRelated.splice(insertionIndex, 0, ...nodesToInsert);
+      entriesWithoutRelated.splice(insertionIndex, 0, ...relatedEntries);
       entries.length = 0;
       entries.push(...entriesWithoutRelated);
     });
@@ -1978,13 +1923,6 @@ export function sortGraph(
             used.add(cat.id);
           }
         });
-      }
-
-      const otherKey = `${group.id}${SpecialNodeKeys.OtherSuffix}`;
-      const otherNode = graph.get(otherKey);
-      if (otherNode) {
-        sortedEntries.push([otherKey, otherNode]);
-        used.add(otherKey);
       }
     });
 

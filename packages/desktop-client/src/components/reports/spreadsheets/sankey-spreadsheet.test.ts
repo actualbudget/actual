@@ -16,7 +16,6 @@ import {
   deleteLink,
   filterCategoryGroups,
   filterGraphByLayers,
-  getCategoryGroup,
   getLayer,
   getNodeValue,
   GraphLayers,
@@ -250,28 +249,6 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'root', 'child', 150);
 
       expect(getNodeValue(graph, 'child')).toBe(150);
-    });
-  });
-
-  describe('getCategoryGroup', () => {
-    it('returns the category group for a category', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'group1', GraphLayers.CategoryGroup, 'Group 1');
-      addNode(graph, 'cat1', GraphLayers.Category, 'Category 1');
-      addValueToLink(graph, 'group1', 'cat1', 100);
-
-      const result = getCategoryGroup(graph, 'cat1');
-      expect(result).toBeDefined();
-      expect(result![0]).toBe('group1');
-      expect(result![1].type).toBe(GraphLayers.CategoryGroup);
-    });
-
-    it('returns undefined if no category group found', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'cat1', GraphLayers.Category, 'Category 1');
-
-      const result = getCategoryGroup(graph, 'cat1');
-      expect(result).toBeUndefined();
     });
   });
 
@@ -1325,7 +1302,7 @@ describe('sankey-spreadsheet', () => {
   });
 
   describe('percentage filtering via buildSankeyData', () => {
-    it.each(['per-group', 'budget-order'] as const)(
+    it.each(['per-group', 'budget-order', 'global'] as const)(
       'uses one global Other bucket below all categories in %s mode',
       categorySort => {
         const graph: Graph = new Map();
@@ -1344,10 +1321,29 @@ describe('sankey-spreadsheet', () => {
         addValueToLink(graph, 'group-b', 'large-b', 46);
         addValueToLink(graph, 'group-b', 'small-b', 4);
 
+        const categories = [
+          {
+            id: 'group-b',
+            name: 'Group B',
+            categories: [
+              { id: 'large-b', name: 'Large B', group: 'group-b' },
+              { id: 'small-b', name: 'Small B', group: 'group-b' },
+            ],
+          },
+          {
+            id: 'group-a',
+            name: 'Group A',
+            categories: [
+              { id: 'large-a', name: 'Large A', group: 'group-a' },
+              { id: 'small-a', name: 'Small A', group: 'group-a' },
+            ],
+          },
+        ];
+
         const sankeyData = buildSankeyData(
           graph,
           5,
-          [],
+          categories,
           categorySort,
           GraphLayers.Account,
           GraphLayers.Category,
@@ -1366,6 +1362,11 @@ describe('sankey-spreadsheet', () => {
         expect(nodeKeys).not.toContain('small-a');
         expect(nodeKeys).not.toContain('small-b');
         expect(otherIndex).toBeGreaterThan(Math.max(...categoryIndices));
+        if (categorySort === 'budget-order') {
+          expect(nodeKeys.indexOf('large-b')).toBeLessThan(
+            nodeKeys.indexOf('large-a'),
+          );
+        }
 
         expect(
           sankeyData.links.some(
