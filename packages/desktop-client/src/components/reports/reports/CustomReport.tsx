@@ -303,7 +303,7 @@ function CustomReportInner({
     interval === 'Daily'
       ? 0
       : ReportOptions.dateRange.filter(f => f[interval as keyof dateRangeProps])
-          .length - 3;
+          .length - 4;
 
   const [intervals, setIntervals] = useState(
     monthUtils.rangeInclusive(startDate, endDate),
@@ -427,6 +427,7 @@ function CustomReportInner({
           latestTransactionDate,
           includeCurrentInterval,
           firstDayOfWeekIdx,
+          { start: startDate, end: endDate },
         );
         setStartDate(dateStart);
         setEndDate(dateEnd);

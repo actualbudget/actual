@@ -109,6 +109,7 @@ export function GetCardData({
       latestTransaction,
       report.includeCurrentInterval,
       firstDayOfWeekIdx,
+      { start: report.startDate, end: report.endDate },
     );
     startDate = dateStart || report.startDate;
     endDate = dateEnd || report.endDate;

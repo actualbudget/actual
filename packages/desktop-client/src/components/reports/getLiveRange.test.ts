@@ -134,4 +134,58 @@ describe('getLiveRange', () => {
       expect(end).toBe('2016-12-31');
     });
   });
+
+  describe('Rolling window', () => {
+    it('moves a past window forward to the occurrence containing today', () => {
+      // currentDay() = '2017-01-01', which falls in the 2016/17 UK tax year
+      const [start, end] = getLiveRange(
+        'Rolling window',
+        EARLIEST,
+        LATEST,
+        false,
+        '0',
+        { start: '2012-04-06', end: '2013-04-05' },
+      );
+      expect(start).toBe('2016-04-06');
+      expect(end).toBe('2017-04-05');
+    });
+
+    it('moves a future window back to the latest one that has started', () => {
+      const [start, end] = getLiveRange(
+        'Rolling window',
+        EARLIEST,
+        LATEST,
+        false,
+        '0',
+        { start: '2019-07-01', end: '2020-06-30' },
+      );
+      expect(start).toBe('2016-07-01');
+      expect(end).toBe('2017-06-30');
+    });
+
+    it('treats a window starting today as current', () => {
+      const [start, end] = getLiveRange(
+        'Rolling window',
+        EARLIEST,
+        LATEST,
+        false,
+        '0',
+        { start: '2014-01-01', end: '2014-12-31' },
+      );
+      expect(start).toBe('2017-01-01');
+      expect(end).toBe('2017-12-31');
+    });
+
+    it('is not clamped to the earliest transaction', () => {
+      const [start] = getLiveRange(
+        'Rolling window',
+        '2016-09-01',
+        LATEST,
+        false,
+        '0',
+        { start: '2012-04-06', end: '2013-04-05' },
+      );
+      expect(start).toBe('2016-04-06');
+    });
+  });
 });
