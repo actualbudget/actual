@@ -1470,6 +1470,49 @@ function isHiddenNodeKey(key: NodeKey): boolean {
   return key.endsWith(SpecialNodeKeys.HiddenSuffix);
 }
 
+// Identical connections let a node be absorbed without changing the layout or
+// the values of any remaining ordinary nodes. Zero-sum links are excluded
+// because cleanup would remove them and could change the layout.
+function canReuseLayoutAfterMerge(
+  graph: Graph,
+  layers: Map<NodeKey, VisualLayerIndex>,
+  key: NodeKey,
+  otherKey: NodeKey,
+): boolean {
+  const node = graph.get(key);
+  const other = graph.get(otherKey);
+  if (
+    !node ||
+    !other ||
+    layers.get(key) === undefined ||
+    layers.get(key) !== layers.get(otherKey) ||
+    node.to.has(key) ||
+    node.to.has(otherKey) ||
+    other.to.has(key) ||
+    other.to.has(otherKey)
+  ) {
+    return false;
+  }
+
+  function sameConnections(a: number, b: number) {
+    return (a === 0 && b === 0) || (a !== 0 && b !== 0 && a + b !== 0);
+  }
+
+  for (const [, source] of graph) {
+    if (
+      !sameConnections(source.to.get(key) ?? 0, source.to.get(otherKey) ?? 0)
+    ) {
+      return false;
+    }
+  }
+  for (const target of new Set([...node.to.keys(), ...other.to.keys()])) {
+    if (!sameConnections(node.to.get(target) ?? 0, other.to.get(target) ?? 0)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function groupOtherCategories(
   graph: Graph,
   categoryPercentage: number,
@@ -1597,30 +1640,50 @@ function groupOtherCategories(
   });
 
   if (maxNodesPerLayer !== undefined) {
+    let layout:
+      | {
+          layers: Map<NodeKey, VisualLayerIndex>;
+          nodesByLayer: Map<VisualLayerIndex, NodeKey[]>;
+          values: Map<NodeKey, number>;
+        }
+      | undefined;
     while (true) {
-      // Plan against the same aligned columns as the final rendered graph.
-      const layoutGraph = cloneGraph(graph);
-      cleanUpNodes(layoutGraph);
-      addHiddenNodes(layoutGraph);
-      const computedLayersByNode = getComputedNodeLayers(layoutGraph);
-      const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
+      if (!layout) {
+        // Plan against the same aligned columns as the final rendered graph.
+        const layoutGraph = cloneGraph(graph);
+        cleanUpNodes(layoutGraph);
+        addHiddenNodes(layoutGraph);
+        const layers = getComputedNodeLayers(layoutGraph);
+        const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
 
-      for (const [key] of layoutGraph) {
-        if (isHiddenNodeKey(key)) {
-          continue;
+        for (const [key] of layoutGraph) {
+          if (isHiddenNodeKey(key)) {
+            continue;
+          }
+
+          const visualLayer = layers.get(key);
+          if (visualLayer === undefined) {
+            continue;
+          }
+
+          const nodes = nodesByLayer.get(visualLayer) ?? [];
+          nodes.push(key);
+          nodesByLayer.set(visualLayer, nodes);
         }
+        layout = { layers, nodesByLayer, values: new Map() };
+      }
 
-        const visualLayer = computedLayersByNode.get(key);
-        if (visualLayer === undefined) {
-          continue;
-        }
-
-        const nodes = nodesByLayer.get(visualLayer) ?? [];
-        nodes.push(key);
-        nodesByLayer.set(visualLayer, nodes);
+      const { layers, nodesByLayer, values } = layout;
+      function nodeValue(key: NodeKey): number {
+        const cached = values.get(key);
+        if (cached !== undefined) return cached;
+        const value = getNodeValue(graph, key, layers);
+        values.set(key, value);
+        return value;
       }
 
       let nodeToDelete: NodeKey | undefined;
+      let selectedNodes: NodeKey[] | undefined;
       for (const nodes of nodesByLayer.values()) {
         if (nodes.length <= maxNodesPerLayer) {
           continue;
@@ -1631,13 +1694,10 @@ function groupOtherCategories(
         }
 
         nodeToDelete = ordinaryNodes[0];
-        let smallestValue = getNodeValue(
-          graph,
-          nodeToDelete,
-          computedLayersByNode,
-        );
+        selectedNodes = nodes;
+        let smallestValue = nodeValue(nodeToDelete);
         for (const key of ordinaryNodes.slice(1)) {
-          const value = getNodeValue(graph, key, computedLayersByNode);
+          const value = nodeValue(key);
           if (value < smallestValue) {
             nodeToDelete = key;
             smallestValue = value;
@@ -1648,7 +1708,23 @@ function groupOtherCategories(
       if (nodeToDelete === undefined) {
         break;
       }
+      const node = graph.get(nodeToDelete);
+      const canReuseLayout =
+        node &&
+        canReuseLayoutAfterMerge(
+          graph,
+          layers,
+          nodeToDelete,
+          getOtherKey(node),
+        );
       moveToOther(graph, nodeToDelete, toolTipInfoMap);
+      if (canReuseLayout && selectedNodes) {
+        selectedNodes.splice(selectedNodes.indexOf(nodeToDelete), 1);
+        layers.delete(nodeToDelete);
+        values.delete(nodeToDelete);
+      } else {
+        layout = undefined;
+      }
     }
   }
 

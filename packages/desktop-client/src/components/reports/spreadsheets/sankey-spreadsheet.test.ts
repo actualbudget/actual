@@ -1732,7 +1732,7 @@ describe('sankey-spreadsheet', () => {
         addNode(graph, key, GraphLayers.CategoryGroup, key);
         addValueToLink(
           graph,
-          index < 2 ? 'account-root' : 'account-transfer',
+          index === 0 || index === 3 ? 'account-root' : 'account-transfer',
           key,
           value,
         );
@@ -1780,6 +1780,16 @@ describe('sankey-spreadsheet', () => {
       ).toEqual([2, 2, 2]);
       const otherIndex = keys.indexOf('category_group__OTHER_BUCKET');
       const categoryIndex = keys.indexOf('category');
+      expect(
+        data.links
+          .filter(link => link.target === otherIndex)
+          .map(link => [keys[link.source], link.value]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['account-root', 1],
+          ['account-transfer', 2],
+        ]),
+      );
       expect(
         data.links.find(
           link => link.source === otherIndex && link.target === categoryIndex,
@@ -1831,6 +1841,67 @@ describe('sankey-spreadsheet', () => {
         ),
       );
       expect(otherLink?.drilldowns?.[0].transactionScopes).toHaveLength(5);
+    });
+
+    it('preserves the largest categories and total when limiting a large column', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      for (let value = 1; value <= 1000; value++) {
+        const key = `category-${value}`;
+        addNode(graph, key, GraphLayers.Category, key);
+        addValueToLink(graph, 'account', key, value);
+      }
+
+      const data = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        4,
+      );
+      const keys = data.nodes.map(node => node.key);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          'account',
+          'category-1000',
+          'category-999',
+          'category-998',
+          'category__OTHER_BUCKET',
+        ]),
+      );
+      expect(keys.filter(key => key.startsWith('category-'))).toHaveLength(3);
+      expect(data.links.reduce((sum, link) => sum + link.value, 0)).toBe(
+        500500,
+      );
+    });
+
+    it('recalculates the limit when merged flows cancel out', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      for (const value of [-1, 1, 10, 20]) {
+        const key = `category-${value}`;
+        addNode(graph, key, GraphLayers.Category, key);
+        addValueToLink(graph, 'account', key, value);
+      }
+
+      const data = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        2,
+      );
+      expect(data.nodes.map(node => node.key)).toEqual(
+        expect.arrayContaining(['category-10', 'category-20']),
+      );
+      expect(data.nodes.map(node => node.key)).not.toContain(
+        'category__OTHER_BUCKET',
+      );
+      expect(data.nodes).toHaveLength(3);
     });
 
     it('never groups account nodes into Other', () => {
