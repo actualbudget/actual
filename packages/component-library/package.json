@@ -44,7 +44,6 @@
     "./text-one-line": "./src/TextOneLine.tsx",
     "./theme": "./src/theme.ts",
     "./themes": "./src/themes/index.ts",
-    "./themes/sidebar-redesign-light.css": "./src/themes/sidebar-redesign-light.css",
     "./tokens": "./src/tokens.ts",
     "./toggle": "./src/Toggle.tsx",
     "./tooltip": "./src/Tooltip.tsx",

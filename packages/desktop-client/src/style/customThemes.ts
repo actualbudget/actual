@@ -738,14 +738,6 @@ export function buildCustomThemeCss({
   return [derivedCss, themeCss, overrideCss].filter(Boolean).join('\n') || null;
 }
 
-export function usesRedesignSidebarPalette(css: string): boolean {
-  const declarations = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  return (
-    /--color-sidebarRedesign[A-Za-z]*\s*:/.test(declarations) ||
-    !/--color-sidebar(?!Redesign)[A-Za-z]*\s*:/.test(declarations)
-  );
-}
-
 /**
  * Parse the installed theme JSON from global prefs.
  * Returns a single InstalledTheme or null if none is installed.

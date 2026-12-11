@@ -83,26 +83,26 @@ The **Follows** column names the variable a color is taken from, or worked out f
 | `--color-toBudgetPositive`                  | `#147d64`   | `#65d6ad`   | `#65d6ad`   | `--color-numberPositive`                                                                  |
 | `--color-toBudgetZero`                      | `#147d64`   | `#65d6ad`   | `#65d6ad`   | `--color-numberPositive`                                                                  |
 | `--color-toBudgetNegative`                  | `#e12d39`   | `#ff9b9b`   | `#ff9b9b`   | `--color-budgetNumberNegative`                                                            |
-| `--color-sidebarBackground`                 | `#102a43`   | `#102a43`   | `#080811`   |                                                                                           |
+| `--color-sidebarBackground`                 | `#ffffff`   | `#102a43`   | `#080811`   |                                                                                           |
 | `--color-sidebarItemBackgroundPending`      | `#fcf088`   | `#fcf088`   | `#fcf088`   |                                                                                           |
 | `--color-sidebarItemBackgroundPositive`     | `#27ab83`   | `#27ab83`   | `#3ebd93`   |                                                                                           |
-| `--color-sidebarItemBackgroundFailed`       | `#f86a6a`   | `#f86a6a`   | `#f86a6a`   |                                                                                           |
-| `--color-sidebarItemBackgroundHover`        | `#243b53`   | `#334e68`   | `#242733`   |                                                                                           |
-| `--color-sidebarItemAccentSelected`         | `#c7a2ff`   | `#c5a3ff`   | `#b380ff`   | `--color-accent`, readable on `--color-sidebarBackground`                                 |
-| `--color-sidebarItemBackgroundSelected`     | `#c7a2ff38` | `#c5a3ff38` | `#b380ff38` | Mixed from `--color-sidebarItemAccentSelected`                                            |
-| `--color-sidebarItemText`                   | `#d9e2ec`   | `#d9e2ec`   | `#e8ecf0`   |                                                                                           |
-| `--color-sidebarItemTextSubdued`            | `#c1ccd8`   | `#c1ccd8`   | `#cdd1d5`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
-| `--color-sidebarItemTextUpdated`            | `#d9e2ec`   | `#d9e2ec`   | `#e8ecf0`   | `--color-sidebarItemText`                                                                 |
-| `--color-sidebarItemTextSelected`           | `#c7a2ff`   | `#c5a3ff`   | `#b380ff`   | `--color-sidebarItemAccentSelected`                                                       |
-| `--color-sidebarBudgetName`                 | `#d9e2ec`   | `#9fb3c8`   | `#98a1ae`   |                                                                                           |
-| `--color-sidebarTextSubdued`                | `#b1bdca`   | `#b1bdca`   | `#bbbec3`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
-| `--color-sidebarTextMuted`                  | `#8998a8`   | `#8998a8`   | `#8e9197`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
+| `--color-sidebarItemBackgroundFailed`       | `#e12d39`   | `#f86a6a`   | `#f86a6a`   |                                                                                           |
+| `--color-sidebarItemBackgroundHover`        | `#e0e4e7`   | `#2c445b`   | `#272830`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
+| `--color-sidebarItemAccentSelected`         | `#8104d8`   | `#c5a3ff`   | `#b380ff`   | `--color-accent`, readable on `--color-sidebarBackground`                                 |
+| `--color-sidebarItemBackgroundSelected`     | `#8104d838` | `#c5a3ff38` | `#b380ff38` | Mixed from `--color-sidebarItemAccentSelected`                                            |
+| `--color-sidebarItemText`                   | `#243b53`   | `#d9e2ec`   | `#e8ecf0`   |                                                                                           |
+| `--color-sidebarItemTextSubdued`            | `#506275`   | `#c1ccd8`   | `#cdd1d5`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
+| `--color-sidebarItemTextUpdated`            | `#243b53`   | `#d9e2ec`   | `#e8ecf0`   | `--color-sidebarItemText`                                                                 |
+| `--color-sidebarItemTextSelected`           | `#8104d8`   | `#c5a3ff`   | `#b380ff`   | `--color-sidebarItemAccentSelected`                                                       |
+| `--color-sidebarBudgetName`                 | `#506275`   | `#b1bdca`   | `#bbbec3`   | `--color-sidebarTextSubdued`                                                              |
+| `--color-sidebarTextSubdued`                | `#506275`   | `#b1bdca`   | `#bbbec3`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
+| `--color-sidebarTextMuted`                  | `#7c8998`   | `#8998a8`   | `#8e9197`   | Mixed from `--color-sidebarItemText` and `--color-sidebarBackground`                      |
 | `--color-sidebarTextPositive`               | `#27ab83`   | `#27ab83`   | `#3ebd93`   | `--color-sidebarItemBackgroundPositive`                                                   |
-| `--color-sidebarTextFailed`                 | `#f86a6a`   | `#f86a6a`   | `#f86a6a`   | `--color-sidebarItemBackgroundFailed`                                                     |
-| `--color-sidebarBackgroundFailedSubtle`     | `#f86a6a29` | `#f86a6a29` | `#f86a6a29` | Mixed from `--color-sidebarItemBackgroundFailed`                                          |
-| `--color-sidebarBorder`                     | `#243b53`   | `#334e68`   | `#242733`   | `--color-sidebarItemBackgroundHover`                                                      |
-| `--color-sidebarControlBackground`          | `#243b53`   | `#334e68`   | `#242733`   | `--color-sidebarItemBackgroundHover`                                                      |
-| `--color-sidebarBrand`                      | `#c7a2ff`   | `#c5a3ff`   | `#b380ff`   | `--color-sidebarItemAccentSelected`                                                       |
+| `--color-sidebarTextFailed`                 | `#e12d39`   | `#f86a6a`   | `#f86a6a`   | `--color-sidebarItemBackgroundFailed`                                                     |
+| `--color-sidebarBackgroundFailedSubtle`     | `#e12d3929` | `#f86a6a29` | `#f86a6a29` | Mixed from `--color-sidebarItemBackgroundFailed`                                          |
+| `--color-sidebarBorder`                     | `#e0e4e7`   | `#2c445b`   | `#272830`   | `--color-sidebarItemBackgroundHover`                                                      |
+| `--color-sidebarControlBackground`          | `#e0e4e7`   | `#2c445b`   | `#272830`   | `--color-sidebarItemBackgroundHover`                                                      |
+| `--color-sidebarBrand`                      | `#8104d8`   | `#c5a3ff`   | `#b380ff`   | `--color-sidebarItemAccentSelected`                                                       |
 | `--color-settingsCardBackground`            | `#ffffff`   | `#243b53`   | `#141520`   | `--color-tableBackground`                                                                 |
 | `--color-settingsCardBorder`                | `#e8ecf0`   | `#486581`   | `#373b4a`   | `--color-tableBorder`                                                                     |
 | `--color-settingsCardText`                  | `#272630`   | `#d9e2ec`   | `#e8ecf0`   | `--color-tableText`                                                                       |
