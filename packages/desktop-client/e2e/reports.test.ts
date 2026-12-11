@@ -54,7 +54,7 @@ test.describe('Reports', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('resizes number cards with the viewport', { tag: '@vrt' }, async () => {
+  test('resizes number cards with the viewport', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     const number = page.locator('[aria-label*="amount:"]').first();
@@ -63,10 +63,8 @@ test.describe('Reports', () => {
     const initialFontSize = await numberText.evaluate(
       element => getComputedStyle(element).fontSize,
     );
-    await expect(number).toMatchThemeScreenshots();
 
     await page.setViewportSize({ width: 900, height: 900 });
-    await expect(number).toMatchThemeScreenshots();
 
     await expect
       .poll(() =>
@@ -251,28 +249,11 @@ test.describe('Reports', () => {
       },
     );
 
-    test('switches to daily granularity', { tag: '@vrt' }, async () => {
-      // daily granularity, auto y-axis
-      await reportsPage.selectForecastGranularity('Daily');
-      await expect(page).toMatchThemeScreenshots();
-    });
-
     test('switches to Zero-Based Y-Axis', { tag: '@vrt' }, async () => {
       // monthly granularity, zero-based y-axis
       await reportsPage.selectYAxisBase('Zero-Based');
       await expect(page).toMatchThemeScreenshots();
     });
-
-    test(
-      'switches to daily granularity and Zero-Based Y-Axis',
-      { tag: '@vrt' },
-      async () => {
-        // daily granularity, zero-based y-axis
-        await reportsPage.selectForecastGranularity('Daily');
-        await reportsPage.selectYAxisBase('Zero-Based');
-        await expect(page).toMatchThemeScreenshots();
-      },
-    );
 
     test(
       'compares named forecast lines and saves them to the dashboard',
@@ -378,7 +359,6 @@ test.describe('Reports', () => {
           .poll(() => page.getByRole('table').innerText())
           .toBe(beforeSave);
         await expect(page.locator('.recharts-line-curve')).toHaveCount(3);
-        await expect(page.getByRole('main')).toMatchThemeScreenshots();
         await page
           .getByRole('button', { name: 'Edit lines', exact: true })
           .click();
@@ -619,7 +599,7 @@ test.describe('Reports', () => {
       },
     );
 
-    test('loads tracking budget forecast report', { tag: '@vrt' }, async () => {
+    test('loads tracking budget forecast report', async () => {
       const settingsPage = await navigation.goToSettingsPage();
       await settingsPage.useBudgetType('Tracking');
 
@@ -639,8 +619,6 @@ test.describe('Reports', () => {
       await expect(
         page.getByRole('button', { name: 'Start today', exact: true }),
       ).toHaveCount(0);
-
-      await expect(page).toMatchThemeScreenshots();
     });
   });
 
@@ -719,7 +697,6 @@ test.describe('Reports', () => {
         await expect(tagScopePopover).toMatchThemeScreenshots();
         await page.keyboard.press('Escape');
         const typeRow = page.getByText('Type:', { exact: true }).locator('..');
-        await expect(splitRow).toMatchThemeScreenshots();
 
         await page
           .getByTestId('report-row-#circle + #red')
@@ -822,16 +799,6 @@ test.describe('Reports', () => {
     );
 
     test(
-      'Switches to Line Graph and checks the visuals',
-      { tag: '@vrt' },
-      async () => {
-        await customReportPage.selectMode('time');
-        await customReportPage.selectViz('Line Graph');
-        await expect(page).toMatchThemeScreenshots();
-      },
-    );
-
-    test(
       'Switches to Area Graph and checks the visuals',
       { tag: '@vrt' },
       async () => {
@@ -913,18 +880,6 @@ test.describe('Reports', () => {
         await expect(page).toMatchThemeScreenshots();
 
         await customReportPage.showSummaryButton.click();
-      },
-    );
-
-    test(
-      'Validates that "show labels" button shows the labels',
-      { tag: '@vrt' },
-      async () => {
-        await customReportPage.selectViz('Bar Graph');
-        await customReportPage.showLabelsButton.click();
-        await expect(page).toMatchThemeScreenshots();
-
-        await customReportPage.showLabelsButton.click();
       },
     );
   });

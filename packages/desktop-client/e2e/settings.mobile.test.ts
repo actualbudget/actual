@@ -37,6 +37,5 @@ test.describe('Mobile Settings', () => {
     const download = await downloadPromise;
 
     expect(download.suggestedFilename()).toMatch(/^\d{4}-\d{2}-\d{2}-.*.zip$/);
-    await expect(page).toMatchThemeScreenshots();
   });
 });

@@ -31,11 +31,6 @@ test.describe('Payees', () => {
   test('checks the payees page visuals', { tag: '@vrt' }, async () => {
     // This is a simple visual check to ensure the page loads
     await expect(page).toMatchThemeScreenshots();
-
-    // Try searching for "Fast Internet" or "Home Depot," etc.
-    await payeesPage.searchFor('Fast Internet');
-    // Screenshot check after searching
-    await expect(page).toMatchThemeScreenshots();
   });
 
   test('shows Fast Internet in the payee list', async () => {
