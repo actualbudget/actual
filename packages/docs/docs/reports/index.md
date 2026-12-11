@@ -67,6 +67,21 @@ Use Markdown to generate a text box to use as report headings and organizational
 
 The summary card provides an overview of all transactions within a selected time period, offering options such as total sum or monthly average.
 
+### Number Size
+
+A summary card can size its number in three ways.
+When each card sizes its own number, a short number is shown larger than a long one, so a dashboard with several summary cards looks more consistent when their numbers share a size.
+
+To change how a card sizes its number, right-click the card on the dashboard, or open the card's menu while editing the dashboard, and pick an option under **Number size**:
+
+- **Match other cards**: The number is the same size on every summary card that uses this option. The size is the largest one that fits all of those cards, and it follows along when you resize the cards or the window. New summary cards start with this option, and so do the ones on the default dashboard.
+- **Fit to card**: The number is as large as the card allows.
+- **Fixed size**: The number uses a font size that you choose. It is never larger than **Fit to card** would make it, so a number that is too long for the card at your chosen size is shown smaller.
+
+The same options are available as **Card number size** when you open a summary card.
+This is also where you set the font size for the **Fixed size** option, which is 32 pixels until you change it.
+Select **Save widget** to apply your changes.
+
 ## Calendar Card
 
 <img width="780" alt="A calendar card showing daily income and expenses for four months" src="/img/reports/reports-calendar-card@2x.webp" />

@@ -445,8 +445,16 @@ export type SummaryWidget = AbstractWidget<
     conditionsOp?: 'and' | 'or';
     timeFrame?: TimeFrame;
     content?: string;
+    fontSizeMode?: SummaryFontSizeMode;
+    staticFontSize?: number;
   } | null
 >;
+
+// How a summary card sizes its number on the dashboard:
+// - dynamic: as large as fits the card (the default)
+// - matched: the same size as every other matched card on the dashboard
+// - static: a fixed size in pixels (`staticFontSize`)
+export type SummaryFontSizeMode = 'dynamic' | 'matched' | 'static';
 
 export type BaseSummaryContent = {
   type: 'sum' | 'avgPerMonth' | 'avgPerYear' | 'avgPerTransact';
