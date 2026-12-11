@@ -1524,6 +1524,7 @@ function groupOtherCategories(
   cleanUpNodes(percentageGraph);
   addHiddenNodes(percentageGraph);
   const computedLayersByNode = getComputedNodeLayers(percentageGraph);
+  const activeNodeKeys = new Set(percentageGraph.keys());
   const layerSums = new Map<string, number>();
 
   function getPercentageGroup(data: NodeData, layer: VisualLayerIndex): string {
@@ -1562,7 +1563,9 @@ function groupOtherCategories(
   }
 
   Object.values(GraphLayers).forEach(layer => {
-    let ordinaryNodes = nodesInLayer(graph, layer).filter(isGroupableNode);
+    let ordinaryNodes = nodesInLayer(graph, layer).filter(
+      key => activeNodeKeys.has(key) && isGroupableNode(key),
+    );
     const singletonNodes = new Set<NodeKey>();
     const groupedNodeCounts = new Map<NodeKey, number>();
 
@@ -1582,10 +1585,11 @@ function groupOtherCategories(
 
         const percentageGroup = getPercentageGroup(node, layer);
         const layerTotal = layerSums.get(percentageGroup) ?? 0;
-        const percentage = layerTotal
-          ? (getNodeValue(graph, nodeKey, computedLayersByNode) / layerTotal) *
-            100
-          : 0;
+        const nodeValue = getNodeValue(graph, nodeKey, computedLayersByNode);
+        if (nodeValue === 0) {
+          continue;
+        }
+        const percentage = layerTotal ? (nodeValue / layerTotal) * 100 : 0;
         if (percentage >= categoryPercentage) {
           continue;
         }
@@ -1604,10 +1608,16 @@ function groupOtherCategories(
 
           const candidateGroup = getPercentageGroup(candidate, candidateLayer);
           const candidateTotal = layerSums.get(candidateGroup) ?? 0;
+          const candidateValue = getNodeValue(
+            graph,
+            candidateKey,
+            computedLayersByNode,
+          );
+          if (candidateValue === 0) {
+            return false;
+          }
           const candidatePercentage = candidateTotal
-            ? (getNodeValue(graph, candidateKey, computedLayersByNode) /
-                candidateTotal) *
-              100
+            ? (candidateValue / candidateTotal) * 100
             : 0;
           return (
             candidatePercentage < categoryPercentage &&
@@ -1638,7 +1648,9 @@ function groupOtherCategories(
         (groupedNodeCounts.get(otherKey) ?? 0) + 1,
       );
 
-      ordinaryNodes = nodesInLayer(graph, layer).filter(isGroupableNode);
+      ordinaryNodes = nodesInLayer(graph, layer).filter(
+        key => activeNodeKeys.has(key) && isGroupableNode(key),
+      );
     }
   });
 

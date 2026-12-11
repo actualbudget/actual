@@ -1793,6 +1793,34 @@ describe('sankey-spreadsheet', () => {
       expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
     });
 
+    it('does not count zero-flow categories toward the singleton exception', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-large', GraphLayers.Account, 'Large account');
+      addNode(graph, 'account-small', GraphLayers.Account, 'Small account');
+      addNode(graph, 'account-zero-in', GraphLayers.Account, 'Zero inflow');
+      addNode(graph, 'account-zero-out', GraphLayers.Account, 'Zero outflow');
+      addNode(graph, 'large-category', GraphLayers.Category, 'Large category');
+      addNode(graph, 'small-category', GraphLayers.Category, 'Small category');
+      addNode(graph, 'zero-category', GraphLayers.Category, 'Zero category');
+      addValueToLink(graph, 'account-large', 'large-category', 99);
+      addValueToLink(graph, 'account-small', 'small-category', 1);
+      addValueToLink(graph, 'account-zero-in', 'zero-category', 10);
+      addValueToLink(graph, 'account-zero-out', 'zero-category', -10);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        2,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).toContain('small-category');
+      expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
+    });
+
     it('applies the render safety limit after percentage filtering', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account', GraphLayers.Account, 'Account');
@@ -2118,9 +2146,13 @@ describe('sankey-spreadsheet', () => {
         GraphLayers.IncomeCategory,
         'Large category',
       );
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
       addValueToLink(graph, 'small-payee-a', 'small-category-a', 1);
       addValueToLink(graph, 'small-payee-b', 'small-category-b', 1);
       addValueToLink(graph, 'large-payee', 'large-category', 98);
+      addValueToLink(graph, 'small-category-a', 'account', 1);
+      addValueToLink(graph, 'small-category-b', 'account', 1);
+      addValueToLink(graph, 'large-category', 'account', 98);
 
       const sankeyData = buildSankeyData(
         graph,
