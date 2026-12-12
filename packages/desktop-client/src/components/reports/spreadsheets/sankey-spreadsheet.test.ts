@@ -2752,7 +2752,17 @@ describe('sankey-spreadsheet', () => {
         node => node.key === 'c_salary',
       );
 
-      expect(refundCategory?.drilldown).toBeUndefined();
+      expect(refundCategory?.drilldown).toMatchObject({
+        field: 'category',
+        id: 'c_power',
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_power',
+            payeeId: 'p_refund_shop',
+          },
+        ],
+      });
       expect(refundCategory?.incomingLinkDrilldown).toMatchObject({
         field: 'category',
         id: 'c_power',
@@ -2806,6 +2816,69 @@ describe('sankey-spreadsheet', () => {
           direction: 'outflow',
         }),
       ]);
+
+      expect(
+        sankeyData.nodes.find(node => node.key === 'c_salary__NEGATIVE')
+          ?.drilldown,
+      ).toMatchObject({
+        field: 'category',
+        id: 'c_salary',
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_salary',
+            payeeId: 'p_jyske',
+          },
+        ],
+      });
+    });
+
+    it('does not make negative-suffixed marks actionable without scopes', () => {
+      const graph: Graph = new Map();
+      addNode(
+        graph,
+        'budget-category__NEGATIVE',
+        GraphLayers.CategoryGroup,
+        'Budget category',
+      );
+
+      const sankeyData = convertToSankeyData(graph, new Map());
+
+      expect(
+        sankeyData.nodes.find(node => node.key === 'budget-category__NEGATIVE')
+          ?.drilldown,
+      ).toBeUndefined();
+    });
+
+    it('keeps synthetic Budgeted marks without transaction scopes non-actionable', () => {
+      const graph = createBudgetGraph(
+        [
+          {
+            categoryGroup: 'Expenses',
+            categoryGroupId: 'g_expenses',
+            category: 'Overbudget',
+            categoryId: 'c_overbudget',
+            value: -50,
+            isIncome: false,
+            isNegative: false,
+          },
+        ],
+        {
+          toBudget: 0,
+          fromPreviousMonth: 0,
+          lastMonthOverspent: 0,
+          categoryGroupsMap: new Map(),
+          forNextMonth: 0,
+          startMonth: '2024-01',
+          endMonth: '2024-01',
+        },
+      );
+
+      const sankeyData = convertToSankeyData(graph, new Map());
+
+      expect(
+        sankeyData.nodes.find(node => node.key === 'c_overbudget')?.drilldown,
+      ).toBeUndefined();
     });
 
     it('scopes an expense category to its net expense aggregates', () => {

@@ -2756,21 +2756,20 @@ export function convertToSankeyData(
     const transactionScopes = uniqueTransactionScopes(
       scopesByNode.get(key) ?? [],
     );
+    const canUseScopedCategoryDrilldown =
+      (key.endsWith(SpecialNodeKeys.NoPayeeSuffix) &&
+        data.type === GraphLayers.IncomePayee) ||
+      (key.endsWith(SpecialNodeKeys.NegativeSuffix) &&
+        (data.type === GraphLayers.IncomeCategory ||
+          data.type === GraphLayers.CategoryGroup)) ||
+      (key.endsWith(SpecialNodeKeys.OtherSuffix) &&
+        (data.type === GraphLayers.IncomeCategory ||
+          data.type === GraphLayers.IncomePayee));
     const nodeDrilldown =
       getNodeDrilldown(key, data, payeeCategoryIds) ??
-      (key.endsWith(SpecialNodeKeys.NoPayeeSuffix) &&
-      data.type === GraphLayers.IncomePayee &&
-      transactionScopes.length > 0
+      (canUseScopedCategoryDrilldown && transactionScopes.length > 0
         ? { field: 'category' as const, id: transactionScopes[0].categoryId }
-        : key.endsWith(SpecialNodeKeys.OtherSuffix) &&
-            (data.type === GraphLayers.IncomeCategory ||
-              data.type === GraphLayers.IncomePayee) &&
-            transactionScopes.length > 0
-          ? {
-              field: 'category' as const,
-              id: transactionScopes[0].categoryId,
-            }
-          : undefined);
+        : undefined);
     const drilldown =
       nodeDrilldown &&
       nodeDrilldown.field !== 'account' &&

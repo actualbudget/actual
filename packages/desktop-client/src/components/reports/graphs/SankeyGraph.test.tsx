@@ -1,12 +1,14 @@
+import { Fragment } from 'react';
 import type { ReactNode, SVGProps } from 'react';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SankeyGraph } from './SankeyGraph';
 
 const responsive = vi.hoisted(() => ({ isNarrowWidth: true }));
+const reducedMotion = vi.hoisted(() => ({ enabled: true }));
 const account = vi.hoisted<{
   inflow: number | undefined;
   outflow: number | undefined;
@@ -26,7 +28,9 @@ vi.mock('#hooks/useFormat', () => ({ useFormat: () => String }));
 vi.mock('#hooks/usePrivacyMode', () => ({
   usePrivacyMode: () => account.privacyMode,
 }));
-vi.mock('#hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
+vi.mock('#hooks/useReducedMotion', () => ({
+  useReducedMotion: () => reducedMotion.enabled,
+}));
 vi.mock('#components/reports/Container', () => ({
   Container: ({
     children,
@@ -45,81 +49,94 @@ vi.mock('recharts', () => ({
   Sankey: ({
     node,
     link,
+    data,
   }: {
     node: (props: object) => ReactNode;
     link: (props: object) => ReactNode;
-  }) => (
-    <>
-      {node({
-        x: 0,
-        y: 0,
-        width: 10,
-        height: 20,
-        payload: {
-          key: 'category',
-          name: 'Long category name',
-          value: 1234,
-          percentageLabel: '37.5%',
-          drilldown: { field: 'category', id: 'category' },
-        },
-      })}
-      {node({
-        x: 0,
-        y: 30,
-        width: 10,
-        height: 20,
-        payload: { key: 'other', name: 'Other', value: 100 },
-      })}
-      {account.accountVisible &&
-        node({
-          x: 0,
-          y: 60,
-          width: 10,
-          height: 20,
+    data: { revision?: number; empty?: boolean; linksOnly?: boolean };
+  }) => {
+    if (data.empty) {
+      return null;
+    }
+
+    return (
+      <>
+        {!data.linksOnly &&
+          node({
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 20,
+            payload: {
+              key: 'category',
+              name: 'Long category name',
+              value: 1234,
+              percentageLabel: '37.5%',
+              drilldown: { field: 'category', id: 'category' },
+            },
+          })}
+        {!data.linksOnly &&
+          node({
+            x: 0,
+            y: 30,
+            width: 10,
+            height: 20,
+            payload: { key: 'other', name: 'Other', value: 100 },
+          })}
+        {!data.linksOnly && account.accountVisible && (
+          <Fragment key={data.revision ?? 0}>
+            {node({
+              x: 0,
+              y: 60,
+              width: 10,
+              height: 20,
+              payload: {
+                key: 'account',
+                name: 'Checking',
+                value: 999,
+                drilldown: { field: 'account', id: 'account' },
+                inflow: account.inflow,
+                outflow: account.outflow,
+              },
+            })}
+          </Fragment>
+        )}
+        {link({
+          sourceX: 10,
+          sourceY: 20,
+          sourceControlX: 50,
+          targetX: 100,
+          targetY: 20,
+          targetControlX: 60,
+          linkWidth: 10,
           payload: {
-            key: 'account',
-            name: 'Checking',
-            value: 999,
-            drilldown: { field: 'account', id: 'account' },
-            inflow: account.inflow,
-            outflow: account.outflow,
+            source: { key: 'payee', name: 'Long payee name' },
+            target: { key: 'category', name: 'Long category name' },
+            value: 567,
+            tooltipInfo: [
+              { name: 'Payee A', value: 123 },
+              { name: 'Payee B', value: 444 },
+            ],
+            drilldowns: [{ field: 'payee', id: 'payee' }],
           },
         })}
-      {link({
-        sourceX: 10,
-        sourceY: 20,
-        sourceControlX: 50,
-        targetX: 100,
-        targetY: 20,
-        targetControlX: 60,
-        linkWidth: 10,
-        payload: {
-          source: { key: 'payee', name: 'Long payee name' },
-          target: { key: 'category', name: 'Long category name' },
-          value: 567,
-          tooltipInfo: [
-            { name: 'Payee A', value: 123 },
-            { name: 'Payee B', value: 444 },
-          ],
-          drilldowns: [{ field: 'payee', id: 'payee' }],
-        },
-      })}
-      {link({
-        sourceX: 10,
-        sourceY: 50,
-        sourceControlX: 50,
-        targetX: 100,
-        targetY: 50,
-        targetControlX: 60,
-        linkWidth: 10,
-        payload: {
-          source: { key: 'other', name: 'Other' },
-          target: { key: 'total', name: 'Total' },
-          value: 100,
-        },
-      })}
-    </>
-  ),
+        {link({
+          sourceX: 10,
+          sourceY: 50,
+          sourceControlX: 50,
+          targetX: 100,
+          targetY: 50,
+          targetControlX: 60,
+          linkWidth: 10,
+          payload: {
+            source: { key: 'other', name: 'Other' },
+            target: { key: 'total', name: 'Total' },
+            value: 100,
+          },
+        })}
+      </>
+    );
+  },
   Tooltip: () => null,
 }));
 
@@ -128,6 +145,7 @@ const data = { nodes: [], links: [] };
 describe('SankeyGraph mobile inspection', () => {
   beforeEach(() => {
     responsive.isNarrowWidth = true;
+    reducedMotion.enabled = true;
     account.inflow = 300;
     account.outflow = 120;
     account.privacyMode = false;
@@ -214,7 +232,7 @@ describe('SankeyGraph mobile inspection', () => {
     );
 
     const trigger = screen.getByRole('button', { name: 'Checking' });
-    trigger.focus();
+    act(() => trigger.focus());
     await user.keyboard('{Enter}');
     const viewTransactions = screen.getByRole('button', {
       name: 'View transactions',
@@ -231,7 +249,7 @@ describe('SankeyGraph mobile inspection', () => {
       <SankeyGraph data={data} enableMobileInspection />,
     );
     const trigger = screen.getByRole('button', { name: 'Checking' });
-    trigger.focus();
+    act(() => trigger.focus());
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
 
@@ -259,7 +277,7 @@ describe('SankeyGraph mobile inspection', () => {
       <SankeyGraph data={data} enableMobileInspection />,
     );
     const trigger = screen.getByRole('button', { name: 'Checking' });
-    trigger.focus();
+    act(() => trigger.focus());
     await user.keyboard('{Enter}');
 
     account.accountVisible = false;
@@ -281,7 +299,7 @@ describe('SankeyGraph mobile inspection', () => {
       </>,
     );
     const trigger = screen.getByRole('button', { name: 'Checking' });
-    trigger.focus();
+    act(() => trigger.focus());
     await user.keyboard('{Enter}');
     const outsideButton = screen.getByRole('button', { name: 'Outside chart' });
     await user.click(outsideButton);
@@ -368,15 +386,19 @@ describe('SankeyGraph mobile inspection', () => {
       <SankeyGraph data={data} enableMobileInspection />,
     );
     const trigger = screen.getByRole('button', { name: 'Checking' });
-    trigger.focus();
+    act(() => trigger.focus());
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
 
-    rerender(
-      <SankeyGraph data={{ nodes: [], links: [] }} enableMobileInspection />,
-    );
+    const remountedData = { nodes: [], links: [], revision: 1 };
+    rerender(<SankeyGraph data={remountedData} enableMobileInspection />);
 
-    expect(trigger).toHaveFocus();
+    const replacementTrigger = screen.getByRole('button', { name: 'Checking' });
+    expect(replacementTrigger).not.toBe(trigger);
+    expect(replacementTrigger).toHaveFocus();
+    expect(
+      screen.getByRole('button', { name: 'Long category name' }),
+    ).not.toHaveFocus();
     expect(
       screen.queryByRole('button', { name: 'Close' }),
     ).not.toBeInTheDocument();
@@ -392,7 +414,7 @@ describe('SankeyGraph mobile inspection', () => {
       />,
     );
     const trigger = screen.getByRole('button', { name: 'Checking' });
-    trigger.focus();
+    act(() => trigger.focus());
     await user.keyboard('{Enter}');
     expect(
       screen.getByRole('button', { name: 'View transactions' }),
@@ -480,7 +502,7 @@ describe('SankeyGraph mobile inspection', () => {
     const { container } = render(<SankeyGraph data={data} />);
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(container.querySelectorAll('[tabindex]')).toHaveLength(0);
+    expect(container.querySelectorAll('[tabindex="0"]')).toHaveLength(0);
   });
 
   it('allows keyboard inspection of marks without drilldowns', async () => {
@@ -488,7 +510,7 @@ describe('SankeyGraph mobile inspection', () => {
     render(<SankeyGraph data={data} enableMobileInspection />);
 
     const node = screen.getByRole('button', { name: 'Other' });
-    node.focus();
+    act(() => node.focus());
     await user.keyboard(' ');
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(
@@ -497,7 +519,7 @@ describe('SankeyGraph mobile inspection', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     const link = screen.getByRole('button', { name: 'Other → Total' });
-    link.focus();
+    act(() => link.focus());
     await user.keyboard('{Enter}');
     expect(
       screen.getByText('Other → Total', { selector: 'div' }),
@@ -506,6 +528,56 @@ describe('SankeyGraph mobile inspection', () => {
       screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
+  });
+
+  it('reveals a keyboard-focused mark before its entrance animation', async () => {
+    reducedMotion.enabled = false;
+    const user = userEvent.setup();
+    render(<SankeyGraph data={data} enableMobileInspection />);
+    const firstMark = screen.getByRole('button', {
+      name: 'Long category name',
+    });
+
+    expect(firstMark).toHaveAttribute('class');
+    await user.tab();
+
+    expect(firstMark).toHaveFocus();
+    expect(firstMark).not.toHaveAttribute('class');
+  });
+
+  it('reveals a keyboard-focused link before its entrance animation', async () => {
+    reducedMotion.enabled = false;
+    const user = userEvent.setup();
+    const linksOnlyData = { nodes: [], links: [], linksOnly: true };
+    const { container } = render(
+      <SankeyGraph data={linksOnlyData} enableMobileInspection />,
+    );
+    const link = screen.getByRole('button', {
+      name: 'Long payee name → Long category name',
+    });
+
+    expect(link).toHaveAttribute('class');
+    await user.tab();
+
+    expect(link).toHaveFocus();
+    expect(link).not.toHaveAttribute('class');
+    expect(container.querySelector('path')).toBe(link);
+  });
+
+  it('focuses the chart container when stale data removes every actionable mark', async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(
+      <SankeyGraph data={data} enableMobileInspection />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    act(() => trigger.focus());
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    const emptyData = { nodes: [], links: [], revision: 1, empty: true };
+    rerender(<SankeyGraph data={emptyData} enableMobileInspection />);
+
+    expect(container.querySelector('[tabindex="-1"]')).toHaveFocus();
   });
 
   it('shows saved percentage labels on compact cards, but not inspection charts', () => {

@@ -115,7 +115,14 @@ function restoreFocusToChartControl(
     trigger.focus();
     return;
   }
-  viewport?.querySelector<SVGElement>('[role="button"][tabindex="0"]')?.focus();
+  const fallbackControl = viewport?.querySelector<SVGElement>(
+    '[role="button"][tabindex="0"]',
+  );
+  if (fallbackControl) {
+    fallbackControl.focus();
+  } else {
+    viewport?.focus();
+  }
 }
 
 type SankeyLinkProps = {
@@ -134,6 +141,7 @@ type SankeyLinkProps = {
   onMouseLeave: () => void;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
   onInspect?: (inspection: SankeyInspection) => void;
+  onFocus?: () => void;
 };
 
 function SankeyLink({
@@ -152,6 +160,7 @@ function SankeyLink({
   onMouseLeave,
   onDrilldownClick,
   onInspect,
+  onFocus,
 }: SankeyLinkProps) {
   const reducedMotion = useReducedMotion();
 
@@ -221,6 +230,7 @@ function SankeyLink({
           ? event => handleActivationKey(event, handleActivate)
           : undefined
       }
+      onFocus={canActivate ? onFocus : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{ transition: 'stroke-opacity 0.2s ease' }}
@@ -242,6 +252,7 @@ type SankeyNodeProps = {
   color?: string;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
   onInspect?: (inspection: SankeyInspection) => void;
+  onFocus?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 };
@@ -258,6 +269,7 @@ function SankeyNode({
   isCompact,
   onDrilldownClick,
   onInspect,
+  onFocus,
   onMouseEnter,
   onMouseLeave,
 }: SankeyNodeProps) {
@@ -335,6 +347,7 @@ function SankeyNode({
           ? event => handleActivationKey(event, handleActivate)
           : undefined
       }
+      onFocus={canActivate ? onFocus : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
@@ -481,6 +494,7 @@ export function SankeyGraph({
         return (
           <div
             ref={setViewportEl}
+            tabIndex={-1}
             style={{ width: '100%', height: '100%', position: 'relative' }}
           >
             <ResponsiveContainer>
@@ -500,6 +514,7 @@ export function SankeyGraph({
                         ? item => setInspection({ ...item, data })
                         : undefined
                     }
+                    onFocus={() => setPhase('done')}
                     onMouseEnter={() =>
                       setHovered({
                         type: 'node',
@@ -534,6 +549,7 @@ export function SankeyGraph({
                           ? item => setInspection({ ...item, data })
                           : undefined
                       }
+                      onFocus={() => setPhase('done')}
                     />
                   );
                 }}
