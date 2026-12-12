@@ -390,7 +390,11 @@ function SankeyNode({
     >
       <Rectangle x={x} y={y} width={width} height={height} fill={fillColor} />
       {isCompact && label !== name && <title>{name}</title>}
-      {renderText(label, height / 2 + (isCompact ? 4 : 0), isCompact ? 12 : 13)}
+      {renderText(
+        label,
+        height / 2 + (showNumericLabels ? 0 : 4),
+        isCompact ? 12 : 13,
+      )}
       {showNumericLabels &&
         renderText(
           showPercentages && payload.percentageLabel
@@ -426,8 +430,7 @@ export function SankeyGraph({
   const privacyMode = usePrivacyMode();
   const { isNarrowWidth } = useResponsive();
   const format = useFormat();
-  const showNumericLabels =
-    !isNarrowWidth || (showPercentages && !enableMobileInspection);
+  const inspectionModeActive = isNarrowWidth && enableMobileInspection;
   const [inspection, setInspection] = useState<
     (SankeyInspection & { data: SankeyData }) | null
   >(null);
@@ -486,7 +489,6 @@ export function SankeyGraph({
   // is tracked as state because AutoSizer renders it on a later tick, so a
   // useRef-based observer would attach before the element exists.
   const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
-  const inspectionModeActive = isNarrowWidth && enableMobileInspection;
 
   useEffect(() => {
     if (!inspection || (inspectionModeActive && inspection.data === data)) {
@@ -579,7 +581,7 @@ export function SankeyGraph({
                     containerWidth={width}
                     phase={phase}
                     showPercentages={showPercentages}
-                    showNumericLabels={showNumericLabels}
+                    showNumericLabels={!inspectionModeActive}
                     isCompact={isNarrowWidth}
                     onDrilldownClick={onDrilldownClick}
                     onInspect={

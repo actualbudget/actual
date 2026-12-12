@@ -657,6 +657,13 @@ describe('SankeyGraph mobile inspection', () => {
     expect(container.querySelector('[tabindex="-1"]')).toHaveFocus();
   });
 
+  it('shows amounts on compact cards and hides them during mobile inspection', () => {
+    const { rerender } = render(<SankeyGraph data={data} />);
+    expect(screen.getByText('1234')).toBeVisible();
+    rerender(<SankeyGraph data={data} enableMobileInspection />);
+    expect(screen.queryByText('1234')).not.toBeInTheDocument();
+  });
+
   it('shows saved percentage labels on compact cards, but not inspection charts', () => {
     const { rerender } = render(<SankeyGraph data={data} showPercentages />);
     expect(screen.getByText('37.5%')).toBeInTheDocument();
