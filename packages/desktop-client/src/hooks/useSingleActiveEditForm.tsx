@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { createContext, useContext, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -7,7 +6,7 @@ type ActiveEditAction = () => void | ActiveEditCleanup;
 
 type SingleActiveEditFormContextValue = {
   formName: string;
-  editingField: string;
+  editingField: string | undefined;
   onRequestActiveEdit: (
     field: string,
     action?: ActiveEditAction,
@@ -31,7 +30,7 @@ export function SingleActiveEditFormProvider({
   formName,
   children,
 }: SingleActiveEditFormProviderProps) {
-  const [editingField, setEditingField] = useState(null);
+  const [editingField, setEditingField] = useState<string>();
   const cleanupRef = useRef<ActiveEditCleanup | void>(null);
 
   const runCleanup = () => {
@@ -42,26 +41,26 @@ export function SingleActiveEditFormProvider({
     cleanupRef.current = null;
   };
 
-  const runAction = (action: ActiveEditAction) => {
+  const runAction = (action?: ActiveEditAction) => {
     cleanupRef.current = action?.();
   };
 
   const onClearActiveEdit = (delayMs?: number) => {
     setTimeout(() => {
       runCleanup();
-      setEditingField(null);
+      setEditingField(undefined);
     }, delayMs);
   };
 
-  const onActiveEdit = (field: string, action: ActiveEditAction) => {
+  const onActiveEdit = (field: string, action?: ActiveEditAction) => {
     runAction(action);
     setEditingField(field);
   };
 
   const onRequestActiveEdit = (
     field: string,
-    action: ActiveEditAction,
-    options: {
+    action?: ActiveEditAction,
+    options?: {
       clearActiveEditDelayMs?: number;
     },
   ) => {
