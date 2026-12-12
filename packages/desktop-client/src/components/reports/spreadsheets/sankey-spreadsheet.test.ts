@@ -1,5 +1,10 @@
+import {
+  clearServer,
+  initServer,
+} from '@actual-app/core/platform/client/connection';
+import type { QueryState } from '@actual-app/core/shared/query';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   addHiddenNodes,
@@ -13,10 +18,10 @@ import {
   convertToSankeyData,
   createBudgetGraph,
   createTransactionsGraph,
+  createTransactionsSpreadsheet,
   deleteLink,
   filterCategoryGroups,
   filterGraphByLayers,
-  getCategoryGroup,
   getLayer,
   getNodeValue,
   GraphLayers,
@@ -28,7 +33,12 @@ import {
   nodesInLayer,
   sortGraph,
 } from './sankey-spreadsheet';
-import type { Graph, NodeData } from './sankey-spreadsheet';
+import type { Graph, GraphLayer, NodeData } from './sankey-spreadsheet';
+
+vi.mock(
+  '@actual-app/core/platform/client/connection',
+  () => import('#mocks/connection'),
+);
 
 // Mock i18n
 vi.mock('i18next', () => ({
@@ -44,6 +54,215 @@ vi.mock('i18next', () => ({
 }));
 
 describe('sankey-spreadsheet', () => {
+  describe('transaction spreadsheet', () => {
+    afterEach(async () => {
+      await clearServer();
+    });
+
+    it('fetches category aggregates once and preserves their order and account netting', async () => {
+      const queries: QueryState[] = [];
+      const filters = [{ payee: { $eq: 'p_shop' } }, { amount: { $gt: 0 } }];
+      initServer({
+        'make-filters-from-conditions': async () => ({ filters }),
+        query: async query => {
+          queries.push(query);
+          return {
+            data: [
+              {
+                categoryId: 'food',
+                accountId: 'checking',
+                accountName: 'Checking',
+                payeeId: 'p_shop',
+                payeeName: 'Shop',
+                amount: -100,
+              },
+              {
+                categoryId: 'food',
+                accountId: 'savings',
+                accountName: 'Savings',
+                payeeId: 'p_shop',
+                payeeName: 'Shop',
+                amount: 20,
+              },
+              {
+                categoryId: 'salary',
+                accountId: 'checking',
+                accountName: 'Checking',
+                payeeId: null,
+                payeeName: null,
+                amount: 500,
+              },
+            ],
+            dependencies: [],
+          };
+        },
+      });
+      const categories = [
+        {
+          id: 'income',
+          name: 'Income',
+          is_income: true,
+          categories: [{ id: 'salary', name: 'Salary', group: 'income' }],
+        },
+        {
+          id: 'expenses',
+          name: 'Expenses',
+          is_income: false,
+          categories: [{ id: 'food', name: 'Food', group: 'expenses' }],
+        },
+      ];
+
+      const ungrouped = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-02',
+        categories,
+        [],
+        'or',
+        false,
+        false,
+      )();
+      expect(queries).toHaveLength(1);
+      expect(queries[0].filterExpressions).toContainEqual({ $or: filters });
+      expect(queries[0].filterExpressions).toContainEqual({
+        $and: [
+          { date: { $gte: '2024-01-01' } },
+          { date: { $lte: '2024-02-29' } },
+        ],
+      });
+      expect(queries[0].filterExpressions).toContainEqual({
+        category: { $oneof: ['salary', 'food'] },
+        'account.offbudget': false,
+      });
+      expect(queries[0].groupExpressions).toEqual([
+        { $id: '$category' },
+        { $id: '$account' },
+        { $id: '$payee' },
+      ]);
+      expect(queries[0].selectExpressions).toContainEqual({
+        categoryId: { $id: '$category' },
+      });
+      expect(ungrouped.data).toEqual([
+        expect.objectContaining({
+          categoryId: 'salary',
+          categoryGroupId: 'income',
+          isIncome: true,
+          value: 500,
+          payeeId: '',
+        }),
+        expect.objectContaining({
+          categoryId: 'food',
+          accountId: 'checking',
+          isNegative: true,
+          value: 100,
+        }),
+        expect.objectContaining({
+          categoryId: 'food',
+          accountId: 'savings',
+          isNegative: false,
+          value: 20,
+        }),
+      ]);
+
+      const grouped = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-02',
+        categories,
+        [],
+        'or',
+        true,
+        false,
+      )();
+      expect(queries).toHaveLength(2);
+      expect(grouped.data).toEqual([
+        expect.objectContaining({
+          categoryId: 'salary',
+          value: 500,
+          isNegative: false,
+        }),
+        expect.objectContaining({
+          categoryId: 'food',
+          value: 80,
+          isNegative: true,
+          accountId: 'all_income',
+        }),
+      ]);
+    });
+
+    it.each([
+      { groupAccounts: false, showTransfers: false },
+      { groupAccounts: true, showTransfers: true },
+    ])(
+      'skips queries without categories when transfers are hidden (groupAccounts=$groupAccounts, showTransfers=$showTransfers)',
+      async ({ groupAccounts, showTransfers }) => {
+        const query = vi.fn(async () => ({ data: [], dependencies: [] }));
+        initServer({
+          'make-filters-from-conditions': async () => ({ filters: [] }),
+          query,
+        });
+
+        const result = await createTransactionsSpreadsheet(
+          '2024-01',
+          '2024-01',
+          [],
+          [],
+          'and',
+          groupAccounts,
+          showTransfers,
+        )();
+        expect(result.data).toEqual([]);
+        expect(result.transferData).toEqual([]);
+        expect(query).not.toHaveBeenCalled();
+      },
+    );
+
+    it('still fetches transfers when there are no categories', async () => {
+      const query = vi.fn(async () => ({
+        data: [
+          {
+            id: 'outgoing',
+            transfer_id: 'incoming',
+            accountId: 'a',
+            accountName: 'A',
+            amount: -50,
+          },
+          {
+            id: 'incoming',
+            transfer_id: 'outgoing',
+            accountId: 'b',
+            accountName: 'B',
+            amount: 50,
+          },
+        ],
+        dependencies: [],
+      }));
+      initServer({
+        'make-filters-from-conditions': async () => ({ filters: [] }),
+        query,
+      });
+
+      const result = await createTransactionsSpreadsheet(
+        '2024-01',
+        '2024-01',
+        [],
+        [],
+        'and',
+        false,
+        true,
+      )();
+      expect(result.data).toEqual([]);
+      expect(result.transferData).toEqual([
+        {
+          fromAccountId: 'a',
+          fromAccountName: 'A',
+          toAccountId: 'b',
+          toAccountName: 'B',
+          amount: 50,
+        },
+      ]);
+      expect(query).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('isGraphLayer', () => {
     it('returns true for valid graph layers', () => {
       expect(isGraphLayer('payee')).toBe(true);
@@ -250,28 +469,6 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'root', 'child', 150);
 
       expect(getNodeValue(graph, 'child')).toBe(150);
-    });
-  });
-
-  describe('getCategoryGroup', () => {
-    it('returns the category group for a category', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'group1', GraphLayers.CategoryGroup, 'Group 1');
-      addNode(graph, 'cat1', GraphLayers.Category, 'Category 1');
-      addValueToLink(graph, 'group1', 'cat1', 100);
-
-      const result = getCategoryGroup(graph, 'cat1');
-      expect(result).toBeDefined();
-      expect(result![0]).toBe('group1');
-      expect(result![1].type).toBe(GraphLayers.CategoryGroup);
-    });
-
-    it('returns undefined if no category group found', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'cat1', GraphLayers.Category, 'Category 1');
-
-      const result = getCategoryGroup(graph, 'cat1');
-      expect(result).toBeUndefined();
     });
   });
 
@@ -1119,6 +1316,37 @@ describe('sankey-spreadsheet', () => {
       expect(payee2Index).toBeLessThan(payee1Index);
       expect(payee3Index).toBeLessThan(payee1Index);
     });
+
+    it('preserves value ordering in a large graph', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      const groups = Array.from({ length: 6 }, (_, index) => `group-${index}`);
+      const totals = new Map(groups.map(group => [group, 0]));
+      groups.forEach(group =>
+        addNode(graph, group, GraphLayers.CategoryGroup, group),
+      );
+      for (let index = 0; index < 240; index += 1) {
+        const key = `category-${index}`;
+        const group = groups[index % groups.length];
+        const value = ((index * 31) % 97) + 1;
+        addNode(graph, key, GraphLayers.Category, key);
+        addValueToLink(graph, group, key, value);
+        totals.set(group, (totals.get(group) ?? 0) + value);
+      }
+      groups.forEach(group =>
+        addValueToLink(graph, 'account', group, totals.get(group) ?? 0),
+      );
+
+      const sorted = sortGraph(graph, 'per-group', []);
+      const keys = Array.from(sorted.keys());
+      for (const group of groups) {
+        const values = keys
+          .filter(key => graph.get(group)?.to.has(key))
+          .map(key => graph.get(group)?.to.get(key) ?? 0);
+        expect(values).toHaveLength(40);
+        expect(values).toEqual([...values].sort((a, b) => b - a));
+      }
+    });
   });
 
   describe('addPercentageLabels', () => {
@@ -1180,6 +1408,42 @@ describe('sankey-spreadsheet', () => {
       }
     });
 
+    it('uses full category-to-account flows for income percentage labels', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'payee-a', GraphLayers.IncomePayee, 'Payee A');
+      addNode(graph, 'payee-b', GraphLayers.IncomePayee, 'Payee B');
+      addNode(graph, 'income-a', GraphLayers.IncomeCategory, 'Income A');
+      addNode(graph, 'income-b', GraphLayers.IncomeCategory, 'Income B');
+      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
+      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
+      addValueToLink(graph, 'payee-a', 'income-a', 90);
+      addValueToLink(graph, 'income-a', 'account-a', 100);
+      addValueToLink(graph, 'payee-b', 'income-b', 10);
+      addValueToLink(graph, 'income-b', 'account-b', 100);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('income-a')?.percentageLabel).toBe('50.0%');
+      expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
+    });
+
+    it('uses positive income flows when a category has cancelling amounts', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'income-a', GraphLayers.IncomeCategory, 'Income A');
+      addNode(graph, 'income-b', GraphLayers.IncomeCategory, 'Income B');
+      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
+      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
+      addNode(graph, 'account-c', GraphLayers.Account, 'Account C');
+      addValueToLink(graph, 'income-a', 'account-a', 5);
+      addValueToLink(graph, 'income-a', 'account-b', -5);
+      addValueToLink(graph, 'income-b', 'account-c', 5);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('income-a')?.percentageLabel).toBe('50.0%');
+      expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
+    });
+
     it('includes accounts masked by hidden alignment nodes', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
@@ -1207,6 +1471,9 @@ describe('sankey-spreadsheet', () => {
       addNode(graph, 'group1', GraphLayers.CategoryGroup, 'Group 1');
       addNode(graph, 'cat2', GraphLayers.Category, 'Category 2');
 
+      addValueToLink(graph, 'budget', 'group1', 100);
+      addValueToLink(graph, 'group1', 'cat2', 100);
+
       filterGraphByLayers(
         graph,
         GraphLayers.Account,
@@ -1219,6 +1486,10 @@ describe('sankey-spreadsheet', () => {
       expect(graph.has('budget')).toBe(true);
       expect(graph.has('group1')).toBe(true);
       expect(graph.has('cat2')).toBe(false);
+      expect(graph.get('group1')?.to.size).toBe(0);
+      expect(convertToSankeyData(graph, new Map()).links).toEqual([
+        expect.objectContaining({ source: 1, target: 2, value: 100 }),
+      ]);
     });
 
     it('filters correctly when the from layer is the first layer', () => {
@@ -1324,6 +1595,841 @@ describe('sankey-spreadsheet', () => {
     });
   });
 
+  const {
+    Account,
+    Budget,
+    CategoryGroup,
+    Category,
+    IncomePayee,
+    IncomeCategory,
+  } = GraphLayers;
+
+  function buildGlobal(
+    graph: Graph,
+    threshold: number,
+    from: GraphLayer,
+    to: GraphLayer,
+    limit?: number,
+  ) {
+    return buildSankeyData(graph, threshold, [], 'global', from, to, limit);
+  }
+
+  function accountWithCategories(amounts: Record<string, number>) {
+    const graph: Graph = new Map();
+    addNode(graph, 'account', Account, 'Account');
+    for (const [key, amount] of Object.entries(amounts)) {
+      addNode(graph, key, Category, key);
+      addValueToLink(graph, 'account', key, amount);
+    }
+    return graph;
+  }
+
+  describe('percentage filtering via buildSankeyData', () => {
+    it.each(['per-group', 'budget-order', 'global'] as const)(
+      'uses one global Other bucket below all categories in %s mode',
+      categorySort => {
+        const graph: Graph = new Map();
+        addNode(graph, 'account', Account, 'Account');
+        addNode(graph, 'group-a', CategoryGroup, 'Group A');
+        addNode(graph, 'group-b', CategoryGroup, 'Group B');
+        addNode(graph, 'large-a', Category, 'Large A');
+        addNode(graph, 'small-a', Category, 'Small A');
+        addNode(graph, 'large-b', Category, 'Large B');
+        addNode(graph, 'small-b', Category, 'Small B');
+
+        addValueToLink(graph, 'account', 'group-a', 50);
+        addValueToLink(graph, 'account', 'group-b', 50);
+        addValueToLink(graph, 'group-a', 'large-a', 46);
+        addValueToLink(graph, 'group-a', 'small-a', 4);
+        addValueToLink(graph, 'group-b', 'large-b', 46);
+        addValueToLink(graph, 'group-b', 'small-b', 4);
+
+        const categories = [
+          {
+            id: 'group-b',
+            name: 'Group B',
+            categories: [
+              { id: 'large-b', name: 'Large B', group: 'group-b' },
+              { id: 'small-b', name: 'Small B', group: 'group-b' },
+            ],
+          },
+          {
+            id: 'group-a',
+            name: 'Group A',
+            categories: [
+              { id: 'large-a', name: 'Large A', group: 'group-a' },
+              { id: 'small-a', name: 'Small A', group: 'group-a' },
+            ],
+          },
+        ];
+
+        const sankeyData = buildSankeyData(
+          graph,
+          5,
+          categories,
+          categorySort,
+          Account,
+          Category,
+        );
+
+        const nodeKeys = sankeyData.nodes.map(node => node.key);
+        const otherKey = 'category__OTHER_BUCKET';
+        const otherIndex = nodeKeys.indexOf(otherKey);
+        const categoryIndices = ['large-a', 'large-b'].map(key =>
+          nodeKeys.indexOf(key),
+        );
+
+        expect(nodeKeys.filter(key => key.endsWith('__OTHER_BUCKET'))).toEqual([
+          otherKey,
+        ]);
+        expect(nodeKeys).not.toContain('small-a');
+        expect(nodeKeys).not.toContain('small-b');
+        expect(otherIndex).toBeGreaterThan(Math.max(...categoryIndices));
+        if (categorySort === 'budget-order') {
+          expect(nodeKeys.indexOf('large-b')).toBeLessThan(
+            nodeKeys.indexOf('large-a'),
+          );
+        }
+
+        expect(
+          sankeyData.links.some(
+            link =>
+              nodeKeys[link.source] === 'group-a' &&
+              nodeKeys[link.target] === otherKey,
+          ),
+        ).toBe(true);
+        expect(
+          sankeyData.links.some(
+            link =>
+              nodeKeys[link.source] === 'group-b' &&
+              nodeKeys[link.target] === otherKey,
+          ),
+        ).toBe(true);
+      },
+    );
+
+    it('groups nodes below the percentage threshold and keeps the threshold value', () => {
+      const graph = accountWithCategories({
+        'large-category': 985,
+        'threshold-category': 10,
+        'small-category': 3,
+        'small-category-2': 2,
+      });
+      const sankeyData = buildGlobal(graph, 1, Account, Category);
+
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      expect(nodeKeys).toContain('large-category');
+      expect(nodeKeys).toContain('threshold-category');
+      expect(nodeKeys).toContain('category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('small-category');
+      expect(nodeKeys).not.toContain('small-category-2');
+    });
+
+    it('groups Spent income categories by their full account flows', () => {
+      const graph: Graph = new Map();
+      for (const [key, label] of [
+        ['payee-a', 'Payee A'],
+        ['payee-b', 'Payee B'],
+        ['payee-c', 'Payee C'],
+      ]) {
+        addNode(graph, key, IncomePayee, label);
+      }
+      for (const [key, label] of [
+        ['income-a', 'Income A'],
+        ['income-b', 'Income B'],
+        ['income-c', 'Income C'],
+      ]) {
+        addNode(graph, key, IncomeCategory, label);
+      }
+      for (const [key, label] of [
+        ['account-a', 'Account A'],
+        ['account-b', 'Account B'],
+        ['account-c', 'Account C'],
+      ]) {
+        addNode(graph, key, Account, label);
+      }
+      addValueToLink(graph, 'payee-a', 'income-a', 90);
+      addValueToLink(graph, 'income-a', 'account-a', 100);
+      addValueToLink(graph, 'payee-b', 'income-b', 10);
+      addValueToLink(graph, 'income-b', 'account-b', 100);
+      addValueToLink(graph, 'payee-c', 'income-c', 200);
+      addValueToLink(graph, 'income-c', 'account-c', 200);
+
+      const sankeyData = buildGlobal(graph, 30, IncomePayee, Account);
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).not.toContain('income-a');
+      expect(nodeKeys).not.toContain('income-b');
+      expect(nodeKeys).toContain('income_category__OTHER_BUCKET');
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      expect(
+        sankeyData.links
+          .filter(link => link.source === otherIndex)
+          .reduce((total, link) => total + link.value, 0),
+      ).toBe(200);
+    });
+
+    it('evaluates category groups together after account-layer alignment', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'group-large', CategoryGroup, 'Large group');
+      addNode(graph, 'group-small', CategoryGroup, 'Small group');
+      addNode(graph, 'category-large', Category, 'Large category');
+      addNode(graph, 'category-small', Category, 'Small category');
+      addValueToLink(graph, 'account-root', 'account-transfer', 1);
+      addValueToLink(graph, 'account-root', 'group-large', 98.5);
+      addValueToLink(graph, 'account-root', 'group-small', 1.5);
+      addValueToLink(graph, 'group-large', 'category-large', 98.5);
+      addValueToLink(graph, 'group-small', 'category-small', 1.5);
+
+      for (let index = 0; index < 100; index += 1) {
+        const groupKey = `transfer-group-${index}`;
+        const categoryKey = `transfer-category-${index}`;
+        addNode(graph, groupKey, CategoryGroup, groupKey);
+        addNode(graph, categoryKey, Category, categoryKey);
+        addValueToLink(graph, 'account-transfer', groupKey, 1);
+        addValueToLink(graph, groupKey, categoryKey, 1);
+      }
+
+      const data = buildGlobal(graph, 1, Account, Category);
+      const keys = data.nodes.map(node => node.key);
+      expect(keys).not.toContain('group-small');
+      expect(keys).toContain('category_group__OTHER_BUCKET');
+    });
+
+    it('keeps a single below-threshold node visible instead of grouping it', () => {
+      const graph = accountWithCategories({
+        'large-category': 999,
+        'small-category': 1,
+      });
+      const sankeyData = buildGlobal(graph, 1, Account, Category);
+
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      expect(nodeKeys).toContain('small-category');
+      expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
+    });
+
+    it('does not count zero-flow categories toward the singleton exception', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-large', Account, 'Large account');
+      addNode(graph, 'account-small', Account, 'Small account');
+      addNode(graph, 'account-zero-in', Account, 'Zero inflow');
+      addNode(graph, 'account-zero-out', Account, 'Zero outflow');
+      addNode(graph, 'large-category', Category, 'Large category');
+      addNode(graph, 'small-category', Category, 'Small category');
+      addNode(graph, 'zero-category', Category, 'Zero category');
+      addValueToLink(graph, 'account-large', 'large-category', 99);
+      addValueToLink(graph, 'account-small', 'small-category', 1);
+      addValueToLink(graph, 'account-zero-in', 'zero-category', 10);
+      addValueToLink(graph, 'account-zero-out', 'zero-category', -10);
+
+      const sankeyData = buildGlobal(graph, 2, Account, Category);
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).toContain('small-category');
+      expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
+    });
+
+    it('applies percentage grouping before the render safety limit', () => {
+      const graph = accountWithCategories({
+        'large-category': 94,
+        'medium-category': 3,
+        'small-category': 2,
+        'smallest-category': 1,
+      });
+      const sankeyData = buildGlobal(graph, 5, Account, Category, 3);
+
+      expect(sankeyData.nodes.map(node => node.key)).toEqual([
+        'account',
+        'large-category',
+        'category__OTHER_BUCKET',
+      ]);
+    });
+
+    it('groups positive income flows without netting away a positive inflow', () => {
+      const graph: Graph = new Map();
+      for (const [key, name] of [
+        ['income-large', 'Large income'],
+        ['income-mixed', 'Mixed income'],
+        ['income-small-a', 'Small income A'],
+        ['income-small-b', 'Small income B'],
+      ]) {
+        addNode(graph, key, IncomeCategory, name);
+      }
+      for (const key of [
+        'account-large',
+        'account-positive',
+        'account-negative',
+        'account-small-a',
+        'account-small-b',
+      ]) {
+        addNode(graph, key, Account, key);
+      }
+      addValueToLink(graph, 'income-large', 'account-large', 90);
+      addValueToLink(graph, 'income-mixed', 'account-positive', 5);
+      addValueToLink(graph, 'income-mixed', 'account-negative', -5);
+      addValueToLink(graph, 'income-small-a', 'account-small-a', 2);
+      addValueToLink(graph, 'income-small-b', 'account-small-b', 1);
+
+      const sankeyData = buildGlobal(graph, 10, IncomeCategory, Account);
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      const positiveInflow = sankeyData.links.find(
+        link =>
+          link.source === otherIndex &&
+          nodeKeys[link.target] === 'account-positive',
+      );
+
+      expect(nodeKeys).toContain('income_category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('income-mixed');
+      expect(nodeKeys).not.toContain('income-small-a');
+      expect(nodeKeys).not.toContain('income-small-b');
+      expect(positiveInflow?.value).toBe(5);
+    });
+
+    it('limits category groups that align after account transfers', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'category', Category, 'Category');
+      addValueToLink(graph, 'account-root', 'account-transfer', 7);
+
+      for (const [index, value] of [1, 2, 3, 4].entries()) {
+        const key = `group-${index}`;
+        addNode(graph, key, CategoryGroup, key);
+        addValueToLink(
+          graph,
+          index === 0 || index === 3 ? 'account-root' : 'account-transfer',
+          key,
+          value,
+        );
+        addValueToLink(graph, key, 'category', value);
+      }
+
+      const data = buildGlobal(graph, 100, Account, Category, 3);
+      const keys = data.nodes.map(node => node.key);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          'account-root',
+          'account-transfer',
+          'group-2',
+          'group-3',
+          'category_group__OTHER_BUCKET',
+          'category',
+        ]),
+      );
+      expect(keys).not.toContain('group-0');
+      expect(keys).not.toContain('group-1');
+      const layout: Graph = new Map();
+      for (const key of keys) {
+        addNode(layout, key, Account);
+      }
+      for (const link of data.links) {
+        addValueToLink(
+          layout,
+          keys[link.source],
+          keys[link.target],
+          link.value,
+        );
+      }
+      expect(
+        ['group-2', 'group-3', 'category_group__OTHER_BUCKET'].map(key =>
+          getLayer(layout, key),
+        ),
+      ).toEqual([2, 2, 2]);
+      const otherIndex = keys.indexOf('category_group__OTHER_BUCKET');
+      const categoryIndex = keys.indexOf('category');
+      expect(
+        data.links
+          .filter(link => link.target === otherIndex)
+          .map(link => [keys[link.source], link.value]),
+      ).toEqual(
+        expect.arrayContaining([
+          ['account-root', 1],
+          ['account-transfer', 2],
+        ]),
+      );
+      expect(
+        data.links.find(
+          link => link.source === otherIndex && link.target === categoryIndex,
+        )?.value,
+      ).toBe(3);
+    });
+
+    it.each([
+      {
+        existing: 'to_budget',
+        retained: 'single-category',
+        absent: 'category__OTHER_BUCKET',
+      },
+      {
+        existing: 'category__OTHER_BUCKET',
+        retained: 'category__OTHER_BUCKET',
+        absent: 'single-category',
+      },
+    ])(
+      'merges a lone category only if it can free a slot alongside $existing',
+      ({ existing, retained, absent }) => {
+        const graph = accountWithCategories({
+          'single-category': 1,
+          [existing]: 99,
+        });
+        const { nodes } = buildGlobal(graph, 100, Account, Category, 1);
+        const keys = nodes.map(node => node.key);
+        expect(keys).toContain(retained);
+        expect(keys).not.toContain(absent);
+      },
+    );
+
+    it('does not group negative Budgeted income to meet the height limit', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'income-negative', IncomeCategory, 'Negative');
+      addNode(graph, 'income-large', IncomeCategory, 'Large');
+      addNode(graph, 'income-small-a', IncomeCategory, 'Small A');
+      addNode(graph, 'income-small-b', IncomeCategory, 'Small B');
+      addNode(graph, 'available_income', Account, 'Available funds');
+      addValueToLink(graph, 'income-negative', 'available_income', -10);
+      addValueToLink(graph, 'income-large', 'available_income', 90);
+      addValueToLink(graph, 'income-small-a', 'available_income', 1);
+      addValueToLink(graph, 'income-small-b', 'available_income', 2);
+
+      expect(graph.get('income-negative')?.isNegative).toBeUndefined();
+      const sankeyData = buildGlobal(graph, 100, IncomeCategory, Account, 3);
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      const otherLink = sankeyData.links.find(
+        link =>
+          link.source === otherIndex &&
+          nodeKeys[link.target] === 'available_income',
+      );
+
+      expect(nodeKeys).toContain('income-negative');
+      expect(nodeKeys).toContain('income-large');
+      expect(nodeKeys).not.toContain('income-small-a');
+      expect(nodeKeys).not.toContain('income-small-b');
+      expect(otherLink?.value).toBe(3);
+    });
+
+    it('plans height grouping within the selected layer range and keeps scopes', () => {
+      const graph = createTransactionsGraph([
+        {
+          accountName: 'Checking',
+          accountId: 'account',
+          categoryGroup: 'Income',
+          categoryGroupId: 'income-group',
+          category: 'Salary with payee',
+          categoryId: 'income-with-payee',
+          value: 40,
+          isIncome: true,
+          isNegative: false,
+          payeeName: 'Employer',
+          payeeId: 'employer',
+        },
+        {
+          accountName: 'Checking',
+          accountId: 'account',
+          categoryGroup: 'Income',
+          categoryGroupId: 'income-group',
+          category: 'Salary without payee',
+          categoryId: 'income-without-payee',
+          value: 60,
+          isIncome: true,
+          isNegative: false,
+          payeeName: '',
+          payeeId: '',
+        },
+      ]);
+
+      const sankeyData = buildGlobal(graph, 100, IncomeCategory, Account, 1);
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      const accountIndex = nodeKeys.indexOf('account');
+      const otherLink = sankeyData.links.find(
+        link => link.source === otherIndex && link.target === accountIndex,
+      );
+
+      expect(nodeKeys).toContain('income_category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('income-with-payee');
+      expect(nodeKeys).not.toContain('income-without-payee');
+      expect(otherLink?.value).toBe(100);
+      expect(otherLink?.drilldowns?.[0].transactionScopes).toEqual(
+        expect.arrayContaining([
+          {
+            accountId: 'account',
+            categoryId: 'income-with-payee',
+            payeeId: 'employer',
+          },
+          {
+            accountId: 'account',
+            categoryId: 'income-without-payee',
+            payeeId: null,
+          },
+        ]),
+      );
+    });
+
+    it('sums same-named categories on the same Other link', () => {
+      const graph: Graph = new Map();
+      for (const [index, value] of [2, 3, 995].entries()) {
+        const group = `group-${index}`;
+        addNode(graph, group, CategoryGroup, group);
+        const key = String(index);
+        addNode(graph, key, Category, index < 2 ? 'Fuel' : 'Other costs');
+        addValueToLink(graph, group, key, value);
+      }
+      const result = buildGlobal(graph, 1, CategoryGroup, Category);
+      expect(result.links.find(link => link.value === 5)?.tooltipInfo).toEqual([
+        { name: 'Fuel', value: 5 },
+      ]);
+    });
+
+    it.each([true, false])(
+      'counts hidden category slots with To budget present: %s',
+      hasBalance => {
+        const graph: Graph = new Map();
+        addNode(graph, 'budget', Budget, 'Budget');
+        addNode(graph, 'group', CategoryGroup, 'Expenses');
+        addValueToLink(graph, 'budget', 'group', 110);
+        if (hasBalance) {
+          addNode(graph, 'to_budget', CategoryGroup, 'To budget');
+          addValueToLink(graph, 'budget', 'to_budget', 10);
+        }
+        for (let i = 0; i < 11; i++) {
+          const key = String(i);
+          addNode(graph, key, Category, key);
+          addValueToLink(graph, 'group', key, 10);
+        }
+        const result = buildGlobal(graph, 100, CategoryGroup, Category, 11);
+        expect(
+          result.nodes.some(node => node.key === 'category__OTHER_BUCKET'),
+        ).toBe(hasBalance);
+      },
+    );
+
+    it('keeps named payees when merging income categories removes a hidden payee slot', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', Account, 'Account');
+      for (const [i, amount] of [100, 90, 4, 3, 2, 1].entries()) {
+        const category = `income-${i}`;
+        addNode(graph, category, IncomeCategory, category);
+        addValueToLink(graph, category, 'account', amount);
+        if (i < 2) {
+          const payee = `payee-${i}`;
+          addNode(graph, payee, IncomePayee, payee);
+          addValueToLink(graph, payee, category, amount);
+        }
+      }
+      const result = buildGlobal(graph, 100, IncomePayee, Account, 5);
+      const keys = result.nodes.map(node => node.key);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          'payee-0',
+          'payee-1',
+          'income_category__OTHER_BUCKET',
+        ]),
+      );
+      expect(keys).not.toContain('payee__OTHER_BUCKET');
+    });
+
+    it('counts height columns after excluding parent layers from the plan', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'budget-a', Budget, 'Budget A');
+      addNode(graph, 'budget-b', Budget, 'Budget B');
+      addValueToLink(graph, 'account-root', 'account-transfer', 1);
+      addValueToLink(graph, 'account-root', 'budget-a', 10);
+      addValueToLink(graph, 'account-transfer', 'budget-b', 20);
+
+      const sankeyData = buildGlobal(graph, 100, Budget, Budget, 1);
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).toEqual(['budget__OTHER_BUCKET']);
+    });
+
+    it('places Other last after account-layer alignment', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'group-small-a', CategoryGroup, 'Small A');
+      addNode(graph, 'group-small-b', CategoryGroup, 'Small B');
+      addNode(graph, 'available_income', CategoryGroup, 'Protected group');
+      addNode(graph, 'category-small-a', Category, 'Category A');
+      addNode(graph, 'category-small-b', Category, 'Category B');
+      addNode(graph, 'category-normal', Category, 'Normal category');
+      addValueToLink(graph, 'account-root', 'account-transfer', 100);
+      addValueToLink(graph, 'account-root', 'group-small-a', 1);
+      addValueToLink(graph, 'account-root', 'group-small-b', 1);
+      addValueToLink(graph, 'account-transfer', 'available_income', 0.5);
+      addValueToLink(graph, 'group-small-a', 'category-small-a', 1);
+      addValueToLink(graph, 'group-small-b', 'category-small-b', 1);
+      addValueToLink(graph, 'available_income', 'category-normal', 0.5);
+
+      const data = buildGlobal(graph, 50, Account, Category);
+      const keys = data.nodes.map(node => node.key);
+      const finalGraph: Graph = new Map();
+      for (const key of keys) {
+        addNode(finalGraph, key, Account);
+      }
+      for (const link of data.links) {
+        addValueToLink(
+          finalGraph,
+          keys[link.source],
+          keys[link.target],
+          link.value,
+        );
+      }
+
+      const otherKey = 'category_group__OTHER_BUCKET';
+      expect(keys).toContain(otherKey);
+      const otherLayer = getLayer(finalGraph, otherKey);
+      const nodesInOtherLayer = keys.filter(
+        key => getLayer(finalGraph, key) === otherLayer,
+      );
+      expect(nodesInOtherLayer.at(-1)).toBe(otherKey);
+    });
+
+    it('preserves values and drilldown scopes while grouping repeatedly for the render limit', () => {
+      const entries = Array.from({ length: 8 }, (_, index) => ({
+        categoryGroup: 'Expenses',
+        categoryGroupId: 'group',
+        category: `Category ${index + 1}`,
+        categoryId: `category-${index + 1}`,
+        value: index + 1,
+        isIncome: false,
+        isNegative: true,
+        accountName: 'Checking',
+        accountId: 'account',
+        payeeName: `Payee ${index + 1}`,
+        payeeId: `payee-${index + 1}`,
+      }));
+      const data = buildSankeyData(
+        createTransactionsGraph(entries),
+        100,
+        [],
+        'global',
+        Account,
+        Category,
+        4,
+      );
+      const keys = data.nodes.map(node => node.key);
+      const source = keys.indexOf('group');
+      const target = keys.indexOf('category__OTHER_BUCKET');
+      const otherLink = data.links.find(
+        link => link.source === source && link.target === target,
+      );
+
+      expect(keys).toEqual(
+        expect.arrayContaining(['category-8', 'category-7', 'category-6']),
+      );
+      expect(otherLink?.value).toBe(15);
+      expect(otherLink?.drilldowns?.[0].transactionScopes).toEqual(
+        expect.arrayContaining(
+          entries.slice(0, 5).map(entry => ({
+            accountId: entry.accountId,
+            categoryId: entry.categoryId,
+            payeeId: entry.payeeId,
+          })),
+        ),
+      );
+      expect(otherLink?.drilldowns?.[0].transactionScopes).toHaveLength(5);
+    });
+
+    it('preserves the largest categories and total when limiting a large column', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', Account, 'Account');
+      for (let value = 1; value <= 1000; value++) {
+        const key = `category-${value}`;
+        addNode(graph, key, Category, key);
+        addValueToLink(graph, 'account', key, value);
+      }
+
+      const data = buildGlobal(graph, 100, Account, Category, 4);
+      const keys = data.nodes.map(node => node.key);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          'account',
+          'category-1000',
+          'category-999',
+          'category-998',
+          'category__OTHER_BUCKET',
+        ]),
+      );
+      expect(keys.filter(key => key.startsWith('category-'))).toHaveLength(3);
+      expect(data.links.reduce((sum, link) => sum + link.value, 0)).toBe(
+        500500,
+      );
+    });
+
+    it('recalculates the limit when merged flows cancel out', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', Account, 'Account');
+      for (const value of [-1, 1, 10, 20]) {
+        const key = `category-${value}`;
+        addNode(graph, key, Category, key);
+        addValueToLink(graph, 'account', key, value);
+      }
+
+      const data = buildGlobal(graph, 100, Account, Category, 2);
+      expect(data.nodes.map(node => node.key)).toEqual(
+        expect.arrayContaining(['category-10', 'category-20']),
+      );
+      expect(data.nodes.map(node => node.key)).not.toContain(
+        'category__OTHER_BUCKET',
+      );
+      expect(data.nodes).toHaveLength(3);
+    });
+
+    it('groups the smallest accounts only when they exceed the height limit', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'category', Category, 'Category');
+      for (const amount of [97, 2, 1]) {
+        const key = `account-${amount}`;
+        addNode(graph, key, Account, key);
+        addValueToLink(graph, key, 'category', amount);
+      }
+
+      const fitting = buildGlobal(graph, 10, Account, Category, 3);
+      expect(fitting.nodes.map(node => node.key).sort()).toEqual([
+        'account-1',
+        'account-2',
+        'account-97',
+        'category',
+      ]);
+
+      const crowded = buildGlobal(graph, 10, Account, Category, 2);
+      expect(crowded.nodes.map(node => node.key).sort()).toEqual([
+        'account-0__OTHER_BUCKET',
+        'account-97',
+        'category',
+      ]);
+    });
+
+    it('keeps grouped transfer sources and destinations separate', () => {
+      const graph: Graph = new Map();
+      for (const id of ['a', 'b', 'c', 'd']) {
+        addNode(graph, id, Account, id);
+      }
+      addValueToLink(graph, 'a', 'c', 10);
+      addValueToLink(graph, 'b', 'd', 20);
+
+      const data = buildGlobal(graph, 100, Account, Category, 1);
+      expect(data.nodes).toHaveLength(2);
+      expect(data.links).toHaveLength(1);
+      expect(data.links[0].source).not.toBe(data.links[0].target);
+      expect(data.links[0].value).toBe(30);
+    });
+
+    it('uses the tooltip category for a payee to income-category Other link', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'jyske-bank', IncomePayee, 'Jyske Bank');
+      addNode(graph, 'other-payee', IncomePayee, 'Other payee');
+      addNode(graph, 'mine-oplevelse', IncomeCategory, 'Mine oplevelse');
+      addNode(graph, 'udlaeg', IncomeCategory, 'Udlæg');
+      addNode(graph, 'loen', IncomeCategory, 'Løn');
+      addNode(graph, 'small-category', IncomeCategory, 'Small');
+      addNode(graph, 'large-category', IncomeCategory, 'Large');
+      addNode(graph, 'account', Account, 'Account');
+      addValueToLink(graph, 'jyske-bank', 'mine-oplevelse', 5);
+      addValueToLink(graph, 'jyske-bank', 'udlaeg', 20);
+      addValueToLink(graph, 'jyske-bank', 'loen', 20);
+      addValueToLink(graph, 'other-payee', 'small-category', 5);
+      addValueToLink(graph, 'other-payee', 'large-category', 50);
+      addValueToLink(graph, 'mine-oplevelse', 'account', 5);
+      addValueToLink(graph, 'udlaeg', 'account', 20);
+      addValueToLink(graph, 'loen', 'account', 20);
+      addValueToLink(graph, 'small-category', 'account', 5);
+      addValueToLink(graph, 'large-category', 'account', 50);
+
+      const sankeyData = buildGlobal(graph, 10, IncomePayee, IncomeCategory);
+      const sourceIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'jyske-bank',
+      );
+      const otherIndex = sankeyData.nodes.findIndex(node =>
+        node.key.endsWith('__OTHER_BUCKET'),
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === sourceIndex && candidate.target === otherIndex,
+      );
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'payee', id: 'jyske-bank' }),
+        expect.objectContaining({
+          field: 'category',
+          ids: ['mine-oplevelse'],
+        }),
+      ]);
+    });
+
+    it('preserves payee/category pairs for an Other-to-Other link', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'small-payee-a', IncomePayee, 'Payee A');
+      addNode(graph, 'small-payee-b', IncomePayee, 'Payee B');
+      addNode(graph, 'large-payee', IncomePayee, 'Large payee');
+      addNode(graph, 'small-category-a', IncomeCategory, 'Category A');
+      addNode(graph, 'small-category-b', IncomeCategory, 'Category B');
+      addNode(graph, 'large-category', IncomeCategory, 'Large category');
+      addNode(graph, 'account', Account, 'Account');
+      addValueToLink(graph, 'small-payee-a', 'small-category-a', 1);
+      addValueToLink(graph, 'small-payee-b', 'small-category-b', 1);
+      addValueToLink(graph, 'large-payee', 'large-category', 98);
+      addValueToLink(graph, 'small-category-a', 'account', 1);
+      addValueToLink(graph, 'small-category-b', 'account', 1);
+      addValueToLink(graph, 'large-category', 'account', 98);
+
+      const sankeyData = buildGlobal(graph, 5, IncomePayee, IncomeCategory);
+      const sourceIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'payee__OTHER_BUCKET',
+      );
+      const targetIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'income_category__OTHER_BUCKET',
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === sourceIndex && candidate.target === targetIndex,
+      );
+
+      expect(link?.drilldowns?.[0].payeeCategoryPairs).toEqual([
+        { payeeId: 'small-payee-a', categoryId: 'small-category-a' },
+        { payeeId: 'small-payee-b', categoryId: 'small-category-b' },
+      ]);
+    });
+
+    it("scopes an account to Other link to that account's categories", () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-a', Account, 'Account A');
+      addNode(graph, 'account-b', Account, 'Account B');
+      addNode(graph, 'category-a', Category, 'Category A');
+      addNode(graph, 'category-b', Category, 'Category B');
+      addNode(graph, 'category-large', Category, 'Large category');
+      addValueToLink(graph, 'account-a', 'category-a', 1);
+      addValueToLink(graph, 'account-b', 'category-b', 1);
+      addValueToLink(graph, 'account-b', 'category-large', 98);
+
+      const sankeyData = buildGlobal(graph, 10, Account, Category);
+      const sourceIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'account-a',
+      );
+      const otherIndex = sankeyData.nodes.findIndex(node =>
+        node.key.endsWith('__OTHER_BUCKET'),
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === sourceIndex && candidate.target === otherIndex,
+      );
+
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'account', id: 'account-a' }),
+        expect.objectContaining({
+          field: 'category',
+          id: 'category-a',
+          ids: ['category-a'],
+        }),
+      ]);
+    });
+  });
+
   describe('payee drilldowns via buildSankeyData', () => {
     const base = {
       accountName: 'Checking',
@@ -1368,31 +2474,130 @@ describe('sankey-spreadsheet', () => {
       },
     ];
 
+    it('uses real category IDs for a payee link to grouped refunds', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...base,
+          categoryGroup: 'Expenses',
+          categoryGroupId: 'g_expense',
+          category: 'Mine oplevelser',
+          categoryId: 'mine',
+          value: 200,
+          isIncome: false,
+          isNegative: false,
+          payeeName: 'Jyske Bank',
+          payeeId: 'jyske',
+        },
+        {
+          ...base,
+          categoryGroup: 'Expenses',
+          categoryGroupId: 'g_expense',
+          category: 'Other refund',
+          categoryId: 'refund',
+          value: 200,
+          isIncome: false,
+          isNegative: false,
+          payeeName: 'Other payee',
+          payeeId: 'other',
+        },
+        {
+          ...base,
+          categoryGroup: 'Income',
+          categoryGroupId: 'g_income',
+          category: 'Udlæg',
+          categoryId: 'udlaeg',
+          value: 2000,
+          isIncome: true,
+          isNegative: false,
+          payeeName: 'Jyske Bank',
+          payeeId: 'jyske',
+        },
+        {
+          ...base,
+          categoryGroup: 'Income',
+          categoryGroupId: 'g_income',
+          category: 'Løn',
+          categoryId: 'loen',
+          value: 2000,
+          isIncome: true,
+          isNegative: false,
+          payeeName: 'Jyske Bank',
+          payeeId: 'jyske',
+        },
+      ]);
+      const data = buildGlobal(graph, 10, IncomePayee, Category);
+      const source = data.nodes.findIndex(node => node.key === 'jyske');
+      const target = data.nodes.findIndex(
+        node => node.key === 'income_category__OTHER_BUCKET',
+      );
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+      expect(link?.tooltipInfo).toEqual([
+        expect.objectContaining({ name: 'Mine oplevelser', value: 200 }),
+      ]);
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({ field: 'payee', id: 'jyske' }),
+        expect.objectContaining({
+          field: 'category',
+          id: 'mine',
+          ids: ['mine'],
+        }),
+      ]);
+    });
+
     function payeeDrilldown(topN: number, key: string) {
       const sankeyData = buildSankeyData(
         createTransactionsGraph(entries),
         topN,
         [],
         'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
+        IncomePayee,
+        Category,
       );
       return sankeyData.nodes.find(node => node.key === key)?.drilldown;
     }
 
-    it('scopes a payee to the categories it feeds, leaving out its spending', () => {
-      expect(payeeDrilldown(100, 'p_deposit')).toMatchObject({
-        field: 'payee',
-        id: 'p_deposit',
-        categoryIds: ['c_salary'],
+    it('gives an ungrouped no-payee mark a transaction-scoped category drilldown', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...base,
+          categoryGroup: 'Expenses',
+          categoryGroupId: 'g_expenses',
+          category: 'Refund',
+          categoryId: 'c_refund',
+          value: 50,
+          isIncome: false,
+          isNegative: false,
+        },
+      ]);
+      const sankeyData = buildGlobal(graph, 100, IncomePayee, Category);
+
+      const noPayeeNode = sankeyData.nodes.find(
+        node => node.key === 'c_refund__NO_PAYEE',
+      );
+      expect(noPayeeNode?.drilldown).toMatchObject({
+        field: 'category',
+        id: 'c_refund',
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_refund',
+            payeeId: null,
+          },
+        ],
       });
+      expect(noPayeeNode?.drilldown?.field).not.toBe('payee');
     });
 
-    it('scopes a refund-only payee to the refunded category', () => {
-      expect(payeeDrilldown(100, 'p_refund_shop')).toMatchObject({
+    it.each([
+      ['p_deposit', 'c_salary'],
+      ['p_refund_shop', 'c_power'],
+    ])('scopes payee %s to incoming category %s only', (id, categoryId) => {
+      expect(payeeDrilldown(100, id)).toMatchObject({
         field: 'payee',
-        id: 'p_refund_shop',
-        categoryIds: ['c_power'],
+        id,
+        categoryIds: [categoryId],
       });
     });
 
@@ -1402,8 +2607,8 @@ describe('sankey-spreadsheet', () => {
         100,
         [],
         'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
+        IncomePayee,
+        Category,
       );
       const refundCategory = sankeyData.nodes.find(
         node => node.key === 'c_power__NEGATIVE',
@@ -1412,7 +2617,17 @@ describe('sankey-spreadsheet', () => {
         node => node.key === 'c_salary',
       );
 
-      expect(refundCategory?.drilldown).toBeUndefined();
+      expect(refundCategory?.drilldown).toMatchObject({
+        field: 'category',
+        id: 'c_power',
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_power',
+            payeeId: 'p_refund_shop',
+          },
+        ],
+      });
       expect(refundCategory?.incomingLinkDrilldown).toMatchObject({
         field: 'category',
         id: 'c_power',
@@ -1420,8 +2635,338 @@ describe('sankey-spreadsheet', () => {
       expect(incomeCategory?.incomingLinkDrilldown).toBeUndefined();
     });
 
+    it('filters payments from income categories by the real category ID', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...base,
+          categoryGroup: 'Income',
+          categoryGroupId: 'g_income',
+          category: 'Salary',
+          categoryId: 'c_salary',
+          value: 40,
+          isIncome: true,
+          isNegative: true,
+          payeeName: 'Jyske Bank',
+          payeeId: 'p_jyske',
+        },
+      ]);
+      const sankeyData = convertToSankeyData(graph, new Map());
+      const accountIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'a_checking',
+      );
+      const negativeIncomeCategoryIndex = sankeyData.nodes.findIndex(
+        node => node.key === 'c_salary__NEGATIVE',
+      );
+      const link = sankeyData.links.find(
+        candidate =>
+          candidate.source === accountIndex &&
+          candidate.target === negativeIncomeCategoryIndex,
+      );
+
+      expect(link?.drilldowns).toEqual([
+        expect.objectContaining({
+          field: 'account',
+          id: 'a_checking',
+          transactionScopes: [
+            {
+              accountId: 'a_checking',
+              categoryId: 'c_salary',
+              payeeId: 'p_jyske',
+            },
+          ],
+        }),
+        expect.objectContaining({
+          field: 'category',
+          id: 'c_salary',
+          direction: 'outflow',
+        }),
+      ]);
+
+      expect(
+        sankeyData.nodes.find(node => node.key === 'c_salary__NEGATIVE')
+          ?.drilldown,
+      ).toMatchObject({
+        field: 'category',
+        id: 'c_salary',
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_salary',
+            payeeId: 'p_jyske',
+          },
+        ],
+      });
+    });
+
+    it('does not make negative-suffixed marks actionable without scopes', () => {
+      const graph: Graph = new Map();
+      addNode(
+        graph,
+        'budget-category__NEGATIVE',
+        CategoryGroup,
+        'Budget category',
+      );
+
+      const sankeyData = convertToSankeyData(graph, new Map());
+
+      expect(
+        sankeyData.nodes.find(node => node.key === 'budget-category__NEGATIVE')
+          ?.drilldown,
+      ).toBeUndefined();
+    });
+
+    it('keeps synthetic Budgeted marks without transaction scopes non-actionable', () => {
+      const graph = createBudgetGraph(
+        [
+          {
+            categoryGroup: 'Expenses',
+            categoryGroupId: 'g_expenses',
+            category: 'Overbudget',
+            categoryId: 'c_overbudget',
+            value: -50,
+            isIncome: false,
+            isNegative: false,
+          },
+        ],
+        {
+          toBudget: 0,
+          fromPreviousMonth: 0,
+          lastMonthOverspent: 0,
+          categoryGroupsMap: new Map(),
+          forNextMonth: 0,
+          startMonth: '2024-01',
+          endMonth: '2024-01',
+        },
+      );
+
+      const sankeyData = convertToSankeyData(graph, new Map());
+
+      expect(
+        sankeyData.nodes.find(node => node.key === 'c_overbudget')?.drilldown,
+      ).toBeUndefined();
+    });
+
+    it('scopes an expense category to its net expense aggregates', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...entries[1],
+          value: 80,
+          payeeId: 'p_shop',
+          payeeName: 'Shop',
+        },
+        {
+          ...entries[1],
+          value: 20,
+          isNegative: false,
+          payeeId: 'p_refund',
+          payeeName: 'Refund',
+        },
+      ]);
+      const data = buildGlobal(graph, 100, IncomePayee, Category);
+      const category = data.nodes.find(node => node.key === 'c_groceries');
+
+      expect(category?.drilldown).toMatchObject({
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_groceries',
+            payeeId: 'p_shop',
+          },
+        ],
+      });
+    });
+
+    it('includes all accounts in a grouped net aggregate', () => {
+      const grouped = aggregateCategoryData(
+        [
+          { ...entries[1], value: 100, payeeId: 'p_shop' },
+          {
+            ...entries[1],
+            accountId: 'a_savings',
+            accountName: 'Savings',
+            value: 20,
+            isNegative: false,
+            payeeId: 'p_shop',
+          },
+        ],
+        true,
+      );
+      const data = buildSankeyData(
+        createTransactionsGraph(grouped, [], true),
+        100,
+        [],
+        'global',
+        IncomePayee,
+        Category,
+      );
+
+      expect(
+        data.nodes.find(node => node.key === 'c_groceries')?.drilldown,
+      ).toMatchObject({
+        transactionScopes: [
+          { accountId: null, categoryId: 'c_groceries', payeeId: 'p_shop' },
+        ],
+      });
+    });
+
+    it('keeps account-specific scopes on links to Other categories', () => {
+      const graph = createTransactionsGraph([
+        { ...entries[1], categoryId: 'small-a', value: 1, payeeId: 'p_a' },
+        {
+          ...entries[1],
+          accountId: 'a_savings',
+          accountName: 'Savings',
+          categoryId: 'small-b',
+          value: 1,
+          payeeId: 'p_b',
+        },
+        { ...entries[1], categoryId: 'large', value: 98, payeeId: 'p_large' },
+      ]);
+      const data = buildGlobal(graph, 5, Account, Category);
+      const source = data.nodes.findIndex(node => node.key === 'g_food');
+      const target = data.nodes.findIndex(
+        node => node.key === 'category__OTHER_BUCKET',
+      );
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+
+      expect(link?.drilldowns?.[0]).toMatchObject({
+        transactionScopes: expect.arrayContaining([
+          { accountId: 'a_checking', categoryId: 'small-a', payeeId: 'p_a' },
+          { accountId: 'a_savings', categoryId: 'small-b', payeeId: 'p_b' },
+        ]),
+      });
+      expect(link?.drilldowns?.[0].transactionScopes).toHaveLength(2);
+
+      const ungrouped = buildGlobal(graph, 100, Account, Category);
+      expect(
+        ungrouped.nodes.find(node => node.key === 'small-a')?.drilldown,
+      ).toMatchObject({
+        transactionScopes: [
+          { accountId: 'a_checking', categoryId: 'small-a', payeeId: 'p_a' },
+        ],
+      });
+    });
+
+    it('retains the original payee/category pairs when both ends are grouped', () => {
+      const graph = createTransactionsGraph([
+        { ...entries[0], categoryId: 'small-a', payeeId: 'p_a', value: 1 },
+        { ...entries[0], categoryId: 'small-b', payeeId: 'p_b', value: 1 },
+        { ...entries[0], categoryId: 'large', payeeId: 'p_large', value: 98 },
+      ]);
+      const data = buildGlobal(graph, 5, IncomePayee, Category);
+      const source = data.nodes.findIndex(
+        node => node.key === 'payee__OTHER_BUCKET',
+      );
+      const target = data.nodes.findIndex(
+        node => node.key === 'income_category__OTHER_BUCKET',
+      );
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+
+      expect(link?.drilldowns?.[0].transactionScopes).toEqual(
+        expect.arrayContaining([
+          { accountId: 'a_checking', categoryId: 'small-a', payeeId: 'p_a' },
+          { accountId: 'a_checking', categoryId: 'small-b', payeeId: 'p_b' },
+        ]),
+      );
+      expect(link?.drilldowns?.[0].transactionScopes).toHaveLength(2);
+    });
+
+    it('makes an Other bucket of refunds without payees drill down to those refunds', () => {
+      const graph = createTransactionsGraph([
+        { ...entries[2], categoryId: 'refund-a', payeeId: '', value: 1 },
+        { ...entries[2], categoryId: 'refund-b', payeeId: '', value: 1 },
+        { ...entries[0], categoryId: 'large', payeeId: 'p_large', value: 98 },
+      ]);
+      const data = buildGlobal(graph, 5, IncomePayee, Category);
+      const otherPayees = data.nodes.find(
+        node => node.key === 'payee__OTHER_BUCKET',
+      );
+
+      expect(otherPayees?.drilldown?.transactionScopes).toEqual(
+        expect.arrayContaining([
+          { accountId: 'a_checking', categoryId: 'refund-a', payeeId: null },
+          { accountId: 'a_checking', categoryId: 'refund-b', payeeId: null },
+        ]),
+      );
+      expect(otherPayees?.drilldown?.transactionScopes).toHaveLength(2);
+    });
+
+    it('scopes income payments to every payee represented by each account link', () => {
+      const payment = {
+        ...entries[0],
+        value: 40,
+        isNegative: true,
+      };
+      const graph = createTransactionsGraph([
+        { ...payment, payeeId: 'p_first', payeeName: 'First' },
+        { ...payment, payeeId: 'p_second', payeeName: 'Second' },
+        { ...payment, payeeId: '', payeeName: '' },
+        {
+          ...payment,
+          accountId: 'a_savings',
+          accountName: 'Savings',
+          payeeId: 'p_other',
+          payeeName: 'Other',
+        },
+      ]);
+      const data = buildGlobal(graph, 100, IncomePayee, Category);
+      const source = data.nodes.findIndex(node => node.key === 'a_checking');
+      const target = data.nodes.findIndex(
+        node => node.key === 'c_salary__NEGATIVE',
+      );
+      expect(data.nodes[target].name).toBe('translated: Salary');
+      const link = data.links.find(
+        item => item.source === source && item.target === target,
+      );
+
+      expect(link?.value).toBe(120);
+      expect(link?.drilldowns).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            transactionScopes: expect.arrayContaining([
+              {
+                accountId: 'a_checking',
+                categoryId: 'c_salary',
+                payeeId: 'p_first',
+              },
+              {
+                accountId: 'a_checking',
+                categoryId: 'c_salary',
+                payeeId: 'p_second',
+              },
+              {
+                accountId: 'a_checking',
+                categoryId: 'c_salary',
+                payeeId: null,
+              },
+            ]),
+          }),
+        ]),
+      );
+      const scopes = link?.drilldowns?.flatMap(
+        item => item.transactionScopes ?? [],
+      );
+      expect(scopes).toHaveLength(3);
+    });
+
     it('scopes a payee Other bucket to the categories of its members', () => {
-      const drilldown = payeeDrilldown(1, 'payee__OTHER_BUCKET');
+      const graph = createTransactionsGraph([
+        ...entries,
+        {
+          ...entries[0],
+          value: 1_000_000,
+          payeeName: 'Large deposit',
+          payeeId: 'p_large_deposit',
+        },
+      ]);
+      const sankeyData = buildGlobal(graph, 1, IncomePayee, Category);
+      const drilldown = sankeyData.nodes.find(
+        node => node.key === 'payee__OTHER_BUCKET',
+      )?.drilldown;
 
       expect(drilldown?.ids).toHaveLength(2);
       expect(drilldown?.ids).toEqual(

@@ -116,10 +116,15 @@ function TransactionListWithPreviews() {
     const applyFilters = async (conditions: RuleConditionEntity[]) => {
       const { filters: queryFilters } = await send(
         'make-filters-from-conditions',
-        { conditions },
+        { conditions: conditions.filter(condition => !condition.customName) },
+      );
+      const customQueryFilters = conditions.flatMap(condition =>
+        condition.queryFilter ? [condition.queryFilter] : [],
       );
       const rootQuery = makeRootTransactionsQuery();
-      const query = rootQuery.filter({ $and: queryFilters });
+      const query = rootQuery.filter({
+        $and: [...queryFilters, ...customQueryFilters],
+      });
       if (!isStale) {
         setCurrentQuery(query);
         // A search typed or restored before the filters loaded had no query
