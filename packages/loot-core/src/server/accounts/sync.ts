@@ -20,6 +20,7 @@ import {
 } from '#server/util/custom-sync-mapping';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
+import { addTag, UNREVIEWED_TAG } from '#shared/tags';
 import {
   makeChild as makeChildTransaction,
   recalculateSplit,
@@ -70,6 +71,12 @@ function getAccountBalance(account) {
 
 async function updateAccountBalance(id: AccountEntity['id'], balance: number) {
   await db.update('accounts', { id, balance_current: balance });
+}
+
+// Synced preferences store booleans as the strings 'true' / 'false'.
+async function readBoolPref(id: string, defaultValue: boolean) {
+  const data = await aqlQuery(q('preferences').filter({ id }).select('value'));
+  return String(data?.data?.[0]?.value ?? defaultValue) === 'true';
 }
 
 async function getAccountOldestTransaction(id): Promise<TransactionEntity> {
@@ -357,12 +364,30 @@ async function downloadAkahuTransactions(
   return retVal;
 }
 
+// Set when an existing account is linked to bank sync, and cleared once a
+// sync has saved the history that linking backfills. Until then the account's
+// syncs don't tag for review, so a first sync that fails doesn't leave its
+// retry tagging that history as new.
+function getHistoryBackfillPrefId(id: AccountEntity['id']) {
+  return `sync-history-backfill-pending-${id}` as const;
+}
+
+export async function markHistoryBackfillPending(id: AccountEntity['id']) {
+  await db.update('preferences', {
+    id: getHistoryBackfillPrefId(id),
+    value: 'true',
+  });
+}
+
+async function clearHistoryBackfillPending(id: AccountEntity['id']) {
+  await db.update('preferences', {
+    id: getHistoryBackfillPrefId(id),
+    value: 'false',
+  });
+}
+
 function getImportPending(id: string): Promise<boolean> {
-  return aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-pending-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  return readBoolPref(`sync-import-pending-${id}`, true);
 }
 
 async function downloadEnableBankingTransactions(
@@ -533,11 +558,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
         .select('value'),
     ).then(data => data?.data?.[0]?.value),
     getImportPending(acctId),
-    aqlQuery(
-      q('preferences')
-        .filter({ id: `sync-import-notes-${acctId}` })
-        .select('value'),
-    ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true'),
+    readBoolPref(`sync-import-notes-${acctId}`, true),
   ]);
 
   const mappings = customMappingsRaw
@@ -631,6 +652,10 @@ export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
   isPreview?: boolean;
   defaultCleared?: boolean;
   updateDates?: boolean;
+  // Add the unreviewed tag to the notes of transactions this call creates.
+  // Transactions matched to an existing one never get it, so removing the
+  // tag sticks.
+  tagNewForReview?: boolean;
 };
 
 export type ReconcileTransactionsResult = {
@@ -655,6 +680,7 @@ export async function reconcileTransactions(
     updateDates = false,
     reimportDeleted,
     payeeNameNormalization,
+    tagNewForReview = false,
   }: ReconcileTransactionsOptions = {},
 ): Promise<ReconcileTransactionsResult> {
   logger.log('Performing transaction reconciliation');
@@ -776,6 +802,9 @@ export async function reconcileTransactions(
         id: uuidv4(),
         category: trans.category || null,
         cleared: trans.cleared ?? defaultCleared,
+        ...(tagNewForReview
+          ? { notes: addTag(trans.notes, UNREVIEWED_TAG) }
+          : {}),
       };
 
       if (subtransactions && subtransactions.length > 0) {
@@ -855,11 +884,7 @@ export async function matchTransactions(
   const reimportDeleted =
     reimportDeletedOverride !== undefined
       ? reimportDeletedOverride
-      : await aqlQuery(
-          q('preferences')
-            .filter({ id: `sync-reimport-deleted-${acctId}` })
-            .select('value'),
-        ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+      : await readBoolPref(`sync-reimport-deleted-${acctId}`, true);
 
   const hasMatched = new Set();
   const exactMatchedParentIds = new Set<db.DbViewTransaction['id']>();
@@ -1140,17 +1165,17 @@ async function processBankSyncDownload(
   // that account sync sources can give two different transaction IDs even though it's the same transaction.
   const useStrictIdChecking = !acctRow.account_sync_source;
 
-  const importTransactions = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-transactions-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  const importTransactions = await readBoolPref(
+    `sync-import-transactions-${id}`,
+    true,
+  );
 
-  const updateDates = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-update-dates-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'false') === 'true');
+  const updateDates = await readBoolPref(`sync-update-dates-${id}`, false);
+
+  const isHistoryBackfillPending = await readBoolPref(
+    getHistoryBackfillPrefId(id),
+    false,
+  );
 
   /** Starting balance is actually the current balance of the account. */
   const {
@@ -1234,6 +1259,9 @@ async function processBankSyncDownload(
         strictIdChecking: useStrictIdChecking,
         updateDates,
       });
+      if (isHistoryBackfillPending) {
+        await clearHistoryBackfillPending(id);
+      }
       return {
         ...result,
         added: initialId === null ? result.added : [initialId, ...result.added],
@@ -1246,6 +1274,14 @@ async function processBankSyncDownload(
     account: id,
   }));
 
+  // The first sync of a new account returns early above, and an existing
+  // account's syncs are skipped here until one saves the history that
+  // linking it backfills: neither tags, since that history isn't "new" to
+  // the user.
+  const tagNewForReview =
+    !isHistoryBackfillPending &&
+    (await readBoolPref('flags.reviewNewTransactions', false));
+
   return runMutator(async () => {
     const result = await reconcileTransactions(
       id,
@@ -1254,8 +1290,12 @@ async function processBankSyncDownload(
         isBankSyncAccount: true,
         strictIdChecking: useStrictIdChecking,
         updateDates,
+        tagNewForReview,
       },
     );
+    if (isHistoryBackfillPending && importTransactions) {
+      await clearHistoryBackfillPending(id);
+    }
 
     if (currentBalance != null) {
       await updateAccountBalance(id, currentBalance);

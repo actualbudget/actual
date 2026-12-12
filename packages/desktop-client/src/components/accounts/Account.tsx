@@ -8,7 +8,12 @@ import React, {
 import type { ReactElement, RefObject } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Trans } from 'react-i18next';
-import { Navigate, useLocation, useParams } from 'react-router';
+import {
+  Navigate,
+  useLocation,
+  useNavigationType,
+  useParams,
+} from 'react-router';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
@@ -18,6 +23,7 @@ import * as undo from '@actual-app/core/platform/client/undo';
 import type { UndoState } from '@actual-app/core/server/undo';
 import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
+import { isUnreviewed, setReviewed } from '@actual-app/core/shared/tags';
 import {
   makeAsNonChildTransactions,
   makeChild,
@@ -60,6 +66,7 @@ import { useAccounts } from '#hooks/useAccounts';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { usePayees } from '#hooks/usePayees';
@@ -231,6 +238,7 @@ type AccountInternalProps = {
   showReconciled: boolean;
   setShowReconciled: (newValue: boolean) => void;
   showGroup: boolean;
+  isReviewTagEnabled: boolean;
   showExtraBalances?: boolean;
   setShowExtraBalances: (newValue: boolean) => void;
   transactionColumns: TransactionTableColumn[];
@@ -244,6 +252,9 @@ type AccountInternalProps = {
   expandSplits?: boolean | undefined;
   savedFilters: TransactionFilterEntity[];
   onBatchEdit: ReturnType<typeof useTransactionBatchActions>['onBatchEdit'];
+  onBatchToggleReviewed: ReturnType<
+    typeof useTransactionBatchActions
+  >['onBatchToggleReviewed'];
   onBatchDuplicate: ReturnType<
     typeof useTransactionBatchActions
   >['onBatchDuplicate'];
@@ -256,6 +267,7 @@ type AccountInternalProps = {
   onBatchDelete: ReturnType<typeof useTransactionBatchActions>['onBatchDelete'];
   categoryId?: string;
   location: ReturnType<typeof useLocation>;
+  navigationType: ReturnType<typeof useNavigationType>;
   dateFormat: ReturnType<typeof useDateFormat>;
   currencySymbol: string;
   payees: PayeeEntity[];
@@ -321,6 +333,13 @@ class AccountInternal extends PureComponent<
   _isOptimisticUpdate: boolean = false;
   // A transaction to bring into view once the account is loaded
   pendingFocusId: TransactionEntity['id'] | null = null;
+  // Counts applyFilters calls, so a call that is still waiting on the
+  // backend can tell a newer call has replaced its filters.
+  filtersRequestId = 0;
+  // The conditions an applyFilters call is still converting, so actions that
+  // reapply the current filters (sorting, the and/or toggle) reapply these
+  // rather than the ones on screen, which would cancel the pending call.
+  pendingFilterConditions: ConditionEntity[] | null = null;
 
   constructor(props: AccountInternalProps) {
     super(props);
@@ -438,7 +457,40 @@ class AccountInternal extends PureComponent<
     //Resest sort/filter/search on account change
     if (this.props.accountId !== prevProps.accountId) {
       this.setState({ sort: null, search: '', filterConditions: [] });
+    } else if (this.props.location.key !== prevProps.location.key) {
+      this.applyLocationFilters(prevProps);
     }
+  }
+
+  applyLocationFilters(prevProps: AccountInternalProps) {
+    if (this.props.filterConditions.length > 0) {
+      // A drill-down (e.g. the title bar's unreviewed link) can navigate here
+      // with new filters while this view is already open. The constructor
+      // only reads the filters it mounts with, so apply these ones now.
+      // Clear any search too: applyFilters doesn't reapply it, and the
+      // drill-down should show everything its filters match.
+      this.resetFilters([...this.props.filterConditions]);
+    } else if (
+      this.props.navigationType === 'POP' &&
+      prevProps.filterConditions.length > 0 &&
+      isEqual(this.state.filterConditions, prevProps.filterConditions)
+    ) {
+      // Going Back (or Forward) from a drill-down to a location without
+      // filters removes the filters that drill-down applied. Other
+      // navigations without filters, such as undo or jumping to a transfer,
+      // keep the current filters, and so does Back once the user has
+      // changed the filters themselves.
+      this.resetFilters([]);
+    }
+  }
+
+  resetFilters(conditions: ConditionEntity[]) {
+    this.setState(
+      { filterId: undefined, filterConditionsOp: 'and', search: '' },
+      () => {
+        void this.applyFilters(conditions);
+      },
+    );
   }
 
   componentWillUnmount() {
@@ -591,6 +643,9 @@ class AccountInternal extends PureComponent<
   // oxlint-disable-next-line react/no-unsafe
   UNSAFE_componentWillReceiveProps(nextProps: AccountInternalProps) {
     if (this.props.accountId !== nextProps.accountId) {
+      // Discard any filter request still pending for the previous account.
+      this.filtersRequestId++;
+      this.pendingFilterConditions = null;
       this.pendingFocusId = getFocusTransactionId(nextProps.location);
       this.setState(
         {
@@ -963,7 +1018,7 @@ class AccountInternal extends PureComponent<
         break;
       case 'remove-sorting': {
         this.setState({ sort: null }, () => {
-          const filterConditions = this.state.filterConditions;
+          const filterConditions = this.getLatestFilterConditions();
           if (filterConditions.length > 0) {
             void this.applyFilters([...filterConditions]);
           } else {
@@ -1005,7 +1060,8 @@ class AccountInternal extends PureComponent<
       .filter(
         column =>
           (column.id !== 'account' || this.showAccountColumn()) &&
-          (column.id !== 'balance' || this.canCalculateBalance()),
+          (column.id !== 'balance' || this.canCalculateBalance()) &&
+          (column.id !== 'reviewed' || this.props.isReviewTagEnabled),
       )
       .map(column => {
         // Balance and cleared visibility can be temporarily overridden in
@@ -1247,6 +1303,13 @@ class AccountInternal extends PureComponent<
     });
   };
 
+  onBatchToggleReviewed = (ids: string[]) => {
+    void this.props.onBatchToggleReviewed({
+      ids,
+      onSuccess: this.refetchTransactions,
+    });
+  };
+
   onBatchDuplicate = (ids: string[]) => {
     void this.props.onBatchDuplicate({
       ids,
@@ -1274,10 +1337,16 @@ class AccountInternal extends PureComponent<
       return;
     }
 
+    // The review tag lives on a split's parent, where it can be reviewed, so
+    // move it there from the transactions being combined. Done even with the
+    // experiment off, so a tag added while it was on stays reviewable.
+    const isUnreviewedSplit = transactions.some(t => isUnreviewed(t.notes));
+
     const [firstTransaction] = transactions;
     const parentTransaction = {
       id: uuidv4(),
       is_parent: true,
+      ...(isUnreviewedSplit && { notes: setReviewed(null, false) }),
       cleared: transactions.every(t => !!t.cleared),
       date: firstTransaction.date,
       account: firstTransaction.account,
@@ -1286,7 +1355,10 @@ class AccountInternal extends PureComponent<
         .reduce((total, amount) => total + amount, 0),
     };
     const childTransactions = transactions.map(t =>
-      makeChild(parentTransaction, t),
+      makeChild(
+        parentTransaction,
+        isUnreviewedSplit ? { ...t, notes: setReviewed(t.notes, true) } : t,
+      ),
     );
 
     await send('transactions-batch-update', {
@@ -1321,15 +1393,32 @@ class AccountInternal extends PureComponent<
       t => t.is_parent,
     );
 
+    // Transactions taken out of an unreviewed split are unreviewed too: the
+    // split's review tag is on its parent, which may be deleted here.
+    const keepReviewState = (
+      diff: { updated: TransactionEntity[]; deleted: TransactionEntity[] },
+      parent: TransactionEntity,
+    ) =>
+      isUnreviewed(parent.notes)
+        ? {
+            ...diff,
+            updated: diff.updated.map(t =>
+              t.id === parent.id
+                ? t
+                : { ...t, notes: setReviewed(t.notes, false) },
+            ),
+          }
+        : diff;
+
     for (const groupedTransaction of groupedTransactionsToUpdate) {
       const transactions = ungroupTransaction(groupedTransaction);
       const [parentTransaction, ...childTransactions] = transactions;
 
       if (ids.includes(parentTransaction.id)) {
         // Unsplit all child transactions.
-        const diff = makeAsNonChildTransactions(
-          childTransactions,
-          transactions,
+        const diff = keepReviewState(
+          makeAsNonChildTransactions(childTransactions, transactions),
+          parentTransaction,
         );
 
         changes = {
@@ -1351,9 +1440,9 @@ class AccountInternal extends PureComponent<
         continue;
       }
 
-      const diff = makeAsNonChildTransactions(
-        selectedChildTransactions,
-        transactions,
+      const diff = keepReviewState(
+        makeAsNonChildTransactions(selectedChildTransactions, transactions),
+        parentTransaction,
       );
 
       changes = {
@@ -1524,7 +1613,7 @@ class AccountInternal extends PureComponent<
       filterConditionsOp: value,
       filterId: { ...state.filterId, status: 'changed' } as SavedFilter,
     }));
-    void this.applyFilters([...this.state.filterConditions]);
+    void this.applyFilters([...this.getLatestFilterConditions()]);
     if (this.state.search !== '') {
       this.onSearch(this.state.search);
     }
@@ -1676,7 +1765,14 @@ class AccountInternal extends PureComponent<
     }
   };
 
+  // The filters to reapply: the pending ones if a change is still loading.
+  getLatestFilterConditions() {
+    return this.pendingFilterConditions ?? this.state.filterConditions;
+  }
+
   applyFilters = async (conditions: ConditionEntity[]) => {
+    const requestId = ++this.filtersRequestId;
+    this.pendingFilterConditions = conditions.length > 0 ? conditions : null;
     if (conditions.length > 0) {
       const filteredCustomQueryFilters: Partial<RuleConditionEntity>[] =
         conditions.filter(cond => !isTransactionFilterEntity(cond));
@@ -1691,6 +1787,11 @@ class AccountInternal extends PureComponent<
           ),
         },
       );
+      // Filters applied or cleared while this request was pending win.
+      if (requestId !== this.filtersRequestId) {
+        return;
+      }
+      this.pendingFilterConditions = null;
       const conditionsOpKey =
         this.state.filterConditionsOp === 'or' ? '$or' : '$and';
       this.currentQuery = this.rootQuery.filter({
@@ -1702,7 +1803,13 @@ class AccountInternal extends PureComponent<
           filterConditions: conditions,
         },
         () => {
-          this.updateQuery(this.currentQuery, true);
+          // A search typed while the filters were converting already ran
+          // against the old query, so apply it to the new one.
+          if (this.state.search !== '') {
+            this.applySearch();
+          } else {
+            this.updateQuery(this.currentQuery, true);
+          }
         },
       );
     } else {
@@ -1728,7 +1835,7 @@ class AccountInternal extends PureComponent<
     prevField?: string,
     prevAscDesc?: 'asc' | 'desc',
   ) => {
-    const filterConditions = this.state.filterConditions;
+    const filterConditions = this.getLatestFilterConditions();
     const isFiltered = filterConditions.length > 0;
     const sortField = getField(!field ? this.state.sort?.field : field);
     const sortAscDesc = !ascDesc ? this.state.sort?.ascDesc : ascDesc;
@@ -2000,6 +2107,7 @@ class AccountInternal extends PureComponent<
                 onBatchDuplicate={this.onBatchDuplicate}
                 onRunRules={this.onRunRules}
                 onBatchEdit={this.onBatchEdit}
+                onBatchToggleReviewed={this.onBatchToggleReviewed}
                 onBatchLinkSchedule={this.onBatchLinkSchedule}
                 onBatchUnlinkSchedule={this.onBatchUnlinkSchedule}
                 onCreateRule={this.onCreateRule}
@@ -2110,6 +2218,7 @@ type AccountHackProps = Omit<
   | 'dispatch'
   | 'splitsExpandedDispatch'
   | 'onBatchEdit'
+  | 'onBatchToggleReviewed'
   | 'onBatchDuplicate'
   | 'onBatchLinkSchedule'
   | 'onBatchUnlinkSchedule'
@@ -2122,6 +2231,7 @@ function AccountHack(props: AccountHackProps) {
   const dispatch = useDispatch();
   const {
     onBatchEdit,
+    onBatchToggleReviewed,
     onBatchDuplicate,
     onBatchLinkSchedule,
     onBatchUnlinkSchedule,
@@ -2134,6 +2244,7 @@ function AccountHack(props: AccountHackProps) {
       dispatch={dispatch}
       splitsExpandedDispatch={splitsExpandedDispatch}
       onBatchEdit={onBatchEdit}
+      onBatchToggleReviewed={onBatchToggleReviewed}
       onBatchDuplicate={onBatchDuplicate}
       onBatchLinkSchedule={onBatchLinkSchedule}
       onBatchUnlinkSchedule={onBatchUnlinkSchedule}
@@ -2147,6 +2258,7 @@ function AccountHack(props: AccountHackProps) {
 export function Account() {
   const params = useParams();
   const location = useLocation();
+  const navigationType = useNavigationType();
 
   const { data: { grouped: categoryGroups } = { grouped: [] } } =
     useCategories();
@@ -2179,6 +2291,7 @@ export function Account() {
     showGroup,
     saveColumns,
   } = useTransactionTableColumns(params.id);
+  const isReviewTagEnabled = useFeatureFlag('reviewNewTransactions');
 
   const modalShowing = useSelector(state => state.modals.modalStack.length > 0);
   const accountsSyncing = useSelector(state => state.account.accountsSyncing);
@@ -2231,6 +2344,7 @@ export function Account() {
             showReconciled={String(hideReconciled) !== 'true'}
             setShowReconciled={val => setHideReconciled(String(!val))}
             showGroup={showGroup}
+            isReviewTagEnabled={isReviewTagEnabled}
             showExtraBalances={String(showExtraBalances) === 'true'}
             setShowExtraBalances={extraBalances =>
               setShowExtraBalances(String(extraBalances))
@@ -2247,6 +2361,7 @@ export function Account() {
             accountId={params.id}
             categoryId={location?.state?.categoryId}
             location={location}
+            navigationType={navigationType}
             savedFilters={savedFiters}
             onReopenAccount={onReopenAccount}
             onUpdateAccount={onUpdateAccount}
