@@ -67,6 +67,8 @@ export type createCustomSpreadsheetProps = {
   graphType?: string;
   firstDayOfWeekIdx?: SyncedPrefs['firstDayOfWeekIdx'];
   dateFormat?: SyncedPrefs['dateFormat'];
+  // Exclude transactions outside the exact days of a mid-interval range
+  exactDates?: boolean;
 };
 
 type CustomSpreadsheetData = DataEntity & {
@@ -96,6 +98,7 @@ export function createCustomSpreadsheet({
   graphType,
   firstDayOfWeekIdx,
   dateFormat,
+  exactDates,
 }: createCustomSpreadsheetProps) {
   const [categoryList, categoryGroup] = reportCategoryLists({
     categories,
@@ -185,6 +188,7 @@ export function createCustomSpreadsheet({
       filters,
       budgetType,
       groupBy,
+      exactDates,
     }));
 
     if (groupBy === 'Tag') {

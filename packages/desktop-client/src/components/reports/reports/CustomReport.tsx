@@ -303,7 +303,7 @@ function CustomReportInner({
     interval === 'Daily'
       ? 0
       : ReportOptions.dateRange.filter(f => f[interval as keyof dateRangeProps])
-          .length - 3;
+          .length - 4;
 
   const [intervals, setIntervals] = useState(
     monthUtils.rangeInclusive(startDate, endDate),
@@ -427,6 +427,7 @@ function CustomReportInner({
           latestTransactionDate,
           includeCurrentInterval,
           firstDayOfWeekIdx,
+          { start: startDate, end: endDate },
         );
         setStartDate(dateStart);
         setEndDate(dateEnd);
@@ -528,6 +529,8 @@ function CustomReportInner({
     });
   }, [balanceTypeOp, conditions, onApplyFilter]);
 
+  const isRollingWindow = !isDateStatic && dateRange === 'Rolling window';
+
   const getGroupData = useMemo(() => {
     return createGroupedSpreadsheet({
       startDate,
@@ -545,6 +548,7 @@ function CustomReportInner({
       balanceTypeOp,
       sortByOp,
       firstDayOfWeekIdx,
+      exactDates: isRollingWindow,
     });
   }, [
     startDate,
@@ -562,6 +566,7 @@ function CustomReportInner({
     trimIntervals,
     sortByOp,
     firstDayOfWeekIdx,
+    isRollingWindow,
   ]);
 
   const getGraphData = useMemo(() => {
@@ -588,6 +593,7 @@ function CustomReportInner({
       graphType,
       firstDayOfWeekIdx,
       dateFormat,
+      exactDates: isRollingWindow,
     });
   }, [
     startDate,
@@ -612,6 +618,7 @@ function CustomReportInner({
     graphType,
     firstDayOfWeekIdx,
     dateFormat,
+    isRollingWindow,
   ]);
   const graphData = useReport('default', getGraphData);
   const groupedData = useReport('grouped', getGroupData);

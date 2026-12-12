@@ -80,6 +80,11 @@ const currentIntervalOptions = [
     key: 'All time',
     disableInclude: true,
   },
+  {
+    description: t('Rolling window'),
+    key: 'Rolling window',
+    disableInclude: true,
+  },
 ];
 
 type graphOptions = {

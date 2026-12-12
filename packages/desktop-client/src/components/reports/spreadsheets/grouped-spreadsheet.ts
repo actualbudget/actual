@@ -33,6 +33,7 @@ export function createGroupedSpreadsheet({
   balanceTypeOp,
   sortByOp,
   firstDayOfWeekIdx,
+  exactDates,
 }: createCustomSpreadsheetProps) {
   const [categoryList, categoryGroup] = reportCategoryLists({
     categories,
@@ -72,6 +73,7 @@ export function createGroupedSpreadsheet({
       conditionsOpKey,
       filters,
       budgetType,
+      exactDates,
     }));
 
     if (interval === 'Weekly' && balanceTypeOp !== 'totalBudgeted') {

@@ -31,6 +31,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
 
 import { CategorySelector } from './CategorySelector';
+import { DayMonthSelect } from './DayMonthSelect';
 import { defaultsList, disabledList } from './disabledList';
 import { getLiveRange } from './getLiveRange';
 import { getIntervalFormat, ReportOptions } from './ReportOptions';
@@ -122,6 +123,31 @@ export function ReportSidebar({
   const locale = useLocale();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
+  // Takes 'MM-dd' values. An end before the start wraps into the next year.
+  const onChangeRollingWindow = (
+    startDayMonthValue: string,
+    endDayMonthValue: string,
+  ) => {
+    // 29 Feb can't be picked, and would become 1 Mar in a non-leap year
+    const startDayMonth = clampLeapDay(startDayMonthValue);
+    const endDayMonth = clampLeapDay(endDayMonthValue);
+    const year = Number(monthUtils.currentDay().slice(0, 4));
+    const endYear = endDayMonth >= startDayMonth ? year : year + 1;
+    onChangeDates(
+      ...getLiveRange(
+        'Rolling window',
+        earliestTransaction,
+        latestTransaction,
+        customReportItems.includeCurrentInterval,
+        firstDayOfWeekIdx,
+        {
+          start: `${year}-${startDayMonth}`,
+          end: `${endYear}-${endDayMonth}`,
+        },
+      ),
+    );
+  };
+
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef(null);
 
@@ -129,6 +155,15 @@ export function ReportSidebar({
     setSessionReport('dateRange', cond);
     onReportChange({ type: 'modify' });
     setDateRange(cond);
+    if (cond === 'Rolling window') {
+      // Keep only the day and month, so that a multi-year range carried over
+      // from another option becomes the window the controls show
+      onChangeRollingWindow(
+        customReportItems.startDate.slice(5),
+        customReportItems.endDate.slice(5),
+      );
+      return;
+    }
     onChangeDates(
       ...getLiveRange(
         cond,
@@ -136,6 +171,10 @@ export function ReportSidebar({
         latestTransaction,
         customReportItems.includeCurrentInterval,
         firstDayOfWeekIdx,
+        {
+          start: customReportItems.startDate,
+          end: customReportItems.endDate,
+        },
       ),
     );
   };
@@ -681,7 +720,62 @@ export function ReportSidebar({
                 </Tooltip>
               )}
           </View>
-        ) : (
+        ) : null}
+        {!customReportItems.isDateStatic &&
+          customReportItems.dateRange === 'Rolling window' && (
+            <>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  padding: 5,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ width: 50, textAlign: 'right', marginRight: 5 }}>
+                  <Trans>From:</Trans>
+                </Text>
+                <DayMonthSelect
+                  value={customReportItems.startDate.slice(5)}
+                  onChange={value =>
+                    onChangeRollingWindow(
+                      value,
+                      customReportItems.endDate.slice(5),
+                    )
+                  }
+                />
+              </View>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  padding: 5,
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ width: 50, textAlign: 'right', marginRight: 5 }}>
+                  <Trans>To:</Trans>
+                </Text>
+                <DayMonthSelect
+                  value={customReportItems.endDate.slice(5)}
+                  onChange={value =>
+                    onChangeRollingWindow(
+                      customReportItems.startDate.slice(5),
+                      value,
+                    )
+                  }
+                />
+              </View>
+              <Text
+                style={{
+                  ...styles.verySmallText,
+                  color: theme.pageTextLight,
+                  padding: 5,
+                }}
+              >
+                <Trans>The window moves forward a year at a time.</Trans>
+              </Text>
+            </>
+          )}
+        {customReportItems.isDateStatic && (
           <>
             <View
               style={{
@@ -788,4 +882,8 @@ export function ReportSidebar({
       </View>
     </View>
   );
+}
+
+function clampLeapDay(dayMonth: string) {
+  return dayMonth === '02-29' ? '02-28' : dayMonth;
 }

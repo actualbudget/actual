@@ -47,4 +47,37 @@ describe('makeQuery', () => {
       date: { $month: '$date' },
     });
   });
+
+  it('bounds by exact days when asked, for mid-month rolling windows', () => {
+    const exact = makeQuery(
+      'assets',
+      '2016-04-06',
+      '2017-04-05',
+      'Monthly',
+      '$and',
+      [],
+      undefined,
+      true,
+    ).serialize();
+    const byMonth = makeQuery(
+      'assets',
+      '2016-04-06',
+      '2017-04-05',
+      'Monthly',
+      '$and',
+      [],
+    ).serialize();
+
+    expect(JSON.stringify(exact.filterExpressions)).toContain(
+      JSON.stringify({ date: { $gte: '2016-04-06' } }),
+    );
+    expect(JSON.stringify(exact.filterExpressions)).toContain(
+      JSON.stringify({ date: { $lte: '2017-04-05' } }),
+    );
+    expect(JSON.stringify(byMonth.filterExpressions)).not.toContain(
+      JSON.stringify({ date: { $gte: '2016-04-06' } }),
+    );
+    // Aggregation stays at the report interval
+    expect(exact.groupExpressions).toContainEqual({ $month: '$date' });
+  });
 });

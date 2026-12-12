@@ -9,6 +9,8 @@ export function makeQuery(
   conditionsOpKey: string,
   filters: unknown[],
   groupBy?: string,
+  // Also bound by the exact days, for ranges that start or end mid-interval
+  exactDates = false,
 ) {
   const intervalFilter = getReportQueryDateTransform(interval);
   const intervalGroup = { [intervalFilter]: '$date' };
@@ -23,6 +25,9 @@ export function makeQuery(
       $and: [
         { date: { $transform: intervalFilter, $gte: startDate } },
         { date: { $transform: intervalFilter, $lte: endDate } },
+        ...(exactDates
+          ? [{ date: { $gte: startDate } }, { date: { $lte: endDate } }]
+          : []),
       ],
     })
     //Show assets or debts
