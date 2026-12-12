@@ -344,6 +344,7 @@ it.each<RuleConditionEntity[]>([
   [{ field: 'category', op: 'oneOf', value: [] }],
   [{ field: 'category', op: 'notOneOf', value: [] }],
   [{ field: 'category', op: 'matches', value: '^rent$' }],
+  [{ field: 'category', op: 'contains', value: 'R?N%' }],
   [
     { field: 'category', op: 'is', value: 'rent' },
     { field: 'category', op: 'is', value: 'utilities' },
@@ -361,9 +362,9 @@ it.each<RuleConditionEntity[]>([
   },
 );
 
-it('matches category names with the same wildcard semantics as queries', async () => {
+it('matches category names as plain text, the same way queries do', async () => {
   const { rows } = await build({
-    conditions: [{ field: 'category', op: 'contains', value: 'R?N%' }],
+    conditions: [{ field: 'category', op: 'contains', value: 'REN' }],
   });
   expect(rows.map(row => row.name)).toEqual(['Rent']);
 });

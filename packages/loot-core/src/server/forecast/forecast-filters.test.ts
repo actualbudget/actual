@@ -101,4 +101,28 @@ describe('forecast filters', () => {
       ),
     ).toEqual(['$Netflix', '\\$Netflix']);
   });
+
+  it.each(['50%', '?', '\\'])(
+    'matches notes containing %s as plain text',
+    value => {
+      const notes = [
+        '50% off',
+        '500 off',
+        'what?',
+        'whats',
+        'c:\\temp',
+        'first line\n50% off? c:\\temp',
+      ];
+      const { filterInfo } = buildFilterInfo(
+        [{ field: 'notes', op: 'contains', value }],
+        'and',
+      );
+
+      expect(
+        notes.filter(n =>
+          matchesAQLFilter({ notes: n }, filterInfo.filters[0]),
+        ),
+      ).toEqual(notes.filter(n => n.includes(value)));
+    },
+  );
 });

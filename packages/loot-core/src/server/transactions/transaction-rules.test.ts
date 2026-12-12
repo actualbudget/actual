@@ -966,6 +966,95 @@ describe('Transaction rules', () => {
     });
   });
 
+  describe('"contains" conditions with a value that has %, ? or a backslash', () => {
+    const notes = [
+      '50% off',
+      '500 off',
+      'what?',
+      'whats',
+      'a?c',
+      'abc',
+      'c:\\temp',
+      'c:temp',
+      '\\$5 fee',
+      '$5 fee',
+      'a\\:b',
+      'a:b',
+    ];
+    const values = [
+      '50%',
+      '%',
+      '?',
+      'what?',
+      'a?c',
+      '\\',
+      '\\t',
+      'c:\\',
+      '\\$',
+      '\\:',
+    ];
+
+    async function insertNotes() {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const [i, note] of notes.entries()) {
+        await db.insertTransaction({
+          id: String(i),
+          date: '2026-01-01',
+          account,
+          notes: note,
+          amount: 100,
+        });
+      }
+    }
+
+    test.each(values)('"contains" finds notes with %s', async value => {
+      await insertNotes();
+      const expected = notes.filter(n => n.includes(value)).sort();
+
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'contains', value },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(expected);
+
+      const condition = new Condition('contains', 'notes', value, null);
+      expect(notes.filter(n => condition.eval({ notes: n })).sort()).toEqual(
+        expected,
+      );
+    });
+
+    test.each(values)(
+      '"doesNotContain" leaves out notes with %s',
+      async value => {
+        await insertNotes();
+        const transactions = await getMatchingTransactions([
+          { field: 'notes', op: 'doesNotContain', value },
+        ]);
+        expect(transactions.map(t => t.notes).sort()).toEqual(
+          notes.filter(n => !n.includes(value)).sort(),
+        );
+      },
+    );
+
+    test('"contains" on a payee matches the name as plain text', async () => {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const [i, name] of ['50% club', '500 club'].entries()) {
+        const payee = await db.insertPayee({ name });
+        await db.insertTransaction({
+          id: String(i),
+          date: '2026-01-01',
+          account,
+          payee,
+          amount: 100,
+        });
+      }
+
+      const transactions = await getMatchingTransactions([
+        { field: 'payee', op: 'contains', value: '50%' },
+      ]);
+      expect(transactions.map(t => t.id)).toEqual(['0']);
+    });
+  });
+
   test('transactions can be queried by hasTags', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
