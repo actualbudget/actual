@@ -14,6 +14,7 @@ import { validForTransfer } from '@actual-app/core/shared/transfer';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 
 import { SelectedItemsButton } from '#components/table';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useSchedules } from '#hooks/useSchedules';
 import { useSelectedItems } from '#hooks/useSelected';
 import { pushModal } from '#modals/modalsSlice';
@@ -39,6 +40,8 @@ type SelectedTransactionsButtonProps = {
   onUnlinkSchedule: (selectedIds: string[]) => void;
   onCreateRule: (selectedIds: string[]) => void;
   onRunRules: (selectedIds: string[]) => void;
+  onAcceptSuggestions: (selectedIds: string[]) => void;
+  onDismissSuggestions: (selectedIds: string[]) => void;
   onSetTransfer: (selectedIds: string[]) => void;
   onScheduleAction: (
     action: 'post-transaction' | 'post-transaction-today' | 'skip' | 'complete',
@@ -60,6 +63,8 @@ export function SelectedTransactionsButton({
   onUnlinkSchedule,
   onCreateRule,
   onRunRules,
+  onAcceptSuggestions,
+  onDismissSuggestions,
   onSetTransfer,
   onScheduleAction,
   showMakeTransfer,
@@ -111,6 +116,13 @@ export function SelectedTransactionsButton({
       })
     );
   }, [types.preview, selectedIds, getTransaction]);
+
+  // Rows not loaded in the table count as having no suggestions
+  const isSuggestionsEnabled = useFeatureFlag('transactionSuggestions');
+  const allHaveSuggestions = useMemo(
+    () => selectedIds.every(id => getTransaction(id)?.suggestions),
+    [selectedIds, getTransaction],
+  );
 
   const twoTransactions: [TransactionEntity, TransactionEntity] | undefined =
     useMemo(() => {
@@ -279,12 +291,40 @@ export function SelectedTransactionsButton({
     hotKeyOptions,
     [onEdit, selectedIds],
   );
-  // merge
+  // merge, otherwise accept suggestions
   useHotkeys(
     'g',
-    () => canMerge && onMergeTransactions(selectedIds),
+    () => {
+      if (canMerge) {
+        onMergeTransactions(selectedIds);
+      } else if (isSuggestionsEnabled && allHaveSuggestions) {
+        onAcceptSuggestions(selectedIds);
+      }
+    },
     hotKeyOptions,
-    [onMergeTransactions, selectedIds],
+    [
+      onMergeTransactions,
+      onAcceptSuggestions,
+      selectedIds,
+      canMerge,
+      isSuggestionsEnabled,
+      allHaveSuggestions,
+    ],
+  );
+  // dismiss suggestions
+  useHotkeys(
+    'i',
+    () =>
+      isSuggestionsEnabled &&
+      allHaveSuggestions &&
+      onDismissSuggestions(selectedIds),
+    hotKeyOptions,
+    [
+      onDismissSuggestions,
+      selectedIds,
+      isSuggestionsEnabled,
+      allHaveSuggestions,
+    ],
   );
   // make transfer
   useHotkeys(
@@ -361,6 +401,23 @@ export function SelectedTransactionsButton({
                     } as const,
                   ]),
 
+              ...(isSuggestionsEnabled
+                ? [
+                    {
+                      name: 'accept-suggestions',
+                      text: t('Accept suggestions'),
+                      // G merges when merging is possible
+                      key: canMerge ? undefined : 'G',
+                      disabled: !allHaveSuggestions,
+                    } as const,
+                    {
+                      name: 'dismiss-suggestions',
+                      text: t('Dismiss suggestions'),
+                      key: 'I',
+                      disabled: !allHaveSuggestions,
+                    } as const,
+                  ]
+                : []),
               ...(showMakeTransfer
                 ? [
                     {
@@ -452,6 +509,12 @@ export function SelectedTransactionsButton({
             break;
           case 'set-transfer':
             onSetTransfer(selectedIds);
+            break;
+          case 'accept-suggestions':
+            onAcceptSuggestions(selectedIds);
+            break;
+          case 'dismiss-suggestions':
+            onDismissSuggestions(selectedIds);
             break;
           default:
             // @ts-expect-error fix me

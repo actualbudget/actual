@@ -700,8 +700,14 @@ export function FilterButton<T extends RuleConditionEntity>({
   const triggerRef = useRef<HTMLDivElement>(null);
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
+  const isSuggestionsEnabled = useFeatureFlag('transactionSuggestions');
   const translatedFilterFields = useMemo(() => {
-    const retValue = [...filterFields];
+    const retValue = [
+      ...filterFields,
+      ...(isSuggestionsEnabled
+        ? [['has_suggestions', mapField('has_suggestions')]]
+        : []),
+    ];
 
     if (retValue && retValue.length > 0) {
       retValue.forEach(field => {
@@ -710,7 +716,7 @@ export function FilterButton<T extends RuleConditionEntity>({
     }
 
     return retValue;
-  }, []);
+  }, [isSuggestionsEnabled]);
 
   const [state, dispatch] = useReducer(
     // @ts-expect-error - fix me

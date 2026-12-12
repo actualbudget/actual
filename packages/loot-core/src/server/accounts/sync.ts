@@ -21,6 +21,12 @@ import {
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import {
+  filledSuggestionFields,
+  mergeSuggestions,
+  removeSuggestions,
+  SIMPLE_FIELDS,
+} from '#shared/suggestions';
+import {
   makeChild as makeChildTransaction,
   recalculateSplit,
 } from '#shared/transactions';
@@ -715,6 +721,28 @@ export async function reconcileTransactions(
         updates['date'] = trans.date;
       }
 
+      // Rule suggestions from the import only apply the first time a row is
+      // matched, and only to fields it has empty: syncing the same row again
+      // must not bring back suggestions the user accepted or dismissed. The
+      // row's own suggestions win, and those for fields this import fills
+      // in are moot.
+      const existingSuggestions = match.suggestions
+        ? JSON.parse(match.suggestions)
+        : null;
+      const fromImport = match.imported_id
+        ? null
+        : removeSuggestions(trans.suggestions, [
+            ...SIMPLE_FIELDS.filter(field => existing[field]),
+            // An already split row can't take a suggested split
+            ...(match.is_parent || match.parent_id ? ['split' as const] : []),
+          ]);
+      let suggestions = mergeSuggestions(fromImport, existingSuggestions);
+      const filled = filledSuggestionFields(suggestions, existing, updates);
+      suggestions = removeSuggestions(suggestions, filled);
+      if (JSON.stringify(suggestions) !== JSON.stringify(existingSuggestions)) {
+        updates['suggestions'] = suggestions;
+      }
+
       const fieldsToMarkUpdated = Object.keys(updates).filter(k => {
         // do not mark raw_synced_data if it's gone from falsy to falsy
         if (!existing.raw_synced_data && !trans.raw_synced_data) {
@@ -946,12 +974,13 @@ export async function matchTransactions(
             | 'imported_payee'
             | 'category'
             | 'notes'
+            | 'suggestions'
             | 'reconciled'
             | 'cleared'
             | 'amount'
           >
         >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
+          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, suggestions, reconciled, cleared, amount
           FROM v_transactions
           WHERE
             -- If both ids are set, and we didn't match earlier then skip dedup
@@ -979,12 +1008,13 @@ export async function matchTransactions(
             | 'imported_payee'
             | 'category'
             | 'notes'
+            | 'suggestions'
             | 'reconciled'
             | 'cleared'
             | 'amount'
           >
         >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
+          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, suggestions, reconciled, cleared, amount
           FROM v_transactions
           WHERE date >= ? AND date <= ? AND amount = ? AND account = ?`,
           [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId],
@@ -1092,7 +1122,16 @@ export async function addTransactions(
       finalTransaction.subtransactions || subtransactions;
     if (updatedSubtransactions && updatedSubtransactions.length > 0) {
       added.push(
-        ...makeSplitTransaction(finalTransaction, updatedSubtransactions),
+        ...makeSplitTransaction(
+          {
+            ...finalTransaction,
+            // It is being split already, so a suggested split is moot
+            suggestions: removeSuggestions(finalTransaction.suggestions, [
+              'split',
+            ]),
+          },
+          updatedSubtransactions,
+        ),
       );
     } else {
       added.push(finalTransaction);

@@ -29,6 +29,7 @@ export type FieldValueTypes = {
   imported_payee: string;
   saved: string;
   transfer: boolean;
+  has_suggestions: boolean;
   parent: boolean;
   cleared: boolean;
   reconciled: boolean;
@@ -143,7 +144,8 @@ export type RuleConditionEntity =
   | BaseConditionEntity<'saved', 'is'>
   | BaseConditionEntity<'cleared', 'is'>
   | BaseConditionEntity<'reconciled', 'is'>
-  | BaseConditionEntity<'transfer', 'is'>;
+  | BaseConditionEntity<'transfer', 'is'>
+  | BaseConditionEntity<'has_suggestions', 'is'>;
 
 export type RuleActionEntity =
   | SetRuleActionEntity
@@ -155,7 +157,8 @@ export type RuleActionEntity =
 
 export type SetRuleActionEntity = {
   field: string;
-  op: 'set';
+  // `suggest` stores the value as a pending suggestion instead
+  op: 'set' | 'suggest';
   value: unknown;
   options?: {
     template?: string;

@@ -73,6 +73,8 @@ export function mapField(field, opts?) {
       return t('reconciled');
     case 'transfer':
       return t('transfer');
+    case 'has_suggestions':
+      return t('has suggestions');
     default:
       return field;
   }
@@ -128,6 +130,8 @@ export function friendlyOp(op, type?) {
       return t('is false');
     case 'set':
       return t('set');
+    case 'suggest':
+      return t('suggest');
     case 'set-split-amount':
       return t('allocate');
     case 'link-schedule':

@@ -864,6 +864,47 @@ class AccountInternal extends PureComponent<
     }
   };
 
+  onAcceptSuggestions = async (ids: string[], allowReconciled = false) => {
+    const result = await send('transactions-accept-suggestions', {
+      ids,
+      allowReconciled,
+    });
+    if (result.status === 'needs-confirmation') {
+      this.props.dispatch(
+        pushModal({
+          modal: {
+            name: 'confirm-transaction-edit',
+            options: {
+              onConfirm: () => void this.onAcceptSuggestions(ids, true),
+              confirmReason: 'batchEditWithReconciled',
+            },
+          },
+        }),
+      );
+      return;
+    }
+    if (result.staleIds.length > 0) {
+      this.props.dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            message: t(
+              '{{count}} suggested splits or transfers no longer fit their transactions, so they were not applied.',
+              { count: result.staleIds.length },
+            ),
+          },
+        }),
+      );
+    }
+    // Keeps the current filter, so reviewed rows drop out of a review list
+    await this.refetchTransactions();
+  };
+
+  onDismissSuggestions = async (ids: string[]) => {
+    await send('transactions-dismiss-suggestions', { ids });
+    await this.refetchTransactions();
+  };
+
   onAddTransaction = () => {
     this.setState({ isAdding: true });
   };
@@ -1999,6 +2040,8 @@ class AccountInternal extends PureComponent<
                 onBatchDelete={this.onBatchDelete}
                 onBatchDuplicate={this.onBatchDuplicate}
                 onRunRules={this.onRunRules}
+                onAcceptSuggestions={this.onAcceptSuggestions}
+                onDismissSuggestions={this.onDismissSuggestions}
                 onBatchEdit={this.onBatchEdit}
                 onBatchLinkSchedule={this.onBatchLinkSchedule}
                 onBatchUnlinkSchedule={this.onBatchUnlinkSchedule}

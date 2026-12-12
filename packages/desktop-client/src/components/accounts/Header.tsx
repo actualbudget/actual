@@ -99,6 +99,12 @@ type AccountHeaderProps = {
   onReconcile: ComponentProps<typeof ReconcileMenu>['onReconcile'];
   onBatchEdit: ComponentProps<typeof SelectedTransactionsButton>['onEdit'];
   onRunRules: ComponentProps<typeof SelectedTransactionsButton>['onRunRules'];
+  onAcceptSuggestions: ComponentProps<
+    typeof SelectedTransactionsButton
+  >['onAcceptSuggestions'];
+  onDismissSuggestions: ComponentProps<
+    typeof SelectedTransactionsButton
+  >['onDismissSuggestions'];
   onBatchDelete: ComponentProps<typeof SelectedTransactionsButton>['onDelete'];
   onBatchDuplicate: ComponentProps<
     typeof SelectedTransactionsButton
@@ -179,6 +185,8 @@ export function AccountHeader({
   onScheduleAction,
   onSetTransfer,
   onRunRules,
+  onAcceptSuggestions,
+  onDismissSuggestions,
   onMakeAsSplitTransaction,
   onMakeAsNonSplitTransactions,
   onMergeTransactions,
@@ -392,6 +400,8 @@ export function AccountHeader({
               onDelete={onBatchDelete}
               onEdit={onBatchEdit}
               onRunRules={onRunRules}
+              onAcceptSuggestions={onAcceptSuggestions}
+              onDismissSuggestions={onDismissSuggestions}
               onLinkSchedule={onBatchLinkSchedule}
               onUnlinkSchedule={onBatchUnlinkSchedule}
               onCreateRule={onCreateRule}
