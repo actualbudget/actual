@@ -88,7 +88,7 @@ public class ServerCertificates {
         trusted.edit().putString(server, fingerprint).apply();
         // It is no longer refused. A connection that still fails is then not
         // put down to the certificate again.
-        rejected.remove(server);
+        rejected.remove(server, fingerprint);
         // The web view may remember that it refused this server.
         webView.post(webView::clearSslPreferences);
         return true;
@@ -104,7 +104,7 @@ public class ServerCertificates {
             return false;
         }
         if (fingerprint.equals(trusted.getString(server, null))) {
-            rejected.remove(server);
+            rejected.remove(server, fingerprint);
             return true;
         }
         rejected.put(server, fingerprint);

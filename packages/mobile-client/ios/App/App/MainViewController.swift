@@ -76,7 +76,11 @@ class ServerCertificatePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             DispatchQueue.main.async {
                 self.lock.lock()
-                self.rejectedFingerprints[server] = isAccepted ? nil : fingerprint
+                if !isAccepted, let fingerprint = fingerprint {
+                    self.rejectedFingerprints[server] = fingerprint
+                } else if isAccepted, self.rejectedFingerprints[server] == fingerprint {
+                    self.rejectedFingerprints[server] = nil
+                }
                 self.lock.unlock()
                 if isAccepted {
                     completionHandler(.useCredential, URLCredential(trust: trust))
@@ -112,7 +116,9 @@ class ServerCertificatePlugin: CAPPlugin, CAPBridgedPlugin {
         // It is no longer refused. A connection that still fails is then not
         // put down to the certificate again.
         lock.lock()
-        rejectedFingerprints[server] = nil
+        if rejectedFingerprints[server] == fingerprint {
+            rejectedFingerprints[server] = nil
+        }
         lock.unlock()
         call.resolve()
     }
