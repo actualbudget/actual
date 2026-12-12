@@ -13,11 +13,18 @@
  * block that reply too, so this is always false there. It works in the mobile
  * apps, which are not isolated and are where a login page cannot be passed.
  */
+// How long finding out about a login page may hold up the error it explains.
+const DETECTION_TIMEOUT_MS = 10_000;
+
 export async function isServerBehindLoginPage(url: string) {
   try {
     const response = await fetch(
       url.replace(/\/+$/, '') + '/account/needs-bootstrap',
-      { mode: 'no-cors', cache: 'no-store' },
+      {
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(DETECTION_TIMEOUT_MS),
+      },
     );
     return response.type === 'opaque';
   } catch {

@@ -20,7 +20,7 @@ describe('isServerBehindLoginPage', () => {
     );
     expect(globalFetch).toHaveBeenCalledWith(
       'https://budget.example.org/account/needs-bootstrap',
-      { mode: 'no-cors', cache: 'no-store' },
+      expect.objectContaining({ mode: 'no-cors', cache: 'no-store' }),
     );
   });
 
