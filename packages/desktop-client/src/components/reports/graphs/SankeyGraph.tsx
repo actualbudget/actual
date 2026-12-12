@@ -823,6 +823,10 @@ export function SankeyGraph({
                   }}
                   style={{
                     position: 'fixed',
+                    boxSizing: 'border-box',
+                    maxHeight:
+                      'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)',
+                    overflowY: 'auto',
                     left: 8,
                     right: 8,
                     bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
