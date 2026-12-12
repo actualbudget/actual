@@ -82,6 +82,10 @@ describe('ManageTags', () => {
     await userEvent.click(within(row).getByTestId('select'));
   }
 
+  function expectNoTagEditor() {
+    expect(document.querySelector('[data-testid="tag"] input')).toBeNull();
+  }
+
   async function openSelectionMenu() {
     await userEvent.click(screen.getByTestId('selected-tags-select-button'));
     return screen.getByTestId('selected-tags-select-tooltip');
@@ -148,5 +152,24 @@ describe('ManageTags', () => {
     // No editor is left open anywhere: the navigator would otherwise carry
     // editing on to the next row's tag field
     expect(screen.queryAllByTestId('tag')).toHaveLength(0);
+  });
+
+  it('can rename after canceling an earlier edit without saving the canceled draft', async () => {
+    await startRenaming('Reimbursable');
+    const input = screen.getByDisplayValue('Reimbursable');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Discarded{Escape}');
+    expectNoTagEditor();
+    expect(renameTag).not.toHaveBeenCalled();
+
+    await startRenaming('Reimbursable');
+    const reopenedInput = screen.getByDisplayValue('Reimbursable');
+    await userEvent.clear(reopenedInput);
+    await userEvent.type(reopenedInput, 'ToBeReimbursed{Enter}');
+    expect(renameTag).toHaveBeenCalledExactlyOnceWith({
+      id: 'tag-1',
+      tag: 'ToBeReimbursed',
+    });
+    expectNoTagEditor();
   });
 });
