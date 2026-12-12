@@ -197,6 +197,37 @@ export function getHasTransactionsQuery(schedules) {
   return query.filter({ $or: filters });
 }
 
+/**
+ * `next_date` is paid exactly when its status says so: any transaction of the
+ * schedule from its match start on (see getHasTransactionsQuery). Later
+ * occurrences need a transaction on their exact date; with the window, one
+ * transaction would pay several days of a daily schedule.
+ *
+ * `postedTransactions` are the rows of getHasTransactionsQuery([schedule]).
+ */
+export function makeIsOccurrencePaid(
+  schedule: Pick<ScheduleEntity, 'next_date'>,
+  postedTransactions: ReadonlyArray<PostedScheduleTransaction>,
+) {
+  return (date: string) =>
+    postedTransactions.some(t => t.date === date) ||
+    (date === schedule.next_date && postedTransactions.length > 0);
+}
+
+export function findFirstUnpaidOccurrence(
+  dateCond,
+  from: string,
+  isPaid: (date: string) => boolean,
+) {
+  let date: string | null = from;
+  let skips = 0;
+  while (date != null && isPaid(date)) {
+    date = getNextDateAfter(dateCond, date);
+    skips++;
+  }
+  return { date, skips };
+}
+
 type ScheduleRuleOptions = IRuleOptions & {
   frequency: string;
   interval?: number;

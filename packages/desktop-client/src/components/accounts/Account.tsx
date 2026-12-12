@@ -1648,17 +1648,28 @@ class AccountInternal extends PureComponent<
     ids: TransactionEntity['id'][],
   ) => {
     const scheduleIds = ids.map(id => id.split('/')[1]);
+    // Post in date order: the server pays the earliest unpaid date first.
+    const occurrences = ids
+      // Preview ids are `preview/<schedule_id>/<date>`
+      .map(id => {
+        const [, scheduleId, date] = id.split('/');
+        return { id: scheduleId, date };
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
 
     switch (name) {
       case 'post-transaction':
-        for (const id of scheduleIds) {
-          await send('schedule/post-transaction', { id });
+        for (const occurrence of occurrences) {
+          await send('schedule/post-transaction', occurrence);
         }
         void this.refetchTransactions();
         break;
       case 'post-transaction-today':
-        for (const id of scheduleIds) {
-          await send('schedule/post-transaction', { id, today: true });
+        for (const occurrence of occurrences) {
+          await send('schedule/post-transaction', {
+            ...occurrence,
+            today: true,
+          });
         }
         void this.refetchTransactions();
         break;
