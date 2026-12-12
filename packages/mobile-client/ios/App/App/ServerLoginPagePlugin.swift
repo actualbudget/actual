@@ -126,7 +126,8 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
             request.httpBody = Data(base64Encoded: body)
         }
         let task = session.dataTask(with: request) { data, response, error in
-            guard let response = response as? HTTPURLResponse else {
+            // A reply that broke off midway comes with both headers and an error.
+            guard error == nil, let response = response as? HTTPURLResponse else {
                 call.reject("The request failed", nil, error)
                 return
             }

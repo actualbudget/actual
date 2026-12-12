@@ -113,6 +113,13 @@ handlers['set-server-url'] = async function ({
   const relayedOrigin = setRelayedOrigin(
     url != null && (isBehindLoginPage || isRelayed(url)) ? url : null,
   );
+  // For when the server turns out not to be usable. Left alone when another
+  // change of server came in meanwhile, which then has the say.
+  function restoreRelay() {
+    if (getRelayedOrigin() === relayedOrigin) {
+      setRelayedOrigin(previousRelayedOrigin);
+    }
+  }
 
   if (url == null) {
     await asyncStorage.removeItem('user-token');
@@ -121,15 +128,25 @@ handlers['set-server-url'] = async function ({
 
     if (validate) {
       // Validate the server is running
-      const result = await runHandler(handlers['subscribe-needs-bootstrap'], {
-        url,
-      });
+      let result;
+      try {
+        result = await runHandler(handlers['subscribe-needs-bootstrap'], {
+          url,
+        });
+      } catch (e) {
+        restoreRelay();
+        throw e;
+      }
       if ('error' in result) {
-        setRelayedOrigin(previousRelayedOrigin);
+        restoreRelay();
         return { error: result.error };
       }
     }
   }
+
+  // Again, in case another change of server came in during the validation:
+  // what is in use has to match what is saved below.
+  setRelayedOrigin(relayedOrigin);
 
   if (relayedOrigin === null) {
     await asyncStorage.removeItem('server-fetch-relay-origin');

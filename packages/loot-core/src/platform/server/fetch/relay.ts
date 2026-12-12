@@ -90,6 +90,7 @@ export async function relayedFetch(
   // Only for its URL, method, headers and signal: the body is encoded from
   // what the caller passed, which saves copying it in and out of the request.
   const request = new Request(input, { ...options, body: undefined });
+  request.signal.throwIfAborted();
   const id = String(++lastId);
   const onAbort = () =>
     pending

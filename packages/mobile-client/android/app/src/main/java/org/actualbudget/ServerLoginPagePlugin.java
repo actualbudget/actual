@@ -43,6 +43,8 @@ import java.util.concurrent.Executors;
 public class ServerLoginPagePlugin extends Plugin {
 
     private static final int CONNECT_TIMEOUT_MS = 30000;
+    // Long enough for the slowest requests the app makes, as on iOS.
+    private static final int READ_TIMEOUT_MS = 600000;
 
     // Capacitor runs every plugin call on one thread, which a slow request
     // would hold up.
@@ -136,6 +138,7 @@ public class ServerLoginPagePlugin extends Plugin {
                 connection = (HttpURLConnection) new URL(call.getString("url")).openConnection();
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                connection.setReadTimeout(READ_TIMEOUT_MS);
                 connection.setRequestMethod(call.getString("method", "GET"));
                 JSObject headers = call.getObject("headers", new JSObject());
                 for (Iterator<String> names = headers.keys(); names.hasNext(); ) {

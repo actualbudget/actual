@@ -89,4 +89,13 @@ describe('fetch relay', () => {
 
     await expect(response).rejects.toThrow('aborted');
   });
+
+  it('does not send a request that was aborted beforehand', async () => {
+    await expect(
+      relayedFetch('https://budget.example.org/sync', {
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(connection.send).not.toHaveBeenCalled();
+  });
 });

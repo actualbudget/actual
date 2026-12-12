@@ -27,6 +27,9 @@ type ServerLoginPagePlugin = {
 const ServerLoginPage =
   registerPlugin<ServerLoginPagePlugin>('ServerLoginPage');
 
+// How long finding out about a login page may hold up the error it explains.
+const DETECTION_TIMEOUT_MS = 10_000;
+
 function needsBootstrapUrl(serverUrl: string) {
   return serverUrl.replace(/\/+$/, '') + '/account/needs-bootstrap';
 }
@@ -49,10 +52,15 @@ export function isServerBehindLoginPage(url: string) {
   // that means the web view's request was turned away, also when the reply is
   // Actual's: that is a login page the user is still signed in to.
   if (Platform.isNativeMobileApp) {
-    return requestNeedsBootstrap(url).then(
-      () => true,
-      () => false,
-    );
+    return Promise.race([
+      requestNeedsBootstrap(url).then(
+        () => true,
+        () => false,
+      ),
+      new Promise<boolean>(resolve =>
+        setTimeout(() => resolve(false), DETECTION_TIMEOUT_MS),
+      ),
+    ]);
   }
   // The desktop app's requests are not made by a browser, and a page's own
   // server is not behind a login page the page got past.
@@ -62,6 +70,7 @@ export function isServerBehindLoginPage(url: string) {
   return fetch(needsBootstrapUrl(url), {
     mode: 'no-cors',
     cache: 'no-store',
+    signal: AbortSignal.timeout(DETECTION_TIMEOUT_MS),
   }).then(
     response => response.type === 'opaque',
     () => false,
@@ -112,10 +121,12 @@ let hasDeclinedSignIn = false;
 export function signInToServerLoginPage(serverUrl: string) {
   signIn ??= (async () => {
     let isSignedIn = false;
+    let isOpen = true;
     const listener = await ServerLoginPage.addListener(
       'pageLoaded',
       async () => {
-        if (await isPastLoginPage(serverUrl)) {
+        // A check that ends after its page closed must not close a later one.
+        if ((await isPastLoginPage(serverUrl)) && isOpen) {
           isSignedIn = true;
           void ServerLoginPage.close();
         }
@@ -123,6 +134,7 @@ export function signInToServerLoginPage(serverUrl: string) {
     );
     try {
       await ServerLoginPage.open({ url: serverUrl });
+      isOpen = false;
       // Closed by the user: the last page may not have been checked yet.
       isSignedIn ||= await isPastLoginPage(serverUrl);
       hasDeclinedSignIn = !isSignedIn;

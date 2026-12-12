@@ -55,7 +55,11 @@ A login page also blocks anything else that talks to the server directly, such a
   - `/gocardless`, `/simplefin`, `/pluggyai`, `/akahu` and `/enablebanking` (only needed for bank sync)
   - `/cors-proxy` (only needed if you enabled it)
 
-  Actual still checks your password or OpenID sign-in on these addresses, so your budget stays protected. How to skip the login page depends on the tool. In Authentik, for example, it is the _Unauthenticated Paths_ setting of the proxy provider.
+  Actual still checks your password or OpenID sign-in before it gives access to your budget on these addresses. How to skip the login page depends on the tool. In Authentik, for example, it is the _Unauthenticated Paths_ setting of the proxy provider.
+
+  :::caution
+  Set your server password in Actual before you let these addresses skip the login page. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server.
+  :::
 
 ## CADDY
 
