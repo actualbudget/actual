@@ -10,7 +10,7 @@ beforeEach(async () => {
 });
 
 describe('amountDecimalPlaces preference', () => {
-  it('allows setting and changing native precision even when data exists', async () => {
+  it('changes native precision only while the budget has no transactions', async () => {
     await handlers['preferences/save']({
       id: 'amountDecimalPlaces',
       value: '0',
@@ -31,16 +31,44 @@ describe('amountDecimalPlaces preference', () => {
       amount: 1234,
     });
 
+    await expect(
+      handlers['preferences/save']({
+        id: 'amountDecimalPlaces',
+        value: '2',
+      }),
+    ).rejects.toThrow(/transactions/);
+    expect(getStoredDecimalPlaces()).toBe(3);
+
+    // Saving the current precision still succeeds
     await handlers['preferences/save']({
       id: 'amountDecimalPlaces',
-      value: '2',
+      value: '3',
     });
-    expect(getStoredDecimalPlaces()).toBe(2);
 
-    // Existing stored rows remain untouched so discrepancies can be reconciled
     const tx = await db.getTransaction('tx-1');
     expect(tx?.amount).toBe(1234);
   });
+
+  it.each([
+    ['budgeted amount', 'reflect_budgets', 500, null],
+    ['goal', 'zero_budgets', 0, 500],
+  ])(
+    'keeps native precision once the budget has a %s',
+    async (_, table, amount, goal) => {
+      db.runQuery(
+        `INSERT INTO ${table} (id, month, category, amount, goal) VALUES ('202601-cat', 202601, 'cat', ?, ?)`,
+        [amount, goal],
+      );
+
+      await expect(
+        handlers['preferences/save']({
+          id: 'amountDecimalPlaces',
+          value: '0',
+        }),
+      ).rejects.toThrow(/goals/);
+      expect(getStoredDecimalPlaces()).toBe(2);
+    },
+  );
 
   it('rejects invalid amountDecimalPlaces values', async () => {
     await expect(

@@ -15,6 +15,7 @@ import { getServer } from '#server/server-config';
 import { addSyncListener } from '#server/sync';
 import { undoable } from '#server/undo';
 import {
+  getStoredDecimalPlaces,
   parseStoredDecimalPlaces,
   setStoredDecimalPlaces,
   stringToInteger,
@@ -91,6 +92,21 @@ async function saveSyncedPrefs({
       String(nextPrecision) !== value
     ) {
       throw new Error(`Invalid amountDecimalPlaces value: ${value}`);
+    }
+    // Stored amounts are not rescaled, so a new scale would misread them
+    if (
+      nextPrecision !== getStoredDecimalPlaces() &&
+      (db.firstSync('SELECT 1 FROM transactions WHERE tombstone = 0 LIMIT 1') ||
+        db.firstSync(
+          'SELECT 1 FROM zero_budgets WHERE amount != 0 OR goal IS NOT NULL LIMIT 1',
+        ) ||
+        db.firstSync(
+          'SELECT 1 FROM reflect_budgets WHERE amount != 0 OR goal IS NOT NULL LIMIT 1',
+        ))
+    ) {
+      throw new Error(
+        'amountDecimalPlaces cannot change once the budget has transactions, budgeted amounts or goals',
+      );
     }
 
     await db.update('preferences', {
