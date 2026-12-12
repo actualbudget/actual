@@ -13,6 +13,29 @@ In our examples, the Actual Server should be published under the domain **budget
 The **basic configurations** provided here are only suggestions for implementing a reverse proxy configuration. Additional security mechanisms should then be activated/implemented for the tool selected in each case.
 :::
 
+## Login Pages in Front of Actual
+
+Some reverse proxy setups show a login page before anything behind them can be reached. This is often called _forward auth_, and is offered by tools such as [Authentik](https://goauthentik.io/), [Authelia](https://www.authelia.com/) and Cloudflare Access.
+
+This works when you open Actual in a web browser, because the browser shows the login page and remembers that you signed in. The mobile apps cannot do that. Every request they send to your server is answered by the login page instead of by Actual, so connecting fails with a message that a login page protects the server. The same happens to anything else that talks to the server directly, such as the [API](../api/index.md).
+
+There are two ways to make the apps work:
+
+- **Let Actual handle the sign-in.** Remove the login page from in front of Actual, and set up your sign-in tool as an [OpenID provider](oauth-auth.md) for Actual instead. The apps then open your web browser to sign in. If you are already signed in there, you are logged in right away.
+- **Keep the login page for the website only.** Configure your reverse proxy or sign-in tool so that the addresses the apps use skip the login page. These are all addresses that start with one of the following:
+  - `/sync`
+  - `/account`
+  - `/api-keys`
+  - `/admin`
+  - `/openid`
+  - `/secret`
+  - `/info`
+  - `/mode`
+  - `/gocardless`, `/simplefin`, `/pluggyai`, `/akahu` and `/enablebanking` (only needed for bank sync)
+  - `/cors-proxy` (only needed if you enabled it)
+
+  Actual still checks your password or OpenID sign-in on these addresses, so your budget stays protected. How to skip the login page depends on the tool. In Authentik, for example, it is the _Unauthenticated Paths_ setting of the proxy provider.
+
 ## CADDY
 
 Below is an example `Caddyfile` that you can use to configure Caddy and Actual Server using Docker. Caddy is an easy reverse proxy to use since it automatically obtains and renews SSL certificates for you.
