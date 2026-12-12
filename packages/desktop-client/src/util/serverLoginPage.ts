@@ -17,17 +17,18 @@
 const DETECTION_TIMEOUT_MS = 10_000;
 
 export async function isServerBehindLoginPage(url: string) {
+  // Not `AbortSignal.timeout`, which iOS 15 lacks.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DETECTION_TIMEOUT_MS);
   try {
     const response = await fetch(
       url.replace(/\/+$/, '') + '/account/needs-bootstrap',
-      {
-        mode: 'no-cors',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(DETECTION_TIMEOUT_MS),
-      },
+      { mode: 'no-cors', cache: 'no-store', signal: controller.signal },
     );
     return response.type === 'opaque';
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
