@@ -416,6 +416,8 @@ export function buildSankeyData(
   const toolTipInfoMap = groupOtherCategories(
     graph,
     categoryPercentage,
+    layerFrom,
+    layerTo,
     maxNodesPerLayer,
   );
   const sortedGraph = sortGraph(graph, categorySort, categories);
@@ -1517,6 +1519,8 @@ function canReuseLayoutAfterMerge(
 function groupOtherCategories(
   graph: Graph,
   categoryPercentage: number,
+  layerFrom: GraphLayer,
+  layerTo: GraphLayer,
   maxNodesPerLayer?: number,
 ): TooltipInfoMap {
   const toolTipInfoMap: TooltipInfoMap = new Map();
@@ -1651,6 +1655,9 @@ function groupOtherCategories(
         const layoutGraph = cloneGraph(graph);
         cleanUpNodes(layoutGraph);
         addHiddenNodes(layoutGraph);
+        // Only rendered layers should count against the height limit. Keep the
+        // full graph intact for totals, scopes, and the actual merge operation.
+        filterGraphByLayers(layoutGraph, layerFrom, layerTo);
         const layers = getComputedNodeLayers(layoutGraph);
         const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
 
@@ -1686,7 +1693,19 @@ function groupOtherCategories(
         if (nodes.length <= maxNodesPerLayer) {
           continue;
         }
-        const ordinaryNodes = nodes.filter(isGroupableNode);
+        const ordinaryNodes = nodes.filter(key => {
+          if (!isGroupableNode(key)) {
+            return false;
+          }
+
+          const node = graph.get(key);
+          // Budgeted income nodes can carry a negative flow without the
+          // isNegative flag; only positive inflows can join the positive Other.
+          const isBudgetedIncome =
+            node?.type === GraphLayers.IncomeCategory &&
+            node.to.has(SpecialNodeKeys.AvailableIncome);
+          return !isBudgetedIncome || nodeValue(key) > 0;
+        });
         if (ordinaryNodes.length === 0) {
           continue;
         }

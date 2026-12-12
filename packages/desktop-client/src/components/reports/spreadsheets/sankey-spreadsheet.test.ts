@@ -2061,6 +2061,143 @@ describe('sankey-spreadsheet', () => {
       expect(nodeKeys).not.toContain('single-category');
     });
 
+    it('does not group negative Budgeted income to meet the height limit', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'income-negative', GraphLayers.IncomeCategory, 'Negative');
+      addNode(graph, 'income-large', GraphLayers.IncomeCategory, 'Large');
+      addNode(graph, 'income-small-a', GraphLayers.IncomeCategory, 'Small A');
+      addNode(graph, 'income-small-b', GraphLayers.IncomeCategory, 'Small B');
+      addNode(
+        graph,
+        'available_income',
+        GraphLayers.Account,
+        'Available funds',
+      );
+      addValueToLink(graph, 'income-negative', 'available_income', -10);
+      addValueToLink(graph, 'income-large', 'available_income', 90);
+      addValueToLink(graph, 'income-small-a', 'available_income', 1);
+      addValueToLink(graph, 'income-small-b', 'available_income', 2);
+
+      expect(graph.get('income-negative')?.isNegative).toBeUndefined();
+      const sankeyData = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.IncomeCategory,
+        GraphLayers.Account,
+        3,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      const otherLink = sankeyData.links.find(
+        link =>
+          link.source === otherIndex &&
+          nodeKeys[link.target] === 'available_income',
+      );
+
+      expect(nodeKeys).toContain('income-negative');
+      expect(nodeKeys).toContain('income-large');
+      expect(nodeKeys).not.toContain('income-small-a');
+      expect(nodeKeys).not.toContain('income-small-b');
+      expect(otherLink?.value).toBe(3);
+    });
+
+    it('plans height grouping within the selected layer range and keeps scopes', () => {
+      const graph = createTransactionsGraph([
+        {
+          accountName: 'Checking',
+          accountId: 'account',
+          categoryGroup: 'Income',
+          categoryGroupId: 'income-group',
+          category: 'Salary with payee',
+          categoryId: 'income-with-payee',
+          value: 40,
+          isIncome: true,
+          isNegative: false,
+          payeeName: 'Employer',
+          payeeId: 'employer',
+        },
+        {
+          accountName: 'Checking',
+          accountId: 'account',
+          categoryGroup: 'Income',
+          categoryGroupId: 'income-group',
+          category: 'Salary without payee',
+          categoryId: 'income-without-payee',
+          value: 60,
+          isIncome: true,
+          isNegative: false,
+          payeeName: '',
+          payeeId: '',
+        },
+      ]);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.IncomeCategory,
+        GraphLayers.Account,
+        1,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      const accountIndex = nodeKeys.indexOf('account');
+      const otherLink = sankeyData.links.find(
+        link => link.source === otherIndex && link.target === accountIndex,
+      );
+
+      expect(nodeKeys).toContain('income_category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('income-with-payee');
+      expect(nodeKeys).not.toContain('income-without-payee');
+      expect(otherLink?.value).toBe(100);
+      expect(otherLink?.drilldowns?.[0].transactionScopes).toEqual(
+        expect.arrayContaining([
+          {
+            accountId: 'account',
+            categoryId: 'income-with-payee',
+            payeeId: 'employer',
+          },
+          {
+            accountId: 'account',
+            categoryId: 'income-without-payee',
+            payeeId: null,
+          },
+        ]),
+      );
+    });
+
+    it('counts height columns after excluding parent layers from the plan', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
+      addNode(
+        graph,
+        'account-transfer',
+        GraphLayers.Account,
+        'Transfer account',
+      );
+      addNode(graph, 'budget-a', GraphLayers.Budget, 'Budget A');
+      addNode(graph, 'budget-b', GraphLayers.Budget, 'Budget B');
+      addValueToLink(graph, 'account-root', 'account-transfer', 1);
+      addValueToLink(graph, 'account-root', 'budget-a', 10);
+      addValueToLink(graph, 'account-transfer', 'budget-b', 20);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Budget,
+        GraphLayers.Budget,
+        1,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).toEqual(['budget__OTHER_BUCKET']);
+    });
+
     it('places Other last after account-layer alignment', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
