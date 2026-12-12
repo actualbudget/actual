@@ -14,6 +14,59 @@ import {
 
 type PresetRange = readonly [string, string, TimeFrame['mode']];
 
+// The time-frame mode each preset commits when selected. Two presets can
+// cover the same months — e.g. "1 year" and "Year to date" are both
+// January–December in December, as are "Last year" and "Prior year to date"
+// — so the range alone cannot tell which one is active; the mode can.
+const PRESET_TIME_FRAME_MODES: Record<string, TimeFrame['mode']> = {
+  'next-month': 'static',
+  'next-3-months': 'static',
+  'next-6-months': 'static',
+  'next-year': 'static',
+  'all-future': 'static',
+  '1-month': 'sliding-window',
+  '3-months': 'sliding-window',
+  '6-months': 'sliding-window',
+  '1-year': 'sliding-window',
+  'year-to-date': 'yearToDate',
+  'last-month': 'lastMonth',
+  'last-year': 'lastYear',
+  'prior-year-to-date': 'priorYearToDate',
+  'current-quarter': 'currentQuarter',
+  'previous-quarter': 'previousQuarter',
+  'all-time': 'full',
+};
+
+/**
+ * Find the key of the preset behind a (start, end, mode) triple, for
+ * highlighting it in the date picker. A lone range match wins; when several
+ * presets cover the same range, only the one whose committed mode matches
+ * `mode` is active, and none is when the mode matches none of them (e.g. a
+ * hand-picked range that happens to coincide with two presets).
+ */
+export function getActivePresetKey(
+  presets: DateRangePreset[],
+  start: string,
+  end: string,
+  mode?: TimeFrame['mode'],
+): string | null {
+  const matches = presets.filter(preset => {
+    const [presetStart, presetEnd] = preset.getRange();
+    return presetStart === start && presetEnd === end;
+  });
+  if (matches.length === 0) {
+    return null;
+  }
+  if (matches.length === 1) {
+    return matches[0].key;
+  }
+  const byMode = matches.filter(
+    preset =>
+      mode !== undefined && PRESET_TIME_FRAME_MODES[preset.key] === mode,
+  );
+  return byMode.length === 1 ? byMode[0].key : null;
+}
+
 type BuildDateRangePresetsOptions = {
   t: (text: string) => string;
   onSelectRange: (range: PresetRange) => void;
