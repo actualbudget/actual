@@ -81,6 +81,8 @@ async function needsBootstrap({ url }: { url?: string } = {}) {
         displayName: string;
         active: boolean;
       }>;
+      // Older servers don't send this; they ask whenever they list a password.
+      firstOpenIdLoginNeedsPassword?: boolean;
       multiuser: boolean;
     };
   };
@@ -91,11 +93,16 @@ async function needsBootstrap({ url }: { url?: string } = {}) {
     return { error: 'parse-failure' };
   }
 
+  const availableLoginMethods = res.data.availableLoginMethods || [
+    { method: 'password', active: true, displayName: 'Password' },
+  ];
+
   return {
     bootstrapped: res.data.bootstrapped,
-    availableLoginMethods: res.data.availableLoginMethods || [
-      { method: 'password', active: true, displayName: 'Password' },
-    ],
+    availableLoginMethods,
+    firstOpenIdLoginNeedsPassword:
+      res.data.firstOpenIdLoginNeedsPassword ??
+      availableLoginMethods.some(method => method.method === 'password'),
     multiuser: res.data.multiuser || false,
     hasServer: true,
   };

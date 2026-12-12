@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getAccountDb, getLoginMethod, getServerPrefs } from './account-db';
 import { bootstrapPassword, checkPassword } from './accounts/password';
 import { handlers as app, authRateLimiter } from './app-account';
+import { config } from './load-config';
 
 const ADMIN_ROLE = 'ADMIN';
 const BASIC_ROLE = 'BASIC';
@@ -44,6 +45,11 @@ const insertAuthRow = (method, active, extraData = null) => {
 
 const clearAuth = () => {
   getAccountDb().mutate('DELETE FROM auth');
+};
+
+const enforceOpenId = () => {
+  config.set('enforceOpenId', true);
+  onTestFinished(() => config.set('enforceOpenId', false));
 };
 
 beforeEach(() => {
@@ -273,6 +279,38 @@ describe('/login', () => {
     expect(res.statusCode).toEqual(200);
     expect(res.body).toHaveProperty('status', 'ok');
     expect(res.body.data).toHaveProperty('token');
+  });
+
+  it('should keep password login when OpenID is enforced but not enabled', async () => {
+    enforceOpenId();
+    await bootstrapPassword('testpassword');
+
+    const res = await request(app)
+      .post('/login')
+      .send({ loginMethod: 'password', password: 'testpassword' });
+
+    expect(res.statusCode).toEqual(200);
+    expect(res.body.data).toHaveProperty('token');
+  });
+
+  it('should refuse password login when OpenID is enforced', async () => {
+    enforceOpenId();
+    await bootstrapPassword('testpassword');
+    insertAuthRow('openid', 1);
+    getAccountDb().mutate(
+      "UPDATE auth SET active = 0 WHERE method = 'password'",
+    );
+    const sessionCount = () =>
+      getAccountDb().first('SELECT count(*) AS count FROM sessions').count;
+    const before = sessionCount();
+
+    const res = await request(app)
+      .post('/login')
+      .send({ loginMethod: 'password', password: 'testpassword' });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.body).toEqual({ status: 'error', reason: 'openid-enforced' });
+    expect(sessionCount()).toEqual(before);
   });
 
   it('should reject wrong password even when method is explicitly requested', async () => {
