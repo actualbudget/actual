@@ -28,20 +28,20 @@ The chart has two main view modes:
 
 ## Inspect Transactions
 
-In Spent view, click a node or flow that represents transactions to see them. On mobile, tap a node or flow to inspect it, then select **View transactions** when available.
+In Spent view, click a node or flow that represents transactions to see them. In the standalone report on mobile, tap a node or flow to inspect it, then select **View transactions** when available.
 
 ## Important Information
 
 - A Sankey chart cannot directly represent negative numbers. In some cases, such as when funds are reallocated from categories with negative budgeting (e.g. using savings to cover overspending), the chart structure may differ from the main budget overview. As a result, some category totals and flows in this diagram may not exactly match the summary figures elsewhere in the app.
 - Nodes below the selected grouping threshold are grouped into an **Other** node within their layer, except when a node is the only eligible node below the threshold.
-- The chart also groups smaller nodes as needed to fit the available vertical space, even when **No percentage grouping** is selected. On desktop, hover an **Other** flow to see which nodes it contains and their values. On mobile, tap an **Other** node to see its total, or tap a flow to see its total and any available member breakdown.
-- On desktop, when **Show as percentages** is enabled, node labels show each node's share of its layer's value instead of monetary values. Account percentages use the total across account nodes. In the standalone report on mobile, the **Options** menu does not include this control and numeric node labels are hidden. Dashboard Sankey widgets can still show numeric labels on mobile when their saved **Show as percentages** setting is enabled.
+- The chart also groups smaller nodes as needed to fit the available vertical space, even when **No percentage grouping** is selected. On desktop, hover an **Other** flow to see which nodes it contains and their values. In the standalone report on mobile, tap an **Other** node to see its total, or tap a flow to see its total and any available member breakdown.
+- On desktop, when **Show as percentages** is enabled, node labels show each node's share of its layer's value instead of monetary values. Account percentages use the total across account nodes. In the standalone report on mobile, the **Options** menu does not include this control and numeric node labels are hidden. Dashboard widgets show amounts or percentages based on the saved setting. Open the standalone report to inspect flows or view transactions.
 - In Budgeted view, filters on fields other than Category and Category group are ignored. The report displays a warning when this happens.
 
 ## Quick Troubleshooting
 
 - **No flows visible**: verify the date range and filters include the transactions or budgeted amounts you want to see, and that accounts and categories are present.
-- **Small flows grouped into "Other"**: lower the grouping threshold or choose **No percentage grouping** to disable percentage grouping. If nodes are still grouped to fit the available space, make the chart area taller to reveal more nodes. On desktop, hover the **Other** flow to see a breakdown of the grouped items. On mobile, tapping an **Other** node shows only the total; tapping a flow shows any available member breakdown.
+- **Small flows grouped into "Other"**: lower the grouping threshold or choose **No percentage grouping** to disable percentage grouping. If nodes are still grouped to fit the available space, make the chart area taller to reveal more nodes. On desktop, hover the **Other** flow to see a breakdown of the grouped items. In the standalone report on mobile, tapping an **Other** node shows only the total; tapping a flow shows any available member breakdown.
 - **Per-account details hidden when accounts are grouped**: if the **Group accounts in Spent view** option is enabled the Sankey will collapse individual accounts into a single "Income/All accounts" node. Disable that option to see per‑account flows.
 
 ## Related
