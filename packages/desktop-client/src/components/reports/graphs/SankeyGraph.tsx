@@ -63,6 +63,7 @@ type SankeyLinkPayload = {
   value: number;
   color?: string;
   drilldowns?: SankeyNodeDrilldown[];
+  tooltipInfo?: Array<{ name: string; value: number }>;
 };
 
 type SankeyInspection = {
@@ -70,6 +71,7 @@ type SankeyInspection = {
   value: number;
   inflow?: number;
   outflow?: number;
+  breakdown?: Array<{ name: string; value: number }>;
   drilldowns: SankeyNodeDrilldown[];
   trigger?: SVGElement;
   focusOnOpen?: boolean;
@@ -83,12 +85,23 @@ function linkKey(source: { key: string }, target: { key: string }) {
 
 function handleActivationKey(
   event: KeyboardEvent<SVGElement>,
-  action: (trigger: SVGElement) => void,
+  action: (trigger: SVGElement, focusOnOpen: boolean) => void,
 ) {
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault();
-    action(event.currentTarget);
+    action(event.currentTarget, true);
   }
+}
+
+function restoreFocusToChartControl(
+  trigger: SVGElement | undefined,
+  viewport: HTMLDivElement | null,
+) {
+  if (trigger?.isConnected && trigger.tabIndex >= 0) {
+    trigger.focus();
+    return;
+  }
+  viewport?.querySelector<SVGElement>('[role="button"][tabindex="0"]')?.focus();
 }
 
 type SankeyLinkProps = {
@@ -151,13 +164,14 @@ function SankeyLink({
   const canActivate = Boolean(
     onInspect || (onDrilldownClick && drilldowns.length > 0),
   );
-  const handleActivate = (trigger?: SVGElement) =>
+  const handleActivate = (trigger?: SVGElement, focusOnOpen = false) =>
     onInspect
       ? onInspect({
           name: `${payload.source.name ?? ''} → ${payload.target.name ?? ''}`,
           value: payload.value,
+          breakdown: payload.tooltipInfo,
           drilldowns,
-          ...(trigger ? { trigger, focusOnOpen: true } : {}),
+          ...(trigger ? { trigger, focusOnOpen } : {}),
         })
       : onDrilldownClick && drilldowns.length > 0
         ? onDrilldownClick(drilldowns)
@@ -185,7 +199,7 @@ function SankeyLink({
           ? `${payload.source.name || payload.source.key} → ${payload.target.name || payload.target.key}`
           : undefined
       }
-      onClick={() => handleActivate()}
+      onClick={event => handleActivate(event.currentTarget)}
       onKeyDown={
         canActivate
           ? event => handleActivationKey(event, handleActivate)
@@ -207,6 +221,7 @@ type SankeyNodeProps = {
   containerWidth: number;
   phase: 'waiting' | 'animating' | 'done';
   showPercentages?: boolean;
+  showNumericLabels: boolean;
   isCompact: boolean;
   color?: string;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
@@ -223,6 +238,7 @@ function SankeyNode({
   containerWidth,
   phase,
   showPercentages,
+  showNumericLabels,
   isCompact,
   onDrilldownClick,
   onInspect,
@@ -239,7 +255,7 @@ function SankeyNode({
   const isOut = x + width + 6 > containerWidth;
   const { drilldown } = payload;
   const canActivate = Boolean(onInspect || (onDrilldownClick && drilldown));
-  const handleActivate = (trigger?: SVGElement) =>
+  const handleActivate = (trigger?: SVGElement, focusOnOpen = false) =>
     onInspect
       ? onInspect({
           name: payload.name ?? '',
@@ -247,7 +263,7 @@ function SankeyNode({
           inflow: payload.inflow,
           outflow: payload.outflow,
           drilldowns: drilldown ? [drilldown] : [],
-          ...(trigger ? { trigger, focusOnOpen: true } : {}),
+          ...(trigger ? { trigger, focusOnOpen } : {}),
         })
       : onDrilldownClick && drilldown
         ? onDrilldownClick([drilldown])
@@ -295,7 +311,7 @@ function SankeyNode({
       role={canActivate ? 'button' : undefined}
       tabIndex={canActivate ? 0 : undefined}
       aria-label={canActivate ? name || payload.key : undefined}
-      onClick={() => handleActivate()}
+      onClick={event => handleActivate(event.currentTarget)}
       onKeyDown={
         canActivate
           ? event => handleActivationKey(event, handleActivate)
@@ -307,7 +323,7 @@ function SankeyNode({
       <Rectangle x={x} y={y} width={width} height={height} fill={fillColor} />
       {isCompact && label !== name && <title>{name}</title>}
       {renderText(label, height / 2 + (isCompact ? 4 : 0), isCompact ? 12 : 13)}
-      {!isCompact &&
+      {showNumericLabels &&
         renderText(
           showPercentages && payload.percentageLabel
             ? payload.percentageLabel
@@ -342,11 +358,14 @@ export function SankeyGraph({
   const privacyMode = usePrivacyMode();
   const { isNarrowWidth } = useResponsive();
   const format = useFormat();
+  const showNumericLabels =
+    !isNarrowWidth || (showPercentages && !enableMobileInspection);
   const [inspection, setInspection] = useState<
     (SankeyInspection & { data: SankeyData }) | null
   >(null);
   const viewTransactionsRef = useRef<HTMLButtonElement | null>(null);
   const closeInspectionRef = useRef<HTMLButtonElement | null>(null);
+  const inspectionPanelHadFocus = useRef(false);
   const canViewInspectionTransactions = Boolean(
     onDrilldownClick && inspection?.drilldowns.length,
   );
@@ -355,18 +374,33 @@ export function SankeyGraph({
   >(null);
 
   useEffect(() => {
-    if (inspection?.data !== data || !inspection.focusOnOpen) return;
+    if (
+      !isNarrowWidth ||
+      !enableMobileInspection ||
+      inspection?.data !== data ||
+      !inspection.focusOnOpen
+    ) {
+      return;
+    }
     const firstAction = canViewInspectionTransactions
       ? viewTransactionsRef.current
       : closeInspectionRef.current;
     firstAction?.focus();
-  }, [canViewInspectionTransactions, data, inspection]);
+  }, [
+    canViewInspectionTransactions,
+    data,
+    enableMobileInspection,
+    inspection,
+    isNarrowWidth,
+  ]);
 
   function closeInspection() {
-    const trigger = inspection?.focusOnOpen ? inspection.trigger : undefined;
+    const trigger = inspection?.trigger;
+    const shouldRestoreFocus = inspectionPanelHadFocus.current;
     setInspection(null);
-    if (trigger?.isConnected) {
-      trigger.focus();
+    inspectionPanelHadFocus.current = false;
+    if (shouldRestoreFocus) {
+      restoreFocusToChartControl(trigger, viewportEl);
     }
   }
 
@@ -376,6 +410,22 @@ export function SankeyGraph({
   // is tracked as state because AutoSizer renders it on a later tick, so a
   // useRef-based observer would attach before the element exists.
   const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
+  const inspectionModeActive = isNarrowWidth && enableMobileInspection;
+
+  useEffect(() => {
+    if (!inspection || (inspectionModeActive && inspection.data === data)) {
+      return;
+    }
+
+    const trigger = inspection.trigger;
+    const shouldRestoreFocus = inspectionPanelHadFocus.current;
+    setInspection(null);
+    inspectionPanelHadFocus.current = false;
+    if (shouldRestoreFocus) {
+      restoreFocusToChartControl(trigger, viewportEl);
+    }
+  }, [data, inspection, inspectionModeActive, viewportEl]);
+
   const [phase, setPhase] = useState<'waiting' | 'animating' | 'done'>(
     'waiting',
   );
@@ -423,6 +473,7 @@ export function SankeyGraph({
                     containerWidth={width}
                     phase={phase}
                     showPercentages={showPercentages}
+                    showNumericLabels={showNumericLabels}
                     isCompact={isNarrowWidth}
                     onDrilldownClick={onDrilldownClick}
                     onInspect={
@@ -610,6 +661,21 @@ export function SankeyGraph({
               inspection?.data === data && (
                 <div
                   aria-live="polite"
+                  onFocusCapture={() => {
+                    inspectionPanelHadFocus.current = true;
+                  }}
+                  onBlurCapture={event => {
+                    const nextTarget = event.relatedTarget;
+                    if (
+                      event.currentTarget.isConnected &&
+                      !(
+                        nextTarget instanceof Node &&
+                        event.currentTarget.contains(nextTarget)
+                      )
+                    ) {
+                      inspectionPanelHadFocus.current = false;
+                    }
+                  }}
                   style={{
                     position: 'fixed',
                     left: 8,
@@ -635,6 +701,42 @@ export function SankeyGraph({
                         format,
                         privacyMode ? t('Redacted Script') : undefined,
                       )
+                    ) : inspection.breakdown &&
+                      inspection.breakdown.length > 0 ? (
+                      <>
+                        {inspection.breakdown.map(item => (
+                          <AlignedText
+                            key={item.name}
+                            left={item.name}
+                            right={
+                              <FinancialText
+                                style={{
+                                  fontFamily: privacyMode
+                                    ? t('Redacted Script')
+                                    : undefined,
+                                }}
+                              >
+                                {format(item.value, 'financial')}
+                              </FinancialText>
+                            }
+                          />
+                        ))}
+                        <AlignedText
+                          left={t('Total')}
+                          right={
+                            <FinancialText
+                              style={{
+                                fontFamily: privacyMode
+                                  ? t('Redacted Script')
+                                  : undefined,
+                              }}
+                            >
+                              {format(inspection.value, 'financial')}
+                            </FinancialText>
+                          }
+                          style={{ fontWeight: 600 }}
+                        />
+                      </>
                     ) : (
                       <FinancialText
                         style={{

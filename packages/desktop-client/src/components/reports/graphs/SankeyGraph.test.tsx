@@ -59,6 +59,7 @@ vi.mock('recharts', () => ({
           key: 'category',
           name: 'Long category name',
           value: 1234,
+          percentageLabel: '37.5%',
           drilldown: { field: 'category', id: 'category' },
         },
       })}
@@ -96,6 +97,10 @@ vi.mock('recharts', () => ({
           source: { key: 'payee', name: 'Long payee name' },
           target: { key: 'category', name: 'Long category name' },
           value: 567,
+          tooltipInfo: [
+            { name: 'Payee A', value: 123 },
+            { name: 'Payee B', value: 444 },
+          ],
           drilldowns: [{ field: 'payee', id: 'payee' }],
         },
       })}
@@ -276,6 +281,10 @@ describe('SankeyGraph mobile inspection', () => {
     expect(
       screen.getByText('Long payee name → Long category name'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Payee A')).toBeInTheDocument();
+    expect(screen.getByText('123')).toBeInTheDocument();
+    expect(screen.getByText('Payee B')).toBeInTheDocument();
+    expect(screen.getByText('444')).toBeInTheDocument();
     expect(screen.getByText('567')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'View transactions' }),
@@ -314,8 +323,46 @@ describe('SankeyGraph mobile inspection', () => {
     fireEvent.click(screen.getByText('Long cate..'));
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
 
+    const updatedData = { nodes: [], links: [] };
+    rerender(<SankeyGraph data={updatedData} enableMobileInspection />);
+    expect(
+      screen.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+
+    rerender(<SankeyGraph data={data} enableMobileInspection />);
+    expect(
+      screen.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('clears inspection and restores focus when mobile inspection ends', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SankeyGraph
+        data={data}
+        enableMobileInspection
+        onDrilldownClick={vi.fn()}
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    expect(
+      screen.getByRole('button', { name: 'View transactions' }),
+    ).toHaveFocus();
+
+    rerender(<SankeyGraph data={data} onDrilldownClick={vi.fn()} />);
+    expect(trigger).toHaveFocus();
+    expect(
+      screen.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+
     rerender(
-      <SankeyGraph data={{ nodes: [], links: [] }} enableMobileInspection />,
+      <SankeyGraph
+        data={data}
+        enableMobileInspection
+        onDrilldownClick={vi.fn()}
+      />,
     );
     expect(
       screen.queryByRole('button', { name: 'Close' }),
@@ -411,5 +458,16 @@ describe('SankeyGraph mobile inspection', () => {
     expect(
       screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
+    expect(screen.getByText('100')).toBeInTheDocument();
+  });
+
+  it('shows saved percentage labels on compact cards, but not inspection charts', () => {
+    const { rerender } = render(<SankeyGraph data={data} showPercentages />);
+    expect(screen.getByText('37.5%')).toBeInTheDocument();
+
+    rerender(
+      <SankeyGraph data={data} showPercentages enableMobileInspection />,
+    );
+    expect(screen.queryByText('37.5%')).not.toBeInTheDocument();
   });
 });
