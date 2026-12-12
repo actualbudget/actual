@@ -3,11 +3,37 @@ import { describe, expect, it } from 'vitest';
 import {
   buildBalanceForecastChartData,
   countForecastScheduledOccurrences,
-  getLowestChartDataPoint,
+  getLowestNominalPoint,
   getZeroCrossingGradientOffset,
 } from './balanceForecastChartData';
 
 describe('buildBalanceForecastChartData', () => {
+  it('discounts a rolling monthly point only through its last included day', () => {
+    const point = {
+      date: '2025-02-15',
+      balance: 11000,
+      accountId: 'checking',
+      accountName: 'Checking',
+      transactions: [],
+    };
+    const chartData = buildBalanceForecastChartData({
+      forecastData: {
+        dataPoints: [point],
+        lowestBalance: point,
+        forecastStartDate: '2025-02-01',
+        forecastEndDate: point.date,
+      },
+      start: '2025-02-01',
+      end: point.date,
+      granularity: 'Monthly',
+      inflation: { anchorDate: '2024-02-15', inflationRate: 0.1 },
+    });
+
+    expect(chartData).toEqual([
+      { date: '2025-02', balance: 10000, nominalBalance: 11000 },
+    ]);
+  });
+
   it('combines balances across accounts for monthly data', () => {
     const chartData = buildBalanceForecastChartData({
       forecastData: {
@@ -426,10 +452,10 @@ describe('getZeroCrossingGradientOffset', () => {
   });
 });
 
-describe('getLowestChartDataPoint', () => {
+describe('getLowestNominalPoint', () => {
   it('returns the lowest visible chart point', () => {
     expect(
-      getLowestChartDataPoint([
+      getLowestNominalPoint([
         { date: '2024-03', balance: 100 },
         { date: '2024-04', balance: -50 },
         { date: '2024-05', balance: 25 },
@@ -438,6 +464,6 @@ describe('getLowestChartDataPoint', () => {
   });
 
   it('returns undefined for empty chart data', () => {
-    expect(getLowestChartDataPoint([])).toBeUndefined();
+    expect(getLowestNominalPoint([])).toBeUndefined();
   });
 });
