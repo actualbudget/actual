@@ -8,7 +8,10 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { css } from '@emotion/css';
 
-import { CalculatorButtons } from '#components/common/CalculatorButtons';
+import {
+  CalculatorButtons,
+  keyHitAreaClassName,
+} from '#components/common/CalculatorButtons';
 import { hapticKeyPress } from '#util/haptics';
 
 export const CALCULATOR_KEYBOARD_HEIGHT = 'min(400px, max(320px, 50dvh))';
@@ -82,6 +85,9 @@ export const CalculatorKeyboard = memo(function CalculatorAmountInput({
       inert={!isOpenDebounced}
       data-calculator-open={isOpen || undefined}
       onBlur={onBlur}
+      // iOS moves focus on the mousedown that follows a tap, however long
+      // the finger was down. Nothing in the keypad takes focus from a tap.
+      onMouseDown={e => e.preventDefault()}
       style={{
         background: theme.modalBackground,
         borderColor: theme.tooltipBorder,
@@ -169,6 +175,7 @@ function NonFocusableButton({
   return (
     <Button
       variant={variant}
+      className={keyHitAreaClassName}
       style={{
         flex: 1,
         height: styles.mobileMinHeight,
