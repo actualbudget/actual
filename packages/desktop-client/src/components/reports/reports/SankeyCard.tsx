@@ -20,6 +20,7 @@ import {
   calculateTimeRange,
 } from '#components/reports/reportRanges';
 import {
+  getCategoryPercentage,
   getDefaultLayerRange,
   maxRenderableNodes,
 } from '#components/reports/reports/Sankey';
@@ -82,7 +83,7 @@ export function SankeyCard({
   );
   const mode = meta?.mode ?? 'spent';
 
-  const categoryPercentage = meta?.categoryPercentage ?? 1;
+  const categoryPercentage = getCategoryPercentage(meta);
 
   const [chartHeight, setChartHeight] = useState(0);
   const throttledSetChartHeight = useMemo(

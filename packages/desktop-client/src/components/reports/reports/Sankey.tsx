@@ -234,6 +234,13 @@ export function Sankey() {
 
 type GraphMode = 'budgeted' | 'spent';
 
+export function getCategoryPercentage(meta?: SankeyWidget['meta']): number {
+  // The old “Show up to” selector stored 100000 for “All”.
+  return (
+    meta?.categoryPercentage ?? (meta?.topNcategories === 100_000 ? 100 : 1)
+  );
+}
+
 export function maxRenderableNodes(chartHeight: number): number | undefined {
   if (chartHeight <= 0) {
     return undefined;
@@ -653,7 +660,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
   );
 
   const [categoryPercentage, setCategoryPercentage] = useState<number>(
-    widget?.meta?.categoryPercentage ?? 1,
+    getCategoryPercentage(widget?.meta),
   );
 
   const [chartHeight, setChartHeight] = useState(0);

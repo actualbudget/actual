@@ -5,8 +5,22 @@ import {
   buildPayeeCategoryPairCondition,
   buildSankeySelectionConditions,
   buildTransactionScopeCondition,
+  getCategoryPercentage,
   percentageOptionLabel,
 } from './Sankey';
+
+describe('getCategoryPercentage', () => {
+  it('preserves the legacy All setting unless a percentage was saved', () => {
+    const meta = { topNcategories: 100_000 };
+    expect(getCategoryPercentage(meta)).toBe(100);
+    expect(getCategoryPercentage({ ...meta, categoryPercentage: 5 })).toBe(5);
+  });
+
+  it('defaults to 1% for finite limits and new widgets', () => {
+    expect(getCategoryPercentage({ topNcategories: 15 })).toBe(1);
+    expect(getCategoryPercentage()).toBe(1);
+  });
+});
 
 describe('percentageOptionLabel', () => {
   it('formats grouping thresholds using the active locale', () => {
