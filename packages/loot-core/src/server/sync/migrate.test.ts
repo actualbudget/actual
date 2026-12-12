@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { Timestamp } from '@actual-app/crdt';
 import fc from 'fast-check';
 
@@ -21,19 +20,20 @@ afterEach(() => {
   unlisten();
 });
 
-const tableSchema = schema.transactions;
-const fields = Object.keys(tableSchema);
+const fieldSchemas = Object.entries(schema.transactions).filter(
+  ([field]) => field !== 'id',
+);
 
-function toInternalField(publicField) {
-  return schemaConfig.views.transactions.fields[publicField];
+function toInternalField(publicField: string) {
+  return schemaConfig.views?.transactions?.fields?.[publicField];
 }
 
 const messageArb: fc.Arbitrary<Message> = fc
-  .oneof(...fields.filter(f => f !== 'id').map(field => fc.constant(field)))
-  .chain(field => {
-    const value = arbs
-      .typeArbitrary(tableSchema[field])
-      .map(v => convertInputType(v, tableSchema[field].type));
+  .oneof(...fieldSchemas.map(entry => fc.constant(entry)))
+  .chain(([field, fieldSchema]) => {
+    const value: fc.Arbitrary<Message['value']> = arbs
+      .typeArbitrary(fieldSchema)
+      .map(v => convertInputType(v, fieldSchema.type));
 
     const timestamp = fc
       .noShrink(
@@ -45,9 +45,15 @@ const messageArb: fc.Arbitrary<Message> = fc
         ),
       )
       .map(date => date.toISOString() + '-0000-0123456789ABCDEF')
-      .map(ts => Timestamp.parse(ts));
+      .map(ts => {
+        const parsed = Timestamp.parse(ts);
+        if (!parsed) {
+          throw new Error(`Invalid test timestamp: ${ts}`);
+        }
+        return parsed;
+      });
 
-    return fc.record<Message>({
+    return fc.record({
       timestamp,
       dataset: fc.constant('transactions'),
       column: fc.constant(toInternalField(field) || field),
