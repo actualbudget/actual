@@ -16,7 +16,10 @@ import type {
 
 const NULL_BODY_STATUSES = [101, 204, 205, 304];
 
-let relayedOrigin: string | null = null;
+// The origin relayed for the server in use, and for each server that is being
+// tried out, oldest first. The newest of those has the say while it lasts.
+let savedOrigin: string | null = null;
+const trials: Array<{ origin: string | null }> = [];
 let lastId = 0;
 const pending = new Map<
   string,
@@ -31,21 +34,41 @@ function originOf(input: RequestInfo | URL) {
   }
 }
 
-export function getRelayedOrigin() {
-  return relayedOrigin;
-}
-
-/**
- * Relays requests to the origin of this URL from now on; null relays none.
- * Returns the origin.
- */
+/** Relays requests to the origin of this URL from now on; null relays none. */
 export function setRelayedOrigin(url: string | null) {
-  relayedOrigin = url === null ? null : originOf(url);
-  return relayedOrigin;
+  savedOrigin = url === null ? null : originOf(url);
 }
 
 export function isRelayed(input: RequestInfo | URL) {
+  const trial = trials[trials.length - 1];
+  const relayedOrigin = trial ? trial.origin : savedOrigin;
   return relayedOrigin !== null && originOf(input) === relayedOrigin;
+}
+
+/**
+ * Starts trying out a server, which may come to replace the one in use.
+ * Requests to it are relayed meanwhile if it is behind a login page, or is the
+ * server in use and relayed already. `end` is to be called when the try is
+ * over, with whether the server is the one in use now. Tries may overlap.
+ */
+export function tryRelayedOrigin(
+  url: string | null,
+  isBehindLoginPage: boolean,
+) {
+  const origin = url === null ? null : originOf(url);
+  const trial = {
+    origin: isBehindLoginPage || origin === savedOrigin ? origin : null,
+  };
+  trials.push(trial);
+  return {
+    origin: trial.origin,
+    end(isNowTheServer: boolean) {
+      trials.splice(trials.indexOf(trial), 1);
+      if (isNowTheServer) {
+        savedOrigin = trial.origin;
+      }
+    },
+  };
 }
 
 function toBase64(body: BodyInit | ArrayBuffer) {

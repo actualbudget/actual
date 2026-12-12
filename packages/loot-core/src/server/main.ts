@@ -2,10 +2,9 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
 import {
-  getRelayedOrigin,
-  isRelayed,
   setRelayedOrigin,
   settleRelayedFetch,
+  tryRelayedOrigin,
 } from '#platform/server/fetch/relay';
 import * as fs from '#platform/server/fs';
 import { logger, setVerboseMode } from '#platform/server/log';
@@ -108,55 +107,38 @@ handlers['set-server-url'] = async function ({
   validate = true,
   isBehindLoginPage = false,
 }) {
-  // A server stays relayed for as long as it stays the server.
-  const previousRelayedOrigin = getRelayedOrigin();
-  const relayedOrigin = setRelayedOrigin(
-    url != null && (isBehindLoginPage || isRelayed(url)) ? url : null,
-  );
-  // For when the server turns out not to be usable. Left alone when another
-  // change of server came in meanwhile, which then has the say.
-  function restoreRelay() {
-    if (getRelayedOrigin() === relayedOrigin) {
-      setRelayedOrigin(previousRelayedOrigin);
-    }
-  }
+  const relay = tryRelayedOrigin(url, isBehindLoginPage);
+  let isSaved = false;
+  try {
+    if (url == null) {
+      await asyncStorage.removeItem('user-token');
+    } else {
+      url = url.replace(/\/+$/, '');
 
-  if (url == null) {
-    await asyncStorage.removeItem('user-token');
-  } else {
-    url = url.replace(/\/+$/, '');
-
-    if (validate) {
-      // Validate the server is running
-      let result;
-      try {
-        result = await runHandler(handlers['subscribe-needs-bootstrap'], {
+      if (validate) {
+        // Validate the server is running
+        const result = await runHandler(handlers['subscribe-needs-bootstrap'], {
           url,
         });
-      } catch (e) {
-        restoreRelay();
-        throw e;
-      }
-      if ('error' in result) {
-        restoreRelay();
-        return { error: result.error };
+        if ('error' in result) {
+          return { error: result.error };
+        }
       }
     }
-  }
 
-  // Again, in case another change of server came in during the validation:
-  // what is in use has to match what is saved below.
-  setRelayedOrigin(relayedOrigin);
-
-  if (relayedOrigin === null) {
-    await asyncStorage.removeItem('server-fetch-relay-origin');
-  } else {
-    await asyncStorage.setItem('server-fetch-relay-origin', relayedOrigin);
+    if (relay.origin === null) {
+      await asyncStorage.removeItem('server-fetch-relay-origin');
+    } else {
+      await asyncStorage.setItem('server-fetch-relay-origin', relay.origin);
+    }
+    await asyncStorage.setItem('server-url', url);
+    await asyncStorage.setItem('did-bootstrap', true);
+    setServer(url);
+    isSaved = true;
+    return {};
+  } finally {
+    relay.end(isSaved);
   }
-  await asyncStorage.setItem('server-url', url);
-  await asyncStorage.setItem('did-bootstrap', true);
-  setServer(url);
-  return {};
 };
 
 handlers['settle-server-fetch-relay'] = async function ({ id, response }) {

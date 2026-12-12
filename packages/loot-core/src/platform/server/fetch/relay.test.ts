@@ -6,6 +6,7 @@ import {
   relayedFetch,
   setRelayedOrigin,
   settleRelayedFetch,
+  tryRelayedOrigin,
 } from './relay';
 
 vi.mock('#platform/server/connection');
@@ -97,5 +98,39 @@ describe('fetch relay', () => {
       }),
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(connection.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps relaying to a server saved by one of two overlapping tries', () => {
+    const url = 'https://budget.example.org';
+    const first = tryRelayedOrigin(url, true);
+    const second = tryRelayedOrigin(url, true);
+    expect(isRelayed(url)).toBe(true);
+
+    second.end(true);
+    first.end(false);
+
+    expect(isRelayed(url)).toBe(true);
+  });
+
+  it('relays to a server saved after a later try for no server ended', () => {
+    const url = 'https://budget.example.org';
+    const server = tryRelayedOrigin(url, true);
+    const noServer = tryRelayedOrigin(null, false);
+    expect(isRelayed(url)).toBe(false);
+
+    noServer.end(true);
+    server.end(true);
+
+    expect(isRelayed(url)).toBe(true);
+  });
+
+  it('stops relaying when a try that did not work out ends', () => {
+    const url = 'https://budget.example.org';
+    const server = tryRelayedOrigin(url, true);
+    expect(isRelayed(url)).toBe(true);
+
+    server.end(false);
+
+    expect(isRelayed(url)).toBe(false);
   });
 });
