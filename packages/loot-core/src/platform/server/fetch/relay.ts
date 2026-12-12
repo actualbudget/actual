@@ -90,7 +90,10 @@ export async function relayedFetch(
   // Only for its URL, method, headers and signal: the body is encoded from
   // what the caller passed, which saves copying it in and out of the request.
   const request = new Request(input, { ...options, body: undefined });
-  request.signal.throwIfAborted();
+  // Not `throwIfAborted`, which iOS 15 lacks before 15.4.
+  if (request.signal.aborted) {
+    throw new DOMException('The request was aborted', 'AbortError');
+  }
   const id = String(++lastId);
   const onAbort = () =>
     pending

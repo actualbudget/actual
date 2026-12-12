@@ -67,14 +67,19 @@ export function isServerBehindLoginPage(url: string) {
   if (Platform.isElectron || isAppOrigin(url)) {
     return Promise.resolve(false);
   }
+  // Not `AbortSignal.timeout`, which iOS 15 lacks.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DETECTION_TIMEOUT_MS);
   return fetch(needsBootstrapUrl(url), {
     mode: 'no-cors',
     cache: 'no-store',
-    signal: AbortSignal.timeout(DETECTION_TIMEOUT_MS),
-  }).then(
-    response => response.type === 'opaque',
-    () => false,
-  );
+    signal: controller.signal,
+  })
+    .then(
+      response => response.type === 'opaque',
+      () => false,
+    )
+    .finally(() => clearTimeout(timer));
 }
 
 // Actual's server lets any origin read its replies and says so in each one. A
