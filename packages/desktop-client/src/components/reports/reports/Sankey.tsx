@@ -33,6 +33,7 @@ import type { SankeyData } from 'recharts/types/chart/Sankey';
 import { FormattedList } from '#components/common/FormattedList';
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { SankeyGraph } from '#components/reports/graphs/SankeyGraph';
 import { Header } from '#components/reports/Header';
@@ -619,6 +620,7 @@ type SankeyInnerProps = {
   widget?: SankeyWidget;
 };
 function SankeyInner({ widget }: SankeyInnerProps) {
+  const { id } = useParams();
   const locale = useLocale();
   const dispatch = useDispatch();
   const { t } = useTranslation();
@@ -1120,6 +1122,10 @@ function SankeyInner({ widget }: SankeyInnerProps) {
         )
       }
       padding={0}
+      // Only the standalone route matches the mobile /reports/:dashboardId tab bar.
+      style={
+        isNarrowWidth && !id ? { paddingBottom: MOBILE_NAV_HEIGHT } : undefined
+      }
     >
       <Header
         allMonths={allMonths}
