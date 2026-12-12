@@ -306,12 +306,10 @@ __metadata:
     recharts: "npm:^3.10.1"
     rehype-external-links: "npm:^3.0.0"
     remark-gfm: "npm:^4.0.1"
-    remark-parse: "npm:^11.0.0"
     rolldown: "npm:^1.2.13"
     rollup-plugin-visualizer: "npm:^7.1.1"
     sass: "npm:^1.105.1"
     typescript-strict-plugin: "npm:^2.4.4"
-    unified: "npm:^11.0.5"
     usehooks-ts: "npm:^3.1.1"
     uuid: "npm:^14.0.3"
     vite: "npm:^8.3.4"
@@ -26817,7 +26815,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"unified@npm:^11.0.0, unified@npm:^11.0.3, unified@npm:^11.0.4, unified@npm:^11.0.5":
+"unified@npm:^11.0.0, unified@npm:^11.0.3, unified@npm:^11.0.4":
   version: 11.0.5
   resolution: "unified@npm:11.0.5"
   dependencies:

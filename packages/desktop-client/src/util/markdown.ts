@@ -2,10 +2,24 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { css } from '@emotion/css';
 import { newlineToBreak } from 'mdast-util-newline-to-break';
-import type {} from 'remark-parse';
-import type { Processor } from 'unified';
 
-export function sequentialNewlinesPlugin(this: Processor) {
+type BlankLineHandler = (
+  this: {
+    enter(node: { type: 'break' }, token: unknown): void;
+    exit(token: unknown): void;
+  },
+  token: unknown,
+) => void;
+
+type FromMarkdownExtension = {
+  enter: { lineEndingBlank: BlankLineHandler };
+  exit: { lineEndingBlank: BlankLineHandler };
+};
+
+export function sequentialNewlinesPlugin(this: {
+  // `& object` lets unified's `Data`, which has none of these fields, still match
+  data(): { fromMarkdownExtensions?: FromMarkdownExtension[] } & object;
+}) {
   // Adapted from https://codesandbox.io/s/create-react-app-forked-h3rmcy?file=/src/sequentialNewlinePlugin.js:0-774
   const data = this.data();
 
