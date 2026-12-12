@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SankeyGraph } from './SankeyGraph';
 
-const responsive = vi.hoisted(() => ({ isNarrowWidth: true }));
+const responsive = vi.hoisted(() => ({ isNarrowWidth: true, chartWidth: 390 }));
 const reducedMotion = vi.hoisted(() => ({ enabled: true }));
 const account = vi.hoisted<{
   inflow: number | undefined;
@@ -36,7 +36,7 @@ vi.mock('#components/reports/Container', () => ({
     children,
   }: {
     children: (width: number, height: number) => ReactNode;
-  }) => children(390, 500),
+  }) => children(responsive.chartWidth, 500),
 }));
 vi.mock('recharts', () => ({
   Layer: ({ children, ...props }: SVGProps<SVGGElement>) => (
@@ -50,10 +50,14 @@ vi.mock('recharts', () => ({
     node,
     link,
     data,
+    width,
+    children,
   }: {
     node: (props: object) => ReactNode;
     link: (props: object) => ReactNode;
     data: { revision?: number; empty?: boolean; linksOnly?: boolean };
+    width: number;
+    children?: ReactNode;
   }) => {
     if (data.empty) {
       return null;
@@ -61,20 +65,23 @@ vi.mock('recharts', () => ({
 
     return (
       <>
-        {!data.linksOnly &&
-          node({
-            x: 0,
-            y: 0,
-            width: 10,
-            height: 20,
-            payload: {
-              key: 'category',
-              name: 'Long category name',
-              value: 1234,
-              percentageLabel: '37.5%',
-              drilldown: { field: 'category', id: 'category' },
-            },
-          })}
+        {!data.linksOnly && (
+          <Fragment key={width}>
+            {node({
+              x: 0,
+              y: 0,
+              width: 10,
+              height: 20,
+              payload: {
+                key: 'category',
+                name: 'Long category name',
+                value: 1234,
+                percentageLabel: '37.5%',
+                drilldown: { field: 'category', id: 'category' },
+              },
+            })}
+          </Fragment>
+        )}
         {!data.linksOnly &&
           node({
             x: 0,
@@ -134,10 +141,17 @@ vi.mock('recharts', () => ({
             value: 100,
           },
         })}
+        {children}
       </>
     );
   },
-  Tooltip: () => null,
+  Tooltip: ({
+    active,
+    content,
+  }: {
+    active?: boolean;
+    content: (props: { active: boolean; payload: unknown[] }) => ReactNode;
+  }) => (active ? content({ active, payload: [] }) : null),
 }));
 
 const data = { nodes: [], links: [] };
@@ -145,6 +159,7 @@ const data = { nodes: [], links: [] };
 describe('SankeyGraph mobile inspection', () => {
   beforeEach(() => {
     responsive.isNarrowWidth = true;
+    responsive.chartWidth = 390;
     reducedMotion.enabled = true;
     account.inflow = 300;
     account.outflow = 120;
@@ -404,6 +419,27 @@ describe('SankeyGraph mobile inspection', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('restores category focus when responsive layout remounts the mark', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SankeyGraph data={data} enableMobileInspection />,
+    );
+    await user.tab();
+    const focusedMark = screen.getByRole('button', {
+      name: 'Long category name',
+    });
+    expect(focusedMark).toHaveFocus();
+
+    responsive.chartWidth = 410;
+    rerender(<SankeyGraph data={data} enableMobileInspection />);
+
+    const replacementMark = screen.getByRole('button', {
+      name: 'Long category name',
+    });
+    expect(replacementMark).not.toBe(focusedMark);
+    expect(replacementMark).toHaveFocus();
+  });
+
   it('clears inspection and restores focus when mobile inspection ends', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
@@ -495,6 +531,47 @@ describe('SankeyGraph mobile inspection', () => {
     expect(container.querySelectorAll('path')[1]).not.toHaveAttribute(
       'tabindex',
     );
+  });
+
+  it('shows a focused link amount with privacy formatting and keeps activation keys', async () => {
+    responsive.isNarrowWidth = false;
+    account.privacyMode = true;
+    const user = userEvent.setup();
+    const onDrilldownClick = vi.fn();
+    const linksOnlyData = { nodes: [], links: [], linksOnly: true };
+    render(
+      <SankeyGraph data={linksOnlyData} onDrilldownClick={onDrilldownClick} />,
+    );
+    const link = screen.getByRole('button', {
+      name: 'Long payee name → Long category name',
+    });
+
+    await user.tab();
+    expect(link).toHaveFocus();
+    expect(screen.getByText('567')).toHaveStyle({
+      fontFamily: 'Redacted Script',
+    });
+
+    await user.keyboard('{Enter}');
+    expect(onDrilldownClick).toHaveBeenCalledWith([
+      { field: 'payee', id: 'payee' },
+    ]);
+  });
+
+  it('keeps narrow-mode inspection unchanged when a link receives focus', async () => {
+    const user = userEvent.setup();
+    const linksOnlyData = { nodes: [], links: [], linksOnly: true };
+    render(<SankeyGraph data={linksOnlyData} enableMobileInspection />);
+
+    await user.tab();
+    expect(screen.queryByText('567')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('567')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
 
   it('keeps all marks out of the tab order without an action', () => {

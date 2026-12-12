@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { Trans } from 'react-i18next';
 
@@ -94,23 +94,26 @@ function handleActivationKey(
   }
 }
 
+function focusChartMark(key: string, viewport: HTMLDivElement | null) {
+  if (!viewport) return false;
+  const mark = Array.from(
+    viewport.querySelectorAll<SVGElement>('[data-sankey-control-key]'),
+  ).find(
+    element =>
+      element.dataset.sankeyControlKey === key && element.tabIndex >= 0,
+  );
+  if (!mark) return false;
+  mark.focus();
+  return true;
+}
+
 function restoreFocusToChartControl(
   trigger: SVGElement | undefined,
   triggerKey: string | undefined,
   viewport: HTMLDivElement | null,
 ) {
-  if (triggerKey && viewport) {
-    const currentTrigger = Array.from(
-      viewport.querySelectorAll<SVGElement>('[data-sankey-control-key]'),
-    ).find(
-      element =>
-        element.dataset.sankeyControlKey === triggerKey &&
-        element.tabIndex >= 0,
-    );
-    if (currentTrigger) {
-      currentTrigger.focus();
-      return;
-    }
+  if (triggerKey) {
+    if (focusChartMark(triggerKey, viewport)) return;
   } else if (trigger?.isConnected && trigger.tabIndex >= 0) {
     trigger.focus();
     return;
@@ -123,6 +126,37 @@ function restoreFocusToChartControl(
   } else {
     viewport?.focus();
   }
+}
+
+type RestoreFocusOnResizeProps = {
+  width: number;
+  height: number;
+  viewport: HTMLDivElement | null;
+  focusedControlKey: { current: string | undefined };
+};
+
+function RestoreFocusOnResize({
+  width,
+  height,
+  viewport,
+  focusedControlKey,
+}: RestoreFocusOnResizeProps) {
+  const previousSize = useRef({ width, height });
+
+  useLayoutEffect(() => {
+    const didResize =
+      previousSize.current.width !== width ||
+      previousSize.current.height !== height;
+    previousSize.current = { width, height };
+    if (!didResize || !viewport || viewport.contains(document.activeElement)) {
+      return;
+    }
+
+    const key = focusedControlKey.current;
+    if (key) focusChartMark(key, viewport);
+  }, [width, height, viewport, focusedControlKey]);
+
+  return null;
 }
 
 type SankeyLinkProps = {
@@ -141,7 +175,8 @@ type SankeyLinkProps = {
   onMouseLeave: () => void;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
   onInspect?: (inspection: SankeyInspection) => void;
-  onFocus?: () => void;
+  onFocus?: (payload: SankeyLinkPayload) => void;
+  onBlur?: () => void;
 };
 
 function SankeyLink({
@@ -161,6 +196,7 @@ function SankeyLink({
   onDrilldownClick,
   onInspect,
   onFocus,
+  onBlur,
 }: SankeyLinkProps) {
   const reducedMotion = useReducedMotion();
 
@@ -230,7 +266,8 @@ function SankeyLink({
           ? event => handleActivationKey(event, handleActivate)
           : undefined
       }
-      onFocus={canActivate ? onFocus : undefined}
+      onFocus={canActivate ? () => onFocus?.(payload) : undefined}
+      onBlur={canActivate ? onBlur : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{ transition: 'stroke-opacity 0.2s ease' }}
@@ -394,6 +431,7 @@ export function SankeyGraph({
   const [inspection, setInspection] = useState<
     (SankeyInspection & { data: SankeyData }) | null
   >(null);
+  const focusedControlKey = useRef<string | undefined>(undefined);
   const viewTransactionsRef = useRef<HTMLButtonElement | null>(null);
   const closeInspectionRef = useRef<HTMLButtonElement | null>(null);
   const inspectionPanelHadFocus = useRef(false);
@@ -403,6 +441,13 @@ export function SankeyGraph({
   const [hovered, setHovered] = useState<
     { type: 'node'; key: string } | { type: 'link'; key: string } | null
   >(null);
+  const [focusedLink, setFocusedLink] = useState<SankeyLinkPayload | null>(
+    null,
+  );
+
+  useEffect(() => {
+    setFocusedLink(null);
+  }, [data]);
 
   useEffect(() => {
     if (
@@ -495,8 +540,36 @@ export function SankeyGraph({
           <div
             ref={setViewportEl}
             tabIndex={-1}
+            onFocusCapture={event => {
+              const target = event.target;
+              focusedControlKey.current =
+                target instanceof Element
+                  ? (target.getAttribute('data-sankey-control-key') ??
+                    undefined)
+                  : undefined;
+            }}
+            onBlurCapture={event => {
+              const nextTarget = event.relatedTarget;
+              if (
+                nextTarget instanceof Node &&
+                !event.currentTarget.contains(nextTarget)
+              ) {
+                focusedControlKey.current = undefined;
+              }
+            }}
+            onKeyDownCapture={event => {
+              if (event.key === 'Tab') {
+                focusedControlKey.current = undefined;
+              }
+            }}
             style={{ width: '100%', height: '100%', position: 'relative' }}
           >
+            <RestoreFocusOnResize
+              width={width}
+              height={height}
+              viewport={viewportEl}
+              focusedControlKey={focusedControlKey}
+            />
             <ResponsiveContainer>
               <Sankey
                 data={data}
@@ -549,7 +622,11 @@ export function SankeyGraph({
                           ? item => setInspection({ ...item, data })
                           : undefined
                       }
-                      onFocus={() => setPhase('done')}
+                      onFocus={item => {
+                        setFocusedLink(item);
+                        setPhase('done');
+                      }}
+                      onBlur={() => setFocusedLink(null)}
                     />
                   );
                 }}
@@ -567,14 +644,25 @@ export function SankeyGraph({
               >
                 {showTooltip && !(isNarrowWidth && enableMobileInspection) && (
                   <Tooltip
+                    active={focusedLink && hovered === null ? true : undefined}
                     content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null;
-                      const { value = 0, name = '' } = payload[0];
+                      const linkForFocus =
+                        hovered === null ? focusedLink : null;
+                      if (!active || (!payload?.length && !linkForFocus)) {
+                        return null;
+                      }
+                      const pointerPayload = payload?.[0];
+                      const value =
+                        linkForFocus?.value ?? pointerPayload?.value ?? 0;
+                      const name = linkForFocus
+                        ? `${linkForFocus.source.name ?? ''} → ${linkForFocus.target.name ?? ''}`
+                        : (pointerPayload?.name ?? '');
                       // Looked up by stable key (not array index) so a data
                       // refresh that reorders nodes/links while the pointer
                       // stays put can't make this resolve to the wrong one.
                       const tooltipInfo =
-                        hovered?.type === 'link'
+                        linkForFocus?.tooltipInfo ??
+                        (hovered?.type === 'link'
                           ? (
                               data.links.find(link => {
                                 const { source, target } = link as {
@@ -602,12 +690,12 @@ export function SankeyGraph({
                                   }
                                 | undefined
                             )?.tooltipInfo
-                          : undefined;
+                          : undefined);
                       // `data` is typed as the generic recharts SankeyData, so
                       // the extra fields convertToSankeyData attaches (same as
                       // the links cast above) aren't visible without this cast.
                       const hoveredNode =
-                        hovered?.type === 'node'
+                        !linkForFocus && hovered?.type === 'node'
                           ? (data.nodes.find(
                               node =>
                                 (node as SankeyGraphNode).key === hovered.key,
