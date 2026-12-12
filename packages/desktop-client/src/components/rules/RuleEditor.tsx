@@ -36,6 +36,7 @@ import {
 } from '@actual-app/core/shared/rules';
 import type { ScheduleStatusType } from '@actual-app/core/shared/schedules';
 import type {
+  FieldValueTypes,
   NewRuleEntity,
   RuleActionEntity,
   RuleEntity,
@@ -398,7 +399,6 @@ function ConditionEditor({
   return (
     <Editor style={editorStyle} error={error}>
       <FieldSelect
-        // @ts-expect-error fix this
         fields={translatedConditions}
         value={field}
         onChange={value => onChange('field', value)}
@@ -513,16 +513,18 @@ function ScheduleDescription({ id }) {
 }
 
 function getActionFields() {
-  return [
-    'category',
-    'payee',
-    'payee_name',
-    'notes',
-    'cleared',
-    'account',
-    'date',
-    'amount',
-  ].map(field => [field, mapField(field)]);
+  return (
+    [
+      'category',
+      'payee',
+      'payee_name',
+      'notes',
+      'cleared',
+      'account',
+      'date',
+      'amount',
+    ] satisfies Array<keyof FieldValueTypes>
+  ).map((field): [keyof FieldValueTypes, string] => [field, mapField(field)]);
 }
 const parentOnlyFields = ['amount', 'cleared', 'account', 'date'];
 function getSplitActionFields() {
@@ -597,7 +599,6 @@ function ActionEditor({
           />
 
           <FieldSelect
-            // @ts-expect-error fix this
             fields={fields}
             value={field}
             onChange={value => onChange('field', value)}
@@ -1082,18 +1083,25 @@ const getUnparsedActions = splits => getActions(splits).map(unparse);
 // TODO:
 // * Dont touch child transactions?
 
-const conditionFields = [
-  'imported_payee',
-  'account',
-  'account_group',
-  'category',
-  'category_group',
-  'date',
-  'payee',
-  'notes',
-  'amount',
-]
-  .map(field => [field, mapField(field)])
+type ConditionField =
+  | keyof FieldValueTypes
+  | 'amount-inflow'
+  | 'amount-outflow';
+
+const conditionFields = (
+  [
+    'imported_payee',
+    'account',
+    'account_group',
+    'category',
+    'category_group',
+    'date',
+    'payee',
+    'notes',
+    'amount',
+  ] satisfies Array<keyof FieldValueTypes>
+)
+  .map((field): [ConditionField, string] => [field, mapField(field)])
   .concat([
     ['amount-inflow', mapField('amount', { inflow: true })],
     ['amount-outflow', mapField('amount', { outflow: true })],
