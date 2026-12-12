@@ -980,6 +980,109 @@ describe('Rule', () => {
       });
     });
 
+    describe('fixed-percent splits that add up to 100%', () => {
+      function percentRule(percents: number[], fixedAmount?: number) {
+        const actions = [];
+        if (fixedAmount != null) {
+          actions.push({
+            op: 'set-split-amount',
+            field: 'amount',
+            value: fixedAmount,
+            options: { splitIndex: 1, method: 'fixed-amount' },
+          });
+        }
+        const offset = actions.length + 1;
+        percents.forEach((percent, i) => {
+          actions.push({
+            op: 'set-split-amount',
+            field: 'amount',
+            value: percent,
+            options: { splitIndex: offset + i, method: 'fixed-percent' },
+          });
+        });
+        return new Rule({
+          conditionsOp: 'and',
+          conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+          actions,
+        });
+      }
+
+      function splitAmounts(rule: Rule, amount: number) {
+        const result = rule.exec({ imported_payee: 'James', amount });
+        return {
+          amounts: result.subtransactions.map(t => t.amount),
+          error: result.error,
+        };
+      }
+
+      test.each([
+        // [percents, parent amount, expected child amounts]
+        [[50, 50], -1001, [-500, -501]],
+        [[50, 50], 1001, [501, 500]],
+        [[33.33, 33.33, 33.34], 1000, [333, 334, 333]],
+        [[25, 25, 25, 25], 2, [1, 0, 1, 0]],
+        // These add up to 99.99999999999999 in floating point.
+        [[0.1, 64.1, 35.8], 2397, [2, 1537, 858]],
+      ])(
+        'splits %j of %i into %j with nothing left over',
+        (percents, amount, expected) => {
+          expect(splitAmounts(percentRule(percents), amount)).toEqual({
+            amounts: expected,
+            error: null,
+          });
+        },
+      );
+
+      test('percents of what is left after a fixed amount add up to it', () => {
+        expect(splitAmounts(percentRule([50, 50], 100), 1101)).toEqual({
+          amounts: [100, 501, 500],
+          error: null,
+        });
+      });
+
+      test('every split is within a cent of its exact share', () => {
+        const percents = [33.33, 33.33, 33.34];
+        const rule = percentRule(percents);
+        for (const amount of [-100001, -2397, -1, 1, 7, 2397, 100001]) {
+          const { amounts, error } = splitAmounts(rule, amount);
+          expect(error).toBeNull();
+          expect(amounts.reduce((sum, a) => sum + a, 0)).toBe(amount);
+          amounts.forEach((a, i) => {
+            expect(Math.abs(a - (amount * percents[i]) / 100)).toBeLessThan(1);
+          });
+        }
+      });
+
+      test('two percents for the same split are rounded as before', () => {
+        const rule = new Rule({
+          conditionsOp: 'and',
+          conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+          actions: [
+            [1, 25],
+            [1, 25],
+            [2, 50],
+          ].map(([splitIndex, value]) => ({
+            op: 'set-split-amount',
+            field: 'amount',
+            value,
+            options: { splitIndex, method: 'fixed-percent' },
+          })),
+        });
+        expect(splitAmounts(rule, 2)).toEqual({ amounts: [1, 1], error: null });
+      });
+
+      test('percents that do not add up to 100% still leave an error', () => {
+        expect(splitAmounts(percentRule([50, 40]), 1001)).toEqual({
+          amounts: [501, 400],
+          error: {
+            difference: 100,
+            type: 'SplitTransactionError',
+            version: 1,
+          },
+        });
+      });
+    });
+
     describe('formula support', () => {
       test('fixed-amount with formula calculates split amount', () => {
         const rule = new Rule({
