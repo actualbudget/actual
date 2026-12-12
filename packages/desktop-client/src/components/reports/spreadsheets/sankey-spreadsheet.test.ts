@@ -1821,7 +1821,7 @@ describe('sankey-spreadsheet', () => {
       expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
     });
 
-    it('applies the render safety limit after percentage filtering', () => {
+    it('applies percentage grouping before the render safety limit', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account', GraphLayers.Account, 'Account');
       addNode(graph, 'large-category', GraphLayers.Category, 'Large category');
@@ -1832,26 +1832,28 @@ describe('sankey-spreadsheet', () => {
         'Medium category',
       );
       addNode(graph, 'small-category', GraphLayers.Category, 'Small category');
-      addValueToLink(graph, 'account', 'large-category', 70);
-      addValueToLink(graph, 'account', 'medium-category', 20);
-      addValueToLink(graph, 'account', 'small-category', 10);
+      addNode(graph, 'smallest-category', GraphLayers.Category, 'Smallest');
+      addValueToLink(graph, 'account', 'large-category', 94);
+      addValueToLink(graph, 'account', 'medium-category', 3);
+      addValueToLink(graph, 'account', 'small-category', 2);
+      addValueToLink(graph, 'account', 'smallest-category', 1);
 
       const sankeyData = buildSankeyData(
         graph,
-        100,
+        5,
         [],
         'global',
         GraphLayers.Account,
         GraphLayers.Category,
-        2,
+        3,
       );
 
-      const categoryNodes = sankeyData.nodes.filter(
-        node =>
-          node.key === 'large-category' || node.key.endsWith('__OTHER_BUCKET'),
-      );
-      expect(categoryNodes).toHaveLength(2);
-      expect(categoryNodes.map(node => node.key)).toContain('large-category');
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+      expect(nodeKeys).toContain('large-category');
+      expect(nodeKeys).toContain('category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('medium-category');
+      expect(nodeKeys).not.toContain('small-category');
+      expect(nodeKeys).not.toContain('smallest-category');
     });
 
     it('limits category groups that align after account transfers', () => {
@@ -2418,6 +2420,45 @@ describe('sankey-spreadsheet', () => {
       );
       return sankeyData.nodes.find(node => node.key === key)?.drilldown;
     }
+
+    it('gives an ungrouped no-payee mark a transaction-scoped category drilldown', () => {
+      const graph = createTransactionsGraph([
+        {
+          ...base,
+          categoryGroup: 'Expenses',
+          categoryGroupId: 'g_expenses',
+          category: 'Refund',
+          categoryId: 'c_refund',
+          value: 50,
+          isIncome: false,
+          isNegative: false,
+        },
+      ]);
+      const sankeyData = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+
+      const noPayeeNode = sankeyData.nodes.find(
+        node => node.key === 'c_refund__NO_PAYEE',
+      );
+      expect(noPayeeNode?.drilldown).toMatchObject({
+        field: 'category',
+        id: 'c_refund',
+        transactionScopes: [
+          {
+            accountId: 'a_checking',
+            categoryId: 'c_refund',
+            payeeId: null,
+          },
+        ],
+      });
+      expect(noPayeeNode?.drilldown?.field).not.toBe('payee');
+    });
 
     it('scopes a payee to the categories it feeds, leaving out its spending', () => {
       expect(payeeDrilldown(100, 'p_deposit')).toMatchObject({
