@@ -4,48 +4,48 @@
 
 ## What It Is
 
-The Sankey chart visualizes flows of money through your budget. For example, it can show income flowing into accounts, money being budgeted into categories, or spending flowing from accounts into categories. The chart emphasizes the relative sizes of flows and makes it easy to see major paths and where money is going.
+The Sankey chart shows how money flows through your budget. You can follow income into your accounts, see how you’ve allocated money to categories, or trace spending back to individual accounts. The wider a flow, the more money it represents.
 
-The chart has two main view modes:
+The chart has two main views.
 
-- **Spent** shows income flowing through payees, income categories, and accounts into category groups and categories. You can optionally include transfers between accounts.
-- **Budgeted** shows available funds, budgeted amounts, and how money is allocated across category groups and categories.
+- **Spent** uses your transactions to show how money flows from payees and income categories through your accounts to category groups and categories. You can also include transfers between accounts.
+- **Budgeted** shows how much money you have available to budget and how you’ve allocated it across category groups and categories.
 
-![The Sankey report in Spent view, showing income flowing through accounts into category groups and categories, with grouping, sorting, and layer controls](/img/experimental/sankey/sankey-report-overview.png)
+![The Sankey report in Spent view, showing income flowing through accounts into category groups and categories](/img/experimental/sankey/sankey-report-overview.png)
 
 ## Display Options
 
-- **Date range**: choose a fixed range or quick ranges (1 month, 3 months, year-to-date, etc.).
-- **Filters**: apply filters (Account, Category, Payee, Tag, etc.). Active filters appear as editable chips, and changes update the chart live.
-- **View mode**: view either spent or budgeted money.
-- **Grouping threshold**: group nodes below 0.5%, 1%, 2.5%, 5%, 7.5%, or 10% of the value in their layer into an **Other** node. A node remains visible when it is the only eligible node below the threshold. For example, at 1%, a single category worth $9 out of $1,000 (0.9%) remains visible. Choose **No percentage grouping** to disable grouping by percentage.
-- **Sorting**: sort nodes per group, sort all nodes globally, or sort nodes according to their budget order.
-- **Layers**: show a subset of the graph by selecting the starting and ending layers. Spent view includes layers from Payee through Category, while Budgeted view includes layers from Income category through Category. Use the reset button to return to the default layers.
-- **Options**:
-  - **Show as percentages** switches node labels between percentages and monetary values. This option is available on desktop only.
-  - Group all accounts in Spent view. This is useful if most of your spending happens from accounts without direct income, such as when you spend from credit cards but receive your salary in a different account.
-  - Show transfers between accounts in Spent view. Transfers are shown when accounts are not grouped.
+- **Date range** — Choose a fixed date range or a preset such as the last three months or the year to date.
+- **Filters** — Filter by account, category, payee, tag, or other transaction details. You can edit or remove active filters above the chart. The chart updates as you make changes.
+- **Grouping threshold** — Combine smaller items in each layer into **Other**. For example, if you spend $1,000 across all categories, **Group below 1%** combines categories under $10. If only one category falls below the threshold, it keeps its name.
+- **Sorting** — Sort items within each group, sort all items together, or follow the order of your budget.
+- **Layers** — Choose where the chart starts and ends. In **Spent** view, the layers run from **Payee** to **Category**. In **Budgeted** view, they run from **Income category** to **Category**. Select **Reset layers** to restore the full view.
+
+The **Options** menu lets you adjust how the chart displays amounts and accounts.
+
+- **Show as percentages** displays each item’s share of its layer instead of a monetary amount. This option is available on desktop.
+- **Group accounts in Spent view** combines all accounts into one. This can make the chart easier to follow if you receive your salary in a checking account but do most of your spending on a credit card.
+- **Show transfers in Spent view** includes transfers between accounts when you display them separately.
 
 ## Inspect Transactions
 
-In Spent view, click a node or flow that represents transactions to see them. In the standalone report on mobile, tap a node or flow to inspect it, then select **View transactions** when available.
+In **Spent** view, click an account, category, or flow to see the transactions behind it. To see which items make up **Other** and how much each contributes, hover over the flow.
+
+On mobile, open the full report and tap an item to see its total. Tap a flow to see its amount and any available breakdown. Select **View transactions** to open the transaction list when available.
 
 ## Important Information
 
-- A Sankey chart cannot directly represent negative numbers. In some cases, such as when funds are reallocated from categories with negative budgeting (e.g. using savings to cover overspending), the chart structure may differ from the main budget overview. As a result, some category totals and flows in this diagram may not exactly match the summary figures elsewhere in the app.
-- Nodes below the selected grouping threshold are grouped into an **Other** node within their layer, except when a node is the only eligible node below the threshold.
-- The chart also groups smaller nodes as needed to fit the available vertical space, even when **No percentage grouping** is selected. On desktop, hover an **Other** flow to see which nodes it contains and their values. In the standalone report on mobile, tap an **Other** node to see its total, or tap a flow to see its total and any available member breakdown.
-- On desktop, when **Show as percentages** is enabled, node labels show each node's share of its layer's value instead of monetary values. Account percentages use the total across account nodes. In the standalone report on mobile, the **Options** menu does not include this control and numeric node labels are hidden. Dashboard widgets show amounts or percentages based on the saved setting. Open the standalone report to inspect flows or view transactions.
-- In Budgeted view, filters on fields other than Category and Category group are ignored. The report displays a warning when this happens.
+- A Sankey chart cannot show negative amounts directly. If you move money out of a category, for example to cover overspending with savings, the chart may show that money as a flow out of the category. Some totals in **Budgeted** view may therefore differ from the budget overview.
+- In **Budgeted** view, only **Category** and **Category group** filters apply. The report warns you if it ignores other filters.
 
 ## Quick Troubleshooting
 
-- **No flows visible**: verify the date range and filters include the transactions or budgeted amounts you want to see, and that accounts and categories are present.
-- **Small flows grouped into "Other"**: lower the grouping threshold or choose **No percentage grouping** to disable percentage grouping. If nodes are still grouped to fit the available space, make the chart area taller to reveal more nodes. On desktop, hover the **Other** flow to see a breakdown of the grouped items. In the standalone report on mobile, tapping an **Other** node shows only the total; tapping a flow shows any available member breakdown.
-- **Per-account details hidden when accounts are grouped**: if the **Group accounts in Spent view** option is enabled the Sankey will collapse individual accounts into a single "Income/All accounts" node. Disable that option to see per‑account flows.
+- **No flows visible** — Check that the selected date range and filters include the transactions or budgeted amounts you expect to see.
+- **Too many items grouped into Other** — Lower the grouping threshold or choose **No percentage grouping**. The chart may still group smaller items to fit the available vertical space. Try making the chart taller to show more items.
+- **Individual accounts missing** — Turn off **Group accounts in Spent view** to see the flows for each account.
 
 ## Related
 
 - [Reports index](../reports/index.md) — other report types and tips.
-- [Transactions](../transactions/filters.md) — inspect the underlying transactions for flows you see in the chart.
-- [Budget page](../tour/budget.md) — configure categories and rollover rules that affect how money is tracked.
+- [Transactions](../transactions/filters.md) — filter and inspect transactions.
+- [Budget page](../tour/budget.md) — configure categories and rollover rules.
