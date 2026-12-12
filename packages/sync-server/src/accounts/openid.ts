@@ -182,7 +182,37 @@ export async function loginWithOpenIdSetup(
   return { url };
 }
 
-export async function loginWithOpenIdFinalize(body) {
+// A browser can request the same callback twice: on Android, a sign-in that
+// started in the mobile app is handed to an installed copy of the web app,
+// which requests it again a moment after the browser did. The provider's code
+// works only once, so a repeat within ten seconds gets the first answer.
+// ponytail: kept in memory, which holds for one server process. Move it to
+// pending_openid_requests if the server ever runs as several.
+const recentCallbacks = new Map<
+  string,
+  ReturnType<typeof finalizeOpenIdLogin>
+>();
+
+export function loginWithOpenIdFinalize(body) {
+  if (typeof body.code !== 'string' || typeof body.state !== 'string') {
+    return finalizeOpenIdLogin(body);
+  }
+  const key = `${body.state} ${body.code}`;
+  let result = recentCallbacks.get(key);
+  if (!result) {
+    result = finalizeOpenIdLogin(body);
+    recentCallbacks.set(key, result);
+    // Not a later attempt's entry, made after this one failed.
+    const forget = () =>
+      recentCallbacks.get(key) === result && recentCallbacks.delete(key);
+    setTimeout(forget, 10 * 1000).unref();
+    // Only a sign-in that worked needs repeating.
+    result.then(({ error }) => error && forget(), forget);
+  }
+  return result;
+}
+
+async function finalizeOpenIdLogin(body) {
   if (!body.code) {
     return { error: 'missing-authorization-code' };
   }
