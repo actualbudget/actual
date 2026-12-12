@@ -379,6 +379,115 @@ describe('schedules', () => {
         ),
       ).toBe(occurrenceDate);
     });
+
+    it('clamps the lookback so a daily isapprox schedule does not hide due/missed occurrences', () => {
+      // Regression test for #8558: for a daily `isapprox` schedule the
+      // previous occurrence is yesterday, so the 2-day lookback would let a
+      // transaction posted yesterday mark today as paid, hiding both the
+      // missed days and today's due transaction.
+      expect(
+        getScheduleOccurrenceMatchStartDate(
+          {
+            posts_transaction: false,
+            _conditions: [
+              {
+                op: 'isapprox',
+                field: 'date',
+                value: { start: '2024-03-01', frequency: 'daily' },
+              },
+            ],
+          },
+          occurrenceDate,
+        ),
+      ).toBe(occurrenceDate);
+    });
+
+    it('keeps the lookback when the previous occurrence is more than 2 days ago', () => {
+      // A transaction may still be posted a couple of days early for a
+      // monthly schedule.
+      expect(
+        getScheduleOccurrenceMatchStartDate(
+          {
+            posts_transaction: false,
+            _conditions: [
+              {
+                op: 'isapprox',
+                field: 'date',
+                value: { start: '2024-02-10', frequency: 'monthly' },
+              },
+            ],
+          },
+          occurrenceDate,
+        ),
+      ).toBe('2024-03-08');
+    });
+
+    it('clamps the lookback for an every-2-days isapprox schedule', () => {
+      expect(
+        getScheduleOccurrenceMatchStartDate(
+          {
+            posts_transaction: false,
+            _conditions: [
+              {
+                op: 'isapprox',
+                field: 'date',
+                value: { start: '2024-03-02', frequency: 'daily', interval: 2 },
+              },
+            ],
+          },
+          occurrenceDate,
+        ),
+      ).toBe('2024-03-09');
+    });
+
+    it('accounts for skipWeekend when clamping the lookback', () => {
+      const afterWeekend = {
+        posts_transaction: false,
+        _conditions: [
+          {
+            op: 'isapprox' as const,
+            field: 'date' as const,
+            value: {
+              start: '2024-03-01',
+              frequency: 'daily' as const,
+              skipWeekend: true,
+              weekendSolveMode: 'after' as const,
+            },
+          },
+        ],
+      };
+
+      // 2024-03-11 is Monday (Sat/Sun moved to Monday), previous occurrence was Friday 2024-03-08.
+      expect(
+        getScheduleOccurrenceMatchStartDate(afterWeekend, '2024-03-11'),
+      ).toBe('2024-03-09');
+      // 2024-03-12 is Tuesday, previous occurrence was Monday 2024-03-11.
+      expect(
+        getScheduleOccurrenceMatchStartDate(afterWeekend, '2024-03-12'),
+      ).toBe('2024-03-12');
+    });
+
+    it('falls back to the default lookback for an invalid recurring date config', () => {
+      const invalidDateValue: RecurConfig = {
+        start: '2024-03-01',
+        frequency: 'invalid' as RecurConfig['frequency'],
+      };
+      expect(
+        getScheduleOccurrenceMatchStartDate(
+          {
+            posts_transaction: false,
+            _conditions: [
+              {
+                op: 'isapprox',
+                field: 'date',
+                value: invalidDateValue,
+              },
+            ],
+          },
+          occurrenceDate,
+        ),
+      ).toBe('2024-03-08');
+    });
   });
 
   describe('indexPostedScheduleTransactions', () => {
