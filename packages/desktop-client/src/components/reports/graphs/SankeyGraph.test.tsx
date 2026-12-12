@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SankeyGraph } from './SankeyGraph';
 
-const responsive = vi.hoisted(() => ({ isNarrowWidth: true, chartWidth: 390 }));
+const responsive = vi.hoisted(() => ({ isNarrowWidth: true }));
 const account = vi.hoisted<{
   inflow: number | undefined;
   outflow: number | undefined;
@@ -31,7 +31,7 @@ vi.mock('#components/reports/Container', () => ({
     children,
   }: {
     children: (width: number, height: number) => ReactNode;
-  }) => children(responsive.chartWidth, 500),
+  }) => children(390, 500),
 }));
 vi.mock('recharts', () => ({
   Layer: ({ children, ...props }: SVGProps<SVGGElement>) => (
@@ -128,7 +128,7 @@ vi.mock('recharts', () => ({
 
 const data = { nodes: [], links: [] };
 
-describe('SankeyGraph mobile inspection', () => {
+describe('SankeyGraph', () => {
   beforeEach(() => {
     responsive.isNarrowWidth = true;
     account.inflow = 300;
@@ -147,16 +147,20 @@ describe('SankeyGraph mobile inspection', () => {
     vi.unstubAllGlobals();
   });
 
-  it('inspects a node before navigating to its transactions', () => {
+  function renderInteractiveChart() {
     const onDrilldownClick = vi.fn();
-    render(
+    const { container } = render(
       <SankeyGraph
         data={data}
         enableMobileInspection
         onDrilldownClick={onDrilldownClick}
       />,
     );
+    return { onDrilldownClick, links: container.querySelectorAll('path') };
+  }
 
+  it('inspects a node before navigating to its transactions', () => {
+    const { onDrilldownClick } = renderInteractiveChart();
     fireEvent.click(screen.getByText('Long cate..'));
     expect(
       screen.getByText('Long category name', { selector: 'div' }),
@@ -232,19 +236,8 @@ describe('SankeyGraph mobile inspection', () => {
   });
 
   it('passes the selected link drilldown to the transactions action', () => {
-    const onDrilldownClick = vi.fn();
-    const { container } = render(
-      <SankeyGraph
-        data={data}
-        enableMobileInspection
-        onDrilldownClick={onDrilldownClick}
-      />,
-    );
-    const link = container.querySelector('path');
-    expect(link).not.toBeNull();
-    if (!link) return;
-
-    fireEvent.click(link);
+    const { onDrilldownClick, links } = renderInteractiveChart();
+    fireEvent.click(links[0]);
     expect(onDrilldownClick).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'View transactions' }));
     expect(onDrilldownClick).toHaveBeenCalledWith([
@@ -252,51 +245,32 @@ describe('SankeyGraph mobile inspection', () => {
     ]);
   });
 
-  it('does not retain an inspection after the chart data changes', () => {
-    const { rerender } = render(
-      <SankeyGraph data={data} enableMobileInspection />,
+  it.each([
+    {
+      reason: 'the chart data changes',
+      nextData: { nodes: [], links: [] },
+      enabled: true,
+    },
+    { reason: 'mobile inspection ends', nextData: data, enabled: false },
+  ])('clears inspection when $reason', ({ nextData, enabled }) => {
+    const updated = (
+      <SankeyGraph data={nextData} enableMobileInspection={enabled} />
     );
+    const original = <SankeyGraph data={data} enableMobileInspection />;
+    const { rerender } = render(original);
     fireEvent.click(screen.getByText('Long cate..'));
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-
-    const updatedData = { nodes: [], links: [] };
-    rerender(<SankeyGraph data={updatedData} enableMobileInspection />);
-    expect(
-      screen.queryByRole('button', { name: 'Close' }),
-    ).not.toBeInTheDocument();
-
-    rerender(<SankeyGraph data={data} enableMobileInspection />);
-    expect(
-      screen.queryByRole('button', { name: 'Close' }),
-    ).not.toBeInTheDocument();
+    for (const chart of [updated, original]) {
+      rerender(chart);
+      expect(
+        screen.queryByRole('button', { name: 'Close' }),
+      ).not.toBeInTheDocument();
+    }
   });
 
-  it('clears inspection when mobile inspection ends', () => {
-    const { rerender } = render(
-      <SankeyGraph data={data} enableMobileInspection />,
-    );
-    fireEvent.click(screen.getByText('Checking'));
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    rerender(<SankeyGraph data={data} />);
-    expect(
-      screen.queryByRole('button', { name: 'Close' }),
-    ).not.toBeInTheDocument();
-    rerender(<SankeyGraph data={data} enableMobileInspection />);
-    expect(
-      screen.queryByRole('button', { name: 'Close' }),
-    ).not.toBeInTheDocument();
-  });
   it('keeps direct drilldown clicks on desktop', () => {
     responsive.isNarrowWidth = false;
-    const onDrilldownClick = vi.fn();
-    render(
-      <SankeyGraph
-        data={data}
-        enableMobileInspection
-        onDrilldownClick={onDrilldownClick}
-      />,
-    );
-
+    const { onDrilldownClick } = renderInteractiveChart();
     fireEvent.click(screen.getByText('Long category name'));
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'category', id: 'category' },
@@ -307,33 +281,27 @@ describe('SankeyGraph mobile inspection', () => {
   });
 
   it('inspects nodes and links without drilldowns on mobile', () => {
-    const { container } = render(
-      <SankeyGraph
-        data={data}
-        enableMobileInspection
-        onDrilldownClick={vi.fn()}
-      />,
-    );
+    const { links } = renderInteractiveChart();
     fireEvent.click(screen.getByText('Other'));
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.click(container.querySelectorAll('path')[1]);
+    fireEvent.click(links[1]);
     expect(screen.getByText('Other → Total')).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
   });
+
   it('drills down from desktop links and ignores marks without transactions', () => {
     responsive.isNarrowWidth = false;
-    const onDrilldownClick = vi.fn();
-    const { container } = render(
-      <SankeyGraph data={data} onDrilldownClick={onDrilldownClick} />,
-    );
-    const [link, other] = container.querySelectorAll('path');
+    const {
+      onDrilldownClick,
+      links: [link, other],
+    } = renderInteractiveChart();
     fireEvent.click(link);
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'payee', id: 'payee' },
@@ -342,20 +310,25 @@ describe('SankeyGraph mobile inspection', () => {
     fireEvent.click(screen.getByText('Other'));
     expect(onDrilldownClick).toHaveBeenCalledTimes(1);
   });
-  it('shows amounts on compact cards and hides them during mobile inspection', () => {
-    const { rerender } = render(<SankeyGraph data={data} />);
-    expect(screen.getByText('1234')).toBeVisible();
-    rerender(<SankeyGraph data={data} enableMobileInspection />);
-    expect(screen.queryByText('1234')).not.toBeInTheDocument();
-  });
 
-  it('shows saved percentage labels on compact cards, but not inspection charts', () => {
-    const { rerender } = render(<SankeyGraph data={data} showPercentages />);
-    expect(screen.getByText('37.5%')).toBeInTheDocument();
-
-    rerender(
-      <SankeyGraph data={data} showPercentages enableMobileInspection />,
-    );
-    expect(screen.queryByText('37.5%')).not.toBeInTheDocument();
-  });
+  it.each([
+    { showPercentages: false, label: '1234' },
+    { showPercentages: true, label: '37.5%' },
+  ])(
+    'shows $label on compact cards and hides it during inspection',
+    ({ showPercentages, label }) => {
+      const { rerender } = render(
+        <SankeyGraph data={data} showPercentages={showPercentages} />,
+      );
+      expect(screen.getByText(label)).toBeVisible();
+      rerender(
+        <SankeyGraph
+          data={data}
+          showPercentages={showPercentages}
+          enableMobileInspection
+        />,
+      );
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    },
+  );
 });
