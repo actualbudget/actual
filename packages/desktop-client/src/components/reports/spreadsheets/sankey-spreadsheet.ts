@@ -600,7 +600,7 @@ export function createTransactionsSpreadsheet(
     );
 
     let transferData: TransferPair[] = [];
-    if (showTransfers) {
+    if (showTransfers && !groupAccounts) {
       transferData = await fetchTransferData(
         conditionsOpKey,
         filters,
@@ -1599,7 +1599,6 @@ function groupOtherCategories(
         key => activeNodeKeys.has(key) && isGroupableNode(key),
       );
       const candidatesByOther = new Map<NodeKey, NodeKey[]>();
-      const groupedNodeCounts = new Map<NodeKey, number>();
 
       for (const nodeKey of ordinaryNodes) {
         const node = graph.get(nodeKey);
@@ -1622,20 +1621,10 @@ function groupOtherCategories(
         candidatesByOther.set(otherKey, candidates);
       }
 
-      for (const [otherKey, candidates] of candidatesByOther) {
-        let remainingCandidates = candidates.length;
+      for (const candidates of candidatesByOther.values()) {
+        if (candidates.length < 2) continue;
         for (const nodeKey of candidates) {
-          remainingCandidates -= 1;
-          const groupedNodeCount = groupedNodeCounts.get(otherKey) ?? 0;
-          if (remainingCandidates + groupedNodeCount === 0) {
-            continue;
-          }
-
           moveToOther(graph, nodeKey, toolTipInfoMap);
-          groupedNodeCounts.set(
-            otherKey,
-            (groupedNodeCounts.get(otherKey) ?? 0) + 1,
-          );
         }
       }
     });

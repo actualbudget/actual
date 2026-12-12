@@ -188,25 +188,32 @@ describe('sankey-spreadsheet', () => {
       ]);
     });
 
-    it('does not query transactions when there are no categories', async () => {
-      const query = vi.fn(async () => ({ data: [], dependencies: [] }));
-      initServer({
-        'make-filters-from-conditions': async () => ({ filters: [] }),
-        query,
-      });
+    it.each([
+      { groupAccounts: false, showTransfers: false },
+      { groupAccounts: true, showTransfers: true },
+    ])(
+      'skips queries without categories when transfers are hidden (groupAccounts=$groupAccounts, showTransfers=$showTransfers)',
+      async ({ groupAccounts, showTransfers }) => {
+        const query = vi.fn(async () => ({ data: [], dependencies: [] }));
+        initServer({
+          'make-filters-from-conditions': async () => ({ filters: [] }),
+          query,
+        });
 
-      const result = await createTransactionsSpreadsheet(
-        '2024-01',
-        '2024-01',
-        [],
-        [],
-        'and',
-        false,
-        false,
-      )();
-      expect(result.data).toEqual([]);
-      expect(query).not.toHaveBeenCalled();
-    });
+        const result = await createTransactionsSpreadsheet(
+          '2024-01',
+          '2024-01',
+          [],
+          [],
+          'and',
+          groupAccounts,
+          showTransfers,
+        )();
+        expect(result.data).toEqual([]);
+        expect(result.transferData).toEqual([]);
+        expect(query).not.toHaveBeenCalled();
+      },
+    );
 
     it('still fetches transfers when there are no categories', async () => {
       const query = vi.fn(async () => ({
