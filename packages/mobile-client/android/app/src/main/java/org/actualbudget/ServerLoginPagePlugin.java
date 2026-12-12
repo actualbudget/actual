@@ -2,6 +2,7 @@ package org.actualbudget;
 
 import android.app.Dialog;
 import android.util.Base64;
+import android.util.Base64OutputStream;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
@@ -25,14 +26,11 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// Lets the app use a sync server that sits behind a login page (forward auth:
-// Authentik, Authelia, Cloudflare Access, etc.).
-//
-// The web app cannot pass such a page: its requests go to another origin, and
-// a web view does not send the login page's cookie along with those. So the
-// user signs in to the page in a web view shown over the app ("open"), and the
-// web app then hands its server requests to "request", which makes them
-// outside the web view with the cookies of that sign-in.
+// Lets the app use a sync server that sits behind a login page (forward
+// auth): the user signs in to the page in a web view shown over the app
+// ("open"), and the web app then hands its server requests to "request",
+// which makes them with the cookies of that sign-in. The why is in the web
+// app's platform/server/fetch/relay.ts (packages/loot-core).
 //
 // The cookies are shared without any code here: every web view in the app
 // keeps them in the same store, and Capacitor makes that store the default
@@ -155,14 +153,19 @@ public class ServerLoginPagePlugin extends Plugin {
                 }
 
                 int status = connection.getResponseCode();
+                // Encoded as it is read, so that a large body is not also
+                // held in full as it came.
                 ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
-                // An error reply without a body has no stream at all.
-                try (InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
+                try (
+                    OutputStream out = new Base64OutputStream(responseBody, Base64.NO_WRAP);
+                    InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream()
+                ) {
+                    // An error reply without a body has no stream at all.
                     if (in != null) {
                         byte[] buffer = new byte[16384];
                         int read;
                         while ((read = in.read(buffer)) != -1) {
-                            responseBody.write(buffer, 0, read);
+                            out.write(buffer, 0, read);
                         }
                     }
                 }
@@ -178,7 +181,7 @@ public class ServerLoginPagePlugin extends Plugin {
                 JSObject response = new JSObject();
                 response.put("status", status);
                 response.put("headers", responseHeaders);
-                response.put("body", Base64.encodeToString(responseBody.toByteArray(), Base64.NO_WRAP));
+                response.put("body", responseBody.toString("US-ASCII"));
                 call.resolve(response);
             } catch (Exception e) {
                 call.reject("The request failed", e);

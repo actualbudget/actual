@@ -9,22 +9,10 @@
 //
 // Bodies cross as base64, which is also what the native bridge needs.
 import * as connection from '#platform/server/connection';
-
-export type RelayedRequest = {
-  id: string;
-  url: string;
-  method: string;
-  headers: Record<string, string>;
-  /** base64 */
-  body?: string;
-};
-
-export type RelayedResponse = {
-  status: number;
-  headers: Record<string, string>;
-  /** base64 */
-  body: string;
-};
+import type {
+  RelayedRequest,
+  RelayedResponse,
+} from '#types/server-fetch-relay';
 
 const NULL_BODY_STATUSES = [101, 204, 205, 304];
 
@@ -35,60 +23,99 @@ const pending = new Map<
   { resolve: (response: RelayedResponse) => void; reject: (e: Error) => void }
 >();
 
-/** Relays requests to this origin from now on; null relays none. */
-export function setRelayedOrigin(origin: string | null) {
-  relayedOrigin = origin;
+function originOf(input: RequestInfo | URL) {
+  try {
+    return new URL(input instanceof Request ? input.url : String(input)).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function getRelayedOrigin() {
+  return relayedOrigin;
+}
+
+/**
+ * Relays requests to the origin of this URL from now on; null relays none.
+ * Returns the origin.
+ */
+export function setRelayedOrigin(url: string | null) {
+  relayedOrigin = url === null ? null : originOf(url);
+  return relayedOrigin;
 }
 
 export function isRelayed(input: RequestInfo | URL) {
-  if (relayedOrigin === null) {
-    return false;
+  return relayedOrigin !== null && originOf(input) === relayedOrigin;
+}
+
+function toBase64(body: BodyInit | ArrayBuffer) {
+  if (typeof body === 'string') {
+    return Buffer.from(body).toString('base64');
   }
-  try {
-    const url = input instanceof Request ? input.url : String(input);
-    return new URL(url).origin === relayedOrigin;
-  } catch {
-    return false;
+  if (body instanceof ArrayBuffer) {
+    return Buffer.from(body).toString('base64');
   }
+  if (ArrayBuffer.isView(body)) {
+    // A view over the same memory, not a copy of it.
+    return Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString(
+      'base64',
+    );
+  }
+  return new Response(body)
+    .arrayBuffer()
+    .then(buffer => Buffer.from(buffer).toString('base64'));
+}
+
+async function toRelayedRequest(
+  id: string,
+  request: Request,
+  body: BodyInit | null | undefined,
+): Promise<RelayedRequest> {
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+  return {
+    id,
+    url: request.url,
+    method: request.method,
+    headers: Object.fromEntries(request.headers),
+    body: hasBody
+      ? await toBase64(body ?? (await request.arrayBuffer()))
+      : undefined,
+  };
 }
 
 export async function relayedFetch(
   input: RequestInfo | URL,
   options: RequestInit,
 ): Promise<Response> {
-  const request = new Request(input, options);
-  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
-  const body = hasBody
-    ? Buffer.from(await request.arrayBuffer()).toString('base64')
-    : undefined;
+  // Only for its URL, method, headers and signal: the body is encoded from
+  // what the caller passed, which saves copying it in and out of the request.
+  const request = new Request(input, { ...options, body: undefined });
   const id = String(++lastId);
+  const onAbort = () =>
+    pending
+      .get(id)
+      ?.reject(new DOMException('The request was aborted', 'AbortError'));
 
-  let reply: RelayedResponse;
   try {
-    reply = await new Promise<RelayedResponse>((resolve, reject) => {
+    const reply = new Promise<RelayedResponse>((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      // The native request is left to finish; only the caller stops waiting.
-      request.signal.addEventListener('abort', () =>
-        reject(new DOMException('The request was aborted', 'AbortError')),
-      );
-      connection.send('server-fetch-relay', {
-        id,
-        url: request.url,
-        method: request.method,
-        headers: Object.fromEntries(request.headers),
-        body,
-      });
     });
+    // The native request is left to finish; only the caller stops waiting.
+    request.signal.addEventListener('abort', onAbort);
+    // The encoded body is not held on to here while waiting for the reply.
+    connection.send(
+      'server-fetch-relay',
+      await toRelayedRequest(id, request, options.body),
+    );
+    const { status, headers, body } = await reply;
+    return new Response(
+      NULL_BODY_STATUSES.includes(status) ? null : Buffer.from(body, 'base64'),
+      { status, headers },
+    );
   } finally {
     pending.delete(id);
+    request.signal.removeEventListener('abort', onAbort);
   }
-
-  return new Response(
-    NULL_BODY_STATUSES.includes(reply.status)
-      ? null
-      : Buffer.from(reply.body, 'base64'),
-    { status: reply.status, headers: reply.headers },
-  );
 }
 
 /**
@@ -100,12 +127,9 @@ export function settleRelayedFetch(
   response: RelayedResponse | null,
 ) {
   const request = pending.get(id);
-  if (!request) {
-    return;
-  }
   if (response) {
-    request.resolve(response);
+    request?.resolve(response);
   } else {
-    request.reject(new TypeError('Failed to fetch'));
+    request?.reject(new TypeError('Failed to fetch'));
   }
 }

@@ -1,5 +1,6 @@
-import type { RelayedResponse } from '#platform/server/fetch/relay';
 import type { QueryState } from '#shared/query';
+
+import type { RelayedResponse } from './server-fetch-relay';
 
 export type ServerHandlers = {
   undo: () => Promise<void>;
@@ -22,15 +23,14 @@ export type ServerHandlers = {
   'set-server-url': (arg: {
     url: string;
     validate?: boolean;
+    /**
+     * The client has signed in to a login page in front of this server, and
+     * will carry out the requests to it (see platform/server/fetch/relay.ts).
+     */
+    isBehindLoginPage?: boolean;
   }) => Promise<{ error?: string }>;
 
   'app-focused': () => Promise<void>;
-
-  /**
-   * Makes the client carry out the requests to the server at this origin
-   * (see platform/server/fetch/relay.ts); null turns that off.
-   */
-  'set-server-fetch-relay': (arg: { origin: string | null }) => Promise<void>;
 
   /** The client's reply to a 'server-fetch-relay' event; null if it failed. */
   'settle-server-fetch-relay': (arg: {

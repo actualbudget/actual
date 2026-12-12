@@ -1,14 +1,11 @@
 import Capacitor
 import WebKit
 
-// Lets the app use a sync server that sits behind a login page (forward auth:
-// Authentik, Authelia, Cloudflare Access, etc.).
-//
-// The web app cannot pass such a page: its requests go to another origin, and
-// a web view does not send the login page's cookie along with those. So the
-// user signs in to the page in a web view shown over the app ("open"), and the
-// web app then hands its server requests to "request", which makes them
-// outside the web view with the cookies of that sign-in.
+// Lets the app use a sync server that sits behind a login page (forward
+// auth): the user signs in to the page in a web view shown over the app
+// ("open"), and the web app then hands its server requests to "request",
+// which makes them with the cookies of that sign-in. The why is in the web
+// app's platform/server/fetch/relay.ts (packages/loot-core).
 //
 // Web views and URLSession keep their cookies apart. The web view's store is
 // the one that reliably outlives the app, so it is treated as the lasting

@@ -9,7 +9,6 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { send } from '@actual-app/core/platform/client/connection';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
@@ -351,7 +350,11 @@ export function ConfigServer() {
     }
   }
 
-  async function onSubmit() {
+  function onSubmit() {
+    return connect();
+  }
+
+  async function connect({ isBehindLoginPage = false } = {}) {
     if (url === null || url === '' || loading) {
       return;
     }
@@ -365,7 +368,7 @@ export function ConfigServer() {
       httpUrl = 'https://' + url;
     }
 
-    let { error } = await setServerUrl(httpUrl);
+    let { error } = await setServerUrl(httpUrl, { isBehindLoginPage });
     setUrl(httpUrl);
 
     if (error) {
@@ -373,13 +376,7 @@ export function ConfigServer() {
         const fingerprint = await getRejectedServerCertificate(httpUrl);
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
-        } else if (
-          // The desktop app's requests are not made by a browser, so they
-          // fail for other reasons.
-          !Platform.isElectron &&
-          !isAppOrigin(httpUrl) &&
-          (await isServerBehindLoginPage(httpUrl))
-        ) {
+        } else if (await isServerBehindLoginPage(httpUrl)) {
           if (Platform.isNativeMobileApp) {
             // The mobile apps can get past it: the user signs in first.
             setLoading(false);
@@ -440,13 +437,10 @@ export function ConfigServer() {
     setIsSigningIn(true);
     try {
       if (await signInToServerLoginPage(loginPageUrl)) {
+        setLoginPageUrl(null);
         // From here on the app's requests to this server go the way the
         // sign-in did, which is the only way past the login page.
-        await send('set-server-fetch-relay', {
-          origin: new URL(loginPageUrl).origin,
-        });
-        setLoginPageUrl(null);
-        await onSubmit();
+        await connect({ isBehindLoginPage: true });
       }
     } finally {
       setIsSigningIn(false);

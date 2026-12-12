@@ -1,4 +1,5 @@
 import * as connection from '#platform/server/connection';
+import type { RelayedRequest } from '#types/server-fetch-relay';
 
 import {
   isRelayed,
@@ -6,7 +7,6 @@ import {
   setRelayedOrigin,
   settleRelayedFetch,
 } from './relay';
-import type { RelayedRequest } from './relay';
 
 vi.mock('#platform/server/connection');
 
@@ -33,7 +33,7 @@ describe('fetch relay', () => {
   it('relays only the chosen origin', () => {
     expect(isRelayed('https://budget.example.org/sync')).toBe(false);
 
-    setRelayedOrigin('https://budget.example.org');
+    setRelayedOrigin('https://budget.example.org/budget/');
 
     expect(isRelayed('https://budget.example.org/sync')).toBe(true);
     expect(isRelayed(new URL('https://budget.example.org/info'))).toBe(true);

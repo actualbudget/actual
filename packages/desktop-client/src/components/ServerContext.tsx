@@ -29,7 +29,7 @@ type ServerContextValue = {
   availableLoginMethods: LoginMethod[];
   setURL: (
     url: string,
-    opts?: { validate?: boolean },
+    opts?: { validate?: boolean; isBehindLoginPage?: boolean },
   ) => Promise<{ error?: string }>;
   refreshLoginMethods: () => Promise<void>;
   setMultiuserEnabled: (enabled: boolean) => void;
@@ -161,7 +161,10 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   }, [serverURL]);
 
   const setURL = useCallback(
-    async (url: string, opts: { validate?: boolean } = {}) => {
+    async (
+      url: string,
+      opts: { validate?: boolean; isBehindLoginPage?: boolean } = {},
+    ) => {
       const { error } = await send('set-server-url', { ...opts, url });
       if (!error) {
         const serverURL = await send('get-server-url');

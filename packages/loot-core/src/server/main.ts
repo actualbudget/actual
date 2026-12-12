@@ -2,6 +2,8 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
 import {
+  getRelayedOrigin,
+  isRelayed,
   setRelayedOrigin,
   settleRelayedFetch,
 } from '#platform/server/fetch/relay';
@@ -101,7 +103,17 @@ handlers['get-server-url'] = async function () {
   return getServer() && getServer().BASE_SERVER;
 };
 
-handlers['set-server-url'] = async function ({ url, validate = true }) {
+handlers['set-server-url'] = async function ({
+  url,
+  validate = true,
+  isBehindLoginPage = false,
+}) {
+  // A server stays relayed for as long as it stays the server.
+  const previousRelayedOrigin = getRelayedOrigin();
+  const relayedOrigin = setRelayedOrigin(
+    url != null && (isBehindLoginPage || isRelayed(url)) ? url : null,
+  );
+
   if (url == null) {
     await asyncStorage.removeItem('user-token');
   } else {
@@ -113,24 +125,21 @@ handlers['set-server-url'] = async function ({ url, validate = true }) {
         url,
       });
       if ('error' in result) {
+        setRelayedOrigin(previousRelayedOrigin);
         return { error: result.error };
       }
     }
   }
 
+  if (relayedOrigin === null) {
+    await asyncStorage.removeItem('server-fetch-relay-origin');
+  } else {
+    await asyncStorage.setItem('server-fetch-relay-origin', relayedOrigin);
+  }
   await asyncStorage.setItem('server-url', url);
   await asyncStorage.setItem('did-bootstrap', true);
   setServer(url);
   return {};
-};
-
-handlers['set-server-fetch-relay'] = async function ({ origin }) {
-  if (origin === null) {
-    await asyncStorage.removeItem('server-fetch-relay-origin');
-  } else {
-    await asyncStorage.setItem('server-fetch-relay-origin', origin);
-  }
-  setRelayedOrigin(origin);
 };
 
 handlers['settle-server-fetch-relay'] = async function ({ id, response }) {
@@ -274,15 +283,17 @@ export async function initApp(
     }
   }
 
-  const url = await asyncStorage.getItem('server-url');
+  const { 'server-url': url, 'server-fetch-relay-origin': relayedOrigin } =
+    await asyncStorage.multiGet([
+      'server-url',
+      'server-fetch-relay-origin',
+    ] as const);
 
   if (!url) {
     await asyncStorage.removeItem('user-token');
   }
   setServer(url);
-  setRelayedOrigin(
-    (await asyncStorage.getItem('server-fetch-relay-origin')) ?? null,
-  );
+  setRelayedOrigin(relayedOrigin ?? null);
 
   connection.init(socketName, app.handlers);
 

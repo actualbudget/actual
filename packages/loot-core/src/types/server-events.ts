@@ -1,7 +1,8 @@
-import type { RelayedRequest } from '#platform/server/fetch/relay';
 import type { MigrationPhase } from '#platform/server/sqlite/storage/types';
 import type { Backup } from '#server/budgetfiles/backups';
 import type { UndoState } from '#server/undo';
+
+import type { RelayedRequest } from './server-fetch-relay';
 
 type SyncSubtype =
   | 'out-of-sync'
