@@ -1,5 +1,4 @@
 export type FeatureFlag =
-  | 'newSidebarUI'
   | 'goalTemplatesEnabled'
   | 'actionTemplating'
   | 'formulaMode'
