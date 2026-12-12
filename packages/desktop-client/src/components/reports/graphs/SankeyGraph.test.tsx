@@ -1,8 +1,9 @@
 import { Fragment } from 'react';
 import type { ReactNode, SVGProps } from 'react';
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type * as Recharts from 'recharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SankeyGraph } from './SankeyGraph';
@@ -38,121 +39,144 @@ vi.mock('#components/reports/Container', () => ({
     children: (width: number, height: number) => ReactNode;
   }) => children(responsive.chartWidth, 500),
 }));
-vi.mock('recharts', () => ({
-  Layer: ({ children, ...props }: SVGProps<SVGGElement>) => (
-    <g {...props}>{children}</g>
-  ),
-  Rectangle: () => <rect />,
-  ResponsiveContainer: ({ children }: { children: ReactNode }) => (
-    <svg>{children}</svg>
-  ),
-  Sankey: ({
-    node,
-    link,
-    data,
-    width,
-    children,
-  }: {
-    node: (props: object) => ReactNode;
-    link: (props: object) => ReactNode;
-    data: { revision?: number; empty?: boolean; linksOnly?: boolean };
-    width: number;
-    children?: ReactNode;
-  }) => {
-    if (data.empty) {
-      return null;
-    }
+const chart = vi.hoisted(() => ({ useReal: false }));
+vi.mock('recharts', async importOriginal => {
+  const actual = await importOriginal<typeof Recharts>();
+  const mocks = {
+    Layer: ({ children, ...props }: SVGProps<SVGGElement>) => (
+      <g {...props}>{children}</g>
+    ),
+    Rectangle: () => <rect />,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <svg>{children}</svg>
+    ),
+    Sankey: ({
+      node,
+      link,
+      data,
+      width,
+      children,
+    }: {
+      node: (props: object) => ReactNode;
+      link: (props: object) => ReactNode;
+      data: { revision?: number; empty?: boolean; linksOnly?: boolean };
+      width: number;
+      children?: ReactNode;
+    }) => {
+      if (data.empty) {
+        return null;
+      }
 
-    return (
-      <>
-        {!data.linksOnly && (
-          <Fragment key={width}>
-            {node({
+      return (
+        <>
+          {!data.linksOnly && (
+            <Fragment key={width}>
+              {node({
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 20,
+                payload: {
+                  key: 'category',
+                  name: 'Long category name',
+                  value: 1234,
+                  percentageLabel: '37.5%',
+                  drilldown: { field: 'category', id: 'category' },
+                },
+              })}
+            </Fragment>
+          )}
+          {!data.linksOnly &&
+            node({
               x: 0,
-              y: 0,
+              y: 30,
               width: 10,
               height: 20,
-              payload: {
-                key: 'category',
-                name: 'Long category name',
-                value: 1234,
-                percentageLabel: '37.5%',
-                drilldown: { field: 'category', id: 'category' },
-              },
+              payload: { key: 'other', name: 'Other', value: 100 },
             })}
-          </Fragment>
-        )}
-        {!data.linksOnly &&
-          node({
-            x: 0,
-            y: 30,
-            width: 10,
-            height: 20,
-            payload: { key: 'other', name: 'Other', value: 100 },
+          {!data.linksOnly && account.accountVisible && (
+            <Fragment key={data.revision ?? 0}>
+              {node({
+                x: 0,
+                y: 60,
+                width: 10,
+                height: 20,
+                payload: {
+                  key: 'account',
+                  name: 'Checking',
+                  value: 999,
+                  drilldown: { field: 'account', id: 'account' },
+                  inflow: account.inflow,
+                  outflow: account.outflow,
+                },
+              })}
+            </Fragment>
+          )}
+          {link({
+            sourceX: 10,
+            sourceY: 20,
+            sourceControlX: 50,
+            targetX: 100,
+            targetY: 20,
+            targetControlX: 60,
+            linkWidth: 10,
+            payload: {
+              source: { key: 'payee', name: 'Long payee name' },
+              target: { key: 'category', name: 'Long category name' },
+              value: 567,
+              tooltipInfo: [
+                { name: 'Payee A', value: 123 },
+                { name: 'Payee B', value: 444 },
+              ],
+              drilldowns: [{ field: 'payee', id: 'payee' }],
+            },
           })}
-        {!data.linksOnly && account.accountVisible && (
-          <Fragment key={data.revision ?? 0}>
-            {node({
-              x: 0,
-              y: 60,
-              width: 10,
-              height: 20,
-              payload: {
-                key: 'account',
-                name: 'Checking',
-                value: 999,
-                drilldown: { field: 'account', id: 'account' },
-                inflow: account.inflow,
-                outflow: account.outflow,
-              },
-            })}
-          </Fragment>
-        )}
-        {link({
-          sourceX: 10,
-          sourceY: 20,
-          sourceControlX: 50,
-          targetX: 100,
-          targetY: 20,
-          targetControlX: 60,
-          linkWidth: 10,
-          payload: {
-            source: { key: 'payee', name: 'Long payee name' },
-            target: { key: 'category', name: 'Long category name' },
-            value: 567,
-            tooltipInfo: [
-              { name: 'Payee A', value: 123 },
-              { name: 'Payee B', value: 444 },
-            ],
-            drilldowns: [{ field: 'payee', id: 'payee' }],
-          },
-        })}
-        {link({
-          sourceX: 10,
-          sourceY: 50,
-          sourceControlX: 50,
-          targetX: 100,
-          targetY: 50,
-          targetControlX: 60,
-          linkWidth: 10,
-          payload: {
-            source: { key: 'other', name: 'Other' },
-            target: { key: 'total', name: 'Total' },
-            value: 100,
-          },
-        })}
-        {children}
-      </>
-    );
-  },
-  Tooltip: ({
-    active,
-    content,
-  }: {
-    active?: boolean;
-    content: (props: { active: boolean; payload: unknown[] }) => ReactNode;
-  }) => (active ? content({ active, payload: [] }) : null),
-}));
+          {link({
+            sourceX: 10,
+            sourceY: 50,
+            sourceControlX: 50,
+            targetX: 100,
+            targetY: 50,
+            targetControlX: 60,
+            linkWidth: 10,
+            payload: {
+              source: { key: 'other', name: 'Other' },
+              target: { key: 'total', name: 'Total' },
+              value: 100,
+            },
+          })}
+          {children}
+        </>
+      );
+    },
+    Tooltip: ({
+      active,
+      content,
+    }: {
+      active?: boolean;
+      content: (props: { active: boolean; payload: unknown[] }) => ReactNode;
+    }) => (active ? content({ active, payload: [] }) : null),
+  };
+  return {
+    get Layer() {
+      return chart.useReal ? actual.Layer : mocks.Layer;
+    },
+    get Rectangle() {
+      return chart.useReal ? actual.Rectangle : mocks.Rectangle;
+    },
+    get ResponsiveContainer() {
+      return chart.useReal
+        ? actual.ResponsiveContainer
+        : mocks.ResponsiveContainer;
+    },
+    get Sankey() {
+      return chart.useReal ? actual.Sankey : mocks.Sankey;
+    },
+    get Tooltip() {
+      return chart.useReal ? actual.Tooltip : mocks.Tooltip;
+    },
+  };
+});
 
 const data = { nodes: [], links: [] };
 
@@ -175,6 +199,8 @@ describe('SankeyGraph mobile inspection', () => {
   });
 
   afterEach(() => {
+    chart.useReal = false;
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -531,6 +557,36 @@ describe('SankeyGraph mobile inspection', () => {
     expect(container.querySelectorAll('path')[1]).not.toHaveAttribute(
       'tabindex',
     );
+  });
+
+  it('shows the focused link amount without a Recharts pointer payload', async () => {
+    const user = userEvent.setup();
+    responsive.isNarrowWidth = false;
+    chart.useReal = true;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 800, 400),
+    );
+    const data = {
+      nodes: [
+        { key: 'a', name: 'A' },
+        { key: 'b', name: 'B' },
+      ],
+      links: [
+        {
+          source: 0,
+          target: 1,
+          value: 567,
+          drilldowns: [{ field: 'payee', id: 'a' }],
+        },
+      ],
+    };
+    render(<SankeyGraph data={data} onDrilldownClick={vi.fn()} />);
+    const link = await screen.findByRole('button', { name: 'A → B' });
+    await user.tab();
+    expect(screen.getByRole('application')).toHaveFocus();
+    await user.tab();
+    expect(link).toHaveFocus();
+    expect(within(screen.getByRole('status')).getByText('567')).toBeVisible();
   });
 
   it('shows a focused link amount with privacy formatting and keeps activation keys', async () => {

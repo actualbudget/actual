@@ -644,27 +644,17 @@ export function SankeyGraph({
                   bottom: 25,
                 }}
               >
-                {showTooltip && !(isNarrowWidth && enableMobileInspection) && (
+                {showTooltip && !inspectionModeActive && (
                   <Tooltip
-                    active={focusedLink && hovered === null ? true : undefined}
                     content={({ active, payload }) => {
-                      const linkForFocus =
-                        hovered === null ? focusedLink : null;
-                      if (!active || (!payload?.length && !linkForFocus)) {
-                        return null;
-                      }
-                      const pointerPayload = payload?.[0];
-                      const value =
-                        linkForFocus?.value ?? pointerPayload?.value ?? 0;
-                      const name = linkForFocus
-                        ? `${linkForFocus.source.name ?? ''} → ${linkForFocus.target.name ?? ''}`
-                        : (pointerPayload?.name ?? '');
+                      if (!active || !payload?.length) return null;
+                      const value = payload[0].value ?? 0;
+                      const name = payload[0].name ?? '';
                       // Looked up by stable key (not array index) so a data
                       // refresh that reorders nodes/links while the pointer
                       // stays put can't make this resolve to the wrong one.
                       const tooltipInfo =
-                        linkForFocus?.tooltipInfo ??
-                        (hovered?.type === 'link'
+                        hovered?.type === 'link'
                           ? (
                               data.links.find(link => {
                                 const { source, target } = link as {
@@ -692,12 +682,12 @@ export function SankeyGraph({
                                   }
                                 | undefined
                             )?.tooltipInfo
-                          : undefined);
+                          : undefined;
                       // `data` is typed as the generic recharts SankeyData, so
                       // the extra fields convertToSankeyData attaches (same as
                       // the links cast above) aren't visible without this cast.
                       const hoveredNode =
-                        !linkForFocus && hovered?.type === 'node'
+                        hovered?.type === 'node'
                           ? (data.nodes.find(
                               node =>
                                 (node as SankeyGraphNode).key === hovered.key,
@@ -781,6 +771,36 @@ export function SankeyGraph({
                 )}
               </Sankey>
             </ResponsiveContainer>
+            {/* Recharts hides its tooltip without a pointer payload. */}
+            {showTooltip &&
+              focusedLink &&
+              !hovered &&
+              !inspectionModeActive && (
+                <output
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: '50%',
+                    transform: 'translateX(-50%)',
+                    backgroundColor: theme.menuBackground,
+                    color: theme.menuItemText,
+                    pointerEvents: 'none',
+                    padding: 8,
+                    borderRadius: 4,
+                  }}
+                >
+                  {focusedLink.source.name} → {focusedLink.target.name}{' '}
+                  <FinancialText
+                    style={{
+                      fontFamily: privacyMode
+                        ? t('Redacted Script')
+                        : undefined,
+                    }}
+                  >
+                    {format(focusedLink.value, 'financial')}
+                  </FinancialText>
+                </output>
+              )}
             {isNarrowWidth &&
               enableMobileInspection &&
               inspection?.data === data && (
