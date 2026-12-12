@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 
@@ -657,9 +657,6 @@ function SankeyInner({ widget }: SankeyInnerProps) {
   );
 
   const [chartHeight, setChartHeight] = useState(0);
-  const chartFocusContainerRef = useRef<HTMLDivElement | null>(null);
-  const chartHadFocusRef = useRef(false);
-  const previousChartVisibleRef = useRef(false);
   const throttledSetChartHeight = useMemo(
     () =>
       debounce(
@@ -855,17 +852,6 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     layerFrom,
     layerTo,
   ]);
-  const hasChart = Boolean(displayData?.links.length);
-
-  useLayoutEffect(() => {
-    const wasChartVisible = previousChartVisibleRef.current;
-    previousChartVisibleRef.current = hasChart;
-
-    if (wasChartVisible && !hasChart && chartHadFocusRef.current) {
-      chartFocusContainerRef.current?.focus();
-      chartHadFocusRef.current = false;
-    }
-  }, [hasChart]);
 
   useEffect(() => {
     async function run() {
@@ -1250,26 +1236,6 @@ function SankeyInner({ widget }: SankeyInnerProps) {
               }}
             >
               <View
-                ref={chartFocusContainerRef}
-                tabIndex={-1}
-                onFocusCapture={() => {
-                  chartHadFocusRef.current = hasChart;
-                }}
-                onBlurCapture={event => {
-                  const nextTarget = event.relatedTarget;
-                  if (
-                    hasChart &&
-                    nextTarget instanceof Node &&
-                    !event.currentTarget.contains(nextTarget)
-                  ) {
-                    chartHadFocusRef.current = false;
-                  }
-                }}
-                onKeyDownCapture={event => {
-                  if (event.key === 'Tab') {
-                    chartHadFocusRef.current = false;
-                  }
-                }}
                 style={{
                   flexDirection: 'column',
                   flexGrow: 1,

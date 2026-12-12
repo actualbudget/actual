@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Trans } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
@@ -73,90 +73,12 @@ type SankeyInspection = {
   outflow?: number;
   breakdown?: Array<{ name: string; value: number }>;
   drilldowns: SankeyNodeDrilldown[];
-  trigger?: SVGElement;
-  triggerKey?: string;
-  focusOnOpen?: boolean;
 };
 
 // A link's two endpoint keys, stable across re-renders even if `data.nodes`/
 // `data.links` get reordered (unlike a raw array index).
 function linkKey(source: { key: string }, target: { key: string }) {
   return `${source.key}->${target.key}`;
-}
-
-function handleActivationKey(
-  event: KeyboardEvent<SVGElement>,
-  action: (trigger: SVGElement, focusOnOpen: boolean) => void,
-) {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault();
-    action(event.currentTarget, true);
-  }
-}
-
-function focusChartMark(key: string, viewport: HTMLDivElement | null) {
-  if (!viewport) return false;
-  const mark = Array.from(
-    viewport.querySelectorAll<SVGElement>('[data-sankey-control-key]'),
-  ).find(
-    element =>
-      element.dataset.sankeyControlKey === key && element.tabIndex >= 0,
-  );
-  if (!mark) return false;
-  mark.focus();
-  return true;
-}
-
-function restoreFocusToChartControl(
-  trigger: SVGElement | undefined,
-  triggerKey: string | undefined,
-  viewport: HTMLDivElement | null,
-) {
-  if (triggerKey) {
-    if (focusChartMark(triggerKey, viewport)) return;
-  } else if (trigger?.isConnected && trigger.tabIndex >= 0) {
-    trigger.focus();
-    return;
-  }
-  const fallbackControl = viewport?.querySelector<SVGElement>(
-    '[role="button"][tabindex="0"]',
-  );
-  if (fallbackControl) {
-    fallbackControl.focus();
-  } else {
-    viewport?.focus();
-  }
-}
-
-type RestoreFocusOnResizeProps = {
-  width: number;
-  height: number;
-  viewport: HTMLDivElement | null;
-  focusedControlKey: { current: string | undefined };
-};
-
-function RestoreFocusOnResize({
-  width,
-  height,
-  viewport,
-  focusedControlKey,
-}: RestoreFocusOnResizeProps) {
-  const previousSize = useRef({ width, height });
-
-  useLayoutEffect(() => {
-    const didResize =
-      previousSize.current.width !== width ||
-      previousSize.current.height !== height;
-    previousSize.current = { width, height };
-    if (!didResize || !viewport || viewport.contains(document.activeElement)) {
-      return;
-    }
-
-    const key = focusedControlKey.current;
-    if (key) focusChartMark(key, viewport);
-  }, [width, height, viewport, focusedControlKey]);
-
-  return null;
 }
 
 type SankeyLinkProps = {
@@ -175,8 +97,6 @@ type SankeyLinkProps = {
   onMouseLeave: () => void;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
   onInspect?: (inspection: SankeyInspection) => void;
-  onFocus?: (payload: SankeyLinkPayload) => void;
-  onBlur?: () => void;
 };
 
 function SankeyLink({
@@ -195,8 +115,6 @@ function SankeyLink({
   onMouseLeave,
   onDrilldownClick,
   onInspect,
-  onFocus,
-  onBlur,
 }: SankeyLinkProps) {
   const reducedMotion = useReducedMotion();
 
@@ -223,15 +141,13 @@ function SankeyLink({
   const canActivate = Boolean(
     onInspect || (onDrilldownClick && drilldowns.length > 0),
   );
-  const handleActivate = (trigger?: SVGElement, focusOnOpen = false) =>
+  const handleActivate = () =>
     onInspect
       ? onInspect({
           name: `${payload.source.name ?? ''} → ${payload.target.name ?? ''}`,
           value: payload.value,
           breakdown: payload.tooltipInfo,
           drilldowns,
-          triggerKey: linkKey(payload.source, payload.target),
-          ...(trigger ? { trigger, focusOnOpen } : {}),
         })
       : onDrilldownClick && drilldowns.length > 0
         ? onDrilldownClick(drilldowns)
@@ -247,27 +163,12 @@ function SankeyLink({
             : hiddenClass
       }
       d={`M${sourceX},${sourceY} C${sourceControlX},${sourceY} ${targetControlX},${targetY} ${targetX},${targetY}`}
-      data-sankey-control-key={linkKey(payload.source, payload.target)}
       fill="none"
       stroke={linkColor}
       strokeWidth={strokeWidth}
       strokeOpacity={strokeOpacity}
       cursor={canActivate ? 'pointer' : 'default'}
-      role={canActivate ? 'button' : undefined}
-      tabIndex={canActivate ? 0 : undefined}
-      aria-label={
-        canActivate
-          ? `${payload.source.name || payload.source.key} → ${payload.target.name || payload.target.key}`
-          : undefined
-      }
-      onClick={event => handleActivate(event.currentTarget)}
-      onKeyDown={
-        canActivate
-          ? event => handleActivationKey(event, handleActivate)
-          : undefined
-      }
-      onFocus={canActivate ? () => onFocus?.(payload) : undefined}
-      onBlur={canActivate ? onBlur : undefined}
+      onClick={canActivate ? handleActivate : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       style={{ transition: 'stroke-opacity 0.2s ease' }}
@@ -289,7 +190,6 @@ type SankeyNodeProps = {
   color?: string;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
   onInspect?: (inspection: SankeyInspection) => void;
-  onFocus?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
 };
@@ -306,7 +206,6 @@ function SankeyNode({
   isCompact,
   onDrilldownClick,
   onInspect,
-  onFocus,
   onMouseEnter,
   onMouseLeave,
 }: SankeyNodeProps) {
@@ -320,7 +219,7 @@ function SankeyNode({
   const isOut = x + width + 6 > containerWidth;
   const { drilldown } = payload;
   const canActivate = Boolean(onInspect || (onDrilldownClick && drilldown));
-  const handleActivate = (trigger?: SVGElement, focusOnOpen = false) =>
+  const handleActivate = () =>
     onInspect
       ? onInspect({
           name: payload.name ?? '',
@@ -328,8 +227,6 @@ function SankeyNode({
           inflow: payload.inflow,
           outflow: payload.outflow,
           drilldowns: drilldown ? [drilldown] : [],
-          triggerKey: payload.key,
-          ...(trigger ? { trigger, focusOnOpen } : {}),
         })
       : onDrilldownClick && drilldown
         ? onDrilldownClick([drilldown])
@@ -373,18 +270,8 @@ function SankeyNode({
             ? fadeInClass(x / containerWidth)
             : hiddenClass
       }
-      data-sankey-control-key={payload.key}
       cursor={canActivate ? 'pointer' : 'default'}
-      role={canActivate ? 'button' : undefined}
-      tabIndex={canActivate ? 0 : undefined}
-      aria-label={canActivate ? name || payload.key : undefined}
-      onClick={event => handleActivate(event.currentTarget)}
-      onKeyDown={
-        canActivate
-          ? event => handleActivationKey(event, handleActivate)
-          : undefined
-      }
-      onFocus={canActivate ? onFocus : undefined}
+      onClick={canActivate ? handleActivate : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
@@ -434,54 +321,9 @@ export function SankeyGraph({
   const [inspection, setInspection] = useState<
     (SankeyInspection & { data: SankeyData }) | null
   >(null);
-  const focusedControlKey = useRef<string | undefined>(undefined);
-  const viewTransactionsRef = useRef<HTMLButtonElement | null>(null);
-  const closeInspectionRef = useRef<HTMLButtonElement | null>(null);
-  const inspectionPanelHadFocus = useRef(false);
-  const canViewInspectionTransactions = Boolean(
-    onDrilldownClick && inspection?.drilldowns.length,
-  );
   const [hovered, setHovered] = useState<
     { type: 'node'; key: string } | { type: 'link'; key: string } | null
   >(null);
-  const [focusedLink, setFocusedLink] = useState<SankeyLinkPayload | null>(
-    null,
-  );
-
-  useEffect(() => {
-    setFocusedLink(null);
-  }, [data]);
-
-  useEffect(() => {
-    if (
-      !isNarrowWidth ||
-      !enableMobileInspection ||
-      inspection?.data !== data ||
-      !inspection.focusOnOpen
-    ) {
-      return;
-    }
-    const firstAction = canViewInspectionTransactions
-      ? viewTransactionsRef.current
-      : closeInspectionRef.current;
-    firstAction?.focus();
-  }, [
-    canViewInspectionTransactions,
-    data,
-    enableMobileInspection,
-    inspection,
-    isNarrowWidth,
-  ]);
-
-  function closeInspection() {
-    const trigger = inspection?.trigger;
-    const shouldRestoreFocus = inspectionPanelHadFocus.current;
-    setInspection(null);
-    inspectionPanelHadFocus.current = false;
-    if (shouldRestoreFocus) {
-      restoreFocusToChartControl(trigger, inspection?.triggerKey, viewportEl);
-    }
-  }
 
   // play the load animation once: wait until the card scrolls into view,
   // run the fade-in, then stay in 'done' so later data changes (filters,
@@ -495,15 +337,8 @@ export function SankeyGraph({
       return;
     }
 
-    const trigger = inspection.trigger;
-    const triggerKey = inspection.triggerKey;
-    const shouldRestoreFocus = inspectionPanelHadFocus.current;
     setInspection(null);
-    inspectionPanelHadFocus.current = false;
-    if (shouldRestoreFocus) {
-      restoreFocusToChartControl(trigger, triggerKey, viewportEl);
-    }
-  }, [data, inspection, inspectionModeActive, viewportEl]);
+  }, [data, inspection, inspectionModeActive]);
 
   const [phase, setPhase] = useState<'waiting' | 'animating' | 'done'>(
     'waiting',
@@ -541,37 +376,8 @@ export function SankeyGraph({
         return (
           <div
             ref={setViewportEl}
-            tabIndex={-1}
-            onFocusCapture={event => {
-              const target = event.target;
-              focusedControlKey.current =
-                target instanceof Element
-                  ? (target.getAttribute('data-sankey-control-key') ??
-                    undefined)
-                  : undefined;
-            }}
-            onBlurCapture={event => {
-              const nextTarget = event.relatedTarget;
-              if (
-                nextTarget instanceof Node &&
-                !event.currentTarget.contains(nextTarget)
-              ) {
-                focusedControlKey.current = undefined;
-              }
-            }}
-            onKeyDownCapture={event => {
-              if (event.key === 'Tab') {
-                focusedControlKey.current = undefined;
-              }
-            }}
             style={{ width: '100%', height: '100%', position: 'relative' }}
           >
-            <RestoreFocusOnResize
-              width={width}
-              height={height}
-              viewport={viewportEl}
-              focusedControlKey={focusedControlKey}
-            />
             <ResponsiveContainer>
               <Sankey
                 data={data}
@@ -585,11 +391,10 @@ export function SankeyGraph({
                     isCompact={isNarrowWidth}
                     onDrilldownClick={onDrilldownClick}
                     onInspect={
-                      isNarrowWidth && enableMobileInspection
+                      inspectionModeActive
                         ? item => setInspection({ ...item, data })
                         : undefined
                     }
-                    onFocus={() => setPhase('done')}
                     onMouseEnter={() =>
                       setHovered({
                         type: 'node',
@@ -620,15 +425,10 @@ export function SankeyGraph({
                       onMouseLeave={() => setHovered(null)}
                       onDrilldownClick={onDrilldownClick}
                       onInspect={
-                        isNarrowWidth && enableMobileInspection
+                        inspectionModeActive
                           ? item => setInspection({ ...item, data })
                           : undefined
                       }
-                      onFocus={item => {
-                        setFocusedLink(item);
-                        setPhase('done');
-                      }}
-                      onBlur={() => setFocusedLink(null)}
                     />
                   );
                 }}
@@ -771,107 +571,45 @@ export function SankeyGraph({
                 )}
               </Sankey>
             </ResponsiveContainer>
-            {/* Recharts hides its tooltip without a pointer payload. */}
-            {showTooltip &&
-              focusedLink &&
-              !hovered &&
-              !inspectionModeActive && (
-                <output
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: '50%',
-                    transform: 'translateX(-50%)',
-                    backgroundColor: theme.menuBackground,
-                    color: theme.menuItemText,
-                    pointerEvents: 'none',
-                    padding: 8,
-                    borderRadius: 4,
-                  }}
-                >
-                  {focusedLink.source.name} → {focusedLink.target.name}{' '}
-                  <FinancialText
-                    style={{
-                      fontFamily: privacyMode
-                        ? t('Redacted Script')
-                        : undefined,
-                    }}
-                  >
-                    {format(focusedLink.value, 'financial')}
-                  </FinancialText>
-                </output>
-              )}
-            {isNarrowWidth &&
-              enableMobileInspection &&
-              inspection?.data === data && (
-                <div
-                  aria-live="polite"
-                  onFocusCapture={() => {
-                    inspectionPanelHadFocus.current = true;
-                  }}
-                  onBlurCapture={event => {
-                    const nextTarget = event.relatedTarget;
-                    if (
-                      event.currentTarget.isConnected &&
-                      !(
-                        nextTarget instanceof Node &&
-                        event.currentTarget.contains(nextTarget)
-                      )
-                    ) {
-                      inspectionPanelHadFocus.current = false;
-                    }
-                  }}
-                  style={{
-                    position: 'fixed',
-                    boxSizing: 'border-box',
-                    maxHeight:
-                      'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)',
-                    overflowY: 'auto',
-                    left: 8,
-                    right: 8,
-                    bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
-                    zIndex: 1000,
-                    padding: 12,
-                    border: `1px solid ${theme.menuBorder}`,
-                    borderRadius: 4,
-                    backgroundColor: theme.menuBackground,
-                    color: theme.menuItemText,
-                  }}
-                >
-                  <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
-                    {inspection.name}
-                  </div>
-                  <div style={{ marginTop: 4 }}>
-                    {inspection.inflow !== undefined &&
-                    inspection.outflow !== undefined ? (
-                      renderAccountTotals(
-                        inspection.inflow,
-                        inspection.outflow,
-                        format,
-                        privacyMode ? t('Redacted Script') : undefined,
-                      )
-                    ) : inspection.breakdown &&
-                      inspection.breakdown.length > 0 ? (
-                      <>
-                        {inspection.breakdown.map(item => (
-                          <AlignedText
-                            key={item.name}
-                            left={item.name}
-                            right={
-                              <FinancialText
-                                style={{
-                                  fontFamily: privacyMode
-                                    ? t('Redacted Script')
-                                    : undefined,
-                                }}
-                              >
-                                {format(item.value, 'financial')}
-                              </FinancialText>
-                            }
-                          />
-                        ))}
+            {inspectionModeActive && inspection?.data === data && (
+              <div
+                aria-live="polite"
+                style={{
+                  position: 'fixed',
+                  boxSizing: 'border-box',
+                  maxHeight:
+                    'calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)',
+                  overflowY: 'auto',
+                  left: 8,
+                  right: 8,
+                  bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8px)',
+                  zIndex: 1000,
+                  padding: 12,
+                  border: `1px solid ${theme.menuBorder}`,
+                  borderRadius: 4,
+                  backgroundColor: theme.menuBackground,
+                  color: theme.menuItemText,
+                }}
+              >
+                <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
+                  {inspection.name}
+                </div>
+                <div style={{ marginTop: 4 }}>
+                  {inspection.inflow !== undefined &&
+                  inspection.outflow !== undefined ? (
+                    renderAccountTotals(
+                      inspection.inflow,
+                      inspection.outflow,
+                      format,
+                      privacyMode ? t('Redacted Script') : undefined,
+                    )
+                  ) : inspection.breakdown &&
+                    inspection.breakdown.length > 0 ? (
+                    <>
+                      {inspection.breakdown.map(item => (
                         <AlignedText
-                          left={t('Total')}
+                          key={item.name}
+                          left={item.name}
                           right={
                             <FinancialText
                               style={{
@@ -880,45 +618,58 @@ export function SankeyGraph({
                                   : undefined,
                               }}
                             >
-                              {format(inspection.value, 'financial')}
+                              {format(item.value, 'financial')}
                             </FinancialText>
                           }
-                          style={{ fontWeight: 600 }}
                         />
-                      </>
-                    ) : (
-                      <FinancialText
-                        style={{
-                          fontFamily: privacyMode
-                            ? t('Redacted Script')
-                            : undefined,
-                        }}
-                      >
-                        {format(inspection.value, 'financial')}
-                      </FinancialText>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                    {onDrilldownClick && inspection.drilldowns.length > 0 && (
-                      <Button
-                        ref={viewTransactionsRef}
-                        variant="primary"
-                        style={{ minHeight: 40 }}
-                        onPress={() => onDrilldownClick(inspection.drilldowns)}
-                      >
-                        <Trans>View transactions</Trans>
-                      </Button>
-                    )}
-                    <Button
-                      ref={closeInspectionRef}
-                      style={{ minHeight: 40 }}
-                      onPress={closeInspection}
+                      ))}
+                      <AlignedText
+                        left={t('Total')}
+                        right={
+                          <FinancialText
+                            style={{
+                              fontFamily: privacyMode
+                                ? t('Redacted Script')
+                                : undefined,
+                            }}
+                          >
+                            {format(inspection.value, 'financial')}
+                          </FinancialText>
+                        }
+                        style={{ fontWeight: 600 }}
+                      />
+                    </>
+                  ) : (
+                    <FinancialText
+                      style={{
+                        fontFamily: privacyMode
+                          ? t('Redacted Script')
+                          : undefined,
+                      }}
                     >
-                      <Trans>Close</Trans>
-                    </Button>
-                  </div>
+                      {format(inspection.value, 'financial')}
+                    </FinancialText>
+                  )}
                 </div>
-              )}
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  {onDrilldownClick && inspection.drilldowns.length > 0 && (
+                    <Button
+                      variant="primary"
+                      style={{ minHeight: 40 }}
+                      onPress={() => onDrilldownClick(inspection.drilldowns)}
+                    >
+                      <Trans>View transactions</Trans>
+                    </Button>
+                  )}
+                  <Button
+                    style={{ minHeight: 40 }}
+                    onPress={() => setInspection(null)}
+                  >
+                    <Trans>Close</Trans>
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         );
       }}
