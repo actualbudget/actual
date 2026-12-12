@@ -222,6 +222,11 @@ export async function loginWithOpenIdFinalize(body) {
     return { error: 'invalid-or-expired-state' };
   }
 
+  // A login state is good for one attempt only.
+  accountDb.mutate('DELETE FROM pending_openid_requests WHERE state = ?', [
+    body.state,
+  ]);
+
   const { code_verifier, return_url } = pendingRequest;
 
   try {
@@ -378,14 +383,20 @@ export function isValidRedirectUrl(url: string | undefined): url is string {
     const redirectUrl = new URL(url);
     const serverUrl = new URL(serverHostname);
 
-    if (
-      redirectUrl.hostname === serverUrl.hostname ||
-      redirectUrl.hostname === 'localhost'
-    ) {
-      return true;
-    } else {
-      return false;
-    }
+    // Same host and port as the server, and never a downgrade from its scheme:
+    // the session token travels in this URL.
+    const isServer =
+      redirectUrl.host === serverUrl.host &&
+      (redirectUrl.protocol === serverUrl.protocol ||
+        redirectUrl.protocol === 'https:');
+
+    // The desktop app listens on a local port and the mobile apps register
+    // their own URL scheme; both use `localhost` as the host.
+    const isLocalApp =
+      redirectUrl.hostname === 'localhost' &&
+      ['http:', 'actualbudget:'].includes(redirectUrl.protocol);
+
+    return isServer || isLocalApp;
   } catch {
     return false;
   }
