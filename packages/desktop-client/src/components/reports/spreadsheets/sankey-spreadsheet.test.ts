@@ -33,7 +33,7 @@ import {
   nodesInLayer,
   sortGraph,
 } from './sankey-spreadsheet';
-import type { Graph, NodeData } from './sankey-spreadsheet';
+import type { Graph, GraphLayer, NodeData } from './sankey-spreadsheet';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -1581,18 +1581,47 @@ describe('sankey-spreadsheet', () => {
     });
   });
 
+  const {
+    Account,
+    Budget,
+    CategoryGroup,
+    Category,
+    IncomePayee,
+    IncomeCategory,
+  } = GraphLayers;
+
+  function buildGlobal(
+    graph: Graph,
+    threshold: number,
+    from: GraphLayer,
+    to: GraphLayer,
+    limit?: number,
+  ) {
+    return buildSankeyData(graph, threshold, [], 'global', from, to, limit);
+  }
+
+  function accountWithCategories(amounts: Record<string, number>) {
+    const graph: Graph = new Map();
+    addNode(graph, 'account', Account, 'Account');
+    for (const [key, amount] of Object.entries(amounts)) {
+      addNode(graph, key, Category, key);
+      addValueToLink(graph, 'account', key, amount);
+    }
+    return graph;
+  }
+
   describe('percentage filtering via buildSankeyData', () => {
     it.each(['per-group', 'budget-order', 'global'] as const)(
       'uses one global Other bucket below all categories in %s mode',
       categorySort => {
         const graph: Graph = new Map();
-        addNode(graph, 'account', GraphLayers.Account, 'Account');
-        addNode(graph, 'group-a', GraphLayers.CategoryGroup, 'Group A');
-        addNode(graph, 'group-b', GraphLayers.CategoryGroup, 'Group B');
-        addNode(graph, 'large-a', GraphLayers.Category, 'Large A');
-        addNode(graph, 'small-a', GraphLayers.Category, 'Small A');
-        addNode(graph, 'large-b', GraphLayers.Category, 'Large B');
-        addNode(graph, 'small-b', GraphLayers.Category, 'Small B');
+        addNode(graph, 'account', Account, 'Account');
+        addNode(graph, 'group-a', CategoryGroup, 'Group A');
+        addNode(graph, 'group-b', CategoryGroup, 'Group B');
+        addNode(graph, 'large-a', Category, 'Large A');
+        addNode(graph, 'small-a', Category, 'Small A');
+        addNode(graph, 'large-b', Category, 'Large B');
+        addNode(graph, 'small-b', Category, 'Small B');
 
         addValueToLink(graph, 'account', 'group-a', 50);
         addValueToLink(graph, 'account', 'group-b', 50);
@@ -1625,8 +1654,8 @@ describe('sankey-spreadsheet', () => {
           5,
           categories,
           categorySort,
-          GraphLayers.Account,
-          GraphLayers.Category,
+          Account,
+          Category,
         );
 
         const nodeKeys = sankeyData.nodes.map(node => node.key);
@@ -1666,30 +1695,13 @@ describe('sankey-spreadsheet', () => {
     );
 
     it('groups nodes below the percentage threshold and keeps the threshold value', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
-      addNode(graph, 'large-category', GraphLayers.Category, 'Large category');
-      addNode(graph, 'threshold-category', GraphLayers.Category, 'Threshold');
-      addNode(graph, 'small-category', GraphLayers.Category, 'Small category');
-      addNode(
-        graph,
-        'small-category-2',
-        GraphLayers.Category,
-        'Small category 2',
-      );
-      addValueToLink(graph, 'account', 'large-category', 985);
-      addValueToLink(graph, 'account', 'threshold-category', 10);
-      addValueToLink(graph, 'account', 'small-category', 3);
-      addValueToLink(graph, 'account', 'small-category-2', 2);
-
-      const sankeyData = buildSankeyData(
-        graph,
-        1,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const graph = accountWithCategories({
+        'large-category': 985,
+        'threshold-category': 10,
+        'small-category': 3,
+        'small-category-2': 2,
+      });
+      const sankeyData = buildGlobal(graph, 1, Account, Category);
 
       const nodeKeys = sankeyData.nodes.map(node => node.key);
       expect(nodeKeys).toContain('large-category');
@@ -1706,21 +1718,21 @@ describe('sankey-spreadsheet', () => {
         ['payee-b', 'Payee B'],
         ['payee-c', 'Payee C'],
       ]) {
-        addNode(graph, key, GraphLayers.IncomePayee, label);
+        addNode(graph, key, IncomePayee, label);
       }
       for (const [key, label] of [
         ['income-a', 'Income A'],
         ['income-b', 'Income B'],
         ['income-c', 'Income C'],
       ]) {
-        addNode(graph, key, GraphLayers.IncomeCategory, label);
+        addNode(graph, key, IncomeCategory, label);
       }
       for (const [key, label] of [
         ['account-a', 'Account A'],
         ['account-b', 'Account B'],
         ['account-c', 'Account C'],
       ]) {
-        addNode(graph, key, GraphLayers.Account, label);
+        addNode(graph, key, Account, label);
       }
       addValueToLink(graph, 'payee-a', 'income-a', 90);
       addValueToLink(graph, 'income-a', 'account-a', 100);
@@ -1729,14 +1741,7 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'payee-c', 'income-c', 200);
       addValueToLink(graph, 'income-c', 'account-c', 200);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        30,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Account,
-      );
+      const sankeyData = buildGlobal(graph, 30, IncomePayee, Account);
       const nodeKeys = sankeyData.nodes.map(node => node.key);
 
       expect(nodeKeys).not.toContain('income-a');
@@ -1752,17 +1757,12 @@ describe('sankey-spreadsheet', () => {
 
     it('evaluates category groups together after account-layer alignment', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
-      addNode(
-        graph,
-        'account-transfer',
-        GraphLayers.Account,
-        'Transfer account',
-      );
-      addNode(graph, 'group-large', GraphLayers.CategoryGroup, 'Large group');
-      addNode(graph, 'group-small', GraphLayers.CategoryGroup, 'Small group');
-      addNode(graph, 'category-large', GraphLayers.Category, 'Large category');
-      addNode(graph, 'category-small', GraphLayers.Category, 'Small category');
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'group-large', CategoryGroup, 'Large group');
+      addNode(graph, 'group-small', CategoryGroup, 'Small group');
+      addNode(graph, 'category-large', Category, 'Large category');
+      addNode(graph, 'category-small', Category, 'Small category');
       addValueToLink(graph, 'account-root', 'account-transfer', 1);
       addValueToLink(graph, 'account-root', 'group-large', 98.5);
       addValueToLink(graph, 'account-root', 'group-small', 1.5);
@@ -1772,41 +1772,24 @@ describe('sankey-spreadsheet', () => {
       for (let index = 0; index < 100; index += 1) {
         const groupKey = `transfer-group-${index}`;
         const categoryKey = `transfer-category-${index}`;
-        addNode(graph, groupKey, GraphLayers.CategoryGroup, groupKey);
-        addNode(graph, categoryKey, GraphLayers.Category, categoryKey);
+        addNode(graph, groupKey, CategoryGroup, groupKey);
+        addNode(graph, categoryKey, Category, categoryKey);
         addValueToLink(graph, 'account-transfer', groupKey, 1);
         addValueToLink(graph, groupKey, categoryKey, 1);
       }
 
-      const data = buildSankeyData(
-        graph,
-        1,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 1, Account, Category);
       const keys = data.nodes.map(node => node.key);
       expect(keys).not.toContain('group-small');
       expect(keys).toContain('category_group__OTHER_BUCKET');
     });
 
     it('keeps a single below-threshold node visible instead of grouping it', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
-      addNode(graph, 'large-category', GraphLayers.Category, 'Large category');
-      addNode(graph, 'small-category', GraphLayers.Category, 'Small category');
-      addValueToLink(graph, 'account', 'large-category', 999);
-      addValueToLink(graph, 'account', 'small-category', 1);
-
-      const sankeyData = buildSankeyData(
-        graph,
-        1,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const graph = accountWithCategories({
+        'large-category': 999,
+        'small-category': 1,
+      });
+      const sankeyData = buildGlobal(graph, 1, Account, Category);
 
       const nodeKeys = sankeyData.nodes.map(node => node.key);
       expect(nodeKeys).toContain('small-category');
@@ -1815,26 +1798,19 @@ describe('sankey-spreadsheet', () => {
 
     it('does not count zero-flow categories toward the singleton exception', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account-large', GraphLayers.Account, 'Large account');
-      addNode(graph, 'account-small', GraphLayers.Account, 'Small account');
-      addNode(graph, 'account-zero-in', GraphLayers.Account, 'Zero inflow');
-      addNode(graph, 'account-zero-out', GraphLayers.Account, 'Zero outflow');
-      addNode(graph, 'large-category', GraphLayers.Category, 'Large category');
-      addNode(graph, 'small-category', GraphLayers.Category, 'Small category');
-      addNode(graph, 'zero-category', GraphLayers.Category, 'Zero category');
+      addNode(graph, 'account-large', Account, 'Large account');
+      addNode(graph, 'account-small', Account, 'Small account');
+      addNode(graph, 'account-zero-in', Account, 'Zero inflow');
+      addNode(graph, 'account-zero-out', Account, 'Zero outflow');
+      addNode(graph, 'large-category', Category, 'Large category');
+      addNode(graph, 'small-category', Category, 'Small category');
+      addNode(graph, 'zero-category', Category, 'Zero category');
       addValueToLink(graph, 'account-large', 'large-category', 99);
       addValueToLink(graph, 'account-small', 'small-category', 1);
       addValueToLink(graph, 'account-zero-in', 'zero-category', 10);
       addValueToLink(graph, 'account-zero-out', 'zero-category', -10);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        2,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const sankeyData = buildGlobal(graph, 2, Account, Category);
       const nodeKeys = sankeyData.nodes.map(node => node.key);
 
       expect(nodeKeys).toContain('small-category');
@@ -1842,31 +1818,13 @@ describe('sankey-spreadsheet', () => {
     });
 
     it('applies percentage grouping before the render safety limit', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
-      addNode(graph, 'large-category', GraphLayers.Category, 'Large category');
-      addNode(
-        graph,
-        'medium-category',
-        GraphLayers.Category,
-        'Medium category',
-      );
-      addNode(graph, 'small-category', GraphLayers.Category, 'Small category');
-      addNode(graph, 'smallest-category', GraphLayers.Category, 'Smallest');
-      addValueToLink(graph, 'account', 'large-category', 94);
-      addValueToLink(graph, 'account', 'medium-category', 3);
-      addValueToLink(graph, 'account', 'small-category', 2);
-      addValueToLink(graph, 'account', 'smallest-category', 1);
-
-      const sankeyData = buildSankeyData(
-        graph,
-        5,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        3,
-      );
+      const graph = accountWithCategories({
+        'large-category': 94,
+        'medium-category': 3,
+        'small-category': 2,
+        'smallest-category': 1,
+      });
+      const sankeyData = buildGlobal(graph, 5, Account, Category, 3);
 
       expect(sankeyData.nodes.map(node => node.key)).toEqual([
         'account',
@@ -1883,7 +1841,7 @@ describe('sankey-spreadsheet', () => {
         ['income-small-a', 'Small income A'],
         ['income-small-b', 'Small income B'],
       ]) {
-        addNode(graph, key, GraphLayers.IncomeCategory, name);
+        addNode(graph, key, IncomeCategory, name);
       }
       for (const key of [
         'account-large',
@@ -1892,7 +1850,7 @@ describe('sankey-spreadsheet', () => {
         'account-small-a',
         'account-small-b',
       ]) {
-        addNode(graph, key, GraphLayers.Account, key);
+        addNode(graph, key, Account, key);
       }
       addValueToLink(graph, 'income-large', 'account-large', 90);
       addValueToLink(graph, 'income-mixed', 'account-positive', 5);
@@ -1900,14 +1858,7 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'income-small-a', 'account-small-a', 2);
       addValueToLink(graph, 'income-small-b', 'account-small-b', 1);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        10,
-        [],
-        'global',
-        GraphLayers.IncomeCategory,
-        GraphLayers.Account,
-      );
+      const sankeyData = buildGlobal(graph, 10, IncomeCategory, Account);
       const nodeKeys = sankeyData.nodes.map(node => node.key);
       const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
       const positiveInflow = sankeyData.links.find(
@@ -1925,19 +1876,14 @@ describe('sankey-spreadsheet', () => {
 
     it('limits category groups that align after account transfers', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
-      addNode(
-        graph,
-        'account-transfer',
-        GraphLayers.Account,
-        'Transfer account',
-      );
-      addNode(graph, 'category', GraphLayers.Category, 'Category');
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'category', Category, 'Category');
       addValueToLink(graph, 'account-root', 'account-transfer', 7);
 
       for (const [index, value] of [1, 2, 3, 4].entries()) {
         const key = `group-${index}`;
-        addNode(graph, key, GraphLayers.CategoryGroup, key);
+        addNode(graph, key, CategoryGroup, key);
         addValueToLink(
           graph,
           index === 0 || index === 3 ? 'account-root' : 'account-transfer',
@@ -1947,15 +1893,7 @@ describe('sankey-spreadsheet', () => {
         addValueToLink(graph, key, 'category', value);
       }
 
-      const data = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        3,
-      );
+      const data = buildGlobal(graph, 100, Account, Category, 3);
       const keys = data.nodes.map(node => node.key);
       expect(keys).toEqual(
         expect.arrayContaining([
@@ -1971,7 +1909,7 @@ describe('sankey-spreadsheet', () => {
       expect(keys).not.toContain('group-1');
       const layout: Graph = new Map();
       for (const key of keys) {
-        addNode(layout, key, GraphLayers.Account);
+        addNode(layout, key, Account);
       }
       for (const link of data.links) {
         addValueToLink(
@@ -2005,89 +1943,45 @@ describe('sankey-spreadsheet', () => {
       ).toBe(3);
     });
 
-    it('keeps a lone groupable node visible when height grouping cannot free a slot', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
-      addNode(
-        graph,
-        'single-category',
-        GraphLayers.Category,
-        'Single category',
-      );
-      addNode(graph, 'to_budget', GraphLayers.Category, 'Protected category');
-      addValueToLink(graph, 'account', 'single-category', 1);
-      addValueToLink(graph, 'account', 'to_budget', 99);
-
-      const sankeyData = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        1,
-      );
-      const nodeKeys = sankeyData.nodes.map(node => node.key);
-
-      expect(nodeKeys).toContain('single-category');
-      expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
-    });
-
-    it('merges a lone overflowing node into an existing Other bucket', () => {
-      const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
-      addNode(
-        graph,
-        'single-category',
-        GraphLayers.Category,
-        'Single category',
-      );
-      addNode(graph, 'category__OTHER_BUCKET', GraphLayers.Category, 'Other');
-      addValueToLink(graph, 'account', 'single-category', 1);
-      addValueToLink(graph, 'account', 'category__OTHER_BUCKET', 99);
-
-      const sankeyData = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        1,
-      );
-      const nodeKeys = sankeyData.nodes.map(node => node.key);
-
-      expect(nodeKeys).toContain('category__OTHER_BUCKET');
-      expect(nodeKeys).not.toContain('single-category');
-    });
+    it.each([
+      {
+        existing: 'to_budget',
+        retained: 'single-category',
+        absent: 'category__OTHER_BUCKET',
+      },
+      {
+        existing: 'category__OTHER_BUCKET',
+        retained: 'category__OTHER_BUCKET',
+        absent: 'single-category',
+      },
+    ])(
+      'merges a lone category only if it can free a slot alongside $existing',
+      ({ existing, retained, absent }) => {
+        const graph = accountWithCategories({
+          'single-category': 1,
+          [existing]: 99,
+        });
+        const { nodes } = buildGlobal(graph, 100, Account, Category, 1);
+        const keys = nodes.map(node => node.key);
+        expect(keys).toContain(retained);
+        expect(keys).not.toContain(absent);
+      },
+    );
 
     it('does not group negative Budgeted income to meet the height limit', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'income-negative', GraphLayers.IncomeCategory, 'Negative');
-      addNode(graph, 'income-large', GraphLayers.IncomeCategory, 'Large');
-      addNode(graph, 'income-small-a', GraphLayers.IncomeCategory, 'Small A');
-      addNode(graph, 'income-small-b', GraphLayers.IncomeCategory, 'Small B');
-      addNode(
-        graph,
-        'available_income',
-        GraphLayers.Account,
-        'Available funds',
-      );
+      addNode(graph, 'income-negative', IncomeCategory, 'Negative');
+      addNode(graph, 'income-large', IncomeCategory, 'Large');
+      addNode(graph, 'income-small-a', IncomeCategory, 'Small A');
+      addNode(graph, 'income-small-b', IncomeCategory, 'Small B');
+      addNode(graph, 'available_income', Account, 'Available funds');
       addValueToLink(graph, 'income-negative', 'available_income', -10);
       addValueToLink(graph, 'income-large', 'available_income', 90);
       addValueToLink(graph, 'income-small-a', 'available_income', 1);
       addValueToLink(graph, 'income-small-b', 'available_income', 2);
 
       expect(graph.get('income-negative')?.isNegative).toBeUndefined();
-      const sankeyData = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.IncomeCategory,
-        GraphLayers.Account,
-        3,
-      );
+      const sankeyData = buildGlobal(graph, 100, IncomeCategory, Account, 3);
       const nodeKeys = sankeyData.nodes.map(node => node.key);
       const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
       const otherLink = sankeyData.links.find(
@@ -2133,15 +2027,7 @@ describe('sankey-spreadsheet', () => {
         },
       ]);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.IncomeCategory,
-        GraphLayers.Account,
-        1,
-      );
+      const sankeyData = buildGlobal(graph, 100, IncomeCategory, Account, 1);
       const nodeKeys = sankeyData.nodes.map(node => node.key);
       const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
       const accountIndex = nodeKeys.indexOf('account');
@@ -2173,24 +2059,12 @@ describe('sankey-spreadsheet', () => {
       const graph: Graph = new Map();
       for (const [index, value] of [2, 3, 995].entries()) {
         const group = `group-${index}`;
-        addNode(graph, group, GraphLayers.CategoryGroup, group);
+        addNode(graph, group, CategoryGroup, group);
         const key = String(index);
-        addNode(
-          graph,
-          key,
-          GraphLayers.Category,
-          index < 2 ? 'Fuel' : 'Other costs',
-        );
+        addNode(graph, key, Category, index < 2 ? 'Fuel' : 'Other costs');
         addValueToLink(graph, group, key, value);
       }
-      const result = buildSankeyData(
-        graph,
-        1,
-        [],
-        'global',
-        GraphLayers.CategoryGroup,
-        GraphLayers.Category,
-      );
+      const result = buildGlobal(graph, 1, CategoryGroup, Category);
       expect(result.links.find(link => link.value === 5)?.tooltipInfo).toEqual([
         { name: 'Fuel', value: 5 },
       ]);
@@ -2200,27 +2074,19 @@ describe('sankey-spreadsheet', () => {
       'counts hidden category slots with To budget present: %s',
       hasBalance => {
         const graph: Graph = new Map();
-        addNode(graph, 'budget', GraphLayers.Budget, 'Budget');
-        addNode(graph, 'group', GraphLayers.CategoryGroup, 'Expenses');
+        addNode(graph, 'budget', Budget, 'Budget');
+        addNode(graph, 'group', CategoryGroup, 'Expenses');
         addValueToLink(graph, 'budget', 'group', 110);
         if (hasBalance) {
-          addNode(graph, 'to_budget', GraphLayers.CategoryGroup, 'To budget');
+          addNode(graph, 'to_budget', CategoryGroup, 'To budget');
           addValueToLink(graph, 'budget', 'to_budget', 10);
         }
         for (let i = 0; i < 11; i++) {
           const key = String(i);
-          addNode(graph, key, GraphLayers.Category, key);
+          addNode(graph, key, Category, key);
           addValueToLink(graph, 'group', key, 10);
         }
-        const result = buildSankeyData(
-          graph,
-          100,
-          [],
-          'global',
-          GraphLayers.CategoryGroup,
-          GraphLayers.Category,
-          11,
-        );
+        const result = buildGlobal(graph, 100, CategoryGroup, Category, 11);
         expect(
           result.nodes.some(node => node.key === 'category__OTHER_BUCKET'),
         ).toBe(hasBalance);
@@ -2229,26 +2095,18 @@ describe('sankey-spreadsheet', () => {
 
     it('keeps named payees when merging income categories removes a hidden payee slot', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(graph, 'account', Account, 'Account');
       for (const [i, amount] of [100, 90, 4, 3, 2, 1].entries()) {
         const category = `income-${i}`;
-        addNode(graph, category, GraphLayers.IncomeCategory, category);
+        addNode(graph, category, IncomeCategory, category);
         addValueToLink(graph, category, 'account', amount);
         if (i < 2) {
           const payee = `payee-${i}`;
-          addNode(graph, payee, GraphLayers.IncomePayee, payee);
+          addNode(graph, payee, IncomePayee, payee);
           addValueToLink(graph, payee, category, amount);
         }
       }
-      const result = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Account,
-        5,
-      );
+      const result = buildGlobal(graph, 100, IncomePayee, Account, 5);
       const keys = result.nodes.map(node => node.key);
       expect(keys).toEqual(
         expect.arrayContaining([
@@ -2262,28 +2120,15 @@ describe('sankey-spreadsheet', () => {
 
     it('counts height columns after excluding parent layers from the plan', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
-      addNode(
-        graph,
-        'account-transfer',
-        GraphLayers.Account,
-        'Transfer account',
-      );
-      addNode(graph, 'budget-a', GraphLayers.Budget, 'Budget A');
-      addNode(graph, 'budget-b', GraphLayers.Budget, 'Budget B');
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'budget-a', Budget, 'Budget A');
+      addNode(graph, 'budget-b', Budget, 'Budget B');
       addValueToLink(graph, 'account-root', 'account-transfer', 1);
       addValueToLink(graph, 'account-root', 'budget-a', 10);
       addValueToLink(graph, 'account-transfer', 'budget-b', 20);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Budget,
-        GraphLayers.Budget,
-        1,
-      );
+      const sankeyData = buildGlobal(graph, 100, Budget, Budget, 1);
       const nodeKeys = sankeyData.nodes.map(node => node.key);
 
       expect(nodeKeys).toEqual(['budget__OTHER_BUCKET']);
@@ -2291,29 +2136,14 @@ describe('sankey-spreadsheet', () => {
 
     it('places Other last after account-layer alignment', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
-      addNode(
-        graph,
-        'account-transfer',
-        GraphLayers.Account,
-        'Transfer account',
-      );
-      addNode(graph, 'group-small-a', GraphLayers.CategoryGroup, 'Small A');
-      addNode(graph, 'group-small-b', GraphLayers.CategoryGroup, 'Small B');
-      addNode(
-        graph,
-        'available_income',
-        GraphLayers.CategoryGroup,
-        'Protected group',
-      );
-      addNode(graph, 'category-small-a', GraphLayers.Category, 'Category A');
-      addNode(graph, 'category-small-b', GraphLayers.Category, 'Category B');
-      addNode(
-        graph,
-        'category-normal',
-        GraphLayers.Category,
-        'Normal category',
-      );
+      addNode(graph, 'account-root', Account, 'Root account');
+      addNode(graph, 'account-transfer', Account, 'Transfer account');
+      addNode(graph, 'group-small-a', CategoryGroup, 'Small A');
+      addNode(graph, 'group-small-b', CategoryGroup, 'Small B');
+      addNode(graph, 'available_income', CategoryGroup, 'Protected group');
+      addNode(graph, 'category-small-a', Category, 'Category A');
+      addNode(graph, 'category-small-b', Category, 'Category B');
+      addNode(graph, 'category-normal', Category, 'Normal category');
       addValueToLink(graph, 'account-root', 'account-transfer', 100);
       addValueToLink(graph, 'account-root', 'group-small-a', 1);
       addValueToLink(graph, 'account-root', 'group-small-b', 1);
@@ -2322,18 +2152,11 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'group-small-b', 'category-small-b', 1);
       addValueToLink(graph, 'available_income', 'category-normal', 0.5);
 
-      const data = buildSankeyData(
-        graph,
-        50,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 50, Account, Category);
       const keys = data.nodes.map(node => node.key);
       const finalGraph: Graph = new Map();
       for (const key of keys) {
-        addNode(finalGraph, key, GraphLayers.Account);
+        addNode(finalGraph, key, Account);
       }
       for (const link of data.links) {
         addValueToLink(
@@ -2372,8 +2195,8 @@ describe('sankey-spreadsheet', () => {
         100,
         [],
         'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
+        Account,
+        Category,
         4,
       );
       const keys = data.nodes.map(node => node.key);
@@ -2401,22 +2224,14 @@ describe('sankey-spreadsheet', () => {
 
     it('preserves the largest categories and total when limiting a large column', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(graph, 'account', Account, 'Account');
       for (let value = 1; value <= 1000; value++) {
         const key = `category-${value}`;
-        addNode(graph, key, GraphLayers.Category, key);
+        addNode(graph, key, Category, key);
         addValueToLink(graph, 'account', key, value);
       }
 
-      const data = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        4,
-      );
+      const data = buildGlobal(graph, 100, Account, Category, 4);
       const keys = data.nodes.map(node => node.key);
       expect(keys).toEqual(
         expect.arrayContaining([
@@ -2435,22 +2250,14 @@ describe('sankey-spreadsheet', () => {
 
     it('recalculates the limit when merged flows cancel out', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(graph, 'account', Account, 'Account');
       for (const value of [-1, 1, 10, 20]) {
         const key = `category-${value}`;
-        addNode(graph, key, GraphLayers.Category, key);
+        addNode(graph, key, Category, key);
         addValueToLink(graph, 'account', key, value);
       }
 
-      const data = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        2,
-      );
+      const data = buildGlobal(graph, 100, Account, Category, 2);
       expect(data.nodes.map(node => node.key)).toEqual(
         expect.arrayContaining(['category-10', 'category-20']),
       );
@@ -2462,21 +2269,13 @@ describe('sankey-spreadsheet', () => {
 
     it('never groups account nodes into Other', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'large-account', GraphLayers.Account, 'Large account');
-      addNode(graph, 'small-account', GraphLayers.Account, 'Small account');
-      addNode(graph, 'category', GraphLayers.Category, 'Category');
+      addNode(graph, 'large-account', Account, 'Large account');
+      addNode(graph, 'small-account', Account, 'Small account');
+      addNode(graph, 'category', Category, 'Category');
       addValueToLink(graph, 'large-account', 'category', 99);
       addValueToLink(graph, 'small-account', 'category', 1);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        10,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-        1,
-      );
+      const sankeyData = buildGlobal(graph, 10, Account, Category, 1);
 
       const accountNodes = sankeyData.nodes.filter(
         node => node.key === 'large-account' || node.key === 'small-account',
@@ -2489,19 +2288,14 @@ describe('sankey-spreadsheet', () => {
 
     it('uses the tooltip category for a payee to income-category Other link', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'jyske-bank', GraphLayers.IncomePayee, 'Jyske Bank');
-      addNode(graph, 'other-payee', GraphLayers.IncomePayee, 'Other payee');
-      addNode(
-        graph,
-        'mine-oplevelse',
-        GraphLayers.IncomeCategory,
-        'Mine oplevelse',
-      );
-      addNode(graph, 'udlaeg', GraphLayers.IncomeCategory, 'Udlæg');
-      addNode(graph, 'loen', GraphLayers.IncomeCategory, 'Løn');
-      addNode(graph, 'small-category', GraphLayers.IncomeCategory, 'Small');
-      addNode(graph, 'large-category', GraphLayers.IncomeCategory, 'Large');
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(graph, 'jyske-bank', IncomePayee, 'Jyske Bank');
+      addNode(graph, 'other-payee', IncomePayee, 'Other payee');
+      addNode(graph, 'mine-oplevelse', IncomeCategory, 'Mine oplevelse');
+      addNode(graph, 'udlaeg', IncomeCategory, 'Udlæg');
+      addNode(graph, 'loen', IncomeCategory, 'Løn');
+      addNode(graph, 'small-category', IncomeCategory, 'Small');
+      addNode(graph, 'large-category', IncomeCategory, 'Large');
+      addNode(graph, 'account', Account, 'Account');
       addValueToLink(graph, 'jyske-bank', 'mine-oplevelse', 5);
       addValueToLink(graph, 'jyske-bank', 'udlaeg', 20);
       addValueToLink(graph, 'jyske-bank', 'loen', 20);
@@ -2513,14 +2307,7 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'small-category', 'account', 5);
       addValueToLink(graph, 'large-category', 'account', 50);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        10,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.IncomeCategory,
-      );
+      const sankeyData = buildGlobal(graph, 10, IncomePayee, IncomeCategory);
       const sourceIndex = sankeyData.nodes.findIndex(
         node => node.key === 'jyske-bank',
       );
@@ -2542,28 +2329,13 @@ describe('sankey-spreadsheet', () => {
 
     it('preserves payee/category pairs for an Other-to-Other link', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'small-payee-a', GraphLayers.IncomePayee, 'Payee A');
-      addNode(graph, 'small-payee-b', GraphLayers.IncomePayee, 'Payee B');
-      addNode(graph, 'large-payee', GraphLayers.IncomePayee, 'Large payee');
-      addNode(
-        graph,
-        'small-category-a',
-        GraphLayers.IncomeCategory,
-        'Category A',
-      );
-      addNode(
-        graph,
-        'small-category-b',
-        GraphLayers.IncomeCategory,
-        'Category B',
-      );
-      addNode(
-        graph,
-        'large-category',
-        GraphLayers.IncomeCategory,
-        'Large category',
-      );
-      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(graph, 'small-payee-a', IncomePayee, 'Payee A');
+      addNode(graph, 'small-payee-b', IncomePayee, 'Payee B');
+      addNode(graph, 'large-payee', IncomePayee, 'Large payee');
+      addNode(graph, 'small-category-a', IncomeCategory, 'Category A');
+      addNode(graph, 'small-category-b', IncomeCategory, 'Category B');
+      addNode(graph, 'large-category', IncomeCategory, 'Large category');
+      addNode(graph, 'account', Account, 'Account');
       addValueToLink(graph, 'small-payee-a', 'small-category-a', 1);
       addValueToLink(graph, 'small-payee-b', 'small-category-b', 1);
       addValueToLink(graph, 'large-payee', 'large-category', 98);
@@ -2571,14 +2343,7 @@ describe('sankey-spreadsheet', () => {
       addValueToLink(graph, 'small-category-b', 'account', 1);
       addValueToLink(graph, 'large-category', 'account', 98);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        5,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.IncomeCategory,
-      );
+      const sankeyData = buildGlobal(graph, 5, IncomePayee, IncomeCategory);
       const sourceIndex = sankeyData.nodes.findIndex(
         node => node.key === 'payee__OTHER_BUCKET',
       );
@@ -2598,23 +2363,16 @@ describe('sankey-spreadsheet', () => {
 
     it("scopes an account to Other link to that account's categories", () => {
       const graph: Graph = new Map();
-      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
-      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
-      addNode(graph, 'category-a', GraphLayers.Category, 'Category A');
-      addNode(graph, 'category-b', GraphLayers.Category, 'Category B');
-      addNode(graph, 'category-large', GraphLayers.Category, 'Large category');
+      addNode(graph, 'account-a', Account, 'Account A');
+      addNode(graph, 'account-b', Account, 'Account B');
+      addNode(graph, 'category-a', Category, 'Category A');
+      addNode(graph, 'category-b', Category, 'Category B');
+      addNode(graph, 'category-large', Category, 'Large category');
       addValueToLink(graph, 'account-a', 'category-a', 1);
       addValueToLink(graph, 'account-b', 'category-b', 1);
       addValueToLink(graph, 'account-b', 'category-large', 98);
 
-      const sankeyData = buildSankeyData(
-        graph,
-        10,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const sankeyData = buildGlobal(graph, 10, Account, Category);
       const sourceIndex = sankeyData.nodes.findIndex(
         node => node.key === 'account-a',
       );
@@ -2732,14 +2490,7 @@ describe('sankey-spreadsheet', () => {
           payeeId: 'jyske',
         },
       ]);
-      const data = buildSankeyData(
-        graph,
-        10,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 10, IncomePayee, Category);
       const source = data.nodes.findIndex(node => node.key === 'jyske');
       const target = data.nodes.findIndex(
         node => node.key === 'income_category__OTHER_BUCKET',
@@ -2766,8 +2517,8 @@ describe('sankey-spreadsheet', () => {
         topN,
         [],
         'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
+        IncomePayee,
+        Category,
       );
       return sankeyData.nodes.find(node => node.key === key)?.drilldown;
     }
@@ -2785,14 +2536,7 @@ describe('sankey-spreadsheet', () => {
           isNegative: false,
         },
       ]);
-      const sankeyData = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const sankeyData = buildGlobal(graph, 100, IncomePayee, Category);
 
       const noPayeeNode = sankeyData.nodes.find(
         node => node.key === 'c_refund__NO_PAYEE',
@@ -2811,19 +2555,14 @@ describe('sankey-spreadsheet', () => {
       expect(noPayeeNode?.drilldown?.field).not.toBe('payee');
     });
 
-    it('scopes a payee to the categories it feeds, leaving out its spending', () => {
-      expect(payeeDrilldown(100, 'p_deposit')).toMatchObject({
+    it.each([
+      ['p_deposit', 'c_salary'],
+      ['p_refund_shop', 'c_power'],
+    ])('scopes payee %s to incoming category %s only', (id, categoryId) => {
+      expect(payeeDrilldown(100, id)).toMatchObject({
         field: 'payee',
-        id: 'p_deposit',
-        categoryIds: ['c_salary'],
-      });
-    });
-
-    it('scopes a refund-only payee to the refunded category', () => {
-      expect(payeeDrilldown(100, 'p_refund_shop')).toMatchObject({
-        field: 'payee',
-        id: 'p_refund_shop',
-        categoryIds: ['c_power'],
+        id,
+        categoryIds: [categoryId],
       });
     });
 
@@ -2833,8 +2572,8 @@ describe('sankey-spreadsheet', () => {
         100,
         [],
         'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
+        IncomePayee,
+        Category,
       );
       const refundCategory = sankeyData.nodes.find(
         node => node.key === 'c_power__NEGATIVE',
@@ -2929,7 +2668,7 @@ describe('sankey-spreadsheet', () => {
       addNode(
         graph,
         'budget-category__NEGATIVE',
-        GraphLayers.CategoryGroup,
+        CategoryGroup,
         'Budget category',
       );
 
@@ -2988,14 +2727,7 @@ describe('sankey-spreadsheet', () => {
           payeeName: 'Refund',
         },
       ]);
-      const data = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 100, IncomePayee, Category);
       const category = data.nodes.find(node => node.key === 'c_groceries');
 
       expect(category?.drilldown).toMatchObject({
@@ -3029,8 +2761,8 @@ describe('sankey-spreadsheet', () => {
         100,
         [],
         'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
+        IncomePayee,
+        Category,
       );
 
       expect(
@@ -3055,14 +2787,7 @@ describe('sankey-spreadsheet', () => {
         },
         { ...entries[1], categoryId: 'large', value: 98, payeeId: 'p_large' },
       ]);
-      const data = buildSankeyData(
-        graph,
-        5,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 5, Account, Category);
       const source = data.nodes.findIndex(node => node.key === 'g_food');
       const target = data.nodes.findIndex(
         node => node.key === 'category__OTHER_BUCKET',
@@ -3079,14 +2804,7 @@ describe('sankey-spreadsheet', () => {
       });
       expect(link?.drilldowns?.[0].transactionScopes).toHaveLength(2);
 
-      const ungrouped = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.Account,
-        GraphLayers.Category,
-      );
+      const ungrouped = buildGlobal(graph, 100, Account, Category);
       expect(
         ungrouped.nodes.find(node => node.key === 'small-a')?.drilldown,
       ).toMatchObject({
@@ -3102,14 +2820,7 @@ describe('sankey-spreadsheet', () => {
         { ...entries[0], categoryId: 'small-b', payeeId: 'p_b', value: 1 },
         { ...entries[0], categoryId: 'large', payeeId: 'p_large', value: 98 },
       ]);
-      const data = buildSankeyData(
-        graph,
-        5,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 5, IncomePayee, Category);
       const source = data.nodes.findIndex(
         node => node.key === 'payee__OTHER_BUCKET',
       );
@@ -3135,14 +2846,7 @@ describe('sankey-spreadsheet', () => {
         { ...entries[2], categoryId: 'refund-b', payeeId: '', value: 1 },
         { ...entries[0], categoryId: 'large', payeeId: 'p_large', value: 98 },
       ]);
-      const data = buildSankeyData(
-        graph,
-        5,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 5, IncomePayee, Category);
       const otherPayees = data.nodes.find(
         node => node.key === 'payee__OTHER_BUCKET',
       );
@@ -3174,14 +2878,7 @@ describe('sankey-spreadsheet', () => {
           payeeName: 'Other',
         },
       ]);
-      const data = buildSankeyData(
-        graph,
-        100,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const data = buildGlobal(graph, 100, IncomePayee, Category);
       const source = data.nodes.findIndex(node => node.key === 'a_checking');
       const target = data.nodes.findIndex(
         node => node.key === 'c_salary__NEGATIVE',
@@ -3231,14 +2928,7 @@ describe('sankey-spreadsheet', () => {
           payeeId: 'p_large_deposit',
         },
       ]);
-      const sankeyData = buildSankeyData(
-        graph,
-        1,
-        [],
-        'global',
-        GraphLayers.IncomePayee,
-        GraphLayers.Category,
-      );
+      const sankeyData = buildGlobal(graph, 1, IncomePayee, Category);
       const drilldown = sankeyData.nodes.find(
         node => node.key === 'payee__OTHER_BUCKET',
       )?.drilldown;
