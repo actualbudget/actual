@@ -2579,6 +2579,11 @@ export function filterGraphByLayers(
     });
 
     keysToDelete.forEach(key => graph.delete(key));
+    for (const [source, node] of graph) {
+      for (const target of node.to.keys()) {
+        if (!graph.has(target)) deleteLink(graph, source, target);
+      }
+    }
   }
 }
 
@@ -2810,8 +2815,15 @@ export function convertToSankeyData(
       outflow: showInOutTotals ? getOutgoingValue(totalsGraph, key) : undefined,
     };
   });
-  const links = Array.from(graph).flatMap(([key, data]) =>
-    Array.from(data.to, ([targetKey, value]) => {
+  const nodeIndices = new Map(nodes.map((node, index) => [node.key, index]));
+  const links: SankeyLink[] = [];
+  for (const [key, data] of graph) {
+    const source = nodeIndices.get(key);
+    if (source === undefined) continue;
+    for (const [targetKey, value] of data.to) {
+      const target = nodeIndices.get(targetKey);
+      if (target === undefined) continue;
+
       const tooltipInfo = toolTipInfoMap.get(key)?.get(targetKey) ?? [];
 
       tooltipInfo.sort((a, b) => b.value - a.value);
@@ -2905,16 +2917,16 @@ export function convertToSankeyData(
         drilldowns[0] = { ...drilldowns[0], transactionScopes };
       }
 
-      return {
-        source: nodes.findIndex(n => n.key === key) ?? -1,
-        target: nodes.findIndex(n => n.key === targetKey) ?? -1,
+      links.push({
+        source,
+        target,
         value,
         tooltipInfo,
         drilldowns,
         color: color ?? undefined,
-      };
-    }),
-  );
+      });
+    }
+  }
 
   return {
     nodes,

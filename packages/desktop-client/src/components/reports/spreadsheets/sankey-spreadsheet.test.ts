@@ -1464,6 +1464,9 @@ describe('sankey-spreadsheet', () => {
       addNode(graph, 'group1', GraphLayers.CategoryGroup, 'Group 1');
       addNode(graph, 'cat2', GraphLayers.Category, 'Category 2');
 
+      addValueToLink(graph, 'budget', 'group1', 100);
+      addValueToLink(graph, 'group1', 'cat2', 100);
+
       filterGraphByLayers(
         graph,
         GraphLayers.Account,
@@ -1476,6 +1479,10 @@ describe('sankey-spreadsheet', () => {
       expect(graph.has('budget')).toBe(true);
       expect(graph.has('group1')).toBe(true);
       expect(graph.has('cat2')).toBe(false);
+      expect(graph.get('group1')?.to.size).toBe(0);
+      expect(convertToSankeyData(graph, new Map()).links).toEqual([
+        expect.objectContaining({ source: 1, target: 2, value: 100 }),
+      ]);
     });
 
     it('filters correctly when the from layer is the first layer', () => {
