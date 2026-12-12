@@ -21,11 +21,13 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
+import type { ObjectExpression } from '@actual-app/core/shared/query';
 import type {
   RuleConditionEntity,
   SankeyWidget,
   TimeFrame,
 } from '@actual-app/core/types/models';
+import { chunk } from 'es-toolkit';
 import { debounce } from 'es-toolkit/compat';
 import type { TFunction } from 'i18next';
 import type { SankeyData } from 'recharts/types/chart/Sankey';
@@ -140,6 +142,19 @@ function buildIdConditions(
   return conditions;
 }
 
+// AQL parenthesizes each $or. Keep each group small so SQLite's left-associative
+// OR chains stay well below its default expression depth limit of 1000.
+function buildGroupedOr(filters: ObjectExpression[]): ObjectExpression {
+  const groupSize = 100;
+  if (filters.length <= groupSize) {
+    return { $or: filters };
+  }
+
+  return buildGroupedOr(
+    chunk(filters, groupSize).map(group => ({ $or: group })),
+  );
+}
+
 export function buildPayeeCategoryPairCondition(
   pairs: Array<{ payeeId: string; categoryId: string }>,
   customName: string,
@@ -150,11 +165,11 @@ export function buildPayeeCategoryPairCondition(
     value: pairs[0].categoryId,
     type: 'id',
     customName,
-    queryFilter: {
-      $or: pairs.map(({ payeeId, categoryId }) => ({
+    queryFilter: buildGroupedOr(
+      pairs.map(({ payeeId, categoryId }) => ({
         $and: [{ payee: { $eq: payeeId } }, { category: { $eq: categoryId } }],
       })),
-    },
+    ),
   };
 }
 
@@ -168,15 +183,15 @@ export function buildTransactionScopeCondition(
     value: scopes[0].categoryId,
     type: 'id',
     customName,
-    queryFilter: {
-      $or: scopes.map(({ accountId, categoryId, payeeId }) => ({
+    queryFilter: buildGroupedOr(
+      scopes.map(({ accountId, categoryId, payeeId }) => ({
         $and: [
           { category: { $eq: categoryId } },
           { payee: { $eq: payeeId } },
           ...(accountId ? [{ account: { $eq: accountId } }] : []),
         ],
       })),
-    },
+    ),
   };
 }
 

@@ -104,6 +104,30 @@ describe('buildTransactionScopeCondition', () => {
     });
   });
 
+  it('bounds OR depth without dropping scopes from a large category', () => {
+    const scopes = Array.from({ length: 1100 }, (_, index) => ({
+      accountId: 'checking',
+      categoryId: 'food',
+      payeeId: `payee-${index}`,
+    }));
+    const { queryFilter } = buildTransactionScopeCondition(scopes, 'Food');
+    const groups = queryFilter?.$or;
+    if (!Array.isArray(groups)) throw new Error('Expected OR groups');
+    expect(groups.length).toBeLessThan(1000);
+    for (const group of groups) {
+      expect(group.$or.length).toBeLessThan(1000);
+    }
+    expect(groups.flatMap(group => group.$or)).toEqual(
+      scopes.map(({ payeeId }) => ({
+        $and: [
+          { category: { $eq: 'food' } },
+          { payee: { $eq: payeeId } },
+          { account: { $eq: 'checking' } },
+        ],
+      })),
+    );
+  });
+
   it('uses the netted flow scopes instead of an arbitrary payee or amount sign', () => {
     const scope = {
       accountId: 'checking',
