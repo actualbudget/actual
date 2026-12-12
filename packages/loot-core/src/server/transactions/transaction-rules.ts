@@ -618,6 +618,107 @@ export function conditionsToAQL(
       return { [field]: { [aqlOp]: value } };
     };
 
+    // A split child matches whatever its parent's note matches: note
+    // conditions are checked against the row's own note and its parent's,
+    // combined the way the operator demands (OR for matches, AND for
+    // exclusions). Display is untouched - only filters see this (#4381).
+    if (
+      field === 'notes' &&
+      [
+        'is',
+        'contains',
+        'matches',
+        'doesNotContain',
+        'hasTags',
+        'hasAnyTag',
+      ].includes(op)
+    ) {
+      const onSelf = (transform, aqlOp, val) => ({
+        notes: { $transform: transform, [aqlOp]: val },
+      });
+      // Only rows that actually have a parent inherit anything. The guard is
+      // dropped for negative matches: a row without a parent must still pass
+      // a "does not contain" filter.
+      const onParent = (transform, aqlOp, val, guarded = true) => {
+        const pred = {
+          notes: {
+            $transform: transform
+              ? { [transform]: { $parentNotes: '$' } }
+              : { $parentNotes: '$' },
+            [aqlOp]: val,
+          },
+        };
+        return guarded ? { $and: [{ parent_id: { $ne: null } }, pred] } : pred;
+      };
+
+      switch (op) {
+        case 'is':
+          // An empty note means "null or empty string" upstream; keep that
+          // shape for the row itself. A parent's note only widens a non-empty
+          // value.
+          if (value === '') {
+            return {
+              $or: [onSelf('$lower', '$eq', null), onSelf('$lower', '$eq', '')],
+            };
+          }
+          return {
+            $or: [
+              onSelf('$lower', '$eq', value),
+              onParent('$lower', '$eq', value),
+            ],
+          };
+        case 'contains':
+          return {
+            $or: [
+              onSelf('$lower', '$like', '%' + value + '%'),
+              onParent('$lower', '$like', '%' + value + '%'),
+            ],
+          };
+        case 'matches':
+          return {
+            $or: [
+              onSelf('$lower', '$regexp', value),
+              onParent('$lower', '$regexp', value),
+            ],
+          };
+        case 'doesNotContain':
+          return {
+            $and: [
+              onSelf('$lower', '$notlike', '%' + value + '%'),
+              onParent('$lower', '$notlike', '%' + value + '%', false),
+            ],
+          };
+        case 'hasTags': {
+          const tags = extractTagsForFilter(value);
+          if (tags.length === 0) {
+            return { id: null };
+          }
+          return {
+            $and: tags.map(tag => ({
+              $or: [
+                onSelf(undefined, '$regexp', makeTagAqlRegex(tag)),
+                onParent(undefined, '$regexp', makeTagAqlRegex(tag)),
+              ],
+            })),
+          };
+        }
+        case 'hasAnyTag': {
+          const tags = extractTagsForFilter(value);
+          if (tags.length === 0) {
+            return { id: null };
+          }
+          return {
+            $or: tags.flatMap(tag => [
+              onSelf(undefined, '$regexp', makeTagAqlRegex(tag)),
+              onParent(undefined, '$regexp', makeTagAqlRegex(tag)),
+            ]),
+          };
+        }
+        default:
+          break;
+      }
+    }
+
     switch (op) {
       case 'isapprox':
       case 'is':
