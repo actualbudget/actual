@@ -217,6 +217,12 @@ export function ExperimentalFeatures() {
           <Trans>Native app features (app lock)</Trans>
         </FeatureToggle>
       )}
+      <FeatureToggle
+        flag="transferDetection"
+        feedbackLink="https://github.com/actualbudget/actual/issues/1628"
+      >
+        <Trans>Transfer detection for imported transactions</Trans>
+      </FeatureToggle>
       {showServerPrefs && (
         <ServerFeatureToggle
           prefName="flags.plugins"

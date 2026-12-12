@@ -232,6 +232,12 @@ export function mergeTransactions(
   return send('api/transactions-merge', { ids });
 }
 
+export function linkTransfer(
+  ids: [TransactionEntity['id'], TransactionEntity['id']],
+) {
+  return send('api/transactions-link-transfer', { ids });
+}
+
 export function getAccounts() {
   return send('api/accounts-get');
 }
