@@ -2169,6 +2169,33 @@ describe('sankey-spreadsheet', () => {
       );
     });
 
+    it('sums same-named categories on the same Other link', () => {
+      const graph: Graph = new Map();
+      for (const [index, value] of [2, 3, 995].entries()) {
+        const group = `group-${index}`;
+        addNode(graph, group, GraphLayers.CategoryGroup, group);
+        const key = String(index);
+        addNode(
+          graph,
+          key,
+          GraphLayers.Category,
+          index < 2 ? 'Fuel' : 'Other costs',
+        );
+        addValueToLink(graph, group, key, value);
+      }
+      const result = buildSankeyData(
+        graph,
+        1,
+        [],
+        'global',
+        GraphLayers.CategoryGroup,
+        GraphLayers.Category,
+      );
+      expect(result.links.find(link => link.value === 5)?.tooltipInfo).toEqual([
+        { name: 'Fuel', value: 5 },
+      ]);
+    });
+
     it('counts height columns after excluding parent layers from the plan', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-root', GraphLayers.Account, 'Root account');

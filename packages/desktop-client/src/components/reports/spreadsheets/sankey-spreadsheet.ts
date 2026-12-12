@@ -1935,7 +1935,10 @@ function newAddTooltipInfo(
   }
   const innerMap = toolTipInfoMap.get(from)!;
   const existingInfo = innerMap.get(to) ?? [];
-  if (!existingInfo.find(info => info.name === name)) {
+  const existing = existingInfo.find(info => info.name === name);
+  if (existing) {
+    existing.value += value;
+  } else {
     innerMap.set(to, [...existingInfo, { name, value }]);
   }
 }
