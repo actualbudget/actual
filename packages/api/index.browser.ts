@@ -193,7 +193,7 @@ export async function shutdown() {
     await ensureStored();
     try {
       if (ownsSession) {
-        await send('subscribe-sign-out');
+        await send('subscribe-sign-out', { clearEncryptionKeys: true });
       }
     } finally {
       ownsSession = false;

@@ -92,3 +92,12 @@ it('clears local credentials when the server is offline', async () => {
   await expect(instance.send('subscribe-sign-out')).resolves.toBe('ok');
   expect(await instance.send('subscribe-get-user')).toBeNull();
 });
+
+it('passes clearEncryptionKeys: true on shutdown when owning the session', async () => {
+  const instance = await api.init({ dataDir, serverURL, password: 'password' });
+  const sendSpy = vi.spyOn(instance, 'send');
+  await api.shutdown();
+  expect(sendSpy).toHaveBeenCalledWith('subscribe-sign-out', {
+    clearEncryptionKeys: true,
+  });
+});
