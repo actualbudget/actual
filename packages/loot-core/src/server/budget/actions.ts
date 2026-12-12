@@ -4,9 +4,15 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
 import { batchMessages } from '#server/sync';
+import { getDecimalPlaces } from '#shared/currencies';
 import { getLocale } from '#shared/locale';
 import * as monthUtils from '#shared/months';
-import { integerToCurrencyWithDecimal, safeNumber } from '#shared/util';
+import {
+  getNumberFormat,
+  integerToCurrency,
+  parseNumberFormat,
+  safeNumber,
+} from '#shared/util';
 import type { IntegerAmount } from '#shared/util';
 import type { CategoryEntity } from '#types/models';
 
@@ -862,7 +868,17 @@ async function addMovementNotes({
   from: CategoryEntity['id'] | 'to-budget';
   currencyCode: string;
 }) {
-  const displayAmount = integerToCurrencyWithDecimal(amount, currencyCode);
+  const numberFormat = db.firstSync<Pick<db.DbPreference, 'value'>>(
+    'SELECT value FROM preferences WHERE id = ?',
+    ['numberFormat'],
+  )?.value;
+  const displayAmount = integerToCurrency(
+    amount,
+    getNumberFormat({
+      ...parseNumberFormat({ format: numberFormat }),
+      decimalPlaces: getDecimalPlaces(currencyCode),
+    }).formatter,
+  );
 
   const monthBudgetNotesId = `budget-${month}`;
   const existingMonthBudgetNotes = addNewLine(

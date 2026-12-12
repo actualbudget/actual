@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import * as db from '#server/db';
+import { BUDGET_TYPES } from '#server/prefs';
+import type { BudgetType } from '#server/prefs';
 import * as sheet from '#server/sheet';
 
 import {
@@ -19,8 +21,140 @@ import {
   setGroupNMonthAvg,
   setNMonthAvg,
   transferAvailable,
+  transferCategory,
 } from './actions';
 import * as budget from './base';
+
+describe('budget movement notes', () => {
+  beforeEach(global.emptyDatabase());
+  afterEach(global.emptyDatabase());
+
+  async function setupDatabase(budgetType: BudgetType = 'envelope') {
+    db.runQuery('INSERT INTO preferences (id, value) VALUES (?, ?)', [
+      'budgetType',
+      budgetType,
+    ]);
+    await db.insertCategoryGroup({
+      id: 'income-group',
+      name: 'Income',
+      is_income: 1,
+    });
+    await db.insertCategory({
+      id: 'income-cat',
+      name: 'Income',
+      cat_group: 'income-group',
+      is_income: 1,
+    });
+    await db.insertCategoryGroup({ id: 'group1', name: 'Expenses' });
+    await db.insertCategory({
+      id: 'cat1',
+      name: 'Savings',
+      cat_group: 'group1',
+    });
+    await db.insertCategory({
+      id: 'cat2',
+      name: 'Food',
+      cat_group: 'group1',
+    });
+    await sheet.loadSpreadsheet(db);
+    sheet.get().meta().budgetType = budgetType;
+    await budget.createBudget(['2024-01']);
+    await setBudget({ category: 'cat1', month: '2024-01', amount: 20000000 });
+    await sheet.waitOnSpreadsheet();
+  }
+
+  async function transfer(amount = 123456, currencyCode = 'USD') {
+    await transferCategory({
+      month: '2024-01',
+      amount,
+      from: 'cat1',
+      to: 'cat2',
+      currencyCode,
+    });
+  }
+
+  function getNotes() {
+    return db.firstSync<Pick<db.DbNote, 'note'>>(
+      'SELECT note FROM notes WHERE id = ?',
+      ['budget-2024-01'],
+    )?.note;
+  }
+
+  describe.each(BUDGET_TYPES)('%s budgets', budgetType => {
+    it.each([
+      ['comma-dot', '123,456.78'],
+      ['dot-comma', '123.456,78'],
+      ['space-comma', '123\u202f456,78'],
+      ['apostrophe-dot', '123\u2019456.78'],
+      ['comma-dot-in', '1,23,456.78'],
+    ])('uses the saved %s number format', async (format, expected) => {
+      await setupDatabase(budgetType);
+      await db.update('preferences', { id: 'numberFormat', value: format });
+
+      await transfer(12345678);
+
+      expect(getNotes()).toContain(
+        `- Reassigned ${expected} from Savings → Food on `,
+      );
+    });
+  });
+
+  it.each([undefined, '', 'invalid'])(
+    'falls back to comma-dot when the saved format is %s',
+    async format => {
+      await setupDatabase();
+      if (format !== undefined) {
+        await db.update('preferences', { id: 'numberFormat', value: format });
+      }
+
+      await transfer();
+
+      expect(getNotes()).toContain(
+        '- Reassigned 1,234.56 from Savings → Food on ',
+      );
+    },
+  );
+
+  it.each([
+    ['USD', '1.234,56'],
+    ['JPY', '1.235'],
+    ['', '1.234,56'],
+    ['XYZ', '1.234,56'],
+  ])(
+    'preserves currency precision for %s when decimals are hidden',
+    async (currencyCode, expected) => {
+      await setupDatabase();
+      await db.update('preferences', {
+        id: 'numberFormat',
+        value: 'dot-comma',
+      });
+      await db.update('preferences', { id: 'hideFraction', value: 'true' });
+
+      await transfer(123456, currencyCode);
+
+      expect(getNotes()).toContain(
+        `- Reassigned ${expected} from Savings → Food on `,
+      );
+    },
+  );
+
+  it('uses changed preferences for new notes without rewriting existing notes', async () => {
+    await setupDatabase();
+    await db.update('preferences', { id: 'numberFormat', value: 'dot-comma' });
+    await transfer();
+    const firstNote = getNotes();
+    expect(firstNote).toContain(
+      '- Reassigned 1.234,56 from Savings → Food on ',
+    );
+
+    await db.update('preferences', { id: 'numberFormat', value: 'comma-dot' });
+    await transfer();
+
+    expect(getNotes()).toContain(
+      `${firstNote}\n- Reassigned 1,234.56 from Savings → Food on `,
+    );
+  });
+});
 
 describe('copyUntilYearEnd', () => {
   beforeEach(global.emptyDatabase());
