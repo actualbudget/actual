@@ -1529,7 +1529,6 @@ function groupOtherCategories(
     const node = graph.get(key);
     return Boolean(
       node &&
-      node.type !== GraphLayers.Account &&
       !key.endsWith(SpecialNodeKeys.OtherSuffix) &&
       !structuralKeys.has(key) &&
       !node.isNegative,
@@ -1595,6 +1594,9 @@ function groupOtherCategories(
     });
 
     Object.values(GraphLayers).forEach(layer => {
+      // Keep accounts visible unless their column exceeds the height limit.
+      if (layer === GraphLayers.Account) return;
+
       const ordinaryNodes = nodesInLayer(graph, layer).filter(
         key => activeNodeKeys.has(key) && isGroupableNode(key),
       );
@@ -1709,7 +1711,9 @@ function groupOtherCategories(
         if (
           ordinaryNodes.length === 1 &&
           onlyOrdinaryNode &&
-          !nodes.includes(getOtherKey(onlyOrdinaryNode))
+          !nodes.includes(
+            getOtherKey(onlyOrdinaryNode, layers.get(ordinaryNodes[0])),
+          )
         ) {
           continue;
         }
@@ -1737,9 +1741,14 @@ function groupOtherCategories(
           graph,
           layers,
           nodeToDelete,
-          getOtherKey(node),
+          getOtherKey(node, layers.get(nodeToDelete)),
         );
-      moveToOther(graph, nodeToDelete, toolTipInfoMap);
+      moveToOther(
+        graph,
+        nodeToDelete,
+        toolTipInfoMap,
+        layers.get(nodeToDelete),
+      );
       if (canReuseLayout && selectedNodes) {
         selectedNodes.splice(selectedNodes.indexOf(nodeToDelete), 1);
         layers.delete(nodeToDelete);
@@ -1763,6 +1772,7 @@ function moveToOther(
   graph: Graph,
   key: NodeKey,
   toolTipInfoMap: TooltipInfoMap,
+  layer?: VisualLayerIndex,
 ) {
   const nodeData = graph.get(key);
   if (!nodeData) {
@@ -1773,7 +1783,7 @@ function moveToOther(
   const toNodes = Array.from(graph.get(key)?.to.keys() ?? []);
   const fromNodes = Array.from(graph).filter(([, data]) => data.to.has(key));
 
-  const otherKey = getOtherKey(nodeData);
+  const otherKey = getOtherKey(nodeData, layer);
   // Refunds use an income-side graph node with a synthetic suffix, but the
   // transaction filter must use the underlying expense category's real ID.
   const drilldownMembers = key.endsWith(SpecialNodeKeys.NoPayeeSuffix)
@@ -1915,7 +1925,11 @@ function moveToOther(
   graph.delete(key);
 }
 
-function getOtherKey(node: NodeData): NodeKey {
+function getOtherKey(node: NodeData, layer?: VisualLayerIndex): NodeKey {
+  // Transfers can span account columns. Sharing a bucket would create cycles.
+  if (node.type === GraphLayers.Account && layer !== undefined) {
+    return `${node.type}-${layer}${SpecialNodeKeys.OtherSuffix}`;
+  }
   return node.type + SpecialNodeKeys.OtherSuffix;
 }
 

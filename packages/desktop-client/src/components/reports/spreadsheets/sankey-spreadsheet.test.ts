@@ -2281,23 +2281,44 @@ describe('sankey-spreadsheet', () => {
       expect(data.nodes).toHaveLength(3);
     });
 
-    it('never groups account nodes into Other', () => {
+    it('groups the smallest accounts only when they exceed the height limit', () => {
       const graph: Graph = new Map();
-      addNode(graph, 'large-account', Account, 'Large account');
-      addNode(graph, 'small-account', Account, 'Small account');
       addNode(graph, 'category', Category, 'Category');
-      addValueToLink(graph, 'large-account', 'category', 99);
-      addValueToLink(graph, 'small-account', 'category', 1);
+      for (const amount of [97, 2, 1]) {
+        const key = `account-${amount}`;
+        addNode(graph, key, Account, key);
+        addValueToLink(graph, key, 'category', amount);
+      }
 
-      const sankeyData = buildGlobal(graph, 10, Account, Category, 1);
+      const fitting = buildGlobal(graph, 10, Account, Category, 3);
+      expect(fitting.nodes.map(node => node.key).sort()).toEqual([
+        'account-1',
+        'account-2',
+        'account-97',
+        'category',
+      ]);
 
-      const accountNodes = sankeyData.nodes.filter(
-        node => node.key === 'large-account' || node.key === 'small-account',
-      );
-      expect(accountNodes).toHaveLength(2);
-      expect(
-        sankeyData.nodes.some(node => node.key === 'account__OTHER_BUCKET'),
-      ).toBe(false);
+      const crowded = buildGlobal(graph, 10, Account, Category, 2);
+      expect(crowded.nodes.map(node => node.key).sort()).toEqual([
+        'account-0__OTHER_BUCKET',
+        'account-97',
+        'category',
+      ]);
+    });
+
+    it('keeps grouped transfer sources and destinations separate', () => {
+      const graph: Graph = new Map();
+      for (const id of ['a', 'b', 'c', 'd']) {
+        addNode(graph, id, Account, id);
+      }
+      addValueToLink(graph, 'a', 'c', 10);
+      addValueToLink(graph, 'b', 'd', 20);
+
+      const data = buildGlobal(graph, 100, Account, Category, 1);
+      expect(data.nodes).toHaveLength(2);
+      expect(data.links).toHaveLength(1);
+      expect(data.links[0].source).not.toBe(data.links[0].target);
+      expect(data.links[0].value).toBe(30);
     });
 
     it('uses the tooltip category for a payee to income-category Other link', () => {
