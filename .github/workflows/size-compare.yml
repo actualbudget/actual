@@ -74,7 +74,14 @@ jobs:
             const common = { github, owner, repo, log: message => core.info(message) };
 
             async function artifactSizes(commit) {
-              const build = await resolveBuildRun({ ...common, ...commit });
+              // All of `build.yml` has to succeed, and its mobile job may take
+              // three 45-minute attempts. Waiting that long costs nothing in
+              // the usual case: this returns as soon as the run finishes.
+              const build = await resolveBuildRun({
+                ...common,
+                ...commit,
+                timeoutMs: 150 * 60 * 1000,
+              });
               // The Electron workflow is path-filtered on PRs. By the time the
               // build above has finished, its run exists if it was triggered.
               // A missing or failed Electron build only drops the desktop rows.
