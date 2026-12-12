@@ -473,5 +473,72 @@ describe('/admin', () => {
         expect(res.body.reason).toBe('not-all-deleted');
       });
     });
+
+    describe('POST /access/transfer-ownership', () => {
+      let ownerUserId, targetUserId, disabledUserId, fileId, sessionToken;
+
+      const getFileOwner = () =>
+        getAccountDb().first('SELECT owner FROM files WHERE id = ?', [fileId])
+          ?.owner;
+
+      beforeEach(() => {
+        ownerUserId = uuidv4();
+        targetUserId = uuidv4();
+        disabledUserId = uuidv4();
+        fileId = uuidv4();
+        sessionToken = generateSessionToken();
+
+        createUser(ownerUserId, 'transferOwner', BASIC_ROLE);
+        createSession(ownerUserId, sessionToken);
+        createUser(targetUserId, 'transferTarget', BASIC_ROLE);
+        createUser(disabledUserId, 'transferDisabled', BASIC_ROLE, 0, 0);
+        getAccountDb().mutate('INSERT INTO files (id, owner) VALUES (?, ?)', [
+          fileId,
+          ownerUserId,
+        ]);
+      });
+
+      afterEach(() => {
+        getAccountDb().mutate('DELETE FROM files WHERE id = ?', [fileId]);
+        deleteUser(ownerUserId);
+        deleteUser(targetUserId);
+        deleteUser(disabledUserId);
+      });
+
+      it('should return 400 and keep the owner if the new user does not exist', async () => {
+        const res = await request(app)
+          .post('/access/transfer-ownership/')
+          .send({ fileId, newUserId: uuidv4() })
+          .set('x-actual-token', sessionToken);
+
+        expect(res.statusCode).toEqual(400);
+        expect(res.body.status).toBe('error');
+        expect(res.body.reason).toBe('new-user-not-found');
+        expect(getFileOwner()).toBe(ownerUserId);
+      });
+
+      it('should return 400 and keep the owner if the new user is disabled', async () => {
+        const res = await request(app)
+          .post('/access/transfer-ownership/')
+          .send({ fileId, newUserId: disabledUserId })
+          .set('x-actual-token', sessionToken);
+
+        expect(res.statusCode).toEqual(400);
+        expect(res.body.status).toBe('error');
+        expect(res.body.reason).toBe('new-user-disabled');
+        expect(getFileOwner()).toBe(ownerUserId);
+      });
+
+      it('should return 200 and transfer ownership to an enabled user', async () => {
+        const res = await request(app)
+          .post('/access/transfer-ownership/')
+          .send({ fileId, newUserId: targetUserId })
+          .set('x-actual-token', sessionToken);
+
+        expect(res.statusCode).toEqual(200);
+        expect(res.body.status).toBe('ok');
+        expect(getFileOwner()).toBe(targetUserId);
+      });
+    });
   });
 });
