@@ -18,7 +18,7 @@ The chart has two main view modes:
 - **Date range**: choose a fixed range or quick ranges (1 month, 3 months, year-to-date, etc.).
 - **Filters**: apply filters (Account, Category, Payee, Tag, etc.). Active filters appear as editable chips, and changes update the chart live.
 - **View mode**: view either spent or budgeted money.
-- **Grouping threshold**: group nodes below 0.5%, 1%, 2.5%, 5%, 7.5%, or 10% of the value in their layer into an **Other** node. Choose **No grouping** to disable grouping by percentage.
+- **Grouping threshold**: group nodes below 0.5%, 1%, 2.5%, 5%, 7.5%, or 10% of the value in their layer into an **Other** node. A node remains visible when it is the only eligible node below the threshold. For example, at 1%, a single category worth $9 out of $1,000 (0.9%) remains visible. Choose **No percentage grouping** to disable grouping by percentage.
 - **Sorting**: sort nodes per group, sort all nodes globally, or sort nodes according to their budget order.
 - **Layers**: show a subset of the graph by selecting the starting and ending layers. Spent view includes layers from Payee through Category, while Budgeted view includes layers from Income category through Category. Use the reset button to return to the default layers.
 - **Options**:
@@ -33,15 +33,15 @@ In Spent view, click a node or flow that represents transactions to see them. On
 ## Important Information
 
 - A Sankey chart cannot directly represent negative numbers. In some cases, such as when funds are reallocated from categories with negative budgeting (e.g. using savings to cover overspending), the chart structure may differ from the main budget overview. As a result, some category totals and flows in this diagram may not exactly match the summary figures elsewhere in the app.
-- Nodes below the selected grouping threshold are grouped into an **Other** node within their layer.
-- The chart also groups smaller nodes as needed to fit the available vertical space, even when **No grouping** is selected. Hover an **Other** flow to see which nodes it contains and their values.
+- Nodes below the selected grouping threshold are grouped into an **Other** node within their layer, except when a node is the only eligible node below the threshold.
+- The chart also groups smaller nodes as needed to fit the available vertical space, even when **No percentage grouping** is selected. On desktop, hover an **Other** flow to see which nodes it contains and their values. On mobile, tap an **Other** node to see its total, or tap a flow to see its total and any available member breakdown.
 - On desktop, when **Show as percentages** is enabled, node labels show each node's share of its layer's value instead of monetary values. Account percentages use the total across account nodes. On mobile, the **Options** menu does not include this control, and the chart hides numeric node labels.
 - In Budgeted view, filters on fields other than Category and Category group are ignored. The report displays a warning when this happens.
 
 ## Quick Troubleshooting
 
 - **No flows visible**: verify the date range and filters include the transactions or budgeted amounts you want to see, and that accounts and categories are present.
-- **Small flows grouped into "Other"**: lower the grouping threshold or choose **No grouping** to disable percentage grouping. If nodes are still grouped to fit the available space, make the chart area taller to reveal more nodes. Hover the **Other** flow to see a breakdown of the grouped items.
+- **Small flows grouped into "Other"**: lower the grouping threshold or choose **No percentage grouping** to disable percentage grouping. If nodes are still grouped to fit the available space, make the chart area taller to reveal more nodes. On desktop, hover the **Other** flow to see a breakdown of the grouped items. On mobile, tapping an **Other** node shows only the total; tapping a flow shows any available member breakdown.
 - **Per-account details hidden when accounts are grouped**: if the **Group accounts in Spent view** option is enabled the Sankey will collapse individual accounts into a single "Income/All accounts" node. Disable that option to see per‑account flows.
 
 ## Related

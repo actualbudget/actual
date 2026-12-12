@@ -138,6 +138,9 @@ describe('sankey-spreadsheet', () => {
         { $id: '$account' },
         { $id: '$payee' },
       ]);
+      expect(queries[0].selectExpressions).toContainEqual({
+        categoryId: { $id: '$category' },
+      });
       expect(ungrouped.data).toEqual([
         expect.objectContaining({
           categoryId: 'salary',
@@ -1417,6 +1420,23 @@ describe('sankey-spreadsheet', () => {
       expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
     });
 
+    it('uses positive income flows when a category has cancelling amounts', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'income-a', GraphLayers.IncomeCategory, 'Income A');
+      addNode(graph, 'income-b', GraphLayers.IncomeCategory, 'Income B');
+      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
+      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
+      addNode(graph, 'account-c', GraphLayers.Account, 'Account C');
+      addValueToLink(graph, 'income-a', 'account-a', 5);
+      addValueToLink(graph, 'income-a', 'account-b', -5);
+      addValueToLink(graph, 'income-b', 'account-c', 5);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('income-a')?.percentageLabel).toBe('50.0%');
+      expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
+    });
+
     it('includes accounts masked by hidden alignment nodes', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
@@ -1848,12 +1868,59 @@ describe('sankey-spreadsheet', () => {
         3,
       );
 
+      expect(sankeyData.nodes.map(node => node.key)).toEqual([
+        'account',
+        'large-category',
+        'category__OTHER_BUCKET',
+      ]);
+    });
+
+    it('groups positive income flows without netting away a positive inflow', () => {
+      const graph: Graph = new Map();
+      for (const [key, name] of [
+        ['income-large', 'Large income'],
+        ['income-mixed', 'Mixed income'],
+        ['income-small-a', 'Small income A'],
+        ['income-small-b', 'Small income B'],
+      ]) {
+        addNode(graph, key, GraphLayers.IncomeCategory, name);
+      }
+      for (const key of [
+        'account-large',
+        'account-positive',
+        'account-negative',
+        'account-small-a',
+        'account-small-b',
+      ]) {
+        addNode(graph, key, GraphLayers.Account, key);
+      }
+      addValueToLink(graph, 'income-large', 'account-large', 90);
+      addValueToLink(graph, 'income-mixed', 'account-positive', 5);
+      addValueToLink(graph, 'income-mixed', 'account-negative', -5);
+      addValueToLink(graph, 'income-small-a', 'account-small-a', 2);
+      addValueToLink(graph, 'income-small-b', 'account-small-b', 1);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        10,
+        [],
+        'global',
+        GraphLayers.IncomeCategory,
+        GraphLayers.Account,
+      );
       const nodeKeys = sankeyData.nodes.map(node => node.key);
-      expect(nodeKeys).toContain('large-category');
-      expect(nodeKeys).toContain('category__OTHER_BUCKET');
-      expect(nodeKeys).not.toContain('medium-category');
-      expect(nodeKeys).not.toContain('small-category');
-      expect(nodeKeys).not.toContain('smallest-category');
+      const otherIndex = nodeKeys.indexOf('income_category__OTHER_BUCKET');
+      const positiveInflow = sankeyData.links.find(
+        link =>
+          link.source === otherIndex &&
+          nodeKeys[link.target] === 'account-positive',
+      );
+
+      expect(nodeKeys).toContain('income_category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('income-mixed');
+      expect(nodeKeys).not.toContain('income-small-a');
+      expect(nodeKeys).not.toContain('income-small-b');
+      expect(positiveInflow?.value).toBe(5);
     });
 
     it('limits category groups that align after account transfers', () => {
@@ -1936,6 +2003,62 @@ describe('sankey-spreadsheet', () => {
           link => link.source === otherIndex && link.target === categoryIndex,
         )?.value,
       ).toBe(3);
+    });
+
+    it('keeps a lone groupable node visible when height grouping cannot free a slot', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(
+        graph,
+        'single-category',
+        GraphLayers.Category,
+        'Single category',
+      );
+      addNode(graph, 'to_budget', GraphLayers.Category, 'Protected category');
+      addValueToLink(graph, 'account', 'single-category', 1);
+      addValueToLink(graph, 'account', 'to_budget', 99);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        1,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).toContain('single-category');
+      expect(nodeKeys).not.toContain('category__OTHER_BUCKET');
+    });
+
+    it('merges a lone overflowing node into an existing Other bucket', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      addNode(
+        graph,
+        'single-category',
+        GraphLayers.Category,
+        'Single category',
+      );
+      addNode(graph, 'category__OTHER_BUCKET', GraphLayers.Category, 'Other');
+      addValueToLink(graph, 'account', 'single-category', 1);
+      addValueToLink(graph, 'account', 'category__OTHER_BUCKET', 99);
+
+      const sankeyData = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.Account,
+        GraphLayers.Category,
+        1,
+      );
+      const nodeKeys = sankeyData.nodes.map(node => node.key);
+
+      expect(nodeKeys).toContain('category__OTHER_BUCKET');
+      expect(nodeKeys).not.toContain('single-category');
     });
 
     it('places Other last after account-layer alignment', () => {

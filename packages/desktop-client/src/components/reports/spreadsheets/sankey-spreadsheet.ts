@@ -1539,6 +1539,23 @@ function groupOtherCategories(
     const computedLayersByNode = getComputedNodeLayers(percentageGraph);
     const activeNodeKeys = new Set(percentageGraph.keys());
     const layerSums = new Map<string, number>();
+    const incomingTotals = new Map<NodeKey, number>();
+
+    graph.forEach((node, sourceKey) => {
+      if (isHiddenNodeKey(sourceKey)) {
+        return;
+      }
+      node.to.forEach((value, targetKey) => {
+        if (!isHiddenNodeKey(targetKey)) {
+          incomingTotals.set(
+            targetKey,
+            (incomingTotals.get(targetKey) ?? 0) + value,
+          );
+        }
+      });
+    });
+
+    const percentageNodeValues = new Map<NodeKey, number>();
 
     function getPercentageGroup(
       data: NodeData,
@@ -1560,111 +1577,62 @@ function groupOtherCategories(
       }
 
       const percentageGroup = getPercentageGroup(data, layer);
+      const nodeValue = getPercentageNodeValue(
+        graph,
+        key,
+        computedLayersByNode,
+        incomingTotals,
+      );
+      percentageNodeValues.set(key, nodeValue);
       layerSums.set(
         percentageGroup,
-        (layerSums.get(percentageGroup) ?? 0) +
-          getNodeValue(graph, key, computedLayersByNode),
+        (layerSums.get(percentageGroup) ?? 0) + nodeValue,
       );
     });
 
     Object.values(GraphLayers).forEach(layer => {
-      let ordinaryNodes = nodesInLayer(graph, layer).filter(
+      const ordinaryNodes = nodesInLayer(graph, layer).filter(
         key => activeNodeKeys.has(key) && isGroupableNode(key),
       );
-      const singletonNodes = new Set<NodeKey>();
+      const candidatesByOther = new Map<NodeKey, NodeKey[]>();
       const groupedNodeCounts = new Map<NodeKey, number>();
 
-      while (true) {
-        let nodeToDelete: NodeKey | undefined;
-        let otherKeyForNode: NodeKey | undefined;
-        for (const nodeKey of ordinaryNodes) {
-          if (singletonNodes.has(nodeKey)) {
-            continue;
-          }
+      for (const nodeKey of ordinaryNodes) {
+        const node = graph.get(nodeKey);
+        const visualLayer = computedLayersByNode.get(nodeKey);
+        if (!node || visualLayer === undefined) {
+          continue;
+        }
 
-          const node = graph.get(nodeKey);
-          const layer = computedLayersByNode.get(nodeKey);
-          if (!node || layer === undefined) {
-            continue;
-          }
+        const percentageGroup = getPercentageGroup(node, visualLayer);
+        const layerTotal = layerSums.get(percentageGroup) ?? 0;
+        const nodeValue = percentageNodeValues.get(nodeKey) ?? 0;
+        const percentage = layerTotal ? (nodeValue / layerTotal) * 100 : 0;
+        if (nodeValue <= 0 || percentage >= categoryPercentage) {
+          continue;
+        }
 
-          const percentageGroup = getPercentageGroup(node, layer);
-          const layerTotal = layerSums.get(percentageGroup) ?? 0;
-          const nodeValue = getNodeValue(graph, nodeKey, computedLayersByNode);
-          if (nodeValue === 0) {
-            continue;
-          }
-          const percentage = layerTotal ? (nodeValue / layerTotal) * 100 : 0;
-          if (percentage >= categoryPercentage) {
-            continue;
-          }
+        const otherKey = getOtherKey(node);
+        const candidates = candidatesByOther.get(otherKey) ?? [];
+        candidates.push(nodeKey);
+        candidatesByOther.set(otherKey, candidates);
+      }
 
-          const otherKey = getOtherKey(node);
-          let nodesForOther = 0;
-          for (const candidateKey of ordinaryNodes) {
-            if (singletonNodes.has(candidateKey)) {
-              continue;
-            }
-
-            const candidate = graph.get(candidateKey);
-            const candidateLayer = computedLayersByNode.get(candidateKey);
-            if (!candidate || candidateLayer === undefined) {
-              continue;
-            }
-
-            const candidateGroup = getPercentageGroup(
-              candidate,
-              candidateLayer,
-            );
-            const candidateTotal = layerSums.get(candidateGroup) ?? 0;
-            const candidateValue = getNodeValue(
-              graph,
-              candidateKey,
-              computedLayersByNode,
-            );
-            if (candidateValue === 0) {
-              continue;
-            }
-            const candidatePercentage = candidateTotal
-              ? (candidateValue / candidateTotal) * 100
-              : 0;
-            if (
-              candidatePercentage < categoryPercentage &&
-              getOtherKey(candidate) === otherKey
-            ) {
-              nodesForOther += 1;
-              if (nodesForOther === 2) {
-                break;
-              }
-            }
-          }
-
+      for (const [otherKey, candidates] of candidatesByOther) {
+        let remainingCandidates = candidates.length;
+        for (const nodeKey of candidates) {
+          remainingCandidates -= 1;
           const groupedNodeCount = groupedNodeCounts.get(otherKey) ?? 0;
-          if (nodesForOther + groupedNodeCount === 1) {
-            singletonNodes.add(nodeKey);
+          if (remainingCandidates + groupedNodeCount === 0) {
             continue;
           }
 
-          nodeToDelete = nodeKey;
-          otherKeyForNode = otherKey;
-          break;
+          moveToOther(graph, nodeKey, toolTipInfoMap);
+          groupedNodeCounts.set(
+            otherKey,
+            (groupedNodeCounts.get(otherKey) ?? 0) + 1,
+          );
         }
-
-        if (nodeToDelete === undefined) break; // safety
-
-        moveToOther(graph, nodeToDelete, toolTipInfoMap);
-        const otherKey = otherKeyForNode;
-        if (!otherKey) {
-          break;
-        }
-        groupedNodeCounts.set(
-          otherKey,
-          (groupedNodeCounts.get(otherKey) ?? 0) + 1,
-        );
-
-        ordinaryNodes = nodesInLayer(graph, layer).filter(
-          key => activeNodeKeys.has(key) && isGroupableNode(key),
-        );
       }
     });
   }
@@ -1720,6 +1688,15 @@ function groupOtherCategories(
         }
         const ordinaryNodes = nodes.filter(isGroupableNode);
         if (ordinaryNodes.length === 0) {
+          continue;
+        }
+
+        const onlyOrdinaryNode = graph.get(ordinaryNodes[0]);
+        if (
+          ordinaryNodes.length === 1 &&
+          onlyOrdinaryNode &&
+          !nodes.includes(getOtherKey(onlyOrdinaryNode))
+        ) {
           continue;
         }
 
@@ -2212,6 +2189,45 @@ export function getNodeValue(
   return incomingValue <= 0 ? getOutgoingValue(graph, key) : incomingValue;
 }
 
+function getPercentageNodeValue(
+  graph: Graph,
+  key: NodeKey,
+  computedLayersByNode: Map<NodeKey, VisualLayerIndex>,
+  incomingTotals?: Map<NodeKey, number>,
+): number {
+  const node = graph.get(key);
+  if (!node) {
+    return 0;
+  }
+
+  if (node.type === GraphLayers.IncomeCategory) {
+    let total = 0;
+    node.to.forEach((value, targetKey) => {
+      if (
+        !isHiddenNodeKey(targetKey) &&
+        graph.get(targetKey)?.type === GraphLayers.Account &&
+        value > 0
+      ) {
+        total += value;
+      }
+    });
+    return total;
+  }
+
+  if (!incomingTotals) {
+    return getNodeValue(graph, key, computedLayersByNode);
+  }
+
+  const incomingValue = incomingTotals.get(key) ?? 0;
+  const value =
+    (computedLayersByNode.get(key) ?? 0) === 0
+      ? getOutgoingValue(graph, key)
+      : incomingValue <= 0
+        ? getOutgoingValue(graph, key)
+        : incomingValue;
+  return value;
+}
+
 export function addPercentageLabels(graph: Graph): void {
   const layerSums = new Map<string, number>();
   const computedLayersByNode = getComputedNodeLayers(graph);
@@ -2235,7 +2251,7 @@ export function addPercentageLabels(graph: Graph): void {
       return;
     }
 
-    const nodeValue = getNodeValue(graph, key, computedLayersByNode);
+    const nodeValue = getPercentageNodeValue(graph, key, computedLayersByNode);
     const percentageGroup = getPercentageGroup(graph.get(key)!, layer);
     layerSums.set(
       percentageGroup,
@@ -2256,7 +2272,7 @@ export function addPercentageLabels(graph: Graph): void {
       return;
     }
 
-    const nodeValue = getNodeValue(graph, key, computedLayersByNode);
+    const nodeValue = getPercentageNodeValue(graph, key, computedLayersByNode);
     const percentageGroup = getPercentageGroup(data, layer);
     const layerTotal = layerSums.get(percentageGroup) ?? 1;
     const percentage = layerTotal ? (nodeValue / layerTotal) * 100 : 0;
