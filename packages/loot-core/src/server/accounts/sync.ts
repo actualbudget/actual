@@ -701,7 +701,7 @@ export async function reconcileTransactions(
 
       // Update the transaction
       const updates = {
-        imported_id: trans.imported_id || null,
+        imported_id: trans.imported_id || existing.imported_id || null,
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
         imported_payee: trans.imported_payee || null,
