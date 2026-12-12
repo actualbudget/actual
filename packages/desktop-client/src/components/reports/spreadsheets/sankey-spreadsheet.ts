@@ -1662,10 +1662,8 @@ function groupOtherCategories(
         const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
 
         for (const [key] of layoutGraph) {
-          if (isHiddenNodeKey(key)) {
-            continue;
-          }
-
+          // Recharts reserves padding for hidden nodes too. Only nodes in
+          // the original graph are eligible for merging.
           const visualLayer = layers.get(key);
           if (visualLayer === undefined) {
             continue;

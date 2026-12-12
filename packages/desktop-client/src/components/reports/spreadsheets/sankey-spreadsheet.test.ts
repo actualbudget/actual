@@ -2196,6 +2196,37 @@ describe('sankey-spreadsheet', () => {
       ]);
     });
 
+    it.each([true, false])(
+      'counts hidden category slots with To budget present: %s',
+      hasBalance => {
+        const graph: Graph = new Map();
+        addNode(graph, 'budget', GraphLayers.Budget, 'Budget');
+        addNode(graph, 'group', GraphLayers.CategoryGroup, 'Expenses');
+        addValueToLink(graph, 'budget', 'group', 110);
+        if (hasBalance) {
+          addNode(graph, 'to_budget', GraphLayers.CategoryGroup, 'To budget');
+          addValueToLink(graph, 'budget', 'to_budget', 10);
+        }
+        for (let i = 0; i < 11; i++) {
+          const key = String(i);
+          addNode(graph, key, GraphLayers.Category, key);
+          addValueToLink(graph, 'group', key, 10);
+        }
+        const result = buildSankeyData(
+          graph,
+          100,
+          [],
+          'global',
+          GraphLayers.CategoryGroup,
+          GraphLayers.Category,
+          11,
+        );
+        expect(
+          result.nodes.some(node => node.key === 'category__OTHER_BUCKET'),
+        ).toBe(hasBalance);
+      },
+    );
+
     it('counts height columns after excluding parent layers from the plan', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-root', GraphLayers.Account, 'Root account');
