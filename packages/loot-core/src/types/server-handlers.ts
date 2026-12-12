@@ -1,3 +1,4 @@
+import type { RelayedResponse } from '#platform/server/fetch/relay';
 import type { QueryState } from '#shared/query';
 
 export type ServerHandlers = {
@@ -24,4 +25,16 @@ export type ServerHandlers = {
   }) => Promise<{ error?: string }>;
 
   'app-focused': () => Promise<void>;
+
+  /**
+   * Makes the client carry out the requests to the server at this origin
+   * (see platform/server/fetch/relay.ts); null turns that off.
+   */
+  'set-server-fetch-relay': (arg: { origin: string | null }) => Promise<void>;
+
+  /** The client's reply to a 'server-fetch-relay' event; null if it failed. */
+  'settle-server-fetch-relay': (arg: {
+    id: string;
+    response: RelayedResponse | null;
+  }) => Promise<void>;
 };

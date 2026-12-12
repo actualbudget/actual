@@ -1,3 +1,4 @@
+import type { RelayedRequest } from '#platform/server/fetch/relay';
 import type { MigrationPhase } from '#platform/server/sqlite/storage/types';
 import type { Backup } from '#server/budgetfiles/backups';
 import type { UndoState } from '#server/undo';
@@ -114,6 +115,7 @@ type ShowBudgetsEvent = undefined;
 type StartImportEvent = { budgetName: string };
 type StartLoadEvent = undefined;
 type ApiFetchRedirectedEvent = undefined;
+type ServerFetchRelayEvent = RelayedRequest;
 
 export type ServerEvents = {
   'backups-updated': BackupUpdatedEvent;
@@ -136,4 +138,5 @@ export type ServerEvents = {
   'sync-event': SyncEvent;
   'undo-event': UndoState;
   'api-fetch-redirected': ApiFetchRedirectedEvent;
+  'server-fetch-relay': ServerFetchRelayEvent;
 };

@@ -6,5 +6,7 @@
 // replaces only what has to go through the native shell.
 import './browser-preload.js';
 import { saveFileInNativeApp } from './util/saveFileInNativeApp';
+import { relayServerFetches } from './util/serverLoginPage';
 
 window.Actual.saveFile = saveFileInNativeApp;
+relayServerFetches();

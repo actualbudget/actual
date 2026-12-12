@@ -1,6 +1,10 @@
 // @ts-strict-ignore
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
+import {
+  setRelayedOrigin,
+  settleRelayedFetch,
+} from '#platform/server/fetch/relay';
 import * as fs from '#platform/server/fs';
 import { logger, setVerboseMode } from '#platform/server/log';
 import * as sqlite from '#platform/server/sqlite';
@@ -118,6 +122,19 @@ handlers['set-server-url'] = async function ({ url, validate = true }) {
   await asyncStorage.setItem('did-bootstrap', true);
   setServer(url);
   return {};
+};
+
+handlers['set-server-fetch-relay'] = async function ({ origin }) {
+  if (origin === null) {
+    await asyncStorage.removeItem('server-fetch-relay-origin');
+  } else {
+    await asyncStorage.setItem('server-fetch-relay-origin', origin);
+  }
+  setRelayedOrigin(origin);
+};
+
+handlers['settle-server-fetch-relay'] = async function ({ id, response }) {
+  settleRelayedFetch(id, response);
 };
 
 handlers['app-focused'] = async function () {
@@ -263,6 +280,9 @@ export async function initApp(
     await asyncStorage.removeItem('user-token');
   }
   setServer(url);
+  setRelayedOrigin(
+    (await asyncStorage.getItem('server-fetch-relay-origin')) ?? null,
+  );
 
   connection.init(socketName, app.handlers);
 

@@ -9,6 +9,7 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { send } from '@actual-app/core/platform/client/connection';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
@@ -29,8 +30,13 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import {
+  isServerBehindLoginPage,
+  signInToServerLoginPage,
+} from '#util/serverLoginPage';
 
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
+import { ServerLoginPagePrompt } from './ServerLoginPagePrompt';
 import { Title } from './subscribe/common';
 
 export function ElectronServerConfig({
@@ -313,6 +319,11 @@ export function ConfigServer() {
     fingerprint: string;
   } | null>(null);
 
+  // Set in the mobile apps when a login page sits in front of the server the
+  // user is connecting to, which they are then asked to sign in to.
+  const [loginPageUrl, setLoginPageUrl] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+
   const restartElectronServer = useCallback(() => {
     globalThis.window.Actual.restartElectronServer();
     setError(null);
@@ -328,6 +339,10 @@ export function ConfigServer() {
       case 'network-failure':
         return t(
           'Connection failed. If you use a self-signed certificate or were recently offline, try reloading from the server. Otherwise ensure you have HTTPS set up properly.',
+        );
+      case 'behind-login-page':
+        return t(
+          'Something answered at this address, but Actual could not read the reply. This usually means a login page (such as Authentik, Authelia or Cloudflare Access) protects the server, and Actual cannot sign in through it.',
         );
       default:
         return t(
@@ -350,7 +365,7 @@ export function ConfigServer() {
       httpUrl = 'https://' + url;
     }
 
-    const { error } = await setServerUrl(httpUrl);
+    let { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
 
     if (error) {
@@ -358,6 +373,20 @@ export function ConfigServer() {
         const fingerprint = await getRejectedServerCertificate(httpUrl);
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
+        } else if (
+          // The desktop app's requests are not made by a browser, so they
+          // fail for other reasons.
+          !Platform.isElectron &&
+          !isAppOrigin(httpUrl) &&
+          (await isServerBehindLoginPage(httpUrl))
+        ) {
+          if (Platform.isNativeMobileApp) {
+            // The mobile apps can get past it: the user signs in first.
+            setLoading(false);
+            setLoginPageUrl(httpUrl);
+            return;
+          }
+          error = 'behind-login-page';
         }
       }
       setLoading(false);
@@ -404,6 +433,26 @@ export function ConfigServer() {
     await onSubmit();
   }
 
+  async function onSignInToLoginPage() {
+    if (!loginPageUrl || isSigningIn) {
+      return;
+    }
+    setIsSigningIn(true);
+    try {
+      if (await signInToServerLoginPage(loginPageUrl)) {
+        // From here on the app's requests to this server go the way the
+        // sign-in did, which is the only way past the login page.
+        await send('set-server-fetch-relay', {
+          origin: new URL(loginPageUrl).origin,
+        });
+        setLoginPageUrl(null);
+        await onSubmit();
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  }
+
   async function onSkip() {
     await setServerUrl(null);
     await dispatch(loggedIn());
@@ -426,11 +475,17 @@ export function ConfigServer() {
 
   return (
     <View style={{ maxWidth: 500, marginTop: -30 }}>
-      {(userData || currentUrl) && (
+      {(loginPageUrl || userData || currentUrl) && (
         <MobileBackButton
-          onPress={() =>
-            location.key !== 'default' ? navigate(-1) : navigate('/')
-          }
+          onPress={() => {
+            if (loginPageUrl) {
+              setLoginPageUrl(null);
+            } else if (location.key !== 'default') {
+              void navigate(-1);
+            } else {
+              void navigate('/');
+            }
+          }}
           style={{
             position: 'fixed',
             top: 'calc(10px + env(safe-area-inset-top))',
@@ -446,7 +501,13 @@ export function ConfigServer() {
           onSetServerConfigView={onSetServerConfigView}
         />
       )}
-      {serverConfigView === 'external' && (
+      {serverConfigView === 'external' && loginPageUrl && (
+        <ServerLoginPagePrompt
+          isLoading={isSigningIn}
+          onSignIn={onSignInToLoginPage}
+        />
+      )}
+      {serverConfigView === 'external' && !loginPageUrl && (
         <>
           <Title text={t('Connect to a server')} />
           {!untrustedCertificate && (
@@ -510,6 +571,17 @@ export function ConfigServer() {
                   }}
                 >
                   {getErrorMessage(error)}
+                </Text>
+              )}
+              {error === 'behind-login-page' && (
+                <Text style={{ marginTop: 10, fontSize: 15 }}>
+                  <Link
+                    variant="external"
+                    to="https://actualbudget.org/docs/config/reverse-proxies#login-pages-in-front-of-actual"
+                    linkColor="purple"
+                  >
+                    <Trans>Learn how to set this up</Trans>
+                  </Link>
                 </Text>
               )}
               {error === 'network-failure' &&
