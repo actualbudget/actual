@@ -347,7 +347,7 @@ export function percentageOptionLabel(
   locale: string,
 ): string {
   return percentage === 100
-    ? t('No grouping')
+    ? t('No percentage grouping')
     : t('Group below {{percentage}}', {
         percentage: new Intl.NumberFormat(locale, {
           style: 'percent',

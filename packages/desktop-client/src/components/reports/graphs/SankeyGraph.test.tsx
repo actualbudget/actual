@@ -263,10 +263,37 @@ describe('SankeyGraph mobile inspection', () => {
     await user.keyboard('{Enter}');
 
     account.accountVisible = false;
-    rerender(<SankeyGraph data={data} enableMobileInspection />);
+    rerender(
+      <SankeyGraph data={{ nodes: [], links: [] }} enableMobileInspection />,
+    );
     expect(trigger).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    expect(document.activeElement).not.toBe(trigger);
+    expect(
+      screen.getByRole('button', { name: 'Long category name' }),
+    ).toHaveFocus();
+  });
+
+  it('does not steal focus when the user leaves a stale inspection panel', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <>
+        <button>Outside chart</button>
+        <SankeyGraph data={data} enableMobileInspection />
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const outsideButton = screen.getByRole('button', { name: 'Outside chart' });
+    await user.click(outsideButton);
+
+    rerender(
+      <>
+        <button>Outside chart</button>
+        <SankeyGraph data={{ nodes: [], links: [] }} enableMobileInspection />
+      </>,
+    );
+
+    expect(outsideButton).toHaveFocus();
   });
 
   it('inspects a link and allows closing the details', () => {
@@ -330,6 +357,26 @@ describe('SankeyGraph mobile inspection', () => {
     ).not.toBeInTheDocument();
 
     rerender(<SankeyGraph data={data} enableMobileInspection />);
+    expect(
+      screen.queryByRole('button', { name: 'Close' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('restores stale inspection focus to the current mark with the same key', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <SankeyGraph data={data} enableMobileInspection />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Checking' });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+
+    rerender(
+      <SankeyGraph data={{ nodes: [], links: [] }} enableMobileInspection />,
+    );
+
+    expect(trigger).toHaveFocus();
     expect(
       screen.queryByRole('button', { name: 'Close' }),
     ).not.toBeInTheDocument();

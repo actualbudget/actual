@@ -11,7 +11,9 @@ import {
 describe('percentageOptionLabel', () => {
   it('formats grouping thresholds using the active locale', () => {
     expect(percentageOptionLabel(2.5, t, 'de-DE')).toContain('2,5');
-    expect(percentageOptionLabel(100, t, 'de-DE')).toBe(t('No grouping'));
+    expect(percentageOptionLabel(100, t, 'de-DE')).toBe(
+      t('No percentage grouping'),
+    );
   });
 });
 

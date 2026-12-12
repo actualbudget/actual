@@ -74,6 +74,7 @@ type SankeyInspection = {
   breakdown?: Array<{ name: string; value: number }>;
   drilldowns: SankeyNodeDrilldown[];
   trigger?: SVGElement;
+  triggerKey?: string;
   focusOnOpen?: boolean;
 };
 
@@ -95,9 +96,22 @@ function handleActivationKey(
 
 function restoreFocusToChartControl(
   trigger: SVGElement | undefined,
+  triggerKey: string | undefined,
   viewport: HTMLDivElement | null,
 ) {
-  if (trigger?.isConnected && trigger.tabIndex >= 0) {
+  if (triggerKey && viewport) {
+    const currentTrigger = Array.from(
+      viewport.querySelectorAll<SVGElement>('[data-sankey-control-key]'),
+    ).find(
+      element =>
+        element.dataset.sankeyControlKey === triggerKey &&
+        element.tabIndex >= 0,
+    );
+    if (currentTrigger) {
+      currentTrigger.focus();
+      return;
+    }
+  } else if (trigger?.isConnected && trigger.tabIndex >= 0) {
     trigger.focus();
     return;
   }
@@ -171,6 +185,7 @@ function SankeyLink({
           value: payload.value,
           breakdown: payload.tooltipInfo,
           drilldowns,
+          triggerKey: linkKey(payload.source, payload.target),
           ...(trigger ? { trigger, focusOnOpen } : {}),
         })
       : onDrilldownClick && drilldowns.length > 0
@@ -187,6 +202,7 @@ function SankeyLink({
             : hiddenClass
       }
       d={`M${sourceX},${sourceY} C${sourceControlX},${sourceY} ${targetControlX},${targetY} ${targetX},${targetY}`}
+      data-sankey-control-key={linkKey(payload.source, payload.target)}
       fill="none"
       stroke={linkColor}
       strokeWidth={strokeWidth}
@@ -263,6 +279,7 @@ function SankeyNode({
           inflow: payload.inflow,
           outflow: payload.outflow,
           drilldowns: drilldown ? [drilldown] : [],
+          triggerKey: payload.key,
           ...(trigger ? { trigger, focusOnOpen } : {}),
         })
       : onDrilldownClick && drilldown
@@ -307,6 +324,7 @@ function SankeyNode({
             ? fadeInClass(x / containerWidth)
             : hiddenClass
       }
+      data-sankey-control-key={payload.key}
       cursor={canActivate ? 'pointer' : 'default'}
       role={canActivate ? 'button' : undefined}
       tabIndex={canActivate ? 0 : undefined}
@@ -400,7 +418,7 @@ export function SankeyGraph({
     setInspection(null);
     inspectionPanelHadFocus.current = false;
     if (shouldRestoreFocus) {
-      restoreFocusToChartControl(trigger, viewportEl);
+      restoreFocusToChartControl(trigger, inspection?.triggerKey, viewportEl);
     }
   }
 
@@ -418,11 +436,12 @@ export function SankeyGraph({
     }
 
     const trigger = inspection.trigger;
+    const triggerKey = inspection.triggerKey;
     const shouldRestoreFocus = inspectionPanelHadFocus.current;
     setInspection(null);
     inspectionPanelHadFocus.current = false;
     if (shouldRestoreFocus) {
-      restoreFocusToChartControl(trigger, viewportEl);
+      restoreFocusToChartControl(trigger, triggerKey, viewportEl);
     }
   }, [data, inspection, inspectionModeActive, viewportEl]);
 
