@@ -1053,6 +1053,24 @@ describe('Rule', () => {
         }
       });
 
+      test('two percents for the same split are rounded as before', () => {
+        const rule = new Rule({
+          conditionsOp: 'and',
+          conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+          actions: [
+            [1, 25],
+            [1, 25],
+            [2, 50],
+          ].map(([splitIndex, value]) => ({
+            op: 'set-split-amount',
+            field: 'amount',
+            value,
+            options: { splitIndex, method: 'fixed-percent' },
+          })),
+        });
+        expect(splitAmounts(rule, 2)).toEqual({ amounts: [1, 1], error: null });
+      });
+
       test('percents that do not add up to 100% still leave an error', () => {
         expect(splitAmounts(percentRule([50, 40]), 1001)).toEqual({
           amounts: [501, 400],

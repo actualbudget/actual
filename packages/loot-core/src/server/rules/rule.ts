@@ -71,11 +71,17 @@ function execSplitActions(actions: Action[], transaction) {
     (total, action) => total + action.value,
     0,
   );
-  // When the percents cover everything (100% and no remainder split), round
-  // the running total rather than each split, so the cents lost to rounding
-  // still end up in a split and the splits add up to the parent.
+  const hasDistinctPercentSplits =
+    new Set(percentActions.map(action => action.options?.splitIndex ?? 0))
+      .size === percentActions.length;
+  // When the percents cover everything (100% to distinct splits and no
+  // remainder split), round the running total rather than each split, so the
+  // cents lost to rounding still end up in a split and the splits add up to
+  // the parent.
   const percentsCoverAll =
-    remainderActions.length === 0 && Math.abs(percentTotal - 100) < 1e-9;
+    hasDistinctPercentSplits &&
+    remainderActions.length === 0 &&
+    Math.abs(percentTotal - 100) < 1e-9;
   let allocatedPercent = 0;
   let allocatedAmount = 0;
   percentActions.forEach((action, i) => {
