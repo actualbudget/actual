@@ -341,14 +341,24 @@ type PercentageSelectorProps = {
   onChange: (value: number) => void;
 };
 
-function percentageOptionLabel(percentage: number, t: TFunction): string {
+export function percentageOptionLabel(
+  percentage: number,
+  t: TFunction,
+  locale: string,
+): string {
   return percentage === 100
     ? t('No grouping')
-    : t('Group below {{percentage}}', { percentage: `${percentage}%` });
+    : t('Group below {{percentage}}', {
+        percentage: new Intl.NumberFormat(locale, {
+          style: 'percent',
+          maximumFractionDigits: 1,
+        }).format(percentage / 100),
+      });
 }
 
 function PercentageSelector({ value, onChange }: PercentageSelectorProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -361,7 +371,9 @@ function PercentageSelector({ value, onChange }: PercentageSelectorProps) {
         aria-label={t('Change grouping percentage threshold')}
       >
         <SvgList style={{ width: 12, height: 12 }} />
-        <span style={{ marginLeft: 5 }}>{percentageOptionLabel(value, t)}</span>
+        <span style={{ marginLeft: 5 }}>
+          {percentageOptionLabel(value, t, locale)}
+        </span>
       </Button>
       <Popover
         triggerRef={triggerRef}
@@ -376,7 +388,7 @@ function PercentageSelector({ value, onChange }: PercentageSelectorProps) {
           }}
           items={PERCENTAGE_OPTIONS.map(percentage => ({
             name: String(percentage),
-            text: percentageOptionLabel(percentage, t),
+            text: percentageOptionLabel(percentage, t, locale),
           }))}
         />
       </Popover>
