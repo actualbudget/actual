@@ -10,6 +10,43 @@ export async function cleanupTemplate({ month }: { month: string }) {
   return processCleanup(month);
 }
 
+/**
+ * Split `totalAmount` (integer cents) across `weights` so the shares sum
+ * to exactly `totalAmount`. Rounding each share independently can allocate
+ * more (or less) than is available - e.g. 2 cents across three equal
+ * weights rounds to 1 + 1 + 1. Instead, floor every share and hand the
+ * leftover cents to the largest fractional remainders (earliest sink wins
+ * ties). Returns all zeros when there is nothing to distribute or no
+ * positive weight, so a sink never receives a negative share.
+ */
+function distributeByWeight(totalAmount: number, weights: number[]): number[] {
+  const allocations = weights.map(() => 0);
+  const total = Math.floor(totalAmount);
+  const positiveWeights = weights.map(weight => Math.max(weight, 0));
+  const totalWeight = positiveWeights.reduce((sum, weight) => sum + weight, 0);
+  if (total <= 0 || totalWeight <= 0) {
+    return allocations;
+  }
+
+  const remainders = positiveWeights.map((weight, index) => {
+    const exactShare = (weight / totalWeight) * total;
+    allocations[index] = Math.floor(exactShare);
+    return { index, remainder: exactShare - allocations[index] };
+  });
+
+  let unallocated =
+    total - allocations.reduce((sum, allocation) => sum + allocation, 0);
+  remainders.sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of remainders) {
+    if (unallocated <= 0) {
+      break;
+    }
+    allocations[index] += 1;
+    unallocated -= 1;
+  }
+  return allocations;
+}
+
 type GroupSourceRow = { category: string; groupId: string };
 type GroupSinkRow = { category: string; groupId: string; weight: number };
 type GroupOverspendRow = { category: string; groupId: string };
@@ -32,7 +69,6 @@ async function applyGroupCleanups(
     const tempSourceGroups = sourceGroups.filter(c => c.groupId === groupId);
     const sinkGroup = sinkGroups.filter(c => c.groupId === groupId);
     const overspendGroup = overspendGroups.filter(c => c.groupId === groupId);
-    let total_weight = 0;
     // We track how mouch amount was produced by all group sinks and only
     // distribute this instead of the "to-budget" amount.
     let available_amount = 0;
@@ -63,11 +99,6 @@ async function applyGroupCleanups(
           amount: budgeted - balance,
         });
         available_amount += balance;
-      }
-
-      //calculate total weight for sinking funds
-      for (let ii = 0; ii < sinkGroup.length; ii++) {
-        total_weight += sinkGroup[ii].weight;
       }
 
       //fill underfunded categories within the group first
@@ -121,19 +152,22 @@ async function applyGroupCleanups(
           available_amount = 0;
         }
       }
-      for (let ii = 0; ii < sinkGroup.length && available_amount > 0; ii++) {
-        const budgeted = await getSheetValue(
-          sheetName,
-          `budget-${sinkGroup[ii].category}`,
+      if (available_amount > 0) {
+        const allocations = distributeByWeight(
+          available_amount,
+          sinkGroup.map(sink => sink.weight),
         );
-        const to_budget =
-          budgeted +
-          Math.round((sinkGroup[ii].weight / total_weight) * available_amount);
-        await setBudget({
-          category: sinkGroup[ii].category,
-          month,
-          amount: to_budget,
-        });
+        for (let ii = 0; ii < sinkGroup.length; ii++) {
+          const budgeted = await getSheetValue(
+            sheetName,
+            `budget-${sinkGroup[ii].category}`,
+          );
+          await setBudget({
+            category: sinkGroup[ii].category,
+            month,
+            amount: budgeted + allocations[ii],
+          });
+        }
       }
     } else {
       const groupName = groupNamesById.get(groupId) ?? groupId;
@@ -150,7 +184,6 @@ async function applyGroupCleanups(
 async function processCleanup(month: string): Promise<TemplateNotification> {
   let num_sources = 0;
   let num_sinks = 0;
-  let total_weight = 0;
   const errors = [];
   const warnings = [];
   type SinkCategoryRow = {
@@ -236,7 +269,6 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
     if (globalSink && globalSink.role === 'sink') {
       sinkCategory.push({ cat: category, weight: globalSink.weight });
       num_sinks += 1;
-      total_weight += globalSink.weight;
     }
   }
 
@@ -289,24 +321,17 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
 
   //fill sinking categories
   const sinksToFill = budgetAvailable > 0 ? sinkCategory : [];
+  const allocations = distributeByWeight(
+    budgetAvailable,
+    sinksToFill.map(sink => sink.weight),
+  );
   for (let c = 0; c < sinksToFill.length; c++) {
-    const { cat, weight } = sinksToFill[c];
+    const { cat } = sinksToFill[c];
     const budgeted = await getSheetValue(sheetName, `budget-${cat.id}`);
-    let to_budget =
-      budgeted + Math.round((weight / total_weight) * budgetAvailable);
-    if (c === sinksToFill.length - 1) {
-      const currentBudgetAvailable = await getSheetValue(
-        sheetName,
-        `to-budget`,
-      );
-      if (to_budget > currentBudgetAvailable) {
-        to_budget = budgeted + currentBudgetAvailable;
-      }
-    }
     await setBudget({
       category: cat.id,
       month,
-      amount: to_budget,
+      amount: budgeted + allocations[c],
     });
   }
 
