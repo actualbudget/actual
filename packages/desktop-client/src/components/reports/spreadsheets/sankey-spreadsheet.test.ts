@@ -2227,6 +2227,39 @@ describe('sankey-spreadsheet', () => {
       },
     );
 
+    it('keeps named payees when merging income categories removes a hidden payee slot', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account', GraphLayers.Account, 'Account');
+      for (const [i, amount] of [100, 90, 4, 3, 2, 1].entries()) {
+        const category = `income-${i}`;
+        addNode(graph, category, GraphLayers.IncomeCategory, category);
+        addValueToLink(graph, category, 'account', amount);
+        if (i < 2) {
+          const payee = `payee-${i}`;
+          addNode(graph, payee, GraphLayers.IncomePayee, payee);
+          addValueToLink(graph, payee, category, amount);
+        }
+      }
+      const result = buildSankeyData(
+        graph,
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Account,
+        5,
+      );
+      const keys = result.nodes.map(node => node.key);
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          'payee-0',
+          'payee-1',
+          'income_category__OTHER_BUCKET',
+        ]),
+      );
+      expect(keys).not.toContain('payee__OTHER_BUCKET');
+    });
+
     it('counts height columns after excluding parent layers from the plan', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-root', GraphLayers.Account, 'Root account');

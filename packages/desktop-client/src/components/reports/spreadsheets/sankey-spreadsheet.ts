@@ -1647,6 +1647,7 @@ function groupOtherCategories(
           layers: Map<NodeKey, VisualLayerIndex>;
           nodesByLayer: Map<VisualLayerIndex, NodeKey[]>;
           values: Map<NodeKey, number>;
+          adjacentToHidden: Set<NodeKey>;
         }
       | undefined;
     while (true) {
@@ -1661,7 +1662,14 @@ function groupOtherCategories(
         const layers = getComputedNodeLayers(layoutGraph);
         const nodesByLayer = new Map<VisualLayerIndex, NodeKey[]>();
 
-        for (const [key] of layoutGraph) {
+        // Removing a node with a hidden parent or child can free slots
+        // in other columns, which the original graph cannot tell us about.
+        const adjacentToHidden = new Set<NodeKey>();
+        for (const [key, node] of layoutGraph) {
+          for (const target of node.to.keys()) {
+            if (isHiddenNodeKey(key)) adjacentToHidden.add(target);
+            if (isHiddenNodeKey(target)) adjacentToHidden.add(key);
+          }
           // Recharts reserves padding for hidden nodes too. Only nodes in
           // the original graph are eligible for merging.
           const visualLayer = layers.get(key);
@@ -1673,7 +1681,7 @@ function groupOtherCategories(
           nodes.push(key);
           nodesByLayer.set(visualLayer, nodes);
         }
-        layout = { layers, nodesByLayer, values: new Map() };
+        layout = { layers, nodesByLayer, values: new Map(), adjacentToHidden };
       }
 
       const { layers, nodesByLayer, values } = layout;
@@ -1735,6 +1743,7 @@ function groupOtherCategories(
       const node = graph.get(nodeToDelete);
       const canReuseLayout =
         node &&
+        !layout.adjacentToHidden.has(nodeToDelete) &&
         canReuseLayoutAfterMerge(
           graph,
           layers,
