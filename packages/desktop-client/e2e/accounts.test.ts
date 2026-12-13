@@ -177,6 +177,7 @@ test.describe('Accounts', () => {
         )
         .toEqual(expected);
 
+      await waitForTransactionSaves(page);
       await page.reload();
       await expect(amounts).toHaveText(expected);
     });
@@ -213,10 +214,7 @@ test.describe('Accounts', () => {
       await expect(amounts).toHaveCount(expectedCount);
       await expect(amounts.nth(1)).toHaveAttribute('title', expectedAmount);
 
-      // A no-op write queues behind the newer saves on the real worker.
-      await page.evaluate(() =>
-        window.$send('transactions-batch-update', { updated: [] }),
-      );
+      await waitForTransactionSaves(page);
       await delayedSave.evaluate(gate => gate.release());
 
       expect(await amounts.count()).toBe(expectedCount);
@@ -811,6 +809,13 @@ test.describe('Accounts', () => {
     });
   });
 });
+
+async function waitForTransactionSaves(page: Page) {
+  // Rows update optimistically. A no-op write waits behind the queued saves.
+  await page.evaluate(() =>
+    window.$send('transactions-batch-update', { updated: [] }),
+  );
+}
 
 async function delayNextTransactionSaveReply(page: Page) {
   return page.evaluateHandle(async () => {
