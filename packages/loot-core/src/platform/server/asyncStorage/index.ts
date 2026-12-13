@@ -91,15 +91,13 @@ export const multiSet: T.MultiSet = async function (keyValues) {
   const transaction = db.transaction(['asyncStorage'], 'readwrite');
   const objectStore = transaction.objectStore('asyncStorage');
 
-  const promise = Promise.all(
-    keyValues.map(([key, value]) => {
-      return new Promise((resolve, reject) => {
-        const req = objectStore.put(value, key);
-        req.onerror = e => reject(e);
-        req.onsuccess = () => resolve(undefined);
-      });
-    }),
-  );
+  // All of the values are saved, or none of them.
+  const promise = new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve(undefined);
+    transaction.onerror = e => reject(e);
+    transaction.onabort = e => reject(e);
+  });
+  keyValues.forEach(([key, value]) => objectStore.put(value, key));
 
   transaction.commit();
   await promise;

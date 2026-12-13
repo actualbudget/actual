@@ -126,13 +126,12 @@ handlers['set-server-url'] = async function ({
       }
     }
 
-    if (relay.origin === null) {
-      await asyncStorage.removeItem('server-fetch-relay-origin');
-    } else {
-      await asyncStorage.setItem('server-fetch-relay-origin', relay.origin);
-    }
-    await asyncStorage.setItem('server-url', url);
-    await asyncStorage.setItem('did-bootstrap', true);
+    // In one go: a server saved without its relay could not be reached again.
+    await asyncStorage.multiSet([
+      ['server-url', url],
+      ['server-fetch-relay-origin', relay.origin ?? undefined],
+      ['did-bootstrap', true],
+    ]);
     setServer(url);
     isSaved = true;
     return {};
