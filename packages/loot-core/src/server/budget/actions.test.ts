@@ -19,6 +19,7 @@ import {
   setGroupNMonthAvg,
   setNMonthAvg,
   transferAvailable,
+  transferCategory,
 } from './actions';
 import * as budget from './base';
 
@@ -394,6 +395,58 @@ describe('coverOverbudgeted', () => {
     const sheetName = 'budget202402';
     expect(await getSheetValue(sheetName, 'to-budget')).toBe(-80);
     expect(await getSheetValue(sheetName, 'leftover-cat3')).toBe(0);
+  });
+});
+
+describe('movement notes', () => {
+  beforeEach(global.emptyDatabase());
+  afterEach(global.emptyDatabase());
+
+  function insertPref(id: string, value: string) {
+    db.runQuery(`INSERT INTO preferences (id, value) VALUES (?, ?)`, [
+      id,
+      value,
+    ]);
+  }
+
+  function getMonthNote(month: string) {
+    return db.firstSync<{ note: string }>(
+      `SELECT note FROM notes WHERE id = ?`,
+      [`budget-${month}`],
+    )?.note;
+  }
+
+  async function transferWithDecimal() {
+    await prepareDatabase();
+    await transferCategory({
+      month: '2024-02',
+      amount: 5610,
+      from: 'cat1',
+      to: 'cat2',
+      currencyCode: 'USD',
+    });
+  }
+
+  it('formats the reassigned amount with the user number format', async () => {
+    insertPref('numberFormat', 'dot-comma');
+
+    await transferWithDecimal();
+
+    expect(getMonthNote('2024-02')).toContain('Reassigned 56,10 from cat1');
+  });
+
+  it('keeps the default format when no number format is set', async () => {
+    await transferWithDecimal();
+
+    expect(getMonthNote('2024-02')).toContain('Reassigned 56.10 from cat1');
+  });
+
+  it('hides the decimal places when the user hides fractions', async () => {
+    insertPref('hideFraction', 'true');
+
+    await transferWithDecimal();
+
+    expect(getMonthNote('2024-02')).toContain('Reassigned 56 from cat1');
   });
 });
 

@@ -4,9 +4,15 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
 import { batchMessages } from '#server/sync';
+import { getDecimalPlaces } from '#shared/currencies';
 import { getLocale } from '#shared/locale';
 import * as monthUtils from '#shared/months';
-import { integerToCurrencyWithDecimal, safeNumber } from '#shared/util';
+import {
+  getNumberFormat,
+  integerToCurrency,
+  parseNumberFormat,
+  safeNumber,
+} from '#shared/util';
 import type { IntegerAmount } from '#shared/util';
 import type { CategoryEntity } from '#types/models';
 
@@ -849,6 +855,28 @@ function addNewLine(notes?: string) {
   return !notes ? '' : `${notes}\n`;
 }
 
+// The server runs in a worker with its own copy of the shared number-format
+// module, so the global `setNumberFormat()` call from the client never reaches
+// it. Read the synced preferences from the database instead.
+function getSyncedPref(id: 'numberFormat' | 'hideFraction') {
+  return db.firstSync<Pick<db.DbPreference, 'value'>>(
+    `SELECT value FROM preferences WHERE id = ?`,
+    [id],
+  )?.value;
+}
+
+function getMovementNoteFormatter(currencyCode: string) {
+  const { format, hideFraction } = parseNumberFormat({
+    format: getSyncedPref('numberFormat'),
+    hideFraction: getSyncedPref('hideFraction'),
+  });
+
+  return getNumberFormat({
+    format,
+    decimalPlaces: hideFraction ? 0 : getDecimalPlaces(currencyCode),
+  }).formatter;
+}
+
 async function addMovementNotes({
   month,
   amount,
@@ -862,7 +890,10 @@ async function addMovementNotes({
   from: CategoryEntity['id'] | 'to-budget';
   currencyCode: string;
 }) {
-  const displayAmount = integerToCurrencyWithDecimal(amount, currencyCode);
+  const displayAmount = integerToCurrency(
+    amount,
+    getMovementNoteFormatter(currencyCode),
+  );
 
   const monthBudgetNotesId = `budget-${month}`;
   const existingMonthBudgetNotes = addNewLine(
