@@ -1,10 +1,9 @@
-// @ts-strict-ignore
 import { createContext, useContext } from 'react';
 import type { PropsWithChildren } from 'react';
 
 import type { Binding, SheetFields, SheetNames } from '#spreadsheet';
 
-function unresolveName(name) {
+function unresolveName(name: string) {
   const idx = name.indexOf('!');
   if (idx !== -1) {
     return {
@@ -37,10 +36,12 @@ export function useSheetName<
 
   const isStringBinding = typeof binding === 'string';
 
-  let bindingName: string = isStringBinding ? binding : binding.name;
+  let bindingName: string | undefined = isStringBinding
+    ? binding
+    : binding.name;
 
   if (global.IS_TESTING && !isStringBinding && !bindingName) {
-    bindingName = binding.value.toString();
+    bindingName = binding.value?.toString();
   }
 
   if (bindingName == null) {

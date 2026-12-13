@@ -28,10 +28,8 @@ import { theme } from '@actual-app/components/theme';
 import { tokens } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
-import {
-  isElectron,
-  isNonProductionEnvironment,
-} from '@actual-app/core/shared/environment';
+import { isNonProductionEnvironment } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import type {
   File,
   LocalFile,
@@ -520,7 +518,9 @@ function BudgetFileSelectionHeader({
           }}
         >
           {onRefresh && <RefreshButton onRefresh={onRefresh} />}
-          {isElectron() && <SettingsButton onOpenSettings={onOpenSettings} />}
+          {Platform.isElectron && (
+            <SettingsButton onOpenSettings={onOpenSettings} />
+          )}
         </View>
       )}
     </View>
@@ -618,6 +618,7 @@ export function BudgetFileSelection({
         maxHeight: '100%',
         flex: 1,
         justifyContent: 'center',
+        width: '100%',
         ...(quickSwitchMode
           ? {
               marginTop: 20,
@@ -626,7 +627,6 @@ export function BudgetFileSelection({
           : { marginBottom: 20 }),
         [`@media (min-width: ${tokens.breakpoint_small})`]: {
           maxWidth: tokens.breakpoint_small,
-          width: '100%',
         },
       }}
     >

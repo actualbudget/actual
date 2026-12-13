@@ -126,7 +126,7 @@ async function fixSplitTransactions(): Promise<{
 
   // 7. Clear categories of parent transactions
   const parentTransactionsWithCategory = await db.all<
-    Pick<db.DbViewTransactionInternal, 'id'>
+    Pick<db.DbTransaction, 'id'>
   >(`
     SELECT id FROM transactions WHERE isParent = 1 AND category IS NOT NULL
   `);

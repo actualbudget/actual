@@ -15,7 +15,7 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import type { OpenIdConfig } from '@actual-app/core/types/models';
 
 import { Link } from '#components/common/Link';
@@ -88,6 +88,25 @@ function PasswordLogin({ setError, dispatch }) {
   );
 }
 
+// Electron and the native mobile apps sign in with the provider in the system
+// browser, so they need a return URL that lands back in the app instead of the
+// web view's own origin. The mobile apps register the `actualbudget://` scheme
+// (see useMobileAppUrlOpen for the receiving side); `localhost` is the host
+// the server accepts for app-local return URLs. Navigating the web view to the
+// provider is what opens the system browser there: Capacitor hands any
+// top-level navigation to an outside host to the OS and keeps the web view on
+// this page. (window.open would be popup-blocked, since the click's user
+// gesture has expired by the time the sign-in request resolves.)
+async function getOpenIdReturnUrl() {
+  if (Platform.isElectron) {
+    return window.Actual.startOAuthServer();
+  }
+  if (Platform.isNativeMobileApp) {
+    return 'actualbudget://localhost';
+  }
+  return window.location.origin;
+}
+
 function OpenIdLogin({ setError }) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
@@ -125,9 +144,7 @@ function OpenIdLogin({ setError }) {
 
   async function onSubmitOpenId() {
     const { error, redirectUrl } = await send('subscribe-sign-in', {
-      returnUrl: isElectron()
-        ? await window.Actual.startOAuthServer()
-        : window.location.origin,
+      returnUrl: await getOpenIdReturnUrl(),
       loginMethod: 'openid',
       password: firstLoginPassword,
     });
@@ -135,7 +152,7 @@ function OpenIdLogin({ setError }) {
     if (error) {
       setError(error);
     } else {
-      if (isElectron()) {
+      if (Platform.isElectron) {
         window.Actual?.openURLInBrowser(redirectUrl);
       } else {
         window.location.href = redirectUrl;

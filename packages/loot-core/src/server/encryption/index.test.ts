@@ -1,3 +1,5 @@
+import { DEFAULT_KEY_DERIVATION } from './kdf';
+
 import * as encryption from '.';
 
 afterEach(() => encryption.unloadAllKeys());
@@ -8,6 +10,7 @@ describe('Encryption', () => {
       id: 'foo',
       password: 'mypassword',
       salt: 'salt',
+      kdf: DEFAULT_KEY_DERIVATION,
     });
     await encryption.loadKey(key);
 

@@ -1,7 +1,6 @@
 import { Trans } from 'react-i18next';
 
 import type { Template } from '@actual-app/core/types/models/templates';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { BySaveAutomationReadOnly } from './editor/BySaveAutomationReadOnly';
 import { FixedAutomationReadOnly } from './editor/FixedAutomationReadOnly';
@@ -39,6 +38,7 @@ export function TemplateSentence({
         />
       );
     case 'average':
+    case 'weeklyAverage':
     case 'copy':
       return <HistoricalAutomationReadOnly template={template} />;
     case 'by':
@@ -51,11 +51,7 @@ export function TemplateSentence({
     case 'simple':
     case 'error': {
       const type = template.type;
-      return (
-        <Trans>
-          Unsupported template type: {{ type } satisfies TransObjectLiteral}
-        </Trans>
-      );
+      return <Trans>Unsupported template type: {{ type }}</Trans>;
     }
     default:
       template satisfies never;

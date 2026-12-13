@@ -10,8 +10,12 @@ import { CalculatorAmountInput } from './CalculatorAmountInput';
 import type { CalculatorAmountInputProps } from './CalculatorAmountInput';
 import { FocusableAmountInput } from './FocusableAmountInput';
 
-export type AmountInputProps = Omit<CalculatorAmountInputProps, 'onFocus'> & {
+export type AmountInputProps = Omit<
+  CalculatorAmountInputProps,
+  'onFocus' | 'onEnter'
+> & {
   disableNativeAutoFocusOnIOS?: boolean;
+  onEnter?: () => void;
   onFocus?: (event?: FocusEvent<HTMLInputElement>) => void;
 };
 
@@ -19,6 +23,7 @@ export const AmountInput = memo(function AmountInput({
   autoFocus = false,
   disableNativeAutoFocusOnIOS = false,
   disabled,
+  discardOnBlur,
   inputRef,
   negate = false,
   onBlur,
@@ -47,6 +52,7 @@ export const AmountInput = memo(function AmountInput({
         autoFocus={autoFocus}
         autoFocusIndirect={disableNativeAutoFocusOnIOS}
         disabled={disabled}
+        discardOnBlur={discardOnBlur}
         inputRef={inputRef}
         negate={negate}
         onBlur={onBlur}

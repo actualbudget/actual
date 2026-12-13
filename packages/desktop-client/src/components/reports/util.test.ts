@@ -44,3 +44,48 @@ describe('calculateHasWarning tag scope', () => {
     ).toBe(true);
   });
 });
+
+describe('calculateHasWarning account groups', () => {
+  const entities = {
+    categories: [],
+    accounts: [],
+    payees: [],
+    accountGroups: [{ id: 'savings-id', name: 'Savings', sort_order: 0 }],
+  };
+
+  it('accepts conditions on existing account groups', () => {
+    expect(
+      calculateHasWarning(
+        [{ field: 'account_group', op: 'is', value: 'savings-id' }],
+        entities,
+      ),
+    ).toBe(false);
+    expect(
+      calculateHasWarning(
+        [{ field: 'account_group', op: 'oneOf', value: ['savings-id'] }],
+        entities,
+      ),
+    ).toBe(false);
+  });
+
+  it('warns when a condition references a deleted account group', () => {
+    expect(
+      calculateHasWarning(
+        [{ field: 'account_group', op: 'is', value: 'deleted-id' }],
+        entities,
+      ),
+    ).toBe(true);
+    expect(
+      calculateHasWarning(
+        [
+          {
+            field: 'account_group',
+            op: 'oneOf',
+            value: ['savings-id', 'deleted-id'],
+          },
+        ],
+        entities,
+      ),
+    ).toBe(true);
+  });
+});

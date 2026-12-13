@@ -12,6 +12,10 @@ export const isPlaywright =
   typeof navigator !== 'undefined' &&
   navigator.userAgent.includes('playwright');
 
+// True in the Electron renderer (the desktop app's UI).
+export const isElectron: boolean =
+  typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron');
+
 export const OS: 'windows' | 'mac' | 'linux' | 'unknown' = isWindows
   ? 'windows'
   : isMac
@@ -19,6 +23,14 @@ export const OS: 'windows' | 'mac' | 'linux' | 'unknown' = isWindows
     : 'linux';
 export const env: 'web' | 'mobile' | 'unknown' = 'web';
 export const isBrowser: boolean = true;
+
+// True inside the Capacitor (App Store / Play Store) builds. The native shell
+// injects window.Capacitor before any page script runs; on the plain web the
+// global may also exist once @capacitor/core is loaded, but reports false.
+export const isNativeMobileApp: boolean =
+  (
+    globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }
+  ).Capacitor?.isNativePlatform?.() === true;
 
 const userAgent = navigator.userAgent;
 

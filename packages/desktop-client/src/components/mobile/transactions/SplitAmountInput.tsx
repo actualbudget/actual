@@ -16,7 +16,7 @@ export type SplitAmountInputProps = {
   onEnter?: () => void;
   onChange?: (value: number) => void;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
-  onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLElement>) => void;
   keyboardHeader?: ReactNode;
   autoFocus?: boolean;
   disabled?: boolean;

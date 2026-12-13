@@ -5,7 +5,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -129,7 +128,6 @@ import { useLocalPref } from '#hooks/useLocalPref';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { usePrevious } from '#hooks/usePrevious';
 import { useProperFocus } from '#hooks/useProperFocus';
-import { useResizeObserver } from '#hooks/useResizeObserver';
 import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import { SheetNameProvider } from '#hooks/useSheetName';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
@@ -992,6 +990,7 @@ function PayeeIcons({
 }
 
 type TransactionProps = {
+  onDatePicked?: () => void;
   allTransactions?: TransactionEntity[];
   transaction: TransactionEntity;
   subtransactions: TransactionEntity[] | null;
@@ -1063,6 +1062,7 @@ type TransactionProps = {
 };
 
 const Transaction = memo(function Transaction({
+  onDatePicked,
   allTransactions,
   transaction: originalTransaction,
   subtransactions,
@@ -1678,6 +1678,7 @@ const Transaction = memo(function Transaction({
                 clearOnBlur
                 onUpdate={onUpdate}
                 onSelect={onSave}
+                onCalendarSelect={onDatePicked}
                 transferDateSyncChecked={syncTransferDate}
                 onTransferDateSyncChange={
                   transaction.transfer_id ||
@@ -1781,6 +1782,7 @@ const Transaction = memo(function Transaction({
             scheduleNote={isPreview ? schedule?.name : null}
             focused={focusedField === 'notes'}
             valueStyle={valueStyle}
+            isReadOnly={isPreview}
             onClickTag={onNotesTagClick}
             onUpdate={value => {
               onUpdate('notes', value?.trim());
@@ -2206,6 +2208,7 @@ const Transaction = memo(function Transaction({
               backgroundColor: theme.tableBackground,
               borderRadius: 4,
               padding: '8px 16px',
+              // oxlint-disable-next-line actual/no-color-literals
               boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
               width: '50vw',
               minWidth: 500,
@@ -2272,6 +2275,7 @@ type NotesCellProps = {
   scheduleNote: string | null | undefined;
   focused: boolean;
   valueStyle: CSSProperties | null;
+  isReadOnly: boolean;
   onUpdate: (value: string) => void;
   onClickTag: (tag: string) => void;
   onExpose: (name: string) => void;
@@ -2282,43 +2286,45 @@ function NotesCell({
   scheduleNote,
   focused,
   valueStyle,
+  isReadOnly,
   onUpdate,
   onClickTag,
   onExpose,
 }: NotesCellProps) {
-  const [inputValue, setInputValue] = useState(note);
+  // A single-line input drops line breaks from its value, so edit them as
+  // spaces, which is also how the cell displays them.
+  const editableNote = note.replace(/\r\n|\r|\n/g, ' ');
+  const [inputValue, setInputValue] = useState(editableNote);
   useEffect(() => {
-    setInputValue(note);
-  }, [note, setInputValue]);
+    setInputValue(editableNote);
+  }, [editableNote, setInputValue]);
+
+  // Only save when the text was edited, so that focusing the cell does not
+  // rewrite a note that has line breaks.
+  function onUpdateNote(value: string) {
+    if (value !== editableNote) {
+      onUpdate(value);
+    }
+  }
 
   const textRef = useRef<HTMLSpanElement | null>(null);
-  const [isTruncated, setIsTruncated] = useState(false);
-  const checkTruncated = useCallback(() => {
+  const isTruncated = useCallback(() => {
     const el = textRef.current;
-    setIsTruncated(el != null && el.scrollWidth > el.clientWidth);
+    return el != null && el.scrollWidth > el.clientWidth;
   }, []);
-  const resizeRef = useResizeObserver<HTMLSpanElement>(checkTruncated);
-  const setTextRef = useCallback(
-    (el: HTMLSpanElement | null) => {
-      textRef.current = el;
-      resizeRef(el as HTMLSpanElement);
-    },
-    [resizeRef],
-  );
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === 'Enter' || e.key === 'Tab') {
-      onUpdate(inputValue);
+      onUpdateNote(inputValue);
     } else if (e.key === 'Escape') {
-      setInputValue(note);
+      setInputValue(editableNote);
     }
   }
 
   const displayedNote = note || scheduleNote || '';
-
-  useLayoutEffect(() => {
-    checkTruncated();
-  }, [displayedNote, checkTruncated]);
+  // Tags can only be removed from the transaction's own note (not the
+  // schedule name shown as a fallback), and only where the cell is editable.
+  const onNotesChange = !isReadOnly && note ? onUpdate : undefined;
 
   return (
     <CustomCell
@@ -2327,14 +2333,17 @@ function NotesCell({
       value={displayedNote}
       valueStyle={valueStyle}
       formatter={value =>
-        NotesTagFormatter({ notes: value, onNotesTagClick: onClickTag })
+        NotesTagFormatter({
+          notes: value,
+          onNotesTagClick: onClickTag,
+          onNotesChange,
+        })
       }
       focused={focused}
       exposed={focused}
       onExpose={onExpose}
-      onUpdate={onUpdate}
       onKeyDown={onKeyDown}
-      onBlur={() => onUpdate(inputValue)}
+      onBlur={() => onUpdateNote(inputValue)}
       unexposedContent={props => (
         <Tooltip
           content={
@@ -2343,15 +2352,17 @@ function NotesCell({
                 <NotesTagFormatter
                   notes={displayedNote}
                   onNotesTagClick={onClickTag}
+                  onNotesChange={onNotesChange}
                 />
               </Text>
             </View>
           }
           style={{ ...styles.tooltip }}
           placement="bottom start"
-          triggerProps={{ delay: 500, isDisabled: !isTruncated }}
+          shouldOpen={isTruncated}
+          triggerProps={{ delay: 500, isDisabled: !displayedNote }}
         >
-          <UnexposedCellContent {...props} ref={setTextRef} />
+          <UnexposedCellContent {...props} ref={textRef} />
         </Tooltip>
       )}
     >
@@ -2362,7 +2373,7 @@ function NotesCell({
           inputStyle={inputStyle}
           onBlur={onBlur}
           onKeyDown={onKeyDown}
-          onUpdate={onUpdate}
+          onUpdate={onUpdateNote}
         />
       )}
     </CustomCell>
@@ -2869,6 +2880,7 @@ function TransactionTableInner({
     return (
       <Transaction
         allTransactions={props.transactions}
+        onDatePicked={() => tableNavigator.onEdit(null)}
         editing={editing}
         transaction={trans}
         transferAccountsByTransaction={props.transferAccountsByTransaction}
@@ -3030,7 +3042,9 @@ function TransactionTableInner({
               left: 0,
               right: 0,
               height: 20,
+              // oxlint-disable-next-line actual/theme-token-roles
               backgroundColor: theme.errorText,
+              // oxlint-disable-next-line actual/no-color-literals
               boxShadow: '0 0 6px rgba(0, 0, 0, .20)',
             }}
           />
@@ -3786,19 +3800,21 @@ export const TransactionTable = forwardRef(
             );
           }
 
-          const newTrans = latestState.current.newTransactions;
           // Future refactor: we shouldn't need to iterate through the entire
           // transaction list to ungroup, just the new transactions.
-          setNewTransactions(
-            ungroupTransactions(
-              updateTransaction(newTrans, groupedTransaction).data,
-            ),
+          setNewTransactions(newTrans =>
+            // The form may have been cancelled while rules were running
+            newTrans.some(t => t.id === groupedTransaction.id)
+              ? ungroupTransactions(
+                  updateTransaction(newTrans, groupedTransaction).data,
+                )
+              : newTrans,
           );
         } else {
           onSaveProp(groupedTransaction);
         }
       },
-      [latestState, onSaveProp, onApplyRulesProp],
+      [onSaveProp, onApplyRulesProp],
     );
 
     const onDelete = useCallback(
@@ -3974,19 +3990,28 @@ export const TransactionTable = forwardRef(
           return;
         }
 
-        const remainingAmount =
-          parentTransaction.amount -
-          siblingTransactions.reduce((acc, t) => acc + t.amount, 0);
+        const siblingTotal = siblingTransactions.reduce(
+          (acc, t) => acc + t.amount,
+          0,
+        );
+        const remainingAmount = parentTransaction.amount - siblingTotal;
+
+        // Children that cancel out can't be scaled proportionally, so spread
+        // the remainder evenly across all of them instead.
+        const evenTransactions =
+          emptyTransactions.length === 0 && siblingTotal === 0
+            ? siblingTransactions
+            : emptyTransactions;
 
         let amounts: number[] = [];
-        if (emptyTransactions.length > 0) {
+        if (evenTransactions.length > 0) {
           const amountPerTransaction = Math.floor(
-            remainingAmount / emptyTransactions.length,
+            remainingAmount / evenTransactions.length,
           );
           let remainingCents =
-            remainingAmount - amountPerTransaction * emptyTransactions.length;
+            remainingAmount - amountPerTransaction * evenTransactions.length;
 
-          amounts = new Array(emptyTransactions.length).fill(
+          amounts = new Array(evenTransactions.length).fill(
             amountPerTransaction,
           );
 
@@ -4006,20 +4031,13 @@ export const TransactionTable = forwardRef(
           for (const [
             transactionIndex,
             transaction,
-          ] of emptyTransactions.entries()) {
+          ] of evenTransactions.entries()) {
             await onSave({
               ...transaction,
-              amount: amounts[transactionIndex],
+              amount: transaction.amount + amounts[transactionIndex],
             });
           }
-        } else if (
-          emptyTransactions.length === 0 &&
-          siblingTransactions.length > 0
-        ) {
-          const siblingTotal = siblingTransactions.reduce(
-            (acc, t) => acc + t.amount,
-            0,
-          );
+        } else if (siblingTransactions.length > 0) {
           const siblingProportions = siblingTransactions.map(
             t => t.amount / siblingTotal,
           );

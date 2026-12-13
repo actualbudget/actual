@@ -86,7 +86,6 @@ export function BudgetPage() {
   const [budgetTypePref] = useSyncedPref('budgetType');
   const budgetType = isBudgetType(budgetTypePref) ? budgetTypePref : 'envelope';
   const goalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const goalTemplatesUIEnabled = useFeatureFlag('goalTemplatesUIEnabled');
   const spreadsheet = useSpreadsheet();
 
   const currMonth = monthUtils.currentMonth();
@@ -133,8 +132,8 @@ export function BudgetPage() {
   }, [budgetType, startMonth, spreadsheet, loadedBounds, setStartMonthPref]);
 
   const onBudgetAction = useCallback(
-    async (month, type, args) => {
-      applyBudgetAction.mutate({ month, type, args });
+    async (month, type, args, undoMessage?: string) => {
+      applyBudgetAction.mutate({ month, type, args, undoMessage });
     },
     [applyBudgetAction],
   );
@@ -409,7 +408,6 @@ export function BudgetPage() {
       const category = categories.find(c => c.id === id);
       const canEditAutomations =
         goalTemplatesEnabled &&
-        goalTemplatesUIEnabled &&
         !(category.is_income && budgetType !== 'tracking');
       dispatch(
         pushModal({
@@ -443,7 +441,6 @@ export function BudgetPage() {
       categories,
       dispatch,
       goalTemplatesEnabled,
-      goalTemplatesUIEnabled,
       onDeleteCategory,
       onOpenCategoryNotesModal,
       onSaveCategory,

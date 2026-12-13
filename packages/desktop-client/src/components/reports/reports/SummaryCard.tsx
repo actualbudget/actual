@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Menu } from '@actual-app/components/menu';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
@@ -9,14 +10,16 @@ import type {
   SummaryWidget,
 } from '@actual-app/core/types/models';
 
+import { DEFAULT_STATIC_FONT_SIZE } from '#components/reports/constants';
 import { DateRange } from '#components/reports/DateRange';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
-import { ReportCardValueSkeleton } from '#components/reports/ReportCardValueSkeleton';
 import { calculateTimeRange } from '#components/reports/reportRanges';
 import { summarySpreadsheet } from '#components/reports/spreadsheets/summary-spreadsheet';
+import { getSummaryFontSizeModeOptions } from '#components/reports/summaryFontSizeModes';
 import { SummaryNumber } from '#components/reports/SummaryNumber';
 import { useReport } from '#components/reports/useReport';
+import { useContextMenu } from '#hooks/useContextMenu';
 import { useLocale } from '#hooks/useLocale';
 
 type SummaryCardProps = {
@@ -87,6 +90,32 @@ export function SummaryCard({
 
   const data = useReport('summary', params);
 
+  const fontSizeMode = meta?.fontSizeMode ?? 'dynamic';
+  const isFontSizeMatched = fontSizeMode === 'matched';
+  const staticFontSize =
+    meta?.staticFontSize && meta.staticFontSize > 0
+      ? meta.staticFontSize
+      : DEFAULT_STATIC_FONT_SIZE;
+
+  const contextMenuTriggerRef = useRef<HTMLDivElement>(null);
+
+  useContextMenu({
+    triggerRef: contextMenuTriggerRef,
+    items: [
+      {
+        type: Menu.label,
+        name: t('Number size:'),
+        text: '',
+      },
+      ...getSummaryFontSizeModeOptions(t).map(([mode, label]) => ({
+        name: `font-size-${mode}`,
+        text: label,
+        onClick: () => onMetaChange({ ...meta, fontSizeMode: mode }),
+      })),
+      Menu.line,
+    ],
+  });
+
   return (
     <ReportCard
       widgetId={widgetId}
@@ -94,6 +123,11 @@ export function SummaryCard({
       disableClick={nameMenuOpen}
       to={`/reports/summary/${widgetId}`}
       onRename={() => setNameMenuOpen(true)}
+      contextMenuTriggerRef={contextMenuTriggerRef}
+      // A matched card takes part in the shared size even while it is
+      // scrolled out of view, or the cards on screen would shrink the moment
+      // it scrolled into view
+      shouldRenderOffscreen={isFontSizeMatched}
     >
       <View style={{ flex: 1, overflow: 'hidden' }}>
         <View style={{ flexGrow: 0, flexShrink: 0, padding: 20 }}>
@@ -120,16 +154,16 @@ export function SummaryCard({
             flexShrink: 1,
           }}
         >
-          {data ? (
-            <SummaryNumber
-              value={data?.total ?? 0}
-              contentType={content.type}
-              suffix={content.type === 'percentage' ? '%' : ''}
-              loading={!data}
-            />
-          ) : (
-            <ReportCardValueSkeleton />
-          )}
+          <SummaryNumber
+            value={data?.total ?? 0}
+            contentType={content.type}
+            suffix={content.type === 'percentage' ? '%' : ''}
+            loading={!data}
+            matchedFontSizeId={isFontSizeMatched ? widgetId : undefined}
+            staticFontSize={
+              fontSizeMode === 'static' ? staticFontSize : undefined
+            }
+          />
         </View>
       </View>
     </ReportCard>

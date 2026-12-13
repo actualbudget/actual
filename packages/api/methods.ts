@@ -1,5 +1,9 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type {
+  APIAutomation,
+  APICategoryCleanup,
+} from '@actual-app/core/server/api-automations';
+import type {
   APIAccountEntity,
   APIAccountGroupEntity,
   APICategoryEntity,
@@ -14,12 +18,15 @@ import type { ImportableBudgetType } from '@actual-app/core/server/importers/ind
 import type { Query } from '@actual-app/core/shared/query';
 import type { ImportTransactionsOpts } from '@actual-app/core/types/api-handlers';
 import type {
+  DashboardPageEntity,
+  DashboardWidgetEntity,
   ImportTransactionEntity,
   NoteEntity,
   RuleEntity,
   TransactionEntity,
 } from '@actual-app/core/types/models';
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
+import type { EverythingButIdOptional } from '@actual-app/core/types/util';
 
 export { q } from './app/query';
 
@@ -415,6 +422,55 @@ export function resetBudgetHold(month: string) {
   return send('api/budget-reset-hold', { month });
 }
 
+export function applyCategoryTemplate(
+  month: string,
+  categoryId: APICategoryEntity['id'],
+) {
+  return send('api/budget-apply-category-template', { month, categoryId });
+}
+
+export function getCategoryTemplateAmount(
+  month: string,
+  categoryId: APICategoryEntity['id'],
+) {
+  return send('api/budget-get-category-template-amount', {
+    month,
+    categoryId,
+  });
+}
+
+export function getCategoryAutomations(categoryId: APICategoryEntity['id']) {
+  return send('api/category-automations-get', { categoryId });
+}
+
+export function setCategoryAutomations(
+  categoryId: APICategoryEntity['id'],
+  automations: APIAutomation[],
+) {
+  return send('api/category-automations-set', { categoryId, automations });
+}
+
+export function getCategoryAutomationCleanup(
+  categoryId: APICategoryEntity['id'],
+) {
+  return send('api/category-automation-cleanup-get', { categoryId });
+}
+
+export function setCategoryAutomationCleanup(
+  categoryId: APICategoryEntity['id'],
+  cleanup: APICategoryCleanup[],
+) {
+  return send('api/category-automation-cleanup-set', { categoryId, cleanup });
+}
+
+export function getAutomationCleanupGroups() {
+  return send('api/automation-cleanup-groups-get');
+}
+
+export function createAutomationCleanupGroup(name: string) {
+  return send('api/automation-cleanup-group-create', { name });
+}
+
 export function createSchedule(schedule: Omit<APIScheduleEntity, 'id'>) {
   return send('api/schedule-create', schedule);
 }
@@ -467,4 +523,73 @@ export function setPreference<T extends keyof SyncedPrefs>(
   value: SyncedPrefs[T] | undefined,
 ): Promise<void> {
   return send('preferences/save', { id, value });
+}
+
+export function getDashboardPages(): Promise<DashboardPageEntity[]> {
+  return send('dashboard-get-pages');
+}
+
+export function createDashboardPage(name: string) {
+  return send('dashboard-create', { name });
+}
+
+export function renameDashboardPage(id: string, name: string) {
+  return send('dashboard-rename', { id, name });
+}
+
+export function deleteDashboardPage(id: string) {
+  return send('dashboard-delete', id);
+}
+
+export function resetDashboard(id: string) {
+  return send('dashboard-reset', id);
+}
+
+export function getDashboardWidgets(
+  pageId?: string,
+): Promise<DashboardWidgetEntity[]> {
+  return send('dashboard-get-widgets', { pageId });
+}
+
+type BaseAddDashboardWidgetInput<W extends DashboardWidgetEntity> = Omit<
+  W,
+  'id' | 'tombstone' | 'meta' | 'x' | 'y'
+> &
+  ({ x: number; y: number } | { x?: never; y?: never }) & {
+    id?: string;
+  } & (null extends W['meta'] ? { meta?: W['meta'] } : { meta: W['meta'] });
+
+export type AddDashboardWidgetInput = DashboardWidgetEntity extends infer W
+  ? W extends DashboardWidgetEntity
+    ? BaseAddDashboardWidgetInput<W>
+    : never
+  : never;
+
+export function addDashboardWidget(
+  widget: AddDashboardWidgetInput,
+): Promise<void> {
+  return send('dashboard-add-widget', {
+    meta: null,
+    ...widget,
+  });
+}
+
+export function updateDashboardWidget(
+  widget: EverythingButIdOptional<Omit<DashboardWidgetEntity, 'tombstone'>>,
+) {
+  return send('dashboard-update-widget', widget);
+}
+
+export function removeDashboardWidget(id: string) {
+  return send('dashboard-remove-widget', id);
+}
+
+export function updateDashboard(
+  widgets: EverythingButIdOptional<Omit<DashboardWidgetEntity, 'tombstone'>>[],
+) {
+  return send('dashboard-update', widgets);
+}
+
+export function copyDashboardWidget(id: string, targetDashboardPageId: string) {
+  return send('dashboard-copy-widget', { id, targetDashboardPageId });
 }

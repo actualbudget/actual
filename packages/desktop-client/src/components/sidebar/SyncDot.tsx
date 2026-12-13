@@ -1,0 +1,49 @@
+import { useTranslation } from 'react-i18next';
+
+import { theme } from '@actual-app/components/theme';
+import { radius } from '@actual-app/components/tokens';
+import { View } from '@actual-app/components/view';
+
+export type SyncDotStatus = 'synced' | 'error' | 'pending';
+
+export function useSyncDotLabel(status: SyncDotStatus | null): string | null {
+  const { t } = useTranslation();
+
+  const labels: Record<SyncDotStatus, string> = {
+    synced: t('Synced'),
+    error: t('Sync error'),
+    pending: t('Syncing'),
+  };
+
+  return status == null ? null : labels[status];
+}
+
+type SyncDotProps = {
+  status: SyncDotStatus;
+};
+
+export function SyncDot({ status }: SyncDotProps) {
+  const label = useSyncDotLabel(status);
+
+  return (
+    <View
+      aria-hidden
+      title={label ?? undefined}
+      style={{
+        width: 7,
+        height: 7,
+        borderRadius: radius.pill,
+        flexShrink: 0,
+        ...(status === 'synced' && {
+          backgroundColor: theme.sidebarItemBackgroundPositive,
+        }),
+        ...(status === 'error' && {
+          backgroundColor: theme.sidebarItemBackgroundFailed,
+        }),
+        ...(status === 'pending' && {
+          backgroundColor: theme.sidebarItemBackgroundPending,
+        }),
+      }}
+    />
+  );
+}

@@ -47,6 +47,15 @@ function isLegacyHash(hash) {
   return typeof hash === 'string' && !hash.startsWith('$argon2');
 }
 
+// Whether the stored password still uses the legacy hashing algorithm. It is
+// replaced the next time the password is used to log in.
+export function passwordNeedsRehash() {
+  const auth = getAccountDb().first(
+    "SELECT extra_data FROM auth WHERE method = 'password'",
+  );
+  return isLegacyHash(auth?.extra_data);
+}
+
 export function setPasswordHash(hashed) {
   const accountDb = getAccountDb();
   accountDb.transaction(() => {
@@ -189,6 +198,9 @@ export async function changePassword(newPassword, currentPassword) {
       return { error: 'no-password-method' };
     }
     accountDb.mutate("DELETE FROM sessions WHERE auth_method = 'password'");
+    accountDb.mutate(
+      "DELETE FROM api_keys WHERE user_id IN (SELECT id FROM users WHERE user_name = '')",
+    );
     return {};
   });
 }

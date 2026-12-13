@@ -1,7 +1,6 @@
-// @ts-strict-ignore
 import * as Platform from '@actual-app/core/shared/platform';
 
-function parseSemanticVersion(versionString): [number, number, number] {
+function parseSemanticVersion(versionString: string) {
   return versionString
     .replace('v', '')
     .split('.')
@@ -53,6 +52,11 @@ export function computeClientVersion({
 export async function getLatestVersion(): Promise<string | 'unknown'> {
   if (Platform.isPlaywright || import.meta.env.REACT_APP_REVIEW_ID) {
     return Promise.resolve('v99.9.9');
+  }
+  // The native mobile apps update through the app stores, so a newer GitHub
+  // release is nothing the user can act on. Skip the request entirely.
+  if (Platform.isNativeMobileApp) {
+    return Promise.resolve('unknown');
   }
 
   try {

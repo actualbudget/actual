@@ -54,5 +54,15 @@ describe('rules', () => {
       expect(validOps).toContain('oneOf');
       expect(validOps).toContain('notOneOf');
     });
+
+    it('should not include the budget-side operations for account_group', () => {
+      const validOps = getValidOps('account_group');
+      expect(validOps).toContain('is');
+      expect(validOps).toContain('oneOf');
+      expect(validOps).toContain('notOneOf');
+      expect(validOps).not.toContain('onBudget');
+      expect(validOps).not.toContain('offBudget');
+      expect(isValidOp('account_group', 'onBudget')).toBe(false);
+    });
   });
 });

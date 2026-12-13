@@ -1,3 +1,5 @@
+import type { ComponentProps } from 'react';
+
 import { sendCatch } from '@actual-app/core/platform/client/connection';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -5,7 +7,10 @@ import { vi } from 'vitest';
 
 import { TestProviders } from '#mocks';
 
-import { GoCardlessExternalMsgModal } from './GoCardlessExternalMsgModal';
+import {
+  GoCardlessExternalMsgModal,
+  SLOW_LINKING_NOTICE_DELAY_MS,
+} from './GoCardlessExternalMsgModal';
 
 vi.mock('@actual-app/core/platform/client/connection', () => ({
   send: vi.fn(),
@@ -307,5 +312,132 @@ describe('GoCardlessExternalMsgModal - Bank list errors', () => {
       screen.queryByText(/Failed loading available banks/),
     ).not.toBeInTheDocument();
     expect(screen.getByText('Choose your bank:')).toBeInTheDocument();
+  });
+});
+
+describe('GoCardlessExternalMsgModal - Slow linking', () => {
+  const originalIntl = global.Intl;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    global.Intl = {
+      ...originalIntl,
+      DateTimeFormat: vi.fn(function () {
+        return { resolvedOptions: () => ({ timeZone: 'Europe/Berlin' }) };
+      }) as unknown as typeof Intl.DateTimeFormat,
+    } as typeof Intl;
+    vi.mocked(sendCatch).mockResolvedValue({
+      data: [{ id: 'BANK_DE', name: 'German bank' }],
+      error: undefined,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    global.Intl = originalIntl;
+    vi.clearAllMocks();
+  });
+
+  async function startLinking(
+    onMoveExternal: ComponentProps<
+      typeof GoCardlessExternalMsgModal
+    >['onMoveExternal'],
+  ) {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(
+      <TestProviders>
+        <GoCardlessExternalMsgModal
+          onMoveExternal={onMoveExternal}
+          onSuccess={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    await screen.findByText('Choose your bank:');
+    // The country field comes first; the bank field is the second input.
+    const bankInput = screen.getAllByPlaceholderText('(please select)')[1];
+    await user.click(bankInput);
+    await user.click(await screen.findByText('German bank'));
+    await user.click(
+      screen.getByRole('button', { name: /Link bank in browser/ }),
+    );
+    return user;
+  }
+
+  it('keeps waiting and shows a notice after the delay', async () => {
+    // Never resolves: GoCardless is still waiting on the bank.
+    await startLinking(
+      () =>
+        new Promise<never>(() => {
+          // never settles: GoCardless is still waiting on the bank
+        }),
+    );
+
+    expect(
+      await screen.findByText('Waiting on GoCardless...'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/taking longer than expected/),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(SLOW_LINKING_NOTICE_DELAY_MS + 1000);
+    });
+
+    expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument();
+    expect(screen.getByText('Waiting on GoCardless...')).toBeInTheDocument();
+    expect(screen.queryByText(/Timed out/)).not.toBeInTheDocument();
+  });
+
+  it('restarts the notice delay when the user retries linking', async () => {
+    const user = await startLinking(
+      () =>
+        new Promise<never>(() => {
+          // never settles: GoCardless is still waiting on the bank
+        }),
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(SLOW_LINKING_NOTICE_DELAY_MS + 1000);
+    });
+    expect(screen.getByText(/taking longer than expected/)).toBeInTheDocument();
+
+    await user.click(screen.getByText(/Account linking not opening/));
+
+    expect(
+      screen.queryByText(/taking longer than expected/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('ignores the result of an attempt that a retry replaced', async () => {
+    let settleFirst:
+      | ((result: { error: 'unknown'; message: string }) => void)
+      | undefined;
+    const onMoveExternal = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            settleFirst = resolve;
+          }),
+      )
+      .mockImplementation(
+        () =>
+          new Promise<never>(() => {
+            // never settles: the newest attempt is still waiting
+          }),
+      );
+    const user = await startLinking(onMoveExternal);
+
+    await user.click(screen.getByText(/Account linking not opening/));
+    expect(onMoveExternal).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      settleFirst?.({ error: 'unknown', message: 'first attempt failed' });
+    });
+
+    expect(screen.queryByText(/first attempt failed/)).not.toBeInTheDocument();
+    expect(screen.getByText('Waiting on GoCardless...')).toBeInTheDocument();
   });
 });

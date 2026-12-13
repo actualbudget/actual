@@ -133,6 +133,7 @@ const InternalLink = ({
   return (
     <NavLink
       to={path}
+      end={isExactPathMatch}
       className={css([styles.smallText, style, match ? activeStyle : null])}
       onClick={e => {
         if (isDisabled) {

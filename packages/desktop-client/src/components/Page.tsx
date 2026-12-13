@@ -9,11 +9,17 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
 const HEADER_HEIGHT = 50;
+const SIDE_INSET = 'max(env(safe-area-inset-left), env(safe-area-inset-right))';
 
 type PageHeaderProps = {
   title: ReactNode;
   style?: CSSProperties;
 };
+
+export const pageTitleStyle = {
+  fontSize: 25,
+  fontWeight: 500,
+} satisfies CSSProperties;
 
 export function PageHeader({ title, style }: PageHeaderProps) {
   return (
@@ -29,8 +35,7 @@ export function PageHeader({ title, style }: PageHeaderProps) {
       <View
         style={{
           flexDirection: 'row',
-          fontSize: 25,
-          fontWeight: 500,
+          ...pageTitleStyle,
         }}
       >
         {typeof title === 'string' ? <Text>{title}</Text> : title}
@@ -62,11 +67,17 @@ export function MobilePageHeader({
         // mobile app, where the web view covers the whole screen).
         height: `calc(${HEADER_HEIGHT}px + env(safe-area-inset-top))`,
         paddingTop: 'env(safe-area-inset-top)',
+        // Some devices keep their status area in a top corner instead (e.g.
+        // the iPhone Duo), which would otherwise cover the header buttons.
+        // Both sides get the larger inset so the title stays centred.
+        paddingLeft: SIDE_INSET,
+        paddingRight: SIDE_INSET,
         backgroundColor: theme.mobileHeaderBackground,
         '& *': {
           color: theme.mobileHeaderText,
         },
         '& button[data-pressed]': {
+          // oxlint-disable-next-line actual/theme-token-roles
           backgroundColor: theme.mobileHeaderTextHover,
         },
         ...style,
@@ -149,6 +160,7 @@ export function MobilePageHeaderSlot({ style }: MobilePageHeaderSlotProps) {
         flexShrink: 0,
         minHeight: `calc(${HEADER_HEIGHT}px + env(safe-area-inset-top))`,
         backgroundColor: theme.mobileHeaderBackground,
+        position: 'sticky',
         ...style,
       }}
     />

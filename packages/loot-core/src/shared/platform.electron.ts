@@ -7,6 +7,7 @@ const isMac = os.platform() === 'darwin';
 const isLinux = os.platform() === 'linux';
 
 export const isPlaywright = false;
+export const isElectron: typeof T.isElectron = true;
 
 export const OS: typeof T.OS = isWindows
   ? 'windows'
@@ -17,6 +18,7 @@ export const OS: typeof T.OS = isWindows
       : 'unknown';
 export const env: typeof T.env = 'unknown';
 export const isBrowser: typeof T.isBrowser = false;
+export const isNativeMobileApp: typeof T.isNativeMobileApp = false;
 
 export const isIOSAgent: typeof T.isIOSAgent = false;
 export const isIOS: typeof T.isIOS = false;

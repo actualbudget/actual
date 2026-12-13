@@ -27,6 +27,7 @@ export const TagCreationRow = ({ onClose, tags }: TagCreationRowProps) => {
   const [color, setColor] = useState<string | null>(null);
   const tagInput = useRef<HTMLInputElement>(null);
   const getTagCSS = useTagCSS();
+  const keyPressedInRow = useRef<string | null>(null);
 
   const tagNames = useMemo(() => tags.map(tag => tag.tag), [tags]);
 
@@ -70,7 +71,7 @@ export const TagCreationRow = ({ onClose, tags }: TagCreationRowProps) => {
     createTag({ tag: { tag, color, description } });
     resetInputs();
   };
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
     if (e.nativeEvent.isComposing) {
       return;
     }
@@ -98,9 +99,19 @@ export const TagCreationRow = ({ onClose, tags }: TagCreationRowProps) => {
         backgroundColor: theme.tableBackground,
       }}
       data-testid="new-tag"
-      {...tableNavigator.getNavigatorProps({
-        onKeyUp: onKeyDown,
-      })}
+      {...tableNavigator.getNavigatorProps({})}
+      onKeyDownCapture={(e: KeyboardEvent<HTMLDivElement>) => {
+        keyPressedInRow.current =
+          e.target instanceof Node && e.currentTarget.contains(e.target)
+            ? e.key
+            : null;
+      }}
+      onKeyUp={(e: KeyboardEvent<HTMLDivElement>) => {
+        if (keyPressedInRow.current === e.key) {
+          onKeyDown(e);
+        }
+        keyPressedInRow.current = null;
+      }}
     >
       <Row
         height={34}

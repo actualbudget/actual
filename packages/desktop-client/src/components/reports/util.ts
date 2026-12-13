@@ -2,6 +2,7 @@
 import type { Query } from '@actual-app/core/shared/query';
 import type {
   AccountEntity,
+  AccountGroupEntity,
   CategoryEntity,
   CustomReportTagScope,
   PayeeEntity,
@@ -49,12 +50,14 @@ export function calculateHasWarning(
   {
     categories,
     accounts,
+    accountGroups = [],
     payees,
     tags = [],
     tagScope,
   }: {
     categories: CategoryEntity[];
     accounts: AccountEntity[];
+    accountGroups?: AccountGroupEntity[];
     payees: PayeeEntity[];
     tags?: TagEntity[];
     tagScope?: CustomReportTagScope;
@@ -63,6 +66,7 @@ export function calculateHasWarning(
   const categoryIds = new Set(categories.map(({ id }) => id));
   const payeeIds = new Set(payees.map(({ id }) => id));
   const accountIds = new Set(accounts.map(({ id }) => id));
+  const accountGroupIds = new Set(accountGroups.map(({ id }) => id));
   const tagIds = new Set(tags.filter(tag => !tag.hidden).map(({ id }) => id));
 
   if (
@@ -101,6 +105,18 @@ export function calculateHasWarning(
         }
 
         if (!accountIds.has(value)) {
+          return true;
+        }
+        break;
+      case 'account_group':
+        if (isMultiCondition) {
+          if (value.find(val => !accountGroupIds.has(val))) {
+            return true;
+          }
+          break;
+        }
+
+        if (!accountGroupIds.has(value)) {
           return true;
         }
         break;

@@ -25,13 +25,29 @@ Here are a few examples of what you can do, all with a single click!
 
 ## Notes Templates & UI Migration
 
-For any given category, there is one source of truth for Budget automations, either the UI or the notes, not both.
+Budget automations are the default way to set up templates. For any given category, there is one source of truth, either the automations or the notes, not both.
 
-If you have a notes template, the first time you open the UI (pie chart icon) you will be presented with migration automation(s). Click to show the original notes templates at the top of the form for comparison.
+### Automatic Migration
 
-<img width="960" alt="The automations dialog for Clothing with the imported notes template shown at the top" src="/img/experimental/budget-automation-migration@2x.webp" />
+Templates written in category notes are moved to automations when you open your budget with **Goal templates** enabled.
 
-Make any changes you feel are needed, then _Save_ the form to complete the migration. The notes can now be deleted. Once you have migrated to UI based automations, adding new ones to the notes will no longer work. To revert back to using notes, you'll need to click **Un-migrate to text notes** in the bottom left of the UI modal.
+1. Each `#template`, `#goal` and `#cleanup` line is turned into an automation on its category.
+2. Those lines are removed from the category notes. Text written directly above a template line becomes the [note](#automation-notes) on that automation. The rest of the note is left as it is.
+3. A notification lists the categories that were moved.
+
+The amounts that get budgeted do not change.
+
+### Categories That Are Not Moved
+
+A category is left on its notes when one of its lines cannot be read, for example a mistyped template or a schedule name that matches no schedule or more than one. A notification lists each of these categories with the line that needs fixing.
+
+Fix the line in the category notes. The category is moved the next time you open your budget.
+
+### Template Lines in Notes
+
+Text-based templates are deprecated and will be removed in a future release.
+
+Template lines added to the notes of a category that uses automations are ignored. **Check templates** in the budget month menu lists any such lines.
 
 ---
 
@@ -172,6 +188,7 @@ Choose a mode (A) and the number of months back (B). This is another automation 
 
 - **Copy a previous month.** This will copy the **budget** from a previous month.
 - **Average of previous months.** This will average the **spending** from the previous number of months you choose. The average is calculated from completed months only, to ensure the amount accurately reflects actual spending behavior.
+- **Average of previous weeks.** This will average the weekly **spending** over the number of weeks you choose, then budget that amount once for every occurrence of the chosen weekday in the month. A month with five Fridays gets five weeks' worth. The weeks are the complete 7-day weeks ending the day before the month starts (or yesterday, for future months). Adjustments apply to the weekly amount.
 
 ### % of Income {#percentage}
 
@@ -300,11 +317,11 @@ There are 3 Fridays in July, but the Balance cap holds our grocery budget at 600
 
 ### Budget Indicator {#budget-indicator}
 
-After automations run, each category’s budget indicator appears as the color of its balance text. Click a balance to see its goal status at the top of the balance menu.
+After automations run, each category’s budget indicator appears as the color of its balance text. Categories whose projected budget is not yet met also show a small ring beside the balance, which fills as the category is funded. On desktop, hover over the ring to see how much of the goal is funded, or click a balance to see its goal status at the top of the balance menu.
 
-The example below shows these states: normal (no automation), empty (no automation), projected budget met (green), projected budget not met (orange), and negative balance (red).
+The example below shows these states: normal (no automation), empty (no automation), projected budget met (green), projected budget not met (yellow, with a partly filled ring), and negative balance (red).
 
-<img width="724" alt="Category balances in the normal, empty, green, orange and red states" src="/img/experimental/budget-automation-indicators@2x.webp" />
+<img width="724" alt="Category balances in the normal, empty, green, yellow with a partly filled ring, and red states" src="/img/experimental/budget-automation-indicators@2x.webp" />
 
 The goal status gives you more information about your budget and balance, including a progress bar:
 
@@ -314,9 +331,9 @@ The goal status gives you more information about your budget and balance, includ
 
 ### Long-term Goal {#long-term-goal}
 
-Long-term goals change how the budget indicator works. Instead of being based on the budgeted amount, the balance coloring will indicate how much progress you have made toward a desired target. Importantly, if you have met your projected budget for the month but are shy of your long-term goal the balance will remain orange.
+Long-term goals change how the budget indicator works. Instead of being based on the budgeted amount, the balance coloring and ring will indicate how much progress you have made toward a desired target. Importantly, if you have met your projected budget for the month but are shy of your long-term goal the balance will remain yellow.
 
-Once you hit your goal, the balance will turn green. Note that if you remove funds and fall short, it will turn orange again.
+Once you hit your goal, the balance will turn green and the ring disappears. Note that if you remove funds and fall short, it will turn yellow again.
 
 <img width="960" alt="The long-term goal form with a target of 1,500.00" src="/img/experimental/budget-automation-long-term@2x.webp" />
 

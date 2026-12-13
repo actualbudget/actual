@@ -47,11 +47,36 @@ type AggregatedBudget = {
   endMonth: string;
 };
 
+export type SankeyNodeDrilldownField =
+  | 'account'
+  | 'category'
+  | 'group'
+  | 'payee';
+export type SankeyNodeDrilldown = {
+  field: SankeyNodeDrilldownField;
+  id: string;
+  // Set on an aggregated "Other" bucket node, listing every original
+  // node's id it absorbed - the bucket itself isn't a real entity, so its
+  // drilldown has to match all of them instead of a single id.
+  ids?: string[];
+  // Which side of the ledger this node's value is drawn from - unset for
+  // Account nodes, which can be both (see SankeyNode.inflow/outflow below).
+  direction?: 'inflow' | 'outflow';
+  categoryIds?: string[];
+};
+
 type SankeyNode = {
   name: string;
   percentageLabel?: string;
   key: string;
   color?: string;
+  drilldown?: SankeyNodeDrilldown;
+  incomingLinkDrilldown?: SankeyNodeDrilldown;
+  // Account nodes can sit between income and expense layers and carry both
+  // directions at once, so their displayed total alone can be misleading;
+  // these let the UI show the two sides (and their net) instead.
+  inflow?: number;
+  outflow?: number;
 };
 
 type SankeyLink = {
@@ -97,6 +122,138 @@ type TransferPair = {
   amount: number;
 };
 
+type WeightedTransferGraph = Map<string, Map<string, number>>;
+
+type DirectedGraphChildren<NodeKey extends string> = (
+  nodeKey: NodeKey,
+) => Iterable<NodeKey>;
+
+function findDirectedCycle<NodeKey extends string>(
+  nodes: Iterable<NodeKey>,
+  getChildren: DirectedGraphChildren<NodeKey>,
+): Array<[NodeKey, NodeKey]> | undefined {
+  const state = new Map<NodeKey, 'unvisited' | 'visiting' | 'visited'>();
+
+  type SearchFrame = {
+    nodeKey: NodeKey;
+    children: NodeKey[];
+    nextChildIndex: number;
+  };
+
+  for (const startNodeKey of Array.from(nodes).sort()) {
+    if (state.get(startNodeKey)) continue;
+
+    const path: NodeKey[] = [startNodeKey];
+    const pathIndex = new Map([[startNodeKey, 0]]);
+    const stack: SearchFrame[] = [
+      {
+        nodeKey: startNodeKey,
+        children: Array.from(getChildren(startNodeKey)).sort(),
+        nextChildIndex: 0,
+      },
+    ];
+    state.set(startNodeKey, 'visiting');
+
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      const childKey = frame.children[frame.nextChildIndex];
+
+      if (childKey === undefined) {
+        state.set(frame.nodeKey, 'visited');
+        stack.pop();
+        pathIndex.delete(frame.nodeKey);
+        path.pop();
+        continue;
+      }
+
+      frame.nextChildIndex += 1;
+      const childState = state.get(childKey);
+      if (childState === 'visited') continue;
+
+      if (childState === 'visiting') {
+        const cycleStart = pathIndex.get(childKey);
+        if (cycleStart === undefined) continue;
+
+        const cycle: Array<[NodeKey, NodeKey]> = [];
+        for (let index = cycleStart; index < path.length - 1; index++) {
+          cycle.push([path[index], path[index + 1]]);
+        }
+        cycle.push([frame.nodeKey, childKey]);
+        return cycle;
+      }
+
+      state.set(childKey, 'visiting');
+      pathIndex.set(childKey, path.length);
+      path.push(childKey);
+      stack.push({
+        nodeKey: childKey,
+        children: Array.from(getChildren(childKey)).sort(),
+        nextChildIndex: 0,
+      });
+    }
+  }
+
+  return undefined;
+}
+
+function getStronglyConnectedComponents<NodeKey extends string>(
+  nodes: Iterable<NodeKey>,
+  getChildren: DirectedGraphChildren<NodeKey>,
+): NodeKey[][] {
+  const visitedIndex = new Map<NodeKey, number>();
+  const lowlink = new Map<NodeKey, number>();
+  const stack: NodeKey[] = [];
+  const activeStack = new Set<NodeKey>();
+  const components: NodeKey[][] = [];
+  let index = 0;
+
+  function strongConnect(nodeKey: NodeKey): void {
+    visitedIndex.set(nodeKey, index);
+    lowlink.set(nodeKey, index);
+    index += 1;
+    stack.push(nodeKey);
+    activeStack.add(nodeKey);
+
+    for (const childKey of getChildren(nodeKey)) {
+      if (!visitedIndex.has(childKey)) {
+        strongConnect(childKey);
+        lowlink.set(
+          nodeKey,
+          Math.min(lowlink.get(nodeKey) ?? 0, lowlink.get(childKey) ?? 0),
+        );
+      } else if (activeStack.has(childKey)) {
+        lowlink.set(
+          nodeKey,
+          Math.min(lowlink.get(nodeKey) ?? 0, visitedIndex.get(childKey) ?? 0),
+        );
+      }
+    }
+
+    if (lowlink.get(nodeKey) !== visitedIndex.get(nodeKey)) {
+      return;
+    }
+
+    const component: NodeKey[] = [];
+    let poppedNode: NodeKey | undefined;
+    do {
+      poppedNode = stack.pop();
+      if (!poppedNode) break;
+      activeStack.delete(poppedNode);
+      component.push(poppedNode);
+    } while (poppedNode !== nodeKey);
+
+    components.push(component);
+  }
+
+  for (const nodeKey of nodes) {
+    if (!visitedIndex.has(nodeKey)) {
+      strongConnect(nodeKey);
+    }
+  }
+
+  return components;
+}
+
 type SortMode = 'per-group' | 'global' | 'budget-order';
 
 type NodeKey = string;
@@ -108,6 +265,9 @@ export type NodeData = {
   labelKey?: string;
   labelParams?: Record<string, string>;
   isNegative?: boolean;
+  // Original node keys folded into this node by groupOtherCategories, when
+  // this is an aggregated "Other" bucket - see getNodeDrilldown.
+  otherMembers?: NodeKey[];
   tooltipInfo?: Array<{ name: string; value: number }>;
   percentageLabel?: string;
   color?: string;
@@ -131,6 +291,7 @@ const SpecialNodeKeys = {
   OtherSuffix: '__OTHER_BUCKET',
   HiddenSuffix: '__HIDDEN',
   NegativeSuffix: '__NEGATIVE',
+  NoPayeeSuffix: '__NO_PAYEE',
 } as const;
 export const GraphLayers = {
   IncomePayee: 'payee',
@@ -236,6 +397,7 @@ export function buildSankeyData(
   layerTo: GraphLayer,
 ): SankeyData {
   const graph = cloneGraph(baseGraph);
+  const payeeCategoryIds = getPayeeCategoryIds(baseGraph);
 
   const toolTipInfoMap = groupOtherCategories(
     graph,
@@ -247,9 +409,37 @@ export function buildSankeyData(
   addHiddenNodes(sortedGraph);
   addPercentageLabels(sortedGraph);
   addColors(sortedGraph);
+  // filterGraphByLayers deletes nodes (and the links stored on them) outside
+  // the selected layer range. Account inflow/outflow totals need the full
+  // picture regardless of which layers are currently shown, so snapshot the
+  // graph before filtering and use it just for those totals.
+  const totalsGraph = cloneGraph(sortedGraph);
   filterGraphByLayers(sortedGraph, layerFrom, layerTo);
 
-  return convertToSankeyData(sortedGraph, toolTipInfoMap);
+  return convertToSankeyData(
+    sortedGraph,
+    toolTipInfoMap,
+    totalsGraph,
+    payeeCategoryIds,
+  );
+}
+
+function getPayeeCategoryIds(graph: Graph): Map<NodeKey, string[]> {
+  const payeeCategoryIds = new Map<NodeKey, string[]>();
+  graph.forEach((data, key) => {
+    if (data.type !== GraphLayers.IncomePayee) {
+      return;
+    }
+    payeeCategoryIds.set(
+      key,
+      Array.from(data.to.keys(), categoryKey =>
+        categoryKey.endsWith(SpecialNodeKeys.NegativeSuffix)
+          ? categoryKey.slice(0, -SpecialNodeKeys.NegativeSuffix.length)
+          : categoryKey,
+      ),
+    );
+  });
+  return payeeCategoryIds;
 }
 
 export function createBudgetSpreadsheet(
@@ -540,16 +730,12 @@ async function fetchCategoryData(
                   { date: { $lte: monthUtils.lastDayOfMonth(end) } },
                 ],
               })
-              .filter({ category: category.id })
-              .groupBy(
-                categoryGroup.is_income
-                  ? [
-                      { $id: '$category' },
-                      { $id: '$account' },
-                      { $id: '$payee' },
-                    ]
-                  : [{ $id: '$category' }, { $id: '$account' }],
-              )
+              .filter({ category: category.id, 'account.offbudget': false })
+              .groupBy([
+                { $id: '$category' },
+                { $id: '$account' },
+                { $id: '$payee' },
+              ])
               .select([
                 { accountId: { $id: '$account.id' } },
                 { accountName: { $id: '$account.name' } },
@@ -587,16 +773,55 @@ async function fetchCategoryData(
   );
   const allCategoryData = nested.flat();
 
-  if (groupAccounts) {
-    allCategoryData.forEach(entry => {
-      if (entry.accountName && entry.accountId) {
-        entry.accountName = SpecialNodeKeys.AllAccounts;
-        entry.accountId = SpecialNodeKeys.AllAccounts;
-      }
-    });
+  return aggregateCategoryData(allCategoryData, groupAccounts);
+}
+
+export function aggregateCategoryData(
+  categoryData: readonly CategoryEntry[],
+  groupAccounts: boolean,
+): CategoryEntry[] {
+  if (!groupAccounts) {
+    return categoryData.map(entry => ({ ...entry }));
   }
 
-  return allCategoryData;
+  const groupedCategoryData = new Map<
+    string,
+    CategoryEntry & { signedValue: number }
+  >();
+
+  // Preserve payee paths while netting their account flows together.
+  categoryData.forEach(entry => {
+    const key = `${entry.categoryId}|${entry.payeeId}`;
+    const existingEntry = groupedCategoryData.get(key);
+    const signedValue = entry.isNegative ? -entry.value : entry.value;
+
+    if (existingEntry) {
+      existingEntry.signedValue += signedValue;
+    } else {
+      groupedCategoryData.set(key, {
+        ...entry,
+        payeeId: entry.payeeId,
+        payeeName: entry.payeeName,
+        value: Math.abs(signedValue),
+        isNegative: signedValue < 0,
+        signedValue,
+      });
+    }
+  });
+
+  return Array.from(groupedCategoryData.values())
+    .filter(entry => entry.signedValue !== 0)
+    .map(({ signedValue, ...entry }) => ({
+      ...entry,
+      value: Math.abs(signedValue),
+      isNegative: signedValue < 0,
+      ...(entry.accountName && entry.accountId
+        ? {
+            accountName: SpecialNodeKeys.AllAccounts,
+            accountId: SpecialNodeKeys.AllAccounts,
+          }
+        : {}),
+    }));
 }
 
 // Fetch transactions that are transfers within the provided month range
@@ -650,13 +875,12 @@ export function aggregateTransferPairs(
 ): TransferPair[] {
   const byId = new Map<string, TransferEntry>();
   const byAccountId = new Map<string, string>();
+  const transferGraph: WeightedTransferGraph = new Map();
 
   rawResults.forEach((transfer: TransferEntry) => {
     byId.set(String(transfer.id), transfer);
     byAccountId.set(String(transfer.accountId), transfer.accountName);
   });
-
-  const resultPairs = new Map<string, number>();
 
   rawResults.forEach((from: TransferEntry) => {
     const to = byId.get(String(from.transfer_id));
@@ -664,30 +888,68 @@ export function aggregateTransferPairs(
 
     if (from.accountId > to.accountId) return;
 
-    const [accountId1, accountId2] = [from.accountId, to.accountId].sort();
-    const pairKey = `${accountId1}|${accountId2}`;
     const sourceAccountId = from.amount < 0 ? from.accountId : to.accountId;
-    const sign = sourceAccountId === accountId1 ? 1 : -1;
-    const existingValue = resultPairs.get(pairKey) ?? 0;
+    const targetAccountId =
+      sourceAccountId === from.accountId ? to.accountId : from.accountId;
+    if (sourceAccountId === targetAccountId || from.amount === 0) return;
 
-    resultPairs.set(pairKey, existingValue + sign * Math.abs(from.amount));
+    const children = transferGraph.get(sourceAccountId) ?? new Map();
+    children.set(
+      targetAccountId,
+      (children.get(targetAccountId) ?? 0) + Math.abs(from.amount),
+    );
+    transferGraph.set(sourceAccountId, children);
   });
 
-  return Array.from(resultPairs.entries())
-    .filter(([, value]) => value !== 0)
-    .map(([key, value]) => {
-      const [accountId1, accountId2] = key.split('|');
-      const fromAccountId = value > 0 ? accountId1 : accountId2;
-      const toAccountId = value > 0 ? accountId2 : accountId1;
+  cancelTransferCycles(transferGraph);
 
-      return {
+  return Array.from(transferGraph.entries())
+    .flatMap(([fromAccountId, children]) =>
+      Array.from(children.entries()).map(([toAccountId, amount]) => ({
         fromAccountId,
         fromAccountName: byAccountId.get(fromAccountId) || '',
         toAccountId,
         toAccountName: byAccountId.get(toAccountId) || '',
-        amount: Math.abs(value),
-      };
-    }) satisfies TransferPair[];
+        amount,
+      })),
+    )
+    .sort(
+      (first, second) =>
+        first.fromAccountId.localeCompare(second.fromAccountId) ||
+        first.toAccountId.localeCompare(second.toAccountId),
+    ) satisfies TransferPair[];
+}
+
+function cancelTransferCycles(graph: WeightedTransferGraph): void {
+  while (true) {
+    const cycle = findDirectedCycle(
+      graph.keys(),
+      accountId => graph.get(accountId)?.keys() ?? [],
+    );
+    if (!cycle) return;
+
+    const cycleAmount = Math.min(
+      ...cycle.map(
+        ([fromAccountId, toAccountId]) =>
+          graph.get(fromAccountId)?.get(toAccountId) ?? 0,
+      ),
+    );
+
+    cycle.forEach(([fromAccountId, toAccountId]) => {
+      const children = graph.get(fromAccountId);
+      if (!children) return;
+
+      const remainingAmount = (children.get(toAccountId) ?? 0) - cycleAmount;
+      if (remainingAmount > 0) {
+        children.set(toAccountId, remainingAmount);
+      } else {
+        children.delete(toAccountId);
+      }
+      if (children.size === 0) {
+        graph.delete(fromAccountId);
+      }
+    });
+  }
 }
 
 export function createBudgetGraph(
@@ -943,20 +1205,34 @@ export function createTransactionsGraph(
             entry.value,
           );
         } else {
-          // Category > Account
+          // Payee > Category > Account
+          const categoryKey = entry.categoryId + SpecialNodeKeys.NegativeSuffix;
           addNode(
             graph,
-            entry.categoryId + SpecialNodeKeys.NegativeSuffix,
+            categoryKey,
             GraphLayers.IncomeCategory,
-            entry.payeeName || entry.category,
+            entry.category,
           );
           addAccountNode(entry.accountId, entry.accountName);
-          addValueToLink(
-            graph,
-            entry.categoryId + SpecialNodeKeys.NegativeSuffix,
-            entry.accountId,
-            entry.value,
-          );
+          addValueToLink(graph, categoryKey, entry.accountId, entry.value);
+          if (entry.payeeId) {
+            addNode(
+              graph,
+              entry.payeeId,
+              GraphLayers.IncomePayee,
+              entry.payeeName,
+            );
+            addValueToLink(graph, entry.payeeId, categoryKey, entry.value);
+          } else {
+            const noPayeeKey = entry.categoryId + SpecialNodeKeys.NoPayeeSuffix;
+            addNode(
+              graph,
+              noPayeeKey,
+              GraphLayers.IncomePayee,
+              t('(No payee)'),
+            );
+            addValueToLink(graph, noPayeeKey, categoryKey, entry.value);
+          }
         }
       }
     }
@@ -1049,71 +1325,17 @@ export function getLayer(
 function getLayersByStronglyConnectedComponents(
   graph: Graph,
 ): Map<NodeKey, VisualLayerIndex> {
-  const visitedIndex = new Map<NodeKey, number>();
-  const lowlink = new Map<NodeKey, number>();
-  const stack: NodeKey[] = [];
-  const activeStack = new Set<NodeKey>();
+  const components = getStronglyConnectedComponents(graph.keys(), nodeKey =>
+    Array.from(graph.get(nodeKey)?.to.keys() ?? []).filter(childKey =>
+      graph.has(childKey),
+    ),
+  );
   const componentByNode = new Map<NodeKey, number>();
-  const components: NodeKey[][] = [];
-  let index = 0;
-
-  function strongConnect(nodeKey: NodeKey) {
-    visitedIndex.set(nodeKey, index);
-    lowlink.set(nodeKey, index);
-    index += 1;
-    stack.push(nodeKey);
-    activeStack.add(nodeKey);
-
-    const node = graph.get(nodeKey);
-    if (node) {
-      for (const childKey of node.to.keys()) {
-        if (!graph.has(childKey)) {
-          continue;
-        }
-
-        if (!visitedIndex.has(childKey)) {
-          strongConnect(childKey);
-          lowlink.set(
-            nodeKey,
-            Math.min(lowlink.get(nodeKey) ?? 0, lowlink.get(childKey) ?? 0),
-          );
-        } else if (activeStack.has(childKey)) {
-          lowlink.set(
-            nodeKey,
-            Math.min(
-              lowlink.get(nodeKey) ?? 0,
-              visitedIndex.get(childKey) ?? 0,
-            ),
-          );
-        }
-      }
-    }
-
-    if (lowlink.get(nodeKey) === visitedIndex.get(nodeKey)) {
-      const componentIndex = components.length;
-      const componentNodes: NodeKey[] = [];
-
-      let poppedNode: NodeKey | undefined;
-      do {
-        poppedNode = stack.pop();
-        if (!poppedNode) {
-          break;
-        }
-
-        activeStack.delete(poppedNode);
-        componentByNode.set(poppedNode, componentIndex);
-        componentNodes.push(poppedNode);
-      } while (poppedNode !== nodeKey);
-
-      components.push(componentNodes);
-    }
-  }
-
-  for (const nodeKey of graph.keys()) {
-    if (!visitedIndex.has(nodeKey)) {
-      strongConnect(nodeKey);
-    }
-  }
+  components.forEach((component, componentIndex) => {
+    component.forEach(nodeKey => {
+      componentByNode.set(nodeKey, componentIndex);
+    });
+  });
 
   const parentsByComponent = new Map<number, Set<number>>();
   for (
@@ -1283,6 +1505,19 @@ function moveToOther(
 
   // Make sure the Other node exists
   addNode(graph, otherKey, nodeData.type, 'Other');
+  const otherNodeData = graph.get(otherKey);
+  // Some `__NEGATIVE`-suffixed placeholder nodes (the refund-dominant
+  // expense case in createTransactionsGraph) don't set `isNegative` and so
+  // aren't excluded by isGroupableNode above - but their key isn't a real
+  // category id, so it can't go into a drilldown filter. The same goes for
+  // the synthetic `__NO_PAYEE` payee nodes.
+  if (
+    otherNodeData &&
+    !key.endsWith(SpecialNodeKeys.NegativeSuffix) &&
+    !key.endsWith(SpecialNodeKeys.NoPayeeSuffix)
+  ) {
+    otherNodeData.otherMembers = [...(otherNodeData.otherMembers ?? []), key];
+  }
 
   fromNodes.forEach(([fromKey, fromData]) => {
     const linkValue = fromData.to.get(key);
@@ -1538,6 +1773,36 @@ export function moveNodeToStart(
   }
 }
 
+// Sum of a node's outgoing link values, ignoring links into layout-only
+// hidden nodes (which don't represent real money movement).
+function getOutgoingValue(graph: Graph, key: NodeKey): number {
+  const node = graph.get(key);
+  if (!node) {
+    return 0;
+  }
+
+  let total = 0;
+  node.to.forEach((value, targetKey) => {
+    if (!isHiddenNodeKey(targetKey)) {
+      total += value ?? 0;
+    }
+  });
+  return total;
+}
+
+// Sum of a node's incoming link values, ignoring links from layout-only
+// hidden nodes. Unlike getNodeValue, this isn't root-position-dependent -
+// it's the node's actual incoming total regardless of where it sits.
+function getIncomingValue(graph: Graph, key: NodeKey): number {
+  let total = 0;
+  graph.forEach((data, sourceKey) => {
+    if (!isHiddenNodeKey(sourceKey)) {
+      total += data.to.get(key) ?? 0;
+    }
+  });
+  return total;
+}
+
 export function getNodeValue(
   graph: Graph,
   key: NodeKey,
@@ -1545,47 +1810,28 @@ export function getNodeValue(
 ): number {
   const resolvedLayersByNode =
     computedLayersByNode ?? getComputedNodeLayers(graph);
-  let nodeValue: number = 0;
 
   if ((resolvedLayersByNode.get(key) ?? 0) === 0) {
     // Look at outgoing links for root nodes
-    const node = graph.get(key);
-    if (node) {
-      node.to.forEach((value, targetKey) => {
-        if (isHiddenNodeKey(targetKey)) {
-          return;
-        }
-        nodeValue += value ?? 0;
-      });
-    }
-  } else {
-    graph.forEach((data, sourceKey) => {
-      if (isHiddenNodeKey(sourceKey)) {
-        return;
-      }
-      nodeValue += data.to.get(key) ?? 0;
-    });
-
-    // If node is in reality a root node, masked behind hidden nodes
-    if (nodeValue < 0) {
-      nodeValue = 0;
-      const node = graph.get(key);
-      if (node) {
-        node.to.forEach((value, targetKey) => {
-          if (isHiddenNodeKey(targetKey)) {
-            return;
-          }
-          nodeValue += value;
-        });
-      }
-    }
+    return getOutgoingValue(graph, key);
   }
-  return nodeValue;
+
+  const incomingValue = getIncomingValue(graph, key);
+  // If the node is masked behind hidden nodes, use its visible outgoing flow.
+  return incomingValue <= 0 ? getOutgoingValue(graph, key) : incomingValue;
 }
 
 export function addPercentageLabels(graph: Graph): void {
-  const layerSums = new Map<VisualLayerIndex, number>();
+  const layerSums = new Map<string, number>();
   const computedLayersByNode = getComputedNodeLayers(graph);
+
+  function getPercentageGroup(data: NodeData, layer: VisualLayerIndex): string {
+    // Accounts can be split across visual columns by hidden alignment nodes,
+    // but their percentages should still describe the account distribution.
+    return data.type === GraphLayers.Account
+      ? `type:${data.type}`
+      : `layer:${layer}`;
+  }
 
   // First pass: calculate visual-layer sums
   graph.forEach((_: NodeData, key: NodeKey) => {
@@ -1599,7 +1845,11 @@ export function addPercentageLabels(graph: Graph): void {
     }
 
     const nodeValue = getNodeValue(graph, key, computedLayersByNode);
-    layerSums.set(layer, (layerSums.get(layer) ?? 0) + nodeValue);
+    const percentageGroup = getPercentageGroup(graph.get(key)!, layer);
+    layerSums.set(
+      percentageGroup,
+      (layerSums.get(percentageGroup) ?? 0) + nodeValue,
+    );
   });
 
   // Second pass: assign percentage label to each node
@@ -1616,7 +1866,8 @@ export function addPercentageLabels(graph: Graph): void {
     }
 
     const nodeValue = getNodeValue(graph, key, computedLayersByNode);
-    const layerTotal = layerSums.get(layer) ?? 1;
+    const percentageGroup = getPercentageGroup(data, layer);
+    const layerTotal = layerSums.get(percentageGroup) ?? 1;
     const percentage = layerTotal ? (nodeValue / layerTotal) * 100 : 0;
     data.percentageLabel = `${percentage.toFixed(1)}%`;
   });
@@ -1929,18 +2180,149 @@ export function cleanUpNodes(graph: Graph) {
   }
 }
 
+// Node keys that are synthetic placeholders (budget totals, income summary
+// buckets, etc.) rather than real entity ids, so they can't be turned into a
+// transaction filter.
+const NON_DRILLDOWN_NODE_KEYS: ReadonlySet<string> = new Set([
+  SpecialNodeKeys.ToBudget,
+  SpecialNodeKeys.Budgeted,
+  SpecialNodeKeys.LastMonthOverspent,
+  SpecialNodeKeys.ForNextMonth,
+  SpecialNodeKeys.FromPrevMonth,
+  SpecialNodeKeys.AvailableIncome,
+  SpecialNodeKeys.AllAccounts,
+]);
+
+// Category/CategoryGroup nodes are always the expense side and
+// IncomeCategory/IncomePayee nodes always the income side (see
+// createTransactionsGraph - the "isNegative" entries that would blur this
+// land on a separate, suffixed node that's excluded below). Account nodes
+// have no fixed direction: they can be a target for income links and a
+// source for expense links at once.
+const DRILLDOWN_BY_LAYER: Partial<
+  Record<
+    GraphLayer,
+    { field: SankeyNodeDrilldownField; direction?: 'inflow' | 'outflow' }
+  >
+> = {
+  [GraphLayers.Account]: { field: 'account' },
+  [GraphLayers.Category]: { field: 'category', direction: 'outflow' },
+  [GraphLayers.IncomeCategory]: { field: 'category', direction: 'inflow' },
+  [GraphLayers.CategoryGroup]: { field: 'group', direction: 'outflow' },
+  [GraphLayers.IncomePayee]: { field: 'payee', direction: 'inflow' },
+};
+
+function getNodeDrilldown(
+  key: NodeKey,
+  data: NodeData,
+  payeeCategoryIds: Map<NodeKey, string[]>,
+): SankeyNodeDrilldown | undefined {
+  const { type, isNegative, otherMembers } = data;
+  if (
+    NON_DRILLDOWN_NODE_KEYS.has(key) ||
+    key.endsWith(SpecialNodeKeys.HiddenSuffix) ||
+    key.endsWith(SpecialNodeKeys.NegativeSuffix) ||
+    // Synthetic "(No payee)" node - its key isn't a real payee id.
+    key.endsWith(SpecialNodeKeys.NoPayeeSuffix) ||
+    // `isNegative` nodes are budget-mode accounting placeholders (e.g. the
+    // "From {{category}}" overspend node, keyed by the category's own id
+    // but typed as an Account) rather than the real entity their key names.
+    isNegative
+  ) {
+    return undefined;
+  }
+
+  const mapping = DRILLDOWN_BY_LAYER[type];
+  if (!mapping) {
+    return undefined;
+  }
+
+  if (key.endsWith(SpecialNodeKeys.OtherSuffix)) {
+    // The bucket itself isn't a real entity - drill down into everything
+    // it absorbed instead.
+    if (!otherMembers || otherMembers.length === 0) {
+      return undefined;
+    }
+    return {
+      field: mapping.field,
+      id: otherMembers[0],
+      ids: otherMembers,
+      direction: mapping.direction,
+      ...getCategoryScope(mapping.field, otherMembers, payeeCategoryIds),
+    };
+  }
+
+  return {
+    field: mapping.field,
+    id: key,
+    direction: mapping.direction,
+    ...getCategoryScope(mapping.field, [key], payeeCategoryIds),
+  };
+}
+
+function getRefundCategoryDrilldown(
+  key: NodeKey,
+  data: NodeData,
+): SankeyNodeDrilldown | undefined {
+  if (
+    data.type !== GraphLayers.IncomeCategory ||
+    !key.endsWith(SpecialNodeKeys.NegativeSuffix)
+  ) {
+    return undefined;
+  }
+  return {
+    field: 'category',
+    id: key.slice(0, -SpecialNodeKeys.NegativeSuffix.length),
+    direction: 'inflow',
+  };
+}
+
+function getCategoryScope(
+  field: SankeyNodeDrilldownField,
+  payeeKeys: NodeKey[],
+  payeeCategoryIds: Map<NodeKey, string[]>,
+): Pick<SankeyNodeDrilldown, 'categoryIds'> {
+  if (field !== 'payee') {
+    return {};
+  }
+  const categoryIds = [
+    ...new Set(payeeKeys.flatMap(key => payeeCategoryIds.get(key) ?? [])),
+  ];
+  return categoryIds.length > 0 ? { categoryIds } : {};
+}
+
 export function convertToSankeyData(
   graph: Graph,
   toolTipInfoMap: TooltipInfoMap,
+  totalsGraph: Graph = graph,
+  payeeCategoryIds: Map<NodeKey, string[]> = new Map(),
 ): SankeyData {
-  const nodes = Array.from(graph, ([key, data]) => ({
-    key,
-    name: data.labelKey
-      ? t(data.labelKey, data.labelParams)
-      : (data.name ?? key),
-    percentageLabel: data.percentageLabel ?? '',
-    color: data.color ?? undefined,
-  }));
+  const nodes = Array.from(graph, ([key, data]) => {
+    const drilldown = getNodeDrilldown(key, data, payeeCategoryIds);
+    // Some synthetic placeholder nodes (e.g. AvailableIncome, the
+    // budget-mode overspend node) are typed as Account too, but aren't
+    // real accounts - getNodeDrilldown already excludes them from
+    // click-to-filter, so gate the in/out/net tooltip totals the same way.
+    // AllAccounts is the exception: with "Group accounts" on, it stands in
+    // for every real account, so it shows in/out/net totals for the grouped
+    // flows.
+    const showInOutTotals =
+      (data.type === GraphLayers.Account && Boolean(drilldown)) ||
+      key === SpecialNodeKeys.AllAccounts;
+
+    return {
+      key,
+      name: data.labelKey
+        ? t(data.labelKey, data.labelParams ?? {})
+        : (data.name ?? key),
+      percentageLabel: data.percentageLabel ?? '',
+      color: data.color ?? undefined,
+      drilldown,
+      incomingLinkDrilldown: getRefundCategoryDrilldown(key, data),
+      inflow: showInOutTotals ? getIncomingValue(totalsGraph, key) : undefined,
+      outflow: showInOutTotals ? getOutgoingValue(totalsGraph, key) : undefined,
+    };
+  });
   const links = Array.from(graph).flatMap(([key, data]) =>
     Array.from(data.to, ([targetKey, value]) => {
       const tooltipInfo = toolTipInfoMap.get(key)?.get(targetKey) ?? [];

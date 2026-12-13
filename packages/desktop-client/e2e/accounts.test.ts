@@ -119,6 +119,31 @@ test.describe('Accounts', () => {
     await expect(transaction.balance).toHaveText('25.00');
   });
 
+  test('shows the running balance when sorted by date oldest first', async () => {
+    accountPage = await navigation.createAccount({
+      name: 'Running balance',
+      offBudget: false,
+      balance: 100,
+    });
+    await accountPage.waitFor();
+    await accountPage.createSingleTransaction({ debit: '30.00' });
+    await accountPage.createSingleTransaction({ credit: '5.00' });
+    await accountPage.setTransactionColumnVisibility('balance', true);
+
+    // The first click sorts newest first, the second oldest first.
+    const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
+    await dateHeader.click();
+    await expect(accountPage.getNthTransaction(0).credit).toHaveText('5.00');
+    await dateHeader.click();
+
+    await expect(accountPage.getNthTransaction(0).payee).toHaveText(
+      'Starting Balance',
+    );
+    await expect(accountPage.getNthTransaction(0).balance).toHaveText('100.00');
+    await expect(accountPage.getNthTransaction(1).balance).toHaveText('70.00');
+    await expect(accountPage.getNthTransaction(2).balance).toHaveText('75.00');
+  });
+
   test('bulk editing the date shows a properly formatted date picker', async () => {
     async function measure(locator: Locator) {
       const box = await locator.boundingBox();
@@ -188,6 +213,9 @@ test.describe('Accounts', () => {
         notes: `range-${note}`,
         debit: '10.00',
       });
+      await expect(
+        accountPage.transactionTableRow.filter({ hasText: `range-${note}` }),
+      ).toBeVisible();
     }
 
     // Mark the middle transaction as cleared and lock it via
@@ -197,7 +225,7 @@ test.describe('Accounts', () => {
       .getByTestId('cleared')
       .click();
 
-    await page.getByRole('button', { name: 'Reconcile' }).click();
+    await page.getByRole('button', { name: 'Reconcile', exact: true }).click();
     // The reconciliation amount is pre-filled with the cleared balance,
     // so submitting right away results in a zero difference.
     const reconcilePopover = page.locator('[data-popover]');
@@ -311,7 +339,7 @@ test.describe('Accounts', () => {
 
     async function importRows(rows: string[]) {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: 'Import' }).click();
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles({
         name: 'transactions.csv',
@@ -338,7 +366,7 @@ test.describe('Accounts', () => {
       ),
     );
 
-    await page.getByRole('button', { name: 'Reconcile' }).click();
+    await page.getByRole('button', { name: 'Reconcile', exact: true }).click();
     const reconcilePopover = page.locator('[data-popover]');
     await reconcilePopover.getByRole('textbox').waitFor();
     await reconcilePopover.getByRole('button', { name: 'Reconcile' }).click();
@@ -520,7 +548,9 @@ test.describe('Accounts', () => {
 
     async function importCsv(screenshot = false) {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/test.csv'));
@@ -544,7 +574,9 @@ test.describe('Accounts', () => {
 
     test('preserves QIF categories in preview and imported transactions', async () => {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/qif-categories.qif'));
@@ -571,7 +603,9 @@ test.describe('Accounts', () => {
       await importCsv(false);
 
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/test.csv'));
@@ -595,7 +629,9 @@ test.describe('Accounts', () => {
     test('imports a new transaction when an unchecked match has the same amount', async () => {
       async function openCsv(content: string) {
         const fileChooserPromise = page.waitForEvent('filechooser');
-        await accountPage.page.getByRole('button', { name: 'Import' }).click();
+        await accountPage.page
+          .getByRole('button', { name: 'Import', exact: true })
+          .click();
         const fileChooser = await fileChooserPromise;
         await fileChooser.setFiles({
           name: 'same-amount.csv',
@@ -643,7 +679,9 @@ test.describe('Accounts', () => {
 
     test('import notes checkbox is not shown for CSV files', async () => {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/test.csv'));

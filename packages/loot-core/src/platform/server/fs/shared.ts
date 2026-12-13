@@ -1,8 +1,7 @@
-// @ts-strict-ignore
 import { join } from '#platform/server/fs/path-join';
 
-let documentDir;
-export const _setDocumentDir = dir => (documentDir = dir);
+let documentDir: string | null = null;
+export const _setDocumentDir = (dir: string | null) => (documentDir = dir);
 
 export const getDocumentDir = () => {
   if (!documentDir) {
@@ -11,7 +10,7 @@ export const getDocumentDir = () => {
   return documentDir;
 };
 
-export const getBudgetDir = id => {
+export const getBudgetDir = (id: string) => {
   if (!id) {
     throw new Error('getDocumentDir: id is falsy: ' + id);
   }

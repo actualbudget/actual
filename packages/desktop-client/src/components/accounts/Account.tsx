@@ -109,6 +109,7 @@ type AllTransactionsProps = {
   account?: AccountEntity | undefined;
   transactions: TransactionEntity[];
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
+  balancesTotal: IntegerAmount | null;
   showBalances?: boolean | undefined;
   filtered?: boolean | undefined;
   children: (
@@ -121,6 +122,7 @@ function AllTransactions({
   account,
   transactions,
   balances,
+  balancesTotal,
   showBalances,
   filtered,
   children,
@@ -145,15 +147,7 @@ function AllTransactions({
 
   transactions ??= [];
 
-  const runningBalance = useMemo(() => {
-    if (!showBalances) {
-      return 0;
-    }
-
-    return balances && transactions?.length > 0
-      ? (balances[transactions[0].id] ?? 0)
-      : 0;
-  }, [showBalances, balances, transactions]);
+  const runningBalance = showBalances ? (balancesTotal ?? 0) : 0;
 
   const prependBalances = useMemo(() => {
     if (!showBalances) {
@@ -229,6 +223,7 @@ type AccountInternalProps = {
     | 'uncategorized'
     | undefined;
   filterConditions: RuleConditionEntity[];
+  filterConditionsOp?: 'and' | 'or';
   showBalances?: boolean;
   showNetWorthChart: boolean;
   setShowNetWorthChart: (newValue: boolean) => void;
@@ -288,6 +283,7 @@ type AccountInternalState = {
   transactionsFiltered?: boolean;
   showBalances?: boolean | undefined;
   balances: Record<TransactionEntity['id'], IntegerAmount> | null;
+  balancesTotal: IntegerAmount | null;
   showCleared?: boolean | undefined;
   prevShowCleared?: boolean | undefined;
   showReconciled: boolean;
@@ -335,13 +331,14 @@ class AccountInternal extends PureComponent<
       search: '',
       filterConditions: props.filterConditions || [],
       filterId: undefined,
-      filterConditionsOp: 'and',
+      filterConditionsOp: props.filterConditionsOp || 'and',
       loading: true,
       workingHard: false,
       reconcileAmount: null,
       transactions: [],
       showBalances: props.showBalances,
       balances: null,
+      balancesTotal: null,
       showCleared: props.showCleared,
       showReconciled: props.showReconciled,
       nameError: '',
@@ -515,9 +512,7 @@ class AccountInternal extends PureComponent<
         if (this._isOptimisticUpdate) {
           this._isOptimisticUpdate = false;
           const transactionsSnapshot = data;
-          const balances = this.state.showBalances
-            ? await this.calculateBalances()
-            : null;
+          const balances = await this.calculateBalances();
           // Wrap in startTransition so React treats this as a low-priority
           // update. Without this, setState blocks the main thread for the
           // full duration of the re-render (~40–220ms with large transaction
@@ -528,7 +523,7 @@ class AccountInternal extends PureComponent<
           startTransition(() => {
             this.setState({
               transactions: transactionsSnapshot,
-              balances,
+              ...balances,
             });
           });
           return;
@@ -550,9 +545,7 @@ class AccountInternal extends PureComponent<
           }
         }
 
-        const balances = this.state.showBalances
-          ? await this.calculateBalances()
-          : null;
+        const balances = await this.calculateBalances();
         const filteredAmount = await this.getFilteredAmount();
         this.setState(
           {
@@ -560,7 +553,7 @@ class AccountInternal extends PureComponent<
             transactionsFiltered: isFiltered,
             loading: false,
             workingHard: false,
-            balances,
+            ...balances,
             filteredAmount,
           },
           () => {
@@ -569,6 +562,16 @@ class AccountInternal extends PureComponent<
               if (paged === this.paged) {
                 void this.showPendingFocus(paged);
               }
+            }
+
+            if (
+              paged === this.paged &&
+              paged.hasNext &&
+              !this.state.showReconciled &&
+              data.length > 0 &&
+              data.every(t => t.reconciled)
+            ) {
+              void paged.fetchNext();
             }
 
             setTimeout(() => {
@@ -596,6 +599,7 @@ class AccountInternal extends PureComponent<
           search: '',
           showBalances: nextProps.showBalances,
           balances: null,
+          balancesTotal: null,
           showCleared: nextProps.showCleared,
           showReconciled: nextProps.showReconciled,
           reconcileAmount: null,
@@ -621,7 +625,9 @@ class AccountInternal extends PureComponent<
       await paged.refetchUpToRow(id, { field: 'date', order: 'desc' });
     }
 
-    const transaction = ungroupTransactions(paged.data).find(t => t.id === id);
+    const transaction = ungroupTransactions(paged.data ?? []).find(
+      t => t.id === id,
+    );
     if (
       transaction == null ||
       (transaction.reconciled && !this.state.showReconciled) ||
@@ -685,7 +691,7 @@ class AccountInternal extends PureComponent<
         filters: [
           {
             name: t('Financial files'),
-            extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xml'],
+            extensions: ['qif', 'ofx', 'qfx', 'csv', 'tsv', 'xlsx', 'xml'],
           },
         ],
       });
@@ -768,28 +774,35 @@ class AccountInternal extends PureComponent<
     if (this.state.sort === null) {
       return true;
     } else {
-      return (
-        this.state.sort.field === 'date' && this.state.sort.ascDesc === 'desc'
-      );
+      return this.state.sort.field === 'date';
     }
   };
 
   async calculateBalances() {
-    if (!this.canCalculateBalance() || !this.paged) {
-      return null;
+    if (
+      !this.state.showBalances ||
+      !this.canCalculateBalance() ||
+      !this.paged
+    ) {
+      return { balances: null, balancesTotal: null };
     }
 
-    const { data }: { data: { id: string; balance: number }[] } =
+    // `$sumOver` sums from each row to the last one in the sort order, which
+    // is the running balance only when the newest transaction comes first.
+    const { data }: { data: { id: string; amount: number; sum: number }[] } =
       await aqlQuery(
         this.paged.query
           .options({ splits: 'none' })
-          .select([{ balance: { $sumOver: '$amount' } }]),
+          .select(['amount', { sum: { $sumOver: '$amount' } }]),
       );
+    const total = data[0]?.sum ?? 0;
+    const isOldestFirst = this.state.sort?.ascDesc === 'asc';
 
-    return data.reduce((balances: Record<string, number>, row) => {
-      balances[row.id] = row.balance;
-      return balances;
+    const balances = data.reduce((acc: Record<string, number>, row) => {
+      acc[row.id] = isOldestFirst ? total - row.sum + row.amount : row.sum;
+      return acc;
     }, {});
+    return { balances, balancesTotal: total };
   }
 
   onRunRules = async (ids: string[]) => {
@@ -1052,7 +1065,11 @@ class AccountInternal extends PureComponent<
     const isBalanceVisible = balance && !balance.hidden;
     if (balance && isBalanceVisible !== !!this.state.showBalances) {
       if (!isBalanceVisible) {
-        this.setState({ showBalances: false, balances: null });
+        this.setState({
+          showBalances: false,
+          balances: null,
+          balancesTotal: null,
+        });
       } else {
         this.setState(
           {
@@ -1158,6 +1175,13 @@ class AccountInternal extends PureComponent<
     }));
   };
 
+  onExitReconciling = () => {
+    this.setState(state => ({
+      reconcileAmount: null,
+      showCleared: state.prevShowCleared,
+    }));
+  };
+
   onDoneReconciling = async () => {
     const { accountId } = this.props;
     const account = this.props.accounts.find(
@@ -1169,17 +1193,21 @@ class AccountInternal extends PureComponent<
 
     const { reconcileAmount } = this.state;
 
-    await reconciliation.finishReconciliation(account.id, reconcileAmount, () =>
-      this.lockTransactions(),
+    const didReconcile = await reconciliation.finishReconciliation(
+      account.id,
+      reconcileAmount,
+      () => this.lockTransactions(),
     );
 
-    const lastReconciled = new Date().getTime().toString();
-    this.props.onUpdateAccount({ ...account, last_reconciled: lastReconciled });
+    if (didReconcile) {
+      const lastReconciled = new Date().getTime().toString();
+      this.props.onUpdateAccount({
+        ...account,
+        last_reconciled: lastReconciled,
+      });
+    }
 
-    this.setState(state => ({
-      reconcileAmount: null,
-      showCleared: state.prevShowCleared,
-    }));
+    this.onExitReconciling();
   };
 
   onCreateReconciliationTransaction = async (diff: number) => {
@@ -1867,6 +1895,7 @@ class AccountInternal extends PureComponent<
       transactionsFiltered,
       showBalances,
       balances,
+      balancesTotal,
       showCleared,
       showReconciled,
       filteredAmount,
@@ -1908,6 +1937,7 @@ class AccountInternal extends PureComponent<
         account={account}
         transactions={transactions}
         balances={balances}
+        balancesTotal={balancesTotal}
         showBalances={showBalances}
         filtered={transactionsFiltered}
       >
@@ -1962,6 +1992,7 @@ class AccountInternal extends PureComponent<
                 saveNameError={this.state.nameError}
                 onReconcile={this.onReconcile}
                 onDoneReconciling={this.onDoneReconciling}
+                onExitReconciling={this.onExitReconciling}
                 onCreateReconciliationTransaction={
                   this.onCreateReconciliationTransaction
                 }
@@ -2154,6 +2185,7 @@ export function Account() {
   const modalShowing = useSelector(state => state.modals.modalStack.length > 0);
   const accountsSyncing = useSelector(state => state.account.accountsSyncing);
   const filterConditions = location?.state?.filterConditions || [];
+  const filterConditionsOp = location?.state?.filterConditionsOp;
 
   const savedFiters = useTransactionFilters();
 
@@ -2212,6 +2244,7 @@ export function Account() {
             modalShowing={modalShowing}
             accountsSyncing={accountsSyncing}
             filterConditions={filterConditions}
+            filterConditionsOp={filterConditionsOp}
             categoryGroups={categoryGroups}
             accountId={params.id}
             categoryId={location?.state?.categoryId}

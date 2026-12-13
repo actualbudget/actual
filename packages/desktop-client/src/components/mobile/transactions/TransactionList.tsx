@@ -39,7 +39,11 @@ import type {
   TransactionEntity,
 } from '@actual-app/core/types/models';
 
-import { FloatingActionBar } from '#components/mobile/FloatingActionBar';
+import {
+  FLOATING_ACTION_BAR_BOTTOM,
+  FLOATING_ACTION_BAR_HEIGHT,
+  FloatingActionBar,
+} from '#components/mobile/FloatingActionBar';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategoriesById } from '#hooks/useCategories';
 import { useLocale } from '#hooks/useLocale';
@@ -54,7 +58,9 @@ import { useDispatch } from '#redux';
 
 import { ROW_HEIGHT, TransactionListItem } from './TransactionListItem';
 
-const NOTIFICATION_BOTTOM_INSET = 75;
+// The floating action bar's height and bottom offset, plus a small gap.
+const NOTIFICATION_BOTTOM_INSET =
+  FLOATING_ACTION_BAR_BOTTOM + FLOATING_ACTION_BAR_HEIGHT + 5;
 
 type LoadingProps = {
   style?: CSSProperties;
@@ -180,7 +186,13 @@ export function TransactionList({
             selectionMode={
               selectedTransactions.size > 0 ? 'multiple' : 'single'
             }
-            style={{ flex: 1, overflow: 'auto' }}
+            style={{
+              flex: 1,
+              overflow: 'auto',
+              // Lets the last rows scroll up from under the floating action bar.
+              paddingBottom:
+                selectedTransactions.size > 0 ? NOTIFICATION_BOTTOM_INSET : 0,
+            }}
             selectedKeys={selectedTransactions}
             dependencies={[
               selectedTransactions,
@@ -295,8 +307,8 @@ function SelectedTransactionsFloatingActionBar({
   const getMenuItemStyle = useCallback(
     <T extends string>(item: MenuItemObject<T>) => ({
       ...styles.mobileMenuItem,
-      color: theme.mobileHeaderText,
-      ...(item.disabled === true && { color: theme.buttonBareDisabledText }),
+      color: theme.floatingActionBarText,
+      ...(item.disabled === true && { opacity: 0.5 }),
       ...(item.name === 'delete' && { color: theme.errorTextMenu }),
     }),
     [],

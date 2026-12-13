@@ -36,7 +36,6 @@ export function ReportRouter() {
   const balanceForecastReportEnabled = useFeatureFlag('balanceForecastReport');
   const budgetAnalysisReportEnabled = useFeatureFlag('budgetAnalysisReport');
   const sankeyReportEnabled = useFeatureFlag('sankeyReport');
-  const monteCarloReportEnabled = useFeatureFlag('monteCarloReport');
 
   return (
     <Routes>
@@ -226,26 +225,22 @@ export function ReportRouter() {
           />
         </>
       )}
-      {monteCarloReportEnabled && (
-        <>
-          <Route
-            path="/monte-carlo"
-            element={
-              <ReportBoundary>
-                <MonteCarlo />
-              </ReportBoundary>
-            }
-          />
-          <Route
-            path="/monte-carlo/:id"
-            element={
-              <ReportBoundary>
-                <MonteCarlo />
-              </ReportBoundary>
-            }
-          />
-        </>
-      )}
+      <Route
+        path="/monte-carlo"
+        element={
+          <ReportBoundary>
+            <MonteCarlo />
+          </ReportBoundary>
+        }
+      />
+      <Route
+        path="/monte-carlo/:id"
+        element={
+          <ReportBoundary>
+            <MonteCarlo />
+          </ReportBoundary>
+        }
+      />
       {sankeyReportEnabled && (
         <>
           <Route

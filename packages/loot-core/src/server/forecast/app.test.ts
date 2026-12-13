@@ -273,6 +273,52 @@ describe('forecast app', () => {
       outflows: [],
     });
   });
+  it('carries the opening balance into an inclusive range starting today', async () => {
+    const accountId = await db.insertAccount({ id: 'acct', name: 'Checking' });
+    for (const [id, date, amount] of [
+      ['opening', '2024-03-01', 100_000],
+      ['earlier-spending', '2024-03-09', -20_000],
+      ['today', '2024-03-10', -5_000],
+      ['last-day', '2024-09-09', -7_000],
+      ['outside-range', '2024-09-10', -50_000],
+    ] as const) {
+      await db.insertTransaction({ id, account: accountId, date, amount });
+    }
+    await createSchedule({
+      conditions: [
+        { op: 'is', field: 'account', value: accountId },
+        { op: 'is', field: 'amount', value: -1_000 },
+        {
+          op: 'is',
+          field: 'date',
+          value: { start: '2024-03-10', frequency: 'monthly' },
+        },
+      ],
+    });
+
+    const result = await generateForecast({
+      accountIds: [accountId],
+      startDate: '2024-03-10',
+      endDate: '2024-09-09',
+    });
+    expect(result.dataPoints[0]).toMatchObject({
+      date: '2024-03-10',
+      balance: 74_000,
+    });
+    expect(result.dataPoints.at(-1)).toMatchObject({
+      date: '2024-09-09',
+      balance: 62_000,
+    });
+    expect(result.dataPoints.flatMap(point => point.transactions)).toHaveLength(
+      6,
+    );
+    expect(
+      result.dataPoints.every(
+        point => point.date >= '2024-03-10' && point.date <= '2024-09-09',
+      ),
+    ).toBe(true);
+  });
+
   it('shows the real running balance for historical months', async () => {
     const accountId = await db.insertAccount({ id: 'acct', name: 'Checking' });
 
@@ -311,6 +357,81 @@ describe('forecast app', () => {
       accountId: '',
       accountName: '',
     });
+  });
+
+  it('limits the forecast to the accounts in a filtered account group', async () => {
+    const groupId = await db.insertAccountGroup({ name: 'Everyday' });
+    const checking = await db.insertAccount({ id: 'acct', name: 'Checking' });
+    const savings = await db.insertAccount({ id: 'savings', name: 'Savings' });
+    await db.updateAccount({ id: checking, account_group_id: groupId });
+    await db.insertTransaction({
+      id: 'checking-opening',
+      account: checking,
+      date: '2024-03-01',
+      amount: 100_000,
+    });
+    await db.insertTransaction({
+      id: 'savings-opening',
+      account: savings,
+      date: '2024-03-01',
+      amount: 900_000,
+    });
+    for (const [account, amount] of [
+      [checking, -1_000],
+      [savings, -5_000],
+    ] as const) {
+      await createSchedule({
+        conditions: [
+          { op: 'is', field: 'account', value: account },
+          { op: 'is', field: 'amount', value: amount },
+          {
+            op: 'is',
+            field: 'date',
+            value: { start: '2024-03-15', frequency: 'monthly' },
+          },
+        ],
+      });
+    }
+
+    const inGroup = await generateForecast({
+      conditions: [{ op: 'is', field: 'account_group', value: groupId }],
+      startDate: '2024-03-10',
+      endDate: '2024-04-09',
+    });
+    expect(inGroup.dataPoints[0]).toMatchObject({ balance: 100_000 });
+    expect(inGroup.dataPoints.at(-1)).toMatchObject({ balance: 99_000 });
+
+    const notInGroup = await generateForecast({
+      conditions: [{ op: 'isNot', field: 'account_group', value: groupId }],
+      startDate: '2024-03-10',
+      endDate: '2024-04-09',
+    });
+    expect(notInGroup.dataPoints[0]).toMatchObject({ balance: 900_000 });
+    expect(notInGroup.dataPoints.at(-1)).toMatchObject({ balance: 895_000 });
+  });
+
+  it('ignores a named account group condition', async () => {
+    const groupId = await db.insertAccountGroup({ name: 'Everyday' });
+    const checking = await db.insertAccount({ id: 'acct', name: 'Checking' });
+    const savings = await db.insertAccount({ id: 'savings', name: 'Savings' });
+    await db.updateAccount({ id: checking, account_group_id: groupId });
+
+    const forecast = await generateForecast({
+      conditions: [
+        {
+          op: 'is',
+          field: 'account_group',
+          value: groupId,
+          customName: 'Everyday accounts',
+        },
+      ],
+      startDate: '2024-03-10',
+      endDate: '2024-04-09',
+    });
+
+    expect(new Set(forecast.dataPoints.map(point => point.accountId))).toEqual(
+      new Set([checking, savings]),
+    );
   });
 
   it('treats an explicit empty account selection as no accounts', async () => {

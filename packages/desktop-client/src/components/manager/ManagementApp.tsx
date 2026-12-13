@@ -100,21 +100,9 @@ export function ManagementApp() {
           WebkitAppRegion: 'drag',
         }}
       />
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 40,
-          right: 15,
-        }}
-      >
-        <Notifications
-          style={{
-            position: 'relative',
-            left: 'initial',
-            right: 'initial',
-          }}
-        />
-      </View>
+      <Notifications
+        style={{ bottom: 'calc(40px + env(safe-area-inset-bottom))' }}
+      />
 
       {managerHasInitialized && !isLoading && (
         <View
@@ -163,8 +151,10 @@ export function ManagementApp() {
               <View
                 style={{
                   position: 'absolute',
-                  top: 0,
-                  right: 0,
+                  // Clear of the status area in the mobile apps (zero
+                  // elsewhere).
+                  top: 'env(safe-area-inset-top)',
+                  right: 'env(safe-area-inset-right)',
                   padding: '6px 10px',
                   zIndex: 4000,
                 }}

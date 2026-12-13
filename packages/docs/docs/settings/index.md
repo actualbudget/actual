@@ -60,6 +60,10 @@ Either Envelope or Tracking Budgeting methods are available in Actual. Envelope 
 <br />
 <img width="664" alt="The Budget section with the button to switch budget type" src="/img/settings/settings-budget-type@2x.webp" />
 
+### Backups
+
+The desktop app keeps automatic backups of your budget. Click **Load backup** to load one of them, or to create a backup right away. [Learn more](../backup-restore/restore.md#automatic-backups)
+
 ### Export
 
 This section allows you to download a `.zip` archive of all of your server data for easy backup or migration. [Learn more](../backup-restore/backup.md)

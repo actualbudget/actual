@@ -333,6 +333,7 @@ function Notification({
                     whiteSpace: 'pre-wrap',
                     fontFamily: 'monospace',
                     fontSize: 12,
+                    // oxlint-disable-next-line actual/no-color-literals
                     backgroundColor: 'rgba(0, 0, 0, .05)',
                     padding: 10,
                     borderRadius: 4,
@@ -379,11 +380,21 @@ export function Notifications({ style }: { style?: CSSProperties }) {
     .slice(-MAX_VISIBLE_NOTIFICATIONS)
     .reverse();
 
+  // A custom inset is measured from the bottom of the screen by whatever the
+  // toast has to clear (the mobile nav bar, the floating action bar). Those
+  // sit at the screen edge themselves, so the safe area is not added on top
+  // of it, but a small inset (the collapsed nav bar) must not drop the toast
+  // below where it would be with nothing to clear.
+  const defaultBottom = 'calc(20px + env(safe-area-inset-bottom))';
+  const bottom = notificationInset?.bottom
+    ? `max(${notificationInset.bottom}px, ${defaultBottom})`
+    : defaultBottom;
+
   return (
     <View
       style={{
         position: 'fixed',
-        bottom: notificationInset?.bottom || 20,
+        bottom,
         top: notificationInset?.top,
         right: notificationInset?.right || 13,
         left: notificationInset?.left || (isNarrowWidth ? 13 : undefined),

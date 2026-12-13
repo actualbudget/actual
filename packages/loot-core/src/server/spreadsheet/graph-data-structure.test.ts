@@ -173,3 +173,16 @@ describe('Graph.topologicalSort', () => {
     expect(isTopologicallyValid(graph, sorted)).toBe(true);
   });
 });
+
+describe('Graph.generateDOT', () => {
+  it('lists each node with its outgoing edges', () => {
+    const graph = Graph();
+    graph.addEdge('sheet!a', 'sheet!b');
+    graph.addEdge('sheet!a', 'sheet!c');
+
+    const dot = graph.generateDOT();
+
+    expect(dot).toContain('sheet_a -> {sheet_b,sheet_c}');
+    expect(dot).not.toContain('sheet_b ->');
+  });
+});

@@ -86,6 +86,7 @@ export function BudgetMenuSheet({
             <AmountInput
               value={integerToAmount(budgeted)}
               onEnter={close}
+              discardOnBlur
               onChange={amount => onUpdateBudget(amountToInteger(amount))}
               onFocus={() => setIsCalculatorOpen(isMobileCalculatorEnabled)}
               onBlur={() => setIsCalculatorOpen(false)}

@@ -3,13 +3,11 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { spacing } from '@actual-app/components/tokens';
-import { View } from '@actual-app/components/view';
+import { isNativeMobileApp } from '@actual-app/core/shared/platform';
 import type { FeatureFlag, ServerPrefs } from '@actual-app/core/types/prefs';
 
 import { useAuth } from '#auth/AuthProvider';
 import { Permissions } from '#auth/types';
-import { Link } from '#components/common/Link';
 import { Checkbox } from '#components/forms';
 import { useLoginMethod, useMultiuserEnabled } from '#components/ServerContext';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
@@ -17,6 +15,7 @@ import { useServerPref } from '#hooks/useServerPref';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 
+import { FeatureControl } from './FeatureControl';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
 
@@ -27,9 +26,6 @@ type FeatureToggleProps = {
   children: ReactNode;
   feedbackLink?: string;
   note?: ReactNode;
-  isSubFeature?: boolean;
-  subFeatures?: ReactNode;
-  onDisable?: () => void;
 };
 
 function FeatureToggle({
@@ -39,9 +35,6 @@ function FeatureToggle({
   error,
   children,
   note,
-  isSubFeature = false,
-  subFeatures,
-  onDisable,
 }: FeatureToggleProps) {
   const enabled = useFeatureFlag(flagName);
   const [_, setFlagPref] = useSyncedPref(`flags.${flagName}`);
@@ -51,7 +44,6 @@ function FeatureToggle({
     <SettingsRow
       htmlFor={id}
       title={children}
-      isNested={isSubFeature}
       description={
         (note || (disableToggle && error)) && (
           <FeatureDetails note={note} error={disableToggle ? error : null} />
@@ -64,18 +56,13 @@ function FeatureToggle({
             checked={enabled}
             onChange={() => {
               setFlagPref(String(!enabled));
-              if (enabled) {
-                onDisable?.();
-              }
             }}
             disabled={disableToggle}
             style={{ marginRight: 0 }}
           />
         </FeatureControl>
       }
-    >
-      {subFeatures}
-    </SettingsRow>
+    />
   );
 }
 
@@ -94,26 +81,6 @@ function FeatureDetails({ note, error }: FeatureDetailsProps) {
       )}
       {note && <Text style={{ color: theme.warningText }}>{note}</Text>}
     </>
-  );
-}
-
-type FeatureControlProps = {
-  feedbackLink?: string;
-  children: ReactNode;
-};
-
-function FeatureControl({ feedbackLink, children }: FeatureControlProps) {
-  return (
-    <View
-      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
-    >
-      {feedbackLink && (
-        <Link variant="external" to={feedbackLink} linkColor="purple">
-          <Trans>Give feedback</Trans>
-        </Link>
-      )}
-      {children}
-    </View>
   );
 }
 
@@ -180,11 +147,6 @@ function ServerFeatureToggle({
 
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
-  const goalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const [, setGoalTemplatesUIPref] = useSyncedPref(
-    'flags.goalTemplatesUIEnabled',
-  );
-  const isUsingServer = useSyncServerStatus() !== 'no-server';
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
@@ -198,18 +160,7 @@ export function ExperimentalFeatures() {
     >
       <FeatureToggle
         flag="goalTemplatesEnabled"
-        onDisable={() => setGoalTemplatesUIPref('false')}
-        subFeatures={
-          goalTemplatesEnabled && (
-            <FeatureToggle
-              flag="goalTemplatesUIEnabled"
-              feedbackLink="https://github.com/actualbudget/actual/issues/7692"
-              isSubFeature
-            >
-              <Trans>Budget automations UI</Trans>
-            </FeatureToggle>
-          )
-        }
+        feedbackLink="https://github.com/actualbudget/actual/issues/7692"
       >
         <Trans>Goal templates</Trans>
       </FeatureToggle>
@@ -244,12 +195,6 @@ export function ExperimentalFeatures() {
         <Trans>Mobile calculator</Trans>
       </FeatureToggle>
       <FeatureToggle
-        flag="newSidebarUI"
-        feedbackLink="https://github.com/actualbudget/actual/issues/9007"
-      >
-        <Trans>Redesigned sidebar</Trans>
-      </FeatureToggle>
-      <FeatureToggle
         flag="sankeyReport"
         feedbackLink="https://github.com/actualbudget/actual/issues/1919"
       >
@@ -267,26 +212,9 @@ export function ExperimentalFeatures() {
       >
         <Trans>Budget Analysis Report</Trans>
       </FeatureToggle>
-      <FeatureToggle
-        flag="monteCarloReport"
-        feedbackLink="https://github.com/actualbudget/actual/issues/8571"
-      >
-        <Trans>Monte Carlo Analysis Report</Trans>
-      </FeatureToggle>
-      {isUsingServer && (
-        <FeatureToggle
-          flag="enableBanking"
-          feedbackLink="https://github.com/actualbudget/actual/issues/7799"
-        >
-          <Trans>Enable Banking sync (EU banks)</Trans>
-        </FeatureToggle>
-      )}
-      {isUsingServer && (
-        <FeatureToggle
-          flag="akahuBankSync"
-          feedbackLink="https://github.com/actualbudget/actual/issues/8020"
-        >
-          <Trans>Akahu Bank Sync (NZ banks)</Trans>
+      {isNativeMobileApp && (
+        <FeatureToggle flag="nativeAppFeatures">
+          <Trans>Native app features (app lock)</Trans>
         </FeatureToggle>
       )}
       {showServerPrefs && (

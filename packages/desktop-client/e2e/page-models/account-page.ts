@@ -52,7 +52,10 @@ export class AccountPage {
     this.transactionTable = this.page.getByTestId('transaction-table');
     this.transactionTableRow = this.transactionTable.getByTestId('row');
 
-    this.filterButton = this.page.getByRole('button', { name: 'Filter' });
+    this.filterButton = this.page.getByRole('button', {
+      name: 'Filter',
+      exact: true,
+    });
     this.filterSelectTooltip = this.page.getByTestId('filters-select-tooltip');
 
     this.selectButton = this.page.getByTestId('transactions-select-button');
@@ -312,5 +315,25 @@ class FilterTooltip {
   constructor(locator: Locator) {
     this.locator = locator;
     this.applyButton = locator.getByRole('button', { name: 'Apply' });
+  }
+
+  /**
+   * Pick one of the operator buttons, e.g. "is between".
+   */
+  async selectOp(name: string) {
+    await this.locator.getByRole('button', { name, exact: true }).click();
+  }
+
+  /**
+   * Fill both bounds of an "is between" filter. Each field is committed on
+   * blur, so blur it rather than pressing Enter (which submits the form).
+   */
+  async fillRange(from: string, to: string) {
+    const fields = this.locator.getByRole('textbox');
+
+    await fields.nth(0).fill(from);
+    await fields.nth(0).blur();
+    await fields.nth(1).fill(to);
+    await fields.nth(1).blur();
   }
 }

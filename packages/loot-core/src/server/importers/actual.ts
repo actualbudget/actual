@@ -1,7 +1,7 @@
-// @ts-strict-ignore
 import * as fs from '#platform/server/fs';
 import * as sqlite from '#platform/server/sqlite';
 import * as cloudStorage from '#server/cloud-storage';
+import { isFileDownloadError } from '#server/errors';
 import { handlers } from '#server/main';
 import { waitOnSpreadsheet } from '#server/sheet';
 
@@ -18,7 +18,7 @@ export async function importActual(_filepath: string, buffer: Buffer) {
       buffer,
     ));
   } catch (e) {
-    if (e.type === 'FileDownloadError') {
+    if (isFileDownloadError(e)) {
       return { error: e.reason, meta: e.meta };
     }
     throw e;

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { logger } from '#platform/server/log';
 import { handlers } from '#server/main';
 
@@ -30,7 +29,7 @@ export async function handleBudgetImport(
   const importer = importers[type];
   try {
     let data;
-    let budgetName: string;
+    let budgetName: string | null = null;
     try {
       data = importer.parseFile(buffer);
       budgetName = importer.getBudgetName(filepath, data);

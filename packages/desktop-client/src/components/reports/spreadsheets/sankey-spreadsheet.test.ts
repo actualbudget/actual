@@ -6,6 +6,7 @@ import {
   addNode,
   addPercentageLabels,
   addValueToLink,
+  aggregateCategoryData,
   aggregateTransferPairs,
   buildSankeyData,
   cleanUpNodes,
@@ -596,6 +597,19 @@ describe('sankey-spreadsheet', () => {
           payeeName: 'Employer',
           payeeId: 'p_employer',
         },
+        {
+          categoryGroup: 'Food',
+          categoryGroupId: 'g_food',
+          category: 'Refund',
+          categoryId: 'c_refund',
+          value: 25,
+          isIncome: false,
+          isNegative: false,
+          accountName: 'Checking',
+          accountId: 'a_checking',
+          payeeName: 'Store',
+          payeeId: 'p_store',
+        },
       ];
 
       const graph = createTransactionsGraph(categoryData);
@@ -604,6 +618,222 @@ describe('sankey-spreadsheet', () => {
       expect(graph.has('c_groceries')).toBe(true);
       expect(graph.has('c_salary')).toBe(true);
       expect(graph.has('p_employer')).toBe(true);
+      expect(graph.has('p_store')).toBe(true);
+      expect(graph.get('p_store')?.to.get('c_refund__NEGATIVE')).toBe(25);
+      expect(graph.get('c_refund__NEGATIVE')?.to.get('a_checking')).toBe(25);
+    });
+
+    it('includes refunds without a payee in the category value', () => {
+      const graph = createTransactionsGraph([
+        {
+          categoryGroup: 'Food',
+          categoryGroupId: 'g_food',
+          category: 'Refund',
+          categoryId: 'c_refund',
+          value: 50,
+          isIncome: false,
+          isNegative: false,
+          accountName: 'Checking',
+          accountId: 'a_checking',
+          payeeName: 'Store',
+          payeeId: 'p_store',
+        },
+        {
+          categoryGroup: 'Food',
+          categoryGroupId: 'g_food',
+          category: 'Refund',
+          categoryId: 'c_refund',
+          value: 50,
+          isIncome: false,
+          isNegative: false,
+          accountName: 'Checking',
+          accountId: 'a_checking',
+        },
+      ]);
+
+      expect(graph.get('p_store')?.to.get('c_refund__NEGATIVE')).toBe(50);
+      expect(
+        graph.get('c_refund__NO_PAYEE')?.to.get('c_refund__NEGATIVE'),
+      ).toBe(50);
+      expect(getNodeValue(graph, 'c_refund__NEGATIVE')).toBe(100);
+    });
+  });
+
+  describe('aggregateCategoryData', () => {
+    const makeEntry = (overrides: Record<string, unknown>) => ({
+      categoryGroup: 'Category Group',
+      categoryGroupId: 'group',
+      category: 'Category',
+      categoryId: 'category',
+      value: 100,
+      isIncome: false,
+      isNegative: false,
+      accountName: 'Account',
+      accountId: 'account',
+      payeeName: 'Payee',
+      payeeId: 'payee',
+      ...overrides,
+    });
+
+    const cases = [
+      {
+        name: 'normal category payment',
+        entries: [makeEntry({ value: 100, isNegative: true })],
+        expected: [{ value: 100, isNegative: true, payeeId: 'payee' }],
+      },
+      {
+        name: 'normal category deposit',
+        entries: [makeEntry({ value: 100 })],
+        expected: [{ value: 100, isNegative: false, payeeId: 'payee' }],
+      },
+      {
+        name: 'normal category net payment',
+        entries: [
+          makeEntry({ accountId: 'one', value: 100, isNegative: true }),
+          makeEntry({ accountId: 'two', value: 25 }),
+        ],
+        expected: [{ value: 75, isNegative: true, payeeId: 'payee' }],
+      },
+      {
+        name: 'normal category net deposit',
+        entries: [
+          makeEntry({ accountId: 'one', value: 25, isNegative: true }),
+          makeEntry({ accountId: 'two', value: 100 }),
+        ],
+        expected: [{ value: 75, isNegative: false, payeeId: 'payee' }],
+      },
+      {
+        name: 'normal category zero net',
+        entries: [
+          makeEntry({ accountId: 'one', value: 100, isNegative: true }),
+          makeEntry({ accountId: 'two', value: 100 }),
+        ],
+        expected: [],
+      },
+      {
+        name: 'normal category keeps separate payees',
+        entries: [
+          makeEntry({ payeeId: 'one', payeeName: 'One' }),
+          makeEntry({ payeeId: 'two', payeeName: 'Two' }),
+        ],
+        expected: [
+          { value: 100, isNegative: false, payeeId: 'one' },
+          { value: 100, isNegative: false, payeeId: 'two' },
+        ],
+      },
+      {
+        name: 'income category deposit',
+        entries: [makeEntry({ isIncome: true })],
+        expected: [{ value: 100, isNegative: false, payeeId: 'payee' }],
+      },
+      {
+        name: 'income category payment',
+        entries: [makeEntry({ isIncome: true, isNegative: true })],
+        expected: [{ value: 100, isNegative: true, payeeId: 'payee' }],
+      },
+      {
+        name: 'income category mixed flows with separate payees',
+        entries: [
+          makeEntry({
+            isIncome: true,
+            accountId: 'one',
+            value: 100,
+            payeeId: 'one',
+            payeeName: 'One',
+          }),
+          makeEntry({
+            isIncome: true,
+            accountId: 'two',
+            value: 25,
+            isNegative: true,
+            payeeId: 'one',
+            payeeName: 'One',
+          }),
+          makeEntry({
+            isIncome: true,
+            accountId: 'two',
+            value: 50,
+            payeeId: 'two',
+            payeeName: 'Two',
+          }),
+        ],
+        expected: [
+          { value: 75, isNegative: false, payeeId: 'one' },
+          { value: 50, isNegative: false, payeeId: 'two' },
+        ],
+      },
+    ] as const;
+
+    it('keeps account-level flows when accounts are not grouped', () => {
+      const entries = [makeEntry({ value: 100, isNegative: true })];
+
+      expect(aggregateCategoryData(entries, false)).toEqual(entries);
+    });
+
+    it.each(cases)('$name', testCase => {
+      const input = structuredClone(testCase.entries);
+      const result = aggregateCategoryData(input, true);
+
+      expect(result).toEqual(
+        testCase.expected.map(expected =>
+          expect.objectContaining({
+            ...expected,
+            accountId: 'all_income',
+            accountName: 'all_income',
+          }),
+        ),
+      );
+      expect(input).toEqual(testCase.entries);
+    });
+
+    it('nets circular transfers between three accounts', () => {
+      const transferData = aggregateTransferPairs([
+        {
+          id: 'a-to-b',
+          transfer_id: 'b-to-a',
+          accountId: 'account-a',
+          accountName: 'Account A',
+          amount: -100,
+        },
+        {
+          id: 'b-to-a',
+          transfer_id: 'a-to-b',
+          accountId: 'account-b',
+          accountName: 'Account B',
+          amount: 100,
+        },
+        {
+          id: 'b-to-c',
+          transfer_id: 'c-to-b',
+          accountId: 'account-b',
+          accountName: 'Account B',
+          amount: -100,
+        },
+        {
+          id: 'c-to-b',
+          transfer_id: 'b-to-c',
+          accountId: 'account-c',
+          accountName: 'Account C',
+          amount: 100,
+        },
+        {
+          id: 'c-to-a',
+          transfer_id: 'a-to-c',
+          accountId: 'account-c',
+          accountName: 'Account C',
+          amount: -100,
+        },
+        {
+          id: 'a-to-c',
+          transfer_id: 'c-to-a',
+          accountId: 'account-a',
+          accountName: 'Account A',
+          amount: 100,
+        },
+      ]);
+      const graph = createTransactionsGraph([], transferData);
+
+      expect(graph).toEqual(new Map());
     });
   });
 
@@ -670,6 +900,162 @@ describe('sankey-spreadsheet', () => {
       ]);
 
       expect(transferPairs).toEqual([]);
+    });
+
+    it('cancels an unequal three-account cycle', () => {
+      const transferPairs = aggregateTransferPairs([
+        {
+          id: 'a-to-b',
+          transfer_id: 'b-to-a',
+          accountId: 'a-account',
+          accountName: 'A Account',
+          amount: -100,
+        },
+        {
+          id: 'b-to-a',
+          transfer_id: 'a-to-b',
+          accountId: 'b-account',
+          accountName: 'B Account',
+          amount: 100,
+        },
+        {
+          id: 'b-to-c',
+          transfer_id: 'c-to-b',
+          accountId: 'b-account',
+          accountName: 'B Account',
+          amount: -100,
+        },
+        {
+          id: 'c-to-b',
+          transfer_id: 'b-to-c',
+          accountId: 'c-account',
+          accountName: 'C Account',
+          amount: 100,
+        },
+        {
+          id: 'c-to-a',
+          transfer_id: 'a-to-c',
+          accountId: 'c-account',
+          accountName: 'C Account',
+          amount: -40,
+        },
+        {
+          id: 'a-to-c',
+          transfer_id: 'c-to-a',
+          accountId: 'a-account',
+          accountName: 'A Account',
+          amount: 40,
+        },
+      ]);
+
+      expect(transferPairs).toEqual([
+        {
+          fromAccountId: 'a-account',
+          fromAccountName: 'A Account',
+          toAccountId: 'b-account',
+          toAccountName: 'B Account',
+          amount: 60,
+        },
+        {
+          fromAccountId: 'b-account',
+          fromAccountName: 'B Account',
+          toAccountId: 'c-account',
+          toAccountName: 'C Account',
+          amount: 60,
+        },
+      ]);
+    });
+
+    it('uses lexicographical traversal for overlapping cycles', () => {
+      const transferPairs = aggregateTransferPairs([
+        {
+          id: 'a-to-b',
+          transfer_id: 'b-to-a',
+          accountId: 'a-account',
+          accountName: 'A Account',
+          amount: -100,
+        },
+        {
+          id: 'b-to-a',
+          transfer_id: 'a-to-b',
+          accountId: 'b-account',
+          accountName: 'B Account',
+          amount: 100,
+        },
+        {
+          id: 'b-to-c',
+          transfer_id: 'c-to-b',
+          accountId: 'b-account',
+          accountName: 'B Account',
+          amount: -100,
+        },
+        {
+          id: 'c-to-b',
+          transfer_id: 'b-to-c',
+          accountId: 'c-account',
+          accountName: 'C Account',
+          amount: 100,
+        },
+        {
+          id: 'c-to-a',
+          transfer_id: 'a-to-c',
+          accountId: 'c-account',
+          accountName: 'C Account',
+          amount: -100,
+        },
+        {
+          id: 'a-to-c',
+          transfer_id: 'c-to-a',
+          accountId: 'a-account',
+          accountName: 'A Account',
+          amount: 100,
+        },
+        {
+          id: 'b-to-d',
+          transfer_id: 'd-to-b',
+          accountId: 'b-account',
+          accountName: 'B Account',
+          amount: -50,
+        },
+        {
+          id: 'd-to-b',
+          transfer_id: 'b-to-d',
+          accountId: 'd-account',
+          accountName: 'D Account',
+          amount: 50,
+        },
+        {
+          id: 'd-to-a',
+          transfer_id: 'a-to-d',
+          accountId: 'd-account',
+          accountName: 'D Account',
+          amount: -50,
+        },
+        {
+          id: 'a-to-d',
+          transfer_id: 'd-to-a',
+          accountId: 'a-account',
+          accountName: 'A Account',
+          amount: 50,
+        },
+      ]);
+
+      expect(transferPairs).toEqual([
+        {
+          fromAccountId: 'b-account',
+          fromAccountName: 'B Account',
+          toAccountId: 'd-account',
+          toAccountName: 'D Account',
+          amount: 50,
+        },
+        {
+          fromAccountId: 'd-account',
+          fromAccountName: 'D Account',
+          toAccountId: 'a-account',
+          toAccountName: 'A Account',
+          amount: 50,
+        },
+      ]);
     });
   });
 
@@ -769,14 +1155,17 @@ describe('sankey-spreadsheet', () => {
 
       addPercentageLabels(graph);
 
-      const percentagesByLayer = new Map<number, number>();
+      const percentagesByLayer = new Map<string, number>();
 
       for (const [key, node] of graph) {
         if (key.endsWith('__HIDDEN') || !node.percentageLabel) {
           continue;
         }
 
-        const layer = getLayer(graph, key);
+        const layer =
+          node.type === GraphLayers.Account
+            ? `type:${node.type}`
+            : `layer:${getLayer(graph, key)}`;
         const percentage = Number.parseFloat(node.percentageLabel);
         percentagesByLayer.set(
           layer,
@@ -789,6 +1178,22 @@ describe('sankey-spreadsheet', () => {
       for (const total of percentagesByLayer.values()) {
         expect(total).toBeCloseTo(100, 1);
       }
+    });
+
+    it('includes accounts masked by hidden alignment nodes', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'account-a', GraphLayers.Account, 'Account A');
+      addNode(graph, 'account-b', GraphLayers.Account, 'Account B');
+      addNode(graph, 'account-b__HIDDEN', GraphLayers.IncomeCategory, '');
+      addNode(graph, 'target', GraphLayers.Category, 'Target');
+      addValueToLink(graph, 'account-a', 'target', 75);
+      addValueToLink(graph, 'account-b__HIDDEN', 'account-b', -1);
+      addValueToLink(graph, 'account-b', 'target', 25);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('account-a')?.percentageLabel).toBe('75.0%');
+      expect(graph.get('account-b')?.percentageLabel).toBe('25.0%');
     });
   });
 
@@ -916,6 +1321,116 @@ describe('sankey-spreadsheet', () => {
 
       const nodeKeys = sankeyData.nodes.map(node => node.key);
       expect(nodeKeys).toContain('group_account_1__HIDDEN');
+    });
+  });
+
+  describe('payee drilldowns via buildSankeyData', () => {
+    const base = {
+      accountName: 'Checking',
+      accountId: 'a_checking',
+    };
+    const entries = [
+      {
+        ...base,
+        categoryGroup: 'Income',
+        categoryGroupId: 'g_income',
+        category: 'Salary',
+        categoryId: 'c_salary',
+        value: 5000,
+        isIncome: true,
+        isNegative: false,
+        payeeName: 'Deposit',
+        payeeId: 'p_deposit',
+      },
+      {
+        ...base,
+        categoryGroup: 'Food',
+        categoryGroupId: 'g_food',
+        category: 'Groceries',
+        categoryId: 'c_groceries',
+        value: 50,
+        isIncome: false,
+        isNegative: true,
+        payeeName: 'Deposit',
+        payeeId: 'p_deposit',
+      },
+      {
+        ...base,
+        categoryGroup: 'Bills',
+        categoryGroupId: 'g_bills',
+        category: 'Power',
+        categoryId: 'c_power',
+        value: 30,
+        isIncome: false,
+        isNegative: false,
+        payeeName: 'Refund Shop',
+        payeeId: 'p_refund_shop',
+      },
+    ];
+
+    function payeeDrilldown(topN: number, key: string) {
+      const sankeyData = buildSankeyData(
+        createTransactionsGraph(entries),
+        topN,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      return sankeyData.nodes.find(node => node.key === key)?.drilldown;
+    }
+
+    it('scopes a payee to the categories it feeds, leaving out its spending', () => {
+      expect(payeeDrilldown(100, 'p_deposit')).toMatchObject({
+        field: 'payee',
+        id: 'p_deposit',
+        categoryIds: ['c_salary'],
+      });
+    });
+
+    it('scopes a refund-only payee to the refunded category', () => {
+      expect(payeeDrilldown(100, 'p_refund_shop')).toMatchObject({
+        field: 'payee',
+        id: 'p_refund_shop',
+        categoryIds: ['c_power'],
+      });
+    });
+
+    it('gives a refund category a drilldown for its incoming links only', () => {
+      const sankeyData = buildSankeyData(
+        createTransactionsGraph(entries),
+        100,
+        [],
+        'global',
+        GraphLayers.IncomePayee,
+        GraphLayers.Category,
+      );
+      const refundCategory = sankeyData.nodes.find(
+        node => node.key === 'c_power__NEGATIVE',
+      );
+      const incomeCategory = sankeyData.nodes.find(
+        node => node.key === 'c_salary',
+      );
+
+      expect(refundCategory?.drilldown).toBeUndefined();
+      expect(refundCategory?.incomingLinkDrilldown).toMatchObject({
+        field: 'category',
+        id: 'c_power',
+      });
+      expect(incomeCategory?.incomingLinkDrilldown).toBeUndefined();
+    });
+
+    it('scopes a payee Other bucket to the categories of its members', () => {
+      const drilldown = payeeDrilldown(1, 'payee__OTHER_BUCKET');
+
+      expect(drilldown?.ids).toHaveLength(2);
+      expect(drilldown?.ids).toEqual(
+        expect.arrayContaining(['p_deposit', 'p_refund_shop']),
+      );
+      expect(drilldown?.categoryIds).toHaveLength(2);
+      expect(drilldown?.categoryIds).toEqual(
+        expect.arrayContaining(['c_power', 'c_salary']),
+      );
     });
   });
 

@@ -18,6 +18,7 @@ export type RuleConditionOp = RuleConditionEntity['op'];
 
 export type FieldValueTypes = {
   account: string;
+  account_group: string;
   amount: number;
   category: string;
   category_group: string;
@@ -42,7 +43,9 @@ type BaseConditionEntity<
   value: Op extends 'oneOf' | 'notOneOf'
     ? Array<FieldValueTypes[Field]>
     : Op extends 'isbetween'
-      ? { num1: number; num2: number }
+      ? Field extends 'date'
+        ? { num1: string; num2: string }
+        : { num1: number; num2: number }
       : FieldValueTypes[Field];
   options?: {
     inflow?: boolean;
@@ -81,6 +84,16 @@ export type RuleConditionEntity =
     >
   | BaseConditionEntity<
       'category_group',
+      | 'is'
+      | 'isNot'
+      | 'oneOf'
+      | 'notOneOf'
+      | 'contains'
+      | 'doesNotContain'
+      | 'matches'
+    >
+  | BaseConditionEntity<
+      'account_group',
       | 'is'
       | 'isNot'
       | 'oneOf'

@@ -12,6 +12,12 @@ import { spacing } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import { currentDay, subDays } from '@actual-app/core/shared/months';
+import {
+  amountToInteger,
+  integerToAmount,
+  MAX_SAFE_NUMBER,
+} from '@actual-app/core/shared/util';
+import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
   SyncServerAkahuAccount,
@@ -34,11 +40,13 @@ import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import type { AutocompleteItem } from '#components/autocomplete/Autocomplete';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
@@ -662,6 +670,26 @@ type CustomStartingSettings = {
 };
 
 /**
+ * Converts a provider balance to integer cents, or `null` if it is missing,
+ * invalid, or too large to format. Enable Banking already reports cents; other
+ * providers report decimal amounts.
+ */
+export function externalBalanceToInteger(
+  balance: number | string | null | undefined,
+  syncSource: SelectLinkedAccountsModalProps['syncSource'],
+): IntegerAmount | null {
+  if (balance == null || (typeof balance === 'string' && !balance.trim())) {
+    return null;
+  }
+  const value = Number(balance);
+  const amount =
+    syncSource === 'enableBanking' ? value : amountToInteger(value);
+  return Number.isInteger(amount) && Math.abs(amount) <= MAX_SAFE_NUMBER
+    ? amount
+    : null;
+}
+
+/**
  * The settings a row starts with. The balance is deliberately absent: the
  * server derives the opening balance from the bank unless one is supplied, so
  * defaulting it to 0 here would silently override the real balance for anyone
@@ -755,6 +783,7 @@ function TableRow({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
+  const balance = externalBalanceToInteger(externalAccount.balance, syncSource);
   const startingBalanceInfo = useStartingBalanceInfo(
     showStartingOptions ? undefined : chosenAccount?.id,
   );
@@ -801,10 +830,8 @@ function TableRow({
       {/* Balance */}
       <Field width={120} style={{ textAlign: 'right' }}>
         <PrivacyFilter>
-          {externalAccount.balance != null ? (
-            <FinancialText>
-              {format(externalAccount.balance.toString(), 'financial')}
-            </FinancialText>
+          {balance != null ? (
+            <FinancialText>{format(balance, 'financial')}</FinancialText>
           ) : (
             t('Unknown')
           )}
@@ -837,7 +864,7 @@ function TableRow({
       {showStartingOptions ? (
         <StartingOptionsFields
           accountId={externalAccount.account_id}
-          externalBalance={externalAccount.balance}
+          externalBalance={balance}
           customStartingDate={customStartingDate}
           onSetCustomStartingDate={onSetCustomStartingDate}
           layout="inline"
@@ -935,6 +962,11 @@ function StartingOptionsFields({
   layout,
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
+  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const setAmount = (amount: IntegerAmount) =>
+    onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
+  const setCalculatorAmount = (amount: number) =>
+    setAmount(amountToInteger(amount));
 
   if (layout === 'inline') {
     return (
@@ -958,12 +990,7 @@ function StartingOptionsFields({
           <AmountInput
             value={customStartingDate.amount ?? 0}
             zeroSign={zeroSign}
-            onUpdate={amount =>
-              onSetCustomStartingDate(accountId, {
-                ...customStartingDate,
-                amount,
-              })
-            }
+            onUpdate={setAmount}
             style={{ width: '100%' }}
           />
         </Field>
@@ -1013,17 +1040,24 @@ function StartingOptionsFields({
           >
             <Trans>Balance on that date:</Trans>
           </Text>
-          <AmountInput
-            value={customStartingDate.amount ?? 0}
-            zeroSign={zeroSign}
-            onUpdate={amount =>
-              onSetCustomStartingDate(accountId, {
-                ...customStartingDate,
-                amount,
-              })
-            }
-            style={{ width: '100%' }}
-          />
+          {mobileCalculatorEnabled ? (
+            <CalculatorAmountInput
+              variant="signed"
+              negate={zeroSign === '-'}
+              value={integerToAmount(customStartingDate.amount ?? 0)}
+              onChange={setCalculatorAmount}
+              // Applying an unchanged 0 is still a chosen starting balance
+              onEnter={setCalculatorAmount}
+              style={{ width: '100%' }}
+            />
+          ) : (
+            <AmountInput
+              value={customStartingDate.amount ?? 0}
+              zeroSign={zeroSign}
+              onUpdate={setAmount}
+              style={{ width: '100%' }}
+            />
+          )}
         </View>
       </View>
     </View>
@@ -1054,6 +1088,7 @@ function AccountCard({
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
+  const balance = externalBalanceToInteger(externalAccount.balance, syncSource);
 
   const availableAccountOptions = getSelectableAccountOptions({
     localAccounts,
@@ -1118,10 +1153,8 @@ function AccountCard({
       >
         <Trans>Balance:</Trans>{' '}
         <PrivacyFilter>
-          {externalAccount.balance != null ? (
-            <FinancialText>
-              {format(externalAccount.balance.toString(), 'financial')}
-            </FinancialText>
+          {balance != null ? (
+            <FinancialText>{format(balance, 'financial')}</FinancialText>
           ) : (
             t('Unknown')
           )}
@@ -1214,7 +1247,7 @@ function AccountCard({
       {shouldShowStartingOptions && (
         <StartingOptionsFields
           accountId={externalAccount.account_id}
-          externalBalance={externalAccount.balance}
+          externalBalance={balance}
           customStartingDate={customStartingDate}
           onSetCustomStartingDate={onSetCustomStartingDate}
           layout="stacked"

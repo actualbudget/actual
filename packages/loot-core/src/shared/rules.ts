@@ -5,7 +5,7 @@ import type { FieldValueTypes, RuleConditionOp } from '#types/models';
 // to share it later.
 const TYPE_INFO = {
   date: {
-    ops: ['is', 'isapprox', 'gt', 'gte', 'lt', 'lte'],
+    ops: ['is', 'isapprox', 'isbetween', 'gt', 'gte', 'lt', 'lte'],
     nullable: false,
   },
   id: {
@@ -80,6 +80,10 @@ const FIELD_INFO = {
     internalOps: new Set(['and']),
   },
   account: { type: 'id' },
+  account_group: {
+    type: 'id',
+    disallowedOps: new Set(['onBudget', 'offBudget']),
+  },
   cleared: { type: 'boolean' },
   reconciled: { type: 'boolean' },
   saved: { type: 'saved' },
