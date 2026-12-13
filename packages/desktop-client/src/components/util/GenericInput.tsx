@@ -129,7 +129,7 @@ export const GenericInput = ({
   const dispatch = useDispatch();
   const { isNarrowWidth } = useResponsive();
   const { t } = useTranslation();
-  const { data: categories, isPlaceholderData } = useCategories();
+  const { data: categories, isPlaceholderData, isStale } = useCategories();
   const categoryGroups = categories?.grouped ?? [];
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
@@ -243,7 +243,8 @@ export const GenericInput = ({
               {...multiProps}
               {...(multiProps.type === 'multi' &&
                 categories !== undefined &&
-                !isPlaceholderData && {
+                !isPlaceholderData &&
+                !isStale && {
                   missingItemLabel: t('(deleted)'),
                 })}
               categoryGroups={categoryGroups}
