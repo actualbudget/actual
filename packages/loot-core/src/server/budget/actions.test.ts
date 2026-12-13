@@ -441,12 +441,12 @@ describe('movement notes', () => {
     expect(getMonthNote('2024-02')).toContain('Reassigned 56.10 from cat1');
   });
 
-  it('hides the decimal places when the user hides fractions', async () => {
+  it('keeps the decimal places when the user hides fractions', async () => {
     insertPref('hideFraction', 'true');
 
     await transferWithDecimal();
 
-    expect(getMonthNote('2024-02')).toContain('Reassigned 56 from cat1');
+    expect(getMonthNote('2024-02')).toContain('Reassigned 56.10 from cat1');
   });
 });
 

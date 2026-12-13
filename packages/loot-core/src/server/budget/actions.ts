@@ -858,7 +858,7 @@ function addNewLine(notes?: string) {
 // The server runs in a worker with its own copy of the shared number-format
 // module, so the global `setNumberFormat()` call from the client never reaches
 // it. Read the synced preferences from the database instead.
-function getSyncedPref(id: 'numberFormat' | 'hideFraction') {
+function getSyncedPref(id: 'numberFormat') {
   return db.firstSync<Pick<db.DbPreference, 'value'>>(
     `SELECT value FROM preferences WHERE id = ?`,
     [id],
@@ -866,14 +866,13 @@ function getSyncedPref(id: 'numberFormat' | 'hideFraction') {
 }
 
 function getMovementNoteFormatter(currencyCode: string) {
-  const { format, hideFraction } = parseNumberFormat({
+  const { format } = parseNumberFormat({
     format: getSyncedPref('numberFormat'),
-    hideFraction: getSyncedPref('hideFraction'),
   });
 
   return getNumberFormat({
     format,
-    decimalPlaces: hideFraction ? 0 : getDecimalPlaces(currencyCode),
+    decimalPlaces: getDecimalPlaces(currencyCode),
   }).formatter;
 }
 
