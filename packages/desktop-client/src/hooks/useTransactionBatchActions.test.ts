@@ -1,7 +1,6 @@
+import type { TransactionEntity } from '@actual-app/core/types/models';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-import type { TransactionEntity } from '@actual-app/core/types/models';
 
 import { useTransactionBatchActions } from './useTransactionBatchActions';
 
