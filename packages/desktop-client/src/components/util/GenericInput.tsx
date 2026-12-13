@@ -132,6 +132,7 @@ export const GenericInput = ({
   const {
     data: { grouped: categoryGroups } = { grouped: [] },
     isSuccess: categoriesLoaded,
+    isPlaceholderData,
   } = useCategories();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
@@ -244,7 +245,8 @@ export const GenericInput = ({
             <CategoryAutocomplete
               {...multiProps}
               {...(multiProps.type === 'multi' &&
-                categoriesLoaded && {
+                categoriesLoaded &&
+                !isPlaceholderData && {
                   missingItemLabel: t('(deleted)'),
                 })}
               categoryGroups={categoryGroups}
