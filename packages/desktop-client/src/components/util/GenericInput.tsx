@@ -243,9 +243,10 @@ export const GenericInput = ({
               {...multiProps}
               {...(multiProps.type === 'multi' &&
                 categories !== undefined &&
-                !isPlaceholderData &&
-                !isStale && {
-                  missingItemLabel: t('(deleted)'),
+                !isPlaceholderData && {
+                  missingItemLabel: isStale
+                    ? t('Unknown category')
+                    : t('(deleted)'),
                 })}
               categoryGroups={categoryGroups}
               openOnFocus={!isNarrowWidth}
