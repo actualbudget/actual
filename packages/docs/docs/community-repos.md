@@ -67,7 +67,7 @@ Actual currently has official support for migrating budgets from YNAB4 and nYNAB
 - **Actua** - https://github.com/azimul-kabir/actua
   - _An open-source native Android client for Actual Budget. Supports offline budgeting, sync with a self-hosted Actual server, reports, home-screen widgets, and transaction imports from bank notifications. Available on [Google Play](https://play.google.com/store/apps/details?id=com.azimulkabir.actua)._
 - **Aktual** - https://github.com/jonapoul/aktual
-  - _An unofficial Android/Desktop client for Actual Budget, built with Kotlin Multiplatform. Works offline and syncs with Actual servers. Available via [nightly builds on GitHub](https://github.com/jonapoul/aktual/releases/tag/nightly)_.
+  - _An unofficial Android and Desktop client for Actual Budget, built with Kotlin Multiplatform. Works offline and syncs with self-hosted Actual servers. Available via [nightly builds on GitHub](https://github.com/jonapoul/aktual/releases/tag/nightly)_.
 - **Actual Budget iOS Widget** - https://github.com/TaylorJns/Actual-Budget-iOS-Widget
   - _An iOS widget to display your Actual Budget category balances for the current month. Requires your Actual server to be accessible via HTTPS, and the **Local REST API** community project to be installed._
 - **Actual Bench** - https://github.com/x-rous/actual-bench
