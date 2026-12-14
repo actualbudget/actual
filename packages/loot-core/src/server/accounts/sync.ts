@@ -1261,14 +1261,29 @@ async function processBankSyncDownload(
       );
 
       // The opening balance covers everything before its date, so leave out the
-      // transfers that are already there.
-      const openingBalance =
-        balanceToUse === null || customStartingBalance !== undefined
-          ? balanceToUse
-          : earlierTransfers.reduce(
-              (balance, transfer) => balance - transfer.amount,
-              balanceToUse,
-            );
+      // transfers that are already there. One that matches a downloaded
+      // transaction is already left out, because the downloaded amounts are.
+      let openingBalance = balanceToUse;
+      if (
+        balanceToUse !== null &&
+        customStartingBalance === undefined &&
+        earlierTransfers.length > 0
+      ) {
+        // Matching changes the transactions it gets, so pass copies.
+        const { transactionsStep3 } = await matchTransactions(
+          id,
+          transactions.map(trans => ({ ...trans })),
+          { isBankSyncAccount: true, strictIdChecking: useStrictIdChecking },
+        );
+        const matched = new Set(
+          transactionsStep3.map(({ match }) => match?.id),
+        );
+        for (const transfer of earlierTransfers) {
+          if (!matched.has(transfer.id)) {
+            openingBalance -= transfer.amount;
+          }
+        }
+      }
 
       // Enable Banking reports no balance when the bank refuses the request;
       // there is then nothing to derive an opening balance from.
@@ -1291,20 +1306,6 @@ async function processBankSyncDownload(
         updateDates,
         unmatchableId: initialId,
       });
-
-      // The downloaded amounts are already left out of the balance, so a
-      // transfer that matched one of them was left out twice.
-      if (initialId !== null && customStartingBalance === undefined) {
-        const matchedTotal = earlierTransfers
-          .filter(transfer => result.updated.includes(transfer.id))
-          .reduce((total, transfer) => total + transfer.amount, 0);
-        if (matchedTotal !== 0) {
-          await db.updateTransaction({
-            id: initialId,
-            amount: openingBalance + matchedTotal,
-          });
-        }
-      }
 
       return {
         ...result,

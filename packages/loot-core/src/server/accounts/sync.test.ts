@@ -1235,6 +1235,69 @@ describe('SimpleFin batch sync', () => {
       });
     });
 
+    test('does not subtract a matched transfer that is already reconciled', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-04', 10000);
+      const transfer = (await getAllTransactions()).find(
+        t => t.account === 'savings',
+      );
+      await db.updateTransaction({
+        id: transfer.id,
+        cleared: true,
+        reconciled: true,
+      });
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', '2017-10-05', '100'),
+        ),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+    });
+
+    test('the next sync recovers when the first one fails after adding the opening balance', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-04', 10000);
+      const mockDownload = () =>
+        mockSimpleFinTransactions({
+          'sf-savings': simpleFinAccount(
+            70000,
+            simpleFinTransaction('s-1', '2017-10-05', '100'),
+          ),
+          errors: {},
+        });
+
+      const insertTransaction = db.insertTransaction;
+      const insertSpy = vi
+        .spyOn(db, 'insertTransaction')
+        .mockImplementationOnce(async transaction => {
+          const id = await insertTransaction(transaction);
+          vi.spyOn(db, 'getAccounts').mockRejectedValueOnce(
+            new Error('sync interrupted'),
+          );
+          return id;
+        });
+      mockDownload();
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+      expect(insertSpy).toHaveBeenCalledTimes(1);
+      expect(await getSavings()).toMatchObject({ opening: [{}], count: 2 });
+      vi.mocked(db.getAccounts).mockRestore();
+      insertSpy.mockRestore();
+
+      mockDownload();
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toEqual({
+        opening: [{ date: 20171005, amount: 60000 }],
+        count: 2,
+        balance: 70000,
+      });
+    });
+
     test.each([
       { bankBalance: 20000, opening: 0 },
       // The opening balance has the same amount as the downloaded transaction.
@@ -1261,6 +1324,8 @@ describe('SimpleFin batch sync', () => {
           count: 3,
           balance: bankBalance,
         });
+        const payees = await db.getPayees();
+        expect(payees.map(payee => payee.name)).toContain('Transfer');
       },
     );
 
