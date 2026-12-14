@@ -72,6 +72,15 @@ async function updateAccountBalance(id: AccountEntity['id'], balance: number) {
   await db.update('accounts', { id, balance_current: balance });
 }
 
+async function getImportTransactions(id: AccountEntity['id']) {
+  const { data } = await aqlQuery(
+    q('preferences')
+      .filter({ id: `sync-import-transactions-${id}` })
+      .select('value'),
+  );
+  return String(data?.[0]?.value ?? 'true') === 'true';
+}
+
 // Whether every transaction in the account is the other side of a transfer that
 // was entered in, or synced to, another account. Such an account holds no data
 // of its own yet, so its first bank sync still has to set it up.
@@ -93,7 +102,12 @@ async function hasOnlyTransfersFromOtherAccounts(id) {
 async function getAccountOldestTransaction(
   id,
 ): Promise<TransactionEntity | undefined> {
-  if (await hasOnlyTransfersFromOtherAccounts(id)) {
+  // The first sync always imports transactions, so an account that only syncs
+  // its balance keeps using the normal sync.
+  if (
+    (await getImportTransactions(id)) &&
+    (await hasOnlyTransfersFromOtherAccounts(id))
+  ) {
     return undefined;
   }
 
@@ -1164,11 +1178,7 @@ async function processBankSyncDownload(
   // that account sync sources can give two different transaction IDs even though it's the same transaction.
   const useStrictIdChecking = !acctRow.account_sync_source;
 
-  const importTransactions = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-transactions-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  const importTransactions = await getImportTransactions(id);
 
   const updateDates = await aqlQuery(
     q('preferences')
@@ -1235,21 +1245,16 @@ async function processBankSyncDownload(
       startingBalanceDate = monthUtils.currentDay();
     }
 
-    // The opening balance covers everything before its date, so leave out the
-    // transfers that are already in the account.
-    if (customStartingBalance === undefined && balanceToUse != null) {
-      const { data: earlierTotal } = await aqlQuery(
-        q('transactions')
-          .filter({ account: id, date: { $lt: startingBalanceDate } })
-          .options({ splits: 'none' })
-          .calculate({ $sum: '$amount' }),
-      );
-      balanceToUse -= earlierTotal ?? 0;
-    }
-
     const payee = await getStartingBalancePayee();
 
     return runMutator(async () => {
+      const { data: earlierTransfers } = await aqlQuery(
+        q('transactions')
+          .filter({ account: id, date: { $lt: startingBalanceDate } })
+          .options({ splits: 'none' })
+          .select(['id', 'amount']),
+      );
+
       // Enable Banking reports no balance when the bank refuses the request;
       // there is then nothing to derive an opening balance from.
       const initialId =
@@ -1270,6 +1275,23 @@ async function processBankSyncDownload(
         strictIdChecking: useStrictIdChecking,
         updateDates,
       });
+
+      // The opening balance covers everything before its date, so leave out the
+      // earlier transfers. One that matched a downloaded transaction is already
+      // left out, because the downloaded amounts are.
+      if (initialId !== null && customStartingBalance === undefined) {
+        const matched = new Set(result.updated);
+        const unmatchedTotal = earlierTransfers
+          .filter(transfer => !matched.has(transfer.id))
+          .reduce((total, transfer) => total + transfer.amount, 0);
+        if (unmatchedTotal !== 0) {
+          await db.updateTransaction({
+            id: initialId,
+            amount: balanceToUse - unmatchedTotal,
+          });
+        }
+      }
+
       return {
         ...result,
         added: initialId === null ? result.added : [initialId, ...result.added],

@@ -1215,6 +1215,76 @@ describe('SimpleFin batch sync', () => {
       });
     });
 
+    test('does not subtract an earlier transfer that matches a downloaded transaction', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-04', 10000);
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', '2017-10-05', '100'),
+        ),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toEqual({
+        opening: [{ date: 20171005, amount: 60000 }],
+        count: 2,
+        balance: 70000,
+      });
+    });
+
+    test('keeps a transfer that the bank has not posted yet', async () => {
+      await prepareAccounts();
+      await transferToSavings(monthUtils.currentDay(), 10000);
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(60000),
+        errors: {},
+      });
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', monthUtils.currentDay(), '100'),
+        ),
+        errors: {},
+      });
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      // The transfer matches the posted transaction, so the balances agree.
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+    });
+
+    test('only updates the balance when importing transactions is turned off', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-05', 10000);
+      await db.insertWithUUID('preferences', {
+        id: 'sync-import-transactions-savings',
+        value: 'false',
+      });
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', '2017-10-06', '250'),
+        ),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toEqual({
+        opening: [],
+        count: 1,
+        balance: 10000,
+      });
+      expect(await db.select('accounts', 'savings')).toMatchObject({
+        balance_current: 70000,
+      });
+    });
+
     test('does not create a second opening balance when the first one was deleted', async () => {
       await prepareAccounts();
       await transferToSavings('2017-10-05', 10000);

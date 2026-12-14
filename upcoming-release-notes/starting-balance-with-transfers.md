@@ -1,5 +1,5 @@
 ---
-category: Bugfixes
+category: Bugfix
 authors: [Pratyaksha37]
 ---
 
