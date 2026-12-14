@@ -1255,46 +1255,46 @@ async function processBankSyncDownload(
           .select(['id', 'amount']),
       );
 
-      // Enable Banking reports no balance when the bank refuses the request;
-      // there is then nothing to derive an opening balance from.
-      const initialId =
-        balanceToUse === null
-          ? null
-          : await db.insertTransaction({
-              account: id,
-              amount: balanceToUse,
-              category: acctRow.offbudget === 0 ? payee.category : null,
-              payee: payee.id,
-              date: startingBalanceDate,
-              cleared: true,
-              starting_balance_flag: true,
-            });
-
+      // Match the downloaded transactions before adding the opening balance, so
+      // that none of them can match the opening balance itself.
       const result = await reconcileTransactions(id, transactions, {
         isBankSyncAccount: true,
         strictIdChecking: useStrictIdChecking,
         updateDates,
       });
 
+      // Enable Banking reports no balance when the bank refuses the request;
+      // there is then nothing to derive an opening balance from.
+      if (balanceToUse === null) {
+        return result;
+      }
+
       // The opening balance covers everything before its date, so leave out the
       // earlier transfers. One that matched a downloaded transaction is already
       // left out, because the downloaded amounts are.
-      if (initialId !== null && customStartingBalance === undefined) {
+      let openingBalance = balanceToUse;
+      if (customStartingBalance === undefined) {
         const matched = new Set(result.updated);
-        const unmatchedTotal = earlierTransfers
-          .filter(transfer => !matched.has(transfer.id))
-          .reduce((total, transfer) => total + transfer.amount, 0);
-        if (unmatchedTotal !== 0) {
-          await db.updateTransaction({
-            id: initialId,
-            amount: balanceToUse - unmatchedTotal,
-          });
+        for (const transfer of earlierTransfers) {
+          if (!matched.has(transfer.id)) {
+            openingBalance -= transfer.amount;
+          }
         }
       }
 
+      const initialId = await db.insertTransaction({
+        account: id,
+        amount: openingBalance,
+        category: acctRow.offbudget === 0 ? payee.category : null,
+        payee: payee.id,
+        date: startingBalanceDate,
+        cleared: true,
+        starting_balance_flag: true,
+      });
+
       return {
         ...result,
-        added: initialId === null ? result.added : [initialId, ...result.added],
+        added: [initialId, ...result.added],
       };
     });
   }

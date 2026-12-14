@@ -1235,6 +1235,26 @@ describe('SimpleFin batch sync', () => {
       });
     });
 
+    test('does not match a downloaded transaction with the opening balance', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-01-10', 10000);
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          20000,
+          simpleFinTransaction('s-1', '2017-10-05', '100'),
+        ),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toEqual({
+        opening: [{ date: 20171005, amount: 0 }],
+        count: 3,
+        balance: 20000,
+      });
+    });
+
     test('keeps a transfer that the bank has not posted yet', async () => {
       await prepareAccounts();
       await transferToSavings(monthUtils.currentDay(), 10000);
