@@ -1017,16 +1017,13 @@ export const Table = forwardRef(
     const hasNavigator = navigator != null;
     if (!navigator) {
       navigator = {
-        cursor: null,
         isEditing: false,
-        beginEdit: () => {},
         exitEdit: () => {},
         onEdit: () => {},
         onEditFirstField: () => {},
         editingId: null,
         focusedField: null,
-        getNavigatorProps: (props =>
-          props) as TableNavigator<TableItem>['getNavigatorProps'],
+        getNavigatorProps: props => props,
       };
     }
 
@@ -1133,7 +1130,7 @@ export const Table = forwardRef(
       const row = renderItem({
         item,
         editing,
-        focusedField: editing ? focusedField : null,
+        focusedField: editing && focusedField,
         onEdit,
         onExit: exitEdit,
         index,
@@ -1347,30 +1344,23 @@ export const Table = forwardRef(
 // @ts-expect-error fix me
 Table.displayName = 'Table';
 
-export type TableCursor<T extends TableItem = TableItem> = {
+type TableCursor<T extends TableItem> = {
   id: T['id'];
   field?: string;
 } | null;
 
-export type TableNavigator<T extends TableItem = TableItem> = {
-  cursor: TableCursor<T>;
+export type TableNavigator<T extends TableItem> = {
   isEditing: boolean;
-  beginEdit: (id: T['id'], field?: string) => void;
   exitEdit: () => void;
   onEdit: (id: T['id'] | null, field?: string) => void;
   onEditFirstField: (id: T['id']) => void;
-  editingId: T['id'] | null;
-  focusedField: string | null;
-  getNavigatorProps: <P extends object>(
-    userProps?: P,
-  ) => P & {
-    innerRef: RefObject<HTMLDivElement | null>;
-    onKeyDown: (e: KeyboardEvent) => void;
-    onBlur: (e: FocusEvent) => void;
+  editingId: T['id'];
+  focusedField: string;
+  getNavigatorProps: (userProps: object) => {
+    innerRef?: RefObject<HTMLDivElement | null>;
+    onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void;
   };
 };
-
-type Direction = 'left' | 'right' | 'up' | 'down';
 
 export function useTableNavigator<T extends TableItem>(
   data: T[],
@@ -1480,54 +1470,80 @@ export function useTableNavigator<T extends TableItem>(
     }
   }
 
-  // The cell next to the cursor, or null at the edge of the table. Left and
-  // right wrap to the neighbouring row; up and down skip rows without the
-  // cursor's field.
-  function findNeighbor(
-    dir: Direction,
-  ): { id: T['id']; field: string | undefined } | null {
-    if (!cursor) {
-      return null;
-    }
-    const idx = data.findIndex(item => item.id === cursor.id);
-
-    if (dir === 'up' || dir === 'down') {
-      const step = dir === 'up' ? -1 : 1;
-      for (let i = idx + step; i >= 0 && i < data.length; i += step) {
-        if (getFields(data[i]).includes(cursor.field)) {
-          return { id: data[i].id, field: cursor.field };
-        }
-      }
-      return null;
-    }
-
-    const step = dir === 'left' ? -1 : 1;
-    const fields = getFields(data[idx]);
-    const fieldIdx = fields.indexOf(cursor.field) + step;
-    if (fieldIdx >= 0 && fieldIdx < fields.length) {
-      return { id: cursor.id, field: fields[fieldIdx] };
-    }
-    const nextItem = idx + step >= 0 ? data[idx + step] : undefined;
-    if (!nextItem) {
-      return null;
-    }
-    const nextFields = getFields(nextItem);
-    return {
-      id: nextItem.id,
-      field: step < 0 ? nextFields[nextFields.length - 1] : nextFields[0],
-    };
-  }
-
-  // Moves the edit cursor; at the edge of the table the input flashes
-  function moveEdit(dir: Direction) {
-    if (!cursor) {
-      return;
-    }
-    const next = findNeighbor(dir);
-    if (next) {
-      beginEdit(next.id, next.field);
+  function onFocusPrevious() {
+    const idx = data.findIndex(item => item.id === editingId);
+    if (idx > 0) {
+      const item = data[idx - 1];
+      const fields = getFields(item);
+      onEdit(item.id, fields[fields.length - 1]);
     } else {
       flashInput();
+    }
+  }
+
+  function onFocusNext() {
+    const idx = data.findIndex(item => item.id === editingId);
+    if (idx < data.length - 1) {
+      const item = data[idx + 1];
+      const fields = getFields(item);
+      onEdit(item.id, fields[0]);
+    } else {
+      flashInput();
+    }
+  }
+
+  function moveHorizontally(dir) {
+    if (editingId) {
+      const fields = getFields(data.find(item => item.id === editingId));
+      const idx = fields.indexOf(focusedField) + dir;
+
+      if (idx < 0) {
+        onFocusPrevious();
+      } else if (idx >= fields.length) {
+        onFocusNext();
+      } else {
+        onEdit(editingId, fields[idx]);
+      }
+    }
+  }
+
+  function moveVertically(dir) {
+    if (editingId) {
+      const idx = data.findIndex(item => item.id === editingId);
+      let nextIdx = idx;
+
+      while (true) {
+        nextIdx = nextIdx + dir;
+        if (nextIdx >= 0 && nextIdx < data.length) {
+          const next = data[nextIdx];
+          if (getFields(next).includes(focusedField)) {
+            onEdit(next.id, focusedField);
+            break;
+          }
+        } else {
+          flashInput();
+          break;
+        }
+      }
+    }
+  }
+
+  function onMove(dir) {
+    switch (dir) {
+      case 'left':
+        moveHorizontally(-1);
+        break;
+      case 'right':
+        moveHorizontally(1);
+        break;
+      case 'up':
+        moveVertically(-1);
+        break;
+      case 'down':
+        moveVertically(1);
+        break;
+      default:
+        throw new Error('Unknown direction: ' + dir);
     }
   }
 
@@ -1549,15 +1565,13 @@ export function useTableNavigator<T extends TableItem>(
     return isEditing || isFlashing.current;
   }
 
-  function getNavigatorProps<
-    P extends { onKeyDown?: (e: KeyboardEvent) => void },
-  >(userProps?: P) {
+  function getNavigatorProps(userProps) {
     return {
       ...userProps,
 
       innerRef: containerRef,
 
-      onKeyDown: (e: KeyboardEvent) => {
+      onKeyDown: e => {
         userProps?.onKeyDown?.(e);
         if (e.isPropagationStopped()) {
           return;
@@ -1566,13 +1580,17 @@ export function useTableNavigator<T extends TableItem>(
         switch (e.key) {
           case 'ArrowUp':
           case 'k':
+            if (e.target.tagName !== 'INPUT') {
+              e.preventDefault();
+              onMove('up');
+            }
+            break;
+
           case 'ArrowDown':
           case 'j':
-            if (!(e.target instanceof HTMLInputElement)) {
+            if (e.target.tagName !== 'INPUT') {
               e.preventDefault();
-              if (isEditing) {
-                moveEdit(e.key === 'ArrowUp' || e.key === 'k' ? 'up' : 'down');
-              }
+              onMove('down');
             }
             break;
 
@@ -1585,11 +1603,15 @@ export function useTableNavigator<T extends TableItem>(
             e.preventDefault();
             e.stopPropagation();
 
-            if (e.key === 'Enter') {
-              moveEdit(e.shiftKey ? 'up' : 'down');
-            } else {
-              moveEdit(e.shiftKey ? 'left' : 'right');
-            }
+            onMove(
+              e.key === 'Enter'
+                ? e.shiftKey
+                  ? 'up'
+                  : 'down'
+                : e.shiftKey
+                  ? 'left'
+                  : 'right',
+            );
             break;
 
           case 'Escape':
@@ -1602,7 +1624,7 @@ export function useTableNavigator<T extends TableItem>(
         }
       },
 
-      onBlur: (e: FocusEvent) => {
+      onBlur: e => {
         // We want to hide the editing field if the user clicked away
         // from the table. We use `relatedTarget` to figure out where
         // the focus is going, and if it's nothing (the user clicked
@@ -1641,9 +1663,7 @@ export function useTableNavigator<T extends TableItem>(
   }
 
   return {
-    cursor,
     isEditing,
-    beginEdit,
     exitEdit,
     onEdit,
     onEditFirstField,

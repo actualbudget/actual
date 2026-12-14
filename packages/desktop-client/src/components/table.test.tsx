@@ -14,7 +14,7 @@ function NavigableTable() {
   return (
     <>
       <div {...navigatorProps} ref={innerRef} data-testid="table">
-        <button onClick={() => navigator.beginEdit('row', 'value')}>
+        <button onClick={() => navigator.onEdit('row', 'value')}>
           Edit cell
         </button>
         <button>Header action</button>
@@ -39,16 +39,16 @@ function CheckableRows({ items }: { items: CheckableItem[] }) {
       {items.map(item => (
         <button
           key={item.id}
-          onClick={() => navigator.beginEdit(item.id, 'value')}
+          onClick={() => navigator.onEdit(item.id, 'value')}
         >
           Edit {item.id}
         </button>
       ))}
       {/* Like splitting, which edits a row before it reaches the data */}
-      <button onClick={() => navigator.beginEdit('new', 'value')}>
+      <button onClick={() => navigator.onEdit('new', 'value')}>
         Edit new row
       </button>
-      <span>Cursor: {navigator.cursor?.id ?? 'none'}</span>
+      <span>Edited row: {navigator.editingId ?? 'none'}</span>
       <span>{navigator.isEditing ? 'Editing' : 'Idle'}</span>
     </div>
   );
@@ -364,7 +364,7 @@ it('keeps editing a row that reaches the data after the edit starts', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Edit new row' }));
 
   rerender(table([...items, { id: 'new', checkable: true }]));
-  expect(screen.getByText('Cursor: new')).toBeInTheDocument();
+  expect(screen.getByText('Edited row: new')).toBeInTheDocument();
   expect(screen.getByText('Editing')).toBeInTheDocument();
 });
 
@@ -389,8 +389,7 @@ it('stops editing when the edited row leaves the data', async () => {
 
   // The row coming back doesn't reopen its editor
   rerender(table(items));
-  expect(screen.getByText('Cursor: b')).toBeInTheDocument();
-  expect(screen.getByText('Idle')).toBeInTheDocument();
+  expect(screen.getByText('Edited row: none')).toBeInTheDocument();
 });
 
 it('a row that leaves during the edge flash is not reopened when it returns', async () => {
@@ -415,8 +414,7 @@ it('a row that leaves during the edge flash is not reopened when it returns', as
     rerender(table(items));
     await new Promise(resolve => setTimeout(resolve, 150));
 
-    expect(screen.getByText('Cursor: b')).toBeInTheDocument();
-    expect(screen.getByText('Idle')).toBeInTheDocument();
+    expect(screen.getByText('Edited row: none')).toBeInTheDocument();
   } finally {
     hasFocus.mockRestore();
   }

@@ -10,7 +10,6 @@ export type UseCellEditorOptions<T> = {
   // callers can keep a value whose edit text is rounded (hidden decimals).
   onUpdate?: (value: T, isEdited: boolean) => void;
   onExit?: () => void;
-  onKeyDown?: (e: KeyboardEvent) => void;
   onBlur?: (e: FocusEvent) => void;
 };
 
@@ -19,7 +18,6 @@ export function useCellEditor<T>({
   isEditing = true,
   onUpdate,
   onExit,
-  onKeyDown: userOnKeyDown,
   onBlur: userOnBlur,
 }: UseCellEditorOptions<T>) {
   const [value, setValue] = useState<T>(committedValue);
@@ -91,11 +89,6 @@ export function useCellEditor<T>({
   }
 
   function onKeyDown(e: KeyboardEvent) {
-    userOnKeyDown?.(e);
-    if (e.defaultPrevented || e.isPropagationStopped()) {
-      return;
-    }
-
     if (e.key === 'Escape') {
       cancelEdit();
       if (onExit) {
@@ -108,10 +101,7 @@ export function useCellEditor<T>({
   // A canceled draft isn't saved, but the caller still hears about the blur
   // (the budget grid closes its editor from it)
   function onBlur(e: FocusEvent) {
-    if (sessionState.current === 'active') {
-      sessionState.current = 'committed';
-      onUpdate?.(valueRef.current, isEdited.current);
-    }
+    commitEdit();
     userOnBlur?.(e);
   }
 
@@ -122,7 +112,6 @@ export function useCellEditor<T>({
     onBlur,
     cancelEdit,
     commitEdit,
-    sessionState,
   };
 }
 

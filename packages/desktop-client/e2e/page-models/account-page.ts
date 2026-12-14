@@ -164,7 +164,6 @@ export class AccountPage {
       debit: row.getByTestId('debit'),
       credit: row.getByTestId('credit'),
       balance: row.getByTestId('balance'),
-      cleared: row.getByTestId('cleared'),
     };
   }
 

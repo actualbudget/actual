@@ -2445,8 +2445,8 @@ type NewTransactionProps = {
   accounts: AccountEntity[];
   categoryGroups: CategoryGroupEntity[];
   dateFormat: string;
-  editingTransaction: TransactionEntity['id'] | null;
-  focusedField: string | null;
+  editingTransaction: TransactionEntity['id'];
+  focusedField: string;
   hideFraction: boolean;
   onSchedule: () => void;
   onAdd: () => void;
@@ -2554,9 +2554,7 @@ function NewTransaction({
           transferAccountsByTransaction={transferAccountsByTransaction}
           columns={columns}
           focusedField={
-            editingTransaction === transaction.id
-              ? (focusedField ?? undefined)
-              : undefined
+            editingTransaction === transaction.id ? focusedField : undefined
           }
           showZeroInDeposit={isDeposit}
           accounts={accounts}
@@ -2894,9 +2892,7 @@ function TransactionTableInner({
         showZeroInDeposit={isChildDeposit}
         balance={balances?.[trans.id] ?? 0}
         amountColumnWidths={amountColumnWidths}
-        focusedField={
-          editing ? (tableNavigator.focusedField ?? undefined) : undefined
-        }
+        focusedField={editing ? tableNavigator.focusedField : undefined}
         accounts={accounts}
         categoryGroups={categoryGroups}
         payees={payees}
@@ -3944,10 +3940,7 @@ export const TransactionTable = forwardRef(
           if (trans.amount === null) {
             tableNavigator.onEdit(trans.id, 'debit');
           } else {
-            tableNavigator.onEdit(
-              newId,
-              tableNavigator.focusedField ?? undefined,
-            );
+            tableNavigator.onEdit(newId, tableNavigator.focusedField);
           }
         }
       };
@@ -3968,13 +3961,13 @@ export const TransactionTable = forwardRef(
           setNewTransactions(data);
           newNavigator.onEdit(
             diff.added[0].id,
-            latestState.current.newNavigator.focusedField ?? undefined,
+            latestState.current.newNavigator.focusedField,
           );
         } else {
           const newId = onAddSplitProp(id);
           tableNavigator.onEdit(
             newId,
-            latestState.current.tableNavigator.focusedField ?? undefined,
+            latestState.current.tableNavigator.focusedField,
           );
         }
       },
