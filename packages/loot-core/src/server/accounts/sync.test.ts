@@ -1235,24 +1235,64 @@ describe('SimpleFin batch sync', () => {
       });
     });
 
-    test('does not match a downloaded transaction with the opening balance', async () => {
+    test.each([
+      { bankBalance: 20000, opening: 0 },
+      // The opening balance has the same amount as the downloaded transaction.
+      { bankBalance: 30000, opening: 10000 },
+    ])(
+      'does not match a downloaded transaction with an opening balance of $opening',
+      async ({ bankBalance, opening }) => {
+        await prepareAccounts();
+        await transferToSavings('2017-01-10', 10000);
+        mockSimpleFinTransactions({
+          'sf-savings': simpleFinAccount(
+            bankBalance,
+            simpleFinTransaction('s-1', '2017-10-05', '100'),
+          ),
+          errors: {},
+        });
+
+        await accountsApp.handlers['simplefin-batch-sync']({
+          ids: ['savings'],
+        });
+
+        expect(await getSavings()).toEqual({
+          opening: [{ date: 20171005, amount: opening }],
+          count: 3,
+          balance: bankBalance,
+        });
+      },
+    );
+
+    test('rules can use the opening balance during the first sync', async () => {
       await prepareAccounts();
-      await transferToSavings('2017-01-10', 10000);
+      await insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'account', value: 'savings' }],
+        actions: [
+          {
+            op: 'set',
+            field: 'notes',
+            value: '',
+            options: { template: 'Balance: {{balance}}' },
+          },
+        ],
+      });
       mockSimpleFinTransactions({
         'sf-savings': simpleFinAccount(
-          20000,
-          simpleFinTransaction('s-1', '2017-10-05', '100'),
+          60600,
+          simpleFinTransaction('s-1', '2017-10-05', '6'),
         ),
         errors: {},
       });
 
       await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
 
-      expect(await getSavings()).toEqual({
-        opening: [{ date: 20171005, amount: 0 }],
-        count: 3,
-        balance: 20000,
-      });
+      const downloaded = (await getAllTransactions()).find(
+        t => t.imported_id === 's-1',
+      );
+      expect(downloaded.notes).toBe('Balance: 60000');
     });
 
     test('keeps a transfer that the bank has not posted yet', async () => {
