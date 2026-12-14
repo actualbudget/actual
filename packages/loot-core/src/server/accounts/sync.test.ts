@@ -1098,6 +1098,164 @@ describe('SimpleFin batch sync', () => {
     ).toEqual([-2550, -1000]);
   });
 
+  describe('when an account only has transfers from another account', () => {
+    function simpleFinTransaction(transactionId, date, amount) {
+      return {
+        booked: true,
+        date,
+        payeeName: 'Transfer',
+        transactionAmount: { amount },
+        transactionId,
+      };
+    }
+
+    function simpleFinAccount(startingBalance, ...transactions) {
+      return {
+        transactions: { all: transactions, booked: transactions, pending: [] },
+        balances: [],
+        startingBalance,
+      };
+    }
+
+    async function prepareAccounts() {
+      for (const id of ['checking', 'savings']) {
+        await db.insertAccount({
+          id,
+          account_id: `sf-${id}`,
+          name: id,
+          account_sync_source: 'simpleFin',
+        });
+        await db.insertPayee({
+          id: `transfer-${id}`,
+          name: '',
+          transfer_acct: id,
+        });
+      }
+    }
+
+    // Adds a transaction to the checking account, which creates the other side
+    // of the transfer in the savings account.
+    async function transferToSavings(date, amount) {
+      await addTransactions(
+        'checking',
+        [{ date, amount: -amount, payee: 'transfer-savings' }],
+        { runTransfers: true },
+      );
+    }
+
+    async function getSavings() {
+      const transactions = (await getAllTransactions()).filter(
+        t => t.account === 'savings' && !t.tombstone,
+      );
+      return {
+        opening: transactions
+          .filter(t => t.starting_balance_flag)
+          .map(t => ({ date: t.date, amount: t.amount })),
+        count: transactions.length,
+        balance: transactions.reduce((total, t) => total + t.amount, 0),
+      };
+    }
+
+    test('creates the opening balance after a rule added the transfers', async () => {
+      await prepareAccounts();
+      await insertRule({
+        stage: 'pre',
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'account', value: 'checking' }],
+        actions: [{ op: 'set', field: 'payee', value: 'transfer-savings' }],
+      });
+      mockSimpleFinTransactions({
+        'sf-checking': simpleFinAccount(
+          50000,
+          simpleFinTransaction('c-1', '2017-10-05', '-100'),
+        ),
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', '2017-10-05', '100'),
+        ),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['checking'] });
+      expect(await getSavings()).toEqual({
+        opening: [],
+        count: 1,
+        balance: 10000,
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+      expect(await getSavings()).toEqual({
+        opening: [{ date: 20171005, amount: 60000 }],
+        count: 2,
+        balance: 70000,
+      });
+
+      // The account now has imported transactions, so this is a normal sync.
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+    });
+
+    test('does not count transfers from before the opening balance twice', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-01-10', 20000);
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', '2017-10-05', '100'),
+        ),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toEqual({
+        opening: [{ date: 20171005, amount: 40000 }],
+        count: 3,
+        balance: 70000,
+      });
+    });
+
+    test('does not create a second opening balance when the first one was deleted', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-05', 10000);
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(
+          70000,
+          simpleFinTransaction('s-1', '2017-10-05', '100'),
+        ),
+        errors: {},
+      });
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+      const opening = (await getAllTransactions()).find(
+        t => t.starting_balance_flag,
+      );
+      await db.deleteTransaction({ id: opening.id });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toEqual({
+        opening: [],
+        count: 1,
+        balance: 10000,
+      });
+    });
+
+    test('downloads the same history as for an empty account', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-12', 10000);
+      let startDates;
+      vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+      handlers['/simplefin/transactions'] = body => {
+        startDates = body.startDate;
+        return { 'sf-savings': simpleFinAccount(10000), errors: {} };
+      };
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(startDates).toEqual(['2017-07-18']);
+    });
+  });
+
   test('does not emit transaction CRDT messages when provider category appears later', async () => {
     const providerAccountId = 'sf-account-1';
     const acctId = await db.insertAccount({

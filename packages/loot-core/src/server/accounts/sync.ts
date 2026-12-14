@@ -72,7 +72,31 @@ async function updateAccountBalance(id: AccountEntity['id'], balance: number) {
   await db.update('accounts', { id, balance_current: balance });
 }
 
-async function getAccountOldestTransaction(id): Promise<TransactionEntity> {
+// Whether every transaction in the account is the other side of a transfer that
+// was entered in, or synced to, another account. Such an account holds no data
+// of its own yet, so its first bank sync still has to set it up.
+async function hasOnlyTransfersFromOtherAccounts(id) {
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({
+        account: id,
+        date: { $lte: monthUtils.currentDay() },
+        $or: [{ transfer_id: null }, { imported_id: { $ne: null } }],
+      })
+      .options({ splits: 'none' })
+      .select('id')
+      .limit(1),
+  );
+  return data.length === 0;
+}
+
+async function getAccountOldestTransaction(
+  id,
+): Promise<TransactionEntity | undefined> {
+  if (await hasOnlyTransfersFromOtherAccounts(id)) {
+    return undefined;
+  }
+
   return (
     await aqlQuery(
       q('transactions')
@@ -1209,6 +1233,18 @@ async function processBankSyncDownload(
       startingBalanceDate = oldestTransaction.date;
     } else {
       startingBalanceDate = monthUtils.currentDay();
+    }
+
+    // The opening balance covers everything before its date, so leave out the
+    // transfers that are already in the account.
+    if (customStartingBalance === undefined && balanceToUse != null) {
+      const { data: earlierTotal } = await aqlQuery(
+        q('transactions')
+          .filter({ account: id, date: { $lt: startingBalanceDate } })
+          .options({ splits: 'none' })
+          .calculate({ $sum: '$amount' }),
+      );
+      balanceToUse -= earlierTotal ?? 0;
     }
 
     const payee = await getStartingBalancePayee();
