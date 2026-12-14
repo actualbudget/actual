@@ -15,6 +15,7 @@ import { friendlyOp, mapField } from '#util/rule';
 
 import { FilterEditor } from './FiltersMenu';
 import { subfieldFromFilter } from './subfieldFromFilter';
+import { useCloseOnClickOutsidePopovers } from './useCloseOnClickOutsidePopovers';
 
 let isDatepickerClick = false;
 
@@ -44,6 +45,8 @@ export function FilterExpression<T extends RuleConditionEntity>({
   const triggerRef = useRef(null);
 
   const field = subfieldFromFilter({ field: originalField, value });
+
+  useCloseOnClickOutsidePopovers(editing, () => setEditing(false), triggerRef);
 
   return (
     <View

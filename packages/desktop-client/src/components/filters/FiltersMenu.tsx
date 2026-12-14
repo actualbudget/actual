@@ -57,6 +57,7 @@ import { PayeeFilter } from './PayeeFilter';
 import { subfieldFromFilter } from './subfieldFromFilter';
 import { subfieldToOptions } from './subfieldToOptions';
 import { updateFilterReducer } from './updateFilterReducer';
+import { useCloseOnClickOutsidePopovers } from './useCloseOnClickOutsidePopovers';
 
 type FilterReducerState<T extends RuleConditionEntity> = Pick<
   T,
@@ -747,6 +748,14 @@ export function FilterButton<T extends RuleConditionEntity>({
       }
     },
     { fieldsOpen: false, condOpen: false, field: null, value: null },
+  );
+
+  useCloseOnClickOutsidePopovers(
+    state.condOpen,
+    () => {
+      dispatch({ type: 'close' });
+    },
+    triggerRef,
   );
 
   async function onValidateAndApply(cond: T) {
