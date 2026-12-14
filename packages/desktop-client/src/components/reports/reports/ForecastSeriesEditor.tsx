@@ -5,7 +5,10 @@ import { Input } from '@actual-app/components/input';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
-import type { ForecastSeries } from '@actual-app/core/types/models/forecast';
+import type {
+  ForecastSeries,
+  ResolvedForecastUnscheduledEstimate,
+} from '@actual-app/core/types/models/forecast';
 import { v4 as uuidv4 } from 'uuid';
 
 import { AppliedFilters } from '#components/filters/AppliedFilters';
@@ -14,12 +17,19 @@ import { useAccounts } from '#hooks/useAccounts';
 
 import { MAX_FORECAST_SERIES } from './balanceForecastSeries';
 import { ForecastSeriesKey } from './ForecastSeriesKey';
+import { ForecastUnscheduledEstimateEditor } from './ForecastUnscheduledEstimateEditor';
 
 export function ForecastSeriesEditor({
   series,
+  resolvedEstimates,
   onChange,
 }: {
   series: ForecastSeries[];
+  /** Estimates as last resolved by each line's forecast, keyed by line ID. */
+  resolvedEstimates?: Record<
+    string,
+    ResolvedForecastUnscheduledEstimate | undefined
+  >;
   onChange: (series: ForecastSeries[]) => void;
 }) {
   const { t } = useTranslation();
@@ -129,6 +139,14 @@ export function ForecastSeriesEditor({
               </Button>
             </View>
           )}
+          <ForecastUnscheduledEstimateEditor
+            lineId={line.id}
+            estimate={line.unscheduledEstimate}
+            resolved={resolvedEstimates?.[line.id]}
+            onChange={unscheduledEstimate =>
+              updateLine(line.id, { unscheduledEstimate })
+            }
+          />
           {line.conditions.length ? (
             <AppliedFilters
               conditions={line.conditions}

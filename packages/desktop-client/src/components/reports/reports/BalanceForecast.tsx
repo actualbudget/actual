@@ -615,7 +615,16 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         }}
       >
         {activeSeries && isEditingSeries && (
-          <ForecastSeriesEditor series={activeSeries} onChange={setSeries} />
+          <ForecastSeriesEditor
+            series={activeSeries}
+            resolvedEstimates={Object.fromEntries(
+              (forecasts ?? []).map(({ id, forecast }) => [
+                id,
+                forecast.unscheduledEstimate,
+              ]),
+            )}
+            onChange={setSeries}
+          />
         )}
         {startsToday && (
           <Text style={{ color: theme.pageTextLight, paddingTop: 12 }}>
@@ -863,10 +872,21 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                 }}
               >
                 {activeSeries ? (
-                  <Trans>
-                    Each line includes its own matching transactions and
-                    upcoming schedules. Lines are not added together.
-                  </Trans>
+                  <>
+                    <Trans>
+                      Each line includes its own matching transactions and
+                      upcoming schedules. Lines are not added together.
+                    </Trans>
+                    {activeSeries.some(line => line.unscheduledEstimate) && (
+                      <>
+                        {' '}
+                        <Trans>
+                          Unscheduled spending estimates are spread evenly over
+                          each remaining day, starting today.
+                        </Trans>
+                      </>
+                    )}
+                  </>
                 ) : isTrackingBudgetForecast ? (
                   <Trans>
                     Tracking budget forecast uses on-budget balance plus monthly

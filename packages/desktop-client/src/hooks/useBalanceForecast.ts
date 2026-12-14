@@ -5,6 +5,7 @@ import type { RuleConditionEntity } from '@actual-app/core/types/models';
 import type {
   ForecastSeries,
   ForecastSource,
+  ForecastUnscheduledEstimate,
 } from '@actual-app/core/types/models/forecast';
 import type { ServerEvents } from '@actual-app/core/types/server-events';
 import { useQuery } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ type UseBalanceForecastParams = {
   endDate: string;
   includeAccountlessSchedules?: boolean;
   source?: ForecastSource;
+  unscheduledEstimate?: ForecastUnscheduledEstimate;
   enabled?: boolean;
 };
 
@@ -28,6 +30,7 @@ export function buildBalanceForecastRequest({
   endDate,
   includeAccountlessSchedules,
   source = 'schedules',
+  unscheduledEstimate,
 }: UseBalanceForecastParams) {
   return Object.fromEntries(
     Object.entries({
@@ -38,6 +41,7 @@ export function buildBalanceForecastRequest({
       endDate,
       includeAccountlessSchedules,
       source,
+      unscheduledEstimate,
     }).filter(([, value]) => value !== undefined),
   );
 }
@@ -115,6 +119,7 @@ export function buildBalanceForecastSeriesRequests(
       conditions: line.conditions,
       conditionsOp: line.conditionsOp,
       includeAccountlessSchedules: line.accounts === undefined,
+      unscheduledEstimate: line.unscheduledEstimate,
     }),
   }));
 }

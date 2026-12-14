@@ -137,6 +137,35 @@ describe('buildBalanceForecastSeriesRequests', () => {
     });
   });
 
+  it('sends each line its own unscheduled estimate', () => {
+    const result = buildBalanceForecastSeriesRequests(
+      [
+        {
+          id: 'manual',
+          name: 'Manual',
+          conditions: [],
+          conditionsOp: 'and',
+          unscheduledEstimate: { mode: 'manual', monthlyAmount: -50_000 },
+        },
+        {
+          id: 'lookback',
+          name: 'Look-back',
+          conditions: [],
+          conditionsOp: 'and',
+          unscheduledEstimate: { mode: 'lookback', months: 6 },
+        },
+        { id: 'none', name: 'None', conditions: [], conditionsOp: 'and' },
+      ],
+      params,
+    );
+    expect(result.map(({ request }) => request.unscheduledEstimate)).toEqual([
+      { mode: 'manual', monthlyAmount: -50_000 },
+      { mode: 'lookback', months: 6 },
+      undefined,
+    ]);
+    expect(result[2].request).not.toHaveProperty('unscheduledEstimate');
+  });
+
   it('leaves tracking forecasts as one whole-budget forecast', () => {
     const trackingParams = {
       startDate: params.startDate,
