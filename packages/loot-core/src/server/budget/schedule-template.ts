@@ -358,6 +358,13 @@ function settledOccurrences(
       Math.abs(
         monthUtils.differenceInCalendarDays(transaction.date, nearby[index]),
       );
+    if (low === 0 && nearby.length > 1) {
+      const interval = monthUtils.differenceInCalendarDays(
+        nearby[1],
+        nearby[0],
+      );
+      if (distanceTo(0) * 2 > interval) continue;
+    }
     const nearest =
       low === nearby.length ||
       (low > 0 && distanceTo(low - 1) < distanceTo(low))

@@ -96,7 +96,10 @@ export const test = process.env.VRT
     });
 
 export const expect = baseExpect.extend({
-  async toMatchThemeScreenshots(target: Locator | Page) {
+  async toMatchThemeScreenshots(
+    target: Locator | Page,
+    options?: { mask?: Locator[] },
+  ) {
     // Disable screenshot assertions in regular e2e tests;
     // only enable them when doing VRT tests
     if (!process.env.VRT) {
@@ -107,7 +110,10 @@ export const expect = baseExpect.extend({
     }
 
     const config = {
-      mask: [target.locator('[data-vrt-mask="true"]')],
+      mask: [
+        target.locator('[data-vrt-mask="true"]'),
+        ...(options?.mask ?? []),
+      ],
     };
 
     const page: Page = 'page' in target ? target.page() : target;

@@ -159,6 +159,130 @@ describe('POST /transactions', () => {
     expect(res.body.data.startingBalance).toBeNull();
   });
 
+  it.each([
+    {
+      name: 'a closing booked balance after an older opening balance',
+      balances: [
+        ['OPBD', '1000.00', '2026-03-01'],
+        ['CLBD', '900.00', '2026-03-02'],
+      ],
+      expected: 90000,
+    },
+    {
+      name: 'a closing booked balance before an older opening balance',
+      balances: [
+        ['CLBD', '900.00', '2026-03-02'],
+        ['OPBD', '1000.00', '2026-03-01'],
+      ],
+      expected: 90000,
+    },
+    {
+      name: 'booked card debt instead of available credit',
+      balances: [
+        ['ITAV', '5000.00', '2026-03-02'],
+        ['ITBD', '-200.00', '2026-03-02'],
+      ],
+      expected: -20000,
+    },
+    {
+      name: 'a newer interim booked balance over an older closing balance',
+      balances: [
+        ['CLBD', '1000.00', '2026-03-01'],
+        ['ITBD', '900.00', '2026-03-02'],
+      ],
+      expected: 90000,
+    },
+    {
+      name: 'a newer closing booked balance over an older interim balance',
+      balances: [
+        ['ITBD', '1000.00', '2026-03-01'],
+        ['CLBD', '900.00', '2026-03-02'],
+      ],
+      expected: 90000,
+    },
+    {
+      name: 'an interim booked balance when both have the same date',
+      balances: [
+        ['CLBD', '1000.00', '2026-03-02'],
+        ['ITBD', '900.00', '2026-03-02'],
+      ],
+      expected: 90000,
+    },
+    {
+      name: 'a zero booked balance rather than an opening balance',
+      balances: [
+        ['OPBD', '1000.00', '2026-03-01'],
+        ['CLBD', '0.00', '2026-03-02'],
+      ],
+      expected: 0,
+    },
+    {
+      name: 'the existing closing available preference when present',
+      balances: [
+        ['OPBD', '1000.00', '2026-03-01'],
+        ['CLBD', '900.00', '2026-03-02'],
+        ['CLAV', '875.00', '2026-03-02'],
+      ],
+      expected: 87500,
+    },
+    {
+      name: 'the existing fallback when no preferred balance is available',
+      balances: [
+        ['INFO', '900.00', '2026-03-02'],
+        ['OPBD', '1000.00', '2026-03-01'],
+      ],
+      expected: 90000,
+    },
+  ])('uses $name', async ({ balances, expected }) => {
+    vi.spyOn(enableBankingService, 'getBalances').mockResolvedValue({
+      balances: balances.map(([balance_type, amount, reference_date]) => ({
+        balance_type,
+        balance_amount: { currency: 'EUR', amount },
+        reference_date,
+      })),
+    });
+    vi.spyOn(enableBankingService, 'getAllTransactions').mockResolvedValue([]);
+
+    const res = await request(app)
+      .post('/transactions')
+      .send({ accountId: 'acc-1', startDate: '2026-03-01' });
+
+    expect(res.body.status).toBe('ok');
+    expect(res.body.data.startingBalance).toBe(expected);
+    expect(res.body.data.balances).toEqual(
+      balances.map(([balanceType, amount, referenceDate]) => ({
+        balanceType,
+        balanceAmount: {
+          currency: 'EUR',
+          amount: Math.round(Number(amount) * 100),
+        },
+        referenceDate,
+      })),
+    );
+  });
+
+  it('prefers a booked balance when reference dates are absent', async () => {
+    vi.spyOn(enableBankingService, 'getBalances').mockResolvedValue({
+      balances: [
+        {
+          balance_type: 'OPBD',
+          balance_amount: { currency: 'EUR', amount: '1000.00' },
+        },
+        {
+          balance_type: 'CLBD',
+          balance_amount: { currency: 'EUR', amount: '900.00' },
+        },
+      ],
+    });
+    vi.spyOn(enableBankingService, 'getAllTransactions').mockResolvedValue([]);
+
+    const res = await request(app)
+      .post('/transactions')
+      .send({ accountId: 'acc-1', startDate: '2026-03-01' });
+
+    expect(res.body.data.startingBalance).toBe(90000);
+  });
+
   it('sends an IPv4-mapped client address to the bank as plain IPv4', async () => {
     // Node reports IPv4 clients as `::ffff:1.2.3.4` on dual-stack sockets and
     // some banks reject that form of the PSU address.

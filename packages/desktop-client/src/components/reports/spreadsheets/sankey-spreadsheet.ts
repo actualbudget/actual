@@ -47,11 +47,36 @@ type AggregatedBudget = {
   endMonth: string;
 };
 
+export type SankeyNodeDrilldownField =
+  | 'account'
+  | 'category'
+  | 'group'
+  | 'payee';
+export type SankeyNodeDrilldown = {
+  field: SankeyNodeDrilldownField;
+  id: string;
+  // Set on an aggregated "Other" bucket node, listing every original
+  // node's id it absorbed - the bucket itself isn't a real entity, so its
+  // drilldown has to match all of them instead of a single id.
+  ids?: string[];
+  // Which side of the ledger this node's value is drawn from - unset for
+  // Account nodes, which can be both (see SankeyNode.inflow/outflow below).
+  direction?: 'inflow' | 'outflow';
+  categoryIds?: string[];
+};
+
 type SankeyNode = {
   name: string;
   percentageLabel?: string;
   key: string;
   color?: string;
+  drilldown?: SankeyNodeDrilldown;
+  incomingLinkDrilldown?: SankeyNodeDrilldown;
+  // Account nodes can sit between income and expense layers and carry both
+  // directions at once, so their displayed total alone can be misleading;
+  // these let the UI show the two sides (and their net) instead.
+  inflow?: number;
+  outflow?: number;
 };
 
 type SankeyLink = {
@@ -240,6 +265,9 @@ export type NodeData = {
   labelKey?: string;
   labelParams?: Record<string, string>;
   isNegative?: boolean;
+  // Original node keys folded into this node by groupOtherCategories, when
+  // this is an aggregated "Other" bucket - see getNodeDrilldown.
+  otherMembers?: NodeKey[];
   tooltipInfo?: Array<{ name: string; value: number }>;
   percentageLabel?: string;
   color?: string;
@@ -369,6 +397,7 @@ export function buildSankeyData(
   layerTo: GraphLayer,
 ): SankeyData {
   const graph = cloneGraph(baseGraph);
+  const payeeCategoryIds = getPayeeCategoryIds(baseGraph);
 
   const toolTipInfoMap = groupOtherCategories(
     graph,
@@ -380,9 +409,37 @@ export function buildSankeyData(
   addHiddenNodes(sortedGraph);
   addPercentageLabels(sortedGraph);
   addColors(sortedGraph);
+  // filterGraphByLayers deletes nodes (and the links stored on them) outside
+  // the selected layer range. Account inflow/outflow totals need the full
+  // picture regardless of which layers are currently shown, so snapshot the
+  // graph before filtering and use it just for those totals.
+  const totalsGraph = cloneGraph(sortedGraph);
   filterGraphByLayers(sortedGraph, layerFrom, layerTo);
 
-  return convertToSankeyData(sortedGraph, toolTipInfoMap);
+  return convertToSankeyData(
+    sortedGraph,
+    toolTipInfoMap,
+    totalsGraph,
+    payeeCategoryIds,
+  );
+}
+
+function getPayeeCategoryIds(graph: Graph): Map<NodeKey, string[]> {
+  const payeeCategoryIds = new Map<NodeKey, string[]>();
+  graph.forEach((data, key) => {
+    if (data.type !== GraphLayers.IncomePayee) {
+      return;
+    }
+    payeeCategoryIds.set(
+      key,
+      Array.from(data.to.keys(), categoryKey =>
+        categoryKey.endsWith(SpecialNodeKeys.NegativeSuffix)
+          ? categoryKey.slice(0, -SpecialNodeKeys.NegativeSuffix.length)
+          : categoryKey,
+      ),
+    );
+  });
+  return payeeCategoryIds;
 }
 
 export function createBudgetSpreadsheet(
@@ -673,7 +730,7 @@ async function fetchCategoryData(
                   { date: { $lte: monthUtils.lastDayOfMonth(end) } },
                 ],
               })
-              .filter({ category: category.id })
+              .filter({ category: category.id, 'account.offbudget': false })
               .groupBy([
                 { $id: '$category' },
                 { $id: '$account' },
@@ -1448,6 +1505,19 @@ function moveToOther(
 
   // Make sure the Other node exists
   addNode(graph, otherKey, nodeData.type, 'Other');
+  const otherNodeData = graph.get(otherKey);
+  // Some `__NEGATIVE`-suffixed placeholder nodes (the refund-dominant
+  // expense case in createTransactionsGraph) don't set `isNegative` and so
+  // aren't excluded by isGroupableNode above - but their key isn't a real
+  // category id, so it can't go into a drilldown filter. The same goes for
+  // the synthetic `__NO_PAYEE` payee nodes.
+  if (
+    otherNodeData &&
+    !key.endsWith(SpecialNodeKeys.NegativeSuffix) &&
+    !key.endsWith(SpecialNodeKeys.NoPayeeSuffix)
+  ) {
+    otherNodeData.otherMembers = [...(otherNodeData.otherMembers ?? []), key];
+  }
 
   fromNodes.forEach(([fromKey, fromData]) => {
     const linkValue = fromData.to.get(key);
@@ -1703,6 +1773,36 @@ export function moveNodeToStart(
   }
 }
 
+// Sum of a node's outgoing link values, ignoring links into layout-only
+// hidden nodes (which don't represent real money movement).
+function getOutgoingValue(graph: Graph, key: NodeKey): number {
+  const node = graph.get(key);
+  if (!node) {
+    return 0;
+  }
+
+  let total = 0;
+  node.to.forEach((value, targetKey) => {
+    if (!isHiddenNodeKey(targetKey)) {
+      total += value ?? 0;
+    }
+  });
+  return total;
+}
+
+// Sum of a node's incoming link values, ignoring links from layout-only
+// hidden nodes. Unlike getNodeValue, this isn't root-position-dependent -
+// it's the node's actual incoming total regardless of where it sits.
+function getIncomingValue(graph: Graph, key: NodeKey): number {
+  let total = 0;
+  graph.forEach((data, sourceKey) => {
+    if (!isHiddenNodeKey(sourceKey)) {
+      total += data.to.get(key) ?? 0;
+    }
+  });
+  return total;
+}
+
 export function getNodeValue(
   graph: Graph,
   key: NodeKey,
@@ -1710,42 +1810,15 @@ export function getNodeValue(
 ): number {
   const resolvedLayersByNode =
     computedLayersByNode ?? getComputedNodeLayers(graph);
-  let nodeValue: number = 0;
 
   if ((resolvedLayersByNode.get(key) ?? 0) === 0) {
     // Look at outgoing links for root nodes
-    const node = graph.get(key);
-    if (node) {
-      node.to.forEach((value, targetKey) => {
-        if (isHiddenNodeKey(targetKey)) {
-          return;
-        }
-        nodeValue += value ?? 0;
-      });
-    }
-  } else {
-    graph.forEach((data, sourceKey) => {
-      if (isHiddenNodeKey(sourceKey)) {
-        return;
-      }
-      nodeValue += data.to.get(key) ?? 0;
-    });
-
-    // If the node is masked behind hidden nodes, use its visible outgoing flow.
-    if (nodeValue <= 0) {
-      nodeValue = 0;
-      const node = graph.get(key);
-      if (node) {
-        node.to.forEach((value, targetKey) => {
-          if (isHiddenNodeKey(targetKey)) {
-            return;
-          }
-          nodeValue += value;
-        });
-      }
-    }
+    return getOutgoingValue(graph, key);
   }
-  return nodeValue;
+
+  const incomingValue = getIncomingValue(graph, key);
+  // If the node is masked behind hidden nodes, use its visible outgoing flow.
+  return incomingValue <= 0 ? getOutgoingValue(graph, key) : incomingValue;
 }
 
 export function addPercentageLabels(graph: Graph): void {
@@ -2107,18 +2180,149 @@ export function cleanUpNodes(graph: Graph) {
   }
 }
 
+// Node keys that are synthetic placeholders (budget totals, income summary
+// buckets, etc.) rather than real entity ids, so they can't be turned into a
+// transaction filter.
+const NON_DRILLDOWN_NODE_KEYS: ReadonlySet<string> = new Set([
+  SpecialNodeKeys.ToBudget,
+  SpecialNodeKeys.Budgeted,
+  SpecialNodeKeys.LastMonthOverspent,
+  SpecialNodeKeys.ForNextMonth,
+  SpecialNodeKeys.FromPrevMonth,
+  SpecialNodeKeys.AvailableIncome,
+  SpecialNodeKeys.AllAccounts,
+]);
+
+// Category/CategoryGroup nodes are always the expense side and
+// IncomeCategory/IncomePayee nodes always the income side (see
+// createTransactionsGraph - the "isNegative" entries that would blur this
+// land on a separate, suffixed node that's excluded below). Account nodes
+// have no fixed direction: they can be a target for income links and a
+// source for expense links at once.
+const DRILLDOWN_BY_LAYER: Partial<
+  Record<
+    GraphLayer,
+    { field: SankeyNodeDrilldownField; direction?: 'inflow' | 'outflow' }
+  >
+> = {
+  [GraphLayers.Account]: { field: 'account' },
+  [GraphLayers.Category]: { field: 'category', direction: 'outflow' },
+  [GraphLayers.IncomeCategory]: { field: 'category', direction: 'inflow' },
+  [GraphLayers.CategoryGroup]: { field: 'group', direction: 'outflow' },
+  [GraphLayers.IncomePayee]: { field: 'payee', direction: 'inflow' },
+};
+
+function getNodeDrilldown(
+  key: NodeKey,
+  data: NodeData,
+  payeeCategoryIds: Map<NodeKey, string[]>,
+): SankeyNodeDrilldown | undefined {
+  const { type, isNegative, otherMembers } = data;
+  if (
+    NON_DRILLDOWN_NODE_KEYS.has(key) ||
+    key.endsWith(SpecialNodeKeys.HiddenSuffix) ||
+    key.endsWith(SpecialNodeKeys.NegativeSuffix) ||
+    // Synthetic "(No payee)" node - its key isn't a real payee id.
+    key.endsWith(SpecialNodeKeys.NoPayeeSuffix) ||
+    // `isNegative` nodes are budget-mode accounting placeholders (e.g. the
+    // "From {{category}}" overspend node, keyed by the category's own id
+    // but typed as an Account) rather than the real entity their key names.
+    isNegative
+  ) {
+    return undefined;
+  }
+
+  const mapping = DRILLDOWN_BY_LAYER[type];
+  if (!mapping) {
+    return undefined;
+  }
+
+  if (key.endsWith(SpecialNodeKeys.OtherSuffix)) {
+    // The bucket itself isn't a real entity - drill down into everything
+    // it absorbed instead.
+    if (!otherMembers || otherMembers.length === 0) {
+      return undefined;
+    }
+    return {
+      field: mapping.field,
+      id: otherMembers[0],
+      ids: otherMembers,
+      direction: mapping.direction,
+      ...getCategoryScope(mapping.field, otherMembers, payeeCategoryIds),
+    };
+  }
+
+  return {
+    field: mapping.field,
+    id: key,
+    direction: mapping.direction,
+    ...getCategoryScope(mapping.field, [key], payeeCategoryIds),
+  };
+}
+
+function getRefundCategoryDrilldown(
+  key: NodeKey,
+  data: NodeData,
+): SankeyNodeDrilldown | undefined {
+  if (
+    data.type !== GraphLayers.IncomeCategory ||
+    !key.endsWith(SpecialNodeKeys.NegativeSuffix)
+  ) {
+    return undefined;
+  }
+  return {
+    field: 'category',
+    id: key.slice(0, -SpecialNodeKeys.NegativeSuffix.length),
+    direction: 'inflow',
+  };
+}
+
+function getCategoryScope(
+  field: SankeyNodeDrilldownField,
+  payeeKeys: NodeKey[],
+  payeeCategoryIds: Map<NodeKey, string[]>,
+): Pick<SankeyNodeDrilldown, 'categoryIds'> {
+  if (field !== 'payee') {
+    return {};
+  }
+  const categoryIds = [
+    ...new Set(payeeKeys.flatMap(key => payeeCategoryIds.get(key) ?? [])),
+  ];
+  return categoryIds.length > 0 ? { categoryIds } : {};
+}
+
 export function convertToSankeyData(
   graph: Graph,
   toolTipInfoMap: TooltipInfoMap,
+  totalsGraph: Graph = graph,
+  payeeCategoryIds: Map<NodeKey, string[]> = new Map(),
 ): SankeyData {
-  const nodes = Array.from(graph, ([key, data]) => ({
-    key,
-    name: data.labelKey
-      ? t(data.labelKey, data.labelParams ?? {})
-      : (data.name ?? key),
-    percentageLabel: data.percentageLabel ?? '',
-    color: data.color ?? undefined,
-  }));
+  const nodes = Array.from(graph, ([key, data]) => {
+    const drilldown = getNodeDrilldown(key, data, payeeCategoryIds);
+    // Some synthetic placeholder nodes (e.g. AvailableIncome, the
+    // budget-mode overspend node) are typed as Account too, but aren't
+    // real accounts - getNodeDrilldown already excludes them from
+    // click-to-filter, so gate the in/out/net tooltip totals the same way.
+    // AllAccounts is the exception: with "Group accounts" on, it stands in
+    // for every real account, so it shows in/out/net totals for the grouped
+    // flows.
+    const showInOutTotals =
+      (data.type === GraphLayers.Account && Boolean(drilldown)) ||
+      key === SpecialNodeKeys.AllAccounts;
+
+    return {
+      key,
+      name: data.labelKey
+        ? t(data.labelKey, data.labelParams ?? {})
+        : (data.name ?? key),
+      percentageLabel: data.percentageLabel ?? '',
+      color: data.color ?? undefined,
+      drilldown,
+      incomingLinkDrilldown: getRefundCategoryDrilldown(key, data),
+      inflow: showInOutTotals ? getIncomingValue(totalsGraph, key) : undefined,
+      outflow: showInOutTotals ? getOutgoingValue(totalsGraph, key) : undefined,
+    };
+  });
   const links = Array.from(graph).flatMap(([key, data]) =>
     Array.from(data.to, ([targetKey, value]) => {
       const tooltipInfo = toolTipInfoMap.get(key)?.get(targetKey) ?? [];

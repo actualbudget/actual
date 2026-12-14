@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as db from '#server/db';
 
 import * as transfer from './transfer';
@@ -13,16 +12,15 @@ async function prepareDatabase() {
 }
 
 async function createTransaction(account: string, amount: number, extra = {}) {
-  const transaction = {
+  const id = await db.insertTransaction({
     id: null,
     account,
     amount,
     payee: await db.insertPayee({ name: 'Non-transfer ' + account }),
     date: '2017-01-01',
     ...extra,
-  };
-  transaction.id = await db.insertTransaction(transaction);
-  return await db.getTransaction(transaction.id);
+  });
+  return await db.getTransaction(id);
 }
 
 describe('Transfer', () => {

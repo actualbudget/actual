@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { theme } from '@actual-app/components/theme';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 
 import { Link } from '#components/common/Link';
 import { addNotification } from '#notifications/notificationsSlice';
@@ -31,7 +31,7 @@ export function DesktopLinkedNotes({
     e.preventDefault();
 
     if (isFilePath) {
-      if (isElectron()) {
+      if (Platform.isElectron) {
         // Open file in file manager
         window.Actual?.openInFileManager(url);
       } else {

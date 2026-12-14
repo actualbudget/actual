@@ -218,7 +218,7 @@ jobs:
 
   functional-ios-app:
     name: Functional iOS App
-    runs-on: xcode-27
+    runs-on: depot-macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -250,6 +250,47 @@ jobs:
         with:
           name: ios-app-test-results
           path: packages/mobile-client/build/ios-test-results.xcresult
+          retention-days: 30
+          overwrite: true
+
+  functional-android-app:
+    name: Functional Android App
+    # GitHub-hosted: the emulator needs KVM, which GitHub's Linux runners
+    # provide. Depot does not document it for its GitHub Actions runners.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      # The native apps ship their own web build variant, which the shared
+      # build-web artifact does not contain.
+      - name: Build mobile web bundle
+        run: yarn build:browser --mobile --skip-translations
+      # The Android project is compiled for Java 21; the runner defaults to 17.
+      - name: Use Java 21
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - name: Let the runner user use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Android app tests
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          script: yarn workspace mobile-client test:android
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: android-app-test-results
+          path: packages/mobile-client/android/app/build/reports/androidTests/
           retention-days: 30
           overwrite: true
 

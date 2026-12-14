@@ -28,10 +28,8 @@ import { theme } from '@actual-app/components/theme';
 import { tokens } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
-import {
-  isElectron,
-  isNonProductionEnvironment,
-} from '@actual-app/core/shared/environment';
+import { isNonProductionEnvironment } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import type {
   File,
   LocalFile,
@@ -520,7 +518,9 @@ function BudgetFileSelectionHeader({
           }}
         >
           {onRefresh && <RefreshButton onRefresh={onRefresh} />}
-          {isElectron() && <SettingsButton onOpenSettings={onOpenSettings} />}
+          {Platform.isElectron && (
+            <SettingsButton onOpenSettings={onOpenSettings} />
+          )}
         </View>
       )}
     </View>

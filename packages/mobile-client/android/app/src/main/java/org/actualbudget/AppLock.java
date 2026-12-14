@@ -7,6 +7,7 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,8 +25,9 @@ import androidx.lifecycle.Lifecycle;
 import java.util.function.Consumer;
 
 // Optional lock that asks for biometrics or the device PIN, pattern or
-// password before the app can be used: at launch and every time it returns
-// from the background. The setting lives in SharedPreferences rather than in
+// password before the app can be used: at launch and when it returns from
+// the background after more than a couple of minutes away, so that hopping to
+// another app and back does not ask again. The setting lives in SharedPreferences rather than in
 // the web app's storage so the lock is enforced here, before any of the web
 // app is shown.
 //
@@ -36,6 +38,8 @@ class AppLock {
 
     private static final String PREFERENCES = "AppLock";
     private static final String ENABLED_KEY = "appLockEnabled";
+    // How long the app can be in the background before it locks.
+    private static final long GRACE_PERIOD_MS = 2 * 60 * 1000;
 
     private final FragmentActivity activity;
     private final View webView;
@@ -48,6 +52,9 @@ class AppLock {
     // The system prompt is shown once each time the app comes to the
     // foreground; after it is cancelled the user has the Unlock button.
     private boolean shouldPromptWhenStarted = false;
+    // On the clock that keeps running while the device sleeps and that
+    // changing the date does not move.
+    private long stoppedAt = 0;
 
     // Created with the activity, so a cold launch starts out locked.
     AppLock(FragmentActivity activity, View webView) {
@@ -115,12 +122,17 @@ class AppLock {
     // Activity life cycle (called by MainActivity)
 
     void onStop() {
-        if (isEnabled()) {
+        stoppedAt = SystemClock.elapsedRealtime();
+        // Asks again on return if the app was left while still locked.
+        if (isLocked) {
             lock();
         }
     }
 
     void onStart() {
+        if (isEnabled() && !isLocked && SystemClock.elapsedRealtime() - stoppedAt >= GRACE_PERIOD_MS) {
+            lock();
+        }
         if (isLocked && shouldPromptWhenStarted) {
             shouldPromptWhenStarted = false;
             unlock();

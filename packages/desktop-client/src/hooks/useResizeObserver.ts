@@ -26,7 +26,7 @@ function getContentRect(el: Element): DOMRectReadOnly {
 export function useResizeObserver<T extends Element>(
   func: (contentRect: DOMRectReadOnly) => void,
   { measureOnAttach = false }: UseResizeObserverOptions = {},
-): (el: T) => void {
+): (el: T | null) => void {
   const observer = useRef<ResizeObserver | undefined>(undefined);
   const measure = useRef<((el: T) => void) | undefined>(undefined);
   measure.current = measureOnAttach
@@ -39,7 +39,7 @@ export function useResizeObserver<T extends Element>(
     });
   }
 
-  const elementRef = useCallback((el: T) => {
+  const elementRef = useCallback((el: T | null) => {
     observer.current?.disconnect();
     if (el) {
       measure.current?.(el);

@@ -1,6 +1,7 @@
 import { Command, Option } from 'commander';
 
 import { registerAccountsCommand } from './commands/accounts';
+import { registerAutomationsCommand } from './commands/automations';
 import { registerBudgetsCommand } from './commands/budgets';
 import { registerCategoriesCommand } from './commands/categories';
 import { registerCategoryGroupsCommand } from './commands/category-groups';
@@ -59,6 +60,7 @@ program
 
 registerAccountsCommand(program);
 registerBudgetsCommand(program);
+registerAutomationsCommand(program);
 registerCategoriesCommand(program);
 registerCategoryGroupsCommand(program);
 registerTransactionsCommand(program);

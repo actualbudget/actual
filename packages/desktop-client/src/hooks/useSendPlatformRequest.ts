@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { useEffect, useState } from 'react';
 
 import { send } from '@actual-app/core/platform/client/connection';
@@ -9,7 +8,9 @@ export function useSendPlatformRequest<K extends keyof Handlers>(
   args?: Parameters<Handlers[K]>[0],
   options?: { catchErrors?: boolean },
 ) {
-  const [data, setData] = useState<Awaited<ReturnType<Handlers[K]>>>(null);
+  const [data, setData] = useState<Awaited<ReturnType<Handlers[K]>> | null>(
+    null,
+  );
   const [isLoading, setIsLoading] = useState<boolean | null>(null);
 
   useEffect(() => {

@@ -11,7 +11,9 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Plugins that come from packages register themselves; the ones
         // written in this app are added here.
+        registerPlugin(ActualHapticsPlugin.class);
         registerPlugin(AppLockPlugin.class);
+        registerPlugin(ServerCertificatePlugin.class);
         super.onCreate(savedInstanceState);
         // There is no bridge when the device has no web view to show the app in.
         if (getBridge() != null) {

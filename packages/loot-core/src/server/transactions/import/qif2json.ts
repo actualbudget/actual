@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 type Division = {
   category?: string;
   subcategory?: string;
@@ -19,7 +18,7 @@ type QIFTransaction = {
   division?: Division[];
 };
 
-export function qif2json(qif, options: { dateFormat?: string } = {}) {
+export function qif2json(qif: string, options: { dateFormat?: string } = {}) {
   // Trim before dropping blank lines: in a CRLF file a blank line is a lone
   // "\r", which would otherwise reach the detail-code switch below.
   const lines = qif
@@ -27,10 +26,10 @@ export function qif2json(qif, options: { dateFormat?: string } = {}) {
     .map(l => l.trim())
     .filter(Boolean);
   let line = lines.shift();
-  const type = /!Type:([^$]*)$/.exec(line);
+  const type = line ? /!Type:([^$]*)$/.exec(line) : null;
   const data: {
     dateFormat: string | undefined;
-    type?;
+    type?: string;
     transactions: QIFTransaction[];
   } = {
     dateFormat: options.dateFormat,

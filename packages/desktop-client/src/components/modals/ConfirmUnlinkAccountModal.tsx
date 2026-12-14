@@ -5,6 +5,7 @@ import { Button } from '@actual-app/components/button';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { Paragraph } from '@actual-app/components/paragraph';
 import { View } from '@actual-app/components/view';
+import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import type { Modal as ModalType } from '#modals/modalsSlice';
@@ -35,7 +36,8 @@ export function ConfirmUnlinkAccountModal({
           <View style={{ lineHeight: 1.5 }}>
             <Paragraph>
               <Trans>
-                Are you sure you want to unlink <strong>{accountName}</strong>?
+                Are you sure you want to unlink{' '}
+                <strong>{{ accountName } as TransObjectLiteral}</strong>?
               </Trans>
             </Paragraph>
 

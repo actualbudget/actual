@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
@@ -30,6 +32,23 @@
                 <data android:scheme="actualbudget" />
             </intent-filter>
 
+            <!-- Files offered to "Open with Actual" (Files, mail apps, etc.).
+                 They reach the web app as a content URL; see
+                 useMobileAppUrlOpen. Android has no types for OFX and QFX
+                 files, so those are only offered when the app showing the
+                 file names one of the types below. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-ofx" />
+                <data android:mimeType="application/vnd.intu.qfx" />
+                <data android:mimeType="application/x-qfx" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -42,6 +61,9 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
     </application>
+
+    <!-- Remove the permission added by Capacitor Haptics; view haptic feedback does not require it. -->
+    <uses-permission android:name="android.permission.VIBRATE" tools:node="remove" />
 
     <!-- Permissions -->
 
