@@ -625,7 +625,9 @@ class AccountInternal extends PureComponent<
       await paged.refetchUpToRow(id, { field: 'date', order: 'desc' });
     }
 
-    const transaction = ungroupTransactions(paged.data).find(t => t.id === id);
+    const transaction = ungroupTransactions(paged.data ?? []).find(
+      t => t.id === id,
+    );
     if (
       transaction == null ||
       (transaction.reconciled && !this.state.showReconciled) ||
