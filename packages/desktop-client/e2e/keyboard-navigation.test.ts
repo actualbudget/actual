@@ -432,7 +432,7 @@ test.describe('Keyboard navigation', () => {
 
     test('escape in the add-new amount field exits the cell without discarding the row', async () => {
       const accountPage = await navigation.createAccount({
-        name: 'Test Add New Escape',
+        name: 'Escape In New Row',
         offBudget: false,
         balance: 100,
       });
