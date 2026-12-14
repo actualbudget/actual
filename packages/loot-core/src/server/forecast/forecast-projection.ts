@@ -40,7 +40,12 @@ type ProjectForecastDataParams = {
   futureOccurrences: ForecastScheduleOccurrence[];
   filterInfo: ForecastFilterInfo;
   dateContext: ForecastDateContext;
+  /** Unscheduled estimate per day, projected as one extra running total. */
+  estimatedByDay?: Record<string, number>;
 };
+
+/** Synthetic account that carries a line's unscheduled estimate. */
+export const FORECAST_ESTIMATE_ACCOUNT_ID = '__unscheduled_estimate__';
 
 function maxDate(...dates: string[]) {
   return dates.reduce((latest, current) =>
@@ -211,6 +216,28 @@ function buildAccountForecastDataPoints(
   });
 }
 
+function buildEstimateDataPoints(
+  estimatedByDay: Record<string, number>,
+  forecastDays: string[],
+): ForecastDataPoint[] {
+  let runningBalance = 0;
+
+  return forecastDays.map(day => {
+    const estimatedAmount = estimatedByDay[day] ?? 0;
+    runningBalance += estimatedAmount;
+
+    return {
+      date: day,
+      balance: runningBalance,
+      accountId: FORECAST_ESTIMATE_ACCOUNT_ID,
+      accountName: '',
+      recordedAmount: 0,
+      estimatedAmount,
+      transactions: [],
+    };
+  });
+}
+
 function calculateLowestBalance(
   dataPoints: ForecastDataPoint[],
   accounts: AccountWithComputedBalance[],
@@ -261,6 +288,7 @@ export function projectForecastData({
   futureOccurrences,
   filterInfo,
   dateContext,
+  estimatedByDay,
 }: ProjectForecastDataParams): Pick<
   ForecastResult,
   'dataPoints' | 'lowestBalance'
@@ -287,6 +315,11 @@ export function projectForecastData({
       dateContext.forecastDays,
     ),
   );
+  if (estimatedByDay && Object.keys(estimatedByDay).length > 0) {
+    dataPoints.push(
+      ...buildEstimateDataPoints(estimatedByDay, dateContext.forecastDays),
+    );
+  }
 
   dataPoints.sort((a, b) => a.date.localeCompare(b.date));
 
