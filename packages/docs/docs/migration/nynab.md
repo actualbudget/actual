@@ -176,7 +176,7 @@ Once you have the JSON file, proceed to [Import the JSON File](#import-the-json-
 ## Import the JSON File
 
 1. Open Actual
-2. Select the drop-down menu and **Switch file**
+2. Click the Actual logo next to the budget name in the sidebar
 3. Select **Import file**
 
    <img width="512" alt="The Import From dialog with the nYNAB option highlighted" src="/img/migrating/nynab-import-source@2x.webp" />

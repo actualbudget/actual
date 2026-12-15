@@ -18,7 +18,7 @@ You can add an account to your budget at any time, however when you first instal
 
 ![A new, empty budget with the Add account button in the middle of the accounts page](/img/accounts/accounts-add-account@2x.webp)
 
-You can also add an account using the `+ Add account` button in the sidebar.
+You can also add an account from the sidebar: click the **+** button next to the **Accounts** heading in the sidebar and choose **Add account**.
 
 Two successive screens will appear with boxes asking you to fill in a few options.
 
@@ -56,7 +56,7 @@ You can now see the account in the sidebar of Actual
 4. You need to select another account to transfer the existing balance to. Choose the account that you have moved funds to.
 5. Press **Close Account**
 
-You can still access this account under **Closed Accounts** in the sidebar, and even reopen it from the same actions menu.
+You can still access this account under **Closed** in the sidebar, and even reopen it from the same actions menu.
 
 **If you want to delete an account** even if it has existing balances, in the popup after selecting **Close Account**, click the **force close** at the bottom.
 

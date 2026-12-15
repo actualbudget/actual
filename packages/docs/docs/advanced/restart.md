@@ -14,7 +14,7 @@ Remember to [back up your budget](../backup-restore/backup.md) before making any
 
 ### Step 1: Delete All Transactions
 
-1. Click on _All Accounts_ in the left sidebar.
+1. Click on _Accounts_ in the left sidebar.
 2. Select all transactions by clicking the checkbox at the top of the list (or use the shortcut `Ctrl + A` on Windows or `Cmd + A` on Mac).
 3. Click on the lilac dropdown menu at the top of the transaction list and select **Delete**.
 

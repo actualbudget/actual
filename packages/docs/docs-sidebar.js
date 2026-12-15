@@ -16,6 +16,7 @@ const sidebars = {
   tourSidebar: [
     'tour/index',
     'tour/user-interface',
+    'tour/sidebar',
     'tour/budget',
     'tour/accounts',
     'tour/reports',
@@ -217,7 +218,6 @@ const sidebars = {
             'experimental/balance-forecast-report',
             'experimental/budget-analysis-report',
             'experimental/sankey-report',
-            'experimental/redesigned-sidebar',
           ],
         },
       ],

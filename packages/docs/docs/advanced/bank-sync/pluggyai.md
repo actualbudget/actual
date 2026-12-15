@@ -41,7 +41,7 @@ Please note, you will only be able to connect your account to meu.pluggy.ai whil
 
 Pluggy integration is experimental at this point, so before you can use it you need to enable it under Settings -> Advanced Settings -> Experimental Features -> Pluggy.ai Bank Sync
 
-1. In Actual, click **"+ Add account"** at the bottom of the sidebar.
+1. In Actual, click the **+** button next to the **Accounts** heading in the sidebar and choose **Add account**.
 
    <img width="240" alt="The sidebar with the Add account button at the bottom highlighted" src="/img/advanced/bank-sync/bank-sync-add-account@2x.webp" />
 
@@ -71,7 +71,7 @@ Pluggy integration is experimental at this point, so before you can use it you n
 
      <img width="297" alt="The account menu with Link account highlighted" src="/img/advanced/bank-sync/bank-sync-link-account-menu@2x.webp" />
 
-   - For a **new account**, click **"+ Add account"** in the sidebar, then **Set up bank sync**.
+   - For a **new account**, click the **+** button next to the **Accounts** heading in the sidebar, choose **Add account**, then **Set up bank sync**.
 
      <img width="240" alt="The sidebar with the Add account button at the bottom highlighted" src="/img/advanced/bank-sync/bank-sync-add-account@2x.webp" />
 

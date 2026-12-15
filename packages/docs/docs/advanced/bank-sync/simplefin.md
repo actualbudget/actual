@@ -31,7 +31,7 @@ Server Version 24.10.0 or higher are required for this feature.
 
    ![](/img/connecting-your-bank/connecting-your-bank-simplefin-04.webp)
 
-7. Back in Actual, click on "+ Add account" at the bottom of the sidebar.
+7. Back in Actual, click the **+** button next to the **Accounts** heading in the sidebar and choose **Add account**.
 
    <img width="240" alt="The sidebar with the Add account button at the bottom highlighted" src="/img/advanced/bank-sync/bank-sync-add-account@2x.webp" />
 
@@ -58,7 +58,7 @@ Budget-specific credentials take precedence over global credentials. Resetting t
 
      <img width="297" alt="The account menu with Link account highlighted" src="/img/advanced/bank-sync/bank-sync-link-account-menu@2x.webp" />
 
-   - **_To create a new account with bank syncing click on the '+ Add account' link in the left menu at the bottom, then click Set up bank sync_**
+   - **_To create a new account with bank syncing click the + button next to the Accounts heading in the sidebar, choose Add account, then click Set up bank sync_**
 
      <img width="240" alt="The sidebar with the Add account button at the bottom highlighted" src="/img/advanced/bank-sync/bank-sync-add-account@2x.webp" />
 
@@ -91,7 +91,7 @@ Budget-specific credentials take precedence over global credentials. Resetting t
 
 To reset your SimpleFIN setup token:
 
-1. Click "Add Account" in the sidebar.
+1. Click the **+** button next to the **Accounts** heading in the sidebar and choose **Add account**.
 
 2. Next to "Link bank account with SimpleFIN", click the three-dot menu button.
 
