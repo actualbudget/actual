@@ -1,7 +1,5 @@
 # Sankey Report
 
-<ExperimentalFeatureWarning issueId="1919" />
-
 ## What It Is
 
 The Sankey chart shows how money flows through your budget. You can follow income into your accounts, see how you’ve allocated money to categories, or trace spending back to individual accounts. The wider a flow, the more money it represents.
@@ -11,7 +9,7 @@ The chart has two main views.
 - **Spent** uses your transactions to show how money flows from payees and income categories through your accounts to category groups and categories. You can also include transfers between accounts.
 - **Budgeted** shows how much money you have available to budget and how you’ve allocated it across category groups and categories.
 
-![The Sankey report in Spent view, showing income flowing through accounts into category groups and categories](/img/experimental/sankey/sankey-report-overview.png)
+![The Sankey report in Spent view, showing income flowing through accounts into category groups and categories](/img/reports/sankey/sankey-report-overview.png)
 
 ## Display Options
 

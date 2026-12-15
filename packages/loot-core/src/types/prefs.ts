@@ -6,7 +6,6 @@ export type FeatureFlag =
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
-  | 'sankeyReport'
   | 'mobileCalculator'
   | 'nativeAppFeatures';
 
