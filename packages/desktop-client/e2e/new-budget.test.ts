@@ -1,0 +1,251 @@
+import type { Page, Request } from '@playwright/test';
+
+import { expect, test } from './fixtures';
+import { BudgetPage } from './page-models/budget-page';
+import { Navigation } from './page-models/navigation';
+
+const serverUrl = 'https://sync.example.test';
+
+type ServerRequests = {
+  uploads: Request[];
+  createdKeys: Request[];
+  accessGrants: unknown[];
+};
+
+// A sync server that takes whatever it is sent, and keeps what the new
+// budget page is meant to send it
+async function mockSyncServer(
+  page: Page,
+  { isMultiuser }: { isMultiuser: boolean },
+): Promise<ServerRequests> {
+  const requests: ServerRequests = {
+    uploads: [],
+    createdKeys: [],
+    accessGrants: [],
+  };
+  const loginMethod = isMultiuser ? 'openid' : 'password';
+
+  await page.context().route(`${serverUrl}/**`, async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    let data: unknown = {};
+
+    switch (path) {
+      case '/sync/sync':
+        await route.fulfill({
+          status: 503,
+          json: { status: 'error', reason: 'network-failure' },
+        });
+        return;
+      case '/account/needs-bootstrap':
+        data = {
+          bootstrapped: true,
+          multiuser: isMultiuser,
+          availableLoginMethods: [
+            { method: loginMethod, active: true, displayName: loginMethod },
+          ],
+        };
+        break;
+      case '/account/login-methods':
+        await route.fulfill({
+          json: { methods: [{ method: loginMethod, active: true }] },
+        });
+        return;
+      case '/account/validate':
+        data = {
+          validated: true,
+          userName: 'owner',
+          displayName: 'Owner',
+          userId: 'user-owner',
+          permission: 'ADMIN',
+          loginMethod,
+        };
+        break;
+      case '/sync/list-user-files':
+        data = [];
+        break;
+      case '/admin/users/':
+        // Answered as a bare list, not in the usual envelope
+        await route.fulfill({
+          json: [
+            {
+              id: 'user-owner',
+              userName: 'owner',
+              displayName: 'Owner',
+              enabled: true,
+              owner: true,
+              role: 'ADMIN',
+            },
+            {
+              id: 'user-alex',
+              userName: 'alex',
+              displayName: 'Alex',
+              enabled: true,
+              owner: false,
+              role: 'BASIC',
+            },
+            {
+              id: 'user-sam',
+              userName: 'sam',
+              displayName: 'Sam',
+              enabled: false,
+              owner: false,
+              role: 'BASIC',
+            },
+          ],
+        });
+        return;
+      case '/sync/upload-user-file':
+        requests.uploads.push(request);
+        await route.fulfill({ json: { status: 'ok', groupId: 'group-id' } });
+        return;
+      case '/sync/user-create-key':
+        requests.createdKeys.push(request);
+        break;
+      case '/admin/access/':
+        requests.accessGrants.push(request.postDataJSON());
+        break;
+      default:
+    }
+
+    await route.fulfill({ json: { status: 'ok', data } });
+  });
+
+  return requests;
+}
+
+async function openNewBudgetSetup(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start budgeting' }).waitFor();
+  await page.evaluate(async url => {
+    await window.$send('set-server-url', { url, validate: false });
+    await window.$send('subscribe-set-token', { token: 'test-session' });
+  }, serverUrl);
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Start budgeting' }).click();
+  await page.getByRole('heading', { name: 'New budget' }).waitFor();
+}
+
+async function createBudget(page: Page) {
+  await page.getByRole('button', { name: 'Create budget' }).click();
+  await new BudgetPage(page).waitFor();
+}
+
+test.describe('New budget on a sync server', () => {
+  let page: Page;
+
+  test.beforeEach(async ({ browser }) => {
+    // Tall enough for the whole page with its last section open
+    page = await browser.newPage({ viewport: { width: 1280, height: 1300 } });
+  });
+
+  test.afterEach(async () => {
+    await page?.close();
+  });
+
+  test('syncs the budget to the server unless told otherwise', async () => {
+    const requests = await mockSyncServer(page, { isMultiuser: false });
+    await openNewBudgetSetup(page);
+
+    const section = page.getByRole('button', { name: /Sync and security/ });
+    await expect(section).toContainText('Syncs to sync.example.test');
+    // Sharing is for servers with more than one user
+    await section.click();
+    await expect(page.getByText('Who can open this budget')).toHaveCount(0);
+
+    await createBudget(page);
+    expect(requests.uploads).toHaveLength(1);
+    expect(requests.createdKeys).toHaveLength(0);
+  });
+
+  test('keeps the budget on the device until it is asked to sync', async () => {
+    const requests = await mockSyncServer(page, { isMultiuser: false });
+    await openNewBudgetSetup(page);
+
+    const section = page.getByRole('button', { name: /Sync and security/ });
+    await section.click();
+    await page.getByLabel('Sync to the server').uncheck();
+    await expect(section).toContainText('Kept on this device only');
+    // Nothing reaches the server to be encrypted
+    await expect(page.getByLabel('End-to-end encryption')).toHaveCount(0);
+
+    await createBudget(page);
+    await expect(page.getByText('Sync disabled')).toBeVisible();
+    expect(requests.uploads).toHaveLength(0);
+
+    // Opened again, it is still left off the server, and is not nagged
+    // about being there
+    await page.reload();
+    await new BudgetPage(page).waitFor();
+    await expect(page.getByText('Sync disabled')).toBeVisible();
+    await expect(page.getByText('This file is not a cloud file')).toHaveCount(
+      0,
+    );
+    expect(requests.uploads).toHaveLength(0);
+
+    const settingsPage = await new Navigation(page).goToSettingsPage();
+    await settingsPage.goToSection('General');
+    const startSyncing = settingsPage.settings.getByRole('button', {
+      name: 'Start syncing',
+    });
+    await startSyncing.click();
+    await expect(startSyncing).toHaveCount(0);
+    expect(requests.uploads).toHaveLength(1);
+  });
+
+  test('encrypts the budget with the password it is given', async () => {
+    const requests = await mockSyncServer(page, { isMultiuser: false });
+    await openNewBudgetSetup(page);
+
+    const section = page.getByRole('button', { name: /Sync and security/ });
+    await section.click();
+    await page.getByLabel('End-to-end encryption').check();
+
+    // No budget is made while the password is missing
+    await page.getByRole('button', { name: 'Create budget' }).click();
+    await expect(
+      page.getByText('Enter a password to encrypt the budget with.'),
+    ).toBeVisible();
+    expect(requests.uploads).toHaveLength(0);
+
+    await page.getByLabel('Encryption password').fill('a password for it');
+    await expect(section).toContainText('Encrypted');
+    await expect(page).toMatchThemeScreenshots();
+
+    await createBudget(page);
+    expect(requests.createdKeys).toHaveLength(1);
+    // Once to put the budget on the server, once more encrypted
+    expect(requests.uploads).toHaveLength(2);
+    expect(requests.uploads[0].headers()['x-actual-encrypt-meta']).toBe(
+      undefined,
+    );
+    const { keyId } = requests.createdKeys[0].postDataJSON();
+    expect(
+      JSON.parse(requests.uploads[1].headers()['x-actual-encrypt-meta']).keyId,
+    ).toBe(keyId);
+  });
+
+  test('shares the budget with the users that are picked', async () => {
+    const requests = await mockSyncServer(page, { isMultiuser: true });
+    await openNewBudgetSetup(page);
+
+    const section = page.getByRole('button', { name: /Sync and security/ });
+    await section.click();
+    const users = page.getByRole('group', { name: 'Who can open this budget' });
+    // Not the owner, who has access anyway, nor a user who is disabled
+    await expect(users.getByRole('checkbox')).toHaveCount(1);
+    await users.getByLabel('Alex (alex)').check();
+    await expect(section).toContainText('Shared');
+    await expect(page).toMatchThemeScreenshots();
+
+    await createBudget(page);
+    expect(requests.uploads).toHaveLength(1);
+    expect(requests.accessGrants).toEqual([
+      {
+        fileId: requests.uploads[0].headers()['x-actual-file-id'],
+        userId: 'user-alex',
+      },
+    ]);
+  });
+});

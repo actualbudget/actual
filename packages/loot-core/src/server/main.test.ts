@@ -339,6 +339,108 @@ describe('Budgets', () => {
     );
     log.mockRestore();
   });
+
+  // Slow: each starts from the bundled database and brings it up to date.
+  // Kept last here: the tests above run close to their time limit, and take
+  // longer the more budgets have been loaded before them
+  describe('a new budget', { timeout: 30_000 }, () => {
+    const documentDir = fs.join(__dirname, '/../mocks/files/budgets');
+    let createdBudgetId: string | undefined;
+
+    beforeEach(() => {
+      fs._setDocumentDir(documentDir);
+      createdBudgetId = undefined;
+    });
+
+    afterEach(async () => {
+      await runHandler(handlers['close-budget']);
+      if (createdBudgetId) {
+        await fs.removeDirRecursively(fs.join(documentDir, createdBudgetId));
+      }
+    });
+
+    async function readMetadata(id: string) {
+      return JSON.parse(
+        await fs.readFile(fs.join(documentDir, id, 'metadata.json')),
+      );
+    }
+
+    test('starts with the preferences it is given', async () => {
+      const { id, error } = await runHandler(handlers['create-budget'], {
+        budgetName: '  Household  ',
+        syncedPrefs: {
+          budgetType: 'tracking',
+          numberFormat: 'dot-comma',
+          hideFraction: 'true',
+          dateFormat: 'dd/MM/yyyy',
+          firstDayOfWeekIdx: '1',
+        },
+      });
+      createdBudgetId = id;
+
+      expect(error).toBe(undefined);
+      expect(prefs.getPrefs().budgetName).toBe('Household');
+      expect(await runHandler(handlers['preferences/get'])).toMatchObject({
+        budgetType: 'tracking',
+        numberFormat: 'dot-comma',
+        hideFraction: 'true',
+        dateFormat: 'dd/MM/yyyy',
+        firstDayOfWeekIdx: '1',
+      });
+      // The spreadsheet, loaded as the default type, has followed
+      expect(sheet.get().meta().budgetType).toBe('tracking');
+    });
+
+    test('keeps the default type when given one that does not exist', async () => {
+      const { id, error } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        syncedPrefs: { budgetType: 'nonsense', dateFormat: 'dd/MM/yyyy' },
+      });
+      createdBudgetId = id;
+
+      expect(error).toBe(undefined);
+      const syncedPrefs = await runHandler(handlers['preferences/get']);
+      expect(syncedPrefs.budgetType).not.toBe('nonsense');
+      expect(syncedPrefs.dateFormat).toBe('dd/MM/yyyy');
+      expect(sheet.get().meta().budgetType).toBe('envelope');
+    });
+
+    test('is uploaded unless it is to stay on the device', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockResolvedValue(undefined);
+      try {
+        const { id } = await runHandler(handlers['create-budget'], {
+          budgetName: 'Household',
+        });
+        createdBudgetId = id;
+
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect((await readMetadata(id)).isLocalOnly).toBe(undefined);
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('stays on the device when asked to', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockResolvedValue(undefined);
+      try {
+        const { id, cloudFileId } = await runHandler(
+          handlers['create-budget'],
+          { budgetName: 'Household', isLocalOnly: true },
+        );
+        createdBudgetId = id;
+
+        expect(uploadSpy).not.toHaveBeenCalled();
+        expect(cloudFileId).toBe(undefined);
+        expect((await readMetadata(id)).isLocalOnly).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+  });
 });
 
 describe('Accounts', () => {

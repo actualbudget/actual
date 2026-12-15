@@ -1,0 +1,305 @@
+import React, { useEffect, useState } from 'react';
+import { Form } from 'react-aria-components';
+import { Trans, useTranslation } from 'react-i18next';
+
+import { Button, ButtonWithLoading } from '@actual-app/components/button';
+import { FormError } from '@actual-app/components/form-error';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
+import { InitialFocus } from '@actual-app/components/initial-focus';
+import { Input } from '@actual-app/components/input';
+import { styles } from '@actual-app/components/styles';
+import { theme } from '@actual-app/components/theme';
+import { spacing } from '@actual-app/components/tokens';
+import { View } from '@actual-app/components/view';
+import { send } from '@actual-app/core/platform/client/connection';
+import type { BudgetType } from '@actual-app/core/server/prefs';
+import { css } from '@emotion/css';
+
+import { createBudget } from '#budgetfiles/budgetfilesSlice';
+import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { useMultiuserEnabled } from '#components/ServerContext';
+import { FormatFields } from '#components/settings/FormatFields';
+import { SettingsGroup } from '#components/settings/SettingsGroup';
+import { useNavigate } from '#hooks/useNavigate';
+import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
+import { useDispatch } from '#redux';
+import { detectBudgetFormats } from '#util/budgetFormats';
+
+import { BudgetTypeChoice } from './createBudget/BudgetTypeChoice';
+import { SyncAndSecurityOptions } from './createBudget/SyncAndSecurityOptions';
+import type { BudgetServerOptions } from './createBudget/SyncAndSecurityOptions';
+
+/**
+ * Where a new budget is set up before it exists: its name, its type, how it
+ * writes numbers and dates, and what the sync server does with it. Every
+ * field starts on a value that can be kept, so creating takes one press.
+ */
+export function CreateBudget() {
+  const { t } = useTranslation();
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const { isNarrowWidth } = useResponsive();
+  const serverStatus = useSyncServerStatus();
+  const isMultiuserEnabled = useMultiuserEnabled();
+
+  const [budgetName, setBudgetName] = useState('');
+  const [hasSuggestedName, setHasSuggestedName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [budgetType, setBudgetType] = useState<BudgetType>('envelope');
+
+  // How the device's region writes them, where that can be told
+  const [detectedFormats] = useState(() =>
+    detectBudgetFormats(navigator.language),
+  );
+  const [numberFormat, setNumberFormat] = useState<string>(
+    detectedFormats.numberFormat,
+  );
+  const [isFractionHidden, setIsFractionHidden] = useState(false);
+  const [dateFormat, setDateFormat] = useState<string>(
+    detectedFormats.dateFormat,
+  );
+  const [firstDayOfWeekIdx, setFirstDayOfWeekIdx] = useState(
+    detectedFormats.firstDayOfWeekIdx,
+  );
+
+  const [serverOptions, setServerOptions] = useState<BudgetServerOptions>({
+    isSyncEnabled: true,
+    isEncryptionEnabled: false,
+    encryptionPassword: '',
+    userIdsWithAccess: [],
+  });
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isCreating, setIsCreating] = useState(false);
+
+  const defaultBudgetName = t('My Finances');
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function suggestName() {
+      // A name no other budget on this device has
+      const uniqueName = await send('unique-budget-name', {
+        name: defaultBudgetName,
+      }).catch(() => defaultBudgetName);
+      if (isCancelled) {
+        return;
+      }
+      setBudgetName(currentName =>
+        currentName === '' ? uniqueName : currentName,
+      );
+      setHasSuggestedName(true);
+    }
+
+    void suggestName();
+    return () => {
+      isCancelled = true;
+    };
+  }, [defaultBudgetName]);
+
+  async function validateName(name: string) {
+    const { valid, message } = await send('validate-budget-name', { name });
+    setNameError(
+      valid ? null : (message ?? t('Unknown error with budget name')),
+    );
+    return valid;
+  }
+
+  const hasServer = serverStatus !== 'no-server';
+  const hasServerCopy =
+    serverStatus === 'online' && serverOptions.isSyncEnabled;
+  const isEncrypting = hasServerCopy && serverOptions.isEncryptionEnabled;
+
+  async function onCreate() {
+    if (isCreating) {
+      return;
+    }
+
+    const name = budgetName.trim();
+    const isNameValid = await validateName(name);
+
+    const isPasswordMissing =
+      isEncrypting && serverOptions.encryptionPassword === '';
+    setPasswordError(
+      isPasswordMissing
+        ? t('Enter a password to encrypt the budget with.')
+        : null,
+    );
+
+    if (!isNameValid || isPasswordMissing) {
+      return;
+    }
+
+    setIsCreating(true);
+    try {
+      await dispatch(
+        createBudget({
+          budgetName: name,
+          syncedPrefs: {
+            budgetType,
+            numberFormat,
+            hideFraction: String(isFractionHidden),
+            dateFormat,
+            firstDayOfWeekIdx,
+          },
+          isLocalOnly: hasServer && !serverOptions.isSyncEnabled,
+          encryptionPassword: isEncrypting
+            ? serverOptions.encryptionPassword
+            : undefined,
+          userIdsWithAccess:
+            hasServerCopy && isMultiuserEnabled
+              ? serverOptions.userIdsWithAccess
+              : [],
+        }),
+      ).unwrap();
+    } catch {
+      // The store has told the user why, in a notification
+      setIsCreating(false);
+    }
+  }
+
+  const controlSize = isNarrowWidth ? 'extra-large' : 'large';
+
+  const nameInput = (
+    <Input
+      id="new-budget-name"
+      name="name"
+      size={controlSize}
+      value={budgetName}
+      maxLength={100}
+      autoComplete="off"
+      aria-invalid={nameError ? 'true' : undefined}
+      aria-describedby={nameError ? 'new-budget-name-error' : undefined}
+      onChangeValue={setBudgetName}
+      onUpdate={name => void validateName(name.trim())}
+    />
+  );
+
+  return (
+    <View
+      style={{
+        width: '100%',
+        maxWidth: 480,
+        // Kept clear of the window's drag area above and of the server bar
+        // below, which the fields would otherwise scroll under
+        marginTop: 20,
+        marginBottom: 'calc(25px + env(safe-area-inset-bottom))',
+        maxHeight: 'calc(100% - 45px - env(safe-area-inset-bottom))',
+        overflowY: 'auto',
+        // Room for the focus rings
+        padding: spacing.xs,
+      }}
+    >
+      {isNarrowWidth && (
+        <MobileBackButton
+          onPress={() => navigate('/')}
+          style={{
+            position: 'fixed',
+            top: 'calc(10px + env(safe-area-inset-top))',
+            left: 'calc(10px + env(safe-area-inset-left))',
+            margin: 0,
+            zIndex: 4000,
+          }}
+        />
+      )}
+
+      <Form
+        onSubmit={event => {
+          event.preventDefault();
+          void onCreate();
+        }}
+        className={css({
+          display: 'flex',
+          flexDirection: 'column',
+          flexShrink: 0,
+          gap: spacing.xl,
+        })}
+      >
+        <h1 style={{ ...styles.veryLargeText, margin: 0 }}>
+          <Trans>New budget</Trans>
+        </h1>
+
+        <View style={{ flexShrink: 0, gap: spacing.sm }}>
+          <label
+            htmlFor="new-budget-name"
+            style={{ ...styles.mediumText, fontWeight: 600 }}
+          >
+            <Trans>Name</Trans>
+          </label>
+          {isNarrowWidth ? (
+            nameInput
+          ) : (
+            // Focused again once the suggested name is in, to select it
+            <InitialFocus key={String(hasSuggestedName)}>
+              {nameInput}
+            </InitialFocus>
+          )}
+          {nameError && (
+            <View id="new-budget-name-error">
+              <FormError style={{ color: theme.errorText }}>
+                {nameError}
+              </FormError>
+            </View>
+          )}
+        </View>
+
+        <BudgetTypeChoice
+          budgetType={budgetType}
+          onBudgetTypeChange={setBudgetType}
+        />
+
+        <SettingsGroup
+          title={t('Formatting')}
+          description={t(
+            'Set from the region of this device. You can change these at any time in the settings.',
+          )}
+        >
+          <FormatFields
+            idPrefix="new-budget"
+            numberFormat={numberFormat}
+            isFractionHidden={isFractionHidden}
+            dateFormat={dateFormat}
+            firstDayOfWeekIdx={firstDayOfWeekIdx}
+            onNumberFormatChange={setNumberFormat}
+            onIsFractionHiddenChange={setIsFractionHidden}
+            onDateFormatChange={setDateFormat}
+            onFirstDayOfWeekIdxChange={setFirstDayOfWeekIdx}
+          />
+        </SettingsGroup>
+
+        <SyncAndSecurityOptions
+          options={serverOptions}
+          onOptionsChange={options => {
+            setServerOptions(options);
+            setPasswordError(null);
+          }}
+          passwordError={passwordError}
+        />
+
+        <View
+          style={{
+            flexShrink: 0,
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            gap: spacing.sm,
+          }}
+        >
+          <Button
+            size={controlSize}
+            style={isNarrowWidth ? { flex: 1 } : undefined}
+            onPress={() => navigate('/')}
+          >
+            <Trans>Cancel</Trans>
+          </Button>
+          <ButtonWithLoading
+            type="submit"
+            variant="primary"
+            size={controlSize}
+            isLoading={isCreating}
+            style={isNarrowWidth ? { flex: 1 } : undefined}
+          >
+            <Trans>Create budget</Trans>
+          </ButtonWithLoading>
+        </View>
+      </Form>
+    </View>
+  );
+}

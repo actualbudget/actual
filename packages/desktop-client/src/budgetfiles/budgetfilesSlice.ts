@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import type { InitialSyncedPrefs } from '@actual-app/core/server/budgetfiles/app';
 import type { RemoteFile } from '@actual-app/core/server/cloud-storage';
 import { getUnsafeZipMeta } from '@actual-app/core/shared/errors';
 import type { Budget } from '@actual-app/core/types/budget';
@@ -10,14 +11,17 @@ import { t } from 'i18next';
 
 import { resetApp, setAppState } from '#app/appSlice';
 import { closeModal, pushModal } from '#modals/modalsSlice';
+import { addNotification } from '#notifications/notificationsSlice';
 import { loadGlobalPrefs, loadPrefs } from '#prefs/prefsSlice';
 import { createAppAsyncThunk } from '#redux';
 import { signOut } from '#users/usersSlice';
 import {
+  getCreateKeyError,
   getDownloadError,
   getOpfsUnavailableError,
   getSyncError,
   getUnsafeZipError,
+  getUserAccessErrors,
 } from '#util/error';
 
 const sliceName = 'budgetfiles';
@@ -180,12 +184,29 @@ export const deleteBudget = createAppAsyncThunk(
 type CreateBudgetPayload = {
   testMode?: boolean;
   demoMode?: boolean;
+  budgetName?: string;
+  // Preferences the budget starts with, in place of the defaults
+  syncedPrefs?: InitialSyncedPrefs;
+  // Keep the budget on this device instead of uploading it to the server
+  isLocalOnly?: boolean;
+  // Encrypts the budget end-to-end once it is on the server
+  encryptionPassword?: string;
+  // On a multi-user server, the other users who may open the budget
+  userIdsWithAccess?: string[];
 };
 
 export const createBudget = createAppAsyncThunk(
   `${sliceName}/createBudget`,
   async (
-    { testMode = false, demoMode = false }: CreateBudgetPayload,
+    {
+      testMode = false,
+      demoMode = false,
+      budgetName,
+      syncedPrefs,
+      isLocalOnly = false,
+      encryptionPassword,
+      userIdsWithAccess = [],
+    }: CreateBudgetPayload,
     { dispatch },
   ) => {
     dispatch(
@@ -198,7 +219,102 @@ export const createBudget = createAppAsyncThunk(
     if (demoMode) {
       await send('create-demo-budget');
     } else {
-      await send('create-budget', { testMode });
+      const { error, cloudFileId } = await send('create-budget', {
+        testMode,
+        budgetName,
+        syncedPrefs,
+        isLocalOnly,
+      });
+
+      if (error) {
+        const describedName = budgetName ?? t('the new budget');
+        const message =
+          error === 'opfs-unavailable'
+            ? await describeOpfsUnavailable(describedName)
+            : getSyncError(error, describedName);
+        dispatch(setAppState({ loadingText: null }));
+        dispatch(
+          addNotification({
+            notification: {
+              type: 'error',
+              title: t('The budget could not be created'),
+              message,
+              sticky: true,
+            },
+          }),
+        );
+        throw new Error(message);
+      }
+
+      // The server-side choices need the budget to be on the server, and
+      // are made before the budget opens so that it opens as it was asked for
+      const hasEncryption = Boolean(encryptionPassword);
+      const hasUserAccess = userIdsWithAccess.length > 0;
+      if (cloudFileId) {
+        if (encryptionPassword) {
+          const { error: keyError } = await send('key-make', {
+            password: encryptionPassword,
+          });
+          if (keyError) {
+            dispatch(
+              addNotification({
+                notification: {
+                  type: 'warning',
+                  title: t('The budget was created without encryption'),
+                  message:
+                    getCreateKeyError(keyError) +
+                    ' ' +
+                    t('You can enable encryption in the settings.'),
+                  sticky: true,
+                },
+              }),
+            );
+          }
+        }
+
+        const accessErrors = new Set<string>();
+        for (const userId of userIdsWithAccess) {
+          const result = await send('access-add', {
+            fileId: cloudFileId,
+            userId,
+          });
+          if (result == null) {
+            accessErrors.add('unauthorized');
+          } else if ('error' in result && result.error) {
+            accessErrors.add(result.error);
+          }
+        }
+        if (accessErrors.size > 0) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'warning',
+                title: t('The budget could not be shared with everyone'),
+                message:
+                  [...accessErrors].map(getUserAccessErrors).join(' ') +
+                  ' ' +
+                  t('You can share it from the user menu, under User access.'),
+                sticky: true,
+              },
+            }),
+          );
+        }
+      } else if (!isLocalOnly && (hasEncryption || hasUserAccess)) {
+        dispatch(
+          addNotification({
+            notification: {
+              type: 'warning',
+              title: t('The budget is only on this device'),
+              message: t(
+                'It could not be uploaded to the server, so it was not ' +
+                  'encrypted or shared. You can set these up once it has ' +
+                  'been uploaded.',
+              ),
+              sticky: true,
+            },
+          }),
+        );
+      }
     }
 
     dispatch(closeModal());

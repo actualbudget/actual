@@ -116,6 +116,53 @@ test.describe('Onboarding', () => {
     await expect(accountPage.accountBalance).toHaveText('0.00');
   });
 
+  test('creates a budget with what is set on the setup page', async () => {
+    await configurationPage.openNewBudgetSetup();
+    await expect(page).toMatchThemeScreenshots();
+
+    const nameInput = page.getByLabel('Name', { exact: true });
+    await expect(nameInput).toHaveValue('My Finances');
+    await nameInput.fill('Household');
+    await page.getByText('Tracking budgeting', { exact: true }).click();
+    await expect(
+      page.getByRole('radio', { name: /Tracking budgeting/ }),
+    ).toBeChecked();
+    await page.getByRole('button', { name: 'MM/DD/YYYY' }).click();
+    await page.getByRole('button', { name: 'DD.MM.YYYY' }).click();
+
+    const budgetPage = await configurationPage.createBudget();
+    await expect(budgetPage.budgetTable).toBeVisible();
+    await expect(page.getByText('Household', { exact: true })).toBeVisible();
+
+    const settingsPage = await navigation.goToSettingsPage();
+    await settingsPage.goToSection('General');
+    await expect(
+      settingsPage.settings.getByRole('button', { name: 'DD.MM.YYYY' }),
+    ).toBeVisible();
+    await expect(settingsPage.switchBudgetTypeButton).toHaveText(
+      'Switch to envelope budgeting',
+    );
+  });
+
+  test('does not create a budget with a name that is taken', async () => {
+    const budgetPage = await configurationPage.startFresh();
+    await expect(budgetPage.budgetTable).toBeVisible();
+    await page.evaluate(() => window.$send('close-budget'));
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Create new file' }).click();
+    const nameInput = page.getByLabel('Name', { exact: true });
+    // Suggested so as not to clash with the first budget
+    await expect(nameInput).toHaveValue('My Finances 1');
+
+    await nameInput.fill('My Finances');
+    await page.getByRole('button', { name: 'Create budget' }).click();
+    await expect(page.getByText('"My Finances" already exists')).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'New budget' }),
+    ).toBeVisible();
+  });
+
   test('navigates back to start page by clicking on "no server" in an empty budget file', async () => {
     const budgetPage = await configurationPage.startFresh();
 

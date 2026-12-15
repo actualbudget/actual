@@ -1,0 +1,84 @@
+import {
+  defaultBudgetFormats,
+  detectBudgetFormats,
+  detectDateFormat,
+  detectFirstDayOfWeek,
+  detectNumberFormat,
+} from './budgetFormats';
+
+describe('detectDateFormat', () => {
+  it.each([
+    ['en-US', 'MM/dd/yyyy'],
+    ['en-GB', 'dd/MM/yyyy'],
+    ['fr-FR', 'dd/MM/yyyy'],
+    ['de-DE', 'dd.MM.yyyy'],
+    ['nl-NL', 'dd-MM-yyyy'],
+    ['sv-SE', 'yyyy-MM-dd'],
+  ])('uses the format %s writes dates in', (locale, expected) => {
+    expect(detectDateFormat(locale)).toBe(expected);
+  });
+
+  it.each([
+    // 2001/02/03
+    ['ja-JP', 'yyyy-MM-dd'],
+    // 2001. 02. 03.
+    ['hu-HU', 'yyyy-MM-dd'],
+  ])(
+    'keeps the field order of %s where its separator is not supported',
+    (locale, expected) => {
+      expect(detectDateFormat(locale)).toBe(expected);
+    },
+  );
+
+  it('falls back to the default for a locale it cannot read', () => {
+    expect(detectDateFormat('not a locale')).toBe(
+      defaultBudgetFormats.dateFormat,
+    );
+  });
+});
+
+describe('detectNumberFormat', () => {
+  it.each([
+    ['en-US', 'comma-dot'],
+    ['en-GB', 'comma-dot'],
+    ['de-DE', 'dot-comma'],
+    ['fr-FR', 'space-comma'],
+    ['sv-SE', 'space-comma'],
+    ['de-CH', 'apostrophe-dot'],
+    ['en-IN', 'comma-dot-in'],
+  ])('uses the separators of %s', (locale, expected) => {
+    expect(detectNumberFormat(locale)).toBe(expected);
+  });
+
+  it('falls back to the default for a locale it cannot read', () => {
+    expect(detectNumberFormat('not a locale')).toBe(
+      defaultBudgetFormats.numberFormat,
+    );
+  });
+});
+
+describe('detectFirstDayOfWeek', () => {
+  it.each([
+    ['en-US', '0'],
+    ['en-GB', '1'],
+    ['de-DE', '1'],
+    // A language alone: Germany is its likely region
+    ['de', '1'],
+  ])('uses the first day of the week of %s', (locale, expected) => {
+    expect(detectFirstDayOfWeek(locale)).toBe(expected);
+  });
+
+  it('falls back to Sunday for a locale it cannot read', () => {
+    expect(detectFirstDayOfWeek('not a locale')).toBe('0');
+  });
+});
+
+describe('detectBudgetFormats', () => {
+  it('gives every format for a locale', () => {
+    expect(detectBudgetFormats('de-DE')).toEqual({
+      dateFormat: 'dd.MM.yyyy',
+      numberFormat: 'dot-comma',
+      firstDayOfWeekIdx: '1',
+    });
+  });
+});

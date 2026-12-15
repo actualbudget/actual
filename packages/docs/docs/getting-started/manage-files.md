@@ -11,7 +11,22 @@ These instructions relate exclusively to the desktop application
 ### Desktop
 
 - On the desktop app, go to the file management screen from the **File** > **Open file…** menu item, or press <Key mod="cmd" k="o" />.
-- Click **Create new file**.
+- Click **Create new file**. This opens the **New budget** page.
+- Give the file a name and check the settings Actual has filled in for you, then click **Create budget**.
+
+### New Budget Settings
+
+The **New budget** page lets you set up a file before it is created. Every setting starts with a value you can keep, and you can change all of them later in **Settings**.
+
+- **Name**: what the file is called in your file list.
+- **Budget type**: [envelope budgeting](./envelope-budgeting.md) or [tracking budgeting](./tracking-budget.md).
+- **Formatting**: how numbers and dates are written, and which day the week starts on. Actual fills these in from the region of your device.
+
+If you are connected to a [sync server](./sync.md), the **Sync and security** section has a few more options:
+
+- **Sync to the server**: turn this off to keep the file on this device only. You can start syncing it later from the **Security** section of the **General** settings.
+- **End-to-end encryption**: set a password to [encrypt the file](./sync.md#end-to-end-encryption) before it is sent to the server.
+- **Who can open this budget**: on a server with [multi-user support](../config/multi-user.md), choose which other users can open the file.
 
 ## Deleting a File
 

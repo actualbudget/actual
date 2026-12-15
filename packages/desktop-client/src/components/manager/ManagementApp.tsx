@@ -27,6 +27,7 @@ import { loggedIn } from '#users/usersSlice';
 
 import { BudgetFileSelection } from './BudgetFileSelection';
 import { ConfigServer } from './ConfigServer';
+import { CreateBudget } from './CreateBudget';
 import { ServerURL } from './ServerURL';
 import { Bootstrap } from './subscribe/Bootstrap';
 import { ChangePassword } from './subscribe/ChangePassword';
@@ -123,6 +124,7 @@ export function ManagementApp() {
                 <Route path="/config-server" element={<ConfigServer />} />
 
                 <Route path="/change-password" element={<ChangePassword />} />
+                <Route path="/new-budget" element={<CreateBudget />} />
                 {files && files.length > 0 ? (
                   <Route path="/" element={<BudgetFileSelection />} />
                 ) : (

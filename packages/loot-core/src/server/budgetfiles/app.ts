@@ -26,7 +26,7 @@ import { resetFormulaPreferencesCache } from '#server/formulas/bootstrap';
 import { handleBudgetImport } from '#server/importers';
 import type { ImportableBudgetType } from '#server/importers';
 import { app as mainApp } from '#server/main-app';
-import { mutator } from '#server/mutators';
+import { mutator, runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 import { getServer } from '#server/server-config';
 import * as sheet from '#server/sheet';
@@ -49,6 +49,7 @@ import {
 } from '#server/util/budget-name';
 import * as Platform from '#shared/platform';
 import type { Budget } from '#types/budget';
+import type { SyncedPrefs } from '#types/prefs';
 
 import {
   loadBackup as _loadBackup,
@@ -60,6 +61,21 @@ import {
 
 const DEMO_BUDGET_ID = '_demo-budget';
 const TEST_BUDGET_ID = '_test-budget';
+
+// The synced preferences a budget can be given as it is created. Any other
+// is set from inside the budget
+const INITIAL_SYNCED_PREFS = [
+  'budgetType',
+  'numberFormat',
+  'hideFraction',
+  'dateFormat',
+  'firstDayOfWeekIdx',
+] as const satisfies ReadonlyArray<keyof SyncedPrefs>;
+
+export type InitialSyncedPrefs = Pick<
+  SyncedPrefs,
+  (typeof INITIAL_SYNCED_PREFS)[number]
+>;
 
 export type BudgetFileHandlers = {
   'validate-budget-name': typeof handleValidateBudgetName;
@@ -522,17 +538,71 @@ async function duplicateBudget({
   return newId;
 }
 
+async function applyInitialSyncedPrefs(syncedPrefs: InitialSyncedPrefs = {}) {
+  const entries = INITIAL_SYNCED_PREFS.flatMap(id => {
+    const value = syncedPrefs[id];
+    if (typeof value !== 'string' || value === '') {
+      return [];
+    }
+    if (
+      id === 'budgetType' &&
+      !prefs.BUDGET_TYPES.some(budgetType => budgetType === value)
+    ) {
+      return [];
+    }
+    return [{ id, value }];
+  });
+
+  if (entries.length === 0) {
+    return;
+  }
+
+  // Written the way an import writes: they are part of the new file, with
+  // nothing queued for a server the file has not reached yet
+  const previousMode = setSyncingMode('import');
+  try {
+    await runMutator(async () => {
+      for (const entry of entries) {
+        await db.update('preferences', entry);
+      }
+    });
+  } finally {
+    setSyncingMode(previousMode);
+  }
+
+  resetFormulaPreferencesCache();
+
+  // The spreadsheet was loaded as the default type
+  const budgetType = entries.find(entry => entry.id === 'budgetType')?.value;
+  if (budgetType) {
+    await budget.setType(budgetType);
+  }
+}
+
 async function createBudget({
   budgetName,
   avoidUpload,
   testMode,
   testBudgetId,
+  syncedPrefs,
+  isLocalOnly,
 }: {
   budgetName?: Budget['name'];
   avoidUpload?: boolean;
   testMode?: boolean;
   testBudgetId?: Budget['name'];
-} = {}) {
+  /** Preferences the budget starts with, in place of the defaults. */
+  syncedPrefs?: InitialSyncedPrefs;
+  /** Keep the budget on this device: it is not uploaded, nor synced later. */
+  isLocalOnly?: boolean;
+} = {}): Promise<{
+  error?: Awaited<ReturnType<typeof _loadBudget>>['error'];
+  id?: Budget['id'];
+  // Set when the budget reached the server
+  cloudFileId?: Budget['cloudFileId'];
+}> {
+  budgetName = budgetName?.trim();
+
   let id;
   if (testMode) {
     budgetName = budgetName || 'Test Budget';
@@ -564,7 +634,10 @@ async function createBudget({
   // Create the initial prefs file
   await fs.writeFile(
     fs.join(budgetDir, 'metadata.json'),
-    JSON.stringify(prefs.getDefaultPrefs(id, budgetName)),
+    JSON.stringify({
+      ...prefs.getDefaultPrefs(id, budgetName),
+      ...(isLocalOnly ? { isLocalOnly: true } : {}),
+    }),
   );
 
   // Load it in
@@ -574,7 +647,10 @@ async function createBudget({
     return { error };
   }
 
-  if (!avoidUpload && !testMode) {
+  // Before the upload, so that the file reaches the server with them
+  await applyInitialSyncedPrefs(syncedPrefs);
+
+  if (!avoidUpload && !testMode && !isLocalOnly) {
     try {
       await cloudStorage.upload();
     } catch {
@@ -587,7 +663,7 @@ async function createBudget({
     await createTestBudget(mainApp.handlers);
   }
 
-  return {};
+  return { id, cloudFileId: prefs.getPrefs()?.cloudFileId };
 }
 
 async function importBudget({
@@ -841,7 +917,11 @@ async function _loadBudget(id: Budget['id']): Promise<{
     if (id === DEMO_BUDGET_ID) {
       setSyncingMode('disabled');
     } else {
-      if (getServer()) {
+      // A budget chosen to stay on this device is left off the server
+      // until it is uploaded, which gives it its `cloudFileId`
+      const { isLocalOnly, cloudFileId } = prefs.getPrefs();
+      const isKeptLocal = Boolean(isLocalOnly) && !cloudFileId;
+      if (getServer() && !isKeptLocal) {
         setSyncingMode('enabled');
       } else {
         setSyncingMode('disabled');
