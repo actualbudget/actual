@@ -1,14 +1,18 @@
 import { useEffect, useEffectEvent } from 'react';
 
 import { listen, send } from '@actual-app/core/platform/client/connection';
+import * as monthUtils from '@actual-app/core/shared/months';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
 import type {
   ForecastSeries,
   ForecastSource,
   ForecastUnscheduledEstimate,
+  ForecastUnscheduledEstimateRequest,
 } from '@actual-app/core/types/models/forecast';
 import type { ServerEvents } from '@actual-app/core/types/server-events';
 import { useQuery } from '@tanstack/react-query';
+
+import { calculateTimeRange } from '#components/reports/reportRanges';
 
 type UseBalanceForecastParams = {
   accountIds?: string[];
@@ -18,7 +22,7 @@ type UseBalanceForecastParams = {
   endDate: string;
   includeAccountlessSchedules?: boolean;
   source?: ForecastSource;
-  unscheduledEstimate?: ForecastUnscheduledEstimate;
+  unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
   enabled?: boolean;
 };
 
@@ -119,7 +123,34 @@ export function buildBalanceForecastSeriesRequests(
       conditions: line.conditions,
       conditionsOp: line.conditionsOp,
       includeAccountlessSchedules: line.accounts === undefined,
-      unscheduledEstimate: line.unscheduledEstimate,
+      unscheduledEstimate: buildUnscheduledEstimateRequest(
+        line.unscheduledEstimate,
+      ),
     }),
   }));
+}
+
+/** Resolve a stored estimate's range, which may be live, to concrete days. */
+export function buildUnscheduledEstimateRequest(
+  estimate: ForecastUnscheduledEstimate | undefined,
+): ForecastUnscheduledEstimateRequest | undefined {
+  if (estimate?.mode !== 'average') {
+    return estimate;
+  }
+  if (!estimate.timeFrame) {
+    return undefined;
+  }
+
+  const [start, end] = calculateTimeRange(estimate.timeFrame);
+  return {
+    mode: 'average',
+    startDate: monthUtils.isValidYearMonth(start)
+      ? monthUtils.firstDayOfMonth(start)
+      : start,
+    endDate: monthUtils.isValidYearMonth(end)
+      ? monthUtils.lastDayOfMonth(end)
+      : end,
+    conditions: estimate.conditions,
+    conditionsOp: estimate.conditionsOp,
+  };
 }

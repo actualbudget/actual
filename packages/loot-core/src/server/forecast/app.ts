@@ -11,7 +11,7 @@ import type { RuleConditionEntity } from '#types/models';
 import type {
   ForecastResult,
   ForecastSource,
-  ForecastUnscheduledEstimate,
+  ForecastUnscheduledEstimateRequest,
 } from '#types/models/forecast';
 
 import {
@@ -22,7 +22,11 @@ import type {
   AccountWithComputedBalance,
   DbAccountForRules,
 } from './forecast-accounts';
-import { buildFilterInfo, getTransactions } from './forecast-filters';
+import {
+  buildFilterInfo,
+  getEstimateHistoryTransactions,
+  getTransactions,
+} from './forecast-filters';
 import {
   buildForecastDateContext,
   createEmptyForecastResult,
@@ -45,7 +49,7 @@ export type ForecastRequestParams = {
   endDate?: string;
   includeAccountlessSchedules?: boolean;
   source?: ForecastSource;
-  unscheduledEstimate?: ForecastUnscheduledEstimate;
+  unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
 };
 
 function createUnassignedForecastAccount(): AccountWithComputedBalance {
@@ -149,10 +153,24 @@ export async function generateForecast({
       getNormalizedSchedules(),
       getTransactions(accountIdsToQuery, filterInfo),
       db.getAccounts(),
-      estimate?.mode === 'lookback'
+      estimate?.mode === 'average'
         ? getScheduleLinkedTransactionIds()
         : new Set<string>(),
     ]);
+  // Only an average with its own filters needs a separate query.
+  const estimateCandidates =
+    estimate?.mode === 'average' && estimate.conditions?.length
+      ? await getEstimateHistoryTransactions({
+          accountIds: accountIdsToQuery,
+          lineFilterInfo: filterInfo,
+          estimateFilterInfo: buildFilterInfo(
+            estimate.conditions,
+            estimate.conditionsOp,
+          ).filterInfo,
+          startDate: estimate.startDate,
+          endDate: estimate.endDate,
+        })
+      : transactions;
   const schedules = includeUnassigned
     ? schedulesRaw
     : schedulesRaw.filter(
@@ -176,14 +194,14 @@ export async function generateForecast({
     ruleAccountsById,
     await getPostedScheduleTransactions(schedules),
   );
-  const today = new Date();
+  const todayString = format(new Date(), 'yyyy-MM-dd');
   const resolvedEstimate = resolveUnscheduledEstimate({
     estimate,
-    transactions,
+    historyTransactions: transactions,
+    candidates: estimateCandidates,
     scheduleLinkedIds,
-    currentMonth: format(today, 'yyyy-MM'),
+    today: todayString,
   });
-  const todayString = format(today, 'yyyy-MM-dd');
   const { dataPoints, lowestBalance } = projectForecastData({
     accounts,
     transactions,
@@ -220,7 +238,7 @@ export type ForecastHandlers = {
     endDate?: string;
     includeAccountlessSchedules?: boolean;
     source?: ForecastSource;
-    unscheduledEstimate?: ForecastUnscheduledEstimate;
+    unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
   }) => Promise<ForecastResult>;
 };
 

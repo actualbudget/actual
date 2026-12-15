@@ -623,6 +623,11 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                 forecast.unscheduledEstimate,
               ]),
             )}
+            estimateDateRangeBounds={{
+              // Averages look back, so only past and current months apply.
+              allMonths: allMonths.filter(month => month.name <= currentMonth),
+              earliestTransaction,
+            }}
             onChange={setSeries}
           />
         )}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  MAX_LOOKBACK_MONTHS,
+  countMonthsInRange,
   normalizeUnscheduledEstimate,
   resolveUnscheduledEstimate,
   spreadMonthlyAmount,
@@ -13,16 +13,23 @@ function sumValues(values: Record<string, number>) {
 }
 
 describe('normalizeUnscheduledEstimate', () => {
-  it('rounds manual amounts and clamps look-back months', () => {
+  it('rounds manual amounts and fills in average filter defaults', () => {
     expect(
       normalizeUnscheduledEstimate({ mode: 'manual', monthlyAmount: -1000.4 }),
     ).toEqual({ mode: 'manual', monthlyAmount: -1000 });
     expect(
-      normalizeUnscheduledEstimate({ mode: 'lookback', months: 0 }),
-    ).toEqual({ mode: 'lookback', months: 1 });
-    expect(
-      normalizeUnscheduledEstimate({ mode: 'lookback', months: 100 }),
-    ).toEqual({ mode: 'lookback', months: MAX_LOOKBACK_MONTHS });
+      normalizeUnscheduledEstimate({
+        mode: 'average',
+        startDate: '2024-01-01',
+        endDate: '2024-02-29',
+      }),
+    ).toEqual({
+      mode: 'average',
+      startDate: '2024-01-01',
+      endDate: '2024-02-29',
+      conditions: [],
+      conditionsOp: 'and',
+    });
   });
 
   it('drops missing or invalid settings', () => {
@@ -30,6 +37,33 @@ describe('normalizeUnscheduledEstimate', () => {
     expect(
       normalizeUnscheduledEstimate({ mode: 'manual', monthlyAmount: NaN }),
     ).toBeUndefined();
+    expect(
+      normalizeUnscheduledEstimate({
+        mode: 'average',
+        startDate: '2024-02',
+        endDate: '2024-02-29',
+      }),
+    ).toBeUndefined();
+    expect(
+      normalizeUnscheduledEstimate({
+        mode: 'average',
+        startDate: '2024-03-01',
+        endDate: '2024-02-01',
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe('countMonthsInRange', () => {
+  it('counts complete months as whole months', () => {
+    expect(countMonthsInRange('2024-01-01', '2024-06-30')).toBe(6);
+  });
+
+  it('counts partial months by their share of days', () => {
+    expect(countMonthsInRange('2024-03-01', '2024-03-10')).toBeCloseTo(10 / 31);
+    expect(countMonthsInRange('2024-01-17', '2024-02-29')).toBeCloseTo(
+      15 / 31 + 1,
+    );
   });
 });
 
@@ -71,25 +105,36 @@ describe('spreadMonthlyAmount', () => {
 });
 
 describe('resolveUnscheduledEstimate', () => {
+  const history = [{ date: '2023-01-01' }];
+  const base = {
+    historyTransactions: history,
+    scheduleLinkedIds: new Set<string>(),
+    today: '2024-03-10',
+  };
+
   it('passes a manual amount through', () => {
     expect(
       resolveUnscheduledEstimate({
+        ...base,
         estimate: { mode: 'manual', monthlyAmount: -50_000 },
-        transactions: [],
-        scheduleLinkedIds: new Set(),
-        currentMonth: '2024-03',
+        candidates: [],
       }),
     ).toEqual({ monthlyAmount: -50_000 });
   });
 
-  it('averages unscheduled activity over complete months before today', () => {
+  it('averages unscheduled activity over the chosen range', () => {
     const result = resolveUnscheduledEstimate({
-      estimate: { mode: 'lookback', months: 2 },
-      transactions: [
-        { id: 'old', amount: -999_999, date: '2023-12-31' },
+      ...base,
+      estimate: {
+        mode: 'average',
+        startDate: '2024-01-01',
+        endDate: '2024-02-29',
+      },
+      candidates: [
+        { id: 'before', amount: -999_999, date: '2023-12-31' },
         { id: 'jan', amount: -30_000, date: '2024-01-15' },
         { id: 'feb', amount: -50_000, date: '2024-02-10' },
-        { id: 'current-month', amount: -999_999, date: '2024-03-02' },
+        { id: 'after', amount: -999_999, date: '2024-03-02' },
         {
           id: 'scheduled',
           amount: -999_999,
@@ -110,40 +155,74 @@ describe('resolveUnscheduledEstimate', () => {
         },
       ],
       scheduleLinkedIds: new Set(['parent']),
-      currentMonth: '2024-03',
     });
 
     expect(result).toEqual({
       monthlyAmount: -40_000,
-      lookback: { months: 2, fromMonth: '2024-01', toMonth: '2024-02' },
+      average: {
+        startDate: '2024-01-01',
+        endDate: '2024-02-29',
+        months: 2,
+        total: -80_000,
+        transactionIds: ['jan', 'feb'],
+      },
     });
   });
 
-  it('only averages months that have history', () => {
+  it('stops at today and weighs the partial month by its days', () => {
     const result = resolveUnscheduledEstimate({
-      estimate: { mode: 'lookback', months: 6 },
-      transactions: [
-        { id: 'jan', amount: -30_000, date: '2024-01-15' },
-        { id: 'feb', amount: -50_000, date: '2024-02-10' },
+      ...base,
+      estimate: {
+        mode: 'average',
+        startDate: '2024-02-01',
+        endDate: '2024-03-31',
+      },
+      candidates: [
+        { id: 'feb', amount: -29_000, date: '2024-02-10' },
+        { id: 'march', amount: -10_000, date: '2024-03-05' },
+        { id: 'future', amount: -999_999, date: '2024-03-20' },
       ],
-      scheduleLinkedIds: new Set(),
-      currentMonth: '2024-03',
     });
 
-    expect(result).toEqual({
-      monthlyAmount: -40_000,
-      lookback: { months: 2, fromMonth: '2024-01', toMonth: '2024-02' },
+    expect(result?.average).toMatchObject({
+      endDate: '2024-03-10',
+      total: -39_000,
+      transactionIds: ['feb', 'march'],
+    });
+    expect(result?.average?.months).toBeCloseTo(1 + 10 / 31);
+    expect(result?.monthlyAmount).toBe(Math.round(-39_000 / (1 + 10 / 31)));
+  });
+
+  it('starts at the first transaction of the line', () => {
+    const result = resolveUnscheduledEstimate({
+      ...base,
+      historyTransactions: [{ date: '2024-02-01' }, { date: '2024-02-20' }],
+      estimate: {
+        mode: 'average',
+        startDate: '2023-09-01',
+        endDate: '2024-02-29',
+      },
+      candidates: [{ id: 'feb', amount: -50_000, date: '2024-02-20' }],
+    });
+
+    expect(result).toMatchObject({
+      monthlyAmount: -50_000,
+      average: { startDate: '2024-02-01', months: 1 },
     });
   });
 
-  it('resolves to zero without any complete month of history', () => {
+  it('resolves to zero without history in the range', () => {
     expect(
       resolveUnscheduledEstimate({
-        estimate: { mode: 'lookback', months: 3 },
-        transactions: [{ id: 'now', amount: -100, date: '2024-03-02' }],
-        scheduleLinkedIds: new Set(),
-        currentMonth: '2024-03',
+        ...base,
+        historyTransactions: [],
+        estimate: {
+          mode: 'average',
+          startDate: '2024-01-01',
+          endDate: '2024-02-29',
+        },
+        candidates: [],
       }),
-    ).toMatchObject({ monthlyAmount: 0, lookback: { months: 0 } });
+    ).toMatchObject({ monthlyAmount: 0, average: { months: 0 } });
   });
 });

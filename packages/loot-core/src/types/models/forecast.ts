@@ -1,3 +1,4 @@
+import type { TimeFrame } from './dashboard';
 import type { RuleConditionEntity } from './rule';
 
 export type ForecastSource = 'schedules' | 'tracking-budget';
@@ -8,7 +9,25 @@ export type ForecastSource = 'schedules' | 'tracking-budget';
  */
 export type ForecastUnscheduledEstimate =
   | { mode: 'manual'; monthlyAmount: number }
-  | { mode: 'lookback'; months: number };
+  | {
+      mode: 'average';
+      /** Past range to average; live modes move forward over time. */
+      timeFrame: TimeFrame;
+      /** Narrow the line's transactions further for the average. */
+      conditions?: RuleConditionEntity[];
+      conditionsOp?: 'and' | 'or';
+    };
+
+/** An estimate as sent to the server, with its range resolved to days. */
+export type ForecastUnscheduledEstimateRequest =
+  | { mode: 'manual'; monthlyAmount: number }
+  | {
+      mode: 'average';
+      startDate: string;
+      endDate: string;
+      conditions?: RuleConditionEntity[];
+      conditionsOp?: 'and' | 'or';
+    };
 
 export type ForecastSeries = {
   id: string;
@@ -68,6 +87,14 @@ export type ForecastResult = {
 
 export type ResolvedForecastUnscheduledEstimate = {
   monthlyAmount: number;
-  /** Complete months averaged by a look-back estimate. */
-  lookback?: { months: number; fromMonth: string; toMonth: string };
+  average?: {
+    /** Range actually averaged, after clipping to history and today. */
+    startDate: string;
+    endDate: string;
+    /** Months covered; a partial month counts by its share of days. */
+    months: number;
+    total: number;
+    /** Transactions included in the total. */
+    transactionIds: string[];
+  };
 };

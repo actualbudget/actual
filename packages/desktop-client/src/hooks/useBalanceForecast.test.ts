@@ -2,6 +2,7 @@ import {
   clearServer,
   initServer,
 } from '@actual-app/core/platform/client/connection';
+import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   ForecastResult,
   ForecastSeries,
@@ -14,6 +15,7 @@ import { TestProviders } from '#mocks';
 import {
   buildBalanceForecastRequest,
   buildBalanceForecastSeriesRequests,
+  buildUnscheduledEstimateRequest,
   useBalanceForecastSeries,
 } from './useBalanceForecast';
 
@@ -148,11 +150,16 @@ describe('buildBalanceForecastSeriesRequests', () => {
           unscheduledEstimate: { mode: 'manual', monthlyAmount: -50_000 },
         },
         {
-          id: 'lookback',
-          name: 'Look-back',
+          id: 'average',
+          name: 'Average',
           conditions: [],
           conditionsOp: 'and',
-          unscheduledEstimate: { mode: 'lookback', months: 6 },
+          unscheduledEstimate: {
+            mode: 'average',
+            timeFrame: { start: '2026-01', end: '2026-06', mode: 'static' },
+            conditions: [{ field: 'payee', op: 'isNot', value: 'employer' }],
+            conditionsOp: 'and',
+          },
         },
         { id: 'none', name: 'None', conditions: [], conditionsOp: 'and' },
       ],
@@ -160,10 +167,47 @@ describe('buildBalanceForecastSeriesRequests', () => {
     );
     expect(result.map(({ request }) => request.unscheduledEstimate)).toEqual([
       { mode: 'manual', monthlyAmount: -50_000 },
-      { mode: 'lookback', months: 6 },
+      {
+        mode: 'average',
+        startDate: '2026-01-01',
+        endDate: '2026-06-30',
+        conditions: [{ field: 'payee', op: 'isNot', value: 'employer' }],
+        conditionsOp: 'and',
+      },
       undefined,
     ]);
     expect(result[2].request).not.toHaveProperty('unscheduledEstimate');
+  });
+
+  it('resolves a live average range to days ending in the current month', () => {
+    const currentMonth = monthUtils.currentMonth();
+    expect(
+      buildUnscheduledEstimateRequest({
+        mode: 'average',
+        timeFrame: {
+          start: monthUtils.subMonths(currentMonth, 5),
+          end: currentMonth,
+          mode: 'sliding-window',
+        },
+      }),
+    ).toEqual({
+      mode: 'average',
+      startDate: monthUtils.firstDayOfMonth(
+        monthUtils.subMonths(currentMonth, 5),
+      ),
+      endDate: monthUtils.lastDayOfMonth(currentMonth),
+      conditions: undefined,
+      conditionsOp: undefined,
+    });
+  });
+
+  it('passes day ranges through unchanged', () => {
+    expect(
+      buildUnscheduledEstimateRequest({
+        mode: 'average',
+        timeFrame: { start: '2026-02-10', end: '2026-03-05', mode: 'static' },
+      }),
+    ).toMatchObject({ startDate: '2026-02-10', endDate: '2026-03-05' });
   });
 
   it('leaves tracking forecasts as one whole-budget forecast', () => {

@@ -3,22 +3,19 @@ import { getDaysInMonth } from 'date-fns';
 import * as monthUtils from '#shared/months';
 import type { TransactionEntity } from '#types/models';
 import type {
-  ForecastUnscheduledEstimate,
+  ForecastUnscheduledEstimateRequest,
   ResolvedForecastUnscheduledEstimate,
 } from '#types/models/forecast';
-
-export const DEFAULT_LOOKBACK_MONTHS = 6;
-export const MAX_LOOKBACK_MONTHS = 24;
 
 type EstimateHistoryTransaction = Pick<
   TransactionEntity,
   'id' | 'amount' | 'date' | 'schedule' | 'parent_id' | 'starting_balance_flag'
 >;
 
-/** Drop unusable settings and keep amounts and month counts whole. */
+/** Drop unusable settings and keep amounts whole. */
 export function normalizeUnscheduledEstimate(
-  estimate: ForecastUnscheduledEstimate | undefined,
-): ForecastUnscheduledEstimate | undefined {
+  estimate: ForecastUnscheduledEstimateRequest | undefined,
+): ForecastUnscheduledEstimateRequest | undefined {
   if (estimate?.mode === 'manual') {
     const monthlyAmount = Math.round(estimate.monthlyAmount);
     return Number.isFinite(monthlyAmount)
@@ -26,34 +23,63 @@ export function normalizeUnscheduledEstimate(
       : undefined;
   }
 
-  if (estimate?.mode === 'lookback') {
-    const months = Math.round(estimate.months);
-    return Number.isFinite(months)
-      ? {
-          mode: 'lookback',
-          months: Math.min(MAX_LOOKBACK_MONTHS, Math.max(1, months)),
-        }
-      : undefined;
+  if (estimate?.mode === 'average') {
+    const { startDate, endDate, conditions, conditionsOp } = estimate;
+    if (
+      typeof startDate !== 'string' ||
+      typeof endDate !== 'string' ||
+      !monthUtils.isValidYearMonthDay(startDate) ||
+      !monthUtils.isValidYearMonthDay(endDate) ||
+      startDate > endDate
+    ) {
+      return undefined;
+    }
+    return {
+      mode: 'average',
+      startDate,
+      endDate,
+      conditions: conditions ?? [],
+      conditionsOp: conditionsOp ?? 'and',
+    };
   }
 
   return undefined;
 }
 
+/** Count the months between two days; a partial month counts by its days. */
+export function countMonthsInRange(startDate: string, endDate: string) {
+  let months = 0;
+  for (const month of monthUtils.rangeInclusive(startDate, endDate)) {
+    const firstDay = monthUtils.firstDayOfMonth(month);
+    const lastDay = monthUtils.lastDayOfMonth(month);
+    const from = startDate > firstDay ? startDate : firstDay;
+    const to = endDate < lastDay ? endDate : lastDay;
+    months +=
+      (monthUtils.differenceInCalendarDays(to, from) + 1) /
+      getDaysInMonth(monthUtils.parseDate(firstDay));
+  }
+  return months;
+}
+
 /**
- * Resolve the monthly amount to project. A look-back estimate averages the net
- * of transactions not linked to a schedule over the complete months before
- * `currentMonth`, starting no earlier than the first month with history.
+ * Resolve the monthly amount to project. An average estimate sums the
+ * candidates not linked to a schedule within its range, clipped to the line's
+ * history and to today, and divides by the months that range covers.
  */
 export function resolveUnscheduledEstimate({
   estimate,
-  transactions,
+  historyTransactions,
+  candidates,
   scheduleLinkedIds,
-  currentMonth,
+  today,
 }: {
-  estimate: ForecastUnscheduledEstimate | undefined;
-  transactions: EstimateHistoryTransaction[];
+  estimate: ForecastUnscheduledEstimateRequest | undefined;
+  /** All of the line's transactions; only used to find where history starts. */
+  historyTransactions: Array<Pick<TransactionEntity, 'date'>>;
+  /** Transactions that may count towards the average. */
+  candidates: EstimateHistoryTransaction[];
   scheduleLinkedIds: ReadonlySet<string>;
-  currentMonth: string;
+  today: string;
 }): ResolvedForecastUnscheduledEstimate | undefined {
   const normalized = normalizeUnscheduledEstimate(estimate);
   if (!normalized) {
@@ -64,33 +90,35 @@ export function resolveUnscheduledEstimate({
     return { monthlyAmount: normalized.monthlyAmount };
   }
 
-  const toMonth = monthUtils.subMonths(currentMonth, 1);
-  let fromMonth = monthUtils.subMonths(currentMonth, normalized.months);
-  const earliestDate = transactions.reduce<string | null>(
+  const earliestDate = historyTransactions.reduce<string | null>(
     (earliest, tx) =>
       earliest === null || tx.date < earliest ? tx.date : earliest,
     null,
   );
-  if (
-    earliestDate === null ||
-    monthUtils.monthFromDate(earliestDate) > toMonth
-  ) {
+  const startDate =
+    earliestDate !== null && earliestDate > normalized.startDate
+      ? earliestDate
+      : normalized.startDate;
+  const endDate = normalized.endDate < today ? normalized.endDate : today;
+  if (earliestDate === null || startDate > endDate) {
     return {
       monthlyAmount: 0,
-      lookback: { months: 0, fromMonth: currentMonth, toMonth },
+      average: {
+        startDate: normalized.startDate,
+        endDate,
+        months: 0,
+        total: 0,
+        transactionIds: [],
+      },
     };
   }
-  if (monthUtils.monthFromDate(earliestDate) > fromMonth) {
-    fromMonth = monthUtils.monthFromDate(earliestDate);
-  }
 
-  const firstDay = monthUtils.firstDayOfMonth(fromMonth);
-  const lastDay = monthUtils.lastDayOfMonth(toMonth);
   let total = 0;
-  for (const tx of transactions) {
+  const transactionIds: string[] = [];
+  for (const tx of candidates) {
     if (
-      tx.date < firstDay ||
-      tx.date > lastDay ||
+      tx.date < startDate ||
+      tx.date > endDate ||
       tx.starting_balance_flag ||
       tx.schedule ||
       scheduleLinkedIds.has(tx.id) ||
@@ -99,12 +127,13 @@ export function resolveUnscheduledEstimate({
       continue;
     }
     total += tx.amount;
+    transactionIds.push(tx.id);
   }
 
-  const months = monthUtils.rangeInclusive(fromMonth, toMonth).length;
+  const months = countMonthsInRange(startDate, endDate);
   return {
     monthlyAmount: Math.round(total / months),
-    lookback: { months, fromMonth, toMonth },
+    average: { startDate, endDate, months, total, transactionIds },
   };
 }
 

@@ -4,7 +4,6 @@ import { Button } from '@actual-app/components/button';
 import { Input } from '@actual-app/components/input';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { RuleConditionEntity } from '@actual-app/core/types/models';
 import type {
   ForecastSeries,
   ResolvedForecastUnscheduledEstimate,
@@ -16,12 +15,16 @@ import { FilterButton } from '#components/filters/FiltersMenu';
 import { useAccounts } from '#hooks/useAccounts';
 
 import { MAX_FORECAST_SERIES } from './balanceForecastSeries';
+import { applyFilterUpdate } from './forecastFilterUpdate';
+import type { ForecastFilterChange } from './forecastFilterUpdate';
 import { ForecastSeriesKey } from './ForecastSeriesKey';
 import { ForecastUnscheduledEstimateEditor } from './ForecastUnscheduledEstimateEditor';
+import type { EstimateDateRangeBounds } from './ForecastUnscheduledEstimateEditor';
 
 export function ForecastSeriesEditor({
   series,
   resolvedEstimates,
+  estimateDateRangeBounds,
   onChange,
 }: {
   series: ForecastSeries[];
@@ -30,6 +33,7 @@ export function ForecastSeriesEditor({
     string,
     ResolvedForecastUnscheduledEstimate | undefined
   >;
+  estimateDateRangeBounds: EstimateDateRangeBounds;
   onChange: (series: ForecastSeries[]) => void;
 }) {
   const { t } = useTranslation();
@@ -81,28 +85,12 @@ export function ForecastSeriesEditor({
             <FilterButton
               compact={false}
               hover={false}
-              onApply={(
-                filter:
-                  | RuleConditionEntity
-                  | {
-                      conditions: RuleConditionEntity[];
-                      conditionsOp: 'and' | 'or';
-                    }
-                  | null,
-              ) => {
-                if (filter === null) {
-                  updateLine(line.id, { conditions: [] });
-                } else if ('conditions' in filter) {
-                  updateLine(line.id, {
-                    conditions: filter.conditions,
-                    conditionsOp: filter.conditionsOp,
-                  });
-                } else {
-                  updateLine(line.id, {
-                    conditions: [...line.conditions, filter],
-                  });
-                }
-              }}
+              onApply={(filter: ForecastFilterChange) =>
+                updateLine(
+                  line.id,
+                  applyFilterUpdate(line.conditions, line.conditionsOp, filter),
+                )
+              }
             />
             <Button
               variant="bare"
@@ -139,14 +127,6 @@ export function ForecastSeriesEditor({
               </Button>
             </View>
           )}
-          <ForecastUnscheduledEstimateEditor
-            lineId={line.id}
-            estimate={line.unscheduledEstimate}
-            resolved={resolvedEstimates?.[line.id]}
-            onChange={unscheduledEstimate =>
-              updateLine(line.id, { unscheduledEstimate })
-            }
-          />
           {line.conditions.length ? (
             <AppliedFilters
               conditions={line.conditions}
@@ -174,6 +154,18 @@ export function ForecastSeriesEditor({
               <Trans>No transaction filters</Trans>
             </span>
           )}
+          <ForecastUnscheduledEstimateEditor
+            lineId={line.id}
+            lineName={
+              line.name.trim() || t('Line {{number}}', { number: index + 1 })
+            }
+            estimate={line.unscheduledEstimate}
+            resolved={resolvedEstimates?.[line.id]}
+            dateRangeBounds={estimateDateRangeBounds}
+            onChange={unscheduledEstimate =>
+              updateLine(line.id, { unscheduledEstimate })
+            }
+          />
         </View>
       ))}
       <View
