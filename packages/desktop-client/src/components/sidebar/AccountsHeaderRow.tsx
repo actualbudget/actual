@@ -93,7 +93,7 @@ export function AccountsHeaderRow({
         isToggledOn={isSearchOpen}
         onPress={onToggleSearch}
       />
-      <View innerRef={addButtonRef}>
+      <View innerRef={addButtonRef} data-testid="sidebar-add-account">
         <SidebarIconButton
           Icon={SvgAdd}
           label={t('Add account or group')}

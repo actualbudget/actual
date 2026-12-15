@@ -4,6 +4,7 @@ import { getClock, Timestamp } from '@actual-app/crdt';
 import * as db from '#server/db';
 import { app } from '#server/main-app';
 import { runMutator } from '#server/mutators';
+import * as requests from '#server/post';
 import * as prefs from '#server/prefs';
 import * as sheet from '#server/sheet';
 import * as mockSyncServer from '#server/tests/mockSyncServer';
@@ -78,9 +79,36 @@ describe('Sync', () => {
     }
   });
 
+  it('reports a budget that was never uploaded without contacting the server', async () => {
+    // A local budget has neither a cloud file id nor a group id
+    void prefs.loadPrefs();
+
+    const postBinary = vi.spyOn(requests, 'postBinary');
+    const errorEvents: unknown[] = [];
+    const onSync = event => {
+      if (event.type === 'error') {
+        errorEvents.push(event);
+      }
+    };
+    app.events.on('sync', onSync);
+
+    try {
+      const result = await fullSync();
+
+      expect(result).toMatchObject({ error: { reason: 'file-not-found' } });
+      expect(errorEvents).toEqual([
+        { type: 'error', subtype: 'file-not-found' },
+      ]);
+      expect(postBinary).not.toHaveBeenCalled();
+    } finally {
+      app.events.off('sync', onSync);
+      postBinary.mockRestore();
+    }
+  });
+
   it('should send messages to the server', async () => {
     void prefs.loadPrefs();
-    void prefs.savePrefs({ groupId: 'group' });
+    void prefs.savePrefs({ cloudFileId: 'file', groupId: 'group' });
 
     let timestamp = Timestamp.send();
     await sendMessages([
@@ -119,7 +147,7 @@ describe('Sync', () => {
 
   it('should resend old messages to the server', async () => {
     void prefs.loadPrefs();
-    void prefs.savePrefs({ groupId: 'group' });
+    void prefs.savePrefs({ cloudFileId: 'file', groupId: 'group' });
 
     global.stepForwardInTime(Date.parse('2018-11-13T13:20:00.000Z'));
 
@@ -157,7 +185,7 @@ describe('Sync', () => {
 
   it('should send a large backlog to the server in batches', async () => {
     void prefs.loadPrefs();
-    void prefs.savePrefs({ groupId: 'group' });
+    void prefs.savePrefs({ cloudFileId: 'file', groupId: 'group' });
 
     // Another client already synced a message to the server
     await mockSyncServer.handlers['/sync/sync'](
@@ -242,6 +270,7 @@ describe('Sync', () => {
   it('should sync multiple clients', async () => {
     void prefs.loadPrefs();
     void prefs.savePrefs({
+      cloudFileId: 'file',
       groupId: 'group',
       lastSyncedTimestamp: Timestamp.zero.toString(),
     });
@@ -408,6 +437,7 @@ function registerBudgetMonths(months) {
 async function asSecondClient(func) {
   void prefs.loadPrefs();
   void prefs.savePrefs({
+    cloudFileId: 'file',
     groupId: 'group',
     lastSyncedTimestamp: Timestamp.zero.toString(),
   });
@@ -416,6 +446,7 @@ async function asSecondClient(func) {
 
   await global.emptyDatabase()();
   void prefs.savePrefs({
+    cloudFileId: 'file',
     groupId: 'group',
     lastSyncedTimestamp: Timestamp.zero.toString(),
   });
@@ -596,7 +627,7 @@ describe('Sync projections', () => {
 describe('Sync account balance cells', () => {
   test('recomputes account totals and group subtotals when transactions sync', async () => {
     void prefs.loadPrefs();
-    void prefs.savePrefs({ groupId: 'group' });
+    void prefs.savePrefs({ cloudFileId: 'file', groupId: 'group' });
     await sheet.loadSpreadsheet(db);
 
     const spreadsheet = sheet.get();

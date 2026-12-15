@@ -2,6 +2,15 @@ import { cleanRemittanceArray } from '#app-enablebanking/services/enablebanking-
 
 import type { IEnableBankingBank } from './bank.interface';
 
+const EPOCH_PLACEHOLDER_DATE = '1970-01-01';
+
+function usableDate(date?: string | null): string | undefined {
+  if (!date || date === EPOCH_PLACEHOLDER_DATE) {
+    return undefined;
+  }
+  return date;
+}
+
 const IntegrationBank: IEnableBankingBank = {
   matches() {
     return true;
@@ -14,9 +23,9 @@ const IntegrationBank: IEnableBankingBank = {
     const transactionId =
       effectiveTx.entry_reference || effectiveTx.transaction_id || '';
     const bookingDate =
-      effectiveTx.booking_date ||
-      effectiveTx.value_date ||
-      effectiveTx.transaction_date ||
+      usableDate(effectiveTx.booking_date) ||
+      usableDate(effectiveTx.value_date) ||
+      usableDate(effectiveTx.transaction_date) ||
       '';
     const valueDate = effectiveTx.value_date;
 

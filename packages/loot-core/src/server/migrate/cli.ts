@@ -1,5 +1,4 @@
 #!/usr/bin/env node --trace-warnings
-// @ts-strict-ignore
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -7,6 +6,7 @@ import yargs from 'yargs';
 
 import { logger } from '#platform/server/log';
 import * as sqlite from '#platform/server/sqlite';
+import type { Database } from '#platform/server/sqlite';
 
 import {
   getAppliedMigrations,
@@ -43,7 +43,7 @@ function getDatabase() {
   return sqlite.openDatabase(argv.db);
 }
 
-function create(migrationName) {
+function create(migrationName: string) {
   const migrationsDir = getMigrationsDir();
   const ts = Date.now();
   const up = path.resolve(migrationsDir, ts + '_' + migrationName + '.sql');
@@ -51,7 +51,7 @@ function create(migrationName) {
   fs.writeFileSync(up, 'BEGIN TRANSACTION;\n\nCOMMIT;', 'utf8');
 }
 
-async function list(db) {
+async function list(db: Database) {
   const migrationsDir = getMigrationsDir();
   const applied = await getAppliedMigrations(db);
   const all = await getMigrationList(migrationsDir);
@@ -69,7 +69,12 @@ const cmd = argv._[0];
 void withMigrationsDir(argv.m || getMigrationsDir(), async () => {
   switch (cmd) {
     case 'reset':
-      fs.unlinkSync(argv.db);
+      const dbPath = argv.db;
+      if (dbPath == null || dbPath === '') {
+        logger.log('Must pass the database to reset with --db');
+        process.exit(1);
+      }
+      fs.unlinkSync(dbPath);
       const initSql = fs.readFileSync(
         path.join(__dirname, '../../../src/server/sql/init.sql'),
         'utf8',

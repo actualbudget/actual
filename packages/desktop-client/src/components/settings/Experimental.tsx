@@ -26,9 +26,6 @@ type FeatureToggleProps = {
   children: ReactNode;
   feedbackLink?: string;
   note?: ReactNode;
-  isSubFeature?: boolean;
-  subFeatures?: ReactNode;
-  onDisable?: () => void;
 };
 
 function FeatureToggle({
@@ -38,9 +35,6 @@ function FeatureToggle({
   error,
   children,
   note,
-  isSubFeature = false,
-  subFeatures,
-  onDisable,
 }: FeatureToggleProps) {
   const enabled = useFeatureFlag(flagName);
   const [_, setFlagPref] = useSyncedPref(`flags.${flagName}`);
@@ -50,7 +44,6 @@ function FeatureToggle({
     <SettingsRow
       htmlFor={id}
       title={children}
-      isNested={isSubFeature}
       description={
         (note || (disableToggle && error)) && (
           <FeatureDetails note={note} error={disableToggle ? error : null} />
@@ -63,18 +56,13 @@ function FeatureToggle({
             checked={enabled}
             onChange={() => {
               setFlagPref(String(!enabled));
-              if (enabled) {
-                onDisable?.();
-              }
             }}
             disabled={disableToggle}
             style={{ marginRight: 0 }}
           />
         </FeatureControl>
       }
-    >
-      {subFeatures}
-    </SettingsRow>
+    />
   );
 }
 
@@ -159,10 +147,6 @@ function ServerFeatureToggle({
 
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
-  const goalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const [, setGoalTemplatesUIPref] = useSyncedPref(
-    'flags.goalTemplatesUIEnabled',
-  );
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
@@ -176,18 +160,7 @@ export function ExperimentalFeatures() {
     >
       <FeatureToggle
         flag="goalTemplatesEnabled"
-        onDisable={() => setGoalTemplatesUIPref('false')}
-        subFeatures={
-          goalTemplatesEnabled && (
-            <FeatureToggle
-              flag="goalTemplatesUIEnabled"
-              feedbackLink="https://github.com/actualbudget/actual/issues/7692"
-              isSubFeature
-            >
-              <Trans>Budget automations UI</Trans>
-            </FeatureToggle>
-          )
-        }
+        feedbackLink="https://github.com/actualbudget/actual/issues/7692"
       >
         <Trans>Goal templates</Trans>
       </FeatureToggle>
@@ -220,12 +193,6 @@ export function ExperimentalFeatures() {
         feedbackLink="https://github.com/actualbudget/actual/issues/8255"
       >
         <Trans>Mobile calculator</Trans>
-      </FeatureToggle>
-      <FeatureToggle
-        flag="newSidebarUI"
-        feedbackLink="https://github.com/actualbudget/actual/issues/9007"
-      >
-        <Trans>Redesigned sidebar</Trans>
       </FeatureToggle>
       <FeatureToggle
         flag="sankeyReport"

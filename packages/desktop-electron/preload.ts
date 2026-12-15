@@ -105,6 +105,14 @@ contextBridge.exposeInMainWorld('Actual', {
     return ipcRenderer.invoke('set-document-dir', directory);
   },
 
+  getRejectedServerCertificate: (url: string) => {
+    return ipcRenderer.invoke('get-rejected-server-certificate', url);
+  },
+
+  trustServerCertificate: (url: string, fingerprint: string) => {
+    return ipcRenderer.invoke('trust-server-certificate', url, fingerprint);
+  },
+
   reload: async () => {
     throw new Error('Reload not implemented in electron app');
   },

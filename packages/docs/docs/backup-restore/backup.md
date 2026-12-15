@@ -24,5 +24,6 @@ You can export your data from Actual at any time. To do so:
 
 This will force a backup to be created right now. Do this if you are going to do something that you might want to revert later (and don't want to use [undo](../getting-started/tips-tricks.md#undo-redo)).
 
-- Select the **File > Load Backup…** menu item
-- Click **Backup Now**
+- Click **Settings** in the sidebar
+- Scroll down to the **Data** section and click **Load backup**
+- Click **Back up now**
