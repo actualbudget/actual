@@ -176,16 +176,21 @@ export function CreateBudget() {
   return (
     <View
       style={{
-        width: '100%',
-        maxWidth: 480,
-        // Kept clear of the window's drag area above and of the server bar
-        // below, which the fields would otherwise scroll under
-        marginTop: 20,
-        marginBottom: 'calc(25px + env(safe-area-inset-bottom))',
-        maxHeight: 'calc(100% - 45px - env(safe-area-inset-bottom))',
+        // The page scrolls as a whole, which puts its scrollbar at the edge
+        // of the window and not beside the fields. It stops short of the
+        // window's drag area above and of the server bar below, which the
+        // fields would otherwise scroll under
+        position: 'absolute',
+        top: 'calc(40px + env(safe-area-inset-top))',
+        bottom: 'calc(45px + env(safe-area-inset-bottom))',
+        left: 0,
+        right: 0,
         overflowY: 'auto',
-        // Room for the focus rings
-        padding: spacing.xs,
+        // The fields stay centred, and stay put, as the scrollbar comes and
+        // goes with the last section
+        scrollbarGutter: 'stable both-edges',
+        alignItems: 'center',
+        padding: '0 20px',
       }}
     >
       {isNarrowWidth && (
@@ -211,6 +216,12 @@ export function CreateBudget() {
           flexDirection: 'column',
           flexShrink: 0,
           gap: spacing.xl,
+          width: '100%',
+          maxWidth: 480,
+          // In the middle of a window with room to spare
+          margin: 'auto 0',
+          // At the sides, room for the focus rings
+          padding: `${spacing.lg}px ${spacing.xs}px`,
         })}
       >
         <h1 style={{ ...styles.veryLargeText, margin: 0 }}>
