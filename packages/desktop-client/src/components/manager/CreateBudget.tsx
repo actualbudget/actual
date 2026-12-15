@@ -114,7 +114,6 @@ export function CreateBudget() {
   }
 
   const hasServer = serverStatus !== 'no-server';
-  const isServerOnline = serverStatus === 'online';
   // What is asked of the server stands while it cannot be reached. It is
   // applied if the upload goes through after all, and the user is told
   // where it does not
@@ -133,12 +132,11 @@ export function CreateBudget() {
       const name = budgetName.trim();
       const isNameValid = await validateName(name);
 
-      // Asked for while its field is on the page, which it is not while the
-      // server cannot be reached
+      // Asked for whether or not the server can be reached: an encrypted
+      // budget without its password would arrive there unencrypted. The
+      // field stays on the page for as long as encryption is asked for
       const isPasswordMissing =
-        isServerOnline &&
-        wantsEncryption &&
-        serverOptions.encryptionPassword === '';
+        wantsEncryption && serverOptions.encryptionPassword === '';
       setPasswordError(
         isPasswordMissing
           ? t('Enter a password to encrypt the budget with.')

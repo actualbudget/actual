@@ -92,6 +92,11 @@ export function SyncAndSecurityOptions({
   const serverName = getServerName(serverURL);
   const isOnline = serverStatus === 'online';
   const hasServerCopy = isOnline && options.isSyncEnabled;
+  // Encryption that was asked for still stands when the server drops away,
+  // so it stays on the page then, for its password to be given or for it to
+  // be taken back
+  const isEncryptionShown =
+    options.isSyncEnabled && (isOnline || options.isEncryptionEnabled);
   const sharedUserCount =
     hasServerCopy && isMultiuserEnabled ? options.userIdsWithAccess.length : 0;
 
@@ -174,7 +179,7 @@ export function SyncAndSecurityOptions({
               </Text>
             )}
           </SettingsRow>
-          {hasServerCopy && (
+          {isEncryptionShown && (
             <EncryptionOption
               isEnabled={options.isEncryptionEnabled}
               password={options.encryptionPassword}
