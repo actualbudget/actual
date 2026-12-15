@@ -61,6 +61,7 @@ async function waitForFocusToSettle() {
 function mockBackend({
   isUploaded = true,
   isCreationFailing = false,
+  creationError,
   isKeySetupFailing = false,
   keySetupError,
   isServerReachable = true,
@@ -70,6 +71,9 @@ function mockBackend({
   isUploaded?: boolean;
   // The request to make the budget fails outright
   isCreationFailing?: boolean;
+  // The backend answers that the budget could not be made, with part of it
+  // on the device by then
+  creationError?: string;
   // The request to set up the key fails outright
   isKeySetupFailing?: boolean;
   // The key setup answers that it could not be done
@@ -82,6 +86,7 @@ function mockBackend({
   const sendMock = vi.mocked(
     send as (name: string, args?: unknown) => Promise<unknown>,
   );
+  let hasLeftoverBudget = false;
   sendMock.mockImplementation(async (name, args) => {
     switch (name) {
       case 'unique-budget-name':
@@ -102,6 +107,10 @@ function mockBackend({
       case 'create-budget':
         if (isCreationFailing) {
           throw new Error('The budget could not be written');
+        }
+        if (creationError) {
+          hasLeftoverBudget = true;
+          return { error: creationError };
         }
         return isUploaded
           ? { id: 'budget-id', cloudFileId: 'cloud-id' }
@@ -125,6 +134,9 @@ function mockBackend({
           },
         ];
       case 'get-budgets':
+        return hasLeftoverBudget
+          ? [{ id: 'My-Finances-1a2b3c4', name: suggestedName }]
+          : [];
       case 'get-remote-files':
         return [];
       default:
@@ -365,6 +377,45 @@ describe('CreateBudget', () => {
             .querySelector('svg'),
         ).toBeNull(),
       );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('lists what is left of a budget that could not be made', async () => {
+    const sendMock = mockBackend({ creationError: 'opening-budget' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    try {
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { store } = renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+      // Said once, though the store has a notice of its own for an action
+      // that fails
+      await waitFor(() =>
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: 'We had an unknown problem opening "My Finances".',
+          }),
+        ),
+      );
+      expect(store.getState().notifications.notifications).toEqual([
+        expect.objectContaining({
+          type: 'error',
+          title: 'The budget could not be created',
+          message: 'We had an unknown problem opening "My Finances".',
+        }),
+      ]);
+      // Its name is taken from now on, and the list of files shows by what
+      expect(store.getState().budgetfiles.allFiles).toEqual([
+        expect.objectContaining({ name: 'My Finances', state: 'local' }),
+      ]);
+      // Read from the device alone, with no wait on the server
+      expect(sendMock).not.toHaveBeenCalledWith('get-remote-files');
+      expect(store.getState().app.loadingText).toBeNull();
     } finally {
       errorSpy.mockRestore();
     }
@@ -753,7 +804,10 @@ describe('CreateBudget', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'The server cannot be reached, so the budget cannot be encrypted right now.',
       );
-      expect(sendMock).toHaveBeenCalledWith('subscribe-get-user');
+      // With a time by which the server has to have answered
+      expect(sendMock).toHaveBeenCalledWith('subscribe-get-user', {
+        timeout: expect.any(Number),
+      });
       expect(sendMock).not.toHaveBeenCalledWith(
         'create-budget',
         expect.anything(),

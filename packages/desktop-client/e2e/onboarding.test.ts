@@ -169,6 +169,16 @@ test.describe('Onboarding', () => {
     ).toBeVisible();
   });
 
+  test('keeps the setup page when it is reloaded', async () => {
+    await configurationPage.openNewBudgetSetup();
+
+    // Opened by its address this time, and not from the start page
+    await page.reload();
+
+    await configurationPage.waitForNewBudgetSetup();
+    await expect(page).toHaveURL(/\/new-budget$/);
+  });
+
   test('navigates back to start page by clicking on "no server" in an empty budget file', async () => {
     const budgetPage = await configurationPage.startFresh();
 

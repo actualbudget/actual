@@ -25,7 +25,7 @@ The **New budget** page lets you set up a file before it is created. Every setti
 If you are connected to a [sync server](./sync.md), the **Sync and security** section has a few more options:
 
 - **Sync to the server**: turn this off to keep the file on this device only. You can start syncing it later from the **Security** section of the **General** settings.
-- **End-to-end encryption**: set a password to [encrypt the file](./sync.md#end-to-end-encryption). The new file is uploaded empty first, and everything after that is encrypted before it is sent to the server. The server has to be reachable for this: while it is not, Actual does not create an encrypted file.
+- **End-to-end encryption**: set a password to [encrypt the file](./sync.md#end-to-end-encryption). The server has to be reachable for this: while it is not, Actual does not create an encrypted file. The new file is uploaded empty first, and encryption is set up right after. Once that has succeeded, everything is encrypted before it is sent to the server. If Actual tells you the file was created without encryption, enable it from the **Security** section of the **General** settings.
 - **Who can open this budget**: on a server with [multi-user support](../config/multi-user.md), choose which other users can open the file.
 
 ## Deleting a File

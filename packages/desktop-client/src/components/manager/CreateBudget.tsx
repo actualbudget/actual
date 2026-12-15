@@ -29,6 +29,11 @@ import { FormattingOptions } from './createBudget/FormattingOptions';
 import { SyncAndSecurityOptions } from './createBudget/SyncAndSecurityOptions';
 import type { BudgetServerOptions } from './createBudget/SyncAndSecurityOptions';
 
+// How long the server gets to answer when it is asked whether it is there,
+// in milliseconds. A server that takes a connection and then says nothing
+// would otherwise keep the page waiting for minutes
+const SERVER_CHECK_TIMEOUT = 10_000;
+
 /**
  * Where a new budget is set up before it exists: its name, its type, how it
  * writes numbers and dates, and what the sync server does with it. Every
@@ -183,9 +188,10 @@ export function CreateBudget() {
   const wantsEncryption = wantsServerCopy && serverOptions.isEncryptionEnabled;
 
   // Asked of the server itself: what the page last heard from it may be
-  // a while old, in either direction
+  // a while old, in either direction. A server that has not answered in
+  // time is out of reach as well
   async function isServerReachable() {
-    const user = await dispatch(getUserData())
+    const user = await dispatch(getUserData({ timeout: SERVER_CHECK_TIMEOUT }))
       .unwrap()
       .catch(() => null);
     return user != null && !user.offline;
@@ -283,6 +289,14 @@ export function CreateBudget() {
   }
 
   const controlSize = isNarrowWidth ? 'extra-large' : 'large';
+  // On a phone the two buttons share the row in halves. Neither gets
+  // narrower than its label, which a half of a small screen can be: the
+  // other button gives up the room, and where the two labels do not fit side
+  // by side at all (a longer translation), each button takes a row. Only a
+  // label too long for a row of its own is broken over two lines
+  const footerButtonStyle = isNarrowWidth
+    ? { flex: 1, minWidth: 'fit-content' }
+    : undefined;
 
   const nameInput = (
     <Input
@@ -425,6 +439,8 @@ export function CreateBudget() {
             style={{
               flexShrink: 0,
               flexDirection: 'row',
+              // Stacked, the button that creates the budget comes first
+              flexWrap: 'wrap-reverse',
               justifyContent: 'flex-end',
               gap: spacing.sm,
               padding: `${spacing.md}px ${spacing.lg}px`,
@@ -432,9 +448,7 @@ export function CreateBudget() {
           >
             <Button
               size={controlSize}
-              style={
-                isNarrowWidth ? { flex: 1, whiteSpace: 'nowrap' } : undefined
-              }
+              style={footerButtonStyle}
               onPress={() => navigate('/')}
             >
               <Trans>Cancel</Trans>
@@ -444,9 +458,7 @@ export function CreateBudget() {
               variant="primary"
               size={controlSize}
               isLoading={isCreating}
-              style={
-                isNarrowWidth ? { flex: 1, whiteSpace: 'nowrap' } : undefined
-              }
+              style={footerButtonStyle}
             >
               <Trans>Create budget</Trans>
             </ButtonWithLoading>

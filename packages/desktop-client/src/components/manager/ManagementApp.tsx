@@ -10,6 +10,7 @@ import { View } from '@actual-app/components/view';
 import { setAppState } from '#app/appSlice';
 import { ProtectedRoute } from '#auth/ProtectedRoute';
 import { Permissions } from '#auth/types';
+import { loadAllFiles } from '#budgetfiles/budgetfilesSlice';
 import {
   BackToFileListButton,
   UserDirectoryPage,
@@ -23,7 +24,7 @@ import {
 } from '#components/ServerContext';
 import { useMetaThemeColor } from '#hooks/useMetaThemeColor';
 import { useDispatch, useSelector } from '#redux';
-import { loggedIn } from '#users/usersSlice';
+import { getUserData } from '#users/usersSlice';
 
 import { BudgetFileSelection } from './BudgetFileSelection';
 import { ConfigServer } from './ConfigServer';
@@ -81,7 +82,13 @@ export function ManagementApp() {
   // runs on mount only
   useEffect(() => {
     async function fetchData() {
-      await dispatch(loggedIn());
+      // What `loggedIn` does, with the list of files waited for. The pages
+      // below are picked by whether there is a user and a list of files, so
+      // shown before the list is in, a page opened by its address (or
+      // reloaded) is taken for one of a signed-out user and replaced by the
+      // start page
+      await dispatch(getUserData());
+      await dispatch(loadAllFiles());
       dispatch(setAppState({ managerHasInitialized: true }));
     }
 

@@ -264,10 +264,18 @@ export const createBudget = createAppAsyncThunk(
           error === 'opfs-unavailable'
             ? await describeOpfsUnavailable(describedName)
             : getSyncError(error, describedName);
+        // What was made of the budget before it failed is still on this
+        // device, and holds on to its name. Listed, it is there to be seen
+        // and deleted. Read from the device alone: the server, which may be
+        // the reason for the failure, is not waited on
+        await dispatch(loadBudgets());
         dispatch(setAppState({ loadingText: null }));
         dispatch(
           addNotification({
             notification: {
+              // The id of the notice the store gives for any action that
+              // fails, as this one does below: only one of the two shows
+              id: `${sliceName}/createBudget/rejected`,
               type: 'error',
               title: t('The budget could not be created'),
               message,
