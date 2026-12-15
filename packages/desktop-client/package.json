@@ -49,6 +49,7 @@
     "#components/budget/goals/actions": "./src/components/budget/goals/actions.ts",
     "#components/budget/goals/automationExamples": "./src/components/budget/goals/automationExamples.ts",
     "#components/budget/goals/cleanupModel": "./src/components/budget/goals/cleanupModel.ts",
+    "#components/budget/goals/cleanupToNotes": "./src/components/budget/goals/cleanupToNotes.ts",
     "#components/budget/goals/constants": "./src/components/budget/goals/constants.ts",
     "#components/budget/goals/displayTemplateMeta": "./src/components/budget/goals/displayTemplateMeta.ts",
     "#components/budget/goals/editor/fieldLayout": "./src/components/budget/goals/editor/fieldLayout.ts",

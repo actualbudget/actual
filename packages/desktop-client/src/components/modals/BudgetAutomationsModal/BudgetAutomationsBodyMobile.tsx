@@ -87,7 +87,7 @@ function AddButton({
 type BudgetAutomationsBodyMobileProps = {
   categoryId: string;
   categoryName: string;
-  needsMigration: boolean;
+  runsFromNotes: boolean;
   initialEntries: AutomationEntry[];
   initialCleanup: CleanupTemplate[];
   schedules: readonly ScheduleEntity[];
@@ -99,7 +99,7 @@ type BudgetAutomationsBodyMobileProps = {
 export function BudgetAutomationsBodyMobile({
   categoryId,
   categoryName,
-  needsMigration,
+  runsFromNotes,
   initialEntries,
   initialCleanup,
   schedules,
@@ -336,12 +336,13 @@ export function BudgetAutomationsBodyMobile({
         </View>
       </View>
 
-      {needsMigration && (
-        <BudgetAutomationMigrationWarning
-          categoryId={categoryId}
-          style={{ flexShrink: 0, margin: '12px 16px 0' }}
-        />
-      )}
+      {runsFromNotes &&
+        (initialEntries.length > 0 || initialCleanup.length > 0) && (
+          <BudgetAutomationMigrationWarning
+            categoryId={categoryId}
+            style={{ flexShrink: 0, margin: '12px 16px 0' }}
+          />
+        )}
 
       {conflicts.map((conflict, i) => (
         <ConflictBanner key={i} conflict={conflict} />
@@ -425,7 +426,7 @@ export function BudgetAutomationsBodyMobile({
           backgroundColor: theme.tableBackground,
         }}
       >
-        {!needsMigration && (
+        {!runsFromNotes && (
           <Link variant="text" onClick={onUnmigrate}>
             <Trans>Un-migrate to text notes</Trans>
           </Link>

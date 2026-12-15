@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { useEffect, useEffectEvent, useReducer, useState } from 'react';
 
 import { send, sendCatch } from '@actual-app/core/platform/client/connection';
@@ -139,7 +138,7 @@ function createScheduleEditReducer(useGetScheduledAmount: boolean = false) {
           if (action.value === 'isbetween') {
             // We need a range if switching to `isbetween`
             if (useGetScheduledAmount) {
-              const num = getScheduledAmount(state.fields.amount);
+              const num = getScheduledAmount(state.fields.amount ?? 0);
               fields.amount = { num1: num, num2: num };
             } else {
               fields.amount =
@@ -150,7 +149,7 @@ function createScheduleEditReducer(useGetScheduledAmount: boolean = false) {
           } else if (state.fields.amountOp === 'isbetween') {
             // We need just a number if switching away from `isbetween`
             if (useGetScheduledAmount) {
-              const num = getScheduledAmount(state.fields.amount);
+              const num = getScheduledAmount(state.fields.amount ?? 0);
               fields.amount = num;
             } else {
               fields.amount =
@@ -326,7 +325,7 @@ export function useScheduleEdit({
         config: date,
         count: 3,
       });
-      dispatch({ type: 'set-upcoming-dates', dates: data });
+      dispatch({ type: 'set-upcoming-dates', dates: data ?? null });
     }
     void run();
   }, [state.fields.date]);
@@ -364,7 +363,7 @@ export function useScheduleEdit({
     if (state.schedule && state.transactionsMode === 'matched') {
       const updated = updateScheduleConditions(state.schedule, state.fields);
 
-      if ('error' in updated) {
+      if (updated.error !== undefined) {
         dispatch({ type: 'form-error', error: updated.error });
         return;
       }

@@ -167,7 +167,7 @@ actual budgets template-amount --month 2026-03 --category <id>
 
 These commands read and write a category's [budget automations](../experimental/budget-automation.md) and its [end of month cleanup](../experimental/monthly-cleanup.md) roles. The JSON shapes are described in the [API reference](./reference.md#automations).
 
-`automations set` moves a category from template lines in its note to automations, and the template lines are no longer used. `automations get` and `automations get-cleanup` return an empty list for a category that still uses template lines. `automations set-cleanup` needs a category that already uses automations, so run `automations set` first. A cleanup group that no category uses is removed the next time cleanup roles are saved.
+`automations set` moves a category from template lines in its note to automations, and removes the template and cleanup lines from the note, along with any text written directly above a template line. A note with a line that cannot be read is left as it is. `automations get` and `automations get-cleanup` return an empty list for a category that still uses template lines. `automations set-cleanup` needs a category that already uses automations, so run `automations set` first. A cleanup group that no category uses is removed the next time cleanup roles are saved.
 
 ```bash
 # List the automations of a category
