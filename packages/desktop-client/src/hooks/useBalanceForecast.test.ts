@@ -355,8 +355,6 @@ describe('useBalanceForecastSeries while refetching', () => {
         { ...series[0], id: 'combined', accounts: ['checking', 'card'] },
       ],
     },
-    { change: 'removing a line', nextSeries: series.slice(0, 1) },
-    { change: 'reordering lines', nextSeries: [...series].reverse() },
     {
       change: 'replacing a line',
       nextSeries: series.map(line => ({ ...line, id: `${line.id}-new` })),
@@ -384,7 +382,70 @@ describe('useBalanceForecastSeries while refetching', () => {
     completeForecast(updatedForecast);
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(
-      nextSeries.map(({ id }) => ({ id, forecast: updatedForecast })),
+      nextSeries.map(({ id }) => ({
+        id,
+        forecast: series.some(line => line.id === id)
+          ? forecast
+          : updatedForecast,
+      })),
     );
+  });
+
+  it.each([
+    { change: 'removing a line', nextSeries: series.slice(0, 1) },
+    { change: 'reordering lines', nextSeries: [...series].reverse() },
+  ])(
+    'keeps each remaining line without recomputing when $change',
+    async ({ nextSeries }) => {
+      const { result, rerender } = renderHook(
+        (lines: ForecastSeries[]) =>
+          useBalanceForecastSeries({ ...params, series: lines }),
+        { initialProps: series, wrapper: TestProviders },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      const generate = vi.fn(async () => updatedForecast);
+      initServer({ 'forecast/generate': generate });
+      rerender(nextSeries);
+
+      expect(result.current.isFetching).toBe(false);
+      expect(result.current.data).toEqual(
+        nextSeries.map(({ id }) => ({ id, forecast })),
+      );
+      expect(generate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('recomputes only the line that changed', async () => {
+    const { result, rerender } = renderHook(
+      (lines: ForecastSeries[]) =>
+        useBalanceForecastSeries({ ...params, series: lines }),
+      { initialProps: series, wrapper: TestProviders },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const generate = vi.fn(async () => updatedForecast);
+    initServer({ 'forecast/generate': generate });
+    rerender([
+      series[0],
+      {
+        ...series[1],
+        unscheduledEstimate: { mode: 'manual', monthlyAmount: -5000 },
+      },
+    ]);
+
+    expect(result.current.isPlaceholderData).toBe(true);
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountIds: ['card'],
+        unscheduledEstimate: { mode: 'manual', monthlyAmount: -5000 },
+      }),
+    );
+    expect(result.current.data).toEqual([
+      { id: 'checking', forecast },
+      { id: 'card', forecast: updatedForecast },
+    ]);
   });
 });
