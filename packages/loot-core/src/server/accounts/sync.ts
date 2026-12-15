@@ -980,6 +980,14 @@ export async function matchTransactions(
           ],
         );
       } else {
+        // Without strictIdChecking, a row that already has a different
+        // imported_id can still match, because sync sources sometimes give
+        // the same transaction a new id. A re-issued transaction keeps about
+        // the same date, so such a row only matches within 2 days (the same
+        // window as the "is approximately" date condition). A row without an
+        // imported_id keeps the full 7-day window.
+        const twoDaysBefore = db.toDateRepr(monthUtils.subDays(trans.date, 2));
+        const twoDaysAfter = db.toDateRepr(monthUtils.addDays(trans.date, 2));
         fuzzyDataset = await db.all<
           Pick<
             db.DbViewTransaction,
@@ -999,8 +1007,17 @@ export async function matchTransactions(
         >(
           `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
           FROM v_transactions
-          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?`,
-          [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId],
+          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?
+            AND (imported_id IS NULL OR ? IS NULL OR (date >= ? AND date <= ?))`,
+          [
+            sevenDaysBefore,
+            sevenDaysAfter,
+            trans.amount || 0,
+            acctId,
+            trans.imported_id || null,
+            twoDaysBefore,
+            twoDaysAfter,
+          ],
         );
       }
 
