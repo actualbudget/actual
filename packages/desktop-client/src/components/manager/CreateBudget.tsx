@@ -198,30 +198,15 @@ export function CreateBudget() {
   );
 
   return (
-    <View
-      style={{
-        // The page scrolls as a whole, which puts its scrollbar at the edge
-        // of the window and not beside the fields. It stops short of the
-        // window's drag area above and of the server bar below, which the
-        // fields would otherwise scroll under
-        position: 'absolute',
-        top: 'calc(40px + env(safe-area-inset-top))',
-        bottom: 'calc(45px + env(safe-area-inset-bottom))',
-        left: 0,
-        right: 0,
-        overflowY: 'auto',
-        // The fields stay centred, and stay put, as the scrollbar comes and
-        // goes with the last section
-        scrollbarGutter: 'stable both-edges',
-        alignItems: 'center',
-        padding: '0 20px',
-      }}
-    >
+    <>
       {isNarrowWidth && (
         <MobileBackButton
           onPress={() => navigate('/')}
           style={{
-            position: 'fixed',
+            // Placed in the manager's own area, not pinned to the window:
+            // a preview build shows a banner above the app, which a button
+            // pinned to the window would sit on top of
+            position: 'absolute',
             top: 'calc(10px + env(safe-area-inset-top))',
             left: 'calc(10px + env(safe-area-inset-left))',
             margin: 0,
@@ -229,114 +214,133 @@ export function CreateBudget() {
           }}
         />
       )}
-
-      <Form
-        onSubmit={event => {
-          event.preventDefault();
-          void onCreate();
+      <View
+        style={{
+          // The page scrolls as a whole, which puts its scrollbar at the edge
+          // of the window and not beside the fields. It stops short of the
+          // window's drag area above and of the server bar below, which the
+          // fields would otherwise scroll under
+          position: 'absolute',
+          top: 'calc(40px + env(safe-area-inset-top))',
+          bottom: 'calc(45px + env(safe-area-inset-bottom))',
+          left: 0,
+          right: 0,
+          overflowY: 'auto',
+          // The fields stay centred, and stay put, as the scrollbar comes and
+          // goes with the last section
+          scrollbarGutter: 'stable both-edges',
+          alignItems: 'center',
+          padding: '0 20px',
         }}
-        className={css({
-          display: 'flex',
-          flexDirection: 'column',
-          flexShrink: 0,
-          gap: spacing.xl,
-          width: '100%',
-          maxWidth: 480,
-          // In the middle of a window with room to spare
-          margin: 'auto 0',
-          // At the sides, room for the focus rings
-          padding: `${spacing.lg}px ${spacing.xs}px`,
-        })}
       >
-        <h1 style={{ ...styles.veryLargeText, margin: 0 }}>
-          <Trans>New budget</Trans>
-        </h1>
-
-        <View style={{ flexShrink: 0, gap: spacing.sm }}>
-          <label
-            htmlFor="new-budget-name"
-            style={{ ...styles.mediumText, fontWeight: 600 }}
-          >
-            <Trans>Name</Trans>
-          </label>
-          {isNarrowWidth ? (
-            nameInput
-          ) : (
-            // Focused again once the suggested name is in, to select it
-            <InitialFocus key={String(hasSuggestedName)}>
-              {nameInput}
-            </InitialFocus>
-          )}
-          {nameError && (
-            <View id="new-budget-name-error">
-              <FormError style={{ color: theme.errorText }}>
-                {nameError}
-              </FormError>
-            </View>
-          )}
-        </View>
-
-        <BudgetTypeChoice
-          budgetType={budgetType}
-          onBudgetTypeChange={setBudgetType}
-        />
-
-        <SettingsGroup
-          title={t('Formatting')}
-          description={t(
-            'Set from the region of this device. You can change these at any time in the settings.',
-          )}
-        >
-          <FormatFields
-            idPrefix="new-budget"
-            numberFormat={numberFormat}
-            isFractionHidden={isFractionHidden}
-            dateFormat={dateFormat}
-            firstDayOfWeekIdx={firstDayOfWeekIdx}
-            onNumberFormatChange={setNumberFormat}
-            onIsFractionHiddenChange={setIsFractionHidden}
-            onDateFormatChange={setDateFormat}
-            onFirstDayOfWeekIdxChange={setFirstDayOfWeekIdx}
-          />
-        </SettingsGroup>
-
-        <SyncAndSecurityOptions
-          options={serverOptions}
-          onOptionsChange={options => {
-            setServerOptions(options);
-            setPasswordError(null);
+        <Form
+          onSubmit={event => {
+            event.preventDefault();
+            void onCreate();
           }}
-          passwordError={passwordError}
-          isExpanded={isSyncSectionExpanded}
-          onIsExpandedChange={setIsSyncSectionExpanded}
-        />
-
-        <View
-          style={{
+          className={css({
+            display: 'flex',
+            flexDirection: 'column',
             flexShrink: 0,
-            flexDirection: 'row',
-            justifyContent: 'flex-end',
-            gap: spacing.sm,
-          }}
+            gap: spacing.xl,
+            width: '100%',
+            maxWidth: 580,
+            // In the middle of a window with room to spare
+            margin: 'auto 0',
+            // At the sides, room for the focus rings
+            padding: `${spacing.lg}px ${spacing.xs}px`,
+          })}
         >
-          <Button
-            size={controlSize}
-            style={isNarrowWidth ? { flex: 1 } : undefined}
-            onPress={() => navigate('/')}
+          <h1 style={{ ...styles.veryLargeText, margin: 0 }}>
+            <Trans>New budget</Trans>
+          </h1>
+
+          <View style={{ flexShrink: 0, gap: spacing.sm }}>
+            <label
+              htmlFor="new-budget-name"
+              style={{ ...styles.mediumText, fontWeight: 600 }}
+            >
+              <Trans>Name</Trans>
+            </label>
+            {isNarrowWidth ? (
+              nameInput
+            ) : (
+              // Focused again once the suggested name is in, to select it
+              <InitialFocus key={String(hasSuggestedName)}>
+                {nameInput}
+              </InitialFocus>
+            )}
+            {nameError && (
+              <View id="new-budget-name-error">
+                <FormError style={{ color: theme.errorText }}>
+                  {nameError}
+                </FormError>
+              </View>
+            )}
+          </View>
+
+          <BudgetTypeChoice
+            budgetType={budgetType}
+            onBudgetTypeChange={setBudgetType}
+          />
+
+          <SettingsGroup
+            title={t('Formatting')}
+            description={t(
+              'Set from the region of this device. You can change these at any time in the settings.',
+            )}
           >
-            <Trans>Cancel</Trans>
-          </Button>
-          <ButtonWithLoading
-            type="submit"
-            variant="primary"
-            size={controlSize}
-            isLoading={isCreating}
-            style={isNarrowWidth ? { flex: 1 } : undefined}
+            <FormatFields
+              idPrefix="new-budget"
+              numberFormat={numberFormat}
+              isFractionHidden={isFractionHidden}
+              dateFormat={dateFormat}
+              firstDayOfWeekIdx={firstDayOfWeekIdx}
+              onNumberFormatChange={setNumberFormat}
+              onIsFractionHiddenChange={setIsFractionHidden}
+              onDateFormatChange={setDateFormat}
+              onFirstDayOfWeekIdxChange={setFirstDayOfWeekIdx}
+            />
+          </SettingsGroup>
+
+          <SyncAndSecurityOptions
+            options={serverOptions}
+            onOptionsChange={options => {
+              setServerOptions(options);
+              setPasswordError(null);
+            }}
+            passwordError={passwordError}
+            isExpanded={isSyncSectionExpanded}
+            onIsExpandedChange={setIsSyncSectionExpanded}
+          />
+
+          <View
+            style={{
+              flexShrink: 0,
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              gap: spacing.sm,
+            }}
           >
-            <Trans>Create budget</Trans>
-          </ButtonWithLoading>
-        </View>
-      </Form>
-    </View>
+            <Button
+              size={controlSize}
+              style={isNarrowWidth ? { flex: 1 } : undefined}
+              onPress={() => navigate('/')}
+            >
+              <Trans>Cancel</Trans>
+            </Button>
+            <ButtonWithLoading
+              type="submit"
+              variant="primary"
+              size={controlSize}
+              isLoading={isCreating}
+              style={isNarrowWidth ? { flex: 1 } : undefined}
+            >
+              <Trans>Create budget</Trans>
+            </ButtonWithLoading>
+          </View>
+        </Form>
+      </View>
+    </>
   );
 }

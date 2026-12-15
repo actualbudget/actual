@@ -425,14 +425,17 @@ export function ConfigServer() {
   });
 
   return (
-    <View style={{ maxWidth: 500, marginTop: -30 }}>
+    // Not positioned, so that the back button below is placed in the
+    // manager's own area. Pinned to the window, it sat on top of the banner
+    // a preview build shows above the app
+    <View style={{ maxWidth: 500, marginTop: -30, position: 'static' }}>
       {(userData || currentUrl) && (
         <MobileBackButton
           onPress={() =>
             location.key !== 'default' ? navigate(-1) : navigate('/')
           }
           style={{
-            position: 'fixed',
+            position: 'absolute',
             top: 'calc(10px + env(safe-area-inset-top))',
             left: 'calc(10px + env(safe-area-inset-left))',
             margin: 0,
