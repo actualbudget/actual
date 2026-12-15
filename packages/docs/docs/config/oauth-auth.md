@@ -53,6 +53,7 @@ If your OpenID provider supports discovery, use the following variables:
 - `ACTUAL_OPENID_CLIENT_ID`: client_id given by the provider
 - `ACTUAL_OPENID_CLIENT_SECRET`: client_secret given by the provider
 - `ACTUAL_OPENID_SERVER_HOSTNAME`: Your Actual Server URL (so the provider redirects you to this)
+- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `ES256`. Only needed when the provider advertises several algorithms but signs with one that is not RS256
 
 If your OpenId provider does not supports discovery, use the following variables:
 
@@ -62,7 +63,7 @@ If your OpenId provider does not supports discovery, use the following variables
 - `ACTUAL_OPENID_CLIENT_ID`: client_id given by the provider
 - `ACTUAL_OPENID_CLIENT_SECRET`: client_secret given by the provider
 - `ACTUAL_OPENID_SERVER_HOSTNAME`: Your Actual Server URL (so the provider redirects you to this)
-- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `ES256`. Only needed when the provider advertises several algorithms but signs with one that is not RS256
+- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `ES256`. Without discovery the default is RS256, so set this whenever your provider signs ID tokens with another algorithm
 
 :::tip
 To keep the client secret out of your environment, set `ACTUAL_OPENID_CLIENT_SECRET_FILE` to the path of a file containing it instead. See [Configuring the Server](index.md).
