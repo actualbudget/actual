@@ -401,4 +401,64 @@ describe('CreateBudget', () => {
       expect.anything(),
     );
   });
+
+  it('makes no budget under a name that was changed while it was checked', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    const sendMock = mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    // The check of "My Finances" is still out when the name is added to
+    await user.type(screen.getByLabelText('Name'), ' 2');
+    await act(async () => {
+      nameCheck.give({ valid: true });
+      await nameCheck.answer;
+    });
+    await waitForFocusToSettle();
+    expect(sendMock).not.toHaveBeenCalledWith(
+      'create-budget',
+      expect.anything(),
+    );
+
+    // Asked for again, the budget is made under the name as it now stands
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    await waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith(
+        'create-budget',
+        expect.objectContaining({ budgetName: 'My Finances 2' }),
+      ),
+    );
+  });
+
+  it('makes the budget when its unchanged name is checked again meanwhile', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    const sendMock = mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    const name = await screen.findByDisplayValue('My Finances');
+
+    // Asked for from the field itself, which is then left: leaving it has
+    // the same name checked a second time
+    await user.click(name);
+    await user.keyboard('{Enter}');
+    await user.tab();
+    await act(async () => {
+      nameCheck.give({ valid: true });
+      await nameCheck.answer;
+    });
+
+    await waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith(
+        'create-budget',
+        expect.objectContaining({ budgetName: 'My Finances' }),
+      ),
+    );
+    expect(
+      sendMock.mock.calls.filter(([request]) => request === 'create-budget'),
+    ).toHaveLength(1);
+  });
 });

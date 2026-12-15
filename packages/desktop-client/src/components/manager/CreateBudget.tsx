@@ -77,9 +77,10 @@ export function CreateBudget() {
   // Whether the name has been typed in, which a suggested name then leaves
   // alone
   const hasEditedNameRef = useRef(false);
-  // Counts the checks of the name and the edits to it, to tell the answer to
-  // a check that a later one of either has overtaken
-  const nameCheckRef = useRef(0);
+  // The name as the field holds it now. What comes back after a wait, the
+  // answer to a check of a name or a budget about to be made under one, only
+  // stands while this is still that name
+  const currentNameRef = useRef('');
   // Whether the page is still there: a budget that waits on the check of its
   // name is not made once the user has left
   const isMountedRef = useRef(false);
@@ -105,6 +106,9 @@ export function CreateBudget() {
       if (isCancelled || hasEditedNameRef.current) {
         return;
       }
+      currentNameRef.current = uniqueName;
+      // Anything said of the name so far was said of an empty one
+      setNameError(null);
       setBudgetName(uniqueName);
       setHasSuggestedName(true);
     }
@@ -116,10 +120,9 @@ export function CreateBudget() {
   }, [defaultBudgetName]);
 
   async function validateName(name: string) {
-    const check = ++nameCheckRef.current;
-    // Said of the name only while it is still the name that was checked
+    // Said of the name only while it is still the name in the field
     function showNameError(error: string | null) {
-      if (check === nameCheckRef.current) {
+      if (currentNameRef.current.trim() === name) {
         setNameError(error);
       }
     }
@@ -139,9 +142,8 @@ export function CreateBudget() {
 
   function onNameChange(name: string) {
     hasEditedNameRef.current = true;
-    // What was said of the name before was said of another name, and so is
-    // the answer to a check that is still out
-    nameCheckRef.current++;
+    currentNameRef.current = name;
+    // What was said of the name before was said of another name
     setNameError(null);
     setBudgetName(name);
   }
@@ -162,10 +164,12 @@ export function CreateBudget() {
     isSubmittingRef.current = true;
 
     try {
-      const name = budgetName.trim();
+      const name = currentNameRef.current.trim();
       const isNameValid = await validateName(name);
-      // Cancelled or gone back from while the name was being checked
-      if (!isMountedRef.current) {
+      // Left, or given another name, while the name was being checked: no
+      // budget is made behind the user's back, nor under a name that is no
+      // longer the one in the field
+      if (!isMountedRef.current || currentNameRef.current.trim() !== name) {
         isSubmittingRef.current = false;
         return;
       }
