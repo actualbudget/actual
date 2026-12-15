@@ -79,13 +79,15 @@ function mockBackend({
 function renderPage() {
   const queryClient = createTestQueryClient();
   const store = configureTestAppStore({ queryClient });
-  const page = (
+  // Made anew for every render: handed the element it already has, React
+  // renders nothing again, and a change of server status would go unseen
+  const createPage = () => (
     <TestProviders queryClient={queryClient} store={store}>
       <CreateBudget />
     </TestProviders>
   );
-  const { rerender } = render(page);
-  return { store, rerender: () => rerender(page) };
+  const { rerender } = render(createPage());
+  return { store, rerender: () => rerender(createPage()) };
 }
 
 describe('CreateBudget', () => {
@@ -185,6 +187,8 @@ describe('CreateBudget', () => {
 
     vi.mocked(useSyncServerStatus).mockReturnValue('offline');
     rerender();
+    // The page has taken the change in: what follows is the offline path
+    expect(screen.getByText('The server is offline')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create budget' }));
 
     // The upload goes through after all: the budget is encrypted and shared
@@ -213,6 +217,8 @@ describe('CreateBudget', () => {
 
     vi.mocked(useSyncServerStatus).mockReturnValue('offline');
     rerender();
+    // The page has taken the change in: what follows is the offline path
+    expect(screen.getByText('The server is offline')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create budget' }));
 
     await waitFor(() =>
