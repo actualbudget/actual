@@ -99,6 +99,13 @@ export type LocalPrefs = Partial<{
   'budget.collapsed': string[];
   'budget.summaryCollapsed': boolean;
   'budget.showHiddenCategories': boolean;
+  /** Which categories the desktop budget table shows; unset means all. */
+  'budget.categoryFilter':
+    | 'all'
+    | 'underbudgeted'
+    | 'overbudgeted'
+    | 'available'
+    | 'overspent';
   'budget.startMonth': string;
   'flags.updateNotificationShownForVersion': string;
   'tour.introSeen': boolean;

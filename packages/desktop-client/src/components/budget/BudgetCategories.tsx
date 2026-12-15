@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
+import { Trans } from 'react-i18next';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
@@ -42,6 +43,10 @@ type LocalDragState =
 
 type BudgetCategoriesProps = {
   categoryGroups: CategoryGroupEntity[];
+  /** Only these categories are shown; null shows every category. */
+  filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
+  /** The filter's values are still loading, so an empty result means nothing yet. */
+  isFilterLoading?: boolean;
   editingCell: { id: string; cell: string } | null;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month?: string) => void;
@@ -63,6 +68,8 @@ type BudgetCategoriesProps = {
 export const BudgetCategories = memo<BudgetCategoriesProps>(
   ({
     categoryGroups,
+    filteredCategoryIds,
+    isFilterLoading = false,
     editingCell,
     onBudgetAction,
     onShowActivity,
@@ -91,6 +98,13 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     const items: BudgetItem[] = useMemo(() => {
       const [expenseGroups, incomeGroup] = separateGroups(categoryGroups);
 
+      function isShown(cat: CategoryEntity) {
+        return (
+          (showHiddenCategories || !cat.hidden) &&
+          (!filteredCategoryIds || filteredCategoryIds.has(cat.id))
+        );
+      }
+
       let items: BudgetItem[] = Array.prototype.concat.apply(
         [],
         expenseGroups.map(group => {
@@ -98,9 +112,16 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
             return [];
           }
 
-          const groupCategories = group.categories?.filter(
-            cat => showHiddenCategories || !cat.hidden,
-          );
+          const groupCategories = group.categories?.filter(isShown);
+
+          // While filtering, a group with no matching category is left out
+          if (
+            filteredCategoryIds &&
+            !groupCategories?.length &&
+            newCategoryForGroup !== group.id
+          ) {
+            return [];
+          }
 
           const items: BudgetItem[] = [
             { type: 'expense-group', value: { ...group } },
@@ -128,7 +149,14 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
         items.push({ type: 'new-group' });
       }
 
-      if (incomeGroup) {
+      const incomeCategories = incomeGroup?.categories?.filter(isShown) ?? [];
+      const showIncome =
+        incomeGroup &&
+        (!filteredCategoryIds ||
+          incomeCategories.length > 0 ||
+          newCategoryForGroup === incomeGroup.id);
+
+      if (incomeGroup && showIncome) {
         const incomeCategoryItems: BudgetItem[] = [
           { type: 'income-separator' },
           { type: 'income-group', value: incomeGroup },
@@ -141,9 +169,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
         incomeCategoryItems.push(
           ...(collapsedGroupIds.includes(incomeGroup.id)
             ? []
-            : incomeGroup.categories?.filter(
-                cat => showHiddenCategories || !cat.hidden,
-              ) || []
+            : incomeCategories
           ).map((cat): BudgetItem => ({
             type: 'income-category',
             value: cat,
@@ -156,6 +182,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
       return items;
     }, [
       categoryGroups,
+      filteredCategoryIds,
       collapsedGroupIds,
       newCategoryForGroup,
       isAddingGroup,
@@ -245,6 +272,17 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
           flex: 1,
         }}
       >
+        {filteredCategoryIds && !isFilterLoading && items.length === 0 && (
+          <View
+            style={{
+              padding: 20,
+              alignItems: 'center',
+              color: theme.pageTextSubdued,
+            }}
+          >
+            <Trans>No categories match this filter.</Trans>
+          </View>
+        )}
         {items.map((item, idx) => {
           let content;
           switch (item.type) {

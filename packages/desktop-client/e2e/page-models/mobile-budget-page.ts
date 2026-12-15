@@ -31,6 +31,7 @@ export class MobileBudgetPage {
   readonly categoryNames: Locator;
   readonly categoryGroupRows: Locator;
   readonly categoryGroupNames: Locator;
+  readonly categoryFilterButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -52,6 +53,9 @@ export class MobileBudgetPage {
     // Budget table locators
 
     this.budgetTableHeader = page.getByTestId('budget-table-header');
+    this.categoryFilterButton = this.budgetTableHeader.getByTestId(
+      'budget-category-filter',
+    );
 
     // Envelope budget summary buttons
     this.toBudgetButton = this.budgetTableHeader.getByRole('button', {
@@ -339,5 +343,38 @@ export class MobileBudgetPage {
     await budgetSummaryButton.click();
 
     return new TrackingBudgetSummaryModal(this.page.getByRole('dialog'));
+  }
+
+  async setCategoryFilter(name: string) {
+    await this.categoryFilterButton.click();
+    await this.page
+      .getByRole('dialog')
+      // Options carry their match count, like "Available (7)", once known
+      .getByRole('button', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) })
+      .click();
+  }
+
+  /**
+   * The name and balance, in cents, of every expense category row on screen.
+   * Income rows are left out: they show the amount received, not a balance.
+   */
+  async getVisibleCategoryBalances() {
+    const rows = await this.categoryRows.evaluateAll(elements =>
+      elements
+        .filter(row => !row.closest('[aria-label="Income categories"]'))
+        .map(row => ({
+          name:
+            row.querySelector('[data-testid="category-name"]')?.textContent ??
+            '',
+          balanceText:
+            row.querySelector('[aria-label^="Open balance menu for"]')
+              ?.textContent ?? '',
+        })),
+    );
+
+    return rows.map(({ name, balanceText }) => ({
+      name,
+      balance: Math.round(parseFloat(balanceText.replace(/,/g, '')) * 100),
+    }));
   }
 }

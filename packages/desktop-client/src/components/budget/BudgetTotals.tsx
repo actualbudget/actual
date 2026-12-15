@@ -14,20 +14,24 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
+import type { UseBudgetCategoryFilterResult } from '#hooks/useBudgetCategoryFilter';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 
+import { BudgetCategoryFilterButton } from './BudgetCategoryFilterButton';
 import { RenderMonths } from './RenderMonths';
 import { getScrollbarWidth } from './util';
 
 import { useBudgetComponents } from '.';
 
 type BudgetTotalsProps = {
+  categoryFilter: UseBudgetCategoryFilterResult;
   toggleHiddenCategories: () => void;
   expandAllCategories: () => void;
   collapseAllCategories: () => void;
 };
 
 export const BudgetTotals = memo(function BudgetTotals({
+  categoryFilter,
   toggleHiddenCategories,
   expandAllCategories,
   collapseAllCategories,
@@ -131,6 +135,14 @@ export const BudgetTotals = memo(function BudgetTotals({
         <View style={{ flexGrow: '1' }}>
           <Trans>Category</Trans>
         </View>
+        <BudgetCategoryFilterButton
+          value={categoryFilter.filter}
+          filters={categoryFilter.filters}
+          count={categoryFilter.count}
+          counts={categoryFilter.counts}
+          onChange={categoryFilter.setFilter}
+          onMenuOpenChange={categoryFilter.setIsMenuOpen}
+        />
         <Button
           ref={triggerRef}
           variant="bare"

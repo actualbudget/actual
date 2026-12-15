@@ -11,6 +11,7 @@ export class BudgetPage {
   readonly selectedMonthButton: Locator;
   readonly nextMonthButton: Locator;
   readonly budgetTableScrollContainer: Locator;
+  readonly categoryFilterButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -22,6 +23,9 @@ export class BudgetPage {
     this.nextMonthButton = page.getByTitle('Next month');
     this.budgetTableScrollContainer = page.getByTestId(
       'budget-table-scroll-container',
+    );
+    this.categoryFilterButton = this.budgetTableTotals.getByTestId(
+      'budget-category-filter',
     );
   }
 
@@ -269,5 +273,49 @@ export class BudgetPage {
     await this.budgetTable
       .getByText(name, { exact: true })
       .click({ button: 'right' });
+  }
+
+  async getCategoryFilterOptions() {
+    await this.categoryFilterButton.click();
+    const options = await this.page
+      .getByRole('dialog')
+      .getByRole('button')
+      .allTextContents();
+    await this.page.keyboard.press('Escape');
+    // The popover also holds unlabeled dismiss buttons; counts are dropped
+    return options
+      .filter(Boolean)
+      .map(option => option.replace(/ \(\d+\)$/, ''));
+  }
+
+  async setCategoryFilter(name: string) {
+    await this.categoryFilterButton.click();
+    await this.page
+      .getByRole('dialog')
+      // Options carry their match count, like "Available (7)", once known
+      .getByRole('button', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) })
+      .click();
+  }
+
+  /** The name and balance, in cents, of every category row on screen. */
+  async getVisibleCategoryBalances() {
+    // One read for every row; reading them one by one is slow on long budgets
+    const rows = await this.budgetTable
+      .getByTestId('row')
+      .filter({ has: this.page.getByTestId('category-name') })
+      .evaluateAll(elements =>
+        elements.map(row => ({
+          name:
+            row.querySelector('[data-testid="category-name"]')?.textContent ??
+            '',
+          balanceText:
+            row.querySelector('[data-testid="balance"]')?.textContent ?? '',
+        })),
+      );
+
+    return rows.map(({ name, balanceText }) => ({
+      name,
+      balance: Math.round(parseFloat(balanceText.replace(/,/g, '')) * 100),
+    }));
   }
 }

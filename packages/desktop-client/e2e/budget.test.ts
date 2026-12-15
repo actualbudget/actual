@@ -109,6 +109,134 @@ test.describe('Budget', () => {
       expect(await menu.boundingBox()).toEqual(initialBox);
     });
   }
+
+  test.describe('category filter', () => {
+    test('shows only categories with money available, and remembers it', async () => {
+      await budgetPage.setCategoryFilter('Available');
+
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        /^Filter categories: Available, \d+ shown$/,
+      );
+      const shown = await budgetPage.getVisibleCategoryBalances();
+      expect(shown.length).toBeGreaterThan(0);
+      await budgetPage.categoryFilterButton.click();
+      await expect(
+        page
+          .getByRole('dialog')
+          .getByRole('button', { name: `Available (${shown.length})` }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      for (const { name, balance } of shown) {
+        expect(balance, `${name} should have money available`).toBeGreaterThan(
+          0,
+        );
+      }
+
+      await page.reload();
+      await budgetPage.waitFor();
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        /^Filter categories: Available, /,
+      );
+      expect(await budgetPage.getVisibleCategoryBalances()).toEqual(shown);
+
+      await budgetPage.setCategoryFilter('All');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        'Filter categories',
+      );
+      expect(
+        (await budgetPage.getVisibleCategoryBalances()).length,
+      ).toBeGreaterThan(shown.length);
+    });
+
+    test('keeps an edited category on screen until the filter changes', async () => {
+      await budgetPage.setCategoryFilter('Available');
+      const [first, ...rest] = await budgetPage.getVisibleCategoryBalances();
+      const row = budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: first.name })
+        .first();
+      const budgetedText = await row
+        .getByTestId('budget')
+        .first()
+        .textContent();
+      const budgeted = Math.round(
+        parseFloat((budgetedText ?? '').replace(/,/g, '')) * 100,
+      );
+
+      // Take away the whole balance, so it no longer has money available
+      await budgetPage.setBudgetedAmount(
+        first.name,
+        ((budgeted - first.balance) / 100).toFixed(2),
+      );
+
+      await expect(row.getByTestId('balance').first()).toHaveText('0.00');
+      // Still shown, but no longer counted
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        `Filter categories: Available, ${rest.length} shown`,
+      );
+      expect((await budgetPage.getVisibleCategoryBalances())[0].name).toBe(
+        first.name,
+      );
+
+      await budgetPage.setCategoryFilter('All');
+      await budgetPage.setCategoryFilter('Available');
+      expect(
+        (await budgetPage.getVisibleCategoryBalances()).map(({ name }) => name),
+      ).not.toContain(first.name);
+    });
+
+    test('shows only overspent categories', async () => {
+      const [first] = await budgetPage.getVisibleCategoryBalances();
+      const row = budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: first.name })
+        .first();
+      const budgetedText = await row
+        .getByTestId('budget')
+        .first()
+        .textContent();
+      const budgeted = Math.round(
+        parseFloat((budgetedText ?? '').replace(/,/g, '')) * 100,
+      );
+
+      // Budget 10.00 less than the category has left, so it is overspent
+      await budgetPage.setBudgetedAmount(
+        first.name,
+        ((budgeted - first.balance - 1000) / 100).toFixed(2),
+      );
+      await expect(row.getByTestId('balance').first()).toHaveText('-10.00');
+
+      await budgetPage.setCategoryFilter('Overspent');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        /^Filter categories: Overspent, \d+ shown$/,
+      );
+      const shown = await budgetPage.getVisibleCategoryBalances();
+      expect(shown.map(({ name }) => name)).toContain(first.name);
+      for (const { name, balance } of shown) {
+        expect(balance, `${name} should be overspent`).toBeLessThan(0);
+      }
+    });
+
+    test('offers goal-based filters only while goal templates are on', async () => {
+      expect(await budgetPage.getCategoryFilterOptions()).toEqual([
+        'All',
+        'Available',
+        'Overspent',
+      ]);
+
+      const settingsPage = await new Navigation(page).goToSettingsPage();
+      await settingsPage.enableExperimentalFeature('Goal templates');
+      await new Navigation(page).goToBudgetPage();
+
+      expect(await budgetPage.getCategoryFilterOptions()).toEqual([
+        'All',
+        'Underbudgeted',
+        'Overbudgeted',
+        'Available',
+        'Overspent',
+      ]);
+    });
+  });
 });
 
 test.describe('Budget scroll position', () => {
