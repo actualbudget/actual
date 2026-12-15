@@ -100,17 +100,26 @@ export function CreateBudget() {
   }, [defaultBudgetName]);
 
   async function validateName(name: string) {
-    const { valid, message } = await send('validate-budget-name', { name });
-    setNameError(
-      valid ? null : (message ?? t('Unknown error with budget name')),
-    );
-    return valid;
+    try {
+      const { valid, message } = await send('validate-budget-name', { name });
+      setNameError(
+        valid ? null : (message ?? t('Unknown error with budget name')),
+      );
+      return valid;
+    } catch {
+      // A name that could not be checked is not taken to be a good one
+      setNameError(t('Unknown error with budget name'));
+      return false;
+    }
   }
 
   const hasServer = serverStatus !== 'no-server';
-  const hasServerCopy =
-    serverStatus === 'online' && serverOptions.isSyncEnabled;
-  const isEncrypting = hasServerCopy && serverOptions.isEncryptionEnabled;
+  const isServerOnline = serverStatus === 'online';
+  // What is asked of the server stands while it cannot be reached. It is
+  // applied if the upload goes through after all, and the user is told
+  // where it does not
+  const wantsServerCopy = hasServer && serverOptions.isSyncEnabled;
+  const wantsEncryption = wantsServerCopy && serverOptions.isEncryptionEnabled;
 
   async function onCreate() {
     // A second press while the first is still under way would make a second
@@ -120,28 +129,32 @@ export function CreateBudget() {
     }
     isSubmittingRef.current = true;
 
-    const name = budgetName.trim();
-    const isNameValid = await validateName(name);
-
-    const isPasswordMissing =
-      isEncrypting && serverOptions.encryptionPassword === '';
-    setPasswordError(
-      isPasswordMissing
-        ? t('Enter a password to encrypt the budget with.')
-        : null,
-    );
-    if (isPasswordMissing) {
-      // A password that is asked for is not left out of sight
-      setIsSyncSectionExpanded(true);
-    }
-
-    if (!isNameValid || isPasswordMissing) {
-      isSubmittingRef.current = false;
-      return;
-    }
-
-    setIsCreating(true);
     try {
+      const name = budgetName.trim();
+      const isNameValid = await validateName(name);
+
+      // Asked for while its field is on the page, which it is not while the
+      // server cannot be reached
+      const isPasswordMissing =
+        isServerOnline &&
+        wantsEncryption &&
+        serverOptions.encryptionPassword === '';
+      setPasswordError(
+        isPasswordMissing
+          ? t('Enter a password to encrypt the budget with.')
+          : null,
+      );
+      if (isPasswordMissing) {
+        // A password that is asked for is not left out of sight
+        setIsSyncSectionExpanded(true);
+      }
+
+      if (!isNameValid || isPasswordMissing) {
+        isSubmittingRef.current = false;
+        return;
+      }
+
+      setIsCreating(true);
       await dispatch(
         createBudget({
           budgetName: name,
@@ -153,11 +166,11 @@ export function CreateBudget() {
             firstDayOfWeekIdx,
           },
           isLocalOnly: hasServer && !serverOptions.isSyncEnabled,
-          encryptionPassword: isEncrypting
+          encryptionPassword: wantsEncryption
             ? serverOptions.encryptionPassword
             : undefined,
           userIdsWithAccess:
-            hasServerCopy && isMultiuserEnabled
+            wantsServerCopy && isMultiuserEnabled
               ? serverOptions.userIdsWithAccess
               : [],
         }),

@@ -9,7 +9,7 @@ import { createSlice } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { t } from 'i18next';
 
-import { resetApp, setAppState } from '#app/appSlice';
+import { resetApp, resetSync, setAppState } from '#app/appSlice';
 import { closeModal, pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import { loadGlobalPrefs, loadPrefs } from '#prefs/prefsSlice';
@@ -216,6 +216,17 @@ export const createBudget = createAppAsyncThunk(
       }),
     );
 
+    async function showCreatedBudget() {
+      dispatch(closeModal());
+
+      await dispatch(loadAllFiles());
+      await dispatch(loadPrefs());
+
+      // Set the loadingText to null after we've loaded the budget prefs
+      // so that the existing manager page doesn't flash
+      dispatch(setAppState({ loadingText: null }));
+    }
+
     if (demoMode) {
       await send('create-demo-budget');
     } else {
@@ -250,81 +261,114 @@ export const createBudget = createAppAsyncThunk(
       // are made before the budget opens so that it opens as it was asked for
       const hasEncryption = Boolean(encryptionPassword);
       const hasUserAccess = userIdsWithAccess.length > 0;
-      if (cloudFileId) {
-        if (encryptionPassword) {
-          const { error: keyError } = await send('key-make', {
-            password: encryptionPassword,
-          });
-          if (keyError) {
+      try {
+        if (cloudFileId) {
+          if (encryptionPassword) {
+            const { error: keyError } = await send('key-make', {
+              password: encryptionPassword,
+            });
+            if (keyError) {
+              // The key is saved before the budget is uploaded again, and
+              // both steps fail for the same reasons. The budget tells
+              // which of them it was
+              const prefsAfterKey = await send('load-prefs');
+              const hasSavedKey = Boolean(prefsAfterKey?.encryptKeyId);
+              dispatch(
+                addNotification({
+                  notification: hasSavedKey
+                    ? {
+                        // The id of the notice a sync gives for a budget in
+                        // this state, so that only one of the two shows
+                        id: 'upload-file',
+                        type: 'warning',
+                        title: t('The encrypted budget was not uploaded'),
+                        message:
+                          t(
+                            'The encryption key was saved, but the upload ' +
+                              'did not finish.',
+                          ) +
+                          ' ' +
+                          getCreateKeyError(keyError) +
+                          ' ' +
+                          t('Upload the budget to start syncing it.'),
+                        sticky: true,
+                        button: {
+                          title: t('Upload'),
+                          // Uploads with the saved key, and gives the budget
+                          // the sync group it was left without
+                          action: () => {
+                            void dispatch(resetSync());
+                          },
+                        },
+                      }
+                    : {
+                        type: 'warning',
+                        title: t('The budget was created without encryption'),
+                        message:
+                          getCreateKeyError(keyError) +
+                          ' ' +
+                          t('You can enable encryption in the settings.'),
+                        sticky: true,
+                      },
+                }),
+              );
+            }
+          }
+
+          const accessErrors = new Set<string>();
+          for (const userId of userIdsWithAccess) {
+            const result = await send('access-add', {
+              fileId: cloudFileId,
+              userId,
+            });
+            if (result == null) {
+              accessErrors.add('unauthorized');
+            } else if ('error' in result && result.error) {
+              accessErrors.add(result.error);
+            }
+          }
+          if (accessErrors.size > 0) {
             dispatch(
               addNotification({
                 notification: {
                   type: 'warning',
-                  title: t('The budget was created without encryption'),
+                  title: t('The budget could not be shared with everyone'),
                   message:
-                    getCreateKeyError(keyError) +
+                    [...accessErrors].map(getUserAccessErrors).join(' ') +
                     ' ' +
-                    t('You can enable encryption in the settings.'),
+                    t(
+                      'You can share it from the user menu, under User access.',
+                    ),
                   sticky: true,
                 },
               }),
             );
           }
-        }
-
-        const accessErrors = new Set<string>();
-        for (const userId of userIdsWithAccess) {
-          const result = await send('access-add', {
-            fileId: cloudFileId,
-            userId,
-          });
-          if (result == null) {
-            accessErrors.add('unauthorized');
-          } else if ('error' in result && result.error) {
-            accessErrors.add(result.error);
-          }
-        }
-        if (accessErrors.size > 0) {
+        } else if (!isLocalOnly && (hasEncryption || hasUserAccess)) {
           dispatch(
             addNotification({
               notification: {
                 type: 'warning',
-                title: t('The budget could not be shared with everyone'),
-                message:
-                  [...accessErrors].map(getUserAccessErrors).join(' ') +
-                  ' ' +
-                  t('You can share it from the user menu, under User access.'),
+                title: t('The budget is only on this device'),
+                message: t(
+                  'It could not be uploaded to the server, so it was not ' +
+                    'encrypted or shared. You can set these up once it has ' +
+                    'been uploaded.',
+                ),
                 sticky: true,
               },
             }),
           );
         }
-      } else if (!isLocalOnly && (hasEncryption || hasUserAccess)) {
-        dispatch(
-          addNotification({
-            notification: {
-              type: 'warning',
-              title: t('The budget is only on this device'),
-              message: t(
-                'It could not be uploaded to the server, so it was not ' +
-                  'encrypted or shared. You can set these up once it has ' +
-                  'been uploaded.',
-              ),
-              sticky: true,
-            },
-          }),
-        );
+      } catch (serverChoiceError) {
+        // The budget is made and open in the backend by now. It is listed
+        // and opened here too, and the store tells the user what went wrong
+        await showCreatedBudget();
+        throw serverChoiceError;
       }
     }
 
-    dispatch(closeModal());
-
-    await dispatch(loadAllFiles());
-    await dispatch(loadPrefs());
-
-    // Set the loadingText to null after we've loaded the budget prefs
-    // so that the existing manager page doesn't flash
-    dispatch(setAppState({ loadingText: null }));
+    await showCreatedBudget();
   },
 );
 

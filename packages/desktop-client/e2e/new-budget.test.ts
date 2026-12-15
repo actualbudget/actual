@@ -17,13 +17,17 @@ type ServerRequests = {
 // budget page is meant to send it
 async function mockSyncServer(
   page: Page,
-  { isMultiuser }: { isMultiuser: boolean },
+  {
+    isMultiuser,
+    isFirstEncryptedUploadFailing = false,
+  }: { isMultiuser: boolean; isFirstEncryptedUploadFailing?: boolean },
 ): Promise<ServerRequests> {
   const requests: ServerRequests = {
     uploads: [],
     createdKeys: [],
     accessGrants: [],
   };
+  let hasFailedEncryptedUpload = false;
   const loginMethod = isMultiuser ? 'openid' : 'password';
 
   await page.context().route(`${serverUrl}/**`, async route => {
@@ -101,11 +105,32 @@ async function mockSyncServer(
         return;
       case '/sync/upload-user-file':
         requests.uploads.push(request);
+        if (
+          isFirstEncryptedUploadFailing &&
+          !hasFailedEncryptedUpload &&
+          request.headers()['x-actual-encrypt-meta']
+        ) {
+          hasFailedEncryptedUpload = true;
+          await route.abort();
+          return;
+        }
         await route.fulfill({ json: { status: 'ok', groupId: 'group-id' } });
         return;
       case '/sync/user-create-key':
         requests.createdKeys.push(request);
         break;
+      case '/sync/user-get-key': {
+        // The key the budget was last given, as the server keeps it
+        const createdKey = requests.createdKeys.at(-1)?.postDataJSON();
+        if (createdKey) {
+          data = {
+            id: createdKey.keyId,
+            salt: createdKey.keySalt,
+            test: createdKey.testContent,
+          };
+        }
+        break;
+      }
       case '/admin/access/':
         requests.accessGrants.push(request.postDataJSON());
         break;
@@ -243,6 +268,38 @@ test.describe('New budget on a sync server', () => {
     expect(
       JSON.parse(requests.uploads[1].headers()['x-actual-encrypt-meta']).keyId,
     ).toBe(keyId);
+  });
+
+  test('offers the upload again when the encrypted budget does not arrive', async () => {
+    const requests = await mockSyncServer(page, {
+      isMultiuser: false,
+      isFirstEncryptedUploadFailing: true,
+    });
+    await openNewBudgetSetup(page);
+
+    await page.getByRole('button', { name: /Sync and security/ }).click();
+    await page.getByLabel('End-to-end encryption').check();
+    await page.getByLabel('Encryption password').fill('a password for it');
+
+    await createBudget(page);
+    // The key is on the server, and the budget that it encrypts is not
+    expect(requests.createdKeys).toHaveLength(1);
+    expect(requests.uploads).toHaveLength(2);
+    await expect(
+      page.getByText('The encrypted budget was not uploaded'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('The budget was created without encryption'),
+    ).toHaveCount(0);
+
+    // Uploaded again with the key that was saved, not with a new one
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect.poll(() => requests.uploads.length).toBe(3);
+    const { keyId } = requests.createdKeys[0].postDataJSON();
+    expect(
+      JSON.parse(requests.uploads[2].headers()['x-actual-encrypt-meta']).keyId,
+    ).toBe(keyId);
+    expect(requests.createdKeys).toHaveLength(1);
   });
 
   test('shares the budget with the users that are picked', async () => {

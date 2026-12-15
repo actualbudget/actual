@@ -88,6 +88,9 @@ describe('detectFirstDayOfWeek', () => {
     ['de-DE', '1'],
     // A language alone: Germany is its likely region
     ['de', '1'],
+    // A region the language has no formats of its own for
+    ['en-RU', '1'],
+    ['de-US', '0'],
   ])('uses the first day of the week of %s', (locale, expected) => {
     expect(detectFirstDayOfWeek(locale)).toBe(expected);
   });

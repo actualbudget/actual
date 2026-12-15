@@ -141,11 +141,14 @@ type LocaleWithWeekInfo = Intl.Locale & {
  */
 export function detectFirstDayOfWeek(locale?: string): string {
   try {
-    const resolvedLocale = new Intl.DateTimeFormat(locale).resolvedOptions()
-      .locale;
+    // The locale as it was given: resolving it to one the browser has
+    // formats for can drop its region, and drops what it says of the week.
+    // The device's own is resolved only where none was given
+    const localeTag =
+      locale ?? new Intl.DateTimeFormat().resolvedOptions().locale;
     // A language alone says little about the week: its likely region does
     const localeInfo: LocaleWithWeekInfo = new Intl.Locale(
-      resolvedLocale,
+      localeTag,
     ).maximize();
     const weekInfo = localeInfo.getWeekInfo?.() ?? localeInfo.weekInfo;
     const firstDay = weekInfo?.firstDay;

@@ -49,8 +49,9 @@ export function EncryptionOption({
       description={
         <>
           <Trans>
-            Encrypt the budget with a password that only you have, before it is
-            sent to the server.
+            Encrypt the budget with a password that only you have. The new
+            budget is uploaded empty first, and everything after that is
+            encrypted before it is sent to the server.
           </Trans>{' '}
           <Link
             variant="external"
