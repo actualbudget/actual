@@ -99,6 +99,23 @@ async function hasOnlyTransfersFromOtherAccounts(id) {
   return data.length === 0;
 }
 
+// Whether the opening balance was deleted after the account had synced. Deleted
+// transactions stay in the table, and unlinking the account clears its status,
+// so linking it again can still set it up.
+async function wasOpeningBalanceDeleted(id: AccountEntity['id']) {
+  const deleted = await db.first<Pick<db.DbTransaction, 'id'>>(
+    `SELECT t.id FROM transactions t
+       JOIN accounts a ON a.id = t.acct
+      WHERE t.acct = ?
+        AND t.starting_balance_flag = 1
+        AND t.tombstone = 1
+        AND a.bank_sync_status IS NOT NULL
+      LIMIT 1`,
+    [id],
+  );
+  return deleted != null;
+}
+
 async function getAccountOldestTransaction(
   id,
 ): Promise<TransactionEntity | undefined> {
@@ -106,7 +123,8 @@ async function getAccountOldestTransaction(
   // its balance keeps using the normal sync.
   if (
     (await getImportTransactions(id)) &&
-    (await hasOnlyTransfersFromOtherAccounts(id))
+    (await hasOnlyTransfersFromOtherAccounts(id)) &&
+    !(await wasOpeningBalanceDeleted(id))
   ) {
     return undefined;
   }

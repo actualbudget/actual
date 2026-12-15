@@ -1435,6 +1435,66 @@ describe('SimpleFin batch sync', () => {
       });
     });
 
+    test('does not recreate a deleted opening balance when nothing was downloaded', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-05', 10000);
+      const syncSavings = () => {
+        mockSimpleFinTransactions({
+          'sf-savings': simpleFinAccount(70000),
+          errors: {},
+        });
+        return accountsApp.handlers['simplefin-batch-sync']({
+          ids: ['savings'],
+        });
+      };
+      await syncSavings();
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+      const opening = (await getAllTransactions()).find(
+        t => t.starting_balance_flag,
+      );
+      await db.deleteTransaction({ id: opening.id });
+
+      await syncSavings();
+
+      expect(await getSavings()).toEqual({
+        opening: [],
+        count: 1,
+        balance: 10000,
+      });
+
+      // Linking the account again sets it up from the start.
+      await db.update('accounts', { id: 'savings', bank: 'bank-1' });
+      await accountsApp.handlers['account-unlink']({ id: 'savings' });
+      await db.update('accounts', {
+        id: 'savings',
+        account_id: 'sf-savings',
+        account_sync_source: 'simpleFin',
+      });
+      await syncSavings();
+
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+    });
+
+    test('creates the opening balance when one was deleted before the first sync', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-05', 10000);
+      const manualOpening = await db.insertTransaction({
+        account: 'savings',
+        amount: 5000,
+        date: '2017-10-01',
+        starting_balance_flag: true,
+      });
+      await db.deleteTransaction({ id: manualOpening });
+      mockSimpleFinTransactions({
+        'sf-savings': simpleFinAccount(70000),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+    });
+
     test('downloads the same history as for an empty account', async () => {
       await prepareAccounts();
       await transferToSavings('2017-10-12', 10000);
