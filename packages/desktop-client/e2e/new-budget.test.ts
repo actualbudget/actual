@@ -177,7 +177,7 @@ test.describe('New budget on a sync server', () => {
     await openNewBudgetSetup(page);
 
     const section = page.getByRole('button', { name: /Sync and security/ });
-    await expect(section).toContainText('Syncs to sync.example.test');
+    await expect(section).toContainText('Syncs to your server');
     // Sharing is for servers with more than one user
     await section.click();
     await expect(page.getByText('Who can open this budget')).toHaveCount(0);

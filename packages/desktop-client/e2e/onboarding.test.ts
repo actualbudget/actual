@@ -127,8 +127,14 @@ test.describe('Onboarding', () => {
     await expect(
       page.getByRole('radio', { name: /Tracking budgeting/ }),
     ).toBeChecked();
-    await page.getByRole('button', { name: 'MM/DD/YYYY' }).click();
-    await page.getByRole('button', { name: 'DD.MM.YYYY' }).click();
+    // Folded away under what it stands at, and opened to change it
+    const formatting = page.getByRole('button', { name: /Formatting/ });
+    await expect(formatting).toContainText('1,000.33 · MM/DD/YYYY · Sunday');
+    await formatting.click();
+    // By its whole name: the section's own button has the format in its too
+    await page.getByRole('button', { name: 'MM/DD/YYYY', exact: true }).click();
+    await page.getByRole('button', { name: 'DD.MM.YYYY', exact: true }).click();
+    await expect(formatting).toContainText('1,000.33 · DD.MM.YYYY · Sunday');
 
     const budgetPage = await configurationPage.createBudget();
     await expect(budgetPage.budgetTable).toBeVisible();

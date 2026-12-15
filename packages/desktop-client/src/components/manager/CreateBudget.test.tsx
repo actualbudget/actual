@@ -461,4 +461,51 @@ describe('CreateBudget', () => {
       sendMock.mock.calls.filter(([request]) => request === 'create-budget'),
     ).toHaveLength(1);
   });
+
+  it('folds the formatting away under what it stands at', async () => {
+    const sendMock = mockBackend();
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    const language = vi
+      .spyOn(navigator, 'language', 'get')
+      .mockReturnValue('en-GB');
+    try {
+      renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      // As the region of the device writes them, to be read without opening
+      const formatting = screen.getByRole('button', { name: /Formatting/ });
+      expect(formatting).toHaveAttribute('aria-expanded', 'false');
+      expect(formatting).toHaveTextContent('1,000.33 · DD/MM/YYYY · Monday');
+      expect(
+        screen.queryByLabelText('Hide decimal places'),
+      ).not.toBeInTheDocument();
+
+      await user.click(formatting);
+      expect(formatting).toHaveAttribute('aria-expanded', 'true');
+      await user.click(screen.getByLabelText('Hide decimal places'));
+      expect(formatting).toHaveTextContent('1,000 · DD/MM/YYYY · Monday');
+
+      // Folded away again, what was set still stands
+      await user.click(formatting);
+      expect(
+        screen.queryByLabelText('Hide decimal places'),
+      ).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+      await waitFor(() =>
+        expect(sendMock).toHaveBeenCalledWith(
+          'create-budget',
+          expect.objectContaining({
+            syncedPrefs: expect.objectContaining({
+              hideFraction: 'true',
+              dateFormat: 'dd/MM/yyyy',
+              firstDayOfWeekIdx: '1',
+            }),
+          }),
+        ),
+      );
+    } finally {
+      language.mockRestore();
+    }
+  });
 });

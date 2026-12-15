@@ -33,7 +33,7 @@ export function BudgetTypeOption({
         flexDirection: 'row',
         alignItems: 'flex-start',
         gap: spacing.md,
-        padding: `${spacing.md}px ${spacing.lg}px`,
+        padding: `${spacing.sm}px ${spacing.lg}px`,
         cursor: 'pointer',
         '&[data-focus-visible] [data-radio-mark]': {
           outline: `2px solid ${theme.checkboxBorderSelected}`,

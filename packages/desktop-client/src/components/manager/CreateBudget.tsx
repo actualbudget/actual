@@ -18,14 +18,13 @@ import { css } from '@emotion/css';
 import { createBudget } from '#budgetfiles/budgetfilesSlice';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { useMultiuserEnabled } from '#components/ServerContext';
-import { FormatFields } from '#components/settings/FormatFields';
-import { SettingsGroup } from '#components/settings/SettingsGroup';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { useDispatch } from '#redux';
 import { detectBudgetFormats } from '#util/budgetFormats';
 
 import { BudgetTypeChoice } from './createBudget/BudgetTypeChoice';
+import { FormattingOptions } from './createBudget/FormattingOptions';
 import { SyncAndSecurityOptions } from './createBudget/SyncAndSecurityOptions';
 import type { BudgetServerOptions } from './createBudget/SyncAndSecurityOptions';
 
@@ -69,6 +68,7 @@ export function CreateBudget() {
     userIdsWithAccess: [],
   });
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isFormattingExpanded, setIsFormattingExpanded] = useState(false);
   const [isSyncSectionExpanded, setIsSyncSectionExpanded] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   // Set as a press is taken, before anything is awaited: the state above
@@ -272,7 +272,7 @@ export function CreateBudget() {
           // goes with the last section
           scrollbarGutter: 'stable both-edges',
           alignItems: 'center',
-          padding: '0 20px',
+          padding: `${spacing.lg}px 20px`,
         }}
       >
         <Form
@@ -284,41 +284,50 @@ export function CreateBudget() {
             display: 'flex',
             flexDirection: 'column',
             flexShrink: 0,
-            gap: spacing.xl,
             width: '100%',
             maxWidth: 580,
             // In the middle of a window with room to spare
             margin: 'auto 0',
-            // At the sides, room for the focus rings
-            padding: `${spacing.lg}px ${spacing.xs}px`,
+            // One surface for the whole form, which keeps its text off the
+            // page's patterned background. Its sections are rows of it, each
+            // under its own heading, a hairline between them
+            color: theme.settingsCardText,
+            backgroundColor: theme.settingsCardBackground,
+            border: `1px solid ${theme.settingsCardBorder}`,
+            borderRadius: 6,
+            '&& > * + *': {
+              borderTop: `1px solid ${theme.settingsCardBorder}`,
+            },
           })}
         >
-          <h1 style={{ ...styles.veryLargeText, margin: 0 }}>
-            <Trans>New budget</Trans>
-          </h1>
+          <View style={{ flexShrink: 0, gap: spacing.lg, padding: spacing.lg }}>
+            <h1 style={{ ...styles.veryLargeText, margin: 0 }}>
+              <Trans>New budget</Trans>
+            </h1>
 
-          <View style={{ flexShrink: 0, gap: spacing.sm }}>
-            <label
-              htmlFor="new-budget-name"
-              style={{ ...styles.mediumText, fontWeight: 600 }}
-            >
-              <Trans>Name</Trans>
-            </label>
-            {isNarrowWidth ? (
-              nameInput
-            ) : (
-              // Focused again once the suggested name is in, to select it
-              <InitialFocus key={String(hasSuggestedName)}>
-                {nameInput}
-              </InitialFocus>
-            )}
-            {nameError && (
-              <View id="new-budget-name-error">
-                <FormError style={{ color: theme.errorText }}>
-                  {nameError}
-                </FormError>
-              </View>
-            )}
+            <View style={{ flexShrink: 0, gap: spacing.sm }}>
+              <label
+                htmlFor="new-budget-name"
+                style={{ ...styles.mediumText, fontWeight: 600 }}
+              >
+                <Trans>Name</Trans>
+              </label>
+              {isNarrowWidth ? (
+                nameInput
+              ) : (
+                // Focused again once the suggested name is in, to select it
+                <InitialFocus key={String(hasSuggestedName)}>
+                  {nameInput}
+                </InitialFocus>
+              )}
+              {nameError && (
+                <View id="new-budget-name-error">
+                  <FormError style={{ color: theme.errorText }}>
+                    {nameError}
+                  </FormError>
+                </View>
+              )}
+            </View>
           </View>
 
           <BudgetTypeChoice
@@ -326,24 +335,18 @@ export function CreateBudget() {
             onBudgetTypeChange={setBudgetType}
           />
 
-          <SettingsGroup
-            title={t('Formatting')}
-            description={t(
-              'Set from the region of this device. You can change these at any time in the settings.',
-            )}
-          >
-            <FormatFields
-              idPrefix="new-budget"
-              numberFormat={numberFormat}
-              isFractionHidden={isFractionHidden}
-              dateFormat={dateFormat}
-              firstDayOfWeekIdx={firstDayOfWeekIdx}
-              onNumberFormatChange={setNumberFormat}
-              onIsFractionHiddenChange={setIsFractionHidden}
-              onDateFormatChange={setDateFormat}
-              onFirstDayOfWeekIdxChange={setFirstDayOfWeekIdx}
-            />
-          </SettingsGroup>
+          <FormattingOptions
+            numberFormat={numberFormat}
+            isFractionHidden={isFractionHidden}
+            dateFormat={dateFormat}
+            firstDayOfWeekIdx={firstDayOfWeekIdx}
+            onNumberFormatChange={setNumberFormat}
+            onIsFractionHiddenChange={setIsFractionHidden}
+            onDateFormatChange={setDateFormat}
+            onFirstDayOfWeekIdxChange={setFirstDayOfWeekIdx}
+            isExpanded={isFormattingExpanded}
+            onIsExpandedChange={setIsFormattingExpanded}
+          />
 
           <SyncAndSecurityOptions
             options={serverOptions}
@@ -362,11 +365,14 @@ export function CreateBudget() {
               flexDirection: 'row',
               justifyContent: 'flex-end',
               gap: spacing.sm,
+              padding: `${spacing.md}px ${spacing.lg}px`,
             }}
           >
             <Button
               size={controlSize}
-              style={isNarrowWidth ? { flex: 1 } : undefined}
+              style={
+                isNarrowWidth ? { flex: 1, whiteSpace: 'nowrap' } : undefined
+              }
               onPress={() => navigate('/')}
             >
               <Trans>Cancel</Trans>
@@ -376,7 +382,9 @@ export function CreateBudget() {
               variant="primary"
               size={controlSize}
               isLoading={isCreating}
-              style={isNarrowWidth ? { flex: 1 } : undefined}
+              style={
+                isNarrowWidth ? { flex: 1, whiteSpace: 'nowrap' } : undefined
+              }
             >
               <Trans>Create budget</Trans>
             </ButtonWithLoading>
