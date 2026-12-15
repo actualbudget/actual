@@ -74,6 +74,21 @@ export function CreateBudget() {
   // Set as a press is taken, before anything is awaited: the state above
   // only follows once the name has been checked
   const isSubmittingRef = useRef(false);
+  // Whether the name has been typed in, which a suggested name then leaves
+  // alone
+  const hasEditedNameRef = useRef(false);
+  // Counts the checks of the name and the edits to it, to tell the answer to
+  // a check that a later one of either has overtaken
+  const nameCheckRef = useRef(0);
+  // Whether the page is still there: a budget that waits on the check of its
+  // name is not made once the user has left
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const defaultBudgetName = t('My Finances');
   useEffect(() => {
@@ -84,12 +99,13 @@ export function CreateBudget() {
       const uniqueName = await send('unique-budget-name', {
         name: defaultBudgetName,
       }).catch(() => defaultBudgetName);
-      if (isCancelled) {
+      // Come too late for a name the user has started on, it is dropped:
+      // putting it in focuses the field anew with all of its text selected,
+      // for the next key to replace
+      if (isCancelled || hasEditedNameRef.current) {
         return;
       }
-      setBudgetName(currentName =>
-        currentName === '' ? uniqueName : currentName,
-      );
+      setBudgetName(uniqueName);
       setHasSuggestedName(true);
     }
 
@@ -100,17 +116,34 @@ export function CreateBudget() {
   }, [defaultBudgetName]);
 
   async function validateName(name: string) {
+    const check = ++nameCheckRef.current;
+    // Said of the name only while it is still the name that was checked
+    function showNameError(error: string | null) {
+      if (check === nameCheckRef.current) {
+        setNameError(error);
+      }
+    }
+
     try {
       const { valid, message } = await send('validate-budget-name', { name });
-      setNameError(
+      showNameError(
         valid ? null : (message ?? t('Unknown error with budget name')),
       );
       return valid;
     } catch {
       // A name that could not be checked is not taken to be a good one
-      setNameError(t('Unknown error with budget name'));
+      showNameError(t('Unknown error with budget name'));
       return false;
     }
+  }
+
+  function onNameChange(name: string) {
+    hasEditedNameRef.current = true;
+    // What was said of the name before was said of another name, and so is
+    // the answer to a check that is still out
+    nameCheckRef.current++;
+    setNameError(null);
+    setBudgetName(name);
   }
 
   const hasServer = serverStatus !== 'no-server';
@@ -131,6 +164,11 @@ export function CreateBudget() {
     try {
       const name = budgetName.trim();
       const isNameValid = await validateName(name);
+      // Cancelled or gone back from while the name was being checked
+      if (!isMountedRef.current) {
+        isSubmittingRef.current = false;
+        return;
+      }
 
       // Asked for whether or not the server can be reached: an encrypted
       // budget without its password would arrive there unencrypted. The
@@ -192,7 +230,7 @@ export function CreateBudget() {
       autoComplete="off"
       aria-invalid={nameError ? 'true' : undefined}
       aria-describedby={nameError ? 'new-budget-name-error' : undefined}
-      onChangeValue={setBudgetName}
+      onChangeValue={onNameChange}
       onUpdate={name => void validateName(name.trim())}
     />
   );

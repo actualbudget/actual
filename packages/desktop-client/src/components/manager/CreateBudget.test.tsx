@@ -1,5 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { useMultiuserEnabled, useServerURL } from '#components/ServerContext';
@@ -30,21 +30,58 @@ vi.mock('#components/ServerContext', () => ({
 }));
 vi.mock('#hooks/useNavigate', () => ({ useNavigate: () => vi.fn() }));
 
+type NameCheck = { valid: boolean; message?: string };
+
+// An answer the test gives when it chooses to, for what happens meanwhile
+function createHeldAnswer<Answer>() {
+  let give: (answer: Answer) => void = () => undefined;
+  const answer = new Promise<Answer>(resolve => {
+    give = resolve;
+  });
+  return { answer, give };
+}
+
+// Long enough for a focus that was put off to the next turn to have landed
+async function waitForFocusToSettle() {
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  });
+}
+
 // Answers as a backend would. Its budget reaches the server after all,
-// unless told that the upload does not go through
+// unless told that the upload does not go through. The suggested name and
+// the checks of a name can be held back
 function mockBackend({
   isUploaded = true,
   isKeySetupFailing = false,
-}: { isUploaded?: boolean; isKeySetupFailing?: boolean } = {}) {
+  suggestedName = 'My Finances',
+  heldNameCheck,
+}: {
+  isUploaded?: boolean;
+  isKeySetupFailing?: boolean;
+  suggestedName?: string | Promise<string>;
+  heldNameCheck?: Promise<NameCheck>;
+} = {}) {
   const sendMock = vi.mocked(
     send as (name: string, args?: unknown) => Promise<unknown>,
   );
-  sendMock.mockImplementation(async name => {
+  sendMock.mockImplementation(async (name, args) => {
     switch (name) {
       case 'unique-budget-name':
-        return 'My Finances';
-      case 'validate-budget-name':
-        return { valid: true };
+        return suggestedName;
+      case 'validate-budget-name': {
+        if (heldNameCheck) {
+          return heldNameCheck;
+        }
+        const isBlank =
+          typeof args === 'object' &&
+          args !== null &&
+          'name' in args &&
+          args.name === '';
+        return isBlank
+          ? { valid: false, message: 'Budget name cannot be blank' }
+          : { valid: true };
+      }
       case 'create-budget':
         return isUploaded
           ? { id: 'budget-id', cloudFileId: 'cloud-id' }
@@ -86,8 +123,8 @@ function renderPage() {
       <CreateBudget />
     </TestProviders>
   );
-  const { rerender } = render(createPage());
-  return { store, rerender: () => rerender(createPage()) };
+  const { rerender, unmount } = render(createPage());
+  return { store, rerender: () => rerender(createPage()), unmount };
 }
 
 describe('CreateBudget', () => {
@@ -270,5 +307,98 @@ describe('CreateBudget', () => {
       keySetupIndex,
     );
     errorSpy.mockRestore();
+  });
+
+  it('takes back what it said of a name as soon as the name is changed', async () => {
+    mockBackend();
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    const name = await screen.findByDisplayValue('My Finances');
+
+    await user.clear(name);
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    expect(
+      await screen.findByText('Budget name cannot be blank'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+
+    // Without waiting for the name to be checked again
+    await user.type(screen.getByLabelText('Name'), 'H');
+    expect(
+      screen.queryByText('Budget name cannot be blank'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('does not say of a name what was found out about the one before it', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    const name = await screen.findByDisplayValue('My Finances');
+
+    // Left blank and left, which has the blank name checked
+    await user.clear(name);
+    await user.tab();
+    // The answer is still out when a name is typed in
+    await user.type(screen.getByLabelText('Name'), 'Home');
+    await act(async () => {
+      nameCheck.give({ valid: false, message: 'Budget name cannot be blank' });
+      await nameCheck.answer;
+    });
+
+    expect(
+      screen.queryByText('Budget name cannot be blank'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('Home');
+  });
+
+  it('leaves alone a name that was started on before one could be suggested', async () => {
+    const suggestion = createHeldAnswer<string>();
+    mockBackend({ suggestedName: suggestion.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await waitForFocusToSettle();
+
+    await user.click(screen.getByLabelText('Name'));
+    await user.keyboard('Ho');
+    await act(async () => {
+      suggestion.give('My Finances');
+      await suggestion.answer;
+    });
+    await waitForFocusToSettle();
+
+    // Typed on from where the name was left, not over a selection of it
+    await user.keyboard('me');
+    expect(screen.getByLabelText('Name')).toHaveValue('Home');
+  });
+
+  it('makes no budget once the page has been left while its name was checked', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    const sendMock = mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    const { unmount } = renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    // Cancel and the back button both take the user off the page
+    unmount();
+    await act(async () => {
+      nameCheck.give({ valid: true });
+      await nameCheck.answer;
+    });
+    await waitForFocusToSettle();
+
+    expect(sendMock).not.toHaveBeenCalledWith(
+      'create-budget',
+      expect.anything(),
+    );
   });
 });
