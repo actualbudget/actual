@@ -1053,15 +1053,16 @@ describe('Account sync', () => {
 
       // The provider re-issued the earlier transaction under a new id
       // (trans_a2) in the same download that brings a new transaction of the
-      // same amount a week later. Downloads are newest first, so trans_b is
-      // fuzzy-matched first.
+      // same amount a day later. Both are within 2 days of the existing row,
+      // so both are candidates for it. Downloads are newest first, so trans_b
+      // is fuzzy-matched first and must not take the row from trans_a2.
       const result = await reconcileTransactions(
         id,
         [
           {
             transactionId: 'trans_b',
             transactionAmount: { amount: '-50.00' },
-            date: '2024-04-08',
+            date: '2024-04-02',
             payeeName: 'Transfer',
             booked: true,
           },
@@ -1086,7 +1087,7 @@ describe('Account sync', () => {
       });
       expect(added).toMatchObject({
         amount: -5000,
-        date: 20240408,
+        date: 20240402,
       });
       // Both rows have the Transfer payee, so the payee-equal pass applied
       // when the existing row was seeded with it.
