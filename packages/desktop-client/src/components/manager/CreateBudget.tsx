@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -148,6 +148,26 @@ export function CreateBudget() {
     setBudgetName(name);
   }
 
+  // Everything the budget is made from besides its name, as the page shows
+  // it. A budget that waits on the check of its name is only made if this is
+  // still what it was when the budget was asked for
+  const choices = JSON.stringify([
+    budgetType,
+    numberFormat,
+    isFractionHidden,
+    dateFormat,
+    firstDayOfWeekIdx,
+    serverOptions,
+    serverStatus,
+    isMultiuserEnabled,
+  ]);
+  const currentChoicesRef = useRef(choices);
+  // As the change reaches the page, and not a moment after: the answer to
+  // the check of the name can come in between
+  useLayoutEffect(() => {
+    currentChoicesRef.current = choices;
+  }, [choices]);
+
   const hasServer = serverStatus !== 'no-server';
   // What is asked of the server stands while it cannot be reached. It is
   // applied if the upload goes through after all, and the user is told
@@ -166,10 +186,14 @@ export function CreateBudget() {
     try {
       const name = currentNameRef.current.trim();
       const isNameValid = await validateName(name);
-      // Left, or given another name, while the name was being checked: no
-      // budget is made behind the user's back, nor under a name that is no
-      // longer the one in the field
-      if (!isMountedRef.current || currentNameRef.current.trim() !== name) {
+      // Left, or given another name or other choices, while the name was
+      // being checked: no budget is made behind the user's back, nor one
+      // that differs from what the page shows by now
+      if (
+        !isMountedRef.current ||
+        currentNameRef.current.trim() !== name ||
+        currentChoicesRef.current !== choices
+      ) {
         isSubmittingRef.current = false;
         return;
       }

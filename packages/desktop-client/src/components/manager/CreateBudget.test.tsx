@@ -508,4 +508,37 @@ describe('CreateBudget', () => {
       language.mockRestore();
     }
   });
+
+  it('makes no budget from choices that were changed while its name was checked', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    const sendMock = mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    // The check of the name is still out when another type is picked
+    await user.click(screen.getByRole('radio', { name: /Tracking budgeting/ }));
+    await act(async () => {
+      nameCheck.give({ valid: true });
+      await nameCheck.answer;
+    });
+    await waitForFocusToSettle();
+    expect(sendMock).not.toHaveBeenCalledWith(
+      'create-budget',
+      expect.anything(),
+    );
+
+    // Asked for again, the budget is made as the page shows it
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    await waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith(
+        'create-budget',
+        expect.objectContaining({
+          syncedPrefs: expect.objectContaining({ budgetType: 'tracking' }),
+        }),
+      ),
+    );
+  });
 });
