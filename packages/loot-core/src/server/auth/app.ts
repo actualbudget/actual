@@ -182,6 +182,7 @@ async function getUser() {
         userId = null,
         displayName = null,
         loginMethod = null,
+        passwordNeedsUpgrade = false,
         prefs: serverPrefs,
       } = {},
     } = JSON.parse(res) || {};
@@ -203,6 +204,7 @@ async function getUser() {
       userId,
       displayName,
       loginMethod,
+      passwordNeedsUpgrade,
       tokenExpired,
       serverPrefs,
     };

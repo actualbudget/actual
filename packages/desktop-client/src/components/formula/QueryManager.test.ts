@@ -6,6 +6,7 @@ import {
   canRenderDateRangePicker,
   normalizeMonthPickerSelectionForQuery,
   normalizeMonthRangeForPicker,
+  resolveQueryTimeFrameDates,
   shouldIgnoreMonthPickerNoop,
 } from './QueryManager';
 
@@ -61,5 +62,47 @@ describe('QueryManager month-only DateRangePicker helpers', () => {
       earliestTransactionDate: currentDay,
       latestTransactionDate: currentDay,
     });
+  });
+});
+
+describe('resolveQueryTimeFrameDates', () => {
+  it('slides a live range saved in an earlier month up to the current month', () => {
+    const currentMonth = monthUtils.currentMonth();
+
+    expect(
+      resolveQueryTimeFrameDates({
+        start: '2025-10',
+        end: '2026-10',
+        mode: 'sliding-window',
+      }),
+    ).toEqual([
+      monthUtils.firstDayOfMonth(monthUtils.subMonths(currentMonth, 12)),
+      monthUtils.lastDayOfMonth(currentMonth),
+    ]);
+  });
+
+  it('slides a live single-month range to the current month', () => {
+    const currentMonth = monthUtils.currentMonth();
+
+    expect(
+      resolveQueryTimeFrameDates({
+        start: '2026-10-01',
+        end: '2026-10-31',
+        mode: 'sliding-window',
+      }),
+    ).toEqual([
+      monthUtils.firstDayOfMonth(currentMonth),
+      monthUtils.lastDayOfMonth(currentMonth),
+    ]);
+  });
+
+  it('keeps the saved dates of a static range', () => {
+    expect(
+      resolveQueryTimeFrameDates({
+        start: '2025-10-01',
+        end: '2026-10-31',
+        mode: 'static',
+      }),
+    ).toEqual(['2025-10-01', '2026-10-31']);
   });
 });

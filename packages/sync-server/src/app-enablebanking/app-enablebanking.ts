@@ -17,6 +17,7 @@ import { validateGlobalBankSyncSession } from '#util/validate-budget-session';
 
 import {
   enableBankingService,
+  getPreferredBalance,
   isImportableTransaction,
   normalizeAccount,
   normalizeBalance,
@@ -118,8 +119,7 @@ async function buildSessionResult(
         );
       }
 
-      const preferredBalance =
-        balances.find(b => b.balanceType === 'CLAV') ?? balances[0];
+      const preferredBalance = getPreferredBalance(balances);
 
       return {
         ...normalized,
@@ -248,6 +248,14 @@ let nextWaiterId = 0;
 
 const POLL_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 const COMPLETED_AUTH_TTL_MS = 30 * 1000; // 30 seconds
+
+// How long a short poll stays open. Reverse proxies commonly close requests
+// after 60 seconds, so this stays well below that.
+const SHORT_POLL_WAIT_MS = 25 * 1000; // 25 seconds
+
+// What a short poll gets when the bank has not redirected back yet. The
+// client polls again until its own deadline.
+const STILL_PENDING = { pending: true };
 
 function cleanupPendingAuth(state: string, waiterId?: string) {
   const entry = pendingAuths.get(state);
@@ -478,7 +486,7 @@ app.post(
 app.post(
   '/poll-auth',
   handleError(async (req: Request, res: Response) => {
-    const { state } = req.body || {};
+    const { state, shortPoll } = req.body || {};
 
     if (!state) {
       res.send({
@@ -490,6 +498,12 @@ app.post(
       });
       return;
     }
+
+    // A reverse proxy usually closes a request that stays open for 60-90
+    // seconds, and a bank login with two SCA steps easily takes longer.
+    // Clients that send `shortPoll` get STILL_PENDING after a short wait and
+    // poll again. Clients that predate it keep the single long wait.
+    const isShortPoll = shortPoll === true;
 
     const waiterId = String(++nextWaiterId);
     let hasClientDisconnected = false;
@@ -523,10 +537,17 @@ app.post(
           reject(reason);
         };
 
-        const timer = setTimeout(() => {
-          cleanupPendingAuth(state, waiterId);
-          safeReject(new Error('Polling timed out'));
-        }, POLL_TIMEOUT_MS);
+        const timer = setTimeout(
+          () => {
+            cleanupPendingAuth(state, waiterId);
+            if (isShortPoll) {
+              safeResolve(STILL_PENDING);
+            } else {
+              safeReject(new Error('Polling timed out'));
+            }
+          },
+          isShortPoll ? SHORT_POLL_WAIT_MS : POLL_TIMEOUT_MS,
+        );
 
         pendingAuths.set(state, {
           id: waiterId,
@@ -644,14 +665,9 @@ bankSync.post(
         );
       }
 
-      // Determine starting balance, preferring CLAV balance type. `null`
-      // when the bank reported none, so the client does not treat it as 0.
-      let startingBalance: number | null = null;
-      if (balances.length > 0) {
-        const preferredBalance =
-          balances.find(b => b.balanceType === 'CLAV') ?? balances[0];
-        startingBalance = preferredBalance.balanceAmount.amount;
-      }
+      // Keep missing balances distinct from a bank-reported zero balance.
+      const preferredBalance = getPreferredBalance(balances);
+      const startingBalance = preferredBalance?.balanceAmount.amount ?? null;
 
       // Fetch all paginated transactions
       const rawTransactions = await enableBankingService.getAllTransactions(

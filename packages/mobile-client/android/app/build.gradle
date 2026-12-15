@@ -35,6 +35,7 @@ repositories {
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.core:core:$androidxCoreVersion"
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     // 1.1.0 (the last stable release) does not fall back to the PIN, pattern
     // or password on Android 10 devices without biometric hardware.
@@ -45,6 +46,7 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    androidTestImplementation "androidx.test.uiautomator:uiautomator:$androidxUiAutomatorVersion"
     implementation project(':capacitor-cordova-android-plugins')
 }
 

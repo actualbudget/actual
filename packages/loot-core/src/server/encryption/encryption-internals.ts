@@ -60,7 +60,7 @@ export async function decrypt(masterKey, encrypted, meta) {
   return Buffer.from(decrypted);
 }
 
-export async function createKey({ secret, salt }) {
+export async function createKey({ secret, salt, iterations }) {
   const passwordBuffer = Buffer.from(secret);
   const saltBuffer = Buffer.from(salt);
 
@@ -77,7 +77,7 @@ export async function createKey({ secret, salt }) {
       name: 'PBKDF2',
       hash: 'SHA-512',
       salt: saltBuffer,
-      iterations: 10000,
+      iterations,
     },
     passwordKey,
     { name: 'AES-GCM', length: 256 },

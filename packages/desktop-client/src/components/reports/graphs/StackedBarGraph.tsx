@@ -24,6 +24,12 @@ import {
 
 import { FinancialText } from '#components/FinancialText';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
+import {
+  COMPACT_X_AXIS_FONT_SIZE,
+  COMPACT_X_AXIS_HEIGHT,
+  COMPACT_X_AXIS_TICK_SIZE,
+  hasRoomForCompactXAxis,
+} from '#components/reports/compactXAxis';
 import { Container } from '#components/reports/Container';
 import { getCustomTick } from '#components/reports/getCustomTick';
 import { numberFormatterTooltip } from '#components/reports/numberFormatter';
@@ -229,7 +235,9 @@ export function StackedBarGraph({
     .map(c => c[balanceTypeOp])
     .reduce((acc, cur) => (Math.abs(cur) > Math.abs(acc) ? cur : acc), 0);
 
-  const leftMargin = Math.abs(largestValue) > 1000000 ? 20 : 0;
+  // The wide margin only makes room for the Y axis labels, which are not
+  // drawn in compact (dashboard) mode, so skip it there.
+  const leftMargin = !compact && Math.abs(largestValue) > 1000000 ? 20 : 0;
 
   return (
     <Container
@@ -246,7 +254,13 @@ export function StackedBarGraph({
               width={width}
               height={height}
               data={data.intervalData}
-              margin={{ top: 0, right: 0, left: leftMargin, bottom: 10 }}
+              margin={{
+                top: 0,
+                right: 0,
+                left: leftMargin,
+                // The compact axis brings its own spacing below the bars
+                bottom: compact && hasRoomForCompactXAxis(height) ? 0 : 10,
+              }}
               style={{ cursor: pointer }}
               stackOffset="sign" //stacked by sign
             >
@@ -267,7 +281,18 @@ export function StackedBarGraph({
               )}
               <XAxis
                 dataKey="date"
-                tick={{ fill: theme.pageText }}
+                hide={compact && !hasRoomForCompactXAxis(height)}
+                {...(compact && {
+                  height: COMPACT_X_AXIS_HEIGHT,
+                  tickSize: COMPACT_X_AXIS_TICK_SIZE,
+                  tickMargin: 1,
+                  interval: 'preserveStartEnd',
+                  minTickGap: 10,
+                })}
+                tick={{
+                  fill: theme.pageText,
+                  ...(compact && { fontSize: COMPACT_X_AXIS_FONT_SIZE }),
+                }}
                 tickLine={{ stroke: theme.pageText }}
               />
               {!compact && <CartesianGrid strokeDasharray="3 3" />}

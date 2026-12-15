@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { format, getDaysInMonth, parse } from 'date-fns';
 
 import { expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
@@ -91,6 +92,111 @@ test.describe('Schedules', () => {
       'Show completed schedules',
     );
     await expect(page).toMatchThemeScreenshots();
+  });
+
+  test('clamps day 31 to the last day of shorter months', async () => {
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'HSBC',
+      amount: 25,
+    });
+
+    const popover = await scheduleEditModal.openRecurringPicker();
+    await scheduleEditModal.addSpecificDays(popover);
+
+    const daySelect = popover.getByRole('button', { name: '1', exact: true });
+    await daySelect.click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: '31', exact: true })
+      .click();
+
+    await expect(
+      popover.getByText(
+        'Months without this day will use the last day of that month.',
+      ),
+    ).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const previewDates =
+          (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? [];
+
+        return (
+          previewDates.length === 4 &&
+          previewDates.every(value => {
+            const date = parse(value, 'M/d/yyyy', new Date());
+
+            return date.getDate() === getDaysInMonth(date);
+          })
+        );
+      })
+      .toBe(true);
+
+    await expect(popover).toMatchThemeScreenshots();
+  });
+
+  test('clamps day 30 to the last day of February in a count-limited schedule', async () => {
+    const now = new Date();
+    let start = new Date(now.getFullYear(), 11, 1);
+    if (start < now) {
+      start = new Date(now.getFullYear() + 1, 11, 1);
+    }
+    const startYear = start.getFullYear();
+    const februaryDays = getDaysInMonth(new Date(startYear + 1, 1, 1));
+    const expectedDates = [
+      `12/30/${startYear}`,
+      `1/30/${startYear + 1}`,
+      `2/${februaryDays}/${startYear + 1}`,
+      `3/30/${startYear + 1}`,
+    ];
+
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'HSBC',
+      amount: 25,
+    });
+
+    const popover = await scheduleEditModal.openRecurringPicker();
+    await scheduleEditModal.addSpecificDays(popover);
+
+    const daySelect = popover.getByRole('button', { name: '1', exact: true });
+    await daySelect.click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: '30', exact: true })
+      .click();
+
+    await popover
+      .getByRole('button', { name: 'indefinitely', exact: true })
+      .click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'for', exact: true })
+      .click();
+    await popover.locator('#end_occurrences').fill('4');
+
+    const fromInput = popover.locator('#start');
+    await fromInput.fill(format(start, 'M/d/yyyy'));
+    await fromInput.press('Enter');
+
+    await expect(
+      popover.getByText(
+        'Months without this day will use the last day of that month.',
+      ),
+    ).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        return (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g);
+      })
+      .toEqual(expectedDates);
+
+    await expect(popover).toMatchThemeScreenshots({
+      mask: [popover.locator('#start')],
+    });
   });
 
   test('shows a scheduled split transfer in its destination account', async () => {

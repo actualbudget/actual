@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { isElectron } from '@actual-app/core/shared/environment';
 import { isNativeMobileApp } from '@actual-app/core/shared/platform';
 import type { FeatureFlag, ServerPrefs } from '@actual-app/core/types/prefs';
 
@@ -19,7 +18,6 @@ import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { FeatureControl } from './FeatureControl';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
-import { StorageBackendToggle } from './StorageBackendToggle';
 
 type FeatureToggleProps = {
   flag: FeatureFlag;
@@ -28,9 +26,6 @@ type FeatureToggleProps = {
   children: ReactNode;
   feedbackLink?: string;
   note?: ReactNode;
-  isSubFeature?: boolean;
-  subFeatures?: ReactNode;
-  onDisable?: () => void;
 };
 
 function FeatureToggle({
@@ -40,9 +35,6 @@ function FeatureToggle({
   error,
   children,
   note,
-  isSubFeature = false,
-  subFeatures,
-  onDisable,
 }: FeatureToggleProps) {
   const enabled = useFeatureFlag(flagName);
   const [_, setFlagPref] = useSyncedPref(`flags.${flagName}`);
@@ -52,7 +44,6 @@ function FeatureToggle({
     <SettingsRow
       htmlFor={id}
       title={children}
-      isNested={isSubFeature}
       description={
         (note || (disableToggle && error)) && (
           <FeatureDetails note={note} error={disableToggle ? error : null} />
@@ -65,18 +56,13 @@ function FeatureToggle({
             checked={enabled}
             onChange={() => {
               setFlagPref(String(!enabled));
-              if (enabled) {
-                onDisable?.();
-              }
             }}
             disabled={disableToggle}
             style={{ marginRight: 0 }}
           />
         </FeatureControl>
       }
-    >
-      {subFeatures}
-    </SettingsRow>
+    />
   );
 }
 
@@ -161,15 +147,9 @@ function ServerFeatureToggle({
 
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
-  const goalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const [, setGoalTemplatesUIPref] = useSyncedPref(
-    'flags.goalTemplatesUIEnabled',
-  );
 
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
-  // Only the web app has a choice of storage engine
-  const showStoragePrefs = !isElectron();
 
   return (
     <SettingsGroup
@@ -180,18 +160,7 @@ export function ExperimentalFeatures() {
     >
       <FeatureToggle
         flag="goalTemplatesEnabled"
-        onDisable={() => setGoalTemplatesUIPref('false')}
-        subFeatures={
-          goalTemplatesEnabled && (
-            <FeatureToggle
-              flag="goalTemplatesUIEnabled"
-              feedbackLink="https://github.com/actualbudget/actual/issues/7692"
-              isSubFeature
-            >
-              <Trans>Budget automations UI</Trans>
-            </FeatureToggle>
-          )
-        }
+        feedbackLink="https://github.com/actualbudget/actual/issues/7692"
       >
         <Trans>Goal templates</Trans>
       </FeatureToggle>
@@ -226,12 +195,6 @@ export function ExperimentalFeatures() {
         <Trans>Mobile calculator</Trans>
       </FeatureToggle>
       <FeatureToggle
-        flag="newSidebarUI"
-        feedbackLink="https://github.com/actualbudget/actual/issues/9007"
-      >
-        <Trans>Redesigned sidebar</Trans>
-      </FeatureToggle>
-      <FeatureToggle
         flag="sankeyReport"
         feedbackLink="https://github.com/actualbudget/actual/issues/1919"
       >
@@ -249,12 +212,6 @@ export function ExperimentalFeatures() {
       >
         <Trans>Budget Analysis Report</Trans>
       </FeatureToggle>
-      <FeatureToggle
-        flag="monteCarloReport"
-        feedbackLink="https://github.com/actualbudget/actual/issues/8571"
-      >
-        <Trans>Monte Carlo Analysis Report</Trans>
-      </FeatureToggle>
       {isNativeMobileApp && (
         <FeatureToggle flag="nativeAppFeatures">
           <Trans>Native app features (app lock)</Trans>
@@ -269,7 +226,6 @@ export function ExperimentalFeatures() {
           <Trans>Client-Side plugins (soon)</Trans>
         </ServerFeatureToggle>
       )}
-      {showStoragePrefs && <StorageBackendToggle />}
     </SettingsGroup>
   );
 }

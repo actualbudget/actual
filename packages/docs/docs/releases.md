@@ -13,7 +13,7 @@ This release makes Enable Banking and Akahu bank sync available to everyone, add
 - Use a quarterly interval in [custom reports](./reports/custom-reports.md)
 - Manage [tags](./transactions/tags.md) on mobile with a new Tags page
 - Themes now have an [accent color](./custom-themes.md#changing-the-accent-color) that drives buttons, links and selected rows
-- Experimental: compare up to four [balance forecast](./experimental/balance-forecast-report.md) lines, add one-off withdrawals to the [Monte Carlo report](./experimental/monte-carlo-analysis.md), and see [goal progress](./experimental/budget-automation.md) as a ring beside category balances
+- Experimental: compare up to four [balance forecast](./experimental/balance-forecast-report.md) lines, add one-off withdrawals to the [Monte Carlo report](./reports/monte-carlo-analysis.md), and see [goal progress](./experimental/budget-automation.md) as a ring beside category balances
 - Experimental: a [new browser storage engine](./troubleshooting/browser-storage.md) that keeps budget files in the browser's private file system (OPFS). It should be faster and use less memory than the current one
 - Native mobile apps: we're looking to publish Actual as official native iOS and Android apps, and we need testers who want early access and can report back issues. On iOS, [join the beta on TestFlight](https://testflight.apple.com/join/Sk6BEyBQ). On Android, please join the [actualbudget-nightly Google group](https://groups.google.com/g/actualbudget-nightly) and then you'll be able to install it [from Google Play](https://play.google.com/store/apps/details?id=org.actualbudget) (it might take a few minutes to show up if you just joined). We need at least 12 Android testers to release! Please note that the test versions of these apps track the `nightly` release, not the latest stable release
 
@@ -214,7 +214,7 @@ This release includes automatic bank syncing, reports grouped by tags, and more 
 - Show, hide, and reorder sidebar pages, and choose your start page
 - Support for per-budget SimpleFIN credentials
 - Optimizations for performance and memory usage on large budget
-- Experimental: Add investment phases and a pot balances chart to the [Monte Carlo analysis report](./experimental/monte-carlo-analysis.md)
+- Experimental: Add investment phases and a pot balances chart to the [Monte Carlo analysis report](./reports/monte-carlo-analysis.md)
 
 :::warning Breaking changes
 
@@ -384,7 +384,7 @@ This release speeds up transaction editing, makes syncing more resilient to vers
 - Makes Actual more resilient to version mismatches, improving syncing between devices running different versions
 - Improves bank file imports, fixing accented letters (like é or ü) showing up garbled and supporting more CSV formats
 - Experimental: Adds a [redesigned sidebar](./experimental/redesigned-sidebar.md), based on the winning entry from the [sidenav design competition](../blog/sidenav-design-winner), that lets you organise accounts into groups, reorder them by drag and drop, and search them
-- Experimental: Adds income streams, a yearly cashflow chart, custom stocks/bonds/cash mixes and much more to the [Monte Carlo analysis report](./experimental/monte-carlo-analysis.md)
+- Experimental: Adds income streams, a yearly cashflow chart, custom stocks/bonds/cash mixes and much more to the [Monte Carlo analysis report](./reports/monte-carlo-analysis.md)
 - Experimental: Adds an option to show transfers in the spent view of the [Sankey report](./experimental/sankey-report.md)
 
 **Docker Tag: 26.10.0**
@@ -484,7 +484,7 @@ This release makes the transaction table customizable, adds an in-app tour for n
 - Rename a [tag](./transactions/tags.md) from the Tags page
 - A new Schedule button lets you schedule future-dated transactions, replacing the "Convert to Schedule" prompt
 - Reorder upcoming scheduled transactions by drag and drop
-- Experimental: Add a [Monte Carlo analysis report](./experimental/monte-carlo-analysis.md) that estimates how long your savings will last in retirement
+- Experimental: Add a [Monte Carlo analysis report](./reports/monte-carlo-analysis.md) that estimates how long your savings will last in retirement
 - Experimental: Add four more currencies (Israeli New Shekel, Macedonian Denar, Peruvian Sol, Uruguayan Peso)
 - Experimental: Formula reports can use BALANCE_OF, and formula editors now autocomplete loan and investment functions
 

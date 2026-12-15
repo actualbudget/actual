@@ -45,7 +45,6 @@ import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
@@ -108,7 +107,6 @@ function ConfigureField<T extends RuleConditionEntity>({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const accounts = useAccounts();
   const accountGroups = useAccountGroups();
-  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const categories = useCategories();
   const payees = usePayees();
   const field =
@@ -407,8 +405,7 @@ function ConfigureField<T extends RuleConditionEntity>({
           {field === 'amount' ||
           field === 'date' ||
           field === 'category' ||
-          (field === 'account' &&
-            (isAccountGroupsEnabled || subfield === 'account_group')) ? (
+          field === 'account' ? (
             <Select
               options={subfieldSelectOptions(field)}
               value={subfield}

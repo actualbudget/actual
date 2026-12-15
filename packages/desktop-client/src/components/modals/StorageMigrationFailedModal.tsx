@@ -92,14 +92,14 @@ export function StorageMigrationFailedModal({
                   Actual then tries to open this budget the way it did before;
                   if it does not open by itself, pick it from the list of files.
                   The new storage engine can be turned on again under Settings →
-                  Experimental.
+                  Advanced.
                 </Trans>
               ) : (
                 <Trans>
                   Other budgets in this browser already use the new storage. To
                   go back to the previous storage for all of them, open one of
                   those budgets and turn the new storage engine off under
-                  Settings → Experimental.
+                  Settings → Advanced.
                 </Trans>
               )}
             </Paragraph>

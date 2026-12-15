@@ -45,7 +45,7 @@ import {
   getShortYearRegex,
 } from '@actual-app/core/shared/months';
 import { css } from '@emotion/css';
-import { CalendarDate } from '@internationalized/date';
+import { CalendarDate, isSameMonth } from '@internationalized/date';
 import { addDays, format, isValid, parse, parseISO, subDays } from 'date-fns';
 
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
@@ -120,9 +120,6 @@ const pickerStyles: CSSProperties = {
     backgroundColor: theme.calendarItemBackground,
     color: theme.calendarItemText,
 
-    '&[data-outside-month]': {
-      opacity: 0.4,
-    },
     '&[data-today]': {
       textDecoration: 'underline',
     },
@@ -134,6 +131,10 @@ const pickerStyles: CSSProperties = {
     '&[data-disabled]': {
       opacity: 0.4,
       cursor: 'default',
+    },
+    '&[data-outside-month]': {
+      opacity: 0.4,
+      cursor: 'pointer',
     },
     '&[data-focus-visible]': {
       outline: `2px solid ${theme.calendarSelectedBackground}`,
@@ -282,7 +283,16 @@ const DatePicker = forwardRef<DatePickerForwardedRef, DatePickerProps>(
                 )}
               </CalendarGridHeader>
               <CalendarGridBody>
-                {date => <CalendarCell date={date} />}
+                {date => (
+                  <CalendarCell
+                    date={date}
+                    onClick={
+                      isSameMonth(date, focusedDate)
+                        ? undefined
+                        : () => onSelect(fromCalendarDate(date))
+                    }
+                  />
+                )}
               </CalendarGridBody>
             </CalendarGrid>
           </Calendar>
