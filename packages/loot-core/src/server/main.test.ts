@@ -13,7 +13,7 @@ import * as budgetActions from './budget/actions';
 import * as budget from './budget/base';
 import * as cloudStorage from './cloud-storage';
 import * as db from './db';
-import { SyncError } from './errors';
+import { FileUploadError, SyncError } from './errors';
 import { handlers, lib } from './main';
 import {
   disableGlobalMutations,
@@ -24,7 +24,12 @@ import {
 import * as post from './post';
 import * as prefs from './prefs';
 import * as sheet from './sheet';
-import { batchMessages, scheduleFullSync, setSyncingMode } from './sync';
+import {
+  batchMessages,
+  checkSyncingMode,
+  scheduleFullSync,
+  setSyncingMode,
+} from './sync';
 
 vi.mock('./post');
 
@@ -357,7 +362,16 @@ describe('Budgets', () => {
       if (createdBudgetId) {
         await fs.removeDirRecursively(fs.join(documentDir, createdBudgetId));
       }
+      // As a budget loaded in a test leaves it, for the tests that follow
+      setSyncingMode('disabled');
     });
+
+    async function countRecordedChanges() {
+      const { count } = await db.first<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM messages_crdt',
+      );
+      return count;
+    }
 
     async function readMetadata(id: string) {
       return JSON.parse(
@@ -438,6 +452,68 @@ describe('Budgets', () => {
         expect((await readMetadata(id)).isLocalOnly).toBe(true);
       } finally {
         uploadSpy.mockRestore();
+      }
+    });
+
+    test('records what changes while it is first uploaded, and syncs only after', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+      const changesBeforeUpload = await countRecordedChanges();
+
+      let wasSyncHeldBackDuringUpload = false;
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockImplementation(async () => {
+          wasSyncHeldBackDuringUpload = checkSyncingMode('offline');
+          // The uploaded file was read before this, so it lacks it
+          await runMutator(() =>
+            db.insertCategoryGroup({ name: 'Added during the upload' }),
+          );
+        });
+      try {
+        const result = await runHandler(handlers['start-syncing-budget']);
+
+        expect(result).toEqual({});
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(wasSyncHeldBackDuringUpload).toBe(true);
+        // Kept for the first sync to send
+        expect(await countRecordedChanges()).toBeGreaterThan(
+          changesBeforeUpload,
+        );
+        expect(checkSyncingMode('enabled')).toBe(true);
+        expect(checkSyncingMode('offline')).toBe(false);
+        expect(prefs.getPrefs().isLocalOnly).toBe(false);
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('stays a budget of this device when its first upload fails', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      const logSpy = vi.spyOn(logger, 'log').mockImplementation(() => null);
+      try {
+        const result = await runHandler(handlers['start-syncing-budget']);
+
+        expect(result).toEqual({
+          error: expect.objectContaining({ reason: 'network' }),
+        });
+        // Not left recording for a sync that is not coming
+        expect(checkSyncingMode('disabled')).toBe(true);
+        expect(prefs.getPrefs().isLocalOnly).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+        logSpy.mockRestore();
       }
     });
   });

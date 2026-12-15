@@ -84,6 +84,7 @@ export type BudgetFileHandlers = {
   'get-remote-files': typeof getRemoteFiles;
   'reset-budget-cache': typeof resetBudgetCache;
   'upload-budget': typeof uploadBudget;
+  'start-syncing-budget': typeof startSyncingBudget;
   'download-budget': typeof downloadBudget;
   'sync-budget': typeof syncBudget;
   'load-budget': typeof loadBudget;
@@ -108,6 +109,7 @@ app.method('get-budgets', getBudgets);
 app.method('get-remote-files', getRemoteFiles);
 app.method('reset-budget-cache', mutator(resetBudgetCache));
 app.method('upload-budget', uploadBudget);
+app.method('start-syncing-budget', startSyncingBudget);
 app.method('download-budget', downloadBudget);
 app.method('sync-budget', syncBudget);
 app.method('load-budget', loadBudget);
@@ -242,6 +244,33 @@ async function uploadBudget({ id }: { id?: Budget['id'] } = {}): Promise<{
     }
   }
 
+  return {};
+}
+
+// Puts the open budget, kept on this device until now, on the server and
+// starts syncing it
+async function startSyncingBudget(): Promise<{
+  error?: { reason: string; meta?: unknown };
+}> {
+  // What changes while the upload runs is not in the file that is uploaded.
+  // It is recorded from here on, and sent nowhere, for the first sync to send
+  const previousMode = setSyncingMode('offline');
+  try {
+    await cloudStorage.upload();
+  } catch (e) {
+    // Still a budget of this device only, to be tried again
+    setSyncingMode(previousMode);
+    logger.log(e);
+    if (e.type === 'FileUploadError') {
+      return { error: e };
+    }
+    captureException(e);
+    return { error: { reason: 'internal' } };
+  }
+
+  await prefs.savePrefs({ isLocalOnly: false });
+  // Turns syncing on. A first sync that fails is tried again like any other
+  await syncBudget();
   return {};
 }
 

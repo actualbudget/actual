@@ -106,8 +106,13 @@ export function EncryptionOption({
                 type={isPasswordShown ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={password}
+                aria-required="true"
                 aria-invalid={passwordError ? 'true' : undefined}
-                aria-describedby="new-budget-encryption-note"
+                aria-describedby={
+                  passwordError
+                    ? 'new-budget-encryption-error new-budget-encryption-note'
+                    : 'new-budget-encryption-note'
+                }
                 onChangeValue={onPasswordChange}
                 style={{ flex: '1 1 200px' }}
               />
@@ -124,9 +129,11 @@ export function EncryptionOption({
             </View>
           </View>
           {passwordError && (
-            <FormError style={{ color: theme.errorText }}>
-              {passwordError}
-            </FormError>
+            <View id="new-budget-encryption-error">
+              <FormError style={{ color: theme.errorText }}>
+                {passwordError}
+              </FormError>
+            </View>
           )}
           <Text id="new-budget-encryption-note" style={noteStyle}>
             <Trans>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -69,7 +69,11 @@ export function CreateBudget() {
     userIdsWithAccess: [],
   });
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isSyncSectionExpanded, setIsSyncSectionExpanded] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  // Set as a press is taken, before anything is awaited: the state above
+  // only follows once the name has been checked
+  const isSubmittingRef = useRef(false);
 
   const defaultBudgetName = t('My Finances');
   useEffect(() => {
@@ -109,9 +113,12 @@ export function CreateBudget() {
   const isEncrypting = hasServerCopy && serverOptions.isEncryptionEnabled;
 
   async function onCreate() {
-    if (isCreating) {
+    // A second press while the first is still under way would make a second
+    // budget
+    if (isSubmittingRef.current) {
       return;
     }
+    isSubmittingRef.current = true;
 
     const name = budgetName.trim();
     const isNameValid = await validateName(name);
@@ -123,8 +130,13 @@ export function CreateBudget() {
         ? t('Enter a password to encrypt the budget with.')
         : null,
     );
+    if (isPasswordMissing) {
+      // A password that is asked for is not left out of sight
+      setIsSyncSectionExpanded(true);
+    }
 
     if (!isNameValid || isPasswordMissing) {
+      isSubmittingRef.current = false;
       return;
     }
 
@@ -152,6 +164,7 @@ export function CreateBudget() {
       ).unwrap();
     } catch {
       // The store has told the user why, in a notification
+      isSubmittingRef.current = false;
       setIsCreating(false);
     }
   }
@@ -283,6 +296,8 @@ export function CreateBudget() {
             setPasswordError(null);
           }}
           passwordError={passwordError}
+          isExpanded={isSyncSectionExpanded}
+          onIsExpandedChange={setIsSyncSectionExpanded}
         />
 
         <View

@@ -27,6 +27,11 @@ export const defaultBudgetFormats: BudgetFormats = {
 
 const dateFieldPatterns = { day: 'dd', month: 'MM', year: 'yyyy' } as const;
 
+// The straight apostrophe and the right single quotation mark: locale data
+// groups Swiss thousands with either, depending on its version. The second is
+// kept as an escape, which the lint rule against curly quotes leaves alone
+const apostrophes = ["'", '\u2019'];
+
 function isDateField(
   part: Intl.DateTimeFormatPart,
 ): part is Intl.DateTimeFormatPart & { type: keyof typeof dateFieldPatterns } {
@@ -112,7 +117,8 @@ export function detectNumberFormat(locale?: string): NumberFormats {
     return 'space-comma';
   }
   if (
-    (groupSeparator === "'" || groupSeparator === "'") &&
+    groupSeparator != null &&
+    apostrophes.includes(groupSeparator) &&
     decimalSeparator === '.'
   ) {
     return 'apostrophe-dot';

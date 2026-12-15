@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useId } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -33,6 +33,9 @@ type SyncAndSecurityOptionsProps = {
   options: BudgetServerOptions;
   onOptionsChange: (options: BudgetServerOptions) => void;
   passwordError: string | null;
+  // Held by the page, which opens the section when it asks for the password
+  isExpanded: boolean;
+  onIsExpandedChange: (isExpanded: boolean) => void;
 };
 
 function getServerName(serverURL: string) {
@@ -52,13 +55,14 @@ export function SyncAndSecurityOptions({
   options,
   onOptionsChange,
   passwordError,
+  isExpanded,
+  onIsExpandedChange,
 }: SyncAndSecurityOptionsProps) {
   const { t } = useTranslation();
   const serverURL = useServerURL();
   const serverStatus = useSyncServerStatus();
   const isMultiuserEnabled = useMultiuserEnabled();
   const panelId = useId();
-  const [isExpanded, setIsExpanded] = useState(false);
 
   const headingStyle = { ...styles.mediumText, fontWeight: 600 };
   const noteStyle = {
@@ -103,18 +107,16 @@ export function SyncAndSecurityOptions({
           .filter(part => part != null)
           .join(' · ');
 
-  // A password that is asked for is never left out of sight
-  const isPanelOpen = isExpanded || passwordError != null;
-  const Chevron = isPanelOpen ? SvgCheveronDown : SvgCheveronRight;
+  const Chevron = isExpanded ? SvgCheveronDown : SvgCheveronRight;
 
   return (
     <View style={{ flexShrink: 0, gap: spacing.sm }}>
       <h2 style={{ margin: 0, fontSize: 'inherit', fontWeight: 'inherit' }}>
         <Button
           variant="bare"
-          aria-expanded={isPanelOpen}
+          aria-expanded={isExpanded}
           aria-controls={panelId}
-          onPress={() => setIsExpanded(!isPanelOpen)}
+          onPress={() => onIsExpandedChange(!isExpanded)}
           style={{
             width: '100%',
             flexDirection: 'row',
@@ -139,7 +141,7 @@ export function SyncAndSecurityOptions({
         </Button>
       </h2>
 
-      {isPanelOpen && (
+      {isExpanded && (
         <SettingsCard id={panelId}>
           <SettingsRow
             htmlFor="new-budget-sync"

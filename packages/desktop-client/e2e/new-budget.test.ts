@@ -2,6 +2,7 @@ import type { Page, Request } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { BudgetPage } from './page-models/budget-page';
+import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
 
 const serverUrl = 'https://sync.example.test';
@@ -62,6 +63,9 @@ async function mockSyncServer(
         };
         break;
       case '/sync/list-user-files':
+      case '/api-keys':
+        // Lists, the second asked for by the settings once the budget is
+        // on the server
         data = [];
         break;
       case '/admin/users/':
@@ -123,8 +127,7 @@ async function openNewBudgetSetup(page: Page) {
   }, serverUrl);
   await page.reload();
 
-  await page.getByRole('button', { name: 'Start budgeting' }).click();
-  await page.getByRole('heading', { name: 'New budget' }).waitFor();
+  await new ConfigurationPage(page).openNewBudgetSetup();
 }
 
 async function createBudget(page: Page) {
@@ -201,16 +204,32 @@ test.describe('New budget on a sync server', () => {
     const section = page.getByRole('button', { name: /Sync and security/ });
     await section.click();
     await page.getByLabel('End-to-end encryption').check();
+    // Folded away again, as by someone who takes the page to be done
+    await section.click();
+    const password = page.getByLabel('Encryption password');
+    await expect(password).toHaveCount(0);
 
-    // No budget is made while the password is missing
+    // No budget is made while the password is missing, and the field that
+    // wants it is brought back into view
     await page.getByRole('button', { name: 'Create budget' }).click();
-    await expect(
-      page.getByText('Enter a password to encrypt the budget with.'),
-    ).toBeVisible();
+    const passwordError = page.getByText(
+      'Enter a password to encrypt the budget with.',
+    );
+    await expect(passwordError).toBeVisible();
+    await expect(password).toHaveAttribute(
+      'aria-describedby',
+      /new-budget-encryption-error/,
+    );
     expect(requests.uploads).toHaveLength(0);
 
-    await page.getByLabel('Encryption password').fill('a password for it');
+    // Typing it clears the error and leaves the field where it is
+    await password.fill('a password for it');
+    await expect(passwordError).toHaveCount(0);
+    await expect(password).toBeVisible();
+    await expect(password).toHaveValue('a password for it');
     await expect(section).toContainText('Encrypted');
+    // Off the page's controls, so that none is pictured as hovered
+    await page.mouse.move(0, 0);
     await expect(page).toMatchThemeScreenshots();
 
     await createBudget(page);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { ButtonWithLoading } from '@actual-app/components/button';
@@ -6,10 +6,10 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { send } from '@actual-app/core/platform/client/connection';
 
-import { uploadBudget } from '#budgetfiles/budgetfilesSlice';
+import { loadAllFiles } from '#budgetfiles/budgetfilesSlice';
 import { useServerURL } from '#components/ServerContext';
 import { useMetadataPref } from '#hooks/useMetadataPref';
-import { loadPrefs, savePrefs } from '#prefs/prefsSlice';
+import { loadPrefs } from '#prefs/prefsSlice';
 import { useDispatch } from '#redux';
 import { getUploadError } from '#util/error';
 
@@ -26,6 +26,7 @@ export function SyncSettings() {
   const [isLocalOnly] = useMetadataPref('isLocalOnly');
   const [cloudFileId] = useMetadataPref('cloudFileId');
   const [isUploading, setIsUploading] = useState(false);
+  const isStartingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!serverURL || !isLocalOnly || cloudFileId) {
@@ -33,20 +34,24 @@ export function SyncSettings() {
   }
 
   async function onStartSyncing() {
+    // A second press while the first is under way would upload the budget
+    // a second time
+    if (isStartingRef.current) {
+      return;
+    }
+    isStartingRef.current = true;
     setIsUploading(true);
     setError(null);
     try {
-      const { error: uploadError } = await dispatch(uploadBudget({})).unwrap();
+      const { error: uploadError } = await send('start-syncing-budget');
       if (uploadError) {
         setError(getUploadError(uploadError));
         return;
       }
 
-      await dispatch(savePrefs({ prefs: { isLocalOnly: false } }));
-      // Syncing was left off when the budget was opened
-      await send('sync-budget');
-      await dispatch(loadPrefs());
+      await Promise.all([dispatch(loadPrefs()), dispatch(loadAllFiles())]);
     } finally {
+      isStartingRef.current = false;
       setIsUploading(false);
     }
   }
@@ -58,7 +63,11 @@ export function SyncSettings() {
         'This budget is kept on this device only. Start syncing to keep a copy on the server and have it on your other devices.',
       )}
       control={
-        <ButtonWithLoading isLoading={isUploading} onPress={onStartSyncing}>
+        <ButtonWithLoading
+          isLoading={isUploading}
+          isDisabled={isUploading}
+          onPress={onStartSyncing}
+        >
           <Trans>Start syncing</Trans>
         </ButtonWithLoading>
       }

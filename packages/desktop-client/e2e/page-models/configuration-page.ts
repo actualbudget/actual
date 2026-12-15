@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { BootstrapPage } from './bootstrap-page';
@@ -49,7 +50,16 @@ export class ConfigurationPage {
 
   async openNewBudgetSetup() {
     await this.page.getByRole('button', { name: 'Start budgeting' }).click();
+    await this.waitForNewBudgetSetup();
+  }
+
+  // The page is ready once its suggested name is in. Asked to create the
+  // budget before then, it refuses for want of a name
+  async waitForNewBudgetSetup() {
     await this.page.getByRole('heading', { name: 'New budget' }).waitFor();
+    await expect(this.page.getByLabel('Name', { exact: true })).not.toHaveValue(
+      '',
+    );
   }
 
   async createBudget() {
