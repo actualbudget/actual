@@ -7,8 +7,8 @@ zip export, you can restore this backup by importing it using the Import File bu
 
 ### Steps to Restore a Backup:
 
-1. Close your current budget by clicking the **Switch file** button next to
-   the budget name at the top of the sidebar.
+1. Close your current budget by clicking the Actual logo next to the budget
+   name at the top of the sidebar.
 
 2. In the _Budget Selection Screen_, or File Screen that appears, click on _Import file_.
 
