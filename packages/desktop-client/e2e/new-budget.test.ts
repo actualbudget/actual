@@ -255,7 +255,8 @@ test.describe('New budget on a sync server', () => {
     await expect(section).toContainText('Encrypted');
     // Off the page's controls, so that none is pictured as hovered
     await page.mouse.move(0, 0);
-    await expect(page).toMatchThemeScreenshots();
+    // The form alone: the page around it is not what is being checked
+    await expect(page.locator('form')).toMatchThemeScreenshots();
 
     await createBudget(page);
     expect(requests.createdKeys).toHaveLength(1);
@@ -313,7 +314,8 @@ test.describe('New budget on a sync server', () => {
     await expect(users.getByRole('checkbox')).toHaveCount(1);
     await users.getByLabel('Alex (alex)').check();
     await expect(section).toContainText('Shared');
-    await expect(page).toMatchThemeScreenshots();
+    // The form alone: the page around it is not what is being checked
+    await expect(page.locator('form')).toMatchThemeScreenshots();
 
     await createBudget(page);
     expect(requests.uploads).toHaveLength(1);

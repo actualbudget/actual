@@ -189,8 +189,11 @@ type CreateBudgetPayload = {
   syncedPrefs?: InitialSyncedPrefs;
   // Keep the budget on this device instead of uploading it to the server
   isLocalOnly?: boolean;
-  // Encrypts the budget end-to-end once it is on the server
-  encryptionPassword?: string;
+  // Gives the password that encrypts the budget end-to-end once it is on
+  // the server. Asked for when it is needed and not handed over as it is:
+  // what a thunk is given travels in the actions it dispatches, where any
+  // tool that reads those would find it
+  getEncryptionPassword?: () => string;
   // On a multi-user server, the other users who may open the budget
   userIdsWithAccess?: string[];
 };
@@ -204,11 +207,13 @@ export const createBudget = createAppAsyncThunk(
       budgetName,
       syncedPrefs,
       isLocalOnly = false,
-      encryptionPassword,
+      getEncryptionPassword,
       userIdsWithAccess = [],
     }: CreateBudgetPayload,
     { dispatch },
   ) => {
+    const encryptionPassword = getEncryptionPassword?.();
+
     dispatch(
       setAppState({
         loadingText:
@@ -227,15 +232,31 @@ export const createBudget = createAppAsyncThunk(
       dispatch(setAppState({ loadingText: null }));
     }
 
+    // A request that fails outright would leave the loading text up over a
+    // page that cannot be reached. Whatever was made by then is listed, and
+    // opened if the backend has it open; the store tells the user why
+    async function sendCreation<Result>(request: Promise<Result>) {
+      try {
+        return await request;
+      } catch (creationError) {
+        await showCreatedBudget().catch(() => {
+          dispatch(setAppState({ loadingText: null }));
+        });
+        throw creationError;
+      }
+    }
+
     if (demoMode) {
-      await send('create-demo-budget');
+      await sendCreation(send('create-demo-budget'));
     } else {
-      const { error, cloudFileId } = await send('create-budget', {
-        testMode,
-        budgetName,
-        syncedPrefs,
-        isLocalOnly,
-      });
+      const { error, cloudFileId } = await sendCreation(
+        send('create-budget', {
+          testMode,
+          budgetName,
+          syncedPrefs,
+          isLocalOnly,
+        }),
+      );
 
       if (error) {
         const describedName = budgetName ?? t('the new budget');
@@ -263,11 +284,23 @@ export const createBudget = createAppAsyncThunk(
       const hasUserAccess = userIdsWithAccess.length > 0;
       try {
         if (cloudFileId) {
+          // Sharing waits on the encryption that was asked for with it. A
+          // budget whose encryption failed is on the server without it, or
+          // not there in full: nobody is let into that unasked
+          let sharingNote = '';
           if (encryptionPassword) {
             const { error: keyError } = await send('key-make', {
               password: encryptionPassword,
             });
             if (keyError) {
+              if (hasUserAccess) {
+                sharingNote =
+                  ' ' +
+                  t(
+                    'It was not shared with anyone either. You can share ' +
+                      'it from the user menu, under User access.',
+                  );
+              }
               // The key is saved before the budget is uploaded again, and
               // both steps fail for the same reasons. The budget tells
               // which of them it was
@@ -290,7 +323,8 @@ export const createBudget = createAppAsyncThunk(
                           ' ' +
                           getCreateKeyError(keyError) +
                           ' ' +
-                          t('Upload the budget to start syncing it.'),
+                          t('Upload the budget to start syncing it.') +
+                          sharingNote,
                         sticky: true,
                         button: {
                           title: t('Upload'),
@@ -307,7 +341,8 @@ export const createBudget = createAppAsyncThunk(
                         message:
                           getCreateKeyError(keyError) +
                           ' ' +
-                          t('You can enable encryption in the settings.'),
+                          t('You can enable encryption in the settings.') +
+                          sharingNote,
                         sticky: true,
                       },
                 }),
@@ -316,7 +351,9 @@ export const createBudget = createAppAsyncThunk(
           }
 
           const accessErrors = new Set<string>();
-          for (const userId of userIdsWithAccess) {
+          const userIdsToShareWith =
+            sharingNote === '' ? userIdsWithAccess : [];
+          for (const userId of userIdsToShareWith) {
             const result = await send('access-add', {
               fileId: cloudFileId,
               userId,

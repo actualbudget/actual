@@ -28,6 +28,9 @@ type SyncAndSecurityOptionsProps = {
   options: BudgetServerOptions;
   onOptionsChange: (options: BudgetServerOptions) => void;
   passwordError: string | null;
+  // Set once an encrypted budget was refused because the server is out of
+  // reach
+  encryptionServerError: string | null;
   // Held by the page, which opens the section when it asks for the password
   isExpanded: boolean;
   onIsExpandedChange: (isExpanded: boolean) => void;
@@ -42,6 +45,7 @@ export function SyncAndSecurityOptions({
   options,
   onOptionsChange,
   passwordError,
+  encryptionServerError,
   isExpanded,
   onIsExpandedChange,
 }: SyncAndSecurityOptionsProps) {
@@ -132,7 +136,7 @@ export function SyncAndSecurityOptions({
           />
         }
       >
-        {options.isSyncEnabled && !isOnline && (
+        {options.isSyncEnabled && !isOnline && !options.isEncryptionEnabled && (
           <Text style={{ ...noteStyle, color: theme.warningText }}>
             <Trans>
               The server cannot be reached right now. The budget will be created
@@ -147,6 +151,8 @@ export function SyncAndSecurityOptions({
           isEnabled={options.isEncryptionEnabled}
           password={options.encryptionPassword}
           passwordError={passwordError}
+          serverError={encryptionServerError}
+          isServerOffline={!isOnline}
           onIsEnabledChange={isEncryptionEnabled =>
             onOptionsChange({ ...options, isEncryptionEnabled })
           }

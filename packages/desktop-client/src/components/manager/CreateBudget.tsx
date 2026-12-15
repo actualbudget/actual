@@ -21,6 +21,7 @@ import { useMultiuserEnabled } from '#components/ServerContext';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { useDispatch } from '#redux';
+import { getUserData } from '#users/usersSlice';
 import { detectBudgetFormats } from '#util/budgetFormats';
 
 import { BudgetTypeChoice } from './createBudget/BudgetTypeChoice';
@@ -68,6 +69,9 @@ export function CreateBudget() {
     userIdsWithAccess: [],
   });
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [encryptionServerError, setEncryptionServerError] = useState<
+    string | null
+  >(null);
   const [isFormattingExpanded, setIsFormattingExpanded] = useState(false);
   const [isSyncSectionExpanded, setIsSyncSectionExpanded] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
@@ -151,6 +155,7 @@ export function CreateBudget() {
   // Everything the budget is made from besides its name, as the page shows
   // it. A budget that waits on the check of its name is only made if this is
   // still what it was when the budget was asked for
+  const hasServer = serverStatus !== 'no-server';
   const choices = JSON.stringify([
     budgetType,
     numberFormat,
@@ -158,7 +163,10 @@ export function CreateBudget() {
     dateFormat,
     firstDayOfWeekIdx,
     serverOptions,
-    serverStatus,
+    // Whether there is a server and what it can do, which the budget is
+    // made from. Whether it can be reached this moment is not: the same
+    // budget is asked for either way
+    hasServer,
     isMultiuserEnabled,
   ]);
   const currentChoicesRef = useRef(choices);
@@ -168,12 +176,20 @@ export function CreateBudget() {
     currentChoicesRef.current = choices;
   }, [choices]);
 
-  const hasServer = serverStatus !== 'no-server';
   // What is asked of the server stands while it cannot be reached. It is
   // applied if the upload goes through after all, and the user is told
-  // where it does not
+  // where it does not. Encryption is the exception: see `onCreate`
   const wantsServerCopy = hasServer && serverOptions.isSyncEnabled;
   const wantsEncryption = wantsServerCopy && serverOptions.isEncryptionEnabled;
+
+  // Asked of the server itself: what the page last heard from it may be
+  // a while old, in either direction
+  async function isServerReachable() {
+    const user = await dispatch(getUserData())
+      .unwrap()
+      .catch(() => null);
+    return user != null && !user.offline;
+  }
 
   async function onCreate() {
     // A second press while the first is still under way would make a second
@@ -182,10 +198,24 @@ export function CreateBudget() {
       return;
     }
     isSubmittingRef.current = true;
+    // Shown from the press on, while the name is checked as well
+    setIsCreating(true);
+
+    // Not gone ahead with: the page is as it was before the press
+    function stopSubmitting() {
+      isSubmittingRef.current = false;
+      setIsCreating(false);
+    }
 
     try {
       const name = currentNameRef.current.trim();
       const isNameValid = await validateName(name);
+      // An encrypted budget is not made while the server cannot take it.
+      // Made anyway, it would stay on this device without its encryption,
+      // and be uploaded like that later with all that was entered since.
+      // The server is asked each time, whatever the page last heard of it
+      const isEncryptionOutOfReach =
+        wantsEncryption && !(await isServerReachable());
       // Left, or given another name or other choices, while the name was
       // being checked: no budget is made behind the user's back, nor one
       // that differs from what the page shows by now
@@ -194,31 +224,38 @@ export function CreateBudget() {
         currentNameRef.current.trim() !== name ||
         currentChoicesRef.current !== choices
       ) {
-        isSubmittingRef.current = false;
+        stopSubmitting();
         return;
       }
 
-      // Asked for whether or not the server can be reached: an encrypted
-      // budget without its password would arrive there unencrypted. The
-      // field stays on the page for as long as encryption is asked for
+      setEncryptionServerError(
+        isEncryptionOutOfReach
+          ? t(
+              'The server cannot be reached, so the budget cannot be encrypted right now. Try again once the server is back, or untick encryption to create the budget without it.',
+            )
+          : null,
+      );
+      // An encrypted budget without its password would reach the server
+      // unencrypted. Not asked for on top of a server that is out of reach
       const isPasswordMissing =
-        wantsEncryption && serverOptions.encryptionPassword === '';
+        !isEncryptionOutOfReach &&
+        wantsEncryption &&
+        serverOptions.encryptionPassword === '';
       setPasswordError(
         isPasswordMissing
           ? t('Enter a password to encrypt the budget with.')
           : null,
       );
-      if (isPasswordMissing) {
-        // A password that is asked for is not left out of sight
+      if (isEncryptionOutOfReach || isPasswordMissing) {
+        // What stands in the way is not left out of sight
         setIsSyncSectionExpanded(true);
       }
 
-      if (!isNameValid || isPasswordMissing) {
-        isSubmittingRef.current = false;
+      if (!isNameValid || isEncryptionOutOfReach || isPasswordMissing) {
+        stopSubmitting();
         return;
       }
 
-      setIsCreating(true);
       await dispatch(
         createBudget({
           budgetName: name,
@@ -230,8 +267,8 @@ export function CreateBudget() {
             firstDayOfWeekIdx,
           },
           isLocalOnly: hasServer && !serverOptions.isSyncEnabled,
-          encryptionPassword: wantsEncryption
-            ? serverOptions.encryptionPassword
+          getEncryptionPassword: wantsEncryption
+            ? () => serverOptions.encryptionPassword
             : undefined,
           userIdsWithAccess:
             wantsServerCopy && isMultiuserEnabled
@@ -241,8 +278,7 @@ export function CreateBudget() {
       ).unwrap();
     } catch {
       // The store has told the user why, in a notification
-      isSubmittingRef.current = false;
-      setIsCreating(false);
+      stopSubmitting();
     }
   }
 
@@ -377,8 +413,10 @@ export function CreateBudget() {
             onOptionsChange={options => {
               setServerOptions(options);
               setPasswordError(null);
+              setEncryptionServerError(null);
             }}
             passwordError={passwordError}
+            encryptionServerError={encryptionServerError}
             isExpanded={isSyncSectionExpanded}
             onIsExpandedChange={setIsSyncSectionExpanded}
           />

@@ -101,11 +101,19 @@ export function CollapsibleSection({
         </Button>
       </h2>
 
-      {isExpanded && (
-        <View id={panelId} style={{ paddingBottom: spacing.sm }}>
-          {children}
-        </View>
-      )}
+      {/* Kept on the page while folded away, for the button to have what it
+          says it controls. Its rows are not, so that nothing out of sight
+          can be tabbed to */}
+      <View
+        id={panelId}
+        hidden={!isExpanded}
+        style={{
+          display: isExpanded ? undefined : 'none',
+          paddingBottom: spacing.sm,
+        }}
+      >
+        {isExpanded && children}
+      </View>
     </View>
   );
 }

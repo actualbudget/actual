@@ -18,6 +18,11 @@ type EncryptionOptionProps = {
   isEnabled: boolean;
   password: string;
   passwordError: string | null;
+  // Why the server cannot take an encrypted budget right now, once a budget
+  // was asked for and refused on that account
+  serverError: string | null;
+  // What the page last heard of the server
+  isServerOffline: boolean;
   onIsEnabledChange: (isEnabled: boolean) => void;
   onPasswordChange: (password: string) => void;
 };
@@ -27,6 +32,8 @@ export function EncryptionOption({
   isEnabled,
   password,
   passwordError,
+  serverError,
+  isServerOffline,
   onIsEnabledChange,
   onPasswordChange,
 }: EncryptionOptionProps) {
@@ -67,6 +74,9 @@ export function EncryptionOption({
           id="new-budget-encryption"
           checked={isEnabled && hasCryptoApi}
           disabled={!hasCryptoApi}
+          aria-describedby={
+            serverError ? 'new-budget-encryption-server-error' : undefined
+          }
           onChange={event => onIsEnabledChange(event.currentTarget.checked)}
           style={{ marginRight: 0 }}
         />
@@ -85,6 +95,22 @@ export function EncryptionOption({
           >
             <Trans>Learn more</Trans>
           </Link>
+        </Text>
+      )}
+      {serverError && (
+        <View id="new-budget-encryption-server-error" role="alert">
+          <FormError style={{ color: theme.errorText }}>
+            {serverError}
+          </FormError>
+        </View>
+      )}
+      {!serverError && isEnabled && isServerOffline && (
+        // Said ahead of the refusal, to whoever reads before pressing
+        <Text style={{ ...noteStyle, color: theme.warningText }}>
+          <Trans>
+            The server cannot be reached right now. An encrypted budget cannot
+            be created until it is back.
+          </Trans>
         </Text>
       )}
       {isEnabled && hasCryptoApi && (

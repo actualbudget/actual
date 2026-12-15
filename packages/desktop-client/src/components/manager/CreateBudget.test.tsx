@@ -2,6 +2,8 @@ import { send } from '@actual-app/core/platform/client/connection';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { createBudget } from '#budgetfiles/budgetfilesSlice';
+import type * as BudgetFilesSlice from '#budgetfiles/budgetfilesSlice';
 import { useMultiuserEnabled, useServerURL } from '#components/ServerContext';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import {
@@ -29,6 +31,11 @@ vi.mock('#components/ServerContext', () => ({
   useServerURL: vi.fn(),
 }));
 vi.mock('#hooks/useNavigate', () => ({ useNavigate: () => vi.fn() }));
+// The real action, with what it is handed kept to be looked at
+vi.mock('#budgetfiles/budgetfilesSlice', async importOriginal => {
+  const actual = await importOriginal<typeof BudgetFilesSlice>();
+  return { ...actual, createBudget: vi.fn(actual.createBudget) };
+});
 
 type NameCheck = { valid: boolean; message?: string };
 
@@ -53,12 +60,22 @@ async function waitForFocusToSettle() {
 // the checks of a name can be held back
 function mockBackend({
   isUploaded = true,
+  isCreationFailing = false,
   isKeySetupFailing = false,
+  keySetupError,
+  isServerReachable = true,
   suggestedName = 'My Finances',
   heldNameCheck,
 }: {
   isUploaded?: boolean;
+  // The request to make the budget fails outright
+  isCreationFailing?: boolean;
+  // The request to set up the key fails outright
   isKeySetupFailing?: boolean;
+  // The key setup answers that it could not be done
+  keySetupError?: { reason: string };
+  // What the server says of itself when the page asks it again
+  isServerReachable?: boolean;
   suggestedName?: string | Promise<string>;
   heldNameCheck?: Promise<NameCheck>;
 } = {}) {
@@ -83,6 +100,9 @@ function mockBackend({
           : { valid: true };
       }
       case 'create-budget':
+        if (isCreationFailing) {
+          throw new Error('The budget could not be written');
+        }
         return isUploaded
           ? { id: 'budget-id', cloudFileId: 'cloud-id' }
           : { id: 'budget-id' };
@@ -90,7 +110,9 @@ function mockBackend({
         if (isKeySetupFailing) {
           throw new Error('The key could not be saved');
         }
-        return {};
+        return keySetupError ? { error: keySetupError } : {};
+      case 'subscribe-get-user':
+        return { offline: !isServerReachable, userId: 'user-owner' };
       case 'users-get':
         return [
           {
@@ -134,7 +156,7 @@ describe('CreateBudget', () => {
     vi.mocked(useMultiuserEnabled).mockReturnValue(false);
   });
 
-  it('still wants the encryption password when the server drops away', async () => {
+  it('asks the server again before refusing an encrypted budget, and still wants its password', async () => {
     const sendMock = mockBackend();
     const user = userEvent.setup();
     vi.mocked(useSyncServerStatus).mockReturnValue('online');
@@ -151,8 +173,9 @@ describe('CreateBudget', () => {
     const password = screen.getByLabelText('Encryption password');
     expect(screen.getByLabelText('End-to-end encryption')).toBeChecked();
 
-    // Without it the budget would reach the server unencrypted, should the
-    // upload go through after all
+    // The page last heard that the server was away. Asked again it answers,
+    // so the budget is not refused: only its password is missing, without
+    // which it would reach the server unencrypted
     await user.click(screen.getByRole('button', { name: 'Create budget' }));
     expect(
       await screen.findByText('Enter a password to encrypt the budget with.'),
@@ -206,7 +229,7 @@ describe('CreateBudget', () => {
     expect(sendMock).not.toHaveBeenCalledWith('key-make', expect.anything());
   });
 
-  it('keeps what was asked of the server when it drops away', async () => {
+  it('keeps what was asked of a server that answers again when the budget is made', async () => {
     vi.mocked(useMultiuserEnabled).mockReturnValue(true);
     const sendMock = mockBackend();
     const user = userEvent.setup();
@@ -273,6 +296,83 @@ describe('CreateBudget', () => {
   it('opens the budget that was made when its encryption cannot be set up', async () => {
     const sendMock = mockBackend({ isKeySetupFailing: true });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    try {
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { store } = renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      await user.click(
+        screen.getByRole('button', { name: /Sync and security/ }),
+      );
+      await user.click(screen.getByLabelText('End-to-end encryption'));
+      await user.type(
+        screen.getByLabelText('Encryption password'),
+        'a password for it',
+      );
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+      // The failure is told, by the store, in the words it came with
+      await waitFor(() =>
+        expect(store.getState().notifications.notifications).toEqual([
+          expect.objectContaining({
+            type: 'error',
+            message: 'The key could not be saved',
+          }),
+        ]),
+      );
+      // The page is not left behind its loading text, and the budget that
+      // exists by now is listed and opened
+      expect(store.getState().app.loadingText).toBeNull();
+      const requestNames = sendMock.mock.calls.map(([name]) => name);
+      const keySetupIndex = requestNames.indexOf('key-make');
+      expect(
+        requestNames.indexOf('get-budgets', keySetupIndex),
+      ).toBeGreaterThan(keySetupIndex);
+      expect(requestNames.indexOf('load-prefs', keySetupIndex)).toBeGreaterThan(
+        keySetupIndex,
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('is not left behind its loading text when the budget cannot be made', async () => {
+    mockBackend({ isCreationFailing: true });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    try {
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { store } = renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+      await waitFor(() =>
+        expect(store.getState().notifications.notifications).toEqual([
+          expect.objectContaining({
+            type: 'error',
+            message: 'The budget could not be written',
+          }),
+        ]),
+      );
+      expect(store.getState().app.loadingText).toBeNull();
+      // The page is there to be used again, its button no longer busy
+      await waitFor(() =>
+        expect(
+          screen
+            .getByRole('button', { name: 'Create budget' })
+            .querySelector('svg'),
+        ).toBeNull(),
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('shares the budget with nobody when the encryption asked for with it fails', async () => {
+    vi.mocked(useMultiuserEnabled).mockReturnValue(true);
+    const sendMock = mockBackend({ keySetupError: { reason: 'network' } });
     const user = userEvent.setup();
     vi.mocked(useSyncServerStatus).mockReturnValue('online');
     const { store } = renderPage();
@@ -284,29 +384,75 @@ describe('CreateBudget', () => {
       screen.getByLabelText('Encryption password'),
       'a password for it',
     );
+    await user.click(await screen.findByLabelText('Alex (alex)'));
     await user.click(screen.getByRole('button', { name: 'Create budget' }));
 
-    // The failure is told, by the store, in the words it came with
+    // On the server without its encryption: nobody is let into that unasked,
+    // and the owner is told
     await waitFor(() =>
       expect(store.getState().notifications.notifications).toEqual([
         expect.objectContaining({
-          type: 'error',
-          message: 'The key could not be saved',
+          type: 'warning',
+          title: 'The budget was created without encryption',
+          message: expect.stringContaining(
+            'It was not shared with anyone either.',
+          ),
         }),
       ]),
     );
-    // The page is not left behind its loading text, and the budget that
-    // exists by now is listed and opened
-    expect(store.getState().app.loadingText).toBeNull();
-    const requestNames = sendMock.mock.calls.map(([name]) => name);
-    const keySetupIndex = requestNames.indexOf('key-make');
-    expect(requestNames.indexOf('get-budgets', keySetupIndex)).toBeGreaterThan(
-      keySetupIndex,
+    expect(sendMock).toHaveBeenCalledWith('key-make', {
+      password: 'a password for it',
+    });
+    expect(sendMock).not.toHaveBeenCalledWith('access-add', expect.anything());
+  });
+
+  it('shows the budget being made from the press on, and stops when it is not', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    const create = screen.getByRole('button', { name: 'Create budget' });
+    expect(create.querySelector('svg')).toBeNull();
+    await user.click(create);
+    // While the name is still being checked
+    expect(create.querySelector('svg')).not.toBeNull();
+    // Leaving stays possible meanwhile
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+
+    await act(async () => {
+      nameCheck.give({ valid: false, message: 'Budget name cannot be blank' });
+      await nameCheck.answer;
+    });
+    await waitFor(() => expect(create.querySelector('svg')).toBeNull());
+  });
+
+  it('makes the budget when the server drops away while its name is checked', async () => {
+    const nameCheck = createHeldAnswer<NameCheck>();
+    const sendMock = mockBackend({ heldNameCheck: nameCheck.answer });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    const { rerender } = renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    // The same server, only out of reach: the same budget is asked for
+    vi.mocked(useSyncServerStatus).mockReturnValue('offline');
+    rerender();
+    expect(screen.getByText('The server is offline')).toBeInTheDocument();
+    await act(async () => {
+      nameCheck.give({ valid: true });
+      await nameCheck.answer;
+    });
+
+    await waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith(
+        'create-budget',
+        expect.objectContaining({ budgetName: 'My Finances' }),
+      ),
     );
-    expect(requestNames.indexOf('load-prefs', keySetupIndex)).toBeGreaterThan(
-      keySetupIndex,
-    );
-    errorSpy.mockRestore();
   });
 
   it('takes back what it said of a name as soon as the name is changed', async () => {
@@ -477,6 +623,12 @@ describe('CreateBudget', () => {
       const formatting = screen.getByRole('button', { name: /Formatting/ });
       expect(formatting).toHaveAttribute('aria-expanded', 'false');
       expect(formatting).toHaveTextContent('1,000.33 · DD/MM/YYYY · Monday');
+      // What the button says it controls is there, out of sight and empty
+      const panel = document.getElementById(
+        formatting.getAttribute('aria-controls') ?? '',
+      );
+      expect(panel).not.toBeNull();
+      expect(panel).not.toBeVisible();
       expect(
         screen.queryByLabelText('Hide decimal places'),
       ).not.toBeInTheDocument();
@@ -541,4 +693,87 @@ describe('CreateBudget', () => {
       ),
     );
   });
+
+  it('keeps the encryption password out of what the store is handed', async () => {
+    const sendMock = mockBackend();
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: /Sync and security/ }));
+    await user.click(screen.getByLabelText('End-to-end encryption'));
+    await user.type(
+      screen.getByLabelText('Encryption password'),
+      'a password for it',
+    );
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    await waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith('key-make', {
+        password: 'a password for it',
+      }),
+    );
+
+    // What the action is given travels in the actions it dispatches, for
+    // any tool that reads those: the password is not among it as it stands
+    const [handedOver] = vi.mocked(createBudget).mock.calls.at(-1) ?? [];
+    expect(handedOver).toBeDefined();
+    expect(JSON.stringify(handedOver)).not.toContain('a password for it');
+    expect(Object.values(handedOver ?? {})).not.toContain('a password for it');
+  });
+
+  // Whatever the page last heard of the server: it may still think it there
+  it.each(['online', 'offline'] as const)(
+    'makes no encrypted budget while the server cannot be reached, last known to be %s',
+    async lastKnownStatus => {
+      const sendMock = mockBackend({ isServerReachable: false });
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { rerender } = renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      const section = screen.getByRole('button', {
+        name: /Sync and security/,
+      });
+      await user.click(section);
+      await user.click(screen.getByLabelText('End-to-end encryption'));
+      await user.type(
+        screen.getByLabelText('Encryption password'),
+        'a password for it',
+      );
+      // Folded away, as by someone who takes the page to be done
+      await user.click(section);
+
+      vi.mocked(useSyncServerStatus).mockReturnValue(lastKnownStatus);
+      rerender();
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+      // Made now, it would stay on this device unencrypted and be uploaded
+      // like that later. It is refused, with the reason brought into view
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The server cannot be reached, so the budget cannot be encrypted right now.',
+      );
+      expect(sendMock).toHaveBeenCalledWith('subscribe-get-user');
+      expect(sendMock).not.toHaveBeenCalledWith(
+        'create-budget',
+        expect.anything(),
+      );
+      expect(screen.getByLabelText('End-to-end encryption')).toHaveAttribute(
+        'aria-describedby',
+        'new-budget-encryption-server-error',
+      );
+
+      // Without encryption the budget can be made while the server is away
+      await user.click(screen.getByLabelText('End-to-end encryption'));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+      await waitFor(() =>
+        expect(sendMock).toHaveBeenCalledWith(
+          'create-budget',
+          expect.objectContaining({ isLocalOnly: false }),
+        ),
+      );
+      expect(sendMock).not.toHaveBeenCalledWith('key-make', expect.anything());
+    },
+  );
 });
