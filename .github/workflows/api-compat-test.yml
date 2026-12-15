@@ -1,0 +1,41 @@
+name: API Compatibility Test
+
+# Runs the last 12 monthly releases of @actual-app/api against the current
+# build, to catch changes that break clients which have not upgraded yet.
+on:
+  pull_request:
+    paths:
+      - 'packages/api/**'
+      - 'packages/loot-core/**'
+      - 'packages/crdt/**'
+      - 'packages/sync-server/**'
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/api-compat-test.yml'
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api-compat:
+    name: API release compatibility
+    runs-on: depot-ubuntu-latest-4
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up environment
+        uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      - name: Build API
+        run: yarn build:api
+      - name: Build sync server
+        run: yarn workspace @actual-app/sync-server build
+      - name: Run compatibility tests
+        run: yarn workspace @actual-app/api test:compat

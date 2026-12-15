@@ -51,6 +51,7 @@
   "scripts": {
     "build": "vite build && tsgo --emitDeclarationOnly && vite build --config vite.browser.config.mts",
     "test": "vitest --run",
+    "test:compat": "vitest --run --config vitest.compat.config.mts",
     "e2e": "playwright test",
     "typecheck": "tsgo -b && tsc-strict"
   },

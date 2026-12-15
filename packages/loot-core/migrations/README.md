@@ -42,4 +42,12 @@ Renaming is not supported even via `ALTER TABLE ... RENAME`. Older clients addre
 
 A data migration that changes the meaning or format of values already stored in a column can pass the test but still confuse an older app version reading those rows or applying sync messages. Prefer leaving existing values as-is, or gate behavioral changes on the app version reading them.
 
+The API compatibility test (`packages/api/compat/`, run by the `API Compatibility Test` workflow) covers part of that gap. It installs the last 12 monthly releases of `@actual-app/api` from npm and has each one share budgets with the current build through the sync server, so a migration that changes what those releases read or sync fails there. Run it locally with:
+
+```bash
+yarn build:api
+yarn workspace @actual-app/sync-server build
+yarn workspace @actual-app/api test:compat
+```
+
 For sync **values** (not just columns) from newer clients, see deferred message handling in `src/server/sync/` and `messages_pending`.
