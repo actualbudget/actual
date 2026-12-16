@@ -425,7 +425,19 @@ export function ConfigServer() {
   });
 
   return (
-    <View style={{ maxWidth: 500, marginTop: -30 }}>
+    <View
+      style={{
+        width: '100%',
+        maxWidth: 500,
+        marginTop: -30,
+        '@media (max-width: 359px)': {
+          // Keep the form below the fixed Back button when the keyboard opens.
+          marginTop: 'calc(30px + env(safe-area-inset-top))',
+          overflowY: 'auto',
+          '& > *': { flexShrink: 0 },
+        },
+      }}
+    >
       {(userData || currentUrl) && (
         <MobileBackButton
           onPress={() =>
@@ -562,14 +574,19 @@ export function ConfigServer() {
             </>
           )}
           <View
-            style={{ display: 'flex', flexDirection: 'row', marginTop: 30 }}
+            style={{
+              flexDirection: 'row',
+              gap: 10,
+              marginTop: 30,
+              '@media (max-width: 359px)': { flexDirection: 'column' },
+            }}
           >
             <BigInput
               autoFocus
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
-              style={{ flex: 1, marginRight: 10 }}
+              style={{ flexGrow: 1, minWidth: 0 }}
               onEnter={onSubmit}
             />
             <ButtonWithLoading
