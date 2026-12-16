@@ -132,7 +132,9 @@ test.describe('Onboarding', () => {
     await expect(formatting).toContainText('1,000.33 · MM/DD/YYYY · Sunday');
     await formatting.click();
     // By its whole name: the section's own button has the format in its too
-    await page.getByRole('button', { name: 'MM/DD/YYYY', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Date format MM/DD/YYYY', exact: true })
+      .click();
     await page.getByRole('button', { name: 'DD.MM.YYYY', exact: true }).click();
     await expect(formatting).toContainText('1,000.33 · DD.MM.YYYY · Sunday');
 
@@ -167,6 +169,25 @@ test.describe('Onboarding', () => {
     await expect(
       page.getByRole('heading', { name: 'New budget' }),
     ).toBeVisible();
+  });
+
+  test('keeps what was entered on the way to the server page and back', async () => {
+    await configurationPage.openNewBudgetSetup();
+    const nameInput = page.getByLabel('Name', { exact: true });
+    await nameInput.fill('Household');
+    await page.getByText('Tracking budgeting', { exact: true }).click();
+
+    await page.getByRole('link', { name: 'Connect to a server' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Connect to a server' }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Back' }).click();
+
+    await configurationPage.waitForNewBudgetSetup();
+    await expect(nameInput).toHaveValue('Household');
+    await expect(
+      page.getByRole('radio', { name: /Tracking budgeting/ }),
+    ).toBeChecked();
   });
 
   test('keeps the setup page when it is reloaded', async () => {

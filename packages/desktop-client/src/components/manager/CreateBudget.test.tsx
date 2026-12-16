@@ -1,3 +1,5 @@
+import { cloneElement, useState } from 'react';
+
 import { send } from '@actual-app/core/platform/client/connection';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,8 +13,10 @@ import {
   createTestQueryClient,
   TestProviders,
 } from '#mocks';
+import { useSelector } from '#redux';
 
 import { CreateBudget } from './CreateBudget';
+import type { NewBudgetDraft } from './CreateBudget';
 
 // The test setup has loaded the store and its actions already, with the
 // real connection: start over, so that creating a budget meets the mock
@@ -65,6 +69,7 @@ function mockBackend({
   isKeySetupFailing = false,
   keySetupError,
   isServerReachable = true,
+  isUserListFailing = false,
   suggestedName = 'My Finances',
   heldNameCheck,
 }: {
@@ -80,6 +85,8 @@ function mockBackend({
   keySetupError?: { reason: string };
   // What the server says of itself when the page asks it again
   isServerReachable?: boolean;
+  // The server does not give its list of users
+  isUserListFailing?: boolean;
   suggestedName?: string | Promise<string>;
   heldNameCheck?: Promise<NameCheck>;
 } = {}) {
@@ -123,6 +130,9 @@ function mockBackend({
       case 'subscribe-get-user':
         return { offline: !isServerReachable, userId: 'user-owner' };
       case 'users-get':
+        if (isUserListFailing) {
+          throw new Error('The users could not be listed');
+        }
         return [
           {
             id: 'user-alex',
@@ -146,15 +156,26 @@ function mockBackend({
   return sendMock;
 }
 
+// The page as the manager holds it: taken down while a loading text shows,
+// as one does while the budget is made, with what it held kept for it
+function ManagedCreateBudget() {
+  const isLoading = useSelector(state => state.app.loadingText !== null);
+  const [draft, setDraft] = useState<NewBudgetDraft | null>(null);
+
+  return isLoading ? null : (
+    <CreateBudget draft={draft} onDraftChange={setDraft} />
+  );
+}
+
 // With a store of its own, to see what creating the budget leaves in it
-function renderPage() {
+function renderPage(page = <CreateBudget />) {
   const queryClient = createTestQueryClient();
   const store = configureTestAppStore({ queryClient });
   // Made anew for every render: handed the element it already has, React
   // renders nothing again, and a change of server status would go unseen
   const createPage = () => (
     <TestProviders queryClient={queryClient} store={store}>
-      <CreateBudget />
+      {cloneElement(page)}
     </TestProviders>
   );
   const { rerender, unmount } = render(createPage());
@@ -419,6 +440,138 @@ describe('CreateBudget', () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it('says what went wrong the last time a budget could not be made', async () => {
+    mockBackend({ creationError: 'opening-budget' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    try {
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { store } = renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+      await waitFor(() =>
+        expect(store.getState().notifications.notifications).toHaveLength(1),
+      );
+
+      // Tried again with the first notice still up, and failing otherwise
+      mockBackend({ creationError: 'out-of-sync-migrations' });
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+      await waitFor(() =>
+        expect(store.getState().notifications.notifications).toEqual([
+          expect.objectContaining({
+            title: 'The budget could not be created',
+            message:
+              'This budget cannot be loaded with this version of the app.',
+          }),
+        ]),
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('comes back as it was left when the budget could not be made', async () => {
+    mockBackend({ creationError: 'opening-budget' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    try {
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { store } = renderPage(<ManagedCreateBudget />);
+      const nameInput = await screen.findByDisplayValue('My Finances');
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Household');
+      await user.click(
+        screen.getByRole('radio', { name: /Tracking budgeting/ }),
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+      await waitFor(() =>
+        expect(store.getState().notifications.notifications).toHaveLength(1),
+      );
+
+      // Put up anew once the loading text is gone, with what was entered
+      // and not with a name suggested over it
+      expect(await screen.findByLabelText('Name')).toHaveValue('Household');
+      expect(
+        screen.getByRole('radio', { name: /Tracking budgeting/ }),
+      ).toBeChecked();
+      await waitForFocusToSettle();
+      expect(screen.getByLabelText('Name')).toHaveValue('Household');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('keeps the users picked on the page when their section is opened again', async () => {
+    vi.mocked(useMultiuserEnabled).mockReturnValue(true);
+    const sendMock = mockBackend();
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    const section = screen.getByRole('button', { name: /Sync and security/ });
+    await user.click(section);
+    await user.click(await screen.findByLabelText('Alex (alex)'));
+    await user.click(section);
+    expect(screen.queryByLabelText('Alex (alex)')).not.toBeInTheDocument();
+
+    // The server would not give its users a second time. It is not asked
+    mockBackend({ isUserListFailing: true });
+    await user.click(section);
+    expect(screen.getByLabelText('Alex (alex)')).toBeChecked();
+    expect(
+      sendMock.mock.calls.filter(([name]) => name === 'users-get'),
+    ).toHaveLength(1);
+  });
+
+  it('shares the budget with nobody the page has no name to show for', async () => {
+    vi.mocked(useMultiuserEnabled).mockReturnValue(true);
+    const sendMock = mockBackend({ isUserListFailing: true });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    // Picked on a page that has since lost the list they were picked from
+    renderPage(
+      <CreateBudget
+        draft={{
+          budgetName: 'Household',
+          budgetType: 'envelope',
+          numberFormat: 'comma-dot',
+          isFractionHidden: false,
+          dateFormat: 'MM/dd/yyyy',
+          firstDayOfWeekIdx: '0',
+          serverOptions: {
+            isSyncEnabled: true,
+            isEncryptionEnabled: false,
+            encryptionPassword: '',
+            userIdsWithAccess: ['user-alex'],
+          },
+          serverUsers: null,
+          isFormattingExpanded: false,
+          isSyncSectionExpanded: true,
+        }}
+      />,
+    );
+
+    expect(
+      await screen.findByText(/The users of this server could not be loaded/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Sync and security/ }),
+    ).not.toHaveTextContent('Shared');
+
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+    await waitFor(() =>
+      expect(sendMock).toHaveBeenCalledWith(
+        'create-budget',
+        expect.objectContaining({ budgetName: 'Household' }),
+      ),
+    );
+    expect(sendMock).not.toHaveBeenCalledWith('access-add', expect.anything());
   });
 
   it('shares the budget with nobody when the encryption asked for with it fails', async () => {

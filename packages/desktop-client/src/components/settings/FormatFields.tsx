@@ -44,6 +44,9 @@ export function FormatFields({
   const { t } = useTranslation();
   const daysOfWeek = useDaysOfWeek();
   const hideFractionId = `${idPrefix}-textDecimal`;
+  const numberFormatId = `${idPrefix}-numberFormat`;
+  const dateFormatId = `${idPrefix}-dateFormat`;
+  const firstDayOfWeekId = `${idPrefix}-firstDayOfWeek`;
 
   const selectButtonClassName = css({
     '&[data-hovered]': {
@@ -54,10 +57,14 @@ export function FormatFields({
   return (
     <>
       <SettingsRow
+        htmlFor={numberFormatId}
+        titleId={getTitleId(numberFormatId)}
         title={t('Number format')}
         control={
           <Select<string>
             key={String(isFractionHidden)} // needed because label does not update
+            id={numberFormatId}
+            aria-labelledby={getSelectName(numberFormatId)}
             value={numberFormat}
             onChange={onNumberFormatChange}
             options={numberFormats.map(format => [
@@ -83,9 +90,13 @@ export function FormatFields({
         }
       />
       <SettingsRow
+        htmlFor={dateFormatId}
+        titleId={getTitleId(dateFormatId)}
         title={t('Date format')}
         control={
           <Select<string>
+            id={dateFormatId}
+            aria-labelledby={getSelectName(dateFormatId)}
             value={dateFormat}
             onChange={onDateFormatChange}
             options={dateFormats.map(format => [format.value, format.label])}
@@ -94,9 +105,13 @@ export function FormatFields({
         }
       />
       <SettingsRow
+        htmlFor={firstDayOfWeekId}
+        titleId={getTitleId(firstDayOfWeekId)}
         title={t('First day of the week')}
         control={
           <Select<string>
+            id={firstDayOfWeekId}
+            aria-labelledby={getSelectName(firstDayOfWeekId)}
             value={firstDayOfWeekIdx}
             onChange={onFirstDayOfWeekIdxChange}
             options={Object.entries(daysOfWeek)}
@@ -106,4 +121,14 @@ export function FormatFields({
       />
     </>
   );
+}
+
+function getTitleId(selectId: string) {
+  return `${selectId}-title`;
+}
+
+// A select says only what it stands at. Named by the title of its row as
+// well, it also says what that is the value of
+function getSelectName(selectId: string) {
+  return `${getTitleId(selectId)} ${selectId}`;
 }

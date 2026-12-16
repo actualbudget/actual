@@ -13,22 +13,33 @@ import { SettingsRow } from '#components/settings/SettingsRow';
 import { useSelector } from '#redux';
 
 type UserAccessOptionProps = {
+  // The users of the server. Null until the server has answered, and kept
+  // by the page from then on: this row is taken down when its section folds
+  users: UserEntity[] | null;
+  onUsersLoaded: (users: UserEntity[]) => void;
   userIdsWithAccess: string[];
   onUserIdsWithAccessChange: (userIdsWithAccess: string[]) => void;
 };
 
 /** On a multi-user server, the other users who may open the new budget. */
 export function UserAccessOption({
+  users,
+  onUsersLoaded,
   userIdsWithAccess,
   onUserIdsWithAccessChange,
 }: UserAccessOptionProps) {
   const { t } = useTranslation();
   const currentUserId = useSelector(state => state.user.data?.userId);
-  // Null until the server has answered
-  const [users, setUsers] = useState<UserEntity[] | null>(null);
   const [hasLoadFailed, setHasLoadFailed] = useState(false);
 
+  // Asked for once. A list that is in is not asked for again when the row
+  // comes back: the users picked from it stay on the page whatever the
+  // server answers the next time
+  const hasUsers = users != null;
   useEffect(() => {
+    if (hasUsers) {
+      return;
+    }
     let isCancelled = false;
 
     async function loadUsers() {
@@ -37,7 +48,7 @@ export function UserAccessOption({
         return;
       }
       if (Array.isArray(result)) {
-        setUsers(result);
+        onUsersLoaded(result);
       } else {
         setHasLoadFailed(true);
       }
@@ -47,7 +58,7 @@ export function UserAccessOption({
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [hasUsers, onUsersLoaded]);
 
   const otherUsers = (users ?? []).filter(
     user => user.enabled && user.userName !== '' && user.id !== currentUserId,
@@ -66,7 +77,7 @@ export function UserAccessOption({
         'You will be its owner. Access can be changed later from the user menu, under User access.',
       )}
     >
-      {hasLoadFailed && (
+      {hasLoadFailed && !hasUsers && (
         <Text style={{ ...noteStyle, color: theme.warningText }}>
           <Trans>
             The users of this server could not be loaded. You can share the

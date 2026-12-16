@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -10,7 +10,7 @@ import { View } from '@actual-app/components/view';
 import { setAppState } from '#app/appSlice';
 import { ProtectedRoute } from '#auth/ProtectedRoute';
 import { Permissions } from '#auth/types';
-import { loadAllFiles } from '#budgetfiles/budgetfilesSlice';
+import { loadAllFiles, loadBudgets } from '#budgetfiles/budgetfilesSlice';
 import {
   BackToFileListButton,
   UserDirectoryPage,
@@ -29,6 +29,7 @@ import { getUserData } from '#users/usersSlice';
 import { BudgetFileSelection } from './BudgetFileSelection';
 import { ConfigServer } from './ConfigServer';
 import { CreateBudget } from './CreateBudget';
+import type { NewBudgetDraft } from './CreateBudget';
 import { ServerURL } from './ServerURL';
 import { Bootstrap } from './subscribe/Bootstrap';
 import { ChangePassword } from './subscribe/ChangePassword';
@@ -36,6 +37,10 @@ import { Error } from './subscribe/Error';
 import { Login } from './subscribe/Login';
 import { OpenIdCallback } from './subscribe/OpenIdCallback';
 import { WelcomeScreen } from './WelcomeScreen';
+
+// How long the server gets to give its part of the list of files before the
+// manager is shown without it, in milliseconds
+const FILE_LIST_WAIT = 5_000;
 
 function Version() {
   const version = useServerVersion();
@@ -79,6 +84,20 @@ export function ManagementApp() {
 
   const dispatch = useDispatch();
 
+  // What the new budget page holds, kept here while the page is taken down
+  // and may come back: under the loading text of a budget that then cannot
+  // be made, and on the way to the server configuration and back. Anywhere
+  // else it has been left behind, with the password it may hold
+  const [newBudgetDraft, setNewBudgetDraft] = useState<NewBudgetDraft | null>(
+    null,
+  );
+  const { pathname } = useLocation();
+  const isNewBudgetDraftKept =
+    pathname === '/new-budget' || pathname === '/config-server';
+  if (!isNewBudgetDraftKept && newBudgetDraft != null) {
+    setNewBudgetDraft(null);
+  }
+
   // runs on mount only
   useEffect(() => {
     async function fetchData() {
@@ -88,7 +107,23 @@ export function ManagementApp() {
       // reloaded) is taken for one of a signed-out user and replaced by the
       // start page
       await dispatch(getUserData());
-      await dispatch(loadAllFiles());
+
+      // Not waited for without end: a server that never gives its part of
+      // the list would keep every page away, the one to change the server
+      // on among them
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      const hasFileList = await Promise.race([
+        dispatch(loadAllFiles()).then(() => true),
+        new Promise<boolean>(resolve => {
+          timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
+        }),
+      ]);
+      clearTimeout(timeoutId);
+      if (!hasFileList) {
+        // What is on this device is listed meanwhile. The server's part
+        // joins it when it comes
+        await dispatch(loadBudgets());
+      }
       dispatch(setAppState({ managerHasInitialized: true }));
     }
 
@@ -131,7 +166,15 @@ export function ManagementApp() {
                 <Route path="/config-server" element={<ConfigServer />} />
 
                 <Route path="/change-password" element={<ChangePassword />} />
-                <Route path="/new-budget" element={<CreateBudget />} />
+                <Route
+                  path="/new-budget"
+                  element={
+                    <CreateBudget
+                      draft={newBudgetDraft}
+                      onDraftChange={setNewBudgetDraft}
+                    />
+                  }
+                />
                 {files && files.length > 0 ? (
                   <Route path="/" element={<BudgetFileSelection />} />
                 ) : (

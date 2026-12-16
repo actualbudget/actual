@@ -155,11 +155,6 @@ async function openNewBudgetSetup(page: Page) {
   await new ConfigurationPage(page).openNewBudgetSetup();
 }
 
-async function createBudget(page: Page) {
-  await page.getByRole('button', { name: 'Create budget' }).click();
-  await new BudgetPage(page).waitFor();
-}
-
 test.describe('New budget on a sync server', () => {
   let page: Page;
 
@@ -182,7 +177,7 @@ test.describe('New budget on a sync server', () => {
     await section.click();
     await expect(page.getByText('Who can open this budget')).toHaveCount(0);
 
-    await createBudget(page);
+    await new ConfigurationPage(page).createBudget();
     expect(requests.uploads).toHaveLength(1);
     expect(requests.createdKeys).toHaveLength(0);
   });
@@ -198,7 +193,7 @@ test.describe('New budget on a sync server', () => {
     // Nothing reaches the server to be encrypted
     await expect(page.getByLabel('End-to-end encryption')).toHaveCount(0);
 
-    await createBudget(page);
+    await new ConfigurationPage(page).createBudget();
     await expect(page.getByText('Sync disabled')).toBeVisible();
     expect(requests.uploads).toHaveLength(0);
 
@@ -258,7 +253,7 @@ test.describe('New budget on a sync server', () => {
     // The form alone: the page around it is not what is being checked
     await expect(page.locator('form')).toMatchThemeScreenshots();
 
-    await createBudget(page);
+    await new ConfigurationPage(page).createBudget();
     expect(requests.createdKeys).toHaveLength(1);
     // Once to put the budget on the server, once more encrypted
     expect(requests.uploads).toHaveLength(2);
@@ -282,7 +277,7 @@ test.describe('New budget on a sync server', () => {
     await page.getByLabel('End-to-end encryption').check();
     await page.getByLabel('Encryption password').fill('a password for it');
 
-    await createBudget(page);
+    await new ConfigurationPage(page).createBudget();
     // The key is on the server, and the budget that it encrypts is not
     expect(requests.createdKeys).toHaveLength(1);
     expect(requests.uploads).toHaveLength(2);
@@ -317,7 +312,7 @@ test.describe('New budget on a sync server', () => {
     // The form alone: the page around it is not what is being checked
     await expect(page.locator('form')).toMatchThemeScreenshots();
 
-    await createBudget(page);
+    await new ConfigurationPage(page).createBudget();
     expect(requests.uploads).toHaveLength(1);
     expect(requests.accessGrants).toEqual([
       {

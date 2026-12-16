@@ -11,7 +11,10 @@ import { t } from 'i18next';
 
 import { resetApp, resetSync, setAppState } from '#app/appSlice';
 import { closeModal, pushModal } from '#modals/modalsSlice';
-import { addNotification } from '#notifications/notificationsSlice';
+import {
+  addNotification,
+  removeNotification,
+} from '#notifications/notificationsSlice';
 import { loadGlobalPrefs, loadPrefs } from '#prefs/prefsSlice';
 import { createAppAsyncThunk } from '#redux';
 import { signOut } from '#users/usersSlice';
@@ -181,6 +184,11 @@ export const deleteBudget = createAppAsyncThunk(
   },
 );
 
+// The id of the notice the store gives for any action that fails, as making
+// a budget does when the backend refuses it. The notice given here for that,
+// with more to say, goes by the same id: only one of the two shows
+const createBudgetFailureNoticeId = `${sliceName}/createBudget/rejected`;
+
 type CreateBudgetPayload = {
   testMode?: boolean;
   demoMode?: boolean;
@@ -213,6 +221,11 @@ export const createBudget = createAppAsyncThunk(
     { dispatch },
   ) => {
     const encryptionPassword = getEncryptionPassword?.();
+
+    // What was said of the last budget that could not be made is taken
+    // down. Left up, it would keep what goes wrong this time from being
+    // said: a notice is not shown twice under one id
+    dispatch(removeNotification({ id: createBudgetFailureNoticeId }));
 
     dispatch(
       setAppState({
@@ -273,9 +286,7 @@ export const createBudget = createAppAsyncThunk(
         dispatch(
           addNotification({
             notification: {
-              // The id of the notice the store gives for any action that
-              // fails, as this one does below: only one of the two shows
-              id: `${sliceName}/createBudget/rejected`,
+              id: createBudgetFailureNoticeId,
               type: 'error',
               title: t('The budget could not be created'),
               message,

@@ -6,6 +6,7 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
+import type { UserEntity } from '@actual-app/core/types/models';
 
 import { Link } from '#components/common/Link';
 import { Checkbox } from '#components/forms';
@@ -24,9 +25,26 @@ export type BudgetServerOptions = {
   userIdsWithAccess: string[];
 };
 
+/**
+ * The users picked that the page has in its list, and so can show: a budget
+ * is shared with nobody out of sight.
+ */
+export function getUserIdsToShareWith(
+  options: BudgetServerOptions,
+  serverUsers: UserEntity[] | null,
+) {
+  return options.userIdsWithAccess.filter(userId =>
+    serverUsers?.some(user => user.id === userId),
+  );
+}
+
 type SyncAndSecurityOptionsProps = {
   options: BudgetServerOptions;
   onOptionsChange: (options: BudgetServerOptions) => void;
+  // The users of the server, once they have been asked for. Held by the
+  // page, for the list to outlast this section being folded away
+  serverUsers: UserEntity[] | null;
+  onServerUsersLoaded: (serverUsers: UserEntity[]) => void;
   passwordError: string | null;
   // Set once an encrypted budget was refused because the server is out of
   // reach
@@ -44,6 +62,8 @@ type SyncAndSecurityOptionsProps = {
 export function SyncAndSecurityOptions({
   options,
   onOptionsChange,
+  serverUsers,
+  onServerUsersLoaded,
   passwordError,
   encryptionServerError,
   isExpanded,
@@ -93,7 +113,9 @@ export function SyncAndSecurityOptions({
   const isEncryptionShown =
     options.isSyncEnabled && (isOnline || options.isEncryptionEnabled);
   const sharedUserCount =
-    hasServerCopy && isMultiuserEnabled ? options.userIdsWithAccess.length : 0;
+    hasServerCopy && isMultiuserEnabled
+      ? getUserIdsToShareWith(options, serverUsers).length
+      : 0;
 
   const summary = !options.isSyncEnabled
     ? t('Kept on this device only')
@@ -163,6 +185,8 @@ export function SyncAndSecurityOptions({
       )}
       {hasServerCopy && isMultiuserEnabled && (
         <UserAccessOption
+          users={serverUsers}
+          onUsersLoaded={onServerUsersLoaded}
           userIdsWithAccess={options.userIdsWithAccess}
           onUserIdsWithAccessChange={userIdsWithAccess =>
             onOptionsChange({ ...options, userIdsWithAccess })
