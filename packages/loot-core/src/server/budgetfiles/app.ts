@@ -255,13 +255,11 @@ async function startSyncingBudget(): Promise<{
   // What changes while the upload runs is not in the file that is uploaded.
   // It is recorded from here on, and sent nowhere, for the first sync to send
   const previousMode = setSyncingMode('offline');
-  // Before the upload, which refuses a budget that is to stay on the device
-  await prefs.savePrefs({ isLocalOnly: false });
   try {
-    await cloudStorage.upload();
+    await cloudStorage.upload({ isStartingToSync: true });
   } catch (e) {
-    // Still a budget of this device only, to be tried again
-    await prefs.savePrefs({ isLocalOnly: true });
+    // Still a budget of this device only, to be tried again: its choice to
+    // stay is lifted only once it has its place on the server
     setSyncingMode(previousMode);
     logger.log(e);
     if (e.type === 'FileUploadError') {
@@ -270,6 +268,12 @@ async function startSyncingBudget(): Promise<{
     captureException(e);
     return { error: { reason: 'internal' } };
   }
+
+  // On the server the budget syncs whatever it was chosen to do before.
+  // The choice goes all the same, so as not to come back for a budget that
+  // loses its place there. Where that cannot be written, it is gone until
+  // the budget is opened again
+  await prefs.savePrefs({ isLocalOnly: false }).catch(captureException);
 
   // Turns syncing on. A first sync that fails is tried again like any other
   await syncBudget();
@@ -633,7 +637,12 @@ async function createBudget({
    */
   isUploadRequired?: boolean;
 } = {}): Promise<{
-  error?: Awaited<ReturnType<typeof _loadBudget>>['error'] | 'upload-failed';
+  error?:
+    | Awaited<ReturnType<typeof _loadBudget>>['error']
+    // The budget had to reach the server, did not, and is gone again
+    | 'upload-failed'
+    // The same, with what was made of the budget still on this device
+    | 'upload-failed-budget-left';
   id?: Budget['id'];
   // Set when the budget reached the server
   cloudFileId?: Budget['cloudFileId'];
@@ -703,8 +712,10 @@ async function createBudget({
       try {
         await fs.removeDirRecursively(budgetDir);
       } catch (e) {
-        // What is left of it is on this device only, and listed there
+        // What is left of it is on this device only, and listed there.
+        // The caller is told, for it holds on to the name of the budget
         captureException(e);
+        return { error: 'upload-failed-budget-left' };
       }
       return { error: 'upload-failed' };
     }

@@ -71,6 +71,7 @@ function mockBackend({
   keySetupError,
   savedKeyId,
   isDeletionFailing = false,
+  isServerDeletionStalled = false,
   isServerReachable = true,
   isUserListFailing = false,
   isOwnerAmongUsers = false,
@@ -93,6 +94,8 @@ function mockBackend({
   savedKeyId?: string;
   // A budget that is taken back stays on the device all the same
   isDeletionFailing?: boolean;
+  // The server never answers when asked to delete its copy of a budget
+  isServerDeletionStalled?: boolean;
   // What the server says of itself when the page asks it again
   isServerReachable?: boolean;
   // The server does not give its list of users
@@ -171,8 +174,14 @@ function mockBackend({
         return savedKeyId ? { encryptKeyId: savedKeyId } : {};
       case 'close-budget':
         return 'ok';
-      case 'delete-budget':
+      case 'delete-budget': {
+        const isOfServerCopy =
+          typeof args === 'object' && args !== null && 'cloudFileId' in args;
+        if (isOfServerCopy) {
+          return isServerDeletionStalled ? new Promise(() => undefined) : 'ok';
+        }
         return isDeletionFailing ? 'fail' : 'ok';
+      }
       case 'subscribe-get-user':
         return { offline: !isServerReachable, userId: 'user-owner' };
       case 'users-get':
@@ -421,6 +430,8 @@ describe('CreateBudget', () => {
       expect(sendMock).toHaveBeenCalledWith('close-budget');
       expect(sendMock).toHaveBeenCalledWith('delete-budget', {
         id: 'budget-id',
+      });
+      expect(sendMock).toHaveBeenCalledWith('delete-budget', {
         cloudFileId: 'cloud-id',
       });
       // The page is not left behind its loading text
@@ -782,6 +793,8 @@ describe('CreateBudget', () => {
       );
       expect(sendMock).toHaveBeenCalledWith('delete-budget', {
         id: 'budget-id',
+      });
+      expect(sendMock).toHaveBeenCalledWith('delete-budget', {
         cloudFileId: 'cloud-id',
       });
       expect(sendMock).not.toHaveBeenCalledWith(
@@ -809,7 +822,11 @@ describe('CreateBudget', () => {
     await askForEncryptedSharedBudget(user);
 
     // Still there, on the server without its encryption: nobody is let into
-    // that unasked, and the owner is told
+    // that unasked, and the owner is told. The server keeps the copy that
+    // the budget on this device goes with
+    expect(sendMock).not.toHaveBeenCalledWith('delete-budget', {
+      cloudFileId: 'cloud-id',
+    });
     await waitFor(() =>
       expect(store.getState().notifications.notifications).toEqual([
         expect.objectContaining({
@@ -822,6 +839,72 @@ describe('CreateBudget', () => {
       ]),
     );
     expect(sendMock).not.toHaveBeenCalledWith('access-add', expect.anything());
+  });
+
+  it('does not wait on a server that never says its copy is deleted', async () => {
+    const sendMock = mockBackend({
+      keySetupError: { reason: 'network' },
+      isServerDeletionStalled: true,
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    const store = configureTestAppStore({
+      queryClient: createTestQueryClient(),
+    });
+    vi.useFakeTimers();
+    try {
+      const creation = store.dispatch(
+        createBudget({
+          budgetName: 'Household',
+          getEncryptionPassword: () => 'a password for it',
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      await creation;
+
+      // Gone from this device without a word from the server, and said so
+      expect(sendMock).toHaveBeenCalledWith('delete-budget', {
+        id: 'budget-id',
+      });
+      expect(store.getState().notifications.notifications).toEqual([
+        expect.objectContaining({
+          title: 'The budget could not be created',
+          message: expect.stringContaining('may be left on the server'),
+        }),
+      ]);
+      expect(store.getState().app.loadingText).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('says so when what was made of an encrypted budget is still on the device', async () => {
+    mockBackend({ creationError: 'upload-failed-budget-left' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    const store = configureTestAppStore({
+      queryClient: createTestQueryClient(),
+    });
+    try {
+      await store.dispatch(
+        createBudget({
+          budgetName: 'Household',
+          getEncryptionPassword: () => 'a password for it',
+        }),
+      );
+
+      // Not told that nothing was created: it is listed, under its name
+      expect(store.getState().notifications.notifications).toEqual([
+        expect.objectContaining({
+          title: 'The budget could not be created',
+          message: expect.stringContaining('is still on this device'),
+        }),
+      ]);
+      expect(store.getState().budgetfiles.allFiles).toEqual([
+        expect.objectContaining({ name: 'Household' }),
+      ]);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('keeps a budget whose key was saved before its upload failed', async () => {

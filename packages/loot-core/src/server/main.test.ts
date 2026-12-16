@@ -465,12 +465,10 @@ describe('Budgets', () => {
       const changesBeforeUpload = await countRecordedChanges();
 
       let wasSyncHeldBackDuringUpload = false;
-      let wasKeptOnDeviceDuringUpload = true;
       const uploadSpy = vi
         .spyOn(cloudStorage, 'upload')
         .mockImplementation(async () => {
           wasSyncHeldBackDuringUpload = checkSyncingMode('offline');
-          wasKeptOnDeviceDuringUpload = cloudStorage.isKeptOnDevice();
           // The uploaded file was read before this, so it lacks it
           await runMutator(() =>
             db.insertCategoryGroup({ name: 'Added during the upload' }),
@@ -480,10 +478,10 @@ describe('Budgets', () => {
         const result = await runHandler(handlers['start-syncing-budget']);
 
         expect(result).toEqual({});
+        // The one upload that a budget kept on the device is let through for
         expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(uploadSpy).toHaveBeenCalledWith({ isStartingToSync: true });
         expect(wasSyncHeldBackDuringUpload).toBe(true);
-        // The choice is lifted before the upload, which refuses it otherwise
-        expect(wasKeptOnDeviceDuringUpload).toBe(false);
         // Kept for the first sync to send
         expect(await countRecordedChanges()).toBeGreaterThan(
           changesBeforeUpload,
@@ -578,6 +576,36 @@ describe('Budgets', () => {
       } finally {
         uploadSpy.mockRestore();
         // Whatever a failing run would leave behind
+        for (const name of await fs.listDir(documentDir)) {
+          if (name.startsWith('Encrypted-household-')) {
+            await fs.removeDirRecursively(fs.join(documentDir, name));
+          }
+        }
+      }
+    });
+
+    test('says so when it could not be removed after failing to reach the server', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      const removalSpy = vi
+        .spyOn(fs, 'removeDirRecursively')
+        .mockRejectedValueOnce(new Error('The folder is in use'));
+      try {
+        const result = await runHandler(handlers['create-budget'], {
+          budgetName: 'Encrypted household',
+          isUploadRequired: true,
+        });
+
+        // Still listed, under its name: the caller has to know
+        expect(result).toEqual({ error: 'upload-failed-budget-left' });
+        const budgets = await runHandler(handlers['get-budgets']);
+        expect(
+          budgets.some(budget => budget.name === 'Encrypted household'),
+        ).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+        removalSpy.mockRestore();
         for (const name of await fs.listDir(documentDir)) {
           if (name.startsWith('Encrypted-household-')) {
             await fs.removeDirRecursively(fs.join(documentDir, name));

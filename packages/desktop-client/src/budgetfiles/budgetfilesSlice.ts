@@ -57,8 +57,11 @@ export const loadRemoteFiles = createAppAsyncThunk(
 export const loadAllFiles = createAppAsyncThunk(
   `${sliceName}/loadAllFiles`,
   async (_, { dispatch, getState }) => {
-    const budgets = await send('get-budgets');
+    // The server's part first: it can be long in coming, and a budget may
+    // be made or deleted on this device meanwhile. Read after it, the
+    // device's part is as it stands when the two are put together
     const files = await send('get-remote-files');
+    const budgets = await send('get-budgets');
 
     dispatch(setAllFiles({ budgets, remoteFiles: files }));
 
@@ -189,6 +192,10 @@ export const deleteBudget = createAppAsyncThunk(
 // with more to say, goes by the same id: only one of the two shows
 const createBudgetFailureNoticeId = `${sliceName}/createBudget/rejected`;
 
+// How long the server gets to delete its copy of a budget that was taken
+// back, and to say that it is gone, in milliseconds
+const SERVER_TAKE_BACK_WAIT = 10_000;
+
 type CreateBudgetPayload = {
   testMode?: boolean;
   demoMode?: boolean;
@@ -308,6 +315,13 @@ export const createBudget = createAppAsyncThunk(
               'server can be reached, or untick encryption to create the ' +
               'budget without it.',
           );
+        } else if (error === 'upload-failed-budget-left') {
+          message = t(
+            'It could not be uploaded to the server, so it could not be ' +
+              'encrypted. What was made of it is still on this device, ' +
+              'without encryption: delete it from the list of files ' +
+              'before you try again.',
+          );
         } else {
           message = getSyncError(error, describedName);
         }
@@ -329,24 +343,43 @@ export const createBudget = createAppAsyncThunk(
       async function takeBackBudget() {
         try {
           await send('close-budget');
-          isBudgetTakenBack =
-            (await send('delete-budget', { id, cloudFileId })) === 'ok';
+          // The copy on this device alone, which is the one that would go
+          // on to sync. Removing it needs no word from the server, the
+          // likely cause of the failure
+          isBudgetTakenBack = (await send('delete-budget', { id })) === 'ok';
         } catch {
           isBudgetTakenBack = false;
         }
         return isBudgetTakenBack;
       }
 
+      // Has the server delete its copy of a budget that is gone from this
+      // device. Says whether it is gone from there too, which is not known
+      // of a server that fails, or does not answer in time
+      async function takeBackServerCopy() {
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        const isGoneFromServer = await Promise.race([
+          (async () => {
+            await send('delete-budget', { cloudFileId });
+            const remoteFiles = await send('get-remote-files');
+            return (
+              remoteFiles != null &&
+              !remoteFiles.some(
+                file => file.fileId === cloudFileId && !file.deleted,
+              )
+            );
+          })().catch(() => false),
+          new Promise<boolean>(resolve => {
+            timeoutId = setTimeout(() => resolve(false), SERVER_TAKE_BACK_WAIT);
+          }),
+        ]);
+        clearTimeout(timeoutId);
+        return isGoneFromServer;
+      }
+
       // What to say of a budget that was taken back for the given reason
       async function describeTakenBackBudget(reason: string) {
-        // The server was asked to delete its copy too. It may not have
-        // heard, being the likely cause of the failure
-        const remoteFiles = await send('get-remote-files').catch(() => null);
-        const isGoneFromServer =
-          remoteFiles != null &&
-          !remoteFiles.some(
-            file => file.fileId === cloudFileId && !file.deleted,
-          );
+        const isGoneFromServer = await takeBackServerCopy();
         return (
           reason +
           ' ' +

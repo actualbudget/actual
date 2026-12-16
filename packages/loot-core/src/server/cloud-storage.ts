@@ -309,10 +309,18 @@ export function isKeptOnDevice(): boolean {
   return Boolean(isLocalOnly) && !cloudFileId;
 }
 
-export async function upload() {
+export async function upload({
+  isStartingToSync = false,
+}: {
+  /**
+   * The upload its user asks for of a budget that was kept on this device.
+   * Any other upload of such a budget is refused.
+   */
+  isStartingToSync?: boolean;
+} = {}) {
   // Not put on the server by the way, as loading a backup or importing a
-  // file would. It is asked to start syncing first, which lifts the choice
-  if (isKeptOnDevice()) {
+  // file would. Its user asks for it to start syncing first
+  if (isKeptOnDevice() && !isStartingToSync) {
     throw FileUploadError('local-only');
   }
 
