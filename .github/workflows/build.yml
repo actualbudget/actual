@@ -108,6 +108,9 @@ jobs:
         uses: ./.github/actions/setup
       - name: Cache CocoaPods
         uses: ./.github/actions/cache-cocoapods
+      # Maven Central rate-limits CI runners, which fails the Gradle build.
+      - name: Download Gradle dependencies from a Maven Central mirror
+        run: mkdir -p ~/.gradle/init.d && cp .github/gradle/maven-central-mirror.init.gradle ~/.gradle/init.d/
       # The native dependency downloads (CocoaPods, Gradle) occasionally fail.
       - name: Build Mobile Apps
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0

@@ -1,0 +1,25 @@
+// Maven Central rate-limits the shared IP addresses of CI runners (HTTP 429),
+// which fails the Android build while it resolves its dependencies. CI copies
+// this file into ~/.gradle/init.d/ so every Maven Central repository - ours and
+// the ones the Capacitor plugins declare - downloads from Google's mirror of
+// Maven Central instead.
+def central = 'https://repo.maven.apache.org/maven2'
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+def useMirror = { repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url.toString().startsWith(central)) {
+            repository.url = mirror
+        }
+    }
+}
+
+beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+allprojects { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+}
