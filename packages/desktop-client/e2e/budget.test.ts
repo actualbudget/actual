@@ -243,6 +243,18 @@ test.describe('Budget', () => {
         'Available',
         'Overspent',
       ]);
+
+      // The demo budget has no goals, so nothing is underbudgeted
+      await budgetPage.setCategoryFilter('Underbudgeted');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        'Filter categories: Underbudgeted, 0 shown',
+      );
+      await expect(
+        page.getByText('No categories match this filter.'),
+      ).toBeVisible();
+      await expect(
+        budgetPage.budgetTable.getByRole('button', { name: 'Add group' }),
+      ).toBeVisible();
     });
   });
 });

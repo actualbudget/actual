@@ -277,17 +277,21 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
           flex: 1,
         }}
       >
-        {filteredCategoryIds && !isFilterLoading && items.length === 0 && (
-          <View
-            style={{
-              padding: 20,
-              alignItems: 'center',
-              color: theme.pageTextSubdued,
-            }}
-          >
-            <Trans>No categories match this filter.</Trans>
-          </View>
-        )}
+        {filteredCategoryIds &&
+          !isFilterLoading &&
+          // The income separator stays for its Add group button, so it does
+          // not count as a match
+          items.every(item => item.type === 'income-separator') && (
+            <View
+              style={{
+                padding: 20,
+                alignItems: 'center',
+                color: theme.pageTextSubdued,
+              }}
+            >
+              <Trans>No categories match this filter.</Trans>
+            </View>
+          )}
         {items.map((item, idx) => {
           let content;
           switch (item.type) {
