@@ -5,6 +5,7 @@ import { fetch } from 'undici';
 import type { RequestInit, Response } from 'undici';
 
 import { BankFactory } from '#app-enablebanking/bank-factory';
+import type { EnableBankingAspsp } from '#app-enablebanking/banks/bank.interface';
 import {
   EnableBankingError,
   handleEnableBankingError,
@@ -327,6 +328,7 @@ export function normalizeBalance(bal: EnableBankingBalance): BankSyncBalance {
 // when the bank also reports a more recent booked balance.
 export function getPreferredBalance(
   balances: BankSyncBalance[],
+  aspsp?: EnableBankingAspsp,
 ): BankSyncBalance | undefined {
   const availableBalance = balances.find(b => b.balanceType === 'CLAV');
   if (availableBalance) {
@@ -348,7 +350,33 @@ export function getPreferredBalance(
       );
     });
 
-  return bookedBalances[0] ?? balances[0];
+  if (bookedBalances.length) {
+    return bookedBalances[0];
+  }
+
+  // SAS Norway reports remaining credit in ITAV and outstanding debt in
+  // XPCD. Sync can send just the bank name after the session cache expires.
+  if (
+    aspsp?.name?.trim().toUpperCase() === 'SAS EUROBONUS MASTERCARD' &&
+    (!aspsp.country || aspsp.country.toUpperCase() === 'NO') &&
+    balances.every(b => b.balanceAmount.currency === 'NOK') &&
+    balances.some(b => b.balanceType === 'ITAV') &&
+    balances.some(b => b.balanceType === 'VALU')
+  ) {
+    const debt = balances.find(b => b.balanceType === 'XPCD');
+    if (debt) {
+      const { amount } = debt.balanceAmount;
+      return {
+        ...debt,
+        balanceAmount: {
+          ...debt.balanceAmount,
+          amount: amount > 0 ? -amount : amount,
+        },
+      };
+    }
+  }
+
+  return balances[0];
 }
 
 export function normalizeAccount(
