@@ -282,12 +282,15 @@ function BudgetGroups({
     // cover every category; only the listed rows are filtered
     const categoryGroupsToDisplay = categoryGroups
       .filter(group => !group.hidden || showHiddenCategories)
-      // While filtering, a group without matches is left out
+      // While filtering, a group without a match it would list is left out.
+      // A kept row can be one the user has since hidden, which is not listed
       .filter(
         group =>
           !filteredCategoryIds ||
-          (group.categories ?? []).some(category =>
-            filteredCategoryIds.has(category.id),
+          (group.categories ?? []).some(
+            category =>
+              filteredCategoryIds.has(category.id) &&
+              (!category.hidden || showHiddenCategories),
           ),
       );
     return {

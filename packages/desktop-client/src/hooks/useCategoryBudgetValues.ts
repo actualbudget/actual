@@ -104,6 +104,13 @@ export function useCategoryBudgetValues({
     return () => {
       isActive = false;
       unbinds.forEach(unbind => unbind());
+      // Values stop updating once unbound, so they may be out of date by the
+      // time this month is shown again: forget them, so it reads afresh
+      setState(prev =>
+        prev.key === valuesKey
+          ? { key: '', values: new Map(), isLoaded: false }
+          : prev,
+      );
     };
   }, [categoryIdsKey, enabled, month, spreadsheet, type, valuesKey]);
 

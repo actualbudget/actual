@@ -150,6 +150,43 @@ describe('useCategoryBudgetValues', () => {
     expect(result.current.values.get('food')?.balance).toBe(12000);
   });
 
+  it('forgets a month once it is left, so coming back reads it afresh', async () => {
+    // December answers at once; November never does
+    const never = new Promise<void>(resolve => {
+      void resolve;
+    });
+    getCell.mockImplementation(async ({ sheetName, name }) => {
+      if (sheetName === 'budget202611') {
+        await never;
+      }
+      return { name, value: cells.get(name) ?? '' };
+    });
+    const renders: Array<{ month: string; isLoaded: boolean }> = [];
+
+    const { result, rerender } = renderHook(
+      ({ month }) => {
+        const budgetValues = useCategoryBudgetValues({
+          type: 'envelope',
+          month,
+          categoryIds: ['food'],
+        });
+        renders.push({ month, isLoaded: budgetValues.isLoaded });
+        return budgetValues;
+      },
+      { wrapper, initialProps: { month: '2026-12' } },
+    );
+    await waitFor(() => expect(result.current.isLoaded).toBe(true));
+
+    // Leave for November and come back before it loads
+    rerender({ month: '2026-11' });
+    renders.length = 0;
+    rerender({ month: '2026-12' });
+
+    // December's old values are not trusted on the way back
+    expect(renders[0]).toEqual({ month: '2026-12', isLoaded: false });
+    await waitFor(() => expect(result.current.isLoaded).toBe(true));
+  });
+
   it('reads nothing and counts as loaded while disabled', async () => {
     const { result } = renderHook(
       () =>
