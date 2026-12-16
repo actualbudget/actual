@@ -350,11 +350,7 @@ export function getPreferredBalance(
       );
     });
 
-  return (
-    bookedBalances[0] ??
-    BankFactory(aspsp).getFallbackBalance?.(balances) ??
-    balances[0]
-  );
+  return bookedBalances[0] ?? BankFactory(aspsp).getFallbackBalance(balances);
 }
 
 export function normalizeAccount(

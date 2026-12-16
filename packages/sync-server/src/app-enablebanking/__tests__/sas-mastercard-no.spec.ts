@@ -31,6 +31,12 @@ describe('getPreferredBalance for SAS EuroBonus Mastercard', () => {
     expect(BankFactory({ name, country: 'SE' })).toBe(IntegrationBank);
   });
 
+  it('keeps the default fallback for banks with only a transaction mapper', () => {
+    const ing = { name: 'ING', country: 'IT' };
+    expect(getPreferredBalance(balances, ing)).toBe(balances[0]);
+    expect(getPreferredBalance([], ing)).toBeUndefined();
+  });
+
   it('falls back to the first balance when XPCD is missing', () => {
     const partial = balances.filter(b => b.balanceType !== 'XPCD');
     expect(getPreferredBalance(partial, { name })).toBe(partial[0]);

@@ -16,7 +16,7 @@ export type IEnableBankingBank = {
   matches: (aspsp?: EnableBankingAspsp) => boolean;
 
   /** Called only when no closing available or booked balance is present. */
-  getFallbackBalance?: (
+  getFallbackBalance: (
     balances: readonly BankSyncBalance[],
   ) => BankSyncBalance | undefined;
 

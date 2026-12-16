@@ -14,16 +14,17 @@ const SasMastercardNorway: IEnableBankingBank = {
 
   getFallbackBalance(balances) {
     // SAS Norway reports remaining credit in ITAV and outstanding debt in XPCD.
+    const debt = balances.find(b => b.balanceType === 'XPCD');
     if (
+      !debt ||
       !balances.every(b => b.balanceAmount.currency === 'NOK') ||
       !balances.some(b => b.balanceType === 'ITAV') ||
       !balances.some(b => b.balanceType === 'VALU')
     ) {
-      return undefined;
+      return IntegrationBank.getFallbackBalance(balances);
     }
 
-    const debt = balances.find(b => b.balanceType === 'XPCD');
-    if (!debt || debt.balanceAmount.amount <= 0) {
+    if (debt.balanceAmount.amount <= 0) {
       return debt;
     }
 
