@@ -34,6 +34,7 @@ concurrency:
 
 jobs:
   setup:
+    name: fork-setup
     if: github.repository_owner == 'AleytiaFairlight'
     runs-on: ubuntu-latest
     permissions:
@@ -47,6 +48,7 @@ jobs:
         with:
           download-translations: 'false'
   constraints:
+    name: fork-constraints
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -63,6 +65,7 @@ jobs:
       - name: Check tsconfig project references are in sync
         run: yarn check:tsconfig-references
   lint:
+    name: fork-lint
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -77,6 +80,7 @@ jobs:
       - name: Lint
         run: yarn lint
   knip:
+    name: fork-knip
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -93,6 +97,7 @@ jobs:
       - name: Check for unused files, dependencies and exports
         run: yarn knip
   typecheck:
+    name: fork-typecheck
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -107,6 +112,7 @@ jobs:
       - name: Typecheck
         run: yarn typecheck
   validate-cli:
+    name: fork-validate-cli
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -123,6 +129,7 @@ jobs:
       - name: Check that the built CLI works
         run: node packages/sync-server/build/bin/actual-server.js --version
   test:
+    name: fork-test
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -137,6 +144,7 @@ jobs:
       - name: Test
         run: yarn test
   check-gh-actions:
+    name: fork-check-gh-actions
     if: github.repository_owner == 'AleytiaFairlight'
     runs-on: ubuntu-latest
     permissions:
@@ -147,6 +155,7 @@ jobs:
           persist-credentials: false
       - uses: zizmorcore/zizmor-action@71321a20a9ded102f6e9ce5718a2fcec2c4f70d8 # v0.5.2
   migrations:
+    name: fork-migrations
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -166,6 +175,7 @@ jobs:
       - name: Check migrations
         run: yarn workspace @actual-app/ci-actions tsx bin/check-migrations.ts
   api:
+    name: fork-api
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -182,6 +192,7 @@ jobs:
       - name: Create package tgz
         run: cd packages/api && yarn pack && mv package.tgz actual-api.tgz
   crdt:
+    name: fork-crdt
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -198,6 +209,7 @@ jobs:
       - name: Create package tgz
         run: cd packages/crdt && yarn pack && mv package.tgz actual-crdt.tgz
   web:
+    name: fork-web
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -210,6 +222,7 @@ jobs:
       - name: Build Web
         run: yarn build:browser
   cli:
+    name: fork-cli
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
@@ -226,6 +239,7 @@ jobs:
       - name: Create package tgz
         run: cd packages/cli && yarn pack && mv package.tgz actual-cli.tgz
   server:
+    name: fork-server
     if: github.repository_owner == 'AleytiaFairlight'
     needs: setup
     runs-on: ubuntu-latest
