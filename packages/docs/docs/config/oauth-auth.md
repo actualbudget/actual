@@ -176,6 +176,10 @@ Use `oauth2` for providers like GitHub that don't fully support OpenID discovery
 - **Purpose:** Forces OpenID/OAuth2 authentication as the only allowed login method when set to `true`.
   **Example Value:** `true` or `false` (default is `false`)
 
+When this is `false`, the server password keeps working as a login method after OpenID is enabled. When it is `true` and OpenID is enabled, logging in with the server password is refused, including from scripts that use the [API](../api/index.md), which then need an API key.
+
+The first OpenID login on a server that has a password always asks for that password, whatever this setting is.
+
 #### `ACTUAL_TOKEN_EXPIRATION`
 
 - **Purpose:** Controls how access tokens expire.

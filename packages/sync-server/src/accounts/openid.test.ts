@@ -4,8 +4,14 @@ import createDebug from 'debug';
 import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
+import { config } from '#load-config';
 
-import { loginWithOpenIdFinalize, loginWithOpenIdSetup } from './openid';
+import {
+  firstOpenIdLoginNeedsPassword,
+  loginWithOpenIdFinalize,
+  loginWithOpenIdSetup,
+} from './openid';
+import { hashPassword } from './password';
 
 const provider = vi.hoisted(() => ({
   callback: vi.fn(),
@@ -91,3 +97,57 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+describe('first OpenID login on a server that has a password', () => {
+  let users: Array<{ id: string; user_name: string }>;
+
+  beforeEach(async () => {
+    const db = getAccountDb();
+    // No named user yet, as on a server that has just moved to OpenID.
+    users = db.all('SELECT id, user_name FROM users');
+    db.mutate("UPDATE users SET user_name = ''");
+    db.mutate(
+      "INSERT INTO auth (method, display_name, extra_data, active) VALUES ('password', 'Password', ?, 0)",
+      [await hashPassword('server-password')],
+    );
+  });
+
+  afterEach(() => {
+    const db = getAccountDb();
+    config.set('enforceOpenId', false);
+    db.mutate("DELETE FROM auth WHERE method = 'password'");
+    for (const { id, user_name } of users) {
+      db.mutate('UPDATE users SET user_name = ? WHERE id = ?', [user_name, id]);
+    }
+  });
+
+  it.each([false, true])(
+    'requires the server password (enforceOpenId: %s)',
+    async enforceOpenId => {
+      config.set('enforceOpenId', enforceOpenId);
+
+      expect(firstOpenIdLoginNeedsPassword()).toBe(true);
+      expect(await loginWithOpenIdSetup('https://actual.example')).toEqual({
+        error: 'invalid-password',
+      });
+      expect(
+        await loginWithOpenIdSetup('https://actual.example', 'wrong'),
+      ).toEqual({ error: 'invalid-password' });
+      const { url } = await loginWithOpenIdSetup(
+        'https://actual.example',
+        'server-password',
+      );
+      expect(url).toContain('https://identity.example/authorize');
+    },
+  );
+
+  it('stops asking once a named user exists', async () => {
+    getAccountDb().mutate("UPDATE users SET user_name = 'owner' WHERE id = ?", [
+      users[0].id,
+    ]);
+
+    expect(firstOpenIdLoginNeedsPassword()).toBe(false);
+    const { url } = await loginWithOpenIdSetup('https://actual.example');
+    expect(url).toContain('https://identity.example/authorize');
+  });
+});
