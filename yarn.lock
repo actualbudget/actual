@@ -186,7 +186,7 @@ __metadata:
     "@types/supertest": "npm:^7.2.1"
     "@typescript/native-preview": "npm:beta"
     akahu: "npm:^2.6.0"
-    argon2: "npm:^0.45.1"
+    argon2: "npm:^0.45.2"
     bcrypt: "npm:^6.0.0"
     better-sqlite3: "npm:^13.0.3"
     convict: "npm:^6.2.5"
@@ -10437,16 +10437,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"argon2@npm:^0.45.1":
-  version: 0.45.1
-  resolution: "argon2@npm:0.45.1"
+"argon2@npm:^0.45.2":
+  version: 0.45.3
+  resolution: "argon2@npm:0.45.3"
   dependencies:
     "@phc/format": "npm:^1.0.0"
     cross-env: "npm:^10.1.0"
-    node-addon-api: "npm:^8.9.0"
+    node-addon-api: "npm:^8.9.2"
     node-gyp: "npm:latest"
     node-gyp-build: "npm:^4.8.4"
-  checksum: 10/20e552d413c96222af5e0f16a33e55aa89b658877053eb9cced4ce14060eb456fb38f63cb9c5210a524879515bf337d74bb6968054da5a7da8c48623b14f8d51
+  checksum: 10/545295dbf7eb84b8e8c034a15992a87e471e7e44e43647aaab70c5f6011fb4bd31addcc22f63ac76f707b459bdc1f8924024c7972414ecbaf6507d37fc030f94
   languageName: node
   linkType: hard
 
@@ -20325,7 +20325,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"node-addon-api@npm:^8.0.0, node-addon-api@npm:^8.3.0, node-addon-api@npm:^8.9.0":
+"node-addon-api@npm:^8.0.0, node-addon-api@npm:^8.3.0, node-addon-api@npm:^8.9.2":
   version: 8.9.2
   resolution: "node-addon-api@npm:8.9.2"
   dependencies:

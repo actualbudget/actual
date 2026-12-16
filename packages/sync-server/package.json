@@ -93,7 +93,7 @@
     "@actual-app/crdt": "workspace:*",
     "@actual-app/web": "workspace:*",
     "akahu": "^2.6.0",
-    "argon2": "^0.45.1",
+    "argon2": "^0.45.2",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.0.3",
     "convict": "^6.2.5",
