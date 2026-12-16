@@ -516,6 +516,12 @@ async function duplicateBudget({
   ].forEach(item => {
     if (metadata[item]) delete metadata[item];
   });
+  // A copy that is asked to be synced is not kept on this device, whatever
+  // was chosen for the budget it is made from. One that is not asked to be
+  // stays as its original was
+  if (cloudSync) {
+    delete metadata.isLocalOnly;
+  }
 
   try {
     const newBudgetDir = fs.getBudgetDir(newId);

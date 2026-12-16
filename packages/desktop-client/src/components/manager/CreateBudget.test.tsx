@@ -71,7 +71,7 @@ function mockBackend({
   keySetupError,
   savedKeyId,
   isDeletionFailing = false,
-  isServerDeletionStalled = false,
+  isServerStalled = false,
   isServerReachable = true,
   isUserListFailing = false,
   isOwnerAmongUsers = false,
@@ -94,8 +94,9 @@ function mockBackend({
   savedKeyId?: string;
   // A budget that is taken back stays on the device all the same
   isDeletionFailing?: boolean;
-  // The server never answers when asked to delete its copy of a budget
-  isServerDeletionStalled?: boolean;
+  // The server never answers when asked to delete its copy of a budget,
+  // nor when asked for its list of files
+  isServerStalled?: boolean;
   // What the server says of itself when the page asks it again
   isServerReachable?: boolean;
   // The server does not give its list of users
@@ -178,7 +179,7 @@ function mockBackend({
         const isOfServerCopy =
           typeof args === 'object' && args !== null && 'cloudFileId' in args;
         if (isOfServerCopy) {
-          return isServerDeletionStalled ? new Promise(() => undefined) : 'ok';
+          return isServerStalled ? new Promise(() => undefined) : 'ok';
         }
         return isDeletionFailing ? 'fail' : 'ok';
       }
@@ -216,7 +217,7 @@ function mockBackend({
           name: takenName,
         }));
       case 'get-remote-files':
-        return [];
+        return isServerStalled ? new Promise(() => undefined) : [];
       default:
         return {};
     }
@@ -841,10 +842,10 @@ describe('CreateBudget', () => {
     expect(sendMock).not.toHaveBeenCalledWith('access-add', expect.anything());
   });
 
-  it('does not wait on a server that never says its copy is deleted', async () => {
+  it('does not wait on a server that stops answering while a budget is taken back', async () => {
     const sendMock = mockBackend({
       keySetupError: { reason: 'network' },
-      isServerDeletionStalled: true,
+      isServerStalled: true,
     });
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
     const store = configureTestAppStore({
@@ -861,7 +862,8 @@ describe('CreateBudget', () => {
       await vi.advanceTimersByTimeAsync(10_000);
       await creation;
 
-      // Gone from this device without a word from the server, and said so
+      // Gone from this device without a word from the server, and said so.
+      // The list of files is not held up by the server's part of it either
       expect(sendMock).toHaveBeenCalledWith('delete-budget', {
         id: 'budget-id',
       });

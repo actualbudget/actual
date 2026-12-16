@@ -555,6 +555,54 @@ describe('Budgets', () => {
       expect((await readMetadata(id)).isLocalOnly).toBe(true);
     });
 
+    test('is copied to be synced when the copy is asked to be', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+      await runHandler(handlers['close-budget']);
+
+      let wasKeptOnDeviceDuringUpload = true;
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockImplementation(async () => {
+          wasKeptOnDeviceDuringUpload = cloudStorage.isKeptOnDevice();
+        });
+      try {
+        const syncedCopyId = await runHandler(handlers['duplicate-budget'], {
+          id,
+          newName: 'Copy to sync',
+          cloudSync: true,
+          open: 'none',
+        });
+
+        // The choice to stay was made for the original, not for this copy:
+        // its upload is not one that is refused
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(wasKeptOnDeviceDuringUpload).toBe(false);
+        expect((await readMetadata(syncedCopyId)).isLocalOnly).toBe(undefined);
+
+        const deviceCopyId = await runHandler(handlers['duplicate-budget'], {
+          id,
+          newName: 'Copy to keep',
+          cloudSync: false,
+          open: 'none',
+        });
+
+        // Not asked to be synced, it stays as its original was
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect((await readMetadata(deviceCopyId)).isLocalOnly).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+        for (const name of await fs.listDir(documentDir)) {
+          if (name.startsWith('Copy-to-')) {
+            await fs.removeDirRecursively(fs.join(documentDir, name));
+          }
+        }
+      }
+    });
+
     test('is not kept when it has to reach the server and does not', async () => {
       const uploadSpy = vi
         .spyOn(cloudStorage, 'upload')

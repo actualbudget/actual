@@ -253,12 +253,19 @@ export const createBudget = createAppAsyncThunk(
     }
 
     // After a failure: whatever was made by then is listed, and opened if
-    // the backend has it open. The loading text goes even where that fails
+    // the backend has it open. Read from this device alone: the server, the
+    // likely cause of the failure, is not waited on, and its part of the
+    // list joins when it comes. The loading text goes even where this fails
     // in turn, or it would stay up over a page that cannot be reached
     async function showWhatWasMade() {
-      await showCreatedBudget().catch(() => {
+      try {
+        dispatch(closeModal());
+        await dispatch(loadBudgets());
+        void dispatch(loadAllFiles());
+        await dispatch(loadPrefs());
+      } finally {
         dispatch(setAppState({ loadingText: null }));
-      });
+      }
     }
 
     // A request that fails outright; the store tells the user why
