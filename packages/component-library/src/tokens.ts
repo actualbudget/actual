@@ -8,10 +8,11 @@ type NumericBreakpoints = {
   [key in BreakpointNames]: number;
 };
 
+// Material 3 window size classes: compact <600, medium <840, expanded <1200
 export const breakpoints: NumericBreakpoints = {
-  small: 512,
-  medium: 730,
-  wide: 1100,
+  small: 600,
+  medium: 840,
+  wide: 1200,
 };
 
 type BreakpointsPx = {
@@ -20,9 +21,9 @@ type BreakpointsPx = {
 
 // Provide the same breakpoints in a form usable by CSS media queries
 // {
-//   breakpoint_small: '512px',
-//   breakpoint_medium: '730px',
-//   breakpoint_wide: '1100px',
+//   breakpoint_small: '600px',
+//   breakpoint_medium: '840px',
+//   breakpoint_wide: '1200px',
 // }
 export const tokens: BreakpointsPx = Object.entries(
   breakpoints,
@@ -59,7 +60,7 @@ export const radius: Record<RadiusSize, number> = {
 export type ComponentSize = 'small' | 'medium' | 'large' | 'extra-large';
 
 // Default breakpoint groups mirror useResponsive unless native portrait forces narrow:
-// narrow <512, small 512-729, medium 730-1099, wide >=1100.
+// narrow <600, small 600-839, medium 840-1199, wide >=1200.
 // `narrow` is the base (no media query); every other group is a
 // `min-width` query at its breakpoint.
 type BreakpointGroup = 'narrow' | 'small' | 'medium' | 'wide';

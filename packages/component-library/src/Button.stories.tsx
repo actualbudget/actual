@@ -60,7 +60,7 @@ export const Sizes: Story = {
     docs: {
       description: {
         story:
-          'Standard sizes. Values adapt to the viewport: resize the story canvas below 512px, 730px and 1100px to see the responsive steps.',
+          'Standard sizes. Values adapt to the viewport: resize the story canvas below 600px, 840px and 1200px to see the responsive steps.',
       },
     },
   },

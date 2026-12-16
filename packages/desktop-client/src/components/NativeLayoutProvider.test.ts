@@ -17,7 +17,7 @@ it('keeps a wide native screen mobile in portrait and follows width in landscape
     type: 'portrait-primary',
   });
   vi.stubGlobal('screen', { orientation });
-  vi.stubGlobal('innerWidth', 576);
+  vi.stubGlobal('innerWidth', 640);
   vi.stubGlobal('innerHeight', 300);
   const { result } = renderHook(useResponsive, {
     wrapper: NativeLayoutProvider,
@@ -25,7 +25,7 @@ it('keeps a wide native screen mobile in portrait and follows width in landscape
 
   expect(result.current).toMatchObject({
     isNarrowWidth: true,
-    width: 576,
+    width: 640,
     height: 300,
   });
   act(() => {

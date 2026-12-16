@@ -42,7 +42,7 @@ export class SettingsPage {
 
     // Narrow layouts only show the settings nav on the settings landing page
     const viewport = this.page.viewportSize();
-    const isNarrow = viewport != null && viewport.width < 512;
+    const isNarrow = viewport != null && viewport.width < 600;
     if (isNarrow && !(await sectionLink.isVisible())) {
       await this.backButton.click();
     }
