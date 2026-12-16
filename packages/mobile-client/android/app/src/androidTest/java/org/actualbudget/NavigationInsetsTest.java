@@ -1,11 +1,13 @@
 package org.actualbudget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import android.graphics.Insets;
-import android.graphics.Rect;
 import android.view.View;
 import android.view.WindowInsets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.ext.junit.rules.ActivityScenarioRule;
 import androidx.test.filters.SdkSuppress;
 import org.junit.Rule;
@@ -17,15 +19,22 @@ public class NavigationInsetsTest {
     public ActivityScenarioRule<MainActivity> activity = new ActivityScenarioRule<>(MainActivity.class);
 
     @Test
-    @SdkSuppress(maxSdkVersion = 28)
-    public void webViewFillsTheSpaceAboveTheNavigationBar() {
+    public void webViewReservesNavigationSpaceAtMostOnce() {
         activity.getScenario().onActivity(main -> {
             View webView = main.getBridge().getWebView();
-            Rect visibleFrame = new Rect();
-            webView.getWindowVisibleDisplayFrame(visibleFrame);
+            WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(webView);
+            int bar = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom;
+            int buttons = insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom;
             int[] location = new int[2];
-            webView.getLocationOnScreen(location);
-            assertEquals(visibleFrame.bottom, location[1] + webView.getHeight());
+            webView.getLocationInWindow(location);
+            int gap = main.getWindow().getDecorView().getHeight() - (location[1] + webView.getHeight());
+
+            // Capacitor may inset the WebView or let it extend behind the gesture bar.
+            // Tappable navigation buttons must always stay outside the WebView.
+            assertTrue(
+                "Gap below WebView: " + gap + ", navigation bar: " + bar + ", buttons: " + buttons,
+                gap == bar || (buttons == 0 && gap == 0)
+            );
         });
     }
 
