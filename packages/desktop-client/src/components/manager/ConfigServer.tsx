@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -321,6 +321,9 @@ export function ConfigServer() {
   // Set in the mobile apps when a login page sits in front of the server the
   // user is connecting to, which they are then asked to sign in to.
   const [loginPageUrl, setLoginPageUrl] = useState<string | null>(null);
+  // Going back from the sign-in screen moves this on, so that a sign-in
+  // still finishing by then does not connect after all.
+  const signInAttempt = useRef(0);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   const restartElectronServer = useCallback(() => {
@@ -435,8 +438,12 @@ export function ConfigServer() {
       return;
     }
     setIsSigningIn(true);
+    const attempt = ++signInAttempt.current;
     try {
-      if (await signInToServerLoginPage(loginPageUrl)) {
+      if (
+        (await signInToServerLoginPage(loginPageUrl)) &&
+        attempt === signInAttempt.current
+      ) {
         setLoginPageUrl(null);
         // From here on the app's requests to this server go the way the
         // sign-in did, which is the only way past the login page.
@@ -476,6 +483,7 @@ export function ConfigServer() {
         <ManagerBackButton
           onPress={() => {
             if (loginPageUrl) {
+              signInAttempt.current++;
               setLoginPageUrl(null);
             } else if (location.key !== 'default') {
               void navigate(-1);
