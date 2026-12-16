@@ -113,6 +113,9 @@ type CategoryEntry = {
   accountId?: string;
   payeeName?: string;
   payeeId?: string;
+  // Set when several rows were netted into this entry, so drilldowns still
+  // match every transaction the netted value came from.
+  transactionScopes?: SankeyTransactionScope[];
 };
 
 type TransferEntry = {
@@ -332,6 +335,23 @@ export function isGraphLayer(value: unknown): value is GraphLayer {
   );
 }
 
+// In the Spent view, refunds and discounts in expense categories are netted
+// against spending in the same category once the layers that would tell them
+// apart are hidden: payees when the Payee layer is hidden, and accounts as
+// well when the Account layer is hidden too.
+export type SpentNetting = 'none' | 'payees' | 'payees-and-accounts';
+
+export function getSpentNetting(layerFrom: GraphLayer): SpentNetting {
+  const fromIndex = GRAPH_LAYER_ORDER.indexOf(layerFrom);
+  if (fromIndex <= GRAPH_LAYER_ORDER.indexOf(GraphLayers.IncomePayee)) {
+    return 'none';
+  }
+  if (fromIndex <= GRAPH_LAYER_ORDER.indexOf(GraphLayers.Account)) {
+    return 'payees';
+  }
+  return 'payees-and-accounts';
+}
+
 export function createBaseGraphSpreadsheet(
   start: string,
   end: string,
@@ -341,6 +361,7 @@ export function createBaseGraphSpreadsheet(
   mode: 'budgeted' | 'spent' = 'spent',
   groupAccounts: boolean = false,
   showTransfers: boolean = false,
+  netting: SpentNetting = 'none',
 ) {
   return async (
     _spreadsheet: ReturnType<typeof useSpreadsheet>,
@@ -355,6 +376,7 @@ export function createBaseGraphSpreadsheet(
       mode,
       groupAccounts,
       showTransfers,
+      netting,
     );
 
     setData(baseGraph);
@@ -370,7 +392,11 @@ async function createBaseGraph(
   mode: 'budgeted' | 'spent' = 'spent',
   groupAccounts: boolean = false,
   showTransfers: boolean = false,
+  netting: SpentNetting = 'none',
 ): Promise<Graph> {
+  // With the Account layer hidden, net across accounts the same way the
+  // "Group accounts" option does.
+  const isGroupingAccounts = groupAccounts || netting === 'payees-and-accounts';
   let data: CategoryEntry[] = [];
   let aggregated: AggregatedBudget | undefined;
   let transferData: TransferPair[] | undefined;
@@ -389,8 +415,9 @@ async function createBaseGraph(
       categories,
       conditions,
       conditionsOp,
-      groupAccounts,
+      isGroupingAccounts,
       showTransfers,
+      netting !== 'none',
     )();
     data = res.data;
     transferData = res.transferData;
@@ -398,7 +425,7 @@ async function createBaseGraph(
 
   return aggregated
     ? createBudgetGraph(data, aggregated)
-    : createTransactionsGraph(data, transferData, groupAccounts);
+    : createTransactionsGraph(data, transferData, isGroupingAccounts);
 }
 
 export function buildSankeyData(
@@ -582,6 +609,7 @@ export function createTransactionsSpreadsheet(
   conditionsOp: 'and' | 'or' = 'and',
   groupAccounts: boolean,
   showTransfers: boolean,
+  isNettingPayees: boolean = false,
 ) {
   return async () => {
     // gather filters user has set
@@ -597,6 +625,7 @@ export function createTransactionsSpreadsheet(
       start,
       end,
       groupAccounts,
+      isNettingPayees,
     );
 
     let transferData: TransferPair[] = [];
@@ -741,6 +770,7 @@ async function fetchCategoryData(
   start: string,
   end: string,
   groupAccounts: boolean,
+  isNettingPayees: boolean = false,
 ): Promise<CategoryEntry[]> {
   const categories = categoryGroups.flatMap(categoryGroup =>
     (categoryGroup.categories ?? []).map(category => ({
@@ -811,14 +841,15 @@ async function fetchCategoryData(
     ),
   );
 
-  return aggregateCategoryData(allCategoryData, groupAccounts);
+  return aggregateCategoryData(allCategoryData, groupAccounts, isNettingPayees);
 }
 
 export function aggregateCategoryData(
   categoryData: readonly CategoryEntry[],
   groupAccounts: boolean,
+  isNettingPayees: boolean = false,
 ): CategoryEntry[] {
-  if (!groupAccounts) {
+  if (!groupAccounts && !isNettingPayees) {
     return categoryData.map(entry => ({ ...entry }));
   }
 
@@ -827,19 +858,32 @@ export function aggregateCategoryData(
     CategoryEntry & { signedValue: number }
   >();
 
-  // Preserve payee paths while netting their account flows together.
+  // Preserve payee paths while netting their account flows together, unless
+  // payees are netted too. Income categories always keep their payees.
   categoryData.forEach(entry => {
-    const key = `${entry.categoryId}|${entry.payeeId}`;
+    const isNettingEntryPayees = isNettingPayees && !entry.isIncome;
+    const key = [
+      entry.categoryId,
+      groupAccounts ? '' : entry.accountId,
+      isNettingEntryPayees ? '' : entry.payeeId,
+    ].join('|');
     const existingEntry = groupedCategoryData.get(key);
     const signedValue = entry.isNegative ? -entry.value : entry.value;
+    const scope: SankeyTransactionScope = {
+      accountId: groupAccounts ? null : entry.accountId || null,
+      categoryId: entry.categoryId,
+      payeeId: entry.payeeId || null,
+    };
 
     if (existingEntry) {
       existingEntry.signedValue += signedValue;
+      existingEntry.transactionScopes?.push(scope);
     } else {
       groupedCategoryData.set(key, {
         ...entry,
-        payeeId: entry.payeeId,
-        payeeName: entry.payeeName,
+        payeeId: isNettingEntryPayees ? '' : entry.payeeId,
+        payeeName: isNettingEntryPayees ? '' : entry.payeeName,
+        ...(isNettingEntryPayees ? { transactionScopes: [scope] } : {}),
         value: Math.abs(signedValue),
         isNegative: signedValue < 0,
         signedValue,
@@ -853,7 +897,7 @@ export function aggregateCategoryData(
       ...entry,
       value: Math.abs(signedValue),
       isNegative: signedValue < 0,
-      ...(entry.accountName && entry.accountId
+      ...(groupAccounts && entry.accountName && entry.accountId
         ? {
             accountName: SpecialNodeKeys.AllAccounts,
             accountId: SpecialNodeKeys.AllAccounts,
@@ -1179,16 +1223,21 @@ export function createTransactionsGraph(
   ) {
     addValueToLink(graph, from, to, entry.value);
     if (entry.value === 0) return;
-    addTransactionScopesToLink(graph, from, to, [
-      {
-        accountId:
-          entry.accountId === SpecialNodeKeys.AllAccounts
-            ? null
-            : (entry.accountId ?? null),
-        categoryId: entry.categoryId,
-        payeeId: entry.payeeId || null,
-      },
-    ]);
+    addTransactionScopesToLink(
+      graph,
+      from,
+      to,
+      entry.transactionScopes ?? [
+        {
+          accountId:
+            entry.accountId === SpecialNodeKeys.AllAccounts
+              ? null
+              : (entry.accountId ?? null),
+          categoryId: entry.categoryId,
+          payeeId: entry.payeeId || null,
+        },
+      ],
+    );
   }
 
   const graph: Graph = new Map();

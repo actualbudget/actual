@@ -47,6 +47,7 @@ import {
 import {
   buildSankeyData,
   createBaseGraphSpreadsheet,
+  getSpentNetting,
   GRAPH_LAYER_ORDER,
   GraphLayers,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
@@ -802,6 +803,9 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     return map;
   }, [payees]);
 
+  const spentNetting =
+    graphMode === 'spent' ? getSpentNetting(layerFrom) : 'none';
+
   const baseGraphParams = useMemo(() => {
     if (!datesInitialized) {
       return null;
@@ -823,6 +827,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
       graphMode,
       groupAccounts,
       showTransfers,
+      spentNetting,
     );
   }, [
     earliestTransaction,
@@ -836,6 +841,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
     graphMode,
     groupAccounts,
     showTransfers,
+    spentNetting,
   ]);
 
   const defaultGetBaseGraph = async (
