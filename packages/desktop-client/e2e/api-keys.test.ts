@@ -81,9 +81,9 @@ for (const width of [1280, 375]) {
     });
     await page.reload();
     const navigation =
-      width < 512 ? new MobileNavigation(page) : new Navigation(page);
+      width < 600 ? new MobileNavigation(page) : new Navigation(page);
     const settings = await navigation.goToSettingsPage();
-    if (width < 512) await settings.goToSection('General');
+    if (width < 600) await settings.goToSection('General');
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Add key', exact: true }),

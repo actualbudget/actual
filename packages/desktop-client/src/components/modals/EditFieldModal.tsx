@@ -6,7 +6,6 @@ import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { Input } from '@actual-app/components/input';
 import { theme } from '@actual-app/components/theme';
-import { tokens } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { currentDay, dayFromDate } from '@actual-app/core/shared/months';
 import {
@@ -100,7 +99,7 @@ export function EditFieldModal({
       label = t('Date');
       // Definite width — the embedded calendar's 100%-wide grid must not
       // size the modal (see DateSelect)
-      width = tokens.breakpoint_small;
+      width = '512px';
       height = 'auto'; // fit the calendar; 275 clips six-row months
       apply = date => {
         onSelect(dayFromDate(parseDate(date, 'yyyy-MM-dd', new Date())));
@@ -122,7 +121,7 @@ export function EditFieldModal({
 
     case 'notes':
       label = t('Notes');
-      width = tokens.breakpoint_small;
+      width = '512px';
       if (noteMode === 'findAndReplace') {
         apply = () => {
           if (noteFindReplace.find === '') {

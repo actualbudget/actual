@@ -28,7 +28,6 @@ import {
   nonNarrowStyles,
   radius,
   spacing,
-  tokens,
 } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { css, keyframes } from '@emotion/css';
@@ -289,7 +288,7 @@ export const Modal = ({
                     backgroundColor: theme.modalBackground,
                     opacity: isHidden ? 0 : 1,
                     ...nonNarrowStyles({
-                      minWidth: tokens.breakpoint_small,
+                      minWidth: 512,
                     }),
                     overflowY: 'auto',
                     ...styles.shadowLarge,
