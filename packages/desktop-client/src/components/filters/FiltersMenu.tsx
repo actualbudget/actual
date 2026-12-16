@@ -48,6 +48,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
+import { isInsideAutocompleteModal } from '#util/popoverSelectors';
 import { mapField } from '#util/rule';
 
 import { CompactFiltersButton } from './CompactFiltersButton';
@@ -896,12 +897,7 @@ export function FilterButton<T extends RuleConditionEntity>({
 
           if (
             element instanceof HTMLElement &&
-            (element.closest('[data-testid="account-autocomplete-modal"]') ||
-              element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]') ||
-              element.closest(
-                '[data-testid="account-group-autocomplete-modal"]',
-              ))
+            isInsideAutocompleteModal(element)
           ) {
             return false;
           }

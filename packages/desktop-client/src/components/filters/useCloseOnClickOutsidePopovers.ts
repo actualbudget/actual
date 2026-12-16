@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
+import { isInsidePopoverLayer } from '#util/popoverSelectors';
+
 /**
  * Closes a filter popover when the user clicks outside every popover.
  *
@@ -32,12 +34,7 @@ export function useCloseOnClickOutsidePopovers(
       if (triggerRef.current?.contains(target)) {
         return;
       }
-      if (
-        target.closest('[data-popover]') ||
-        target.closest('[data-testid$="-autocomplete-modal"]') ||
-        target.closest('.pika-single') ||
-        target.closest('[role="dialog"]')
-      ) {
+      if (isInsidePopoverLayer(target)) {
         return;
       }
       onCloseRef.current();

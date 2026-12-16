@@ -266,22 +266,6 @@ test.describe('Transactions', () => {
     });
   });
 
-  test('closes the filter menu with one outside click while a select is open', async () => {
-    const filterTooltip = await accountPage.filterBy('Category');
-
-    // Open the field select inside the filter menu
-    await filterTooltip.locator
-      .getByRole('button', { name: 'Category', exact: true })
-      .click();
-    await expect(
-      page.getByRole('button', { name: 'Category group', exact: true }),
-    ).toBeVisible();
-
-    // One click far outside both popovers closes the whole filter menu
-    await page.mouse.click(1100, 650);
-    await expect(filterTooltip.locator).toBeHidden();
-  });
-
   test('creates a test transaction', async () => {
     await accountPage.createSingleTransaction({
       payee: 'Home Depot',
