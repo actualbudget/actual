@@ -74,6 +74,26 @@ describe('detectNumberFormat', () => {
     }
   });
 
+  it('reads Swiss French numbers, which mark decimals with a comma', () => {
+    // Plain numbers are written 1'234'567,89 there, and money 1'234'567.89
+    const formatToParts = vi
+      .spyOn(Intl.NumberFormat.prototype, 'formatToParts')
+      .mockReturnValue([
+        { type: 'integer', value: '1' },
+        { type: 'group', value: "'" },
+        { type: 'integer', value: '234' },
+        { type: 'group', value: "'" },
+        { type: 'integer', value: '567' },
+        { type: 'decimal', value: ',' },
+        { type: 'fraction', value: '89' },
+      ]);
+    try {
+      expect(detectNumberFormat('fr-CH')).toBe('apostrophe-dot');
+    } finally {
+      formatToParts.mockRestore();
+    }
+  });
+
   it('falls back to the default for a locale it cannot read', () => {
     expect(detectNumberFormat('not a locale')).toBe(
       defaultBudgetFormats.numberFormat,

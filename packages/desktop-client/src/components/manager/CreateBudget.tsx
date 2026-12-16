@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -488,7 +488,7 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
                   </InitialFocus>
                 )}
                 {nameError && (
-                  <View id="new-budget-name-error">
+                  <View id="new-budget-name-error" role="alert">
                     <FormError style={{ color: theme.errorText }}>
                       {nameError}
                     </FormError>
@@ -518,9 +518,23 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
             <SyncAndSecurityOptions
               options={serverOptions}
               onOptionsChange={options => {
+                // What was said of the encryption stands until the choice
+                // it was said of changes: picking a user leaves it alone
+                const isEncryptionChoiceChanged =
+                  options.isSyncEnabled !== serverOptions.isSyncEnabled ||
+                  options.isEncryptionEnabled !==
+                    serverOptions.isEncryptionEnabled;
+                if (
+                  isEncryptionChoiceChanged ||
+                  options.encryptionPassword !==
+                    serverOptions.encryptionPassword
+                ) {
+                  setPasswordError(null);
+                }
+                if (isEncryptionChoiceChanged) {
+                  setEncryptionServerError(null);
+                }
                 setServerOptions(options);
-                setPasswordError(null);
-                setEncryptionServerError(null);
               }}
               serverUsers={serverUsers}
               onServerUsersLoaded={setServerUsers}

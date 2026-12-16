@@ -30,6 +30,7 @@ import {
   scheduleFullSync,
   setSyncingMode,
 } from './sync';
+import { safeUnzip } from './util/zip';
 
 vi.mock('./post');
 
@@ -455,7 +456,7 @@ describe('Budgets', () => {
       }
     });
 
-    test('records what changes while it is first uploaded, and syncs only after', async () => {
+    test('records what changes while it is first uploaded, and turns syncing on only after', async () => {
       const { id } = await runHandler(handlers['create-budget'], {
         budgetName: 'Household',
         isLocalOnly: true,
@@ -464,10 +465,12 @@ describe('Budgets', () => {
       const changesBeforeUpload = await countRecordedChanges();
 
       let wasSyncHeldBackDuringUpload = false;
+      let wasKeptOnDeviceDuringUpload = true;
       const uploadSpy = vi
         .spyOn(cloudStorage, 'upload')
         .mockImplementation(async () => {
           wasSyncHeldBackDuringUpload = checkSyncingMode('offline');
+          wasKeptOnDeviceDuringUpload = cloudStorage.isKeptOnDevice();
           // The uploaded file was read before this, so it lacks it
           await runMutator(() =>
             db.insertCategoryGroup({ name: 'Added during the upload' }),
@@ -479,6 +482,8 @@ describe('Budgets', () => {
         expect(result).toEqual({});
         expect(uploadSpy).toHaveBeenCalledTimes(1);
         expect(wasSyncHeldBackDuringUpload).toBe(true);
+        // The choice is lifted before the upload, which refuses it otherwise
+        expect(wasKeptOnDeviceDuringUpload).toBe(false);
         // Kept for the first sync to send
         expect(await countRecordedChanges()).toBeGreaterThan(
           changesBeforeUpload,
@@ -515,6 +520,41 @@ describe('Budgets', () => {
         uploadSpy.mockRestore();
         logSpy.mockRestore();
       }
+    });
+
+    test('is not uploaded by the way, nor copied with its choice to stay', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+
+      // As loading a backup or importing a file would
+      await expect(cloudStorage.upload()).rejects.toMatchObject({
+        type: 'FileUploadError',
+        reason: 'local-only',
+      });
+
+      // An export of it is a budget like any other. Exporting writes the
+      // database out by way of a file in the data folder, and removes it.
+      // It also dates its files, which the clock of these tests is too
+      // early for
+      process.env.ACTUAL_DATA_DIR = documentDir;
+      global.restoreDateNow();
+      try {
+        const exported = await cloudStorage.exportBuffer();
+        const entries = safeUnzip(exported.data);
+        const metadata = JSON.parse(
+          Buffer.from(entries['metadata.json']).toString('utf8'),
+        );
+        expect(metadata.budgetName).toBe('Household');
+        expect('isLocalOnly' in metadata).toBe(false);
+      } finally {
+        global.restoreFakeDateNow();
+        delete process.env.ACTUAL_DATA_DIR;
+      }
+      // The budget itself stays as it was
+      expect((await readMetadata(id)).isLocalOnly).toBe(true);
     });
 
     test('is not kept when it has to reach the server and does not', async () => {

@@ -110,23 +110,33 @@ export function ManagementApp() {
       // reloaded) is taken for one of a signed-out user and replaced by the
       // start page. A server that takes the request and never answers it
       // is given up on, and shown as offline, like one that is not there
-      await dispatch(getUserData({ timeout: USER_LOOKUP_WAIT }));
+      const user = await dispatch(getUserData({ timeout: USER_LOOKUP_WAIT }))
+        .unwrap()
+        .catch(() => null);
 
-      // Not waited for without end: a server that never gives its part of
-      // the list would keep every page away, the one to change the server
-      // on among them
-      let timeoutId: ReturnType<typeof setTimeout> | undefined;
-      const hasFileList = await Promise.race([
-        dispatch(loadAllFiles()).then(() => true),
-        new Promise<boolean>(resolve => {
-          timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
-        }),
-      ]);
-      clearTimeout(timeoutId);
-      if (!hasFileList) {
-        // What is on this device is listed meanwhile. The server's part
-        // joins it when it comes
+      if (user?.offline) {
+        // The server has just failed to answer: its part of the list is
+        // not waited for at all. What is on this device is listed, and the
+        // server's part joins it if it comes
         await dispatch(loadBudgets());
+        void dispatch(loadAllFiles());
+      } else {
+        // Not waited for without end: a server that never gives its part of
+        // the list would keep every page away, the one to change the server
+        // on among them
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        const hasFileList = await Promise.race([
+          dispatch(loadAllFiles()).then(() => true),
+          new Promise<boolean>(resolve => {
+            timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
+          }),
+        ]);
+        clearTimeout(timeoutId);
+        if (!hasFileList) {
+          // What is on this device is listed meanwhile. The server's part
+          // joins it when it comes
+          await dispatch(loadBudgets());
+        }
       }
       dispatch(setAppState({ managerHasInitialized: true }));
     }

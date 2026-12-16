@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import { useId } from 'react';
 import { RadioGroup } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 

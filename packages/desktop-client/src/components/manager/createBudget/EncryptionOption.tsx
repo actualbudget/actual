@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { FormError } from '@actual-app/components/form-error';
@@ -156,7 +156,7 @@ export function EncryptionOption({
             </View>
           </View>
           {passwordError && (
-            <View id="new-budget-encryption-error">
+            <View id="new-budget-encryption-error" role="alert">
               <FormError style={{ color: theme.errorText }}>
                 {passwordError}
               </FormError>

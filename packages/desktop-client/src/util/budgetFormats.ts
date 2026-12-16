@@ -116,11 +116,9 @@ export function detectNumberFormat(locale?: string): NumberFormats {
   ) {
     return 'space-comma';
   }
-  if (
-    groupSeparator != null &&
-    apostrophes.includes(groupSeparator) &&
-    decimalSeparator === '.'
-  ) {
+  if (groupSeparator != null && apostrophes.includes(groupSeparator)) {
+    // Whatever marks the decimals: Swiss French writes plain numbers as
+    // 1'234,56 and money as 1'234.56, and a budget holds money
     return 'apostrophe-dot';
   }
 

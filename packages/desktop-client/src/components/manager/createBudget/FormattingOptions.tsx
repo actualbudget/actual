@@ -1,6 +1,5 @@
-import React from 'react';
 import type { ComponentProps } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
@@ -66,9 +65,10 @@ export function FormattingOptions({
           color: theme.settingsCardTextSubdued,
         }}
       >
-        {t(
-          'Set from the region of this device. You can change these at any time in the settings.',
-        )}
+        <Trans>
+          Set from the region of this device. You can change these at any time
+          in the settings.
+        </Trans>
       </Text>
       <FormatFields idPrefix="new-budget" {...formats} />
     </CollapsibleSection>

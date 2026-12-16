@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { styles } from '@actual-app/components/styles';
@@ -13,8 +13,9 @@ import { SettingsRow } from '#components/settings/SettingsRow';
 import { useSelector } from '#redux';
 
 type UserAccessOptionProps = {
-  // The users of the server. Null until the server has answered, and kept
-  // by the page from then on: this row is taken down when its section folds
+  // The other users of the server, who can be given access. Null until the
+  // server has answered, and kept by the page from then on: this row is
+  // taken down when its section folds
   users: UserEntity[] | null;
   onUsersLoaded: (users: UserEntity[]) => void;
   userIdsWithAccess: string[];
@@ -48,7 +49,15 @@ export function UserAccessOption({
         return;
       }
       if (Array.isArray(result)) {
-        onUsersLoaded(result);
+        // Without the user who is signed in, whose budget it is. Told apart
+        // here, while the server says who that is: once it drops away it
+        // no longer does, and the list is still shown
+        onUsersLoaded(
+          result.filter(
+            user =>
+              user.enabled && user.userName !== '' && user.id !== currentUserId,
+          ),
+        );
       } else {
         setHasLoadFailed(true);
       }
@@ -58,11 +67,9 @@ export function UserAccessOption({
     return () => {
       isCancelled = true;
     };
-  }, [hasUsers, onUsersLoaded]);
+  }, [hasUsers, onUsersLoaded, currentUserId]);
 
-  const otherUsers = (users ?? []).filter(
-    user => user.enabled && user.userName !== '' && user.id !== currentUserId,
-  );
+  const otherUsers = users ?? [];
 
   const noteStyle = {
     ...styles.smallText,

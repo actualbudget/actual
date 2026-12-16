@@ -1,4 +1,3 @@
-import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { styles } from '@actual-app/components/styles';
@@ -106,30 +105,33 @@ export function SyncAndSecurityOptions({
   }
 
   const isOnline = serverStatus === 'online';
-  const hasServerCopy = isOnline && options.isSyncEnabled;
   // Encryption that was asked for still stands when the server drops away,
   // so it stays on the page then, for its password to be given or for it to
   // be taken back
   const isEncryptionShown =
     options.isSyncEnabled && (isOnline || options.isEncryptionEnabled);
-  const sharedUserCount =
-    hasServerCopy && isMultiuserEnabled
-      ? getUserIdsToShareWith(options, serverUsers).length
-      : 0;
+  // The same goes for the users who were picked: the budget is shared with
+  // them if it reaches the server after all, so they stay on the page too
+  const pickedUserIds =
+    options.isSyncEnabled && isMultiuserEnabled
+      ? getUserIdsToShareWith(options, serverUsers)
+      : [];
+  const isUserAccessShown =
+    options.isSyncEnabled &&
+    isMultiuserEnabled &&
+    (isOnline || pickedUserIds.length > 0);
 
   const summary = !options.isSyncEnabled
     ? t('Kept on this device only')
-    : !isOnline
-      ? t('The server is offline')
-      : [
-          // Not by its address, which can be any length: the bar at the foot
-          // of the page gives that
-          t('Syncs to your server'),
-          options.isEncryptionEnabled ? t('Encrypted') : null,
-          sharedUserCount > 0 ? t('Shared') : null,
-        ]
-          .filter(part => part != null)
-          .join(' · ');
+    : [
+        // Not by its address, which can be any length: the bar at the foot
+        // of the page gives that
+        isOnline ? t('Syncs to your server') : t('The server is offline'),
+        options.isEncryptionEnabled ? t('Encrypted') : null,
+        pickedUserIds.length > 0 ? t('Shared') : null,
+      ]
+        .filter(part => part != null)
+        .join(' · ');
 
   return (
     <CollapsibleSection
@@ -183,7 +185,7 @@ export function SyncAndSecurityOptions({
           }
         />
       )}
-      {hasServerCopy && isMultiuserEnabled && (
+      {isUserAccessShown && (
         <UserAccessOption
           users={serverUsers}
           onUsersLoaded={onServerUsersLoaded}

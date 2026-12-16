@@ -255,10 +255,13 @@ async function startSyncingBudget(): Promise<{
   // What changes while the upload runs is not in the file that is uploaded.
   // It is recorded from here on, and sent nowhere, for the first sync to send
   const previousMode = setSyncingMode('offline');
+  // Before the upload, which refuses a budget that is to stay on the device
+  await prefs.savePrefs({ isLocalOnly: false });
   try {
     await cloudStorage.upload();
   } catch (e) {
     // Still a budget of this device only, to be tried again
+    await prefs.savePrefs({ isLocalOnly: true });
     setSyncingMode(previousMode);
     logger.log(e);
     if (e.type === 'FileUploadError') {
@@ -268,7 +271,6 @@ async function startSyncingBudget(): Promise<{
     return { error: { reason: 'internal' } };
   }
 
-  await prefs.savePrefs({ isLocalOnly: false });
   // Turns syncing on. A first sync that fails is tried again like any other
   await syncBudget();
   return {};
@@ -968,9 +970,7 @@ async function _loadBudget(id: Budget['id']): Promise<{
     } else {
       // A budget chosen to stay on this device is left off the server
       // until it is uploaded, which gives it its `cloudFileId`
-      const { isLocalOnly, cloudFileId } = prefs.getPrefs();
-      const isKeptLocal = Boolean(isLocalOnly) && !cloudFileId;
-      if (getServer() && !isKeptLocal) {
+      if (getServer() && !cloudStorage.isKeptOnDevice()) {
         setSyncingMode('enabled');
       } else {
         setSyncingMode('disabled');

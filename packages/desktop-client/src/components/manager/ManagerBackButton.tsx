@@ -1,5 +1,3 @@
-import React from 'react';
-
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 
 type ManagerBackButtonProps = {
