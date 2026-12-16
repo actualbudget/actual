@@ -85,7 +85,7 @@ export type BankSyncTransaction = EnableBankingTransaction & {
   booked: boolean;
 };
 
-type BankSyncBalance = {
+export type BankSyncBalance = {
   balanceAmount: { amount: number; currency: string };
   balanceType: string;
   referenceDate?: string;
@@ -350,33 +350,11 @@ export function getPreferredBalance(
       );
     });
 
-  if (bookedBalances.length) {
-    return bookedBalances[0];
-  }
-
-  // SAS Norway reports remaining credit in ITAV and outstanding debt in
-  // XPCD. Sync can send just the bank name after the session cache expires.
-  if (
-    aspsp?.name?.trim().toUpperCase() === 'SAS EUROBONUS MASTERCARD' &&
-    (!aspsp.country || aspsp.country.toUpperCase() === 'NO') &&
-    balances.every(b => b.balanceAmount.currency === 'NOK') &&
-    balances.some(b => b.balanceType === 'ITAV') &&
-    balances.some(b => b.balanceType === 'VALU')
-  ) {
-    const debt = balances.find(b => b.balanceType === 'XPCD');
-    if (debt) {
-      const { amount } = debt.balanceAmount;
-      return {
-        ...debt,
-        balanceAmount: {
-          ...debt.balanceAmount,
-          amount: amount > 0 ? -amount : amount,
-        },
-      };
-    }
-  }
-
-  return balances[0];
+  return (
+    bookedBalances[0] ??
+    BankFactory(aspsp).getFallbackBalance?.(balances) ??
+    balances[0]
+  );
 }
 
 export function normalizeAccount(

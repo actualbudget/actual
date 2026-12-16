@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  getPreferredBalance,
   isImportableTransaction,
   normalizeAccount,
   normalizeBalance,
@@ -504,69 +503,6 @@ describe('normalizeTransactions without a bank-provided id', () => {
     expect(
       normalizeTransactions([pending, feeWithoutId]).map(tx => tx.booked),
     ).toEqual([false, true]);
-  });
-});
-
-describe('getPreferredBalance for SAS EuroBonus Mastercard', () => {
-  const name = 'SAS EuroBonus Mastercard';
-  const balances = [
-    {
-      balanceType: 'ITAV',
-      balanceAmount: { amount: 7000000, currency: 'NOK' },
-    },
-    {
-      balanceType: 'XPCD',
-      balanceAmount: { amount: 3000000, currency: 'NOK' },
-    },
-    { balanceType: 'VALU', balanceAmount: { amount: 50000, currency: 'NOK' } },
-  ];
-
-  it.each(['NO', undefined])(
-    'returns the debt without changing the source balances (country %s)',
-    country => {
-      const result = getPreferredBalance(balances, { name, country });
-      expect(result?.balanceAmount.amount).toBe(-3000000);
-      expect(balances[1].balanceAmount.amount).toBe(3000000);
-    },
-  );
-
-  it.each([0, -3000000])('keeps a nonpositive balance of %i', amount => {
-    const card = balances.map(b =>
-      b.balanceType === 'XPCD'
-        ? { ...b, balanceAmount: { ...b.balanceAmount, amount } }
-        : b,
-    );
-    expect(getPreferredBalance(card, { name })?.balanceAmount.amount).toBe(
-      amount,
-    );
-  });
-
-  it.each(['CLAV', 'CLBD', 'ITBD'])('still prefers %s', balanceType => {
-    const preferred = { ...balances[0], balanceType };
-    expect(getPreferredBalance([...balances, preferred], { name })).toBe(
-      preferred,
-    );
-  });
-
-  it('requires the reported balance types and currency', () => {
-    const other = balances.map(b => ({
-      ...b,
-      balanceAmount: { ...b.balanceAmount, currency: 'SEK' },
-    }));
-    expect(getPreferredBalance(other, { name })).toBe(other[0]);
-    expect(getPreferredBalance(balances.slice(0, 2), { name })).toBe(
-      balances[0],
-    );
-  });
-
-  it('preserves the fallback for other banks and countries', () => {
-    expect(getPreferredBalance(balances, { name: 'JBF', country: 'NO' })).toBe(
-      balances[0],
-    );
-    expect(getPreferredBalance(balances, { name, country: 'SE' })).toBe(
-      balances[0],
-    );
-    expect(getPreferredBalance(balances)).toBe(balances[0]);
   });
 });
 
