@@ -4,6 +4,7 @@ import createDebug from 'debug';
 import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
+import { insertUser } from '#services/user-service';
 
 import { loginWithOpenIdFinalize, loginWithOpenIdSetup } from './openid';
 
@@ -54,6 +55,7 @@ afterEach(() => {
   db.mutate("DELETE FROM auth WHERE method = 'openid'");
   db.mutate('DELETE FROM pending_openid_requests');
   db.mutate("DELETE FROM sessions WHERE auth_method = 'openid'");
+  db.mutate("DELETE FROM users WHERE id = 'repeat-user'");
 });
 
 it.each(['', 'actual:*', 'actual-sensitive:openid'])(
@@ -91,3 +93,18 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+it('answers a repeated callback with the first result', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+
+  const [first, second] = await Promise.all([
+    loginWithOpenIdFinalize({ code: 'one-time-code', state }),
+    loginWithOpenIdFinalize({ code: 'one-time-code', state }),
+  ]);
+
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+  expect(second).toEqual(first);
+  expect(provider.callback).toHaveBeenCalledTimes(1);
+});

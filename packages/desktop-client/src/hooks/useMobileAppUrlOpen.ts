@@ -50,7 +50,10 @@ export function useMobileAppUrlOpen() {
       void importOpenedFile(url, store, navigate);
       return;
     }
-    const { pathname, search } = new URL(url);
+    // Parsed as an https URL: Android web views before Chromium 130 do not
+    // split a custom-scheme URL into host and path, so the path would come
+    // out as `//localhost/openid-cb` and the sign-in would be dropped.
+    const { pathname, search } = new URL(url.replace(/^[^:]+:/, 'https:'));
     if (pathname === '/openid-cb') {
       void navigate(pathname + search);
     }
