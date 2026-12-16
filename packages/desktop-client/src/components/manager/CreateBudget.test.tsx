@@ -70,6 +70,7 @@ function mockBackend({
   keySetupError,
   isServerReachable = true,
   isUserListFailing = false,
+  leftoverBudgetNames = [],
   suggestedName = 'My Finances',
   heldNameCheck,
 }: {
@@ -87,14 +88,25 @@ function mockBackend({
   isServerReachable?: boolean;
   // The server does not give its list of users
   isUserListFailing?: boolean;
+  // Budgets already on the device, as ones that could not be made leave them
+  leftoverBudgetNames?: string[];
   suggestedName?: string | Promise<string>;
   heldNameCheck?: Promise<NameCheck>;
 } = {}) {
   const sendMock = vi.mocked(
     send as (name: string, args?: unknown) => Promise<unknown>,
   );
-  let hasLeftoverBudget = false;
+  // The names taken on the device, which a budget that could not be made
+  // adds its own to
+  const takenNames = [...leftoverBudgetNames];
   sendMock.mockImplementation(async (name, args) => {
+    const givenName =
+      typeof args === 'object' &&
+      args !== null &&
+      'name' in args &&
+      typeof args.name === 'string'
+        ? args.name
+        : null;
     switch (name) {
       case 'unique-budget-name':
         return suggestedName;
@@ -102,21 +114,36 @@ function mockBackend({
         if (heldNameCheck) {
           return heldNameCheck;
         }
-        const isBlank =
-          typeof args === 'object' &&
-          args !== null &&
-          'name' in args &&
-          args.name === '';
-        return isBlank
-          ? { valid: false, message: 'Budget name cannot be blank' }
-          : { valid: true };
+        if (givenName === '') {
+          return { valid: false, message: 'Budget name cannot be blank' };
+        }
+        if (givenName != null && takenNames.includes(givenName)) {
+          // Worded otherwise than the page words it, to tell the two apart
+          return {
+            valid: false,
+            message: 'The name is taken, as the backend says it',
+            reason: 'taken',
+            suggestedName: `${givenName} 1`,
+          };
+        }
+        return { valid: true };
       }
       case 'create-budget':
         if (isCreationFailing) {
           throw new Error('The budget could not be written');
         }
         if (creationError) {
-          hasLeftoverBudget = true;
+          const budgetName =
+            typeof args === 'object' &&
+            args !== null &&
+            'budgetName' in args &&
+            typeof args.budgetName === 'string'
+              ? args.budgetName
+              : null;
+          // A budget whose upload failed is taken back whole
+          if (budgetName != null && creationError !== 'upload-failed') {
+            takenNames.push(budgetName);
+          }
           return { error: creationError };
         }
         return isUploaded
@@ -144,9 +171,10 @@ function mockBackend({
           },
         ];
       case 'get-budgets':
-        return hasLeftoverBudget
-          ? [{ id: 'My-Finances-1a2b3c4', name: suggestedName }]
-          : [];
+        return takenNames.map(takenName => ({
+          id: `${takenName.replaceAll(' ', '-')}-1a2b3c4`,
+          name: takenName,
+        }));
       case 'get-remote-files':
         return [];
       default:
@@ -456,9 +484,21 @@ describe('CreateBudget', () => {
         expect(store.getState().notifications.notifications).toHaveLength(1),
       );
 
-      // Tried again with the first notice still up, and failing otherwise
-      mockBackend({ creationError: 'out-of-sync-migrations' });
+      // Tried again with the first notice still up, and failing otherwise.
+      // Under another name: what is left of the first try holds on to its
+      const sendMock = mockBackend({
+        creationError: 'out-of-sync-migrations',
+        leftoverBudgetNames: ['My Finances'],
+      });
+      await user.clear(screen.getByLabelText('Name'));
+      await user.type(screen.getByLabelText('Name'), 'Household');
       await user.click(screen.getByRole('button', { name: 'Create budget' }));
+      await waitFor(() =>
+        expect(sendMock).toHaveBeenCalledWith(
+          'create-budget',
+          expect.objectContaining({ budgetName: 'Household' }),
+        ),
+      );
 
       await waitFor(() =>
         expect(store.getState().notifications.notifications).toEqual([
@@ -469,6 +509,104 @@ describe('CreateBudget', () => {
           }),
         ]),
       );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('says in its own words that a name is taken', async () => {
+    const sendMock = mockBackend({ leftoverBudgetNames: ['My Finances'] });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+    // From what the backend found, not in the words the backend has for it
+    expect(
+      await screen.findByText(
+        '"My Finances" already exists, try "My Finances 1" instead',
+      ),
+    ).toBeInTheDocument();
+    expect(sendMock).not.toHaveBeenCalledWith(
+      'create-budget',
+      expect.anything(),
+    );
+  });
+
+  it('does not ask the server about a budget its name already rules out', async () => {
+    const sendMock = mockBackend({ isServerReachable: false });
+    const user = userEvent.setup();
+    vi.mocked(useSyncServerStatus).mockReturnValue('online');
+    renderPage();
+    const nameInput = await screen.findByDisplayValue('My Finances');
+
+    await user.click(screen.getByRole('button', { name: /Sync and security/ }));
+    await user.click(screen.getByLabelText('End-to-end encryption'));
+    await user.type(
+      screen.getByLabelText('Encryption password'),
+      'a password for it',
+    );
+    await user.clear(nameInput);
+    await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+    // Said at once, without the wait on a server that may not answer
+    expect(
+      await screen.findByText('Budget name cannot be blank'),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: 'Create budget' })
+          .querySelector('svg'),
+      ).toBeNull(),
+    );
+    expect(sendMock).not.toHaveBeenCalledWith(
+      'subscribe-get-user',
+      expect.anything(),
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('makes no encrypted budget that does not reach the server', async () => {
+    const sendMock = mockBackend({ creationError: 'upload-failed' });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => null);
+    try {
+      const user = userEvent.setup();
+      vi.mocked(useSyncServerStatus).mockReturnValue('online');
+      const { store } = renderPage();
+      await screen.findByDisplayValue('My Finances');
+
+      await user.click(
+        screen.getByRole('button', { name: /Sync and security/ }),
+      );
+      await user.click(screen.getByLabelText('End-to-end encryption'));
+      await user.type(
+        screen.getByLabelText('Encryption password'),
+        'a password for it',
+      );
+      await user.click(screen.getByRole('button', { name: 'Create budget' }));
+
+      // The backend is told that this budget is of no use on the device
+      // alone, and the user why there is none
+      await waitFor(() =>
+        expect(store.getState().notifications.notifications).toEqual([
+          expect.objectContaining({
+            type: 'error',
+            title: 'The budget could not be created',
+            message: expect.stringContaining(
+              'It could not be uploaded to the server',
+            ),
+          }),
+        ]),
+      );
+      expect(sendMock).toHaveBeenCalledWith(
+        'create-budget',
+        expect.objectContaining({ isUploadRequired: true }),
+      );
+      expect(sendMock).not.toHaveBeenCalledWith('key-make', expect.anything());
+      expect(store.getState().budgetfiles.allFiles).toEqual([]);
     } finally {
       errorSpy.mockRestore();
     }
@@ -673,6 +811,10 @@ describe('CreateBudget', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toHaveAttribute(
       'aria-invalid',
+      'true',
+    );
+    expect(screen.getByLabelText('Name')).toHaveAttribute(
+      'aria-required',
       'true',
     );
 

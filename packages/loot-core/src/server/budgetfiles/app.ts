@@ -615,6 +615,7 @@ async function createBudget({
   testBudgetId,
   syncedPrefs,
   isLocalOnly,
+  isUploadRequired,
 }: {
   budgetName?: Budget['name'];
   avoidUpload?: boolean;
@@ -624,8 +625,13 @@ async function createBudget({
   syncedPrefs?: InitialSyncedPrefs;
   /** Keep the budget on this device: it is not uploaded, nor synced later. */
   isLocalOnly?: boolean;
+  /**
+   * The budget is wanted only if it reaches the server, as one is that is
+   * to be encrypted there. Where its upload fails it is not kept.
+   */
+  isUploadRequired?: boolean;
 } = {}): Promise<{
-  error?: Awaited<ReturnType<typeof _loadBudget>>['error'];
+  error?: Awaited<ReturnType<typeof _loadBudget>>['error'] | 'upload-failed';
   id?: Budget['id'];
   // Set when the budget reached the server
   cloudFileId?: Budget['cloudFileId'];
@@ -685,6 +691,20 @@ async function createBudget({
     } catch {
       // Ignore any errors uploading. If they are offline they should
       // still be able to create files.
+    }
+
+    if (isUploadRequired && !prefs.getPrefs()?.cloudFileId) {
+      // Kept on this device, it would be offered for upload later as it
+      // is by then: with all that was entered since, and unencrypted. It
+      // is taken back instead, for the caller to ask again
+      await closeBudget();
+      try {
+        await fs.removeDirRecursively(budgetDir);
+      } catch (e) {
+        // What is left of it is on this device only, and listed there
+        captureException(e);
+      }
+      return { error: 'upload-failed' };
     }
   }
 

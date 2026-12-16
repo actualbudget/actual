@@ -215,10 +215,27 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
     }
 
     try {
-      const { valid, message } = await send('validate-budget-name', { name });
-      showNameError(
-        valid ? null : (message ?? t('Unknown error with budget name')),
+      const { valid, message, reason, suggestedName } = await send(
+        'validate-budget-name',
+        { name },
       );
+      if (valid) {
+        showNameError(null);
+      } else if (reason === 'blank') {
+        showNameError(t('Budget name cannot be blank'));
+      } else if (reason === 'too-long') {
+        showNameError(t('Budget name is too long (max length 100)'));
+      } else if (reason === 'taken' && suggestedName != null) {
+        showNameError(
+          t('"{{name}}" already exists, try "{{suggestedName}}" instead', {
+            name,
+            suggestedName,
+          }),
+        );
+      } else {
+        // Not a reason known here: said as the backend worded it
+        showNameError(message ?? t('Unknown error with budget name'));
+      }
       return valid;
     } catch {
       // A name that could not be checked is not taken to be a good one
@@ -299,9 +316,12 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
       // An encrypted budget is not made while the server cannot take it.
       // Made anyway, it would stay on this device without its encryption,
       // and be uploaded like that later with all that was entered since.
-      // The server is asked each time, whatever the page last heard of it
+      // The server is asked each time, whatever the page last heard of it.
+      // Not about a budget whose name stands in its way already: that is
+      // said at once, without the wait on a server that may not answer
+      const isServerAsked = isNameValid && wantsEncryption;
       const isEncryptionOutOfReach =
-        wantsEncryption && !(await isServerReachable());
+        isServerAsked && !(await isServerReachable());
       // Left, or given another name or other choices, while the name was
       // being checked: no budget is made behind the user's back, nor one
       // that differs from what the page shows by now
@@ -314,13 +334,16 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
         return;
       }
 
-      setEncryptionServerError(
-        isEncryptionOutOfReach
-          ? t(
-              'The server cannot be reached, so the budget cannot be encrypted right now. Try again once the server is back, or untick encryption to create the budget without it.',
-            )
-          : null,
-      );
+      // What was last heard of the server stands where it was not asked
+      if (isServerAsked || !wantsEncryption) {
+        setEncryptionServerError(
+          isEncryptionOutOfReach
+            ? t(
+                'The server cannot be reached, so the budget cannot be encrypted right now. Try again once the server is back, or untick encryption to create the budget without it.',
+              )
+            : null,
+        );
+      }
       // An encrypted budget without its password would reach the server
       // unencrypted. Not asked for on top of a server that is out of reach
       const isPasswordMissing =
@@ -393,6 +416,7 @@ export function CreateBudget({ draft, onDraftChange }: CreateBudgetProps) {
       value={budgetName}
       maxLength={100}
       autoComplete="off"
+      aria-required="true"
       aria-invalid={nameError ? 'true' : undefined}
       aria-describedby={nameError ? 'new-budget-name-error' : undefined}
       onChangeValue={onNameChange}

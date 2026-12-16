@@ -516,6 +516,80 @@ describe('Budgets', () => {
         logSpy.mockRestore();
       }
     });
+
+    test('is not kept when it has to reach the server and does not', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      try {
+        const result = await runHandler(handlers['create-budget'], {
+          budgetName: 'Encrypted household',
+          isUploadRequired: true,
+        });
+
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({ error: 'upload-failed' });
+        // Closed, and gone from the device: its name is free again
+        expect(prefs.getPrefs()).toBeNull();
+        const budgets = await runHandler(handlers['get-budgets']);
+        expect(
+          budgets.some(budget => budget.name === 'Encrypted household'),
+        ).toBe(false);
+      } finally {
+        uploadSpy.mockRestore();
+        // Whatever a failing run would leave behind
+        for (const name of await fs.listDir(documentDir)) {
+          if (name.startsWith('Encrypted-household-')) {
+            await fs.removeDirRecursively(fs.join(documentDir, name));
+          }
+        }
+      }
+    });
+
+    test('is kept on the device when an upload it can do without fails', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      try {
+        const { id, error, cloudFileId } = await runHandler(
+          handlers['create-budget'],
+          { budgetName: 'Household' },
+        );
+        createdBudgetId = id;
+
+        expect(error).toBe(undefined);
+        expect(cloudFileId).toBe(undefined);
+        expect(prefs.getPrefs().budgetName).toBe('Household');
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('says what is wrong with a name that cannot be used', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+
+      expect(
+        await runHandler(handlers['validate-budget-name'], {
+          name: 'Household',
+        }),
+      ).toMatchObject({
+        valid: false,
+        reason: 'taken',
+        suggestedName: 'Household 1',
+      });
+      expect(
+        await runHandler(handlers['validate-budget-name'], { name: '  ' }),
+      ).toMatchObject({ valid: false, reason: 'blank' });
+      expect(
+        await runHandler(handlers['validate-budget-name'], {
+          name: 'Another household',
+        }),
+      ).toEqual({ valid: true });
+    });
   });
 });
 

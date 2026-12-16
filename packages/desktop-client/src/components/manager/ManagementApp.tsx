@@ -38,6 +38,9 @@ import { Login } from './subscribe/Login';
 import { OpenIdCallback } from './subscribe/OpenIdCallback';
 import { WelcomeScreen } from './WelcomeScreen';
 
+// How long the server gets to say who is signed in before it is taken to be
+// out of reach, in milliseconds
+const USER_LOOKUP_WAIT = 10_000;
 // How long the server gets to give its part of the list of files before the
 // manager is shown without it, in milliseconds
 const FILE_LIST_WAIT = 5_000;
@@ -105,8 +108,9 @@ export function ManagementApp() {
       // below are picked by whether there is a user and a list of files, so
       // shown before the list is in, a page opened by its address (or
       // reloaded) is taken for one of a signed-out user and replaced by the
-      // start page
-      await dispatch(getUserData());
+      // start page. A server that takes the request and never answers it
+      // is given up on, and shown as offline, like one that is not there
+      await dispatch(getUserData({ timeout: USER_LOOKUP_WAIT }));
 
       // Not waited for without end: a server that never gives its part of
       // the list would keep every page away, the one to change the server

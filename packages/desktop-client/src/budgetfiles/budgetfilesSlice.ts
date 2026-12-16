@@ -245,16 +245,21 @@ export const createBudget = createAppAsyncThunk(
       dispatch(setAppState({ loadingText: null }));
     }
 
-    // A request that fails outright would leave the loading text up over a
-    // page that cannot be reached. Whatever was made by then is listed, and
-    // opened if the backend has it open; the store tells the user why
+    // After a failure: whatever was made by then is listed, and opened if
+    // the backend has it open. The loading text goes even where that fails
+    // in turn, or it would stay up over a page that cannot be reached
+    async function showWhatWasMade() {
+      await showCreatedBudget().catch(() => {
+        dispatch(setAppState({ loadingText: null }));
+      });
+    }
+
+    // A request that fails outright; the store tells the user why
     async function sendCreation<Result>(request: Promise<Result>) {
       try {
         return await request;
       } catch (creationError) {
-        await showCreatedBudget().catch(() => {
-          dispatch(setAppState({ loadingText: null }));
-        });
+        await showWhatWasMade();
         throw creationError;
       }
     }
@@ -268,15 +273,28 @@ export const createBudget = createAppAsyncThunk(
           budgetName,
           syncedPrefs,
           isLocalOnly,
+          // A budget that is to be encrypted is of no use on this device
+          // alone: uploaded later, as it is by then, it would reach the
+          // server unencrypted
+          isUploadRequired: Boolean(encryptionPassword),
         }),
       );
 
       if (error) {
         const describedName = budgetName ?? t('the new budget');
-        const message =
-          error === 'opfs-unavailable'
-            ? await describeOpfsUnavailable(describedName)
-            : getSyncError(error, describedName);
+        let message: string;
+        if (error === 'opfs-unavailable') {
+          message = await describeOpfsUnavailable(describedName);
+        } else if (error === 'upload-failed') {
+          message = t(
+            'It could not be uploaded to the server, so it could not be ' +
+              'encrypted, and nothing was created. Try again once the ' +
+              'server can be reached, or untick encryption to create the ' +
+              'budget without it.',
+          );
+        } else {
+          message = getSyncError(error, describedName);
+        }
         // What was made of the budget before it failed is still on this
         // device, and holds on to its name. Listed, it is there to be seen
         // and deleted. Read from the device alone: the server, which may be
@@ -419,7 +437,7 @@ export const createBudget = createAppAsyncThunk(
       } catch (serverChoiceError) {
         // The budget is made and open in the backend by now. It is listed
         // and opened here too, and the store tells the user what went wrong
-        await showCreatedBudget();
+        await showWhatWasMade();
         throw serverChoiceError;
       }
     }
