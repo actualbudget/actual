@@ -49,6 +49,7 @@ import { SettingsPageTitle } from './SettingsPageTitle';
 import { SettingsRow } from './SettingsRow';
 import { SidebarSettings } from './SidebarSettings';
 import { StorageBackendToggle } from './StorageBackendToggle';
+import { SyncSettings } from './SyncSettings';
 import { ThemeSettings } from './Themes';
 
 function About() {
@@ -309,6 +310,7 @@ export function GeneralSettings() {
               onStatusChange={setAppLockStatus}
             />
           )}
+          <SyncSettings />
           <AuthSettings />
           <EncryptionSettings />
           {serverURL && fileId && (

@@ -13,7 +13,6 @@ import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { Link } from '#components/common/Link';
-import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -30,6 +29,7 @@ import {
   trustServerCertificate,
 } from '#util/serverCertificate';
 
+import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
@@ -425,19 +425,15 @@ export function ConfigServer() {
   });
 
   return (
-    <View style={{ maxWidth: 500, marginTop: -30 }}>
+    // Not positioned, so that the back button below is placed in the
+    // manager's own area. Pinned to the window, it sat on top of the banner
+    // a preview build shows above the app
+    <View style={{ maxWidth: 500, marginTop: -30, position: 'static' }}>
       {(userData || currentUrl) && (
-        <MobileBackButton
+        <ManagerBackButton
           onPress={() =>
             location.key !== 'default' ? navigate(-1) : navigate('/')
           }
-          style={{
-            position: 'fixed',
-            top: 'calc(10px + env(safe-area-inset-top))',
-            left: 'calc(10px + env(safe-area-inset-left))',
-            margin: 0,
-            zIndex: 4000,
-          }}
         />
       )}
       {serverConfigView === 'internal' && (
