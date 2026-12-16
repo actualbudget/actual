@@ -50,7 +50,7 @@ export { resetSync } from './reset';
 export { repairSync } from './repair';
 
 const FULL_SYNC_DELAY = 1000;
-let SYNCING_MODE = 'enabled';
+let SYNCING_MODE: SyncingMode = 'enabled';
 type SyncingMode = 'enabled' | 'offline' | 'disabled' | 'import';
 
 export function setSyncingMode(mode: SyncingMode) {

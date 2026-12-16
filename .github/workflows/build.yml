@@ -50,18 +50,11 @@ jobs:
         run: yarn build:api
       - name: Create package tgz
         run: cd packages/api && yarn pack && mv package.tgz actual-api.tgz
-      - name: Prepare bundle stats artifact
-        run: cp packages/api/app/stats.json api-stats.json
       - name: Upload Build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: actual-api
           path: packages/api/actual-api.tgz
-      - name: Upload API bundle stats
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: api-build-stats
-          path: api-stats.json
 
   crdt:
     needs: setup
@@ -78,18 +71,11 @@ jobs:
         run: cd packages/crdt && yarn build
       - name: Create package tgz
         run: cd packages/crdt && yarn pack && mv package.tgz actual-crdt.tgz
-      - name: Prepare bundle stats artifact
-        run: cp packages/crdt/dist/stats.json crdt-stats.json
       - name: Upload Build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: actual-crdt
           path: packages/crdt/actual-crdt.tgz
-      - name: Upload CRDT bundle stats
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: crdt-build-stats
-          path: crdt-stats.json
 
   web:
     needs: setup
@@ -107,11 +93,6 @@ jobs:
         with:
           name: actual-web
           path: packages/desktop-client/build
-      - name: Upload Build Stats
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: build-stats
-          path: packages/desktop-client/build-stats
 
   mobile:
     needs: setup
@@ -135,11 +116,17 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 15
           command: yarn build:mobile
-      - name: Upload Build
+      - name: Upload Android Build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: actual-mobile
-          path: packages/mobile-client/build
+          name: actual-android
+          path: packages/mobile-client/build/app-debug.apk
+      # The app alone, without the archive's debug symbols.
+      - name: Upload iOS Build
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: actual-ios
+          path: packages/mobile-client/build/App.xcarchive/Products/Applications/App.app
 
   cli:
     needs: setup
@@ -156,18 +143,11 @@ jobs:
         run: yarn build:cli
       - name: Create package tgz
         run: cd packages/cli && yarn pack && mv package.tgz actual-cli.tgz
-      - name: Prepare bundle stats artifact
-        run: cp packages/cli/dist/stats.json cli-stats.json
       - name: Upload Build
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: actual-cli
           path: packages/cli/actual-cli.tgz
-      - name: Upload CLI bundle stats
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: cli-build-stats
-          path: cli-stats.json
 
   server:
     needs: setup

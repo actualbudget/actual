@@ -48,6 +48,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
+import { isInsideAutocompleteModal } from '#util/popoverSelectors';
 import { mapField } from '#util/rule';
 
 import { CompactFiltersButton } from './CompactFiltersButton';
@@ -57,6 +58,7 @@ import { PayeeFilter } from './PayeeFilter';
 import { subfieldFromFilter } from './subfieldFromFilter';
 import { subfieldToOptions } from './subfieldToOptions';
 import { updateFilterReducer } from './updateFilterReducer';
+import { useCloseOnClickOutsidePopovers } from './useCloseOnClickOutsidePopovers';
 
 type FilterReducerState<T extends RuleConditionEntity> = Pick<
   T,
@@ -749,6 +751,14 @@ export function FilterButton<T extends RuleConditionEntity>({
     { fieldsOpen: false, condOpen: false, field: null, value: null },
   );
 
+  useCloseOnClickOutsidePopovers(
+    state.condOpen,
+    () => {
+      dispatch({ type: 'close' });
+    },
+    triggerRef,
+  );
+
   async function onValidateAndApply(cond: T) {
     // @ts-expect-error - fix me
     cond = unparse({ ...cond, type: FIELD_TYPES.get(cond.field) });
@@ -887,12 +897,7 @@ export function FilterButton<T extends RuleConditionEntity>({
 
           if (
             element instanceof HTMLElement &&
-            (element.closest('[data-testid="account-autocomplete-modal"]') ||
-              element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]') ||
-              element.closest(
-                '[data-testid="account-group-autocomplete-modal"]',
-              ))
+            isInsideAutocompleteModal(element)
           ) {
             return false;
           }
