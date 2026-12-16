@@ -17,6 +17,7 @@ export type Spreadsheets = {
     balanceCleared: number;
     balanceUncleared: number;
     lastReconciled: string | null;
+    transactionsToLock: number;
   };
   category: {
     // Common fields
