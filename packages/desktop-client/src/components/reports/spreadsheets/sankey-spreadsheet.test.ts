@@ -820,6 +820,26 @@ describe('sankey-spreadsheet', () => {
       expect(graph.get('c_refund__NEGATIVE')?.to.get('a_checking')).toBe(25);
     });
 
+    it('links income without a payee to (No payee)', () => {
+      const graph = createTransactionsGraph([
+        {
+          categoryGroup: 'Income',
+          categoryGroupId: 'income',
+          category: 'Salary',
+          categoryId: 'salary',
+          value: 1000,
+          isIncome: true,
+          isNegative: false,
+          accountName: 'Checking',
+          accountId: 'checking',
+        },
+      ]);
+
+      const payee = graph.get('salary__NO_PAYEE');
+      expect(payee?.name).toBe('translated: (No payee)');
+      expect(payee?.to.get('salary')).toBe(1000);
+    });
+
     it('includes refunds without a payee in the category value', () => {
       const graph = createTransactionsGraph([
         {
