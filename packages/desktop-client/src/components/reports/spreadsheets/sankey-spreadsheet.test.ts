@@ -1464,6 +1464,24 @@ describe('sankey-spreadsheet', () => {
       expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
     });
 
+    it('uses the larger flow for each account percentage', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'salary', GraphLayers.IncomeCategory);
+      addNode(graph, 'refund', GraphLayers.IncomeCategory);
+      addNode(graph, 'checking', GraphLayers.Account);
+      addNode(graph, 'card', GraphLayers.Account);
+      addNode(graph, 'food', GraphLayers.CategoryGroup);
+      addValueToLink(graph, 'salary', 'checking', 1000);
+      addValueToLink(graph, 'refund', 'card', 2);
+      addValueToLink(graph, 'checking', 'food', 20);
+      addValueToLink(graph, 'card', 'food', 20);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('checking')?.percentageLabel).toBe('98.0%');
+      expect(graph.get('card')?.percentageLabel).toBe('2.0%');
+    });
+
     it('includes accounts masked by hidden alignment nodes', () => {
       const graph: Graph = new Map();
       addNode(graph, 'account-a', GraphLayers.Account, 'Account A');

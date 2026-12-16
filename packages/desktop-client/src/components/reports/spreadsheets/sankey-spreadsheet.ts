@@ -2218,6 +2218,14 @@ function getPercentageNodeValue(
     return 0;
   }
 
+  if (node.type === GraphLayers.Account) {
+    // Recharts sizes account nodes by the larger of the two flows.
+    const incoming = incomingTotals
+      ? (incomingTotals.get(key) ?? 0)
+      : getIncomingValue(graph, key);
+    return Math.max(incoming, getOutgoingValue(graph, key));
+  }
+
   if (node.type === GraphLayers.IncomeCategory) {
     let total = 0;
     node.to.forEach((value, targetKey) => {
