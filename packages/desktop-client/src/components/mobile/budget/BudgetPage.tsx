@@ -2,6 +2,7 @@
 import React, {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -972,6 +973,7 @@ function MonthSelector({
   const locale = useLocale();
   const { t } = useTranslation();
   const { width } = useResponsive();
+  const monthDescriptionId = useId();
   const prevEnabled = month > monthBounds.start;
   const nextEnabled = month < monthBounds.end;
 
@@ -1000,7 +1002,7 @@ function MonthSelector({
       </Button>
       <Button
         variant="bare"
-        aria-label={monthUtils.format(month, 'MMMM yyyy', locale)}
+        aria-describedby={monthDescriptionId}
         style={{
           flexShrink: 1,
           textAlign: 'center',
@@ -1020,6 +1022,9 @@ function MonthSelector({
           )}
         </Text>
       </Button>
+      <span hidden id={monthDescriptionId}>
+        {monthUtils.format(month, 'MMMM yyyy', locale)}
+      </span>
       <Button
         aria-label={t('Next month')}
         variant="bare"

@@ -586,7 +586,7 @@ export function ConfigServer() {
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
-              style={{ flexGrow: 1, minWidth: 0 }}
+              style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
               onEnter={onSubmit}
             />
             <ButtonWithLoading
