@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { initServer } from '@actual-app/core/platform/client/connection';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import type { Mock } from 'vitest';
 
 import { TestProviders } from '#mocks';
@@ -103,6 +103,51 @@ describe('useCategoryBudgetValues', () => {
     for (const [args] of getCell.mock.calls) {
       expect(args).toMatchObject({ sheetName: 'budget202612' });
     }
+  });
+
+  it('ignores reads that answer after their month is left', async () => {
+    // Only November's reads are held back
+    let releaseNovember: () => void = vi.fn();
+    const novemberReady = new Promise<void>(resolve => {
+      releaseNovember = resolve;
+    });
+    getCell.mockImplementation(async ({ sheetName, name }) => {
+      if (sheetName === 'budget202611') {
+        await novemberReady;
+      }
+      return { name, value: cells.get(name) ?? '' };
+    });
+
+    const { result, rerender } = renderHook(
+      ({ month }) => {
+        // Another view keeps showing November, as the desktop budget shows
+        // several months side by side, so its reads still answer late
+        useCategoryBudgetValues({
+          type: 'envelope',
+          month: '2026-11',
+          categoryIds: ['food'],
+        });
+        return useCategoryBudgetValues({
+          type: 'envelope',
+          month,
+          categoryIds: ['food'],
+        });
+      },
+      { wrapper, initialProps: { month: '2026-11' } },
+    );
+    await waitFor(() => expect(getCell).toHaveBeenCalled());
+
+    rerender({ month: '2026-12' });
+    await waitFor(() => expect(result.current.isLoaded).toBe(true));
+
+    // November answers late, after December has loaded
+    await act(async () => {
+      releaseNovember();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    expect(result.current.isLoaded).toBe(true);
+    expect(result.current.values.get('food')?.balance).toBe(12000);
   });
 
   it('reads nothing and counts as loaded while disabled', async () => {

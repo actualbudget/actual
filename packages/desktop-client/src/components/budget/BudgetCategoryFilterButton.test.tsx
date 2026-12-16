@@ -1,10 +1,19 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { TestProviders } from '#mocks';
 
 import { BudgetCategoryFilterButton } from './BudgetCategoryFilterButton';
 import type { BudgetCategoryFilter } from './categoryFilter';
+
+vi.mock('#hooks/usePrivacyMode', () => ({
+  usePrivacyMode: vi.fn(() => false),
+}));
+
+afterEach(() => {
+  vi.mocked(usePrivacyMode).mockReturnValue(false);
+});
 
 const allFilters: BudgetCategoryFilter[] = [
   'all',
@@ -99,6 +108,22 @@ describe('BudgetCategoryFilterButton', () => {
         .map(option => option.textContent)
         .filter(Boolean),
     ).toEqual(['All (20)', 'Available (7)', 'Overspent (0)']);
+  });
+
+  it('hides the counts in privacy mode', async () => {
+    vi.mocked(usePrivacyMode).mockReturnValue(true);
+    renderButton({
+      filters: ['all', 'available', 'overspent'],
+      counts: { all: 20, available: 7, overspent: 0 },
+    });
+
+    const menu = await openMenu();
+    expect(
+      within(menu)
+        .getAllByRole('button')
+        .map(option => option.textContent)
+        .filter(Boolean),
+    ).toEqual(['All', 'Available', 'Overspent']);
   });
 
   it('tells its owner when the menu opens and closes', async () => {

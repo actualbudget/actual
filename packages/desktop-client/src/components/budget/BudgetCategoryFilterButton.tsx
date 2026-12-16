@@ -10,6 +10,8 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
+
 import type { BudgetCategoryFilter } from './categoryFilter';
 
 type BudgetCategoryFilterButtonProps = {
@@ -20,6 +22,8 @@ type BudgetCategoryFilterButtonProps = {
   count: number;
   /** How many categories each filter matches, shown in the menu once known. */
   counts?: Partial<Record<BudgetCategoryFilter, number>> | null;
+  /** The filter's values are still loading, so the count is not final. */
+  isLoading?: boolean;
   onChange: (value: BudgetCategoryFilter) => void;
   onMenuOpenChange?: (isOpen: boolean) => void;
   iconSize?: number;
@@ -31,6 +35,7 @@ export function BudgetCategoryFilterButton({
   filters,
   count,
   counts,
+  isLoading = false,
   onChange,
   onMenuOpenChange,
   iconSize = 12,
@@ -52,12 +57,17 @@ export function BudgetCategoryFilterButton({
     onMenuOpenChange?.(open);
   };
   const isFiltering = value !== 'all';
+  // Counts would tell how many categories are over or under, which privacy
+  // mode hides
+  const isPrivacyEnabled = usePrivacyMode();
+  const menuCounts = isPrivacyEnabled ? null : counts;
 
   return (
     <>
       <Button
         ref={triggerRef}
         variant="bare"
+        aria-busy={isLoading}
         aria-label={
           isFiltering
             ? t('Filter categories: {{filter}}, {{count}} shown', {
@@ -106,11 +116,11 @@ export function BudgetCategoryFilterButton({
           items={filters.map(filter => ({
             name: filter,
             text:
-              counts?.[filter] == null
+              menuCounts?.[filter] == null
                 ? labels[filter]
                 : t('{{filter}} ({{count}})', {
                     filter: labels[filter],
-                    count: counts[filter],
+                    count: menuCounts[filter],
                   }),
             // A blank icon keeps the labels aligned with the checked one
             icon: filter === value ? SvgCheckmark : BlankIcon,

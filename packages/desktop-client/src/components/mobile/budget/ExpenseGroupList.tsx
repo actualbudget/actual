@@ -25,6 +25,8 @@ type ExpenseGroupListProps = {
   onEditCategory: (id: CategoryEntity['id']) => void;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
   showHiddenCategories: boolean;
+  /** Only these categories are listed; null lists every category. */
+  filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
   isCollapsed: (id: CategoryGroupEntity['id']) => boolean;
   onToggleCollapse: (id: CategoryGroupEntity['id']) => void;
 };
@@ -38,6 +40,7 @@ export function ExpenseGroupList({
   onEditCategory,
   onBudgetAction,
   showHiddenCategories,
+  filteredCategoryIds,
   isCollapsed,
   onToggleCollapse,
 }: ExpenseGroupListProps) {
@@ -144,6 +147,7 @@ export function ExpenseGroupList({
         show3Columns,
         showBudgetedColumn,
         showHiddenCategories,
+        filteredCategoryIds,
         isCollapsed,
         onToggleCollapse,
       ]}
@@ -160,6 +164,7 @@ export function ExpenseGroupList({
           showBudgetedColumn={showBudgetedColumn}
           show3Columns={show3Columns}
           showHiddenCategories={showHiddenCategories}
+          filteredCategoryIds={filteredCategoryIds}
           isCollapsed={isCollapsed}
           onToggleCollapse={onToggleCollapse}
           isHidden={!!categoryGroup.hidden}

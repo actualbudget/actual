@@ -156,9 +156,14 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
           incomeCategories.length > 0 ||
           newCategoryForGroup === incomeGroup.id);
 
+      // The separator holds the only Add group button, so it stays even
+      // when the filter leaves no income category
+      if (incomeGroup) {
+        items.push({ type: 'income-separator' });
+      }
+
       if (incomeGroup && showIncome) {
         const incomeCategoryItems: BudgetItem[] = [
-          { type: 'income-separator' },
           { type: 'income-group', value: incomeGroup },
         ];
 

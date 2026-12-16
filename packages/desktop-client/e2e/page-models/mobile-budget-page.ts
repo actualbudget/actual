@@ -352,6 +352,15 @@ export class MobileBudgetPage {
       // Options carry their match count, like "Available (7)", once known
       .getByRole('button', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) })
       .click();
+    await this.waitForCategoryFilter();
+  }
+
+  /** Waits until the filter has read its values and settled on its rows. */
+  async waitForCategoryFilter() {
+    await expect(this.categoryFilterButton).not.toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
   }
 
   /**
@@ -376,5 +385,22 @@ export class MobileBudgetPage {
       name,
       balance: Math.round(parseFloat(balanceText.replace(/,/g, '')) * 100),
     }));
+  }
+
+  /**
+   * Like getVisibleCategoryBalances, once there are rows and every balance
+   * on screen has loaded.
+   */
+  async getLoadedCategoryBalances() {
+    let rows: Array<{ name: string; balance: number }> = [];
+    await expect
+      .poll(async () => {
+        rows = await this.getVisibleCategoryBalances();
+        return (
+          rows.length > 0 && rows.every(({ balance }) => !Number.isNaN(balance))
+        );
+      })
+      .toBe(true);
+    return rows;
   }
 }

@@ -77,6 +77,18 @@ describe('matchesCategoryFilter', () => {
     });
   });
 
+  it('never counts income as available or overspent', () => {
+    // A tracking budget's income balance is budgeted minus received
+    for (const balance of [-30000, 30000]) {
+      expect(
+        matchesCategoryFilter('available', values({ balance }), 2, true),
+      ).toBe(false);
+      expect(
+        matchesCategoryFilter('overspent', values({ balance }), 2, true),
+      ).toBe(false);
+    }
+  });
+
   describe('goal-based filters', () => {
     it('ignores categories without a goal', () => {
       const noGoal = values({ budgeted: 100, balance: 100 });

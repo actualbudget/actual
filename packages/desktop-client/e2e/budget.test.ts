@@ -117,8 +117,7 @@ test.describe('Budget', () => {
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
         /^Filter categories: Available, \d+ shown$/,
       );
-      const shown = await budgetPage.getVisibleCategoryBalances();
-      expect(shown.length).toBeGreaterThan(0);
+      const shown = await budgetPage.getLoadedCategoryBalances();
       await budgetPage.categoryFilterButton.click();
       await expect(
         page
@@ -134,23 +133,28 @@ test.describe('Budget', () => {
 
       await page.reload();
       await budgetPage.waitFor();
+      await budgetPage.waitForCategoryFilter();
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
-        /^Filter categories: Available, /,
+        `Filter categories: Available, ${shown.length} shown`,
       );
-      expect(await budgetPage.getVisibleCategoryBalances()).toEqual(shown);
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(shown);
 
       await budgetPage.setCategoryFilter('All');
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
         'Filter categories',
       );
-      expect(
-        (await budgetPage.getVisibleCategoryBalances()).length,
-      ).toBeGreaterThan(shown.length);
+      await expect
+        .poll(
+          async () => (await budgetPage.getVisibleCategoryBalances()).length,
+        )
+        .toBeGreaterThan(shown.length);
     });
 
     test('keeps an edited category on screen until the filter changes', async () => {
       await budgetPage.setCategoryFilter('Available');
-      const [first, ...rest] = await budgetPage.getVisibleCategoryBalances();
+      const [first, ...rest] = await budgetPage.getLoadedCategoryBalances();
       const row = budgetPage.budgetTable
         .getByTestId('row')
         .filter({ hasText: first.name })
@@ -174,19 +178,23 @@ test.describe('Budget', () => {
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
         `Filter categories: Available, ${rest.length} shown`,
       );
-      expect((await budgetPage.getVisibleCategoryBalances())[0].name).toBe(
+      expect((await budgetPage.getLoadedCategoryBalances())[0].name).toBe(
         first.name,
       );
 
       await budgetPage.setCategoryFilter('All');
       await budgetPage.setCategoryFilter('Available');
-      expect(
-        (await budgetPage.getVisibleCategoryBalances()).map(({ name }) => name),
-      ).not.toContain(first.name);
+      await expect
+        .poll(async () =>
+          (await budgetPage.getVisibleCategoryBalances()).map(
+            ({ name }) => name,
+          ),
+        )
+        .not.toContain(first.name);
     });
 
     test('shows only overspent categories', async () => {
-      const [first] = await budgetPage.getVisibleCategoryBalances();
+      const [first] = await budgetPage.getLoadedCategoryBalances();
       const row = budgetPage.budgetTable
         .getByTestId('row')
         .filter({ hasText: first.name })
@@ -210,7 +218,7 @@ test.describe('Budget', () => {
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
         /^Filter categories: Overspent, \d+ shown$/,
       );
-      const shown = await budgetPage.getVisibleCategoryBalances();
+      const shown = await budgetPage.getLoadedCategoryBalances();
       expect(shown.map(({ name }) => name)).toContain(first.name);
       for (const { name, balance } of shown) {
         expect(balance, `${name} should be overspent`).toBeLessThan(0);

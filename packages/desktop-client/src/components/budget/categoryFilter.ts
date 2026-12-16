@@ -71,6 +71,12 @@ export type CategoryBudgetValues = {
  * - underbudgeted: it has a goal and is funded below it
  * - overbudgeted: it has a goal and is funded above it
  * - available: its balance is positive
+ * - overspent: its balance is negative
+ *
+ * Income categories never match available or overspent: their rows show the
+ * amount received, not a balance to spend. (A tracking budget's income
+ * balance is budgeted minus received, so it would call income that came in
+ * above budget overspent.)
  *
  * Funding is compared as the goal indicator does: against the balance for a
  * long-term goal, against the budgeted amount otherwise, rounded as displayed.
@@ -79,6 +85,7 @@ export function matchesCategoryFilter(
   filter: BudgetCategoryFilter,
   values: CategoryBudgetValues | undefined,
   decimalPlaces = 2,
+  isIncome = false,
 ): boolean {
   if (filter === 'all') {
     return true;
@@ -89,6 +96,9 @@ export function matchesCategoryFilter(
 
   const balance = values.balance ?? 0;
 
+  if (isIncome && (filter === 'available' || filter === 'overspent')) {
+    return false;
+  }
   if (filter === 'available') {
     return balance > 0;
   }

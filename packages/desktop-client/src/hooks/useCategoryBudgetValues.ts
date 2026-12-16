@@ -62,6 +62,9 @@ export function useCategoryBudgetValues({
       longGoal: budget.catLongGoal,
     };
     const ids = categoryIdsKey.split(',');
+    // A read can answer after its month is left; it must not overwrite the
+    // values of the month now shown
+    let isActive = true;
     // Every cell reports once its first read returns, even an empty one
     const reported = new Set<string>();
     const cellCount = ids.length * fields.length;
@@ -69,6 +72,9 @@ export function useCategoryBudgetValues({
     const unbinds = ids.flatMap(categoryId =>
       fields.map(field =>
         spreadsheet.bind(sheetName, bindingFor[field](categoryId), result => {
+          if (!isActive) {
+            return;
+          }
           const value = typeof result.value === 'number' ? result.value : null;
           reported.add(`${categoryId}:${field}`);
           const isLoaded = reported.size === cellCount;
@@ -95,7 +101,10 @@ export function useCategoryBudgetValues({
       ),
     );
 
-    return () => unbinds.forEach(unbind => unbind());
+    return () => {
+      isActive = false;
+      unbinds.forEach(unbind => unbind());
+    };
   }, [categoryIdsKey, enabled, month, spreadsheet, type, valuesKey]);
 
   if (!enabled || state.key !== valuesKey) {

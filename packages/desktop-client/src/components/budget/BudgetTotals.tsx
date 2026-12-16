@@ -140,6 +140,7 @@ export const BudgetTotals = memo(function BudgetTotals({
           filters={categoryFilter.filters}
           count={categoryFilter.count}
           counts={categoryFilter.counts}
+          isLoading={categoryFilter.isLoading}
           onChange={categoryFilter.setFilter}
           onMenuOpenChange={categoryFilter.setIsMenuOpen}
         />

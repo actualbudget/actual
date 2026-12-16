@@ -278,21 +278,17 @@ function BudgetGroups({
   isFilterLoading,
 }: BudgetGroupsProps) {
   const { incomeGroup, expenseGroups } = useMemo(() => {
+    // Groups stay whole, so group actions such as applying templates still
+    // cover every category; only the listed rows are filtered
     const categoryGroupsToDisplay = categoryGroups
       .filter(group => !group.hidden || showHiddenCategories)
-      .map(group =>
-        filteredCategoryIds
-          ? {
-              ...group,
-              categories: group.categories?.filter(category =>
-                filteredCategoryIds.has(category.id),
-              ),
-            }
-          : group,
-      )
       // While filtering, a group without matches is left out
       .filter(
-        group => !filteredCategoryIds || (group.categories ?? []).length > 0,
+        group =>
+          !filteredCategoryIds ||
+          (group.categories ?? []).some(category =>
+            filteredCategoryIds.has(category.id),
+          ),
       );
     return {
       incomeGroup: categoryGroupsToDisplay.find(group => group.is_income),
@@ -349,6 +345,7 @@ function BudgetGroups({
         onBudgetAction={onBudgetAction}
         show3Columns={show3Columns}
         showHiddenCategories={showHiddenCategories}
+        filteredCategoryIds={filteredCategoryIds}
         isCollapsed={isCollapsed}
         onToggleCollapse={onToggleCollapse}
       />
@@ -358,6 +355,7 @@ function BudgetGroups({
           categoryGroup={incomeGroup}
           month={month}
           showHiddenCategories={showHiddenCategories}
+          filteredCategoryIds={filteredCategoryIds}
           onEditCategoryGroup={onEditCategoryGroup}
           onEditCategory={onEditCategory}
           onBudgetAction={onBudgetAction}
@@ -537,6 +535,7 @@ function BudgetTableHeader({
             filters={categoryFilter.filters}
             count={categoryFilter.count}
             counts={categoryFilter.counts}
+            isLoading={categoryFilter.isLoading}
             onChange={categoryFilter.setFilter}
             onMenuOpenChange={categoryFilter.setIsMenuOpen}
             iconSize={16}

@@ -87,6 +87,7 @@ export function useBudgetCategoryFilter({
         option,
         values.get(category.id),
         format.currency.decimalPlaces,
+        category.is_income,
       ),
     );
   }
@@ -115,8 +116,9 @@ export function useBudgetCategoryFilter({
     ? keepShownCategories(previousShownIds, matchingCategoryIds)
     : previousShownIds;
   // Adjusting state while rendering, as React recommends over an effect
-  if (!isFiltering && shown) {
-    // Forget the kept rows, so choosing a filter again starts afresh
+  if (shown && (!isFiltering || shown.key !== shownKey)) {
+    // Forget the kept rows once the filter or month changes, even while the
+    // new month loads, so coming back to a month starts afresh
     setShown(null);
   } else if (nextShownIds && nextShownIds !== previousShownIds) {
     setShown({ key: shownKey, ids: nextShownIds });

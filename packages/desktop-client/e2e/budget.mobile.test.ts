@@ -384,7 +384,7 @@ budgetTypes.forEach(budgetType => {
 
     test('filters categories to those with money available, and remembers it', async () => {
       const budgetPage = await navigation.goToBudgetPage();
-      const allCategories = await budgetPage.getVisibleCategoryBalances();
+      const allCategories = await budgetPage.getLoadedCategoryBalances();
       // Worked out from the data, which differs between budget types
       const withMoney = allCategories.filter(({ balance }) => balance > 0);
 
@@ -405,18 +405,21 @@ budgetTypes.forEach(budgetType => {
 
       await page.reload();
       await budgetPage.waitFor();
+      await budgetPage.waitForCategoryFilter();
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
-        /^Filter categories: Available, /,
+        `Filter categories: Available, ${shown.length} shown`,
       );
-      expect(await budgetPage.getVisibleCategoryBalances()).toEqual(shown);
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(shown);
 
       await budgetPage.setCategoryFilter('All');
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
         'Filter categories',
       );
-      expect(await budgetPage.getVisibleCategoryBalances()).toEqual(
-        allCategories,
-      );
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(allCategories);
     });
 
     test('updates the budgeted amount', async () => {
