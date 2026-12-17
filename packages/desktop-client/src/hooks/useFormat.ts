@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
-import { getCurrency } from '@actual-app/core/shared/currencies';
+import {
+  formatCurrencyValue,
+  getCurrency,
+} from '@actual-app/core/shared/currencies';
 import type { Currency } from '@actual-app/core/shared/currencies';
 import {
   amountToInteger,
@@ -132,32 +135,6 @@ export function useFormat(): UseFormatResult {
     setNumberFormat(numberFormatConfig);
   }, [numberFormatConfig]);
 
-  const applyCurrencyStyling = useCallback(
-    (formattedNumericValue: string, currencySymbol: string): string => {
-      if (!currencySymbol) {
-        return formattedNumericValue;
-      }
-
-      let sign = '';
-      let valueWithoutSign = formattedNumericValue;
-      if (formattedNumericValue.startsWith('-')) {
-        sign = '-';
-        valueWithoutSign = formattedNumericValue.slice(1);
-      }
-
-      const space = spaceEnabledPref === 'true' ? '\u202F' : '';
-      const position = symbolPositionPref || 'before';
-
-      const styledAmount =
-        position === 'after'
-          ? `${valueWithoutSign}${space}${currencySymbol}`
-          : `\u202A${currencySymbol}\u202C${space}${valueWithoutSign}`;
-
-      return sign + styledAmount;
-    },
-    [symbolPositionPref, spaceEnabledPref],
-  );
-
   const formatDisplay = useCallback(
     (value: unknown, type: FormatType = 'string'): string => {
       const isFinancialType =
@@ -187,11 +164,17 @@ export function useFormat(): UseFormatResult {
       );
 
       let styledValue = formattedString;
-      if (isFinancialType && activeCurrency && activeCurrency.code !== '') {
-        styledValue = applyCurrencyStyling(
-          formattedString,
-          activeCurrency.symbol,
-        );
+      if (isFinancialType && activeCurrency.code && activeCurrency.symbol) {
+        const position = symbolPositionPref === 'after' ? 'after' : 'before';
+        // Only UI prefixes need directional marks. Formula results are plain text.
+        const symbol = activeCurrency.symbol;
+        styledValue = formatCurrencyValue({
+          amount: formattedString,
+          currencySymbol:
+            position === 'before' ? `\u202A${symbol}\u202C` : symbol,
+          currencySymbolPosition: position,
+          currencySpaceBetweenAmountAndSymbol: spaceEnabledPref === 'true',
+        });
       }
 
       if (
@@ -206,7 +189,8 @@ export function useFormat(): UseFormatResult {
     [
       activeCurrency,
       numberFormatConfig,
-      applyCurrencyStyling,
+      symbolPositionPref,
+      spaceEnabledPref,
       hideFractionPref,
     ],
   );

@@ -10,12 +10,10 @@ import {
 import type { InterpreterState } from 'hyperformula/typings/interpreter/InterpreterState';
 import type { ProcedureAst } from 'hyperformula/typings/parser';
 
-import { getCurrency } from '#shared/currencies';
-import type { Currency } from '#shared/currencies';
+import { formatCurrencyValue, getCurrency } from '#shared/currencies';
+import type { Currency, CurrencySymbolPosition } from '#shared/currencies';
 import { getNumberFormat, integerToAmount } from '#shared/util';
 import type { NumberFormats } from '#shared/util';
-
-type CurrencySymbolPosition = 'before' | 'after';
 
 export type BudgetQueryRequest = {
   dimension: string;
@@ -119,28 +117,6 @@ function categoryIdsToRange(categoryIds: string[]): SimpleRangeValue {
       ? categoryIds.map(categoryId => [categoryId])
       : [['']],
   );
-}
-
-function formatCurrencyValue({
-  amount,
-  currencySymbol,
-  currencySymbolPosition,
-  currencySpaceBetweenAmountAndSymbol,
-}: {
-  amount: string;
-  currencySymbol: string;
-  currencySymbolPosition: CurrencySymbolPosition;
-  currencySpaceBetweenAmountAndSymbol: boolean;
-}): string {
-  const isNegative = amount.startsWith('-');
-  const formattedAmount = isNegative ? amount.slice(1) : amount;
-  const space = currencySpaceBetweenAmountAndSymbol ? '\u202F' : '';
-  const formattedCurrency =
-    currencySymbolPosition === 'after'
-      ? `${formattedAmount}${space}${currencySymbol}`
-      : `${currencySymbol}${space}${formattedAmount}`;
-
-  return isNegative ? `-${formattedCurrency}` : formattedCurrency;
 }
 
 function getCurrencySymbolPositionFromArg(

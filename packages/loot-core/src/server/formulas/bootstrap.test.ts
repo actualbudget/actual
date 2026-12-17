@@ -56,6 +56,7 @@ describe('formula preference bootstrap', () => {
     ['=FORMATNUMBER(-0.1, 0)', '0'],
     ['=FORMATCURRENCY(-0.1, "USD", 0)', 'USD0'],
     ['=FORMATNUMBER(1234.5, 2, ".", ",")', '1.234,50'],
+    ['=FORMATCURRENCY(-12, "¥", 0, ",", ".", "before", TRUE())', '-¥\u202F12'],
     ['=FORMATCURRENCY(-0.001)', '$0.00'],
     ['=FORMATNUMBER(-0.0001, 3, "_", ",")', '0,000'],
     ['=FORMATNUMBER(1.005, 2)', '1.01'],
