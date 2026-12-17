@@ -293,7 +293,7 @@ __metadata:
     react-dom: "npm:19.3.0"
     react-error-boundary: "npm:^6.1.6"
     react-grid-layout: "npm:^2.3.0"
-    react-hotkeys-hook: "npm:^5.3.3"
+    react-hotkeys-hook: "npm:^5.4.0"
     react-i18next: "npm:^17.0.16"
     react-joyride: "npm:^3.2.0"
     react-markdown: "npm:^10.1.0"
@@ -23475,13 +23475,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-hotkeys-hook@npm:^5.3.3":
-  version: 5.3.3
-  resolution: "react-hotkeys-hook@npm:5.3.3"
+"react-hotkeys-hook@npm:^5.4.0":
+  version: 5.4.0
+  resolution: "react-hotkeys-hook@npm:5.4.0"
   peerDependencies:
     react: ">=16.8.0"
     react-dom: ">=16.8.0"
-  checksum: 10/3145c62c1ed042d83e036a71d770d177fb98f1b295835fd278dc14dc663678e5ea2e18524e538354e2c5f18d0256c38ac8534251e357fdf95c055c6e13647276
+  checksum: 10/71a140a805843bd6f289ccdda85eb708df62e55fd38453f0d559f36fb4778fb9f83e3eea528498d5955b258ab25f398fdec4620947dabb6d4a78c05542dfd13c
   languageName: node
   linkType: hard
 
