@@ -12,22 +12,17 @@ type FormulaPreferencesOptions = {
 };
 
 const DEFAULT_CURRENCY = getCurrency('USD');
-type FormulaPreferenceId =
-  | 'flags.currency'
-  | 'defaultCurrencyCode'
-  | 'numberFormat'
-  | 'hideFraction'
-  | 'currencySymbolPosition'
-  | 'currencySpaceBetweenAmountAndSymbol';
 
-const FORMULA_PREFERENCE_IDS: FormulaPreferenceId[] = [
+const FORMULA_PREFERENCE_IDS = [
   'flags.currency',
   'defaultCurrencyCode',
   'numberFormat',
   'hideFraction',
   'currencySymbolPosition',
   'currencySpaceBetweenAmountAndSymbol',
-];
+] as const;
+
+type FormulaPreferenceId = (typeof FORMULA_PREFERENCE_IDS)[number];
 
 function normalizeLocale(locale?: string | null): string | null {
   const normalized = locale?.trim();
