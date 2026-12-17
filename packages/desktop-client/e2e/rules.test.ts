@@ -194,6 +194,71 @@ test.describe('Rules', () => {
     await expect(secondSplitTransaction.category).toHaveText('Food');
   });
 
+  test('previews an existing split as the transaction a split rule applies to', async () => {
+    const accountPage = await navigation.goToAccountPage('Ally Savings');
+    await accountPage.createSplitTransaction([
+      { payee: 'Kroger', notes: 'split-preview', debit: '333.33' },
+      { category: 'General', debit: '222.22' },
+      { debit: '111.11' },
+    ]);
+
+    rulesPage = await navigation.goToRulesPage();
+    const editRuleModal = await rulesPage.createNewRule();
+    await editRuleModal.fill({
+      conditions: [{ field: 'notes', op: 'contains', value: 'split-preview' }],
+      actions: [{ op: 'set', field: 'notes', value: 'split-preview applied' }],
+      splits: [[{ field: 'an equal portion of the remainder' }]],
+    });
+
+    const previewRows = editRuleModal.locator
+      .getByTestId('table')
+      .getByTestId('row')
+      .filter({ hasText: 'split-preview' });
+    await expect(previewRows).toHaveCount(1);
+    await expect(previewRows).toContainText('333.33');
+
+    await previewRows.getByTestId('select').click();
+    await editRuleModal.locator
+      .getByRole('button', { name: 'Apply actions (1)' })
+      .click();
+    await expect(previewRows).toContainText('split-preview applied');
+    await editRuleModal.cancel();
+
+    await navigation.goToAccountPage('Ally Savings');
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('333.33');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('222.22');
+    await expect(accountPage.getNthTransaction(2).debit).toHaveText('111.11');
+  });
+
+  test('previews a matching split parent instead of its children', async () => {
+    const accountPage = await navigation.goToAccountPage('Ally Savings');
+    await accountPage.createSplitTransaction([
+      { payee: 'Kroger', notes: 'on-parent', debit: '333.33' },
+      { notes: 'on-parent on-child', debit: '222.22' },
+      { debit: '111.11' },
+    ]);
+
+    rulesPage = await navigation.goToRulesPage();
+    const editRuleModal = await rulesPage.createNewRule();
+    const previewRows = editRuleModal.locator
+      .getByTestId('table')
+      .getByTestId('row')
+      .filter({ hasText: /333\.33|222\.22/ });
+
+    await editRuleModal.fill({
+      conditions: [{ field: 'notes', op: 'contains', value: 'on-parent' }],
+    });
+    await expect(previewRows).toHaveCount(1);
+    await expect(previewRows).toContainText('333.33');
+
+    // Only a child matches, so that child is what the rule applies to
+    await editRuleModal.fill({
+      conditions: [{ field: 'notes', op: 'contains', value: 'on-child' }],
+    });
+    await expect(previewRows).toContainText('222.22');
+    await expect(previewRows).toHaveCount(1);
+  });
+
   test('right clicking a rule opens context menu', async () => {
     await rulesPage.searchFor('Fast Internet');
     await rulesPage.rightClickNthRule(0);
