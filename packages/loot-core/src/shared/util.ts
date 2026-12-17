@@ -579,11 +579,25 @@ export function looselyParseAmount(amount: string) {
     amount = amount.replace(/\u2212/g, '-');
   }
 
-  // Look for a decimal marker, then look for either 1-2 or 4-9 decimal places.
+  // Scientific notation, as some bank and broker exports write very small
+  // amounts (e.g. "-1.26313799999993E-06"). Without this the exponent's
+  // digits would be read as part of the number.
+  const sci = amount.match(/^([-+]?)(\d*)(?:[.,](\d+))?[eE]([-+]?\d+)$/);
+  if (sci && (sci[2] || sci[3])) {
+    const [, sign, whole, fraction = '', exponent] = sci;
+    return safeNumber(
+      Number(`${sign}${whole || '0'}.${fraction || '0'}e${exponent}`),
+    );
+  }
+
+  // Look for a decimal marker, then look for either 1-2 or 4+ decimal places.
   // This avoids matching against 3 places which may not actually be decimal.
+  // Thousands separators always group 2 or 3 digits, so 4 or more digits
+  // after the last marker can only be decimals (exports from brokers and
+  // spreadsheets often have 10+).
   // Only digits count as places, so a currency symbol or code after the
   // number does not change how many there are.
-  const m = amount.match(/[.,](\d{4,9}|\d{1,2})[^\d.,]*$/);
+  const m = amount.match(/[.,](\d{4,}|\d{1,2})[^\d.,]*$/);
   if (!m || m.index === undefined) {
     return safeNumber(parseFloat(extractNumbers(amount)));
   }

@@ -10,7 +10,7 @@ import {
 
 describe('utility functions', () => {
   test('looseParseAmount works with basic numbers', () => {
-    // Parsing is currently limited to 1,2 decimal places or 5-9.
+    // Parsing is limited to 1,2 decimal places or 4 and more.
     // Ignoring 3 places removes the possibility of improper parse
     //  of amounts without decimal amounts included.
     expect(looselyParseAmount('3')).toBe(3);
@@ -25,6 +25,26 @@ describe('utility functions', () => {
     expect(looselyParseAmount('3.4500000')).toBe(3.45);
     expect(looselyParseAmount('3.45000000')).toBe(3.45);
     expect(looselyParseAmount('3.450000000')).toBe(3.45);
+  });
+
+  test('looseParseAmount works with more than 9 decimal places', () => {
+    // Amounts from issue #9415 (broker CSV export)
+    expect(looselyParseAmount('-18.818689242668')).toBe(-18.818689242668);
+    expect(looselyParseAmount('-3.625916129836')).toBe(-3.625916129836);
+    expect(looselyParseAmount('-0.096469531158')).toBe(-0.096469531158);
+    expect(looselyParseAmount('-12039.958653084400')).toBe(-12039.9586530844);
+    expect(looselyParseAmount('3,4500000000')).toBe(3.45);
+    expect(looselyParseAmount('1.234,5678901234')).toBe(1234.5678901234);
+  });
+
+  test('looseParseAmount works with scientific notation', () => {
+    expect(looselyParseAmount('-1.26313799999993E-06')).toBe(
+      -0.00000126313799999993,
+    );
+    expect(looselyParseAmount('1.5E3')).toBe(1500);
+    expect(looselyParseAmount('1,5e+3')).toBe(1500);
+    expect(looselyParseAmount('2E2')).toBe(200);
+    expect(looselyParseAmount('(1.5E3)')).toBe(-1500);
   });
 
   test('looseParseAmount works with alternate formats', () => {
