@@ -43,7 +43,7 @@ const localFile = {
 } satisfies File;
 
 // Answers each delete with the next result, and the lookups around it
-function mockBackend(deleteResults: DeleteResult[]) {
+function mockBackend(deleteResults: (DeleteResult | Promise<DeleteResult>)[]) {
   const sendMock = vi.mocked(
     send as (name: string, args?: unknown) => Promise<unknown>,
   );
@@ -135,6 +135,32 @@ describe('DeleteFileModal', () => {
       screen.queryByRole('button', { name: 'Remove from this device' }),
     ).not.toBeInTheDocument();
     expect(store.getState().modals.modalStack).toHaveLength(1);
+  });
+
+  it('keeps focus on Close when the recovery message appears', async () => {
+    const user = userEvent.setup();
+    let completeDeletion!: (result: DeleteResult) => void;
+    const deletion = new Promise<DeleteResult>(resolve => {
+      completeDeletion = resolve;
+    });
+    mockBackend([deletion]);
+    const store = renderModal(localFile);
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Delete file locally' }),
+    );
+    await user.tab();
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close).toHaveFocus();
+
+    completeDeletion('opfs-unavailable');
+    await screen.findByText(/not letting Actual use its private file system/);
+    expect(close).toHaveFocus();
+
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(store.getState().modals.modalStack).toHaveLength(0),
+    );
   });
 
   it('says so when a delete fails', async () => {

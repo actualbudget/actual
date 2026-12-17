@@ -15,9 +15,8 @@ Use the PR template (`.github/PULL_REQUEST_TEMPLATE.md`) as the body and keep
 every heading. A hook checks the body when you create the PR through the
 GitHub MCP tool, and CI checks it on the PR itself however it was created.
 
-- **Leave the "Human Summary" section empty and every box in the "Checklist"
-  section unchecked.** The human author writes the summary in their own words and ticks
-  the checklist; CI fails the PR until the summary is filled in.
+- **Leave the "Human Summary" section empty.** The human author writes it in
+  their own words; CI fails the PR until it is filled in.
 - **You may write the "Description" and "Testing" sections**, but keep them to
   150 words in total. "Description" says what changed. "Testing" is numbered
   steps a maintainer can follow to see the change for themselves — where to go,

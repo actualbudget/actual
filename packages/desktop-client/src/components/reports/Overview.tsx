@@ -20,6 +20,7 @@ import type {
   DashboardWidgetEntity,
   ExportImportDashboard,
   MarkdownWidget,
+  SummaryWidget,
 } from '@actual-app/core/types/models';
 
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
@@ -120,8 +121,6 @@ export function Overview({ dashboard }: OverviewProps) {
 
   const { data: customReports = [], isPending: isCustomReportsLoading } =
     useReports();
-
-  const sankeyFeatureFlag = useFeatureFlag('sankeyReport');
 
   const customReportMap = useMemo(
     () => new Map(customReports.map(report => [report.id, report])),
@@ -604,6 +603,17 @@ export function Overview({ dashboard }: OverviewProps) {
                               return;
                             }
 
+                            if (item === 'summary-card') {
+                              // New summary cards share one number size with
+                              // each other. Cards that predate this choice
+                              // have no mode saved and keep fitting their own
+                              // card.
+                              onAddWidget<SummaryWidget>(item, {
+                                fontSizeMode: 'matched',
+                              });
+                              return;
+                            }
+
                             onAddWidget(item);
                           }}
                           items={[
@@ -667,14 +677,10 @@ export function Overview({ dashboard }: OverviewProps) {
                                   },
                                 ]
                               : []),
-                            ...(sankeyFeatureFlag
-                              ? [
-                                  {
-                                    name: 'sankey-card' as const,
-                                    text: t('Sankey card'),
-                                  },
-                                ]
-                              : []),
+                            {
+                              name: 'sankey-card' as const,
+                              text: t('Sankey card'),
+                            },
                             {
                               name: 'custom-report' as const,
                               text: t('New custom report'),
@@ -950,8 +956,7 @@ export function Overview({ dashboard }: OverviewProps) {
                               onMetaChange(item, newMeta)
                             }
                           />
-                        ) : widget.type === 'sankey-card' &&
-                          sankeyFeatureFlag ? (
+                        ) : widget.type === 'sankey-card' ? (
                           <SankeyCard
                             widgetId={item.i}
                             isEditing={isEditing}

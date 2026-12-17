@@ -1,14 +1,11 @@
 export type FeatureFlag =
-  | 'newSidebarUI'
   | 'goalTemplatesEnabled'
-  | 'goalTemplatesUIEnabled'
   | 'actionTemplating'
   | 'formulaMode'
   | 'currency'
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
-  | 'sankeyReport'
   | 'mobileCalculator'
   | 'nativeAppFeatures';
 
@@ -89,6 +86,11 @@ export type MetadataPrefs = Partial<{
   resetClock: boolean;
   lastScheduleRun: string;
   userId: string; // TODO: delete this (unused)
+  /**
+   * The budget was chosen to stay on this device: it is not synced while it
+   * has no `cloudFileId`, even with a server configured.
+   */
+  isLocalOnly: boolean;
 }>;
 
 /**
@@ -122,6 +124,7 @@ export type LocalPrefs = Partial<{
    * back-to-back sync attempts.
    */
   'bankSync.lastAutomaticRun': number;
+  'goalTemplates.skippedNotice': string;
 }>;
 
 export type Theme = 'light' | 'dark' | 'auto' | 'midnight' | string;
