@@ -3,6 +3,7 @@ import type { TransactionForRules } from '#server/transactions/transaction-rules
 import {
   addSplitTransaction,
   groupTransaction,
+  makeChild,
   recalculateSplit,
   splitTransaction,
   ungroupTransaction,
@@ -34,6 +35,23 @@ function execSplitActions(actions: Action[], transaction) {
     transaction.id,
   );
   let newTransactions: TransactionForRules[] = data;
+  if (transaction.is_parent && transaction.subtransactions?.length > 0) {
+    // The transaction is already split, for example when the rule runs again
+    // after the amount is edited. Reserve index 1 as for a new split, so split
+    // N stays at index N + 1, and clear the amounts the rule sets so that the
+    // old amounts aren't counted as already allocated.
+    const amountIndexes = new Set(
+      splitAmountActions.map(action => action.options?.splitIndex ?? 0),
+    );
+    const [parent, ...children] = newTransactions;
+    newTransactions = [
+      parent,
+      makeChild(parent),
+      ...children.map((child, i) =>
+        amountIndexes.has(i + 1) ? { ...child, amount: 0 } : child,
+      ),
+    ];
+  }
 
   // Add empty splits, and apply non-set-amount actions.
   // This also populates any fixed-amount splits.
