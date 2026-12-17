@@ -50,6 +50,7 @@ import {
 import { useMultiuserEnabled } from '#components/ServerContext';
 import { useInitialMount } from '#hooks/useInitialMount';
 import { useMetadataPref } from '#hooks/useMetadataPref';
+import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch, useSelector } from '#redux';
@@ -537,6 +538,7 @@ export function BudgetFileSelection({
   quickSwitchMode = false,
 }: BudgetFileSelectionProps) {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
   const multiuserEnabled = useMultiuserEnabled();
   const [id] = useMetadataPref('id');
@@ -579,10 +581,10 @@ export function BudgetFileSelection({
       }
     : {};
 
-  const onCreate = ({ testMode = false } = {}) => {
+  const onCreateTestFile = () => {
     if (!creating) {
       setCreating(true);
-      void dispatch(createBudget({ testMode }));
+      void dispatch(createBudget({ testMode: true }));
     }
   };
 
@@ -693,7 +695,7 @@ export function BudgetFileSelection({
 
           <Button
             variant="primary"
-            onPress={() => onCreate()}
+            onPress={() => navigate('/new-budget')}
             style={{
               ...narrowButtonStyle,
               marginLeft: 10,
@@ -705,7 +707,7 @@ export function BudgetFileSelection({
           {isNonProductionEnvironment() && (
             <Button
               variant="primary"
-              onPress={() => onCreate({ testMode: true })}
+              onPress={onCreateTestFile}
               style={{
                 ...narrowButtonStyle,
                 marginLeft: 10,

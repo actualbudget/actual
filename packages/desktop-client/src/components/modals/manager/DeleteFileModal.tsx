@@ -47,12 +47,17 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
     browserError: string | null;
   } | null>(null);
   const browserError = unreachable?.browserError;
-  const explanationRef = useRef<HTMLSpanElement>(null);
+  const unreachableMessageRef = useRef<HTMLSpanElement>(null);
 
   useLayoutEffect(() => {
-    if (unreachable) {
-      // The delete button is removed when the explanation takes its place.
-      explanationRef.current?.focus();
+    const message = unreachableMessageRef.current;
+    // If the delete button had focus when it disappeared, focus falls to the body.
+    if (
+      unreachable &&
+      message &&
+      message.ownerDocument.activeElement === message.ownerDocument.body
+    ) {
+      message.focus();
     }
   }, [unreachable]);
 
@@ -109,7 +114,7 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
           >
             {unreachable && (
               <>
-                <Text ref={explanationRef} tabIndex={-1}>
+                <Text ref={unreachableMessageRef} tabIndex={-1}>
                   <Trans>
                     This browser is not letting Actual use its private file
                     system, where the copy of this file on this device is kept.

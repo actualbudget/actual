@@ -1,14 +1,16 @@
+import * as monthUtils from '#shared/months';
 import type { RefillTemplate, Template } from '#types/models/templates';
 
+import { parseCleanupNoteLines } from './cleanup-template-notes';
 import { storeTemplates } from './goal-template';
 import { parse } from './goal-template.pegjs';
 import {
   getActiveSchedules,
+  getAutomationCategoriesWithNotes,
   getCategoriesWithTemplateNotes,
   resetCategoryGoalDefsWithNoTemplates,
 } from './statements';
 import type { CategoryWithTemplateNote } from './statements';
-import type { TemplateNotification } from './template-notification';
 
 export const TEMPLATE_PREFIX = '#template';
 export const GOAL_PREFIX = '#goal';
@@ -19,7 +21,7 @@ export async function storeNoteTemplates(
 ): Promise<void> {
   const categoriesWithTemplates = await getCategoriesWithTemplates(categoryIds);
 
-  await storeTemplates({ categoriesWithTemplates, source: 'notes' });
+  await storeTemplates({ categoriesWithTemplates });
 
   await resetCategoryGoalDefsWithNoTemplates(categoryIds);
 }
@@ -30,7 +32,7 @@ type CategoryWithTemplateNotes = {
   templates: Template[];
 };
 
-export async function checkTemplateNotes(): Promise<TemplateNotification> {
+export async function checkNoteTemplates(): Promise<string[]> {
   const categoryWithTemplates = await getCategoriesWithTemplates();
   const schedules = await getActiveSchedules();
   const scheduleNames = schedules.map(({ name }) => name);
@@ -55,18 +57,102 @@ export async function checkTemplateNotes(): Promise<TemplateNotification> {
     });
   });
 
-  if (errors.length) {
-    return {
-      sticky: true,
-      message: 'template-errors',
-      pre: errors.join('\n\n'),
-    };
-  }
+  const automationCategories = await getAutomationCategoriesWithNotes();
+  automationCategories.forEach(({ name, note }) => {
+    const lines = note.split('\n');
+    const ignored = [
+      ...parseTemplateNote(note).directiveLines,
+      ...parseCleanupNoteLines(note).lineIndexes,
+    ].sort((a, b) => a - b);
+    ignored.forEach(index => {
+      errors.push(
+        `${name}: ${lines[index].trim()}\nThis line is ignored because the category uses automations`,
+      );
+    });
+  });
 
-  return {
-    type: 'message',
-    message: 'templates-check-passed',
-  };
+  return errors;
+}
+
+export type ParsedTemplateNote = {
+  templates: Template[];
+  directiveLines: number[];
+  descriptionLines: number[];
+};
+
+export function parseTemplateNote(note: string): ParsedTemplateNote {
+  const templates: Template[] = [];
+  const directiveLines: number[] = [];
+  const descriptionLines: number[] = [];
+  // Non-directive lines directly above a template line are kept as that
+  // template's description. A blank line or a different directive ends the
+  // block.
+  let pendingDescription: { index: number; text: string }[] = [];
+
+  note.split('\n').forEach((line, index) => {
+    const trimmedLine = line.substring(line.indexOf('#')).trim();
+    const isTemplateLine =
+      trimmedLine.startsWith(TEMPLATE_PREFIX) ||
+      trimmedLine.startsWith(GOAL_PREFIX);
+
+    if (!isTemplateLine) {
+      if (line.trim() === '' || trimmedLine.startsWith(CLEANUP_PREFIX)) {
+        pendingDescription = [];
+      } else {
+        pendingDescription.push({ index, text: line.trimEnd() });
+      }
+      return;
+    }
+
+    const description =
+      pendingDescription.length > 0
+        ? pendingDescription.map(({ text }) => text).join('\n')
+        : undefined;
+    descriptionLines.push(...pendingDescription.map(d => d.index));
+    directiveLines.push(index);
+    pendingDescription = [];
+
+    try {
+      const parsedTemplate: Template = parse(trimmedLine);
+
+      // Validate schedule adjustments
+      if (
+        (parsedTemplate.type === 'average' ||
+          parsedTemplate.type === 'weeklyAverage' ||
+          parsedTemplate.type === 'schedule') &&
+        parsedTemplate.adjustment !== undefined
+      ) {
+        if (parsedTemplate.adjustmentType === 'percent') {
+          if (
+            parsedTemplate.adjustment <= -100 ||
+            parsedTemplate.adjustment > 1000
+          ) {
+            throw new Error(
+              `Invalid adjustment percentage (${parsedTemplate.adjustment}%). Must be between -100% and 1000%`,
+            );
+          }
+        } else if (parsedTemplate.adjustmentType === 'fixed') {
+          //placeholder for potential validation of amount/fixed adjustments
+        }
+      }
+
+      templates.push(
+        description ? { ...parsedTemplate, description } : parsedTemplate,
+      );
+    } catch (e: unknown) {
+      const errorTemplate: Template = {
+        type: 'error',
+        directive: 'error',
+        line,
+        error: (e as Error).message,
+      };
+      templates.push(
+        description ? { ...errorTemplate, description } : errorTemplate,
+      );
+    }
+  });
+
+  return { templates, directiveLines, descriptionLines };
 }
 
 export async function getCategoriesWithTemplates(
@@ -80,80 +166,13 @@ export async function getCategoriesWithTemplates(
       return;
     }
 
-    const parsedTemplates: Template[] = [];
-    // Non-directive lines directly above a template line are kept as that
-    // template's description. A blank line or a different directive ends the
-    // block.
-    let descriptionLines: string[] = [];
+    const { templates } = parseTemplateNote(note);
 
-    note.split('\n').forEach(line => {
-      const trimmedLine = line.substring(line.indexOf('#')).trim();
-      const isTemplateLine =
-        trimmedLine.startsWith(TEMPLATE_PREFIX) ||
-        trimmedLine.startsWith(GOAL_PREFIX);
-
-      if (!isTemplateLine) {
-        if (line.trim() === '' || trimmedLine.startsWith(CLEANUP_PREFIX)) {
-          descriptionLines = [];
-        } else {
-          descriptionLines.push(line.trimEnd());
-        }
-        return;
-      }
-
-      const description =
-        descriptionLines.length > 0 ? descriptionLines.join('\n') : undefined;
-      descriptionLines = [];
-
-      try {
-        const parsedTemplate: Template = parse(trimmedLine);
-
-        // Validate schedule adjustments
-        if (
-          (parsedTemplate.type === 'average' ||
-            parsedTemplate.type === 'weeklyAverage' ||
-            parsedTemplate.type === 'schedule') &&
-          parsedTemplate.adjustment !== undefined
-        ) {
-          if (parsedTemplate.adjustmentType === 'percent') {
-            if (
-              parsedTemplate.adjustment <= -100 ||
-              parsedTemplate.adjustment > 1000
-            ) {
-              throw new Error(
-                `Invalid adjustment percentage (${parsedTemplate.adjustment}%). Must be between -100% and 1000%`,
-              );
-            }
-          } else if (parsedTemplate.adjustmentType === 'fixed') {
-            //placeholder for potential validation of amount/fixed adjustments
-          }
-        }
-
-        parsedTemplates.push(
-          description ? { ...parsedTemplate, description } : parsedTemplate,
-        );
-      } catch (e: unknown) {
-        const errorTemplate: Template = {
-          type: 'error',
-          directive: 'error',
-          line,
-          error: (e as Error).message,
-        };
-        parsedTemplates.push(
-          description ? { ...errorTemplate, description } : errorTemplate,
-        );
-      }
-    });
-
-    if (!parsedTemplates.length) {
+    if (!templates.length) {
       return;
     }
 
-    templatesForCategory.push({
-      id,
-      name,
-      templates: parsedTemplates,
-    });
+    templatesForCategory.push({ id, name, templates });
   });
 
   return templatesForCategory;
@@ -211,8 +230,18 @@ function templateToLine(
     }
     case 'periodic': {
       // #template[-prio] <amount> repeat every <n> <period>(s) starting <date> [limit]
-      const periodPart = periodToString(template.period);
-      let result = `${prefix} ${template.amount} repeat every ${periodPart} starting ${template.starting}`;
+      const isMonthly =
+        template.period.period === 'month' && template.period.amount === 1;
+      let result: string;
+      if (!template.starting && isMonthly) {
+        result = `${prefix} ${template.amount}`;
+      } else {
+        const periodPart = periodToString(template.period);
+        const starting =
+          template.starting ||
+          monthUtils.firstDayOfMonth(monthUtils.currentDay());
+        result = `${prefix} ${template.amount} repeat every ${periodPart} starting ${starting}`;
+      }
       if (template.limit) {
         result += ` ${limitToString(template.limit)}`;
       }
@@ -350,8 +379,7 @@ function repeatToString(annual?: boolean, repeat?: number): string | null {
     if (!repeat || repeat === 1) return 'year';
     return `${repeat} years`;
   }
-  // monthly
-  if (!repeat || repeat === 1) return 'month';
+  if (!repeat) return 'month';
   return `${repeat} months`;
 }
 

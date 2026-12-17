@@ -194,6 +194,10 @@ module.exports = {
             from: '/docs/experimental/monte-carlo-analysis',
             to: '/docs/reports/monte-carlo-analysis',
           },
+          {
+            from: '/docs/experimental/sankey-report',
+            to: '/docs/reports/sankey-report',
+          },
         ],
       },
     ],

@@ -16,6 +16,10 @@ const IntegrationBank: IEnableBankingBank = {
     return true;
   },
 
+  getFallbackBalance(balances) {
+    return balances[0];
+  },
+
   normalizeTransaction(tx, editedTransaction) {
     const effectiveTx = editedTransaction
       ? { ...tx, ...editedTransaction }

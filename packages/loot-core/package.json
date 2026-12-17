@@ -190,7 +190,7 @@
     "test": "npm-run-all -cp 'test:*'",
     "test:node": "ENV=node vitest --run",
     "test:web": "ENV=web vitest --run -c vitest.web.config.ts",
-    "typecheck": "tsgo -b && tsc-strict",
+    "typecheck": "tsgo -b && tsc-strict --tsBuildInfoFile @types/.tsbuildinfo-strict",
     "build": "tsgo -b",
     "prepack": "yarn build && node scripts/add-types-conditions.mts",
     "postpack": "node scripts/restore-package-json.mts"
@@ -237,7 +237,7 @@
     "timers-browserify": "^2.0.12",
     "typescript-strict-plugin": "^2.4.4",
     "util": "^0.12.5",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-plugin-node-polyfills": "patch:vite-plugin-node-polyfills@npm%3A0.28.0#~/.yarn/patches/vite-plugin-node-polyfills-npm-0.28.0-bac39616ee.patch",
     "vitest": "^5.0.4",
     "yargs": "^18.2.0"

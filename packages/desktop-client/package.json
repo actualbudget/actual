@@ -49,6 +49,7 @@
     "#components/budget/goals/actions": "./src/components/budget/goals/actions.ts",
     "#components/budget/goals/automationExamples": "./src/components/budget/goals/automationExamples.ts",
     "#components/budget/goals/cleanupModel": "./src/components/budget/goals/cleanupModel.ts",
+    "#components/budget/goals/cleanupToNotes": "./src/components/budget/goals/cleanupToNotes.ts",
     "#components/budget/goals/constants": "./src/components/budget/goals/constants.ts",
     "#components/budget/goals/displayTemplateMeta": "./src/components/budget/goals/displayTemplateMeta.ts",
     "#components/budget/goals/editor/fieldLayout": "./src/components/budget/goals/editor/fieldLayout.ts",
@@ -85,6 +86,7 @@
     "#components/reports/setSessionReport": "./src/components/reports/setSessionReport.ts",
     "#components/reports/tagScope": "./src/components/reports/tagScope.ts",
     "#components/reports/spendingAverageRange": "./src/components/reports/spendingAverageRange.ts",
+    "#components/reports/summaryFontSizeModes": "./src/components/reports/summaryFontSizeModes.ts",
     "#components/reports/spreadsheets/cash-flow-spreadsheet": "./src/components/reports/spreadsheets/cash-flow-spreadsheet.tsx",
     "#components/reports/spreadsheets/*": "./src/components/reports/spreadsheets/*.ts",
     "#components/reports/useDashboardWidgetCopyMenu": "./src/components/reports/useDashboardWidgetCopyMenu.ts",
@@ -93,8 +95,9 @@
     "#components/schedules": "./src/components/schedules/index.tsx",
     "#components/schedules/schedule-edit-utils": "./src/components/schedules/schedule-edit-utils.ts",
     "#components/select/getFirstDayOfWeek": "./src/components/select/getFirstDayOfWeek.ts",
-    "#components/sidebar/redesign/useSidebarAccountTree": "./src/components/sidebar/redesign/useSidebarAccountTree.ts",
-    "#components/sidebar/redesign/useSidebarCollapseState": "./src/components/sidebar/redesign/useSidebarCollapseState.ts",
+    "#components/sidebar/accountTreeMoves": "./src/components/sidebar/accountTreeMoves.ts",
+    "#components/sidebar/useSidebarAccountTree": "./src/components/sidebar/useSidebarAccountTree.ts",
+    "#components/sidebar/useSidebarCollapseState": "./src/components/sidebar/useSidebarCollapseState.ts",
     "#components/sidebar/sidebarMenu": "./src/components/sidebar/sidebarMenu.ts",
     "#components/sidebar/useSidebarMenuItemDetails": "./src/components/sidebar/useSidebarMenuItemDetails.ts",
     "#components/transactions/applyRulesToTransaction": "./src/components/transactions/applyRulesToTransaction.ts",
@@ -155,7 +158,7 @@
     "e2e": "npx playwright test --browser=chromium",
     "vrt": "cross-env VRT=true npx playwright test --browser=chromium",
     "playwright": "playwright",
-    "typecheck": "tsgo -b && tsc-strict"
+    "typecheck": "tsgo -b && tsc-strict --tsBuildInfoFile build/ts/.tsbuildinfo-strict"
   },
   "devDependencies": {
     "@actual-app/components": "workspace:*",
@@ -240,7 +243,7 @@
     "typescript-strict-plugin": "^2.4.4",
     "usehooks-ts": "^3.1.1",
     "uuid": "^14.0.3",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.4"
   },
