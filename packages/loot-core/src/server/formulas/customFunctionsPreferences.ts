@@ -1,7 +1,7 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { aqlQuery } from '#server/aql';
 import { getCurrency } from '#shared/currencies';
-import type { Currency } from '#shared/currencies';
+import type { Currency, CurrencySymbolPosition } from '#shared/currencies';
 import type { UserPreferences } from '#shared/formulas/customFunctions';
 import { q } from '#shared/query';
 import { detectNumberFormat, getNumberFormatDefinition } from '#shared/util';
@@ -10,8 +10,6 @@ type FormulaPreferencesOptions = {
   selectedLocale?: string;
   browserLocale?: string;
 };
-
-type CurrencySymbolPosition = 'before' | 'after';
 
 const DEFAULT_CURRENCY = getCurrency('USD');
 type FormulaPreferenceId =
