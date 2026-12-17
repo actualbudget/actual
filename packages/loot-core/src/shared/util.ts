@@ -386,29 +386,59 @@ export function getNumberFormat({
   format = numberFormatConfig.format,
   hideFraction = numberFormatConfig.hideFraction,
   decimalPlaces,
+  thousandsSeparator: groupOverride,
+  decimalSeparator: decimalOverride,
 }: {
+  thousandsSeparator?: string;
+  decimalSeparator?: string;
   format?: NumberFormats;
   hideFraction?: boolean;
   decimalPlaces?: number;
 } = numberFormatConfig) {
-  const { locale, thousandsSeparator, decimalSeparator } =
-    getNumberFormatDefinition(format);
+  const definition = getNumberFormatDefinition(format);
+  const thousandsSeparator = groupOverride ?? definition.thousandsSeparator;
+  const decimalSeparator = decimalOverride ?? definition.decimalSeparator;
+  const customSeparators =
+    thousandsSeparator !== definition.thousandsSeparator ||
+    decimalSeparator !== definition.decimalSeparator;
   const digits = decimalPlaces ?? (hideFraction ? 0 : 2);
-  const intlFormatter = new Intl.NumberFormat(locale, {
+  const intlFormatter = new Intl.NumberFormat(definition.locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
 
-  // Wrapper to handle -0 edge case
   // Normalize apostrophe-dot to U+2019 for consistency across
   // Node/ICU versions (https://github.com/nodejs/node/issues/61861)
-  const formatter = {
-    format: (value: number) => {
-      let formatted = intlFormatter.format(value);
+  function formatValue(value: number) {
+    let formatted: string;
+    if (customSeparators) {
+      formatted = intlFormatter
+        .formatToParts(value)
+        .map(part => {
+          if (part.type === 'group') return thousandsSeparator;
+          if (part.type === 'decimal') return decimalSeparator;
+          return part.value;
+        })
+        .join('');
+    } else {
+      formatted = intlFormatter.format(value);
       if (format === 'apostrophe-dot') {
         formatted = formatted.replace(/'/g, '\u2019');
       }
-      return formatted === '-0' ? '0' : formatted;
+    }
+    return formatted;
+  }
+
+  const formatter = {
+    format: (value: number) => {
+      const formatted = formatValue(value);
+      // TODO: Once the project includes "ES2023.Intl" in tsconfig "lib", set
+      // signDisplay: 'negative' on intlFormatter and use formatValue directly.
+      // Intl then omits the minus sign for values that round to zero.
+      if (formatted.startsWith('-0') && formatted.slice(1) === formatValue(0)) {
+        return formatted.slice(1);
+      }
+      return formatted;
     },
   };
 

@@ -159,6 +159,19 @@ describe('utility functions', () => {
     expect(formatter.format(Number('1234.56'))).toBe(`1\u2019235`);
   });
 
+  test.each(numberFormats)(
+    'omits the minus sign only when $value rounds to zero',
+    ({ value, decimalSeparator }) => {
+      const { formatter } = getNumberFormat({
+        format: value,
+        decimalPlaces: 2,
+      });
+      expect(formatter.format(-0)).toBe(formatter.format(0));
+      expect(formatter.format(-0.0049)).toBe(formatter.format(0));
+      expect(formatter.format(-0.005)).toBe('-0' + decimalSeparator + '01');
+    },
+  );
+
   test('number formatting works with small negative numbers with 0 decimal places', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: true });
     const formatter = getNumberFormat().formatter;
