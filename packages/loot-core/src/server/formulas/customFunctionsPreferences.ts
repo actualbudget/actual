@@ -85,7 +85,6 @@ export async function loadUserPreferencesForFormulas({
           detectNumberFormat(locale),
       ).value,
       decimalPlaces: hideFraction ? 0 : currency.decimalPlaces,
-      locale,
       currencySymbolPosition: getCurrencySymbolPosition(
         currency,
         shouldUseCurrencyPreferences
@@ -106,7 +105,6 @@ export async function loadUserPreferencesForFormulas({
       currency,
       numberFormat: detectNumberFormat(locale),
       decimalPlaces: 2,
-      locale,
       currencySymbolPosition: getCurrencySymbolPosition(currency),
       currencySpaceBetweenAmountAndSymbol: false,
     };

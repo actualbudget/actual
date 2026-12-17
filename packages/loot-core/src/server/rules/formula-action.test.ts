@@ -12,7 +12,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('USD'),
       numberFormat: 'comma-dot',
       decimalPlaces: 2,
-      locale: 'en-US',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     });
@@ -284,7 +283,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('USD'),
       numberFormat: 'dot-comma',
       decimalPlaces: 2,
-      locale: 'en-US',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     });
@@ -304,7 +302,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('JPY'),
       numberFormat: 'comma-dot',
       decimalPlaces: 0,
-      locale: 'en-US',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     });
@@ -324,7 +321,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('JPY'),
       numberFormat: 'comma-dot',
       decimalPlaces: 0,
-      locale: 'en-US',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     });
@@ -388,7 +384,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('BRL'),
       numberFormat: 'dot-comma',
       decimalPlaces: 2,
-      locale: 'pt-BR',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     });
@@ -408,7 +403,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('BRL'),
       numberFormat: 'dot-comma',
       decimalPlaces: 2,
-      locale: 'pt-BR',
       currencySymbolPosition: 'after',
       currencySpaceBetweenAmountAndSymbol: true,
     });
@@ -439,7 +433,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('BRL'),
       numberFormat: 'dot-comma',
       decimalPlaces: 2,
-      locale: 'pt-BR',
       currencySymbolPosition: 'after',
       currencySpaceBetweenAmountAndSymbol: true,
     });
@@ -459,7 +452,6 @@ describe('Formula-based rule actions', () => {
       currency: getCurrency('BRL'),
       numberFormat: 'dot-comma',
       decimalPlaces: 2,
-      locale: 'pt-BR',
       currencySymbolPosition: 'after',
       currencySpaceBetweenAmountAndSymbol: true,
     });

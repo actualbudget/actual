@@ -117,7 +117,6 @@ describe('formula query timeframes', () => {
         currency: getCurrency('USD'),
         numberFormat: 'comma-dot',
         decimalPlaces: 2,
-        locale: 'en-US',
         currencySymbolPosition: 'before',
         currencySpaceBetweenAmountAndSymbol: false,
       }),
@@ -232,7 +231,6 @@ describe('BALANCE_OF in query mode', () => {
         currency: getCurrency('USD'),
         numberFormat: 'comma-dot',
         decimalPlaces: 2,
-        locale: 'en-US',
         currencySymbolPosition: 'before',
         currencySpaceBetweenAmountAndSymbol: false,
       }),
@@ -311,7 +309,6 @@ describe('formula execution stability', () => {
           currency: getCurrency('USD'),
           numberFormat: 'comma-dot',
           decimalPlaces: 2,
-          locale: 'en-US',
           currencySymbolPosition: 'before',
           currencySpaceBetweenAmountAndSymbol: false,
         };
