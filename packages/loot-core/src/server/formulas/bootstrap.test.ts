@@ -53,16 +53,19 @@ describe('formula preference bootstrap', () => {
 
   it.each([
     ['=FORMATNUMBER(-0, 2)', '0.00'],
-    ['=FORMATNUMBER(-0.1, 0)', '-0'],
-    ['=FORMATCURRENCY(-0.001)', '-$0.00'],
-    ['=FORMATNUMBER(1.005, 2)', '1.00'],
-    ['=FORMATCURRENCY(-2.675, "USD", 2)', '-USD2.67'],
+    ['=FORMATNUMBER(-0.1, 0)', '0'],
+    ['=FORMATCURRENCY(-0.1, "USD", 0)', 'USD0'],
+    ['=FORMATNUMBER(1234.5, 2, ".", ",")', '1.234,50'],
+    ['=FORMATCURRENCY(-0.001)', '$0.00'],
+    ['=FORMATNUMBER(-0.0001, 3, "_", ",")', '0,000'],
+    ['=FORMATNUMBER(1.005, 2)', '1.01'],
+    ['=FORMATCURRENCY(-2.675, "USD", 2)', '-USD2.68'],
     ['=FORMATNUMBER(12345.5, 4, "", "::")', '12345::5000'],
     [
       '=FORMATCURRENCY(-12345.5, "₪", 3, "_", ",", "after", TRUE())',
       '-12_345,500\u202f₪',
     ],
-  ])('preserves exact rule text for %s', async (formula, expected) => {
+  ])('formats rule text for %s', async (formula, expected) => {
     await ensureFormulaPreferencesLoaded();
     expect(executeFormula(formula)).toBe(expected);
   });

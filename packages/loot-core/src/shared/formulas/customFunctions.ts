@@ -121,68 +121,19 @@ function categoryIdsToRange(categoryIds: string[]): SimpleRangeValue {
   );
 }
 
-// Format only the integer so Intl cannot change toFixed rounding or add bidi marks.
-const formulaInteger = getNumberFormat({
-  format: 'comma-dot',
-  decimalPlaces: 0,
-}).formatter;
-
-const indianFormulaInteger = getNumberFormat({
-  format: 'comma-dot-in',
-  decimalPlaces: 0,
-}).formatter;
-
-function formatFormulaNumber(
-  value: number,
-  decimals: number,
-  thousandsSeparator: string,
-  decimalSeparator: string,
-): string {
-  const indianGrouping = getUserPreferences().numberFormat === 'comma-dot-in';
-  const formatter = indianGrouping ? indianFormulaInteger : formulaInteger;
-  const fixed = value.toFixed(decimals);
-  const [integer, fraction] = fixed.split('.');
-  // Avoid losing digits in large integers or changing $ replacement patterns.
-  const magnitude = Math.abs(Number(integer));
-  const grouped =
-    !Number.isSafeInteger(magnitude) || thousandsSeparator.includes('$')
-      ? integer.replace(
-          indianGrouping
-            ? /\B(?=(?:\d{2})*\d{3}(?!\d))/g
-            : /\B(?=(\d{3})+(?!\d))/g,
-          thousandsSeparator,
-        )
-      : (value < 0 ? '-' : '') +
-        formatter.format(magnitude).replaceAll(',', thousandsSeparator);
-  return fraction && decimals > 0
-    ? grouped + decimalSeparator + fraction
-    : grouped;
-}
-
 function formatCurrencyValue({
-  value,
+  amount,
   currencySymbol,
-  decimals,
-  thousandsSeparator,
-  decimalSeparator,
   currencySymbolPosition,
   currencySpaceBetweenAmountAndSymbol,
 }: {
-  value: number;
+  amount: string;
   currencySymbol: string;
-  decimals: number;
-  thousandsSeparator: string;
-  decimalSeparator: string;
   currencySymbolPosition: CurrencySymbolPosition;
   currencySpaceBetweenAmountAndSymbol: boolean;
 }): string {
-  const isNegative = value < 0;
-  const formattedAmount = formatFormulaNumber(
-    Math.abs(value),
-    decimals,
-    thousandsSeparator,
-    decimalSeparator,
-  );
+  const isNegative = amount.startsWith('-');
+  const formattedAmount = isNegative ? amount.slice(1) : amount;
   const space = currencySpaceBetweenAmountAndSymbol ? '\u202F' : '';
   const formattedCurrency =
     currencySymbolPosition === 'after'
@@ -406,12 +357,12 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
           ? (decimals ?? 2)
           : prefs.decimalPlaces;
 
-        return formatFormulaNumber(
-          num,
-          actualDecimals,
-          actualThousandsSeparator,
-          actualDecimalSeparator,
-        );
+        return getNumberFormat({
+          format: prefs.numberFormat,
+          decimalPlaces: actualDecimals,
+          thousandsSeparator: actualThousandsSeparator,
+          decimalSeparator: actualDecimalSeparator,
+        }).formatter.format(num);
       },
     );
   }
@@ -471,11 +422,13 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
             : prefs.currencySpaceBetweenAmountAndSymbol;
 
         return formatCurrencyValue({
-          value: num,
+          amount: getNumberFormat({
+            format: prefs.numberFormat,
+            decimalPlaces: actualDecimals,
+            thousandsSeparator: actualThousandsSeparator,
+            decimalSeparator: actualDecimalSeparator,
+          }).formatter.format(num),
           currencySymbol: actualCurrencySymbol,
-          decimals: actualDecimals,
-          thousandsSeparator: actualThousandsSeparator,
-          decimalSeparator: actualDecimalSeparator,
           currencySymbolPosition: actualCurrencySymbolPosition,
           currencySpaceBetweenAmountAndSymbol:
             actualCurrencySpaceBetweenAmountAndSymbol,
