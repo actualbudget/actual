@@ -1,17 +1,28 @@
+import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useFormat } from './useFormat';
 
+let prefs: SyncedPrefs;
+
 vi.mock('./useSyncedPref', () => ({
-  useSyncedPref: (name: string) => [
-    name === 'defaultCurrencyCode' ? 'JPY' : undefined,
-    vi.fn(),
-  ],
+  useSyncedPref: (name: keyof SyncedPrefs) => [prefs[name], vi.fn()],
 }));
 
 describe('useFormat', () => {
+  it.each([
+    [undefined, '12.34kr'],
+    ['invalid', '12.34kr'],
+    ['before', '\u202Akr\u202C12.34'],
+  ])('formats DKK with symbol position %s', (position, expected) => {
+    prefs = { defaultCurrencyCode: 'DKK', currencySymbolPosition: position };
+    const format = renderHook(() => useFormat()).result.current;
+    expect(format(1234, 'financial')).toBe(expected);
+  });
+
   it('reads and shows amounts ×100 in a currency without decimals', () => {
+    prefs = { defaultCurrencyCode: 'JPY' };
     const format = renderHook(() => useFormat()).result.current;
 
     expect(format(150000, 'financial')).toBe('‪¥‬1,500');

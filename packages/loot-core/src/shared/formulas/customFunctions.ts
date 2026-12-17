@@ -10,7 +10,11 @@ import {
 import type { InterpreterState } from 'hyperformula/typings/interpreter/InterpreterState';
 import type { ProcedureAst } from 'hyperformula/typings/parser';
 
-import { formatCurrencyValue, getCurrency } from '#shared/currencies';
+import {
+  formatCurrencyValue,
+  getCurrency,
+  isCurrencySymbolPosition,
+} from '#shared/currencies';
 import type { Currency, CurrencySymbolPosition } from '#shared/currencies';
 import { getNumberFormat, integerToAmount } from '#shared/util';
 import type { NumberFormats } from '#shared/util';
@@ -117,13 +121,6 @@ function categoryIdsToRange(categoryIds: string[]): SimpleRangeValue {
       ? categoryIds.map(categoryId => [categoryId])
       : [['']],
   );
-}
-
-function getCurrencySymbolPositionFromArg(
-  value: string | undefined,
-  fallback: CurrencySymbolPosition,
-): CurrencySymbolPosition {
-  return value === 'before' || value === 'after' ? value : fallback;
 }
 
 function regexExtractMatch(result: RegExpMatchArray | null): string | string[] {
@@ -385,12 +382,11 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
           hasDecimalSeparatorArg && decimalSeparator !== undefined
             ? decimalSeparator
             : prefs.decimalSeparator;
-        const actualCurrencySymbolPosition = hasCurrencySymbolPositionArg
-          ? getCurrencySymbolPositionFromArg(
-              currencySymbolPosition,
-              prefs.currencySymbolPosition,
-            )
-          : prefs.currencySymbolPosition;
+        const actualCurrencySymbolPosition =
+          hasCurrencySymbolPositionArg &&
+          isCurrencySymbolPosition(currencySymbolPosition)
+            ? currencySymbolPosition
+            : prefs.currencySymbolPosition;
         const actualCurrencySpaceBetweenAmountAndSymbol =
           hasCurrencySpaceBetweenAmountAndSymbolArg &&
           currencySpaceBetweenAmountAndSymbol !== undefined

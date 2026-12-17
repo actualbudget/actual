@@ -87,6 +87,22 @@ export function getDecimalPlaces(currencyCode: string): number {
   return getCurrency(currencyCode)?.decimalPlaces ?? 2;
 }
 
+export function isCurrencySymbolPosition(
+  value: unknown,
+): value is CurrencySymbolPosition {
+  return value === 'before' || value === 'after';
+}
+
+export function getCurrencySymbolPosition(
+  currency: Currency,
+  preference?: string | null,
+): CurrencySymbolPosition {
+  if (isCurrencySymbolPosition(preference)) {
+    return preference;
+  }
+  return currency.symbolFirst ? 'before' : 'after';
+}
+
 export function formatCurrencyValue({
   amount,
   currencySymbol,
