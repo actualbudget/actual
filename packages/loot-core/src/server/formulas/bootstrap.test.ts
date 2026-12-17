@@ -123,15 +123,13 @@ describe('formula preference bootstrap', () => {
     },
   );
 
-  it('infers number separators from locale formatting', async () => {
+  it('infers the number format from the locale', async () => {
     const preferences = await loadUserPreferencesForFormulas({
       selectedLocale: 'de-DE',
     });
 
     expect(preferences.numberFormat).toBe('dot-comma');
     expect(preferences.decimalPlaces).toBe(2);
-    expect(preferences.thousandsSeparator).toBe('.');
-    expect(preferences.decimalSeparator).toBe(',');
   });
 
   it('loads hidden fraction preference for formula number formatting', async () => {

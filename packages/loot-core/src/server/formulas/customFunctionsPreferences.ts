@@ -45,15 +45,6 @@ function getCurrencyFromPreference(
   return currency.code ? currency : null;
 }
 
-function getFormulaNumberSettings(locale: string, format?: string | null) {
-  const {
-    value: numberFormat,
-    thousandsSeparator,
-    decimalSeparator,
-  } = getNumberFormatDefinition(format || detectNumberFormat(locale));
-  return { numberFormat, thousandsSeparator, decimalSeparator };
-}
-
 // Function to load user preferences from the database
 // This should be called before formula execution
 export async function loadUserPreferencesForFormulas({
@@ -93,10 +84,11 @@ export async function loadUserPreferencesForFormulas({
 
     return {
       currency,
-      ...getFormulaNumberSettings(
-        locale,
-        preferences.numberFormat || currencyFromPreference?.numberFormat,
-      ),
+      numberFormat: getNumberFormatDefinition(
+        preferences.numberFormat ||
+          currencyFromPreference?.numberFormat ||
+          detectNumberFormat(locale),
+      ).value,
       decimalPlaces: hideFraction ? 0 : currency.decimalPlaces,
       locale,
       currencySymbolPosition: getCurrencySymbolPosition(
@@ -117,7 +109,7 @@ export async function loadUserPreferencesForFormulas({
     const currency = DEFAULT_CURRENCY;
     return {
       currency,
-      ...getFormulaNumberSettings(locale),
+      numberFormat: detectNumberFormat(locale),
       decimalPlaces: 2,
       locale,
       currencySymbolPosition: getCurrencySymbolPosition(currency),

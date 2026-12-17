@@ -53,8 +53,6 @@ export type UserPreferences = {
   currency: Currency;
   numberFormat: NumberFormats;
   decimalPlaces: number;
-  thousandsSeparator: string;
-  decimalSeparator: string;
   locale: string;
   currencySymbolPosition: CurrencySymbolPosition;
   currencySpaceBetweenAmountAndSymbol: boolean;
@@ -77,8 +75,6 @@ function getUserPreferences(): UserPreferences {
       currency: getCurrency('USD'),
       numberFormat: 'comma-dot',
       decimalPlaces: 2,
-      thousandsSeparator: ',',
-      decimalSeparator: '.',
       locale: 'en-US',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
@@ -317,8 +313,8 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
         return getNumberFormat({
           format: prefs.numberFormat,
           decimalPlaces: decimals ?? prefs.decimalPlaces,
-          thousandsSeparator: thousandsSeparator ?? prefs.thousandsSeparator,
-          decimalSeparator: decimalSeparator ?? prefs.decimalSeparator,
+          thousandsSeparator,
+          decimalSeparator,
         }).formatter.format(num);
       },
     );
@@ -349,8 +345,8 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
           amount: getNumberFormat({
             format: prefs.numberFormat,
             decimalPlaces: decimals ?? prefs.currency.decimalPlaces,
-            thousandsSeparator: thousandsSeparator ?? prefs.thousandsSeparator,
-            decimalSeparator: decimalSeparator ?? prefs.decimalSeparator,
+            thousandsSeparator,
+            decimalSeparator,
           }).formatter.format(num),
           currencySymbol: currencySymbol ?? prefs.currency.symbol,
           currencySymbolPosition: isCurrencySymbolPosition(
