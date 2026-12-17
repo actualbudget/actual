@@ -1,4 +1,4 @@
-import { clampChroma, formatHex, wcagContrast } from 'culori';
+import { clampChroma, converter, formatHex, wcagContrast } from 'culori';
 
 import { colors } from './colors';
 import {
@@ -166,6 +166,22 @@ describe('deriveStatus', () => {
     );
     expect(wcagContrast(onDark.fillSubtle, '#ffffff')).toBeGreaterThan(
       wcagContrast(onDark.fill, '#ffffff'),
+    );
+  });
+
+  it('moves a yellow fill towards orange on a dark table', () => {
+    const hueOf = (color: string) => converter('oklch')(color)?.h ?? 0;
+    const yellow = '#f5e35d';
+    const green = '#27ab83';
+    const fillOf = (color: string, theme: ThemeName) =>
+      deriveStatus(color, surfacesOf(theme)).fill;
+
+    expect(hueOf(fillOf(yellow, 'dark'))).toBeLessThan(hueOf(yellow) - 20);
+    expect(
+      Math.abs(hueOf(fillOf(yellow, 'light')) - hueOf(yellow)),
+    ).toBeLessThan(5);
+    expect(Math.abs(hueOf(fillOf(green, 'dark')) - hueOf(green))).toBeLessThan(
+      5,
     );
   });
 

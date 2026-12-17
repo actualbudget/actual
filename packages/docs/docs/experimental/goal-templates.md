@@ -6,6 +6,10 @@
 All functionality described here may not be available in the latest stable release. See [Experimental Features](./index.md) for instructions to enable experimental features. Use the `nightly` images for the latest implementation.
 :::
 
+:::caution
+[Budget automations](./budget-automation.md) are the default way to set up templates. Templates written in category notes are moved to automations when you open your budget, and the template lines are removed from the notes. A category with a line that cannot be read keeps running from its notes. A template line added to the notes of a category that already uses automations is ignored, so edit the automation instead. Text-based templates are deprecated and will be removed in a future release.
+:::
+
 Budget templates allow you to automate your budgeting step every month.
 For example, a template like `#template 100` in a Food category will automatically budget $ 100 in your Food category when templates are run.
 With budget templates there is no need to manually fill in each category each month.

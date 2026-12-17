@@ -20,22 +20,43 @@ export async function uniqueBudgetName(
   return newName;
 }
 
-export async function validateBudgetName(
-  name: string,
-): Promise<{ valid: boolean; message?: string }> {
+type BudgetNameProblem = 'blank' | 'too-long' | 'taken';
+
+export async function validateBudgetName(name: string): Promise<{
+  valid: boolean;
+  message?: string;
+  /** What is wrong with the name, for a caller that words it itself. */
+  reason?: BudgetNameProblem;
+  /** With a name that is taken: one close to it that is free. */
+  suggestedName?: string;
+}> {
   const trimmedName = name.trim();
   const uniqueName = await uniqueBudgetName(trimmedName);
   let message: string | null = null;
+  let reason: BudgetNameProblem | null = null;
 
-  if (trimmedName === '') message = 'Budget name cannot be blank';
+  if (trimmedName === '') {
+    message = 'Budget name cannot be blank';
+    reason = 'blank';
+  }
   if (trimmedName.length > 100) {
     message = 'Budget name is too long (max length 100)';
+    reason = 'too-long';
   }
   if (uniqueName !== trimmedName) {
     message = `"${name}" already exists, try "${uniqueName}" instead`;
+    reason = 'taken';
   }
 
-  return message ? { valid: false, message } : { valid: true };
+  if (message == null || reason == null) {
+    return { valid: true };
+  }
+  return {
+    valid: false,
+    message,
+    reason,
+    ...(reason === 'taken' ? { suggestedName: uniqueName } : {}),
+  };
 }
 
 export async function idFromBudgetName(name: string): Promise<string> {

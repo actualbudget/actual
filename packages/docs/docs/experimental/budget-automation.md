@@ -25,13 +25,29 @@ Here are a few examples of what you can do, all with a single click!
 
 ## Notes Templates & UI Migration
 
-For any given category, there is one source of truth for Budget automations, either the UI or the notes, not both.
+Budget automations are the default way to set up templates. For any given category, there is one source of truth, either the automations or the notes, not both.
 
-If you have a notes template, the first time you open the UI (pie chart icon) you will be presented with migration automation(s). Click to show the original notes templates at the top of the form for comparison.
+### Automatic Migration
 
-<img width="960" alt="The automations dialog for Clothing with the imported notes template shown at the top" src="/img/experimental/budget-automation-migration@2x.webp" />
+Templates written in category notes are moved to automations when you open your budget with **Goal templates** enabled.
 
-Make any changes you feel are needed, then _Save_ the form to complete the migration. The notes can now be deleted. Once you have migrated to UI based automations, adding new ones to the notes will no longer work. To revert back to using notes, you'll need to click **Un-migrate to text notes** in the bottom left of the UI modal.
+1. Each `#template`, `#goal` and `#cleanup` line is turned into an automation on its category.
+2. Those lines are removed from the category notes. Text written directly above a template line becomes the [note](#automation-notes) on that automation. The rest of the note is left as it is.
+3. A notification lists the categories that were moved.
+
+The amounts that get budgeted do not change.
+
+### Categories That Are Not Moved
+
+A category is left on its notes when one of its lines cannot be read, for example a mistyped template or a schedule name that matches no schedule or more than one. A notification lists each of these categories with the line that needs fixing.
+
+Fix the line in the category notes. The category is moved the next time you open your budget.
+
+### Template Lines in Notes
+
+Text-based templates are deprecated and will be removed in a future release.
+
+Template lines added to the notes of a category that uses automations are ignored. **Check templates** in the budget month menu lists any such lines.
 
 ---
 

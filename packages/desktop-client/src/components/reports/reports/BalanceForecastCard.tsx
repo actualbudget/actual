@@ -365,6 +365,7 @@ export function BalanceForecastCard({
                     {showsTodayReferenceLine && (
                       <ReferenceLine
                         x={todayReferenceDate}
+                        ifOverflow="visible"
                         stroke={theme.reportsBlue}
                         strokeDasharray="4 4"
                       />

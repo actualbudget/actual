@@ -37,10 +37,11 @@ import {
   parseDate,
   subDays,
 } from '#shared/months';
-import { q } from '#shared/query';
+import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
+import { escapeLikePattern } from '#shared/unicodeLike';
 import { fastSetMerge, partitionByField } from '#shared/util';
 import type {
   RuleActionEntity,
@@ -577,6 +578,19 @@ export function conditionsToAQL(
       field = 'category.group';
     } else if (field === 'account_group') {
       field = 'account.account_group_id';
+    }
+
+    if (
+      ['contains', 'doesNotContain'].includes(op) &&
+      typeof value === 'string'
+    ) {
+      value = escapeLikePattern(value);
+    }
+
+    // Tag conditions build their own regex from the value.
+    if (!['hasTags', 'hasAnyTag'].includes(op)) {
+      const escape = v => (typeof v === 'string' ? escapeAqlString(v) : v);
+      value = Array.isArray(value) ? value.map(escape) : escape(value);
     }
 
     const apply = (field, aqlOp, value) => {

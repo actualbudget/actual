@@ -18,6 +18,8 @@ import {
   closeDatabase,
   execQuery,
   exportDatabase,
+  forgetUnreachableSqliteFiles,
+  getOpfsError,
   init,
   openDatabase,
   prepare,
@@ -612,6 +614,53 @@ describe('sqlite-wasm engine', () => {
       await vi.waitFor(() => expect(heldLocks).toBe(0));
     } finally {
       Reflect.deleteProperty(navigator, 'locks');
+      await initWasmEngine();
+    }
+  });
+
+  it('keeps what the browser said when it refused OPFS, and gives up a budget held there when asked', async () => {
+    const wasmBinary = readSqliteWasm();
+    const path = '/documents/Actual/a/db.sqlite';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => null);
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: {
+        getDirectory: async () => {
+          throw new DOMException(
+            'Security error when calling GetDirectory',
+            'SecurityError',
+          );
+        },
+      },
+    });
+    try {
+      await resetIndexedDb();
+      await putSqliteFileRow({ filepath: path, contents: '', storage: 'opfs' });
+      expect(await init({ storage: 'opfs', wasmBinary })).toBe('memory-idb');
+      expect(getOpfsError()).toBe(
+        'SecurityError: Security error when calling GetDirectory',
+      );
+
+      await expect(openDatabase(path)).rejects.toMatchObject({
+        code: 'opfs-unavailable',
+      });
+      await forgetUnreachableSqliteFiles([path]);
+      // Nothing is left to refuse: the path opens as a new, empty database
+      closeDatabase(await openDatabase(path));
+    } finally {
+      Reflect.deleteProperty(navigator, 'storage');
+      warn.mockRestore();
+      await initWasmEngine();
+    }
+
+    // Nothing to report once the browser offers it
+    try {
+      await withOpfsSyncAccess(async () => {
+        await resetIndexedDb();
+        expect(await init({ storage: 'opfs', wasmBinary })).toBe('opfs');
+        expect(getOpfsError()).toBeNull();
+      });
+    } finally {
       await initWasmEngine();
     }
   });

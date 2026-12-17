@@ -151,7 +151,16 @@ async function getLoginMethods() {
   return { error: 'internal' };
 }
 
-async function getUser() {
+async function getUser({
+  timeout,
+}: {
+  /**
+   * How long the server is given to answer, in milliseconds. A caller that
+   * cannot wait on a server that never answers gives one: the request is
+   * dropped when the time is up, and the server taken to be out of reach.
+   */
+  timeout?: number;
+} = {}) {
   const serverConfig = getServer();
   if (!serverConfig) {
     if (!(await asyncStorage.getItem('did-bootstrap'))) {
@@ -171,6 +180,7 @@ async function getUser() {
       headers: {
         'X-ACTUAL-TOKEN': userToken,
       },
+      signal: timeout != null ? AbortSignal.timeout(timeout) : undefined,
     });
     let tokenExpired = false;
     const {
@@ -182,6 +192,7 @@ async function getUser() {
         userId = null,
         displayName = null,
         loginMethod = null,
+        passwordNeedsUpgrade = false,
         prefs: serverPrefs,
       } = {},
     } = JSON.parse(res) || {};
@@ -203,6 +214,7 @@ async function getUser() {
       userId,
       displayName,
       loginMethod,
+      passwordNeedsUpgrade,
       tokenExpired,
       serverPrefs,
     };

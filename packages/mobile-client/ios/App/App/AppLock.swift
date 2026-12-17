@@ -2,8 +2,9 @@ import LocalAuthentication
 import UIKit
 
 // Optional lock that asks for Face ID, Touch ID or the device passcode before
-// the app can be used: at launch and every time it returns from the
-// background. The setting lives in UserDefaults rather than in the web app's
+// the app can be used: at launch and when it returns from the background
+// after more than a couple of minutes away, so that hopping to another app
+// and back does not ask again. The setting lives in UserDefaults rather than in the web app's
 // storage so the lock is enforced here, before any of the web app is shown.
 //
 // While the lock is turned on the app is also covered whenever it is not
@@ -13,6 +14,8 @@ final class AppLock {
     static let shared = AppLock()
 
     private static let enabledKey = "appLockEnabled"
+    // How long the app can be in the background before it locks.
+    private static let gracePeriodNanoseconds: UInt64 = 2 * 60 * 1_000_000_000
 
     private var coverWindow: UIWindow?
     private var isLocked = false
@@ -25,6 +28,9 @@ final class AppLock {
     // Counts the times the app was locked, so that the answer to a prompt
     // from before the latest lock cannot unlock it.
     private var lockGeneration = 0
+    // On the clock that keeps running while the device sleeps and that
+    // changing the date does not move.
+    private var backgroundedAt: UInt64?
 
     private init() {}
 
@@ -107,11 +113,15 @@ final class AppLock {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
+        backgroundedAt = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)
         guard isEnabled else { return }
         // The keyboard is drawn above every window of the app, including the
         // cover, so it has to be put away.
         (scene as? UIWindowScene)?.windows.forEach { $0.endEditing(true) }
-        lock(in: scene)
+        // Asks again on return if the app was left while still locked.
+        if isLocked {
+            lock(in: scene)
+        }
     }
 
     private func lock(in scene: UIScene) {
@@ -122,6 +132,11 @@ final class AppLock {
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
+        if let backgroundedAt, isEnabled, !isLocked,
+           clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) - backgroundedAt >= AppLock.gracePeriodNanoseconds {
+            lock(in: scene)
+        }
+        backgroundedAt = nil
         guard isLocked else {
             hideCover()
             return

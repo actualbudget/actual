@@ -26,6 +26,7 @@ export type {
 } from './types';
 export {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageLostError,
   StorageMigrationError,
   StorageUnavailableError,
@@ -76,6 +77,17 @@ export async function revertSqliteStorageToLegacy(
   _onlyPath?: string,
 ): Promise<void> {
   // Only the browser has a legacy storage layout
+}
+
+export function getOpfsError(): string | null {
+  // Only a browser can refuse its private file system
+  return null;
+}
+
+export async function forgetUnreachableSqliteFiles(
+  _paths: string[],
+): Promise<void> {
+  // Native sqlite files are always within reach
 }
 
 export async function hasMigratedSqliteFiles(

@@ -1,4 +1,5 @@
 import { getNormalisedString } from '#shared/normalisation';
+import { unescapeAqlString } from '#shared/query';
 import type { QueryState } from '#shared/query';
 
 // @ts-strict-ignore
@@ -465,9 +466,9 @@ function compileLiteral(value) {
   } else if (value instanceof Date) {
     return typed(nativeDateToInt(value), 'date', { literal: true });
   } else if (typeof value === 'string') {
-    // Allow user to escape $, and quote the string to make it a
+    // Allow user to escape $ and :, and quote the string to make it a
     // string literal in the output
-    value = value.replace(/\\\$/g, '$');
+    value = unescapeAqlString(value);
     return typed(value, 'string', { literal: true });
   } else if (typeof value === 'boolean') {
     return typed(value ? 1 : 0, 'boolean', { literal: true });
@@ -1024,7 +1025,7 @@ export function isAggregateQuery(queryState) {
 }
 
 // TODO: Type this based on schema/index
-type Schema = unknown;
+export type Schema = unknown;
 
 export type SchemaConfig = {
   tableViews?:

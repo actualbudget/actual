@@ -12,6 +12,10 @@ export const isPlaywright =
   typeof navigator !== 'undefined' &&
   navigator.userAgent.includes('playwright');
 
+// True in the Electron renderer (the desktop app's UI).
+export const isElectron: boolean =
+  typeof navigator !== 'undefined' && navigator.userAgent.includes('Electron');
+
 export const OS: 'windows' | 'mac' | 'linux' | 'unknown' = isWindows
   ? 'windows'
   : isMac

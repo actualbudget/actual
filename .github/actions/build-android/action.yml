@@ -1,0 +1,51 @@
+name: Build Android
+description: Build and verify a signed APK and AAB together
+
+inputs:
+  keystore-base64:
+    description: Base64-encoded signing keystore
+    required: true
+  keystore-password:
+    description: Keystore and key password
+    required: true
+
+outputs:
+  apk:
+    description: Signed APK path
+    value: packages/mobile-client/build/app-release-signed.apk
+  aab:
+    description: Signed AAB path
+    value: packages/mobile-client/build/app-release-signed.aab
+
+runs:
+  using: composite
+  steps:
+    - name: Set up environment
+      uses: ./.github/actions/setup
+      with:
+        cache: 'false'
+
+    - name: Build mobile web app
+      shell: bash
+      run: yarn build:browser --mobile
+
+    - name: Build and verify signed Android release
+      shell: bash
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ inputs.keystore-base64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore-password }}
+        ANDROID_KEY_ALIAS: actual
+        ANDROID_KEY_PASSWORD: ${{ inputs.keystore-password }}
+      run: |
+        umask 077
+        export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/actual-android-upload.jks"
+        trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+        printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+        export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+        # Compute once for both artifacts, with the same minute precision as iOS.
+        export ANDROID_VERSION_CODE=$(( $(date -u +%s) / 60 ))
+        # The AAB command uses SHA-256 after cap build's SHA-1 signing.
+        # Related upstream issue: https://github.com/ionic-team/capacitor/issues/8428
+        yarn workspace mobile-client release:android
+        apksigner verify packages/mobile-client/build/app-release-signed.apk
+        jarsigner -verify -strict -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD packages/mobile-client/build/app-release-signed.aab "$ANDROID_KEY_ALIAS"

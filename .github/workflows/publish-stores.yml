@@ -2,9 +2,11 @@ name: Publish stores
 
 # Publishes the apps to the app stores, one parallel job per store.
 #
-# - iOS, Android and Mac App Store are built from source. The nightly run
+# - iOS and Mac App Store are built from source. The nightly run
 #   uploads a test build from master; a published release also publishes the
 #   build to the store.
+# - Android builds from source for nightly/manual runs; published releases
+#   reuse the signed bundle attached by release-builds.yml.
 # - Flathub and Microsoft Store republish the assets of a published release.
 #
 # All secrets live in the `release` environment; each job documents its own.
@@ -86,6 +88,24 @@ jobs:
         with:
           # Avoid restoring potentially poisoned caches in release jobs.
           cache: 'false'
+
+      # App Store Connect closes a version for new builds once it is approved,
+      # so test builds move on to the next version after the current one is released.
+      - name: Use the next version once the current one is released
+        if: github.ref_type != 'tag'
+        env:
+          PACKAGE_JSON: packages/mobile-client/package.json
+        run: |
+          VERSION="$(jq -r .version "$PACKAGE_JSON")"
+          STATUS=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null || STATUS=$?
+          if [ "$STATUS" -eq 0 ]; then
+            yarn workspace @actual-app/ci-actions tsx bin/get-next-package-version.ts \
+              --package-json "./$PACKAGE_JSON" --type monthly --update
+          elif [ "$STATUS" -ne 2 ]; then
+            echo "::error::Could not check whether v$VERSION is released"
+            exit 1
+          fi
 
       # Build before any signing material lands on the runner.
       - name: Build web app
@@ -215,14 +235,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up environment
-        uses: ./.github/actions/setup
-        with:
-          cache: 'false'
-
-      - name: Build mobile web app
-        run: yarn build:browser --mobile
-
       # Secrets (all in the `release` environment):
       #
       # - ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD: a signing
@@ -232,33 +244,35 @@ jobs:
       #   Press Enter at the key-password prompt to reuse the keystore password.
       #   The secret is `base64 -i actual-android.jks` and the keystore password.
       #   Back up the key securely and supply it when enrolling in Play App Signing.
-      - name: Build and verify signed Android release
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: actual
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          umask 077
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/actual-android-upload.jks"
-          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
-          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
-          # Compute once for both artifacts, with the same minute precision as iOS.
-          export ANDROID_VERSION_CODE=$(( $(date -u +%s) / 60 ))
-          # The AAB command uses SHA-256 after cap build's SHA-1 signing.
-          # Related upstream issue: https://github.com/ionic-team/capacitor/issues/8428
-          yarn workspace mobile-client release:android
-          apksigner verify packages/mobile-client/build/app-release-signed.apk
-          jarsigner -verify -strict -keystore "$ANDROID_KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD packages/mobile-client/build/app-release-signed.aab "$ANDROID_KEY_ALIAS"
+      - name: Build Android
+        if: github.event_name != 'release'
+        uses: ./.github/actions/build-android
+        with:
+          keystore-base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore-password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
       - name: Upload signed Android artifacts
+        if: github.event_name != 'release'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: actual-android-release
           path: |
             packages/mobile-client/build/app-release-signed.apk
             packages/mobile-client/build/app-release-signed.aab
+
+      - name: Download signed AAB from GitHub release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! gh release download "$TAG" --pattern Actual-android.aab --dir "$RUNNER_TEMP/release-android"; then
+            echo "::error::Could not download Actual-android.aab from $TAG. Complete the Android release build before publishing; no replacement bundle will be built."
+            exit 1
+          fi
+          mkdir -p packages/mobile-client/build
+          cp "$RUNNER_TEMP/release-android/Actual-android.aab" packages/mobile-client/build/app-release-signed.aab
 
       - name: Install Fastlane
         run: |
@@ -351,6 +365,24 @@ jobs:
         with:
           # Avoid restoring potentially poisoned caches in release jobs.
           cache: 'false'
+
+      # App Store Connect closes a version for new builds once it is approved,
+      # so test builds move on to the next version after the current one is released.
+      - name: Use the next version once the current one is released
+        if: github.ref_type != 'tag'
+        env:
+          PACKAGE_JSON: packages/desktop-electron/package.json
+        run: |
+          VERSION="$(jq -r .version "$PACKAGE_JSON")"
+          STATUS=0
+          git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null || STATUS=$?
+          if [ "$STATUS" -eq 0 ]; then
+            yarn workspace @actual-app/ci-actions tsx bin/get-next-package-version.ts \
+              --package-json "./$PACKAGE_JSON" --type monthly --update
+          elif [ "$STATUS" -ne 2 ]; then
+            echo "::error::Could not check whether v$VERSION is released"
+            exit 1
+          fi
 
       # Build before any signing material lands on the runner.
       - name: Build web app and Electron sources

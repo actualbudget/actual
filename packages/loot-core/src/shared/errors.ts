@@ -149,6 +149,8 @@ export function getTestKeyError({ reason }: ErrorWithMeta) {
       return 'This file is encrypted with an old unsupported key style. Recreate the key on a device where the file is available, or use an older version of Actual to download it.';
     case 'decrypt-failure':
       return 'Unable to decrypt file with this password. Please try again.';
+    case 'unsupported-key':
+      return 'This file is encrypted with a key this version of Actual does not support. Update Actual and try again.';
     default:
       return 'Something went wrong trying to create a key, sorry! Visit https://actualbudget.org/contact/ for support.';
   }
@@ -167,6 +169,8 @@ export function getSyncError(error: string, id: string, meta?: unknown) {
     return `Moving budget "${id}" to the new browser storage failed. Nothing was deleted; open the budget again to retry.`;
   } else if (error === 'storage-unavailable') {
     return `Budget "${id}" is in storage this browser cannot reach right now. Nothing was deleted; reload the page and try again.`;
+  } else if (error === 'opfs-unavailable') {
+    return `This browser is not letting Actual use its private file system, where budget "${id}" is kept. Nothing was deleted. Restarting the browser may fix it; otherwise delete this copy and download the budget again.`;
   } else if (error === 'storage-lost') {
     return `This browser no longer has the local copy of budget "${id}". Browsers can discard it, mostly in private windows. Delete this copy and download the budget again, or restore it from a backup.`;
   } else if (error === 'clock-drift') {

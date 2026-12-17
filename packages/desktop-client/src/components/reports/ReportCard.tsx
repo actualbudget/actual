@@ -30,6 +30,9 @@ type ReportCardProps = {
   style?: CSSProperties;
   onRename?: () => void;
   contextMenuTriggerRef?: RefObject<HTMLDivElement | null>;
+  // Render the content even before the card has scrolled into view, for
+  // content that other cards depend on
+  shouldRenderOffscreen?: boolean;
 };
 
 export function ReportCard({
@@ -42,6 +45,7 @@ export function ReportCard({
   style,
   onRename,
   contextMenuTriggerRef,
+  shouldRenderOffscreen = false,
 }: ReportCardProps) {
   // The card element is tracked as state (through a callback ref) so the
   // viewport observer follows it when it is remounted, which happens when
@@ -106,7 +110,7 @@ export function ReportCard({
       {/* we render the content only if it is in the viewport
       this reduces the amount of concurrent server api calls and thus
       has a better performance */}
-      {isInViewport || hasRendered ? children : null}
+      {isInViewport || hasRendered || shouldRenderOffscreen ? children : null}
     </View>
   );
 

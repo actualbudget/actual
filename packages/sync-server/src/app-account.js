@@ -18,6 +18,7 @@ import {
   changePassword,
   isValidPassword,
   loginWithPassword,
+  passwordNeedsRehash,
 } from './accounts/password';
 import { errorMiddleware, requestLoggerMiddleware } from './util/middlewares';
 import { validateBudgetSession } from './util/validate-budget-session';
@@ -236,6 +237,10 @@ app.get('/validate', (req, res) => {
         userId: session?.user_id,
         displayName: user?.display_name,
         loginMethod: session?.auth_method,
+        // Logging in with the password again is what upgrades it, so this
+        // only concerns sessions that were opened with it
+        passwordNeedsUpgrade:
+          session.auth_method === 'password' && passwordNeedsRehash(),
         prefs: getServerPrefs(),
       },
     });

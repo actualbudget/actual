@@ -19,8 +19,8 @@ import {
 } from './absurd-migration';
 import {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageMigrationError,
-  StorageUnavailableError,
 } from './errors';
 import {
   deleteSqliteFileRow,
@@ -175,9 +175,7 @@ export function createMemoryIdbStore({
   // reach: never shadow them with an empty database, or take them over
   function assertNotInOpfs(path: string, row: Data | undefined) {
     if (row?.storage === 'opfs') {
-      throw new StorageUnavailableError(
-        `${path} is stored in OPFS, which is not available here`,
-      );
+      throw new OpfsUnavailableError(path);
     }
   }
 
@@ -519,6 +517,24 @@ export function createMemoryIdbStore({
         unsaved.delete(path);
       } finally {
         releaseLock();
+      }
+    },
+
+    // The pool is out of reach from here, so only the row goes: the budget
+    // leaves this device's list and can be downloaded again, and its bytes
+    // stay in the pool until a file of that name is written over them. Under
+    // the budget lock, which a worker that does have the pool open holds
+    async forgetUnreachableFiles(paths) {
+      for (const path of paths) {
+        const releaseLock = await lockBudget(path);
+        try {
+          const row = await getSqliteFileRow(path);
+          if (row?.storage === 'opfs') {
+            await deleteSqliteFileRow(path);
+          }
+        } finally {
+          releaseLock();
+        }
       }
     },
 

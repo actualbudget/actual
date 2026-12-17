@@ -26,10 +26,13 @@ export type {
 } from './types';
 export {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageLostError,
   StorageMigrationError,
   StorageUnavailableError,
 } from './storage/errors';
+// What the browser said when it refused OPFS to this worker, if it did
+export { getOpfsError } from './storage/config';
 // Whether anything lives in the new storage, which the legacy engine
 // cannot read
 export { hasMigratedSqliteFiles } from './storage/files-store';
@@ -177,6 +180,17 @@ export async function revertSqliteStorageToLegacy(
 ): Promise<void> {
   if (activeBackend !== 'legacy') {
     await revertToLegacy(onlyPath);
+  }
+}
+
+// Give up sqlite files kept in storage this worker cannot reach (an OPFS
+// pool, seen from the fallback) without touching that storage: their
+// records go, so the budget can be removed from this device
+export async function forgetUnreachableSqliteFiles(
+  paths: string[],
+): Promise<void> {
+  if (activeBackend !== 'legacy') {
+    await getSqliteStore().forgetUnreachableFiles?.(paths);
   }
 }
 
