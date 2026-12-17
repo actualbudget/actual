@@ -1,8 +1,6 @@
 import { detectNumberFormat } from '@actual-app/core/shared/util';
 import type { NumberFormats } from '@actual-app/core/shared/util';
 
-export { detectNumberFormat };
-
 export const dateFormats = [
   { value: 'MM/dd/yyyy', label: 'MM/DD/YYYY' },
   { value: 'dd/MM/yyyy', label: 'DD/MM/YYYY' },
