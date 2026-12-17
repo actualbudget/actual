@@ -38,6 +38,16 @@ type Actual = {
    * afterwards for the change to take effect.
    */
   setDocumentDir: (directory: string) => Promise<void>;
+  /**
+   * Desktop app only. The SHA-256 fingerprint of the certificate of the server
+   * at `url` if the app refuses it, or null if it does not.
+   */
+  getRejectedServerCertificate?: (url: string) => Promise<string | null>;
+  /**
+   * Desktop app only. Accepts that certificate, and only that one, for the
+   * server at `url`.
+   */
+  trustServerCertificate?: (url: string, fingerprint: string) => Promise<void>;
   applyAppUpdate: () => Promise<void>;
   ipcConnect: (callback: (client: IpcClient) => void) => void;
   getServerSocket: () => Promise<Worker | null>;

@@ -119,7 +119,7 @@ export function WelcomeScreen() {
           variant="primary"
           autoFocus={!isNarrowWidth}
           style={buttonStyle}
-          onPress={() => dispatch(createBudget({}))}
+          onPress={() => navigate('/new-budget')}
         >
           <Trans>Start budgeting</Trans>
         </Button>

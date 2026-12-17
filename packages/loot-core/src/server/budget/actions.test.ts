@@ -11,7 +11,9 @@ import {
   coverOverbudgeted,
   getCategoryWeeklyAverage,
   getSheetValue,
+  set12MonthAvg,
   set3MonthAvg,
+  set6MonthAvg,
   setBudget,
   setCategoryCarryover,
   setGroupNMonthAvg,
@@ -210,6 +212,29 @@ describe('set budget average', () => {
     await sheet.waitOnSpreadsheet();
 
     expect(await getSheetValue('budget202404', 'budget-cat1')).toBe(600);
+  });
+
+  // The bulk handlers must not resolve before the averaged budgets have
+  // been written, so these assert on the database row immediately after
+  // awaiting the handler, without waiting for the spreadsheet.
+  it('sets a bulk 6 month average before resolving', async () => {
+    await set6MonthAvg({ month: '2024-04' });
+
+    const row = db.firstSync<{ amount: number }>(
+      'SELECT amount FROM zero_budgets WHERE month = ? AND category = ?',
+      [202404, 'cat1'],
+    );
+    expect(row?.amount).toBe(600);
+  });
+
+  it('sets a bulk 12 month average before resolving', async () => {
+    await set12MonthAvg({ month: '2024-04' });
+
+    const row = db.firstSync<{ amount: number }>(
+      'SELECT amount FROM zero_budgets WHERE month = ? AND category = ?',
+      [202404, 'cat1'],
+    );
+    expect(row?.amount).toBe(600);
   });
 
   it('sets a group 3 month average from complete months', async () => {

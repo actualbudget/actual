@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import type { InitialSyncedPrefs } from '@actual-app/core/server/budgetfiles/app';
 import type { RemoteFile } from '@actual-app/core/server/cloud-storage';
 import { getUnsafeZipMeta } from '@actual-app/core/shared/errors';
 import type { Budget } from '@actual-app/core/types/budget';
@@ -8,16 +9,22 @@ import { createSlice } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { t } from 'i18next';
 
-import { resetApp, setAppState } from '#app/appSlice';
+import { resetApp, resetSync, setAppState } from '#app/appSlice';
 import { closeModal, pushModal } from '#modals/modalsSlice';
+import {
+  addNotification,
+  removeNotification,
+} from '#notifications/notificationsSlice';
 import { loadGlobalPrefs, loadPrefs } from '#prefs/prefsSlice';
 import { createAppAsyncThunk } from '#redux';
 import { signOut } from '#users/usersSlice';
 import {
+  getCreateKeyError,
   getDownloadError,
   getOpfsUnavailableError,
   getSyncError,
   getUnsafeZipError,
+  getUserAccessErrors,
 } from '#util/error';
 
 const sliceName = 'budgetfiles';
@@ -50,8 +57,11 @@ export const loadRemoteFiles = createAppAsyncThunk(
 export const loadAllFiles = createAppAsyncThunk(
   `${sliceName}/loadAllFiles`,
   async (_, { dispatch, getState }) => {
-    const budgets = await send('get-budgets');
+    // The server's part first: it can be long in coming, and a budget may
+    // be made or deleted on this device meanwhile. Read after it, the
+    // device's part is as it stands when the two are put together
     const files = await send('get-remote-files');
+    const budgets = await send('get-budgets');
 
     dispatch(setAllFiles({ budgets, remoteFiles: files }));
 
@@ -177,17 +187,53 @@ export const deleteBudget = createAppAsyncThunk(
   },
 );
 
+// The id of the notice the store gives for any action that fails, as making
+// a budget does when the backend refuses it. The notice given here for that,
+// with more to say, goes by the same id: only one of the two shows
+const createBudgetFailureNoticeId = `${sliceName}/createBudget/rejected`;
+
+// How long the server gets to delete its copy of a budget that was taken
+// back, and to say that it is gone, in milliseconds
+const SERVER_TAKE_BACK_WAIT = 10_000;
+
 type CreateBudgetPayload = {
   testMode?: boolean;
   demoMode?: boolean;
+  budgetName?: string;
+  // Preferences the budget starts with, in place of the defaults
+  syncedPrefs?: InitialSyncedPrefs;
+  // Keep the budget on this device instead of uploading it to the server
+  isLocalOnly?: boolean;
+  // Gives the password that encrypts the budget end-to-end once it is on
+  // the server. Asked for when it is needed and not handed over as it is:
+  // what a thunk is given travels in the actions it dispatches, where any
+  // tool that reads those would find it
+  getEncryptionPassword?: () => string;
+  // On a multi-user server, the other users who may open the budget
+  userIdsWithAccess?: string[];
 };
 
 export const createBudget = createAppAsyncThunk(
   `${sliceName}/createBudget`,
   async (
-    { testMode = false, demoMode = false }: CreateBudgetPayload,
+    {
+      testMode = false,
+      demoMode = false,
+      budgetName,
+      syncedPrefs,
+      isLocalOnly = false,
+      getEncryptionPassword,
+      userIdsWithAccess = [],
+    }: CreateBudgetPayload,
     { dispatch },
   ) => {
+    const encryptionPassword = getEncryptionPassword?.();
+
+    // What was said of the last budget that could not be made is taken
+    // down. Left up, it would keep what goes wrong this time from being
+    // said: a notice is not shown twice under one id
+    dispatch(removeNotification({ id: createBudgetFailureNoticeId }));
+
     dispatch(
       setAppState({
         loadingText:
@@ -195,20 +241,322 @@ export const createBudget = createAppAsyncThunk(
       }),
     );
 
-    if (demoMode) {
-      await send('create-demo-budget');
-    } else {
-      await send('create-budget', { testMode });
+    async function showCreatedBudget() {
+      dispatch(closeModal());
+
+      await dispatch(loadAllFiles());
+      await dispatch(loadPrefs());
+
+      // Set the loadingText to null after we've loaded the budget prefs
+      // so that the existing manager page doesn't flash
+      dispatch(setAppState({ loadingText: null }));
     }
 
-    dispatch(closeModal());
+    // After a failure: whatever was made by then is listed, and opened if
+    // the backend has it open. Read from this device alone: the server, the
+    // likely cause of the failure, is not waited on, and its part of the
+    // list joins when it comes. The loading text goes even where this fails
+    // in turn, or it would stay up over a page that cannot be reached
+    async function showWhatWasMade() {
+      try {
+        dispatch(closeModal());
+        await dispatch(loadBudgets());
+        void dispatch(loadAllFiles());
+        await dispatch(loadPrefs());
+      } finally {
+        dispatch(setAppState({ loadingText: null }));
+      }
+    }
 
-    await dispatch(loadAllFiles());
-    await dispatch(loadPrefs());
+    // A request that fails outright; the store tells the user why
+    async function sendCreation<Result>(request: Promise<Result>) {
+      try {
+        return await request;
+      } catch (creationError) {
+        await showWhatWasMade();
+        throw creationError;
+      }
+    }
 
-    // Set the loadingText to null after we've loaded the budget prefs
-    // so that the existing manager page doesn't flash
-    dispatch(setAppState({ loadingText: null }));
+    // Says that there is no budget, and why. Under the id of the notice the
+    // store gives for the action that fails with it
+    function notifyNotCreated(message: string) {
+      dispatch(
+        addNotification({
+          notification: {
+            id: createBudgetFailureNoticeId,
+            type: 'error',
+            title: t('The budget could not be created'),
+            message,
+            sticky: true,
+          },
+        }),
+      );
+    }
+
+    {
+      const { error, id, cloudFileId } = await sendCreation(
+        demoMode
+          ? send('create-demo-budget')
+          : send('create-budget', {
+              testMode,
+              budgetName,
+              syncedPrefs,
+              isLocalOnly,
+              // A budget that is to be encrypted is of no use on this
+              // device alone: uploaded later, as it is by then, it would
+              // reach the server unencrypted
+              isUploadRequired: Boolean(encryptionPassword),
+            }),
+      );
+
+      if (error) {
+        const describedName = budgetName ?? t('the new budget');
+        let message: string;
+        if (error === 'opfs-unavailable') {
+          message = await describeOpfsUnavailable(describedName);
+        } else if (error === 'upload-failed') {
+          message = t(
+            'It could not be uploaded to the server, so it could not be ' +
+              'encrypted, and nothing was created. Try again once the ' +
+              'server can be reached, or untick encryption to create the ' +
+              'budget without it.',
+          );
+        } else if (error === 'upload-failed-budget-left') {
+          message = t(
+            'It could not be uploaded to the server, so it could not be ' +
+              'encrypted. What was made of it is still on this device, ' +
+              'without encryption: delete it from the list of files ' +
+              'before you try again.',
+          );
+        } else {
+          message = getSyncError(error, describedName);
+        }
+        // What was made of the budget before it failed is still on this
+        // device, and holds on to its name. Listed, it is there to be seen
+        // and deleted. Read from the device alone: the server, which may be
+        // the reason for the failure, is not waited on
+        await dispatch(loadBudgets());
+        dispatch(setAppState({ loadingText: null }));
+        notifyNotCreated(message);
+        throw new Error(message);
+      }
+
+      // Takes back a budget that was to be encrypted and has no key to be
+      // encrypted with. Kept, it would open and sync like any other, and
+      // what is entered into it would reach the server unencrypted. Says
+      // whether it is gone from this device
+      let isBudgetTakenBack = false;
+      async function takeBackBudget() {
+        try {
+          await send('close-budget');
+          // The copy on this device alone, which is the one that would go
+          // on to sync. Removing it needs no word from the server, the
+          // likely cause of the failure
+          isBudgetTakenBack = (await send('delete-budget', { id })) === 'ok';
+        } catch {
+          isBudgetTakenBack = false;
+        }
+        return isBudgetTakenBack;
+      }
+
+      // Has the server delete its copy of a budget that is gone from this
+      // device. Says whether it is gone from there too, which is not known
+      // of a server that fails, or does not answer in time
+      async function takeBackServerCopy() {
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
+        const isGoneFromServer = await Promise.race([
+          (async () => {
+            await send('delete-budget', { cloudFileId });
+            const remoteFiles = await send('get-remote-files');
+            return (
+              remoteFiles != null &&
+              !remoteFiles.some(
+                file => file.fileId === cloudFileId && !file.deleted,
+              )
+            );
+          })().catch(() => false),
+          new Promise<boolean>(resolve => {
+            timeoutId = setTimeout(() => resolve(false), SERVER_TAKE_BACK_WAIT);
+          }),
+        ]);
+        clearTimeout(timeoutId);
+        return isGoneFromServer;
+      }
+
+      // What to say of a budget that was taken back for the given reason
+      async function describeTakenBackBudget(reason: string) {
+        const isGoneFromServer = await takeBackServerCopy();
+        return (
+          reason +
+          ' ' +
+          t(
+            'The budget was not created. Try again, or untick encryption ' +
+              'to create the budget without it.',
+          ) +
+          (isGoneFromServer
+            ? ''
+            : ' ' +
+              t(
+                'An empty copy of it may be left on the server, which you ' +
+                  'can delete from the list of files.',
+              ))
+        );
+      }
+
+      // The server-side choices need the budget to be on the server, and
+      // are made before the budget opens so that it opens as it was asked for
+      const hasEncryption = Boolean(encryptionPassword);
+      const hasUserAccess = userIdsWithAccess.length > 0;
+      try {
+        if (cloudFileId) {
+          // Sharing waits on the encryption that was asked for with it. A
+          // budget whose encryption failed is on the server without it, or
+          // not there in full: nobody is let into that unasked
+          let isSharingWithheld = false;
+          if (encryptionPassword) {
+            const { error: keyError } = await send('key-make', {
+              password: encryptionPassword,
+            });
+            if (keyError) {
+              isSharingWithheld = true;
+              const sharingNote = hasUserAccess
+                ? ' ' +
+                  t(
+                    'It was not shared with anyone either. You can share ' +
+                      'it from the user menu, under User access.',
+                  )
+                : '';
+              // The key is saved before the budget is uploaded again, and
+              // both steps fail for the same reasons. The budget tells
+              // which of them it was
+              const prefsAfterKey = await send('load-prefs');
+              const hasSavedKey = Boolean(prefsAfterKey?.encryptKeyId);
+              if (!hasSavedKey && (await takeBackBudget())) {
+                const message = await describeTakenBackBudget(
+                  getCreateKeyError(keyError),
+                );
+                notifyNotCreated(message);
+                throw new Error(message);
+              }
+              // With its key saved the budget is encrypted from here on,
+              // and only its upload is owed. Without one, it is still
+              // there only where it could not be taken back
+              dispatch(
+                addNotification({
+                  notification: hasSavedKey
+                    ? {
+                        // The id of the notice a sync gives for a budget in
+                        // this state, so that only one of the two shows
+                        id: 'upload-file',
+                        type: 'warning',
+                        title: t('The encrypted budget was not uploaded'),
+                        message:
+                          t(
+                            'The encryption key was saved, but the upload ' +
+                              'did not finish.',
+                          ) +
+                          ' ' +
+                          getCreateKeyError(keyError) +
+                          ' ' +
+                          t('Upload the budget to start syncing it.') +
+                          sharingNote,
+                        sticky: true,
+                        button: {
+                          title: t('Upload'),
+                          // Uploads with the saved key, and gives the budget
+                          // the sync group it was left without
+                          action: () => {
+                            void dispatch(resetSync());
+                          },
+                        },
+                      }
+                    : {
+                        type: 'warning',
+                        title: t('The budget was created without encryption'),
+                        message:
+                          getCreateKeyError(keyError) +
+                          ' ' +
+                          t('You can enable encryption in the settings.') +
+                          sharingNote,
+                        sticky: true,
+                      },
+                }),
+              );
+            }
+          }
+
+          const accessErrors = new Set<string>();
+          const userIdsToShareWith = isSharingWithheld ? [] : userIdsWithAccess;
+          for (const userId of userIdsToShareWith) {
+            const result = await send('access-add', {
+              fileId: cloudFileId,
+              userId,
+            });
+            if (result == null) {
+              accessErrors.add('unauthorized');
+            } else if ('error' in result && result.error) {
+              accessErrors.add(result.error);
+            }
+          }
+          if (accessErrors.size > 0) {
+            dispatch(
+              addNotification({
+                notification: {
+                  type: 'warning',
+                  title: t('The budget could not be shared with everyone'),
+                  message:
+                    [...accessErrors].map(getUserAccessErrors).join(' ') +
+                    ' ' +
+                    t(
+                      'You can share it from the user menu, under User access.',
+                    ),
+                  sticky: true,
+                },
+              }),
+            );
+          }
+        } else if (!isLocalOnly && (hasEncryption || hasUserAccess)) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'warning',
+                title: t('The budget is only on this device'),
+                message: t(
+                  'It could not be uploaded to the server, so it was not ' +
+                    'encrypted or shared. You can set these up once it has ' +
+                    'been uploaded.',
+                ),
+                sticky: true,
+              },
+            }),
+          );
+        }
+      } catch (serverChoiceError) {
+        // A request that failed outright. Where it left a budget that was
+        // to be encrypted without its key, the budget is taken back like
+        // one whose key could not be made
+        if (encryptionPassword && !isBudgetTakenBack) {
+          const prefsAfterFailure = await send('load-prefs').catch(() => null);
+          if (!prefsAfterFailure?.encryptKeyId && (await takeBackBudget())) {
+            notifyNotCreated(
+              await describeTakenBackBudget(
+                serverChoiceError instanceof Error
+                  ? serverChoiceError.message
+                  : String(serverChoiceError),
+              ),
+            );
+          }
+        }
+        // What is left of the budget is listed, and opened where the
+        // backend still has it open. The store tells the user what went
+        // wrong
+        await showWhatWasMade();
+        throw serverChoiceError;
+      }
+    }
+
+    await showCreatedBudget();
   },
 );
 

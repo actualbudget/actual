@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { getClock, merkle, serializeClock, Timestamp } from '@actual-app/crdt';
 
 import * as db from '#server/db';
@@ -15,7 +14,11 @@ export function rebuildMerkleHash(): {
   let trie = merkle.emptyTrie();
 
   for (let i = 0; i < rows.length; i++) {
-    trie = merkle.insert(trie, Timestamp.parse(rows[i].timestamp));
+    const timestamp = Timestamp.parse(rows[i].timestamp);
+    if (!timestamp) {
+      throw new Timestamp.InvalidError(rows[i].timestamp);
+    }
+    trie = merkle.insert(trie, timestamp);
   }
 
   return {

@@ -43,6 +43,7 @@
       "entry": [
         "bin/*.mjs",
         "globals.ts",
+        "i18next.config.ts",
         "src/globals.ts",
         "src/build-shims.js",
       ],
