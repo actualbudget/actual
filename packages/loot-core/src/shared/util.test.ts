@@ -3,12 +3,23 @@ import {
   getNumberFormat,
   integerToCurrencyWithDecimal,
   looselyParseAmount,
+  numberFormats,
+  parseNumberFormat,
   setNumberFormat,
   stringToInteger,
   titleFirst,
 } from './util';
 
 describe('utility functions', () => {
+  test('accepts each number format once and falls back for unknown values', () => {
+    const values = numberFormats.map(({ value }) => value);
+    expect(new Set(values).size).toBe(values.length);
+    for (const format of values) {
+      expect(parseNumberFormat({ format }).format).toBe(format);
+    }
+    expect(parseNumberFormat({ format: 'unknown' }).format).toBe('comma-dot');
+  });
+
   test('looseParseAmount works with basic numbers', () => {
     // Parsing is currently limited to 1,2 decimal places or 5-9.
     // Ignoring 3 places removes the possibility of improper parse

@@ -12,7 +12,7 @@ import type { ProcedureAst } from 'hyperformula/typings/parser';
 
 import { getCurrency } from '#shared/currencies';
 import type { Currency } from '#shared/currencies';
-import { integerToAmount } from '#shared/util';
+import { getNumberFormat, integerToAmount } from '#shared/util';
 import type { NumberFormats } from '#shared/util';
 
 type CurrencySymbolPosition = 'before' | 'after';
@@ -121,6 +121,33 @@ function categoryIdsToRange(categoryIds: string[]): SimpleRangeValue {
   );
 }
 
+// Rule and query text uses groups of three even for Indian budgets.
+// Format only the integer so Intl cannot change toFixed rounding or add bidi marks.
+const formulaInteger = getNumberFormat({
+  format: 'comma-dot',
+  decimalPlaces: 0,
+}).formatter;
+
+function formatFormulaNumber(
+  value: number,
+  decimals: number,
+  thousandsSeparator: string,
+  decimalSeparator: string,
+): string {
+  const fixed = value.toFixed(decimals);
+  const [integer, fraction] = fixed.split('.');
+  // Avoid losing digits in large integers or changing $ replacement patterns.
+  const magnitude = Math.abs(Number(integer));
+  const grouped =
+    !Number.isSafeInteger(magnitude) || thousandsSeparator.includes('$')
+      ? integer.replace(/\B(?=(\d{3})+(?!\d))/g, thousandsSeparator)
+      : (value < 0 ? '-' : '') +
+        formulaInteger.format(magnitude).replaceAll(',', thousandsSeparator);
+  return fraction && decimals > 0
+    ? grouped + decimalSeparator + fraction
+    : grouped;
+}
+
 function formatCurrencyValue({
   value,
   currencySymbol,
@@ -139,20 +166,12 @@ function formatCurrencyValue({
   currencySpaceBetweenAmountAndSymbol: boolean;
 }): string {
   const isNegative = value < 0;
-  const absNum = Math.abs(value);
-  const fixedNum = absNum.toFixed(decimals);
-  const [integerPart, decimalPart] = fixedNum.split('.');
-
-  const formattedInteger = integerPart.replace(
-    /\B(?=(\d{3})+(?!\d))/g,
+  const formattedAmount = formatFormulaNumber(
+    Math.abs(value),
+    decimals,
     thousandsSeparator,
+    decimalSeparator,
   );
-
-  const formattedAmount =
-    decimals > 0 && decimalPart
-      ? `${formattedInteger}${decimalSeparator}${decimalPart}`
-      : formattedInteger;
-
   const space = currencySpaceBetweenAmountAndSymbol ? '\u202F' : '';
   const formattedCurrency =
     currencySymbolPosition === 'after'
@@ -376,19 +395,12 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
           ? (decimals ?? 2)
           : prefs.decimalPlaces;
 
-        const fixedNum = num.toFixed(actualDecimals);
-        const [integerPart, decimalPart] = fixedNum.split('.');
-
-        const formattedInteger = integerPart.replace(
-          /\B(?=(\d{3})+(?!\d))/g,
+        return formatFormulaNumber(
+          num,
+          actualDecimals,
           actualThousandsSeparator,
+          actualDecimalSeparator,
         );
-
-        if (actualDecimals > 0 && decimalPart) {
-          return `${formattedInteger}${actualDecimalSeparator}${decimalPart}`;
-        }
-
-        return formattedInteger;
       },
     );
   }
