@@ -399,11 +399,13 @@ export function getNumberFormat({
   const thousandsSeparator = groupOverride ?? definition.thousandsSeparator;
   const decimalSeparator = decimalOverride ?? definition.decimalSeparator;
   const customSeparators =
-    thousandsSeparator !== definition.thousandsSeparator ||
+    (thousandsSeparator !== '' &&
+      thousandsSeparator !== definition.thousandsSeparator) ||
     decimalSeparator !== definition.decimalSeparator;
   const digits = decimalPlaces ?? (hideFraction ? 0 : 2);
   const intlFormatter = new Intl.NumberFormat(definition.locale, {
     signDisplay: 'negative',
+    useGrouping: thousandsSeparator === '' ? false : 'auto',
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
