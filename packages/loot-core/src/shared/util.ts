@@ -261,42 +261,115 @@ export function appendDecimals(
   return amountToCurrency(currencyToAmount(result));
 }
 
-const NUMBER_FORMATS = [
-  'comma-dot',
-  'dot-comma',
-  'space-comma',
-  'apostrophe-dot',
-  'comma-dot',
-  'comma-dot-in',
-] as const;
+const defaultNumberFormat = {
+  value: 'comma-dot',
+  locale: 'en-US',
+  thousandsSeparator: ',',
+  decimalSeparator: '.',
+  label: '1,000.33',
+  labelNoFraction: '1,000',
+} as const;
 
-export type NumberFormats = (typeof NUMBER_FORMATS)[number];
-
-function isNumberFormat(input: string = ''): input is NumberFormats {
-  return (NUMBER_FORMATS as readonly string[]).includes(input);
-}
-
-export const numberFormats: Array<{
-  value: NumberFormats;
-  label: string;
-  labelNoFraction: string;
-}> = [
-  { value: 'comma-dot', label: '1,000.33', labelNoFraction: '1,000' },
-  { value: 'dot-comma', label: '1.000,33', labelNoFraction: '1.000' },
+export const numberFormats = [
+  defaultNumberFormat,
+  {
+    value: 'dot-comma',
+    locale: 'de-DE',
+    thousandsSeparator: '.',
+    decimalSeparator: ',',
+    label: '1.000,33',
+    labelNoFraction: '1.000',
+  },
   {
     value: 'space-comma',
+    locale: 'fr-FR',
+    thousandsSeparator: '\u202F',
+    decimalSeparator: ',',
     label: '1\u202F000,33',
     labelNoFraction: '1\u202F000',
   },
-  { value: 'apostrophe-dot', label: "1'000.33", labelNoFraction: "1'000" },
-  { value: 'comma-dot-in', label: '1,00,000.33', labelNoFraction: '1,00,000' },
-];
+  {
+    value: 'apostrophe-dot',
+    locale: 'de-CH',
+    thousandsSeparator: '\u2019',
+    decimalSeparator: '.',
+    label: "1'000.33",
+    labelNoFraction: "1'000",
+  },
+  {
+    value: 'comma-dot-in',
+    locale: 'en-IN',
+    thousandsSeparator: ',',
+    decimalSeparator: '.',
+    label: '1,00,000.33',
+    labelNoFraction: '1,00,000',
+  },
+] as const;
+
+export type NumberFormats = (typeof numberFormats)[number]['value'];
+
+/**
+ * The supported number format that groups thousands and marks decimals the
+ * way the locale does.
+ */
+export function detectNumberFormat(
+  locale?: string,
+  mode: 'budget' | 'formula' = 'budget',
+): NumberFormats {
+  let parts: Intl.NumberFormatPart[];
+  try {
+    parts = new Intl.NumberFormat(locale, {
+      // Formulas historically fall back to comma-dot for unsupported native digits.
+      numberingSystem: mode === 'budget' ? 'latn' : undefined,
+      minimumFractionDigits: 2,
+    }).formatToParts(1234567.89);
+  } catch {
+    return defaultNumberFormat.value;
+  }
+
+  const groupSeparator = parts.find(part => part.type === 'group')?.value;
+  const decimalSeparator = parts.find(part => part.type === 'decimal')?.value;
+  const integerGroups = parts.filter(part => part.type === 'integer');
+
+  if (groupSeparator === ',' && decimalSeparator === '.') {
+    // 12,34,567.89: thousands, then groups of two
+    const isIndianGrouping = integerGroups.at(-2)?.value.length === 2;
+    return mode === 'budget' && isIndianGrouping ? 'comma-dot-in' : 'comma-dot';
+  }
+  if (groupSeparator === '.' && decimalSeparator === ',') {
+    return 'dot-comma';
+  }
+  if (
+    groupSeparator != null &&
+    /^\s$/u.test(groupSeparator) &&
+    decimalSeparator === ','
+  ) {
+    return 'space-comma';
+  }
+  if (
+    groupSeparator != null &&
+    ["'", '\u2019'].includes(groupSeparator) &&
+    (mode === 'budget' || decimalSeparator === '.')
+  ) {
+    // Whatever marks the decimals: Swiss French writes plain numbers as
+    // 1'234,56 and money as 1'234.56, and a budget holds money
+    return 'apostrophe-dot';
+  }
+
+  return defaultNumberFormat.value;
+}
+
+export function getNumberFormatDefinition(input?: string) {
+  return (
+    numberFormats.find(format => format.value === input) ?? defaultNumberFormat
+  );
+}
 
 let numberFormatConfig: {
   format: NumberFormats;
   hideFraction: boolean;
 } = {
-  format: 'comma-dot',
+  format: defaultNumberFormat.value,
   hideFraction: false,
 };
 
@@ -308,7 +381,7 @@ export function parseNumberFormat({
   hideFraction?: string | boolean;
 }) {
   return {
-    format: isNumberFormat(format) ? format : 'comma-dot',
+    format: getNumberFormatDefinition(format).value,
     hideFraction: String(hideFraction) === 'true',
   };
 }
@@ -326,57 +399,13 @@ export function getNumberFormat({
   hideFraction?: boolean;
   decimalPlaces?: number;
 } = numberFormatConfig) {
-  let locale, thousandsSeparator, decimalSeparator;
-
-  const currentFormat = format || numberFormatConfig.format;
-  const currentHideFraction =
-    typeof hideFraction === 'boolean'
-      ? hideFraction
-      : numberFormatConfig.hideFraction;
-
-  switch (format) {
-    case 'space-comma':
-      locale = 'fr-FR';
-      thousandsSeparator = '\u202F';
-      decimalSeparator = ',';
-      break;
-    case 'dot-comma':
-      locale = 'de-DE';
-      thousandsSeparator = '.';
-      decimalSeparator = ',';
-      break;
-    case 'apostrophe-dot':
-      locale = 'de-CH';
-      thousandsSeparator = '\u2019'; // Intl may return U+0027 (Node <24.13.1/ICU 77)
-      decimalSeparator = '.';
-      break;
-    case 'comma-dot-in':
-      locale = 'en-IN';
-      thousandsSeparator = ',';
-      decimalSeparator = '.';
-      break;
-    case 'comma-dot':
-    default:
-      locale = 'en-US';
-      thousandsSeparator = ',';
-      decimalSeparator = '.';
-  }
-
-  const fractionDigitsOptions: {
-    minimumFractionDigits: number;
-    maximumFractionDigits: number;
-  } =
-    typeof decimalPlaces === 'number'
-      ? {
-          minimumFractionDigits: decimalPlaces,
-          maximumFractionDigits: decimalPlaces,
-        }
-      : {
-          minimumFractionDigits: currentHideFraction ? 0 : 2,
-          maximumFractionDigits: currentHideFraction ? 0 : 2,
-        };
-
-  const intlFormatter = new Intl.NumberFormat(locale, fractionDigitsOptions);
+  const { locale, thousandsSeparator, decimalSeparator } =
+    getNumberFormatDefinition(format);
+  const digits = decimalPlaces ?? (hideFraction ? 0 : 2);
+  const intlFormatter = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 
   // Wrapper to handle -0 edge case
   // Normalize apostrophe-dot to U+2019 for consistency across
@@ -384,7 +413,7 @@ export function getNumberFormat({
   const formatter = {
     format: (value: number) => {
       let formatted = intlFormatter.format(value);
-      if (currentFormat === 'apostrophe-dot') {
+      if (format === 'apostrophe-dot') {
         formatted = formatted.replace(/'/g, '\u2019');
       }
       return formatted === '-0' ? '0' : formatted;
@@ -392,7 +421,7 @@ export function getNumberFormat({
   };
 
   return {
-    value: currentFormat,
+    value: format,
     thousandsSeparator,
     decimalSeparator,
     formatter,

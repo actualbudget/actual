@@ -30,6 +30,34 @@ describe('formula preference bootstrap', () => {
     resetFormulaPreferencesCache();
   });
 
+  it('keeps formula text stable with Indian grouping selected', async () => {
+    await db.update('preferences', {
+      id: 'numberFormat',
+      value: 'comma-dot-in',
+    });
+    await ensureFormulaPreferencesLoaded();
+    expect(executeFormula('=FORMATNUMBER(1234567.89)')).toBe('1,234,567.89');
+    expect(executeFormula('=FORMATCURRENCY(-1234567.89)')).toBe(
+      '-$1,234,567.89',
+    );
+  });
+
+  it.each([
+    ['=FORMATNUMBER(-0, 2)', '0.00'],
+    ['=FORMATNUMBER(-0.1, 0)', '-0'],
+    ['=FORMATCURRENCY(-0.001)', '-$0.00'],
+    ['=FORMATNUMBER(1.005, 2)', '1.00'],
+    ['=FORMATCURRENCY(-2.675, "USD", 2)', '-USD2.67'],
+    ['=FORMATNUMBER(12345.5, 4, "", "::")', '12345::5000'],
+    [
+      '=FORMATCURRENCY(-12345.5, "₪", 3, "_", ",", "after", TRUE())',
+      '-12_345,500\u202f₪',
+    ],
+  ])('preserves exact rule text for %s', async (formula, expected) => {
+    await ensureFormulaPreferencesLoaded();
+    expect(executeFormula(formula)).toBe(expected);
+  });
+
   it('reloads cached user preferences after reset', async () => {
     await ensureFormulaPreferencesLoaded();
     expect(executeFormula('=FORMATNUMBER(1234.5, 2)')).toBe('1,234.50');
@@ -44,6 +72,17 @@ describe('formula preference bootstrap', () => {
 
     expect(executeFormula('=FORMATNUMBER(1234.5, 2)')).toBe('1.234,50');
   });
+
+  it.each(['en-IN', 'ar-EG-u-nu-arab', 'invalid_locale'])(
+    'uses the formula fallback for %s',
+    async selectedLocale => {
+      const preferences = await loadUserPreferencesForFormulas({
+        selectedLocale,
+      });
+      expect(preferences.numberFormat).toBe('comma-dot');
+      expect(preferences.locale).toBe(selectedLocale);
+    },
+  );
 
   it('infers number separators from locale formatting', async () => {
     const preferences = await loadUserPreferencesForFormulas({
