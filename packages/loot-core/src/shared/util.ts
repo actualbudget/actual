@@ -403,6 +403,7 @@ export function getNumberFormat({
     decimalSeparator !== definition.decimalSeparator;
   const digits = decimalPlaces ?? (hideFraction ? 0 : 2);
   const intlFormatter = new Intl.NumberFormat(definition.locale, {
+    signDisplay: 'negative',
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
@@ -429,24 +430,11 @@ export function getNumberFormat({
     return formatted;
   }
 
-  const formatter = {
-    format: (value: number) => {
-      const formatted = formatValue(value);
-      // TODO: Once the project includes "ES2023.Intl" in tsconfig "lib", set
-      // signDisplay: 'negative' on intlFormatter and use formatValue directly.
-      // Intl then omits the minus sign for values that round to zero.
-      if (formatted.startsWith('-0') && formatted.slice(1) === formatValue(0)) {
-        return formatted.slice(1);
-      }
-      return formatted;
-    },
-  };
-
   return {
     value: format,
     thousandsSeparator,
     decimalSeparator,
-    formatter,
+    formatter: { format: formatValue },
   };
 }
 
