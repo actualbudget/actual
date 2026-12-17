@@ -119,7 +119,6 @@ describe('formula preference bootstrap', () => {
         selectedLocale,
       });
       expect(preferences.numberFormat).toBe(expected);
-      expect(preferences.locale).toBe(selectedLocale);
     },
   );
 

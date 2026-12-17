@@ -53,7 +53,6 @@ export type UserPreferences = {
   currency: Currency;
   numberFormat: NumberFormats;
   decimalPlaces: number;
-  locale: string;
   currencySymbolPosition: CurrencySymbolPosition;
   currencySpaceBetweenAmountAndSymbol: boolean;
 };
@@ -75,7 +74,6 @@ function getUserPreferences(): UserPreferences {
       currency: getCurrency('USD'),
       numberFormat: 'comma-dot',
       decimalPlaces: 2,
-      locale: 'en-US',
       currencySymbolPosition: 'before',
       currencySpaceBetweenAmountAndSymbol: false,
     };
