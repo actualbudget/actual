@@ -1,5 +1,6 @@
 import {
   currencyToAmount,
+  detectNumberFormat,
   getNumberFormat,
   integerToCurrencyWithDecimal,
   looselyParseAmount,
@@ -9,6 +10,50 @@ import {
   stringToInteger,
   titleFirst,
 } from './util';
+
+describe('detectNumberFormat', () => {
+  it.each([
+    ['en-US', 'comma-dot'],
+    ['en-GB', 'comma-dot'],
+    ['de-DE', 'dot-comma'],
+    ['fr-FR', 'space-comma'],
+    ['sv-SE', 'space-comma'],
+    ['de-CH', 'apostrophe-dot'],
+    ['en-IN', 'comma-dot-in'],
+  ])('uses the separators of %s', (locale, expected) => {
+    expect(detectNumberFormat(locale)).toBe(expected);
+  });
+
+  it.each([
+    ['de-CH', "'", '.'],
+    ['de-CH', '\u2019', '.'],
+    ['fr-CH', "'", ','],
+  ])(
+    'recognizes Swiss grouping for %s with %s and %s',
+    (locale, groupSeparator, decimalSeparator) => {
+      const formatToParts = vi
+        .spyOn(Intl.NumberFormat.prototype, 'formatToParts')
+        .mockReturnValue([
+          { type: 'integer', value: '1' },
+          { type: 'group', value: groupSeparator },
+          { type: 'integer', value: '234' },
+          { type: 'group', value: groupSeparator },
+          { type: 'integer', value: '567' },
+          { type: 'decimal', value: decimalSeparator },
+          { type: 'fraction', value: '89' },
+        ]);
+      try {
+        expect(detectNumberFormat(locale)).toBe('apostrophe-dot');
+      } finally {
+        formatToParts.mockRestore();
+      }
+    },
+  );
+
+  it('falls back to the default for a locale it cannot read', () => {
+    expect(detectNumberFormat('not a locale')).toBe('comma-dot');
+  });
+});
 
 describe('utility functions', () => {
   test('accepts each number format once and falls back for unknown values', () => {
