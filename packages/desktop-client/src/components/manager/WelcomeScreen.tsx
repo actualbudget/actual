@@ -9,6 +9,7 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import * as Platform from '@actual-app/core/shared/platform';
 import { css, keyframes } from '@emotion/css';
 
 import { createBudget } from '#budgetfiles/budgetfilesSlice';
@@ -134,7 +135,11 @@ export function WelcomeScreen() {
             style={buttonStyle}
             onPress={() => navigate('/config-server')}
           >
-            <Trans>Connect to a sync server</Trans>
+            {Platform.isElectron ? (
+              <Trans>Set up a sync server</Trans>
+            ) : (
+              <Trans>Connect to a sync server</Trans>
+            )}
           </Button>
         )}
       </View>
