@@ -38,8 +38,12 @@ export class ConfigurationPage {
       .click();
   }
 
-  async clickOnNoServer() {
-    await this.page.getByRole('button', { name: "Don't use a server" }).click();
+  // What the desktop app calls the same button: it can run a server of its
+  // own, as well as connect to one
+  async clickOnSetUpServer() {
+    await this.page
+      .getByRole('button', { name: 'Set up a sync server' })
+      .click();
   }
 
   async clickOnStartSyncServer() {

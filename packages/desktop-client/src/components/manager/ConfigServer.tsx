@@ -56,6 +56,10 @@ export function ElectronServerConfig({
 
   const canShowExternalServerConfig = !syncServerConfig?.port && !currentUrl;
   const hasInternalServerConfig = syncServerConfig?.port;
+  // Already on this device only with no server set up, there is nothing to
+  // stop using: the back button leads out
+  const userData = useSelector(state => state.user.data);
+  const canStopUsingServer = Boolean(hasInternalServerConfig) || !userData;
 
   const [startingSyncServer, setStartingSyncServer] = useState(false);
 
@@ -269,13 +273,15 @@ export function ElectronServerConfig({
             <Trans>Cancel</Trans>
           </Button>
         )}
-        <Button
-          variant="bare"
-          style={{ color: theme.pageTextLight, margin: 5 }}
-          onPress={dontUseSyncServer}
-        >
-          <Trans>Don't use a server</Trans>
-        </Button>
+        {canStopUsingServer && (
+          <Button
+            variant="bare"
+            style={{ color: theme.pageTextLight, margin: 5 }}
+            onPress={dontUseSyncServer}
+          >
+            <Trans>Don't use a server</Trans>
+          </Button>
+        )}
         {canShowExternalServerConfig && (
           <Button
             variant="bare"
