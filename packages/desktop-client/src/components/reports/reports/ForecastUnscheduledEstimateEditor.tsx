@@ -1,6 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { Select } from '@actual-app/components/select';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
@@ -16,9 +17,11 @@ import { FilterButton } from '#components/filters/FiltersMenu';
 import { ReportDateRangeControl } from '#components/reports/ReportDateRangeControl';
 import { getLatestRange } from '#components/reports/reportRanges';
 import { AmountInput } from '#components/util/AmountInput';
+import { REDACTED_INPUT_CLASS } from '#components/util/FinancialInput';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLanguage } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { ForecastAmount } from './ForecastAmount';
 import { applyFilterUpdate } from './forecastFilterUpdate';
@@ -55,6 +58,9 @@ export function ForecastUnscheduledEstimateEditor({
   const navigate = useNavigate();
   const language = useLanguage();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
+  const privacyMode = usePrivacyMode();
+  // Like PrivacyFilter, redaction is desktop-only for now
+  const { isNarrowWidth } = useResponsive();
   // Settings saved in another shape count as not estimated.
   const mode: EstimateMode =
     estimate?.mode === 'manual' ||
@@ -118,6 +124,9 @@ export function ForecastUnscheduledEstimateEditor({
                 onChange({ mode: 'manual', monthlyAmount })
               }
               style={{ width: 140 }}
+              inputClassName={
+                privacyMode && !isNarrowWidth ? REDACTED_INPUT_CLASS : undefined
+              }
             />
           </>
         )}
