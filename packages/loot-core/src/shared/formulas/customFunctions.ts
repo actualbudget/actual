@@ -297,10 +297,6 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
   }
 
   formatNumber(ast: ProcedureAst, state: InterpreterState) {
-    const hasDecimalsArg = ast.args.length > 1;
-    const hasThousandsSeparatorArg = ast.args.length > 2;
-    const hasDecimalSeparatorArg = ast.args.length > 3;
-
     return this.runFunction(
       ast.args,
       state,
@@ -318,36 +314,17 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
 
         const prefs = getUserPreferences();
 
-        const actualThousandsSeparator =
-          hasThousandsSeparatorArg && thousandsSeparator !== undefined
-            ? thousandsSeparator
-            : prefs.thousandsSeparator;
-        const actualDecimalSeparator =
-          hasDecimalSeparatorArg && decimalSeparator !== undefined
-            ? decimalSeparator
-            : prefs.decimalSeparator;
-        const actualDecimals = hasDecimalsArg
-          ? (decimals ?? 2)
-          : prefs.decimalPlaces;
-
         return getNumberFormat({
           format: prefs.numberFormat,
-          decimalPlaces: actualDecimals,
-          thousandsSeparator: actualThousandsSeparator,
-          decimalSeparator: actualDecimalSeparator,
+          decimalPlaces: decimals ?? prefs.decimalPlaces,
+          thousandsSeparator: thousandsSeparator ?? prefs.thousandsSeparator,
+          decimalSeparator: decimalSeparator ?? prefs.decimalSeparator,
         }).formatter.format(num);
       },
     );
   }
 
   formatCurrency(ast: ProcedureAst, state: InterpreterState) {
-    const hasCurrencySymbolArg = ast.args.length > 1;
-    const hasDecimalsArg = ast.args.length > 2;
-    const hasThousandsSeparatorArg = ast.args.length > 3;
-    const hasDecimalSeparatorArg = ast.args.length > 4;
-    const hasCurrencySymbolPositionArg = ast.args.length > 5;
-    const hasCurrencySpaceBetweenAmountAndSymbolArg = ast.args.length > 6;
-
     return this.runFunction(
       ast.args,
       state,
@@ -368,42 +345,22 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
 
         const prefs = getUserPreferences();
 
-        const actualCurrencySymbol = hasCurrencySymbolArg
-          ? (currencySymbol ?? '')
-          : prefs.currency.symbol;
-        const actualDecimals = hasDecimalsArg
-          ? (decimals ?? 2)
-          : prefs.currency.decimalPlaces;
-        const actualThousandsSeparator =
-          hasThousandsSeparatorArg && thousandsSeparator !== undefined
-            ? thousandsSeparator
-            : prefs.thousandsSeparator;
-        const actualDecimalSeparator =
-          hasDecimalSeparatorArg && decimalSeparator !== undefined
-            ? decimalSeparator
-            : prefs.decimalSeparator;
-        const actualCurrencySymbolPosition =
-          hasCurrencySymbolPositionArg &&
-          isCurrencySymbolPosition(currencySymbolPosition)
-            ? currencySymbolPosition
-            : prefs.currencySymbolPosition;
-        const actualCurrencySpaceBetweenAmountAndSymbol =
-          hasCurrencySpaceBetweenAmountAndSymbolArg &&
-          currencySpaceBetweenAmountAndSymbol !== undefined
-            ? currencySpaceBetweenAmountAndSymbol
-            : prefs.currencySpaceBetweenAmountAndSymbol;
-
         return formatCurrencyValue({
           amount: getNumberFormat({
             format: prefs.numberFormat,
-            decimalPlaces: actualDecimals,
-            thousandsSeparator: actualThousandsSeparator,
-            decimalSeparator: actualDecimalSeparator,
+            decimalPlaces: decimals ?? prefs.currency.decimalPlaces,
+            thousandsSeparator: thousandsSeparator ?? prefs.thousandsSeparator,
+            decimalSeparator: decimalSeparator ?? prefs.decimalSeparator,
           }).formatter.format(num),
-          currencySymbol: actualCurrencySymbol,
-          currencySymbolPosition: actualCurrencySymbolPosition,
+          currencySymbol: currencySymbol ?? prefs.currency.symbol,
+          currencySymbolPosition: isCurrencySymbolPosition(
+            currencySymbolPosition,
+          )
+            ? currencySymbolPosition
+            : prefs.currencySymbolPosition,
           currencySpaceBetweenAmountAndSymbol:
-            actualCurrencySpaceBetweenAmountAndSymbol,
+            currencySpaceBetweenAmountAndSymbol ??
+            prefs.currencySpaceBetweenAmountAndSymbol,
         });
       },
     );
@@ -541,17 +498,14 @@ CustomFunctionsPlugin.implementedFunctions = {
       {
         argumentType: FunctionArgumentType.NUMBER,
         optionalArg: true,
-        defaultValue: 2,
       },
       {
         argumentType: FunctionArgumentType.STRING,
         optionalArg: true,
-        defaultValue: ',',
       },
       {
         argumentType: FunctionArgumentType.STRING,
         optionalArg: true,
-        defaultValue: '.',
       },
     ],
   },
@@ -562,32 +516,26 @@ CustomFunctionsPlugin.implementedFunctions = {
       {
         argumentType: FunctionArgumentType.STRING,
         optionalArg: true,
-        defaultValue: '$',
       },
       {
         argumentType: FunctionArgumentType.NUMBER,
         optionalArg: true,
-        defaultValue: 2,
       },
       {
         argumentType: FunctionArgumentType.STRING,
         optionalArg: true,
-        defaultValue: ',',
       },
       {
         argumentType: FunctionArgumentType.STRING,
         optionalArg: true,
-        defaultValue: '.',
       },
       {
         argumentType: FunctionArgumentType.STRING,
         optionalArg: true,
-        defaultValue: 'before',
       },
       {
         argumentType: FunctionArgumentType.BOOLEAN,
         optionalArg: true,
-        defaultValue: false,
       },
     ],
   },
