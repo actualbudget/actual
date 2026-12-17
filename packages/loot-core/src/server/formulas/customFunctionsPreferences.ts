@@ -65,9 +65,7 @@ function getFormulaNumberSettings(locale: string, format?: string | null) {
     value: numberFormat,
     thousandsSeparator,
     decimalSeparator,
-  } = getNumberFormatDefinition(
-    format || detectNumberFormat(locale, 'formula'),
-  );
+  } = getNumberFormatDefinition(format || detectNumberFormat(locale));
   return { numberFormat, thousandsSeparator, decimalSeparator };
 }
 

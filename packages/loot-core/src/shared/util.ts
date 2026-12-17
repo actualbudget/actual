@@ -312,15 +312,11 @@ export type NumberFormats = (typeof numberFormats)[number]['value'];
  * The supported number format that groups thousands and marks decimals the
  * way the locale does.
  */
-export function detectNumberFormat(
-  locale?: string,
-  mode: 'budget' | 'formula' = 'budget',
-): NumberFormats {
+export function detectNumberFormat(locale?: string): NumberFormats {
   let parts: Intl.NumberFormatPart[];
   try {
     parts = new Intl.NumberFormat(locale, {
-      // Formulas historically fall back to comma-dot for unsupported native digits.
-      numberingSystem: mode === 'budget' ? 'latn' : undefined,
+      numberingSystem: 'latn',
       minimumFractionDigits: 2,
     }).formatToParts(1234567.89);
   } catch {
@@ -334,7 +330,7 @@ export function detectNumberFormat(
   if (groupSeparator === ',' && decimalSeparator === '.') {
     // 12,34,567.89: thousands, then groups of two
     const isIndianGrouping = integerGroups.at(-2)?.value.length === 2;
-    return mode === 'budget' && isIndianGrouping ? 'comma-dot-in' : 'comma-dot';
+    return isIndianGrouping ? 'comma-dot-in' : 'comma-dot';
   }
   if (groupSeparator === '.' && decimalSeparator === ',') {
     return 'dot-comma';
@@ -346,11 +342,7 @@ export function detectNumberFormat(
   ) {
     return 'space-comma';
   }
-  if (
-    groupSeparator != null &&
-    ["'", '\u2019'].includes(groupSeparator) &&
-    (mode === 'budget' || decimalSeparator === '.')
-  ) {
+  if (groupSeparator != null && ["'", '\u2019'].includes(groupSeparator)) {
     // Whatever marks the decimals: Swiss French writes plain numbers as
     // 1'234,56 and money as 1'234.56, and a budget holds money
     return 'apostrophe-dot';

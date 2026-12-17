@@ -30,15 +30,24 @@ describe('formula preference bootstrap', () => {
     resetFormulaPreferencesCache();
   });
 
-  it('keeps formula text stable with Indian grouping selected', async () => {
+  it('uses Indian grouping for numbers and currency, including custom separators', async () => {
     await db.update('preferences', {
       id: 'numberFormat',
       value: 'comma-dot-in',
     });
     await ensureFormulaPreferencesLoaded();
-    expect(executeFormula('=FORMATNUMBER(1234567.89)')).toBe('1,234,567.89');
+    expect(executeFormula('=FORMATNUMBER(12345678, 0, "$")')).toBe(
+      '1$23$45$678',
+    );
+    expect(executeFormula('=FORMATNUMBER(1234567.89, 1, "_", ",")')).toBe(
+      '12_34_567,9',
+    );
+    expect(executeFormula('=FORMATCURRENCY(1234567, "₹", 0, "")')).toBe(
+      '₹1234567',
+    );
+    expect(executeFormula('=FORMATNUMBER(1234567.89)')).toBe('12,34,567.89');
     expect(executeFormula('=FORMATCURRENCY(-1234567.89)')).toBe(
-      '-$1,234,567.89',
+      '-$12,34,567.89',
     );
   });
 
@@ -73,13 +82,17 @@ describe('formula preference bootstrap', () => {
     expect(executeFormula('=FORMATNUMBER(1234.5, 2)')).toBe('1.234,50');
   });
 
-  it.each(['en-IN', 'ar-EG-u-nu-arab', 'invalid_locale'])(
-    'uses the formula fallback for %s',
-    async selectedLocale => {
+  it.each([
+    ['en-IN', 'comma-dot-in'],
+    ['ar-EG-u-nu-arab', 'comma-dot'],
+    ['invalid_locale', 'comma-dot'],
+  ])(
+    'detects the budget number format for %s',
+    async (selectedLocale, expected) => {
       const preferences = await loadUserPreferencesForFormulas({
         selectedLocale,
       });
-      expect(preferences.numberFormat).toBe('comma-dot');
+      expect(preferences.numberFormat).toBe(expected);
       expect(preferences.locale).toBe(selectedLocale);
     },
   );

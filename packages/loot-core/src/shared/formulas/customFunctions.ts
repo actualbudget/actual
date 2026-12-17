@@ -121,10 +121,14 @@ function categoryIdsToRange(categoryIds: string[]): SimpleRangeValue {
   );
 }
 
-// Rule and query text uses groups of three even for Indian budgets.
 // Format only the integer so Intl cannot change toFixed rounding or add bidi marks.
 const formulaInteger = getNumberFormat({
   format: 'comma-dot',
+  decimalPlaces: 0,
+}).formatter;
+
+const indianFormulaInteger = getNumberFormat({
+  format: 'comma-dot-in',
   decimalPlaces: 0,
 }).formatter;
 
@@ -134,15 +138,22 @@ function formatFormulaNumber(
   thousandsSeparator: string,
   decimalSeparator: string,
 ): string {
+  const indianGrouping = getUserPreferences().numberFormat === 'comma-dot-in';
+  const formatter = indianGrouping ? indianFormulaInteger : formulaInteger;
   const fixed = value.toFixed(decimals);
   const [integer, fraction] = fixed.split('.');
   // Avoid losing digits in large integers or changing $ replacement patterns.
   const magnitude = Math.abs(Number(integer));
   const grouped =
     !Number.isSafeInteger(magnitude) || thousandsSeparator.includes('$')
-      ? integer.replace(/\B(?=(\d{3})+(?!\d))/g, thousandsSeparator)
+      ? integer.replace(
+          indianGrouping
+            ? /\B(?=(?:\d{2})*\d{3}(?!\d))/g
+            : /\B(?=(\d{3})+(?!\d))/g,
+          thousandsSeparator,
+        )
       : (value < 0 ? '-' : '') +
-        formulaInteger.format(magnitude).replaceAll(',', thousandsSeparator);
+        formatter.format(magnitude).replaceAll(',', thousandsSeparator);
   return fraction && decimals > 0
     ? grouped + decimalSeparator + fraction
     : grouped;
