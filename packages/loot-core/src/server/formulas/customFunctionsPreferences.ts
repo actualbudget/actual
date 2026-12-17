@@ -1,7 +1,7 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { aqlQuery } from '#server/aql';
-import { getCurrency } from '#shared/currencies';
-import type { Currency, CurrencySymbolPosition } from '#shared/currencies';
+import { getCurrency, getCurrencySymbolPosition } from '#shared/currencies';
+import type { Currency } from '#shared/currencies';
 import type { UserPreferences } from '#shared/formulas/customFunctions';
 import { q } from '#shared/query';
 import { detectNumberFormat, getNumberFormatDefinition } from '#shared/util';
@@ -45,19 +45,6 @@ function getCurrencyFromPreference(
   return currency.code ? currency : null;
 }
 
-function getCurrencySymbolPosition(
-  value: string | null,
-  currency: Currency,
-): CurrencySymbolPosition {
-  if (value === 'before' || value === 'after') {
-    return value;
-  }
-
-  return currency.symbolFirst ? 'before' : 'after';
-}
-
-const DEFAULT_CURRENCY_SYMBOL_POSITION: CurrencySymbolPosition = 'before';
-
 function getFormulaNumberSettings(locale: string, format?: string | null) {
   const {
     value: numberFormat,
@@ -100,7 +87,6 @@ export async function loadUserPreferencesForFormulas({
       'en-US';
 
     const currency = currencyFromPreference ?? DEFAULT_CURRENCY;
-    const symbolPositionValue = preferences.currencySymbolPosition ?? null;
     const spaceEnabledValue =
       preferences.currencySpaceBetweenAmountAndSymbol ?? null;
     const shouldUseCurrencyPreferences = currencyFromPreference !== null;
@@ -113,9 +99,12 @@ export async function loadUserPreferencesForFormulas({
       ),
       decimalPlaces: hideFraction ? 0 : currency.decimalPlaces,
       locale,
-      currencySymbolPosition: shouldUseCurrencyPreferences
-        ? getCurrencySymbolPosition(symbolPositionValue, currency)
-        : DEFAULT_CURRENCY_SYMBOL_POSITION,
+      currencySymbolPosition: getCurrencySymbolPosition(
+        currency,
+        shouldUseCurrencyPreferences
+          ? preferences.currencySymbolPosition
+          : undefined,
+      ),
       currencySpaceBetweenAmountAndSymbol: shouldUseCurrencyPreferences
         ? spaceEnabledValue === 'true'
         : false,
@@ -131,7 +120,7 @@ export async function loadUserPreferencesForFormulas({
       ...getFormulaNumberSettings(locale),
       decimalPlaces: 2,
       locale,
-      currencySymbolPosition: DEFAULT_CURRENCY_SYMBOL_POSITION,
+      currencySymbolPosition: getCurrencySymbolPosition(currency),
       currencySpaceBetweenAmountAndSymbol: false,
     };
   }

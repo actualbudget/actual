@@ -71,6 +71,28 @@ describe('formula preference bootstrap', () => {
     expect(executeFormula(formula)).toBe(expected);
   });
 
+  it('uses the currency symbol position unless a preference overrides it', async () => {
+    await db.update('preferences', { id: 'flags.currency', value: 'true' });
+    await db.update('preferences', { id: 'defaultCurrencyCode', value: 'DKK' });
+    expect(
+      (await loadUserPreferencesForFormulas()).currencySymbolPosition,
+    ).toBe('after');
+    await db.update('preferences', {
+      id: 'currencySymbolPosition',
+      value: 'invalid',
+    });
+    expect(
+      (await loadUserPreferencesForFormulas()).currencySymbolPosition,
+    ).toBe('after');
+    await db.update('preferences', {
+      id: 'currencySymbolPosition',
+      value: 'before',
+    });
+    expect(
+      (await loadUserPreferencesForFormulas()).currencySymbolPosition,
+    ).toBe('before');
+  });
+
   it('reloads cached user preferences after reset', async () => {
     await ensureFormulaPreferencesLoaded();
     expect(executeFormula('=FORMATNUMBER(1234.5, 2)')).toBe('1,234.50');

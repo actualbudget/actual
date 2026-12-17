@@ -4,6 +4,7 @@ import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import {
   formatCurrencyValue,
   getCurrency,
+  getCurrencySymbolPosition,
 } from '@actual-app/core/shared/currencies';
 import type { Currency } from '@actual-app/core/shared/currencies';
 import {
@@ -165,7 +166,10 @@ export function useFormat(): UseFormatResult {
 
       let styledValue = formattedString;
       if (isFinancialType && activeCurrency.code && activeCurrency.symbol) {
-        const position = symbolPositionPref === 'after' ? 'after' : 'before';
+        const position = getCurrencySymbolPosition(
+          activeCurrency,
+          symbolPositionPref,
+        );
         // Only UI prefixes need directional marks. Formula results are plain text.
         const symbol = activeCurrency.symbol;
         styledValue = formatCurrencyValue({
