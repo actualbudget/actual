@@ -226,7 +226,7 @@ async function transferOwnership({
       },
     );
   } catch (err) {
-    return { error: err.reason };
+    return { error: err.reason || 'network-failure' };
   }
 
   return {};
