@@ -213,18 +213,20 @@ async function transferOwnership({
 }): Promise<{ error?: string } | Record<string, never>> {
   const userToken = await asyncStorage.getItem('user-token');
 
-  if (userToken) {
-    try {
-      await post(
-        getServer().BASE_SERVER + '/admin/access/transfer-ownership/',
-        { fileId, newUserId },
-        {
-          'X-ACTUAL-TOKEN': userToken,
-        },
-      );
-    } catch (err) {
-      return { error: err.reason };
-    }
+  if (!userToken) {
+    return { error: 'unauthorized' };
+  }
+
+  try {
+    await post(
+      getServer().BASE_SERVER + '/admin/access/transfer-ownership/',
+      { fileId, newUserId },
+      {
+        'X-ACTUAL-TOKEN': userToken,
+      },
+    );
+  } catch (err) {
+    return { error: err.reason };
   }
 
   return {};
