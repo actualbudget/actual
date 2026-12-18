@@ -116,6 +116,7 @@ export function TransferOwnership({
                     options={availableUsers}
                     onChange={(newValue: string) => {
                       setUserId(newValue);
+                      setError(null);
                     }}
                     value={userId}
                     defaultLabel={t('Select a user')}
