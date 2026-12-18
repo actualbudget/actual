@@ -181,8 +181,10 @@ function AllTransactions({
     }
 
     // Keep split children with their parent and schedules above posted rows.
-    const direction = isDateAscending ? 1 : -1;
-    groups.sort(([a], [b]) => direction * a.date.localeCompare(b.date));
+    groups.sort(([a], [b]) => b.date.localeCompare(a.date));
+    if (isDateAscending) {
+      groups.reverse();
+    }
     return groups.flat().concat(transactions);
   }, [filtered, isDateAscending, previewTransactions, transactions]);
 
