@@ -258,6 +258,10 @@ export function getUserAccessErrors(reason: string) {
       return t('You don`t have permissions over this file.');
     case 'user-already-have-access':
       return t('User already has access.');
+    case 'new-user-not-found':
+      return t('That user no longer exists. Please select another user.');
+    case 'new-user-disabled':
+      return t('That user is disabled. Please select another user.');
     default:
       return t(
         'An internal error occurred, sorry! Visit https://actualbudget.org/contact/ for support. (ref: {{reason}})',

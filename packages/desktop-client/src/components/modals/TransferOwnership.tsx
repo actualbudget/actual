@@ -67,7 +67,7 @@ export function TransferOwnership({
         } else {
           setAvailableUsers(
             data
-              .filter(f => currentFile?.owner !== f.id)
+              .filter(f => currentFile?.owner !== f.id && f.enabled)
               .map(user => [
                 user.id,
                 user.displayName
@@ -80,7 +80,8 @@ export function TransferOwnership({
     );
   }, [userData?.userId, currentFile?.owner, t, dispatch]);
 
-  async function onSave() {
+  async function onSave(): Promise<boolean> {
+    setError(null);
     if (cloudFileId) {
       const response = await send('transfer-ownership', {
         fileId: cloudFileId as string,
@@ -89,12 +90,13 @@ export function TransferOwnership({
       const { error } = response || {};
       if (!error) {
         originalOnSave?.();
-      } else {
-        setError(getUserAccessErrors(error));
+        return true;
       }
-    } else {
-      setError(t('Cloud file ID is missing.'));
+      setError(getUserAccessErrors(error));
+      return false;
     }
+    setError(t('Cloud file ID is missing.'));
+    return false;
   }
 
   return (
@@ -189,7 +191,11 @@ export function TransferOwnership({
               onPress={async () => {
                 setIsTransferring(true);
                 try {
-                  await onSave();
+                  const transferred = await onSave();
+                  if (!transferred) {
+                    setIsTransferring(false);
+                    return;
+                  }
                   await dispatch(
                     closeAndLoadBudget({ fileId: (currentFile as Budget).id }),
                   );
