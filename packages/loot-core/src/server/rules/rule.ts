@@ -38,10 +38,18 @@ function execSplitActions(actions: Action[], transaction) {
   if (transaction.is_parent && transaction.subtransactions?.length > 0) {
     // The transaction is already split, for example when the rule runs again
     // after the amount is edited. Reserve index 1 as for a new split, so split
-    // N stays at index N + 1, and clear the amounts the rule sets so that the
-    // old amounts aren't counted as already allocated.
+    // N stays at index N + 1, and clear the percent and remainder amounts so
+    // that the old ones aren't counted as already allocated. Fixed amounts
+    // and formulas set their own amount, and a formula that fails keeps the
+    // one it had.
     const amountIndexes = new Set(
-      splitAmountActions.map(action => action.options?.splitIndex ?? 0),
+      splitAmountActions
+        .filter(
+          action =>
+            action.options?.method === 'fixed-percent' ||
+            action.options?.method === 'remainder',
+        )
+        .map(action => action.options?.splitIndex ?? 0),
     );
     const [parent, ...children] = newTransactions;
     newTransactions = [

@@ -1214,6 +1214,41 @@ describe('Rule', () => {
         ]);
         expect(again.error).toBeNull();
       });
+
+      test('keeps the amount of a formula split whose formula fails', () => {
+        const formulaAndRemainder = (formula: string) =>
+          new Rule({
+            conditionsOp: 'and',
+            conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+            actions: [
+              {
+                op: 'set-split-amount',
+                field: 'amount',
+                value: null,
+                options: { splitIndex: 1, method: 'formula', formula },
+              },
+              {
+                op: 'set-split-amount',
+                field: 'amount',
+                value: null,
+                options: { splitIndex: 2, method: 'remainder' },
+              },
+            ],
+          });
+
+        const first = formulaAndRemainder('=2').apply({
+          id: 't1',
+          imported_payee: 'James',
+          amount: 1000,
+        });
+        expect(first.subtransactions.map(t => t.amount)).toEqual([200, 800]);
+
+        // A failing formula sets no amount, so the split keeps the one it had
+        // rather than handing it to the remainder split.
+        const again = formulaAndRemainder('=NOT_A_FUNCTION(1)').apply(first);
+        expect(again.subtransactions.map(t => t.amount)).toEqual([200, 800]);
+        expect(again.subtransactions[0]._ruleErrors?.length).toBeGreaterThan(0);
+      });
     });
 
     describe('formula support', () => {
