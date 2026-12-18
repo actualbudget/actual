@@ -113,6 +113,7 @@ export function TransferOwnership({
               {availableUsers.length > 0 && (
                 <View>
                   <Select
+                    disabled={isTransferring}
                     options={availableUsers}
                     onChange={(newValue: string) => {
                       setUserId(newValue);
