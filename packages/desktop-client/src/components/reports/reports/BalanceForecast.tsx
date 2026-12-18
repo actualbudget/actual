@@ -34,8 +34,10 @@ import {
 } from 'recharts';
 import { v4 as uuidv4 } from 'uuid';
 
+import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { FinancialText } from '#components/FinancialText';
-import { Page, PageHeader } from '#components/Page';
+import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Container } from '#components/reports/Container';
 import { getCustomTick } from '#components/reports/getCustomTick';
@@ -48,11 +50,13 @@ import { useBalanceForecastSeries } from '#hooks/useBalanceForecast';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
+import { useNavigate } from '#hooks/useNavigate';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
+import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 
 import {
   buildBalanceForecastChartData,
@@ -94,6 +98,8 @@ type BalanceForecastInnerProps = {
 function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
+  const navigate = useNavigate();
+  const updateDashboardWidgetMutation = useUpdateDashboardWidgetMutation();
   const format = useFormat();
   const privacyMode = usePrivacyMode();
   const locale = useLocale();
@@ -205,6 +211,23 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const normalizedForecastData = forecastData ?? null;
   const hasFilters = !isTrackingBudgetForecast && conditions.length > 0;
   const committedChartRange = useRef({ start, end });
+
+  const title = widget?.meta?.name || t('Balance Forecast');
+  function onSaveWidgetName(newName: string) {
+    if (!widget) {
+      throw new Error('No widget that could be saved.');
+    }
+
+    updateDashboardWidgetMutation.mutate({
+      widget: {
+        id: widget.id,
+        meta: {
+          ...(widget.meta ?? {}),
+          name: newName || t('Balance Forecast'),
+        },
+      },
+    });
+  }
 
   async function onSaveWidget() {
     if (!widget) {
@@ -504,7 +527,29 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
 
   return (
     <Page
-      header={<PageHeader title={<Trans>Balance Forecast</Trans>} />}
+      header={
+        isNarrowWidth ? (
+          <MobilePageHeader
+            title={title}
+            leftContent={
+              <MobileBackButton onPress={() => navigate('/reports')} />
+            }
+          />
+        ) : (
+          <PageHeader
+            title={
+              widget ? (
+                <EditablePageHeaderTitle
+                  title={title}
+                  onSave={onSaveWidgetName}
+                />
+              ) : (
+                title
+              )
+            }
+          />
+        )
+      }
       padding={0}
     >
       {isTrackingBudgetForecast || activeSeries ? (
