@@ -181,7 +181,6 @@ function AllTransactions({
     }
 
     // Keep split children with their parent and schedules above posted rows.
-    groups.sort(([a], [b]) => b.date.localeCompare(a.date));
     if (isDateAscending) {
       groups.reverse();
     }
