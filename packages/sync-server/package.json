@@ -20,7 +20,7 @@
   "imports": {
     "#db": "./src/db.ts",
     "#account-db": "./src/account-db.js",
-    "#load-config": "./src/load-config.js",
+    "#load-config": "./src/load-config.ts",
     "#migrations": "./src/migrations.ts",
     "#accounts/*": "./src/accounts/*.js",
     "#app-enablebanking/services/*": "./src/app-enablebanking/services/*.ts",

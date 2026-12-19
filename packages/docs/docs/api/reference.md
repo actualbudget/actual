@@ -1121,7 +1121,7 @@ Returns a list of all budget files either locally cached or on the remote server
 
 #### `loadBudget`
 
-<Method name="loadBudget" args={[{ properties: [{ name: 'syncId', type: 'string' }] }]} returns="Promise<void>" />
+<Method name="loadBudget" args={[{ name: 'budgetId', type: 'string' }]} returns="Promise<void>" />
 
 Load a locally cached budget file using its local `id` from `getBudgets()`. Downloaded budgets receive a local ID that can differ between devices; do not use the Budget ID from another device.
 
@@ -1129,9 +1129,9 @@ To download and open a budget using its Sync ID, use `downloadBudget()`.
 
 #### `downloadBudget`
 
-<Method name="downloadBudget" args={[{ properties: [{ name: 'syncId', type: 'string' }, { name: 'password', type: 'string?' }] }]} returns="Promise<void>" />
+<Method name="downloadBudget" args={[{ name: 'syncId', type: 'string' }, { name: 'options?', properties: [{ name: 'password', type: 'string?' }] }]} returns="Promise<void>" />
 
-Load a budget file. If the file exists locally, it will load from there. Otherwise, it will download the file from the server.
+Load a budget file. If the file exists locally, it will load from there. Otherwise, it will download the file from the server. If the file uses end-to-end encryption, pass its `password`.
 
 #### `importBudget`
 
@@ -1159,7 +1159,7 @@ Allows running any arbitrary ActualQL query on the open budget.
 
 #### `getIDByName`
 
-<Method name="getIDByName" args={[{ properties: [{ name: 'type', type: 'string' }, { name: 'string', type: 'string'}] }]} returns="Promise<string>" />
+<Method name="getIDByName" args={[{ name: 'type', type: 'string' }, { name: 'name', type: 'string' }]} returns="Promise<string>" />
 
 get the ID for any Account, Payee, Category or Schedule by providing the corresponding name. Allowed types are 'accounts', 'schedules', 'categories', 'payees'.
 
