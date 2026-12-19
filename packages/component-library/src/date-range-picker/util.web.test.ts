@@ -87,4 +87,16 @@ describe('date helpers', () => {
       }),
     ).toBe('1/15/2020');
   });
+
+  it('keeps labels on the Gregorian calendar', () => {
+    expect(
+      formatDate('2026-01', 'fa-IR', { month: 'short', year: 'numeric' }),
+    ).toBe(
+      new Intl.DateTimeFormat('fa-IR', {
+        calendar: 'gregory',
+        month: 'short',
+        year: 'numeric',
+      }).format(new Date(2026, 0, 1)),
+    );
+  });
 });

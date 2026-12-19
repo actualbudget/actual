@@ -122,8 +122,6 @@ export function Overview({ dashboard }: OverviewProps) {
   const { data: customReports = [], isPending: isCustomReportsLoading } =
     useReports();
 
-  const sankeyFeatureFlag = useFeatureFlag('sankeyReport');
-
   const customReportMap = useMemo(
     () => new Map(customReports.map(report => [report.id, report])),
     [customReports],
@@ -679,14 +677,10 @@ export function Overview({ dashboard }: OverviewProps) {
                                   },
                                 ]
                               : []),
-                            ...(sankeyFeatureFlag
-                              ? [
-                                  {
-                                    name: 'sankey-card' as const,
-                                    text: t('Sankey card'),
-                                  },
-                                ]
-                              : []),
+                            {
+                              name: 'sankey-card' as const,
+                              text: t('Sankey card'),
+                            },
                             {
                               name: 'custom-report' as const,
                               text: t('New custom report'),
@@ -962,8 +956,7 @@ export function Overview({ dashboard }: OverviewProps) {
                               onMetaChange(item, newMeta)
                             }
                           />
-                        ) : widget.type === 'sankey-card' &&
-                          sankeyFeatureFlag ? (
+                        ) : widget.type === 'sankey-card' ? (
                           <SankeyCard
                             widgetId={item.i}
                             isEditing={isEditing}

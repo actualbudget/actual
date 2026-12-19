@@ -158,7 +158,7 @@
     "e2e": "npx playwright test --browser=chromium",
     "vrt": "cross-env VRT=true npx playwright test --browser=chromium",
     "playwright": "playwright",
-    "typecheck": "tsgo -b && tsc-strict"
+    "typecheck": "tsgo -b && tsc-strict --tsBuildInfoFile build/ts/.tsbuildinfo-strict"
   },
   "devDependencies": {
     "@actual-app/components": "workspace:*",
@@ -243,7 +243,7 @@
     "typescript-strict-plugin": "^2.4.4",
     "usehooks-ts": "^3.1.1",
     "uuid": "^14.0.3",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.4"
   },

@@ -195,12 +195,6 @@ export function ExperimentalFeatures() {
         <Trans>Mobile calculator</Trans>
       </FeatureToggle>
       <FeatureToggle
-        flag="sankeyReport"
-        feedbackLink="https://github.com/actualbudget/actual/issues/1919"
-      >
-        <Trans>Sankey report</Trans>
-      </FeatureToggle>
-      <FeatureToggle
         flag="balanceForecastReport"
         feedbackLink="https://github.com/actualbudget/actual/issues/7669"
       >

@@ -340,6 +340,8 @@ test.describe('Browser storage', () => {
     // A second budget is made on the new storage, which the previous
     // engine could not read
     await page.getByRole('button', { name: 'Create new file' }).click();
+    await new ConfigurationPage(page).waitForNewBudgetSetup();
+    await page.getByRole('button', { name: 'Create budget' }).click();
     await expect(page.getByTestId('budget-table')).toBeVisible({
       timeout: 60_000,
     });
