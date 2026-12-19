@@ -231,38 +231,6 @@ describe('goCardlessService', () => {
       );
     });
 
-    it('counts a booked transaction returned twice only once in the starting balance', async () => {
-      vi.spyOn(goCardlessService, 'getLinkedRequisition').mockResolvedValue(
-        mockRequisition,
-      );
-      vi.spyOn(goCardlessService, 'getBalances').mockResolvedValue(
-        mockedBalances,
-      );
-      const getStartingBalance = async (
-        booked: typeof mockTransactions.transactions.booked,
-      ) => {
-        vi.spyOn(goCardlessService, 'getTransactions').mockResolvedValue({
-          transactions: { booked, pending: [] },
-        });
-        const result = await goCardlessService.getTransactionsWithBalance(
-          requisitionId,
-          accountId,
-          undefined,
-          undefined,
-        );
-        return result.startingBalance;
-      };
-
-      const [transaction] = mockTransactions.transactions.booked;
-
-      expect(
-        await getStartingBalance([
-          transaction,
-          { ...transaction, internalTransactionId: 'another-internal-id' },
-        ]),
-      ).toBe(await getStartingBalance([transaction]));
-    });
-
     it('throws AccountNotLinkedToRequisition error if requisition accounts not includes requested account', async () => {
       vi.spyOn(goCardlessService, 'getLinkedRequisition').mockResolvedValue(
         mockRequisition,
@@ -528,6 +496,40 @@ describe('goCardlessService', () => {
   });
 
   describe('#getTransactions', () => {
+    it('drops a booked transaction returned twice, unless the copies fall on different days', async () => {
+      const transaction = {
+        transactionId: 'duplicate-id',
+        transactionAmount: { amount: '-5.00', currency: 'EUR' },
+        bookingDateTime: '2000-01-01T00:00:00Z',
+      };
+      getTransactionsSpy.mockResolvedValue({
+        transactions: {
+          booked: [
+            { ...transaction, internalTransactionId: 'internal-1' },
+            { ...transaction, internalTransactionId: 'internal-2' },
+            {
+              ...transaction,
+              internalTransactionId: 'internal-3',
+              bookingDateTime: '2000-01-02T00:00:00Z',
+            },
+          ],
+          pending: [],
+        },
+      });
+
+      const { transactions } = await goCardlessService.getTransactions({
+        institutionId: 'SANDBOXFINANCE_SFIN0000' as GoCardlessInstitutionId,
+        accountId,
+        startDate: '',
+        endDate: '',
+      });
+
+      expect(transactions.booked.map(t => t.internalTransactionId)).toEqual([
+        'internal-1',
+        'internal-3',
+      ]);
+    });
+
     it('calls goCardlessClient and fetch transactions for provided accountId', async () => {
       getTransactionsSpy.mockResolvedValue(mockTransactions);
 

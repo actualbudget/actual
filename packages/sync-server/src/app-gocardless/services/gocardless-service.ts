@@ -233,20 +233,8 @@ export const goCardlessService = {
 
     const bank: IBank = BankFactory(institution_id);
 
-    // Banks can return a booked transaction twice in one response. The client
-    // imports it once, so it must count once towards the starting balance too.
-    const seenBooked = new Set<string>();
-    const uniqueBooked = transactions.booked.filter(transaction => {
-      const id = transaction.transactionId || transaction.internalTransactionId;
-      if (!id) return true;
-      const key = `${id}|${transaction.bookingDate ?? transaction.valueDate}|${transaction.transactionAmount.amount}`;
-      if (seenBooked.has(key)) return false;
-      seenBooked.add(key);
-      return true;
-    });
-
     const startingBalance = bank.calculateStartingBalance(
-      uniqueBooked,
+      transactions.booked,
       accountBalance.balances,
     );
 
@@ -484,9 +472,21 @@ export const goCardlessService = {
       .catch(handleGoCardlessError);
 
     const bank: IBank = BankFactory(institutionId);
+    // Banks can return a booked transaction twice in one response. Dropping
+    // the repeat here keeps the returned transactions and the starting balance
+    // derived from them in agreement, whichever client version imports them.
+    const seenBooked = new Set<string>();
     response.transactions.booked = response.transactions.booked
       .map(transaction => bank.normalizeTransaction(transaction, true))
-      .filter(t => t != null);
+      .filter(t => t != null)
+      .filter(t => {
+        const id = t.transactionId || t.internalTransactionId;
+        if (!id) return true;
+        const key = `${id}|${t.date}|${t.transactionAmount.amount}`;
+        if (seenBooked.has(key)) return false;
+        seenBooked.add(key);
+        return true;
+      });
     response.transactions.pending = response.transactions.pending
       .map(transaction => bank.normalizeTransaction(transaction, false))
       .filter(t => t != null);
