@@ -212,7 +212,8 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const hasFilters = !isTrackingBudgetForecast && conditions.length > 0;
   const committedChartRange = useRef({ start, end });
 
-  const title = widget?.meta?.name || t('Balance Forecast');
+  const defaultTitle = t('Balance Forecast');
+  const title = widget?.meta?.name || defaultTitle;
   function onSaveWidgetName(newName: string) {
     if (!widget) {
       throw new Error('No widget that could be saved.');
@@ -223,7 +224,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         id: widget.id,
         meta: {
           ...(widget.meta ?? {}),
-          name: newName || t('Balance Forecast'),
+          name: newName || defaultTitle,
         },
       },
     });
