@@ -29,7 +29,7 @@ Budget automations are the default way to set up templates. For any given catego
 
 ### Automatic Migration
 
-Templates written in category notes are moved to automations when you open your budget with **Goal templates** enabled.
+Templates written in category notes are moved to automations when you open your budget with the **Budget automations** experimental feature enabled.
 
 1. Each `#template`, `#goal` and `#cleanup` line is turned into an automation on its category.
 2. Those lines are removed from the category notes. Text written directly above a template line becomes the [note](#automation-notes) on that automation. The rest of the note is left as it is.
