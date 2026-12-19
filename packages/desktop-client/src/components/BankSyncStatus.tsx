@@ -36,10 +36,7 @@ export function BankSyncStatus() {
         right: 0,
         marginTop: 5,
         alignItems: 'center',
-        // Above the titlebar (1000) so its buttons never cover the pill on
-        // narrower windows; still below modals.
         zIndex: 1001,
-        // The wrapper spans the full width: let clicks through to the titlebar.
         pointerEvents: 'none',
       }}
     >
