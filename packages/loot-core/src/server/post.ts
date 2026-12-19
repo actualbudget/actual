@@ -224,6 +224,9 @@ export async function postBinary(url, data, headers) {
       body: Platform.isBrowser ? data : Buffer.from(data),
       headers: {
         'Content-Type': 'application/actual-sync',
+        // Local sync work can keep Node busy past the server's keep-alive
+        // timeout. Close each sync connection before the next sync starts.
+        ...(Platform.isBrowser ? {} : { Connection: 'close' }),
         ...headers,
       },
     });
