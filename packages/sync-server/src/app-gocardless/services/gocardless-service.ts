@@ -233,8 +233,20 @@ export const goCardlessService = {
 
     const bank: IBank = BankFactory(institution_id);
 
+    // Banks can return a booked transaction twice in one response. The client
+    // imports it once, so it must count once towards the starting balance too.
+    const seenBooked = new Set<string>();
+    const uniqueBooked = transactions.booked.filter(transaction => {
+      const id = transaction.transactionId || transaction.internalTransactionId;
+      if (!id) return true;
+      const key = `${id}|${transaction.bookingDate ?? transaction.valueDate}|${transaction.transactionAmount.amount}`;
+      if (seenBooked.has(key)) return false;
+      seenBooked.add(key);
+      return true;
+    });
+
     const startingBalance = bank.calculateStartingBalance(
-      transactions.booked,
+      uniqueBooked,
       accountBalance.balances,
     );
 

@@ -231,6 +231,38 @@ describe('goCardlessService', () => {
       );
     });
 
+    it('counts a booked transaction returned twice only once in the starting balance', async () => {
+      vi.spyOn(goCardlessService, 'getLinkedRequisition').mockResolvedValue(
+        mockRequisition,
+      );
+      vi.spyOn(goCardlessService, 'getBalances').mockResolvedValue(
+        mockedBalances,
+      );
+      const getStartingBalance = async (
+        booked: typeof mockTransactions.transactions.booked,
+      ) => {
+        vi.spyOn(goCardlessService, 'getTransactions').mockResolvedValue({
+          transactions: { booked, pending: [] },
+        });
+        const result = await goCardlessService.getTransactionsWithBalance(
+          requisitionId,
+          accountId,
+          undefined,
+          undefined,
+        );
+        return result.startingBalance;
+      };
+
+      const [transaction] = mockTransactions.transactions.booked;
+
+      expect(
+        await getStartingBalance([
+          transaction,
+          { ...transaction, internalTransactionId: 'another-internal-id' },
+        ]),
+      ).toBe(await getStartingBalance([transaction]));
+    });
+
     it('throws AccountNotLinkedToRequisition error if requisition accounts not includes requested account', async () => {
       vi.spyOn(goCardlessService, 'getLinkedRequisition').mockResolvedValue(
         mockRequisition,

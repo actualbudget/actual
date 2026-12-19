@@ -523,6 +523,29 @@ async function normalizeTransactions(
   return { normalized, payeesToCreate };
 }
 
+// Providers sometimes return the same transaction twice in one download (e.g.
+// GoCardless, with only `internalTransactionId` differing). Matching only looks
+// at the database, so without this both copies would be added. When the copies
+// differ in status the booked one is kept.
+function dedupeDownloadedTransactions(transactions) {
+  const indexByKey = new Map<string, number>();
+  const unique = [];
+  for (const trans of transactions) {
+    const id = trans.transactionId || trans.internalTransactionId;
+    const amount = trans.transactionAmount?.amount ?? trans.amount;
+    const key = `${id}|${trans.date}|${amount}`;
+    const index = id ? indexByKey.get(key) : undefined;
+
+    if (index === undefined) {
+      indexByKey.set(key, unique.length);
+      unique.push(trans);
+    } else if (trans.booked && !unique[index].booked) {
+      unique[index] = trans;
+    }
+  }
+  return unique;
+}
+
 async function normalizeBankSyncTransactions(transactions, acctId) {
   const payeesToCreate = new Map();
 
@@ -546,8 +569,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
 
   const categoryIds = new Set((await db.getCategories()).map(c => c.id));
   const normalized = [];
-  const seenInDownload = new Set<string>();
-  for (const trans of transactions) {
+  for (const trans of dedupeDownloadedTransactions(transactions)) {
     trans.cleared = Boolean(trans.booked);
 
     if (!importPending && !trans.cleared) continue;
@@ -580,15 +602,6 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
     let imported_id = trans.transactionId;
     if (trans.cleared && !trans.transactionId && trans.internalTransactionId) {
       imported_id = `${trans.account}-${trans.internalTransactionId}`;
-    }
-
-    // Providers sometimes return the same transaction twice in one download
-    // (e.g. GoCardless, with only `internalTransactionId` differing). Matching
-    // only looks at the database, so without this both copies would be added.
-    if (imported_id) {
-      const downloadKey = `${imported_id}|${date}|${trans.amount}`;
-      if (seenInDownload.has(downloadKey)) continue;
-      seenInDownload.add(downloadKey);
     }
 
     // It's important to resolve both the account and payee early so
@@ -1169,7 +1182,9 @@ async function processBankSyncDownload(
   } = download;
 
   if (initialSync) {
-    const { transactions } = download;
+    // Deduplicated here too, so the opening balance is derived from the same
+    // transactions that get imported.
+    const transactions = dedupeDownloadedTransactions(download.transactions);
     let balanceToUse = currentBalance;
 
     // Use custom starting balance if provided, otherwise calculate it

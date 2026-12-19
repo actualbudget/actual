@@ -915,6 +915,30 @@ describe('Account sync', () => {
     expect(result.added).toHaveLength(2);
   });
 
+  test('bank sync keeps the booked copy when a pending copy of it comes first', async () => {
+    const { id } = await prepareDatabase();
+
+    const duplicate = {
+      transactionId: 'duplicate-id',
+      transactionAmount: { amount: '-5.00' },
+      date: '2024-04-05',
+      payeeName: 'Merchant',
+    };
+
+    await reconcileTransactions(
+      id,
+      [
+        { ...duplicate, booked: false },
+        { ...duplicate, booked: true },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    const transactions = await getAllTransactions();
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0].cleared).toBe(1);
+  });
+
   test(
     'given an imported tx with no imported_id, ' +
       'when using fuzzy search V2, existing transaction has an imported_id, matches amount, and is within 7 days of imported tx, ' +
@@ -1124,6 +1148,40 @@ describe('SimpleFin batch sync', () => {
         .map(t => t.amount)
         .sort((a, b) => a - b),
     ).toEqual([-2550, -1000]);
+  });
+
+  test('counts a transaction returned twice only once in the opening balance', async () => {
+    const providerAccountId = 'sf-account-duplicate';
+    const acctId = await db.insertAccount({
+      id: 'acct-duplicate',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+
+    const transaction = {
+      booked: true,
+      date: '2017-10-03',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount: '-5.00' },
+      transactionId: 'provider-tx-duplicate',
+    };
+    const transactions = [transaction, { ...transaction }];
+    mockSimpleFinTransactions({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: transactions, pending: [] },
+        balances: [],
+        startingBalance: 10000,
+      },
+      errors: {},
+    });
+
+    await accountsApp.handlers['simplefin-batch-sync']({ ids: [acctId] });
+
+    const imported = await getAllTransactions();
+    expect(imported.map(t => t.amount).sort((a, b) => a - b)).toEqual([
+      -500, 10500,
+    ]);
   });
 
   test('does not emit transaction CRDT messages when provider category appears later', async () => {
