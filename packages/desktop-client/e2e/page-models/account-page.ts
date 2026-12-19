@@ -156,6 +156,7 @@ export class AccountPage {
 
   _getTransactionDetails(row: Locator) {
     return {
+      date: row.getByTestId('date'),
       account: row.getByTestId('account'),
       payee: row.getByTestId('payee'),
       notes: row.getByTestId('notes'),
