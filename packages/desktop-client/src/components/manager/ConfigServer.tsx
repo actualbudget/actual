@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -28,9 +28,14 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import {
+  isServerBehindLoginPage,
+  signInToServerLoginPage,
+} from '#util/serverLoginPage';
 
 import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
+import { ServerLoginPagePrompt } from './ServerLoginPagePrompt';
 import { Title } from './subscribe/common';
 
 export function ElectronServerConfig({
@@ -319,6 +324,14 @@ export function ConfigServer() {
     fingerprint: string;
   } | null>(null);
 
+  // Set in the mobile apps when a login page sits in front of the server the
+  // user is connecting to, which they are then asked to sign in to.
+  const [loginPageUrl, setLoginPageUrl] = useState<string | null>(null);
+  // Going back from the sign-in screen moves this on, so that a sign-in
+  // still finishing by then does not connect after all.
+  const signInAttempt = useRef(0);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+
   const restartElectronServer = useCallback(() => {
     globalThis.window.Actual.restartElectronServer();
     setError(null);
@@ -335,6 +348,10 @@ export function ConfigServer() {
         return t(
           'Connection failed. If you use a self-signed certificate or were recently offline, try reloading from the server. Otherwise ensure you have HTTPS set up properly.',
         );
+      case 'behind-login-page':
+        return t(
+          'Something answered at this address, but Actual could not read the reply. This usually means a login page (such as Authentik, Authelia or Cloudflare Access) protects the server, and Actual cannot sign in through it.',
+        );
       default:
         return t(
           'Server does not look like an Actual server. Is it set up correctly?',
@@ -342,7 +359,11 @@ export function ConfigServer() {
     }
   }
 
-  async function onSubmit() {
+  function onSubmit() {
+    return connect();
+  }
+
+  async function connect({ isBehindLoginPage = false } = {}) {
     if (url === null || url === '' || loading) {
       return;
     }
@@ -356,7 +377,7 @@ export function ConfigServer() {
       httpUrl = 'https://' + url;
     }
 
-    const { error } = await setServerUrl(httpUrl);
+    let { error } = await setServerUrl(httpUrl, { isBehindLoginPage });
     setUrl(httpUrl);
 
     if (error) {
@@ -364,6 +385,14 @@ export function ConfigServer() {
         const fingerprint = await getRejectedServerCertificate(httpUrl);
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
+        } else if (await isServerBehindLoginPage(httpUrl)) {
+          if (Platform.isNativeMobileApp) {
+            // The mobile apps can get past it: the user signs in first.
+            setLoading(false);
+            setLoginPageUrl(httpUrl);
+            return;
+          }
+          error = 'behind-login-page';
         }
       }
       setLoading(false);
@@ -410,6 +439,27 @@ export function ConfigServer() {
     await onSubmit();
   }
 
+  async function onSignInToLoginPage() {
+    if (!loginPageUrl || isSigningIn) {
+      return;
+    }
+    setIsSigningIn(true);
+    const attempt = ++signInAttempt.current;
+    try {
+      if (
+        (await signInToServerLoginPage(loginPageUrl)) &&
+        attempt === signInAttempt.current
+      ) {
+        setLoginPageUrl(null);
+        // From here on the app's requests to this server go the way the
+        // sign-in did, which is the only way past the login page.
+        await connect({ isBehindLoginPage: true });
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  }
+
   async function onSkip() {
     await setServerUrl(null);
     await dispatch(loggedIn());
@@ -435,11 +485,18 @@ export function ConfigServer() {
     // manager's own area. Pinned to the window, it sat on top of the banner
     // a preview build shows above the app
     <View style={{ maxWidth: 500, marginTop: -30, position: 'static' }}>
-      {(userData || currentUrl) && (
+      {(loginPageUrl || userData || currentUrl) && (
         <ManagerBackButton
-          onPress={() =>
-            location.key !== 'default' ? navigate(-1) : navigate('/')
-          }
+          onPress={() => {
+            if (loginPageUrl) {
+              signInAttempt.current++;
+              setLoginPageUrl(null);
+            } else if (location.key !== 'default') {
+              void navigate(-1);
+            } else {
+              void navigate('/');
+            }
+          }}
         />
       )}
       {serverConfigView === 'internal' && (
@@ -448,7 +505,13 @@ export function ConfigServer() {
           onSetServerConfigView={onSetServerConfigView}
         />
       )}
-      {serverConfigView === 'external' && (
+      {serverConfigView === 'external' && loginPageUrl && (
+        <ServerLoginPagePrompt
+          isLoading={isSigningIn}
+          onSignIn={onSignInToLoginPage}
+        />
+      )}
+      {serverConfigView === 'external' && !loginPageUrl && (
         <>
           <Title text={t('Connect to a server')} />
           {!untrustedCertificate && (
@@ -512,6 +575,17 @@ export function ConfigServer() {
                   }}
                 >
                   {getErrorMessage(error)}
+                </Text>
+              )}
+              {error === 'behind-login-page' && (
+                <Text style={{ marginTop: 10, fontSize: 15 }}>
+                  <Link
+                    variant="external"
+                    to="https://actualbudget.org/docs/config/reverse-proxies#login-pages-in-front-of-actual"
+                    linkColor="purple"
+                  >
+                    <Trans>Learn how to set this up</Trans>
+                  </Link>
                 </Text>
               )}
               {error === 'network-failure' &&

@@ -1,0 +1,180 @@
+import { listen, send } from '@actual-app/core/platform/client/connection';
+import * as Platform from '@actual-app/core/shared/platform';
+import type {
+  RelayedRequest,
+  RelayedResponse,
+} from '@actual-app/core/types/server-fetch-relay';
+import { registerPlugin } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
+
+import { isAppOrigin } from './reloadFromServer';
+
+type NativeRequest = Omit<RelayedRequest, 'id'>;
+
+type ServerLoginPagePlugin = {
+  /** Shows the page; resolves once it is closed, by the user or `close`. */
+  open(options: { url: string }): Promise<void>;
+  close(): Promise<void>;
+  /** One request with the cookies of the sign-in; redirects not followed. */
+  request(options: NativeRequest): Promise<RelayedResponse>;
+  addListener(
+    event: 'pageLoaded',
+    listener: () => void,
+  ): Promise<PluginListenerHandle>;
+};
+
+// Implemented natively in the iOS and Android apps (packages/mobile-client).
+const ServerLoginPage =
+  registerPlugin<ServerLoginPagePlugin>('ServerLoginPage');
+
+// How long finding out about a login page may hold up the error it explains.
+const DETECTION_TIMEOUT_MS = 10_000;
+
+function needsBootstrapUrl(serverUrl: string) {
+  return serverUrl.replace(/\/+$/, '') + '/account/needs-bootstrap';
+}
+
+/**
+ * Whether something other than Actual answers at the server's address, which
+ * in practice is a login page put in front of the server (Authentik, Authelia,
+ * Cloudflare Access, etc.). To be asked after a request to the server failed.
+ *
+ * Actual's server lets any origin read its replies. A login page does not, so
+ * its reply (or the redirect to it) fails the request just like an unreachable
+ * server does. A `no-cors` request tells the two apart: it succeeds with an
+ * unreadable ("opaque") reply whenever anything answers at all.
+ *
+ * ponytail: the web app is normally cross-origin isolated, which makes the
+ * browser block that reply too, so there this is false.
+ */
+export function isServerBehindLoginPage(url: string) {
+  // The native apps can make the request outside the web view. Any reply to
+  // that means the web view's request was turned away, also when the reply is
+  // Actual's: that is a login page the user is still signed in to.
+  if (Platform.isNativeMobileApp) {
+    return Promise.race([
+      requestNeedsBootstrap(url).then(
+        () => true,
+        () => false,
+      ),
+      new Promise<boolean>(resolve =>
+        setTimeout(() => resolve(false), DETECTION_TIMEOUT_MS),
+      ),
+    ]);
+  }
+  // The desktop app's requests are not made by a browser, and a page's own
+  // server is not behind a login page the page got past.
+  if (Platform.isElectron || isAppOrigin(url)) {
+    return Promise.resolve(false);
+  }
+  // Not `AbortSignal.timeout`, which iOS 15 lacks.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DETECTION_TIMEOUT_MS);
+  return fetch(needsBootstrapUrl(url), {
+    mode: 'no-cors',
+    cache: 'no-store',
+    signal: controller.signal,
+  })
+    .then(
+      response => response.type === 'opaque',
+      () => false,
+    )
+    .finally(() => clearTimeout(timer));
+}
+
+// Actual's server lets any origin read its replies and says so in each one. A
+// reply without that header came from something in front of the server.
+//
+// ponytail: a login page that adds this header to its own replies passes for
+// Actual. Check the reply's content too if one turns up.
+function isFromActual(response: RelayedResponse) {
+  return Object.keys(response.headers).some(
+    name => name.toLowerCase() === 'access-control-allow-origin',
+  );
+}
+
+function request(options: NativeRequest) {
+  return ServerLoginPage.request({
+    ...options,
+    // The login page may tie the session to the browser that signed in.
+    headers: { ...options.headers, 'User-Agent': navigator.userAgent },
+  });
+}
+
+function requestNeedsBootstrap(serverUrl: string) {
+  return request({
+    url: needsBootstrapUrl(serverUrl),
+    method: 'GET',
+    headers: {},
+  });
+}
+
+function isPastLoginPage(serverUrl: string) {
+  return requestNeedsBootstrap(serverUrl).then(isFromActual, () => false);
+}
+
+let signIn: Promise<boolean> | null = null;
+// Set when the user closed the login page without signing in, so that the
+// requests that keep failing do not keep bringing it back up.
+let hasDeclinedSignIn = false;
+
+/**
+ * Shows the login page in front of the server, in the native mobile apps, for
+ * the user to sign in to. It closes by itself once the server can be reached.
+ * Resolves with whether it can.
+ */
+export function signInToServerLoginPage(serverUrl: string) {
+  signIn ??= (async () => {
+    let isSignedIn = false;
+    let isOpen = true;
+    const listener = await ServerLoginPage.addListener(
+      'pageLoaded',
+      async () => {
+        // A check that ends after its page closed must not close a later one.
+        if ((await isPastLoginPage(serverUrl)) && isOpen) {
+          isSignedIn = true;
+          void ServerLoginPage.close();
+        }
+      },
+    );
+    try {
+      await ServerLoginPage.open({ url: serverUrl });
+      isOpen = false;
+      // Closed by the user: the last page may not have been checked yet.
+      isSignedIn ||= await isPastLoginPage(serverUrl);
+      hasDeclinedSignIn = !isSignedIn;
+      return isSignedIn;
+    } finally {
+      void listener.remove();
+      signIn = null;
+    }
+  })();
+  return signIn;
+}
+
+// When the login page answers instead of Actual, the sign-in has run out: the
+// user is asked to sign in again and the request is made once more.
+async function requestPastLoginPage(options: NativeRequest) {
+  let response = await request(options);
+  if (!isFromActual(response) && !hasDeclinedSignIn) {
+    const serverUrl = await send('get-server-url');
+    if (
+      await signInToServerLoginPage(serverUrl ?? new URL(options.url).origin)
+    ) {
+      response = await request(options);
+    }
+  }
+  return isFromActual(response) ? response : null;
+}
+
+/**
+ * Carries out the backend's requests to a server behind a login page, which
+ * only the native side of the mobile apps can get through (see the backend's
+ * platform/server/fetch/relay.ts).
+ */
+export function relayServerFetches() {
+  listen('server-fetch-relay', async ({ id, ...options }) => {
+    const response = await requestPastLoginPage(options).catch(() => null);
+    void send('settle-server-fetch-relay', { id, response });
+  });
+}
