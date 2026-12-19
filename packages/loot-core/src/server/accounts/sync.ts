@@ -546,6 +546,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
 
   const categoryIds = new Set((await db.getCategories()).map(c => c.id));
   const normalized = [];
+  const seenInDownload = new Set<string>();
   for (const trans of transactions) {
     trans.cleared = Boolean(trans.booked);
 
@@ -579,6 +580,15 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
     let imported_id = trans.transactionId;
     if (trans.cleared && !trans.transactionId && trans.internalTransactionId) {
       imported_id = `${trans.account}-${trans.internalTransactionId}`;
+    }
+
+    // Providers sometimes return the same transaction twice in one download
+    // (e.g. GoCardless, with only `internalTransactionId` differing). Matching
+    // only looks at the database, so without this both copies would be added.
+    if (imported_id) {
+      const downloadKey = `${imported_id}|${date}|${trans.amount}`;
+      if (seenInDownload.has(downloadKey)) continue;
+      seenInDownload.add(downloadKey);
     }
 
     // It's important to resolve both the account and payee early so

@@ -887,6 +887,34 @@ describe('Account sync', () => {
     ).toBe('child-provider-id');
   });
 
+  test('bank sync imports a transaction once when the provider returns it twice in one download', async () => {
+    const { id } = await prepareDatabase();
+
+    const duplicate = {
+      transactionId: '7F8359E71E8857375340B2A6E36693',
+      transactionAmount: { amount: '-126.94', currency: 'EUR' },
+      date: '2026-12-02',
+      payeeName: 'Banking 365 Boi Maste',
+      booked: true,
+    };
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        { ...duplicate, internalTransactionId: 'internal-1' },
+        { ...duplicate, internalTransactionId: 'internal-2' },
+        // Same id but a different amount is a different transaction
+        {
+          ...duplicate,
+          transactionAmount: { amount: '-5.00', currency: 'EUR' },
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    expect(result.added).toHaveLength(2);
+  });
+
   test(
     'given an imported tx with no imported_id, ' +
       'when using fuzzy search V2, existing transaction has an imported_id, matches amount, and is within 7 days of imported tx, ' +
