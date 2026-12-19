@@ -99,39 +99,44 @@ async function hasOnlyTransfersFromOtherAccounts(id) {
   return data.length === 0;
 }
 
-// Whether the opening balance was deleted after the account had synced. Deleted
-// transactions stay in the table. Only a successful sync sets `last_sync`, so a
-// failed first sync does not count. Unlinking the account clears its status, so
-// linking it again can still set it up.
-async function wasOpeningBalanceDeleted(id: AccountEntity['id']) {
-  const deleted = await db.first<Pick<db.DbTransaction, 'id'>>(
-    `SELECT t.id FROM transactions t
+// The opening balance that was deleted after the account had synced, if any.
+// Deleted transactions stay in the table. Only a successful sync sets
+// `last_sync`, so a failed first sync does not count. Unlinking the account
+// clears its status, so linking it again can still set it up.
+async function getDeletedOpeningBalance(
+  id: AccountEntity['id'],
+): Promise<Pick<TransactionEntity, 'date'> | undefined> {
+  const deleted = await db.first<Pick<db.DbTransaction, 'date'>>(
+    `SELECT t.date FROM transactions t
        JOIN accounts a ON a.id = t.acct
       WHERE t.acct = ?
         AND t.starting_balance_flag = 1
         AND t.tombstone = 1
         AND a.bank_sync_status IS NOT NULL
         AND a.last_sync IS NOT NULL
+      ORDER BY t.date
       LIMIT 1`,
     [id],
   );
-  return deleted != null;
+  return deleted ? { date: db.fromDateRepr(deleted.date) } : undefined;
 }
 
 async function getAccountOldestTransaction(
   id,
-): Promise<TransactionEntity | undefined> {
+): Promise<Pick<TransactionEntity, 'date'> | undefined> {
+  const deletedOpeningBalance = await getDeletedOpeningBalance(id);
+
   // The first sync always imports transactions, so an account that only syncs
   // its balance keeps using the normal sync.
   if (
+    !deletedOpeningBalance &&
     (await getImportTransactions(id)) &&
-    (await hasOnlyTransfersFromOtherAccounts(id)) &&
-    !(await wasOpeningBalanceDeleted(id))
+    (await hasOnlyTransfersFromOtherAccounts(id))
   ) {
     return undefined;
   }
 
-  return (
+  const oldestTransaction = (
     await aqlQuery(
       q('transactions')
         .filter({
@@ -143,6 +148,10 @@ async function getAccountOldestTransaction(
         .limit(1),
     )
   ).data?.[0];
+
+  // An account whose opening balance was deleted after it synced is set up,
+  // even when nothing else is left in it.
+  return oldestTransaction ?? deletedOpeningBalance;
 }
 
 async function getAccountSyncStartDate(id) {

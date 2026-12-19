@@ -1495,6 +1495,40 @@ describe('SimpleFin batch sync', () => {
       expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
     });
 
+    test('does not recreate a deleted opening balance in an account with nothing else', async () => {
+      await prepareAccounts();
+      const syncSavings = () => {
+        mockSimpleFinTransactions({
+          'sf-savings': simpleFinAccount(70000),
+          errors: {},
+        });
+        return accountsApp.handlers['simplefin-batch-sync']({
+          ids: ['savings'],
+        });
+      };
+      await syncSavings();
+      expect(await getSavings()).toEqual({
+        opening: [{ date: 20171015, amount: 70000 }],
+        count: 1,
+        balance: 70000,
+      });
+      const opening = (await getAllTransactions()).find(
+        t => t.starting_balance_flag,
+      );
+      await db.deleteTransaction({ id: opening.id });
+
+      await syncSavings();
+
+      expect(await getSavings()).toEqual({
+        opening: [],
+        count: 0,
+        balance: 0,
+      });
+      expect(await db.select('accounts', 'savings')).toMatchObject({
+        balance_current: 70000,
+      });
+    });
+
     test('creates the opening balance when the first sync failed after one was deleted', async () => {
       await prepareAccounts();
       await transferToSavings('2017-10-05', 10000);
