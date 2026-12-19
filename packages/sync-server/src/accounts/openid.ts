@@ -27,6 +27,12 @@ export type ConfigParameter = {
 
 const debugSensitive = createDebug('actual-sensitive:openid');
 
+// Set here and not when OpenID is enabled, so that it also holds after a
+// restart: the library's own default is too short for a slow provider.
+custom.setHttpOptionsDefaults({
+  timeout: 20 * 1000, // 20 seconds
+});
+
 export async function bootstrapOpenId(configParameter: ConfigParameter) {
   if (!('issuer' in configParameter) && !('discoveryURL' in configParameter)) {
     return { error: 'missing-issuer-or-discoveryURL' };
@@ -40,10 +46,6 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   if (!('server_hostname' in configParameter)) {
     return { error: 'missing-server-hostname' };
   }
-
-  custom.setHttpOptionsDefaults({
-    timeout: 20 * 1000, // 20 seconds
-  });
 
   try {
     //FOR BACKWARD COMPATIBLITY:
@@ -79,10 +81,15 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   return {};
 }
 
+const PROVIDER_UNREACHABLE = 'openid-provider-unreachable';
+
 async function setupOpenIdClient(configParameter) {
   const issuer =
     typeof configParameter.issuer === 'string'
-      ? await Issuer.discover(configParameter.issuer)
+      ? await Issuer.discover(configParameter.issuer).catch(error => {
+          debugSensitive('OpenID discovery failed: %O', error);
+          throw new Error(PROVIDER_UNREACHABLE);
+        })
       : new Issuer({
           issuer: configParameter.issuer.name,
           authorization_endpoint: configParameter.issuer.authorization_endpoint,
@@ -101,6 +108,37 @@ async function setupOpenIdClient(configParameter) {
   });
 
   return client;
+}
+
+// Reads the stored OpenID settings (a row of the `auth` table) and connects to
+// the provider with them. Unusable settings and an unreachable provider get
+// separate errors: only the latter is fixed at the provider.
+async function connectToProvider(auth) {
+  if (!auth) {
+    return { error: 'openid-not-configured' };
+  }
+
+  let settings;
+  try {
+    settings = JSON.parse(auth.extra_data);
+  } catch (error) {
+    console.error('Error parsing OpenID configuration');
+    debugSensitive('Error parsing OpenID configuration: %O', error);
+    return { error: 'openid-setup-failed' };
+  }
+
+  try {
+    return { settings, client: await setupOpenIdClient(settings) };
+  } catch (error) {
+    console.error('Error setting up OpenID client');
+    debugSensitive('Error setting up OpenID client: %O', error);
+    return {
+      error:
+        error.message === PROVIDER_UNREACHABLE
+          ? PROVIDER_UNREACHABLE
+          : 'openid-setup-failed',
+    };
+  }
 }
 
 export async function loginWithOpenIdSetup(
@@ -131,28 +169,11 @@ export async function loginWithOpenIdSetup(
     }
   }
 
-  let config = accountDb.first('SELECT extra_data FROM auth WHERE method = ?', [
-    'openid',
-  ]);
-  if (!config) {
-    return { error: 'openid-not-configured' };
-  }
-
-  try {
-    config = JSON.parse(config['extra_data']);
-  } catch (error) {
-    console.error('Error parsing OpenID configuration');
-    debugSensitive('Error parsing OpenID configuration: %O', error);
-    return { error: 'openid-setup-failed' };
-  }
-
-  let client;
-  try {
-    client = await setupOpenIdClient(config);
-  } catch (error) {
-    console.error('Error setting up OpenID client');
-    debugSensitive('Error setting up OpenID client: %O', error);
-    return { error: 'openid-setup-failed' };
+  const { error, client } = await connectToProvider(
+    accountDb.first('SELECT extra_data FROM auth WHERE method = ?', ['openid']),
+  );
+  if (error) {
+    return { error };
   }
 
   const state = generators.state();
@@ -191,26 +212,13 @@ export async function loginWithOpenIdFinalize(body) {
   }
 
   const accountDb = getAccountDb();
-  let configFromDb = accountDb.first(
-    "SELECT extra_data FROM auth WHERE method = 'openid' AND active = 1",
+  const { error, client, settings } = await connectToProvider(
+    accountDb.first(
+      "SELECT extra_data FROM auth WHERE method = 'openid' AND active = 1",
+    ),
   );
-  if (!configFromDb) {
-    return { error: 'openid-not-configured' };
-  }
-  try {
-    configFromDb = JSON.parse(configFromDb['extra_data']);
-  } catch (error) {
-    console.error('Error parsing OpenID configuration');
-    debugSensitive('Error parsing OpenID configuration: %O', error);
-    return { error: 'openid-setup-failed' };
-  }
-  let client;
-  try {
-    client = await setupOpenIdClient(configFromDb);
-  } catch (error) {
-    console.error('Error setting up OpenID client');
-    debugSensitive('Error setting up OpenID client: %O', error);
-    return { error: 'openid-setup-failed' };
+  if (error) {
+    return { error };
   }
 
   const pendingRequest = accountDb.first(
@@ -232,7 +240,7 @@ export async function loginWithOpenIdFinalize(body) {
   try {
     let tokenSet = null;
 
-    if (!configFromDb.authMethod || configFromDb.authMethod === 'openid') {
+    if (!settings.authMethod || settings.authMethod === 'openid') {
       const params = { code: body.code, state: body.state, iss: body.iss };
       tokenSet = await client.callback(client.redirect_uris[0], params, {
         code_verifier,
