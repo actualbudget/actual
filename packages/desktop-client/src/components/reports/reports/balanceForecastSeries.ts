@@ -1,12 +1,14 @@
 import type {
+  ForecastInflation,
   ForecastResult,
   ForecastSeries,
 } from '@actual-app/core/types/models/forecast';
 
 import {
   buildBalanceForecastChartData,
-  getLowestChartDataPoint,
+  getLowestNominalPoint,
 } from './balanceForecastChartData';
+import { isDisplayableForecastBalance } from './forecastPurchasingPower';
 
 export const MAX_FORECAST_SERIES = 4;
 
@@ -16,25 +18,43 @@ export function buildForecastSeriesChart({
   start,
   end,
   granularity,
+  inflation,
 }: {
   forecasts: Array<{ id: string; forecast: ForecastResult }> | undefined;
   series?: ForecastSeries[];
   start: string;
   end: string;
   granularity: 'Daily' | 'Monthly';
+  inflation?: ForecastInflation;
 }) {
-  const lines = (forecasts ?? []).map(({ id, forecast }, index) => {
-    const options = { forecastData: forecast, start, end, granularity };
-    const points = buildBalanceForecastChartData(options);
-    return {
-      id,
-      name: series?.find(line => line.id === id)?.name ?? '',
-      dataKey: index === 0 ? 'balance' : `series${index}`,
-      points,
-      endingPoint: points.at(-1),
-      lowestPoint: getLowestChartDataPoint(points),
-    };
-  });
+  function buildLines(displayInflation: ForecastInflation | undefined) {
+    return (forecasts ?? []).map(({ id, forecast }, index) => {
+      const points = buildBalanceForecastChartData({
+        forecastData: forecast,
+        start,
+        end,
+        granularity,
+        inflation: displayInflation,
+      });
+      return {
+        id,
+        name: series?.find(line => line.id === id)?.name ?? '',
+        dataKey: index === 0 ? 'balance' : `series${index}`,
+        points,
+        endingPoint: points.at(-1),
+        lowestPoint: getLowestNominalPoint(points),
+      };
+    });
+  }
+
+  const requestedLines = buildLines(inflation);
+  const inflationOutOfRange =
+    inflation !== undefined &&
+    requestedLines.some(line =>
+      line.points.some(point => !isDisplayableForecastBalance(point.balance)),
+    );
+  // Fall back together so a named-line comparison cannot mix units.
+  const lines = inflationOutOfRange ? buildLines(undefined) : requestedLines;
 
   // Align by date, not array position. An empty series stays absent instead
   // of drawing a zero balance or borrowing another series' values.
@@ -52,6 +72,7 @@ export function buildForecastSeriesChart({
 
   return {
     lines,
+    inflationOutOfRange,
     chartData: [...pointsByDate.values()].sort((a, b) =>
       a.date.localeCompare(b.date),
     ),
