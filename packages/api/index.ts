@@ -32,7 +32,9 @@ export async function shutdown() {
     } finally {
       try {
         if (ownsSession) {
-          await internal.send('subscribe-sign-out');
+          await internal.send('subscribe-sign-out', {
+            clearEncryptionKeys: true,
+          });
         }
       } finally {
         ownsSession = false;
