@@ -528,22 +528,20 @@ async function normalizeTransactions(
 // at the database, so without this both copies would be added. When the copies
 // differ in status the booked one is kept.
 function dedupeDownloadedTransactions(transactions) {
-  const indexByKey = new Map<string, number>();
-  const unique = [];
+  // A Map keeps a key's original position when its value is replaced
+  const byKey = new Map();
   for (const trans of transactions) {
     const id = trans.transactionId || trans.internalTransactionId;
     const amount = trans.transactionAmount?.amount ?? trans.amount;
-    const key = `${id}|${trans.date}|${amount}`;
-    const index = id ? indexByKey.get(key) : undefined;
+    // Without an id there is nothing to compare on, so the key is unique
+    const key = id ? `${id}|${trans.date}|${amount}` : Symbol();
+    const kept = byKey.get(key);
 
-    if (index === undefined) {
-      indexByKey.set(key, unique.length);
-      unique.push(trans);
-    } else if (trans.booked && !unique[index].booked) {
-      unique[index] = trans;
+    if (!kept || (trans.booked && !kept.booked)) {
+      byKey.set(key, trans);
     }
   }
-  return unique;
+  return [...byKey.values()];
 }
 
 async function normalizeBankSyncTransactions(transactions, acctId) {
@@ -1184,7 +1182,7 @@ async function processBankSyncDownload(
   if (initialSync) {
     // Deduplicated here too, so the opening balance is derived from the same
     // transactions that get imported.
-    const transactions = dedupeDownloadedTransactions(download.transactions);
+    const transactions = dedupeDownloadedTransactions(originalTransactions);
     let balanceToUse = currentBalance;
 
     // Use custom starting balance if provided, otherwise calculate it

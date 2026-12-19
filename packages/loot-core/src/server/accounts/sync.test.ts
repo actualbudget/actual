@@ -891,10 +891,10 @@ describe('Account sync', () => {
     const { id } = await prepareDatabase();
 
     const duplicate = {
-      transactionId: '7F8359E71E8857375340B2A6E36693',
-      transactionAmount: { amount: '-126.94', currency: 'EUR' },
-      date: '2026-12-02',
-      payeeName: 'Banking 365 Boi Maste',
+      transactionId: 'duplicate-id',
+      transactionAmount: { amount: '-126.94' },
+      date: '2024-04-05',
+      payeeName: 'Merchant',
       booked: true,
     };
 
@@ -906,7 +906,7 @@ describe('Account sync', () => {
         // Same id but a different amount is a different transaction
         {
           ...duplicate,
-          transactionAmount: { amount: '-5.00', currency: 'EUR' },
+          transactionAmount: { amount: '-5.00' },
         },
       ],
       { isBankSyncAccount: true, strictIdChecking: false },
