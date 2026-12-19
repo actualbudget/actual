@@ -2,10 +2,14 @@ import { GridList } from 'react-aria-components';
 import { MemoryRouter } from 'react-router';
 
 import { initServer } from '@actual-app/core/platform/client/connection';
-import type { CategoryEntity } from '@actual-app/core/types/models';
+import type {
+  CategoryEntity,
+  CategoryGroupEntity,
+} from '@actual-app/core/types/models';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { BudgetNotesProvider } from '#components/mobile/budget/BudgetNotesProvider';
 import { SheetNameProvider } from '#hooks/useSheetName';
 import {
   configureTestAppStore,
@@ -36,33 +40,45 @@ const category: CategoryEntity = {
   group: 'usual',
   is_income: false,
 };
+const categoryGroup: CategoryGroupEntity = {
+  id: category.group,
+  name: 'Usual',
+  is_income: false,
+  categories: [category],
+};
 
 function renderItem() {
+  const month = '2024-01';
   const onBudgetAction =
     vi.fn<(month: string, action: string, args: unknown) => void>();
   const client = createTestQueryClient();
   const store = configureTestAppStore({ queryClient: client });
   initServer({
-    'get-categories': async () => ({ grouped: [], list: [category] }),
+    'get-categories': async () => ({
+      grouped: [categoryGroup],
+      list: [category],
+    }),
     query: async () => ({ data: [], dependencies: [] }),
   });
   render(
     <TestProviders queryClient={client} store={store}>
       <MemoryRouter>
         <SheetNameProvider name="budget202401">
-          <GridList aria-label="Categories" items={[category]}>
-            {item => (
-              <ExpenseCategoryListItem
-                value={item}
-                month="2024-01"
-                isHidden={false}
-                show3Columns
-                showBudgetedColumn
-                onEditCategory={vi.fn()}
-                onBudgetAction={onBudgetAction}
-              />
-            )}
-          </GridList>
+          <BudgetNotesProvider categoryGroups={[categoryGroup]} month={month}>
+            <GridList aria-label="Categories" items={[category]}>
+              {item => (
+                <ExpenseCategoryListItem
+                  value={item}
+                  month={month}
+                  isHidden={false}
+                  show3Columns
+                  showBudgetedColumn
+                  onEditCategory={vi.fn()}
+                  onBudgetAction={onBudgetAction}
+                />
+              )}
+            </GridList>
+          </BudgetNotesProvider>
         </SheetNameProvider>
       </MemoryRouter>
     </TestProviders>,

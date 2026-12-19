@@ -5,6 +5,7 @@ import { Button } from '@actual-app/components/button';
 import { Card } from '@actual-app/components/card';
 import { SvgExpandArrow } from '@actual-app/components/icons/v0';
 import { SvgCheveronRight } from '@actual-app/components/icons/v1';
+import { SvgCustomNotesPaper } from '@actual-app/components/icons/v2';
 import { Label } from '@actual-app/components/label';
 import { styles } from '@actual-app/components/styles';
 import type { CSSProperties } from '@actual-app/components/styles';
@@ -16,6 +17,7 @@ import type { CategoryGroupEntity } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 import { AutoTextSize } from 'auto-text-size';
 
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
@@ -171,6 +173,9 @@ function IncomeGroupName({
   isCollapsed,
   onToggleCollapse,
 }: IncomeGroupNameProps) {
+  const { t } = useTranslation();
+  const notes = useBudgetNote(group.id);
+  const hasNotes = Boolean(notes?.trim());
   const sidebarColumnWidth = getColumnWidth({
     isSidebar: true,
     offset: -13.5,
@@ -209,9 +214,15 @@ function IncomeGroupName({
       <Button
         variant="bare"
         style={{
-          maxWidth: sidebarColumnWidth,
+          width: sidebarColumnWidth,
+          justifyContent: 'flex-start',
         }}
         onPress={() => onEdit(group.id)}
+        aria-label={
+          hasNotes
+            ? t('{{categoryName}} (has notes)', { categoryName: group.name })
+            : group.name
+        }
       >
         <View
           style={{
@@ -224,6 +235,8 @@ function IncomeGroupName({
             style={{
               ...styles.lineClamp(2),
               width: sidebarColumnWidth,
+              minWidth: 0,
+              flexShrink: 1,
               textAlign: 'left',
               ...styles.smallText,
             }}
@@ -231,6 +244,18 @@ function IncomeGroupName({
           >
             {group.name}
           </Text>
+          {hasNotes && (
+            <SvgCustomNotesPaper
+              aria-hidden="true"
+              style={{
+                width: 12,
+                height: 12,
+                flexShrink: 0,
+                marginLeft: 3,
+                color: group.hidden ? theme.tableText : theme.tableTextSubdued,
+              }}
+            />
+          )}
           <SvgCheveronRight
             style={{ flexShrink: 0, color: theme.tableTextSubdued }}
             width={14}
