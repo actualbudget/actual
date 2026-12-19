@@ -373,7 +373,10 @@ function ConditionEditor({
         onChange={v => onChange('value', v)}
       />
     );
-  } else if (type === 'string' && (op === 'hasTags' || op === 'hasAnyTag')) {
+  } else if (
+    type === 'string' &&
+    (op === 'hasTags' || op === 'hasAnyTag' || op === 'hasNoneOfTags')
+  ) {
     valueEditor = (
       <TagMultiAutocomplete
         key={inputKey}
