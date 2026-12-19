@@ -40,7 +40,7 @@ import {
 import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
-import { ungroupTransaction } from '#shared/transactions';
+import { ungroupTransaction, updateTransaction } from '#shared/transactions';
 import { escapeLikePattern } from '#shared/unicodeLike';
 import { fastSetMerge, partitionByField } from '#shared/util';
 import type {
@@ -1001,7 +1001,43 @@ export async function applyActions(
     finalized.push(await finalizeTransactionForRules(trans));
   }
 
-  return batchUpdateTransactions({ updated: finalized });
+  const updatedIds = new Set(finalized.map(trans => trans.id));
+  const withChildren: TransactionEntity[] = [];
+  for (const trans of finalized) {
+    const children = trans.is_parent
+      ? (await getChildTransactions(trans.id)).filter(
+          child => !updatedIds.has(child.id),
+        )
+      : [];
+
+    if (children.length > 0) {
+      // Children share fields like the account and date with their parent
+      const original = transactions.find(({ id }) => id === trans.id);
+      const { data } = updateTransaction([original, ...children], trans);
+      withChildren.push(
+        ...(trans.tombstone
+          ? data.map(t => ({ ...t, tombstone: trans.tombstone }))
+          : data),
+      );
+    } else {
+      withChildren.push(trans);
+    }
+  }
+
+  return batchUpdateTransactions({ updated: withChildren });
+}
+
+async function getChildTransactions(
+  parentId: TransactionEntity['id'],
+): Promise<TransactionEntity[]> {
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({ parent_id: parentId })
+      .select('*')
+      .options({ splits: 'all' })
+      .serialize(),
+  );
+  return data;
 }
 
 export function getRulesForPayee(payeeId) {
