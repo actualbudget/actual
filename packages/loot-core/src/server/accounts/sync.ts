@@ -523,27 +523,6 @@ async function normalizeTransactions(
   return { normalized, payeesToCreate };
 }
 
-// Providers sometimes return the same transaction twice in one download (e.g.
-// GoCardless, with only `internalTransactionId` differing). Matching only looks
-// at the database, so without this both copies would be added. When the copies
-// differ in status the booked one is kept.
-function dedupeDownloadedTransactions(transactions) {
-  // A Map keeps a key's original position when its value is replaced
-  const byKey = new Map();
-  for (const trans of transactions) {
-    const id = trans.transactionId || trans.internalTransactionId;
-    const amount = trans.transactionAmount?.amount ?? trans.amount;
-    // Without an id there is nothing to compare on, so the key is unique
-    const key = id ? `${id}|${trans.date}|${amount}` : Symbol();
-    const kept = byKey.get(key);
-
-    if (!kept || (trans.booked && !kept.booked)) {
-      byKey.set(key, trans);
-    }
-  }
-  return [...byKey.values()];
-}
-
 async function normalizeBankSyncTransactions(transactions, acctId) {
   const payeesToCreate = new Map();
 
@@ -567,7 +546,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
 
   const categoryIds = new Set((await db.getCategories()).map(c => c.id));
   const normalized = [];
-  for (const trans of dedupeDownloadedTransactions(transactions)) {
+  for (const trans of transactions) {
     trans.cleared = Boolean(trans.booked);
 
     if (!importPending && !trans.cleared) continue;
@@ -1180,9 +1159,7 @@ async function processBankSyncDownload(
   } = download;
 
   if (initialSync) {
-    // Deduplicated here too, so the opening balance is derived from the same
-    // transactions that get imported.
-    const transactions = dedupeDownloadedTransactions(originalTransactions);
+    const { transactions } = download;
     let balanceToUse = currentBalance;
 
     // Use custom starting balance if provided, otherwise calculate it

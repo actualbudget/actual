@@ -480,9 +480,8 @@ export const goCardlessService = {
       .map(transaction => bank.normalizeTransaction(transaction, true))
       .filter(t => t != null)
       .filter(t => {
-        const id = t.transactionId || t.internalTransactionId;
-        if (!id) return true;
-        const key = `${id}|${t.date}|${t.transactionAmount.amount}`;
+        if (!t.transactionId) return true;
+        const key = `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
         if (seenBooked.has(key)) return false;
         seenBooked.add(key);
         return true;
