@@ -97,6 +97,10 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useLocationPermission } from '#hooks/useLocationPermission';
 import { useNavigate } from '#hooks/useNavigate';
+import {
+  addBudgetBehindCurrentPage,
+  useNavigateBack,
+} from '#hooks/useNavigateBack';
 import { useNearbyPayees } from '#hooks/useNearbyPayees';
 import { usePayees } from '#hooks/usePayees';
 import {
@@ -651,7 +655,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     nearestPayee,
   }) {
     const { t } = useTranslation();
-    const navigate = useNavigate();
+    const navigateBack = useNavigateBack();
     const dispatch = useDispatch();
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
     const [upcomingLength = DEFAULT_UPCOMING_SCHEDULE_DAYS] = useSyncedPref(
@@ -670,8 +674,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
 
     useEffect(() => {
       if (window.history.length === 1) {
-        window.history.replaceState(null, 'Actual Budget', '/');
-        window.history.pushState(null, 'Add Transaction', '/transactions/new');
+        addBudgetBehindCurrentPage();
       }
     }, []);
 
@@ -746,7 +749,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         }
 
         onSave(transactionsToSave);
-        void navigate(-1);
+        navigateBack();
       };
 
       if (unserializedTransactions.some(t => t.reconciled)) {
@@ -798,7 +801,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           onConfirmSave();
         }
       }
-    }, [isAdding, dispatch, navigate, onSave, unserializedTransactions]);
+    }, [isAdding, dispatch, navigateBack, onSave, unserializedTransactions]);
 
     const onSchedule = useCallback(async () => {
       const [unserializedTransaction] = unserializedTransactions;
@@ -865,7 +868,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               },
             }),
           );
-          void navigate(-1);
+          navigateBack();
           return;
         }
 
@@ -877,7 +880,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             },
           }),
         );
-        void navigate(-1);
+        navigateBack();
       };
 
       const { isBeyondWindow, daysUntilTransaction, upcomingDays } =
@@ -902,7 +905,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     }, [
       isAdding,
       dispatch,
-      navigate,
+      navigateBack,
       unserializedTransactions,
       upcomingLength,
       t,
@@ -1108,7 +1111,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                       return;
                     }
 
-                    void navigate(-1);
+                    navigateBack();
                   },
                 },
               },
@@ -1158,7 +1161,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       },
       [
         dispatch,
-        navigate,
+        navigateBack,
         onClearActiveEdit,
         onDelete,
         unserializedTransactions,
