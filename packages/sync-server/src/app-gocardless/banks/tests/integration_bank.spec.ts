@@ -120,4 +120,54 @@ describe('IntegrationBank', () => {
       expect(startingBalance).toEqual(70000);
     });
   });
+
+  describe('normalizeTransaction', () => {
+    const transaction: Transaction = {
+      transactionAmount: { amount: '-12.50', currency: 'EUR' },
+      remittanceInformationUnstructured: 'PRELEVEMENT',
+    };
+
+    it('falls back to the value date when the booking date is the 1970-01-01 placeholder', () => {
+      const normalized = IntegrationBank.normalizeTransaction(
+        { ...transaction, bookingDate: '1970-01-01', valueDate: '2026-12-09' },
+        true,
+      );
+      expect(normalized?.date).toBe('2026-12-09');
+      expect(normalized?.bookingDate).toBe('2026-12-09');
+    });
+
+    it('treats a 1970-01-01 bookingDateTime as missing too', () => {
+      const normalized = IntegrationBank.normalizeTransaction(
+        {
+          ...transaction,
+          bookingDateTime: '1970-01-01T00:00:00Z',
+          valueDate: '2026-12-09',
+        },
+        true,
+      );
+      expect(normalized?.date).toBe('2026-12-09');
+    });
+
+    it('skips a transaction whose only dates are the 1970-01-01 placeholder', () => {
+      expect(
+        IntegrationBank.normalizeTransaction(
+          {
+            ...transaction,
+            bookingDate: '1970-01-01',
+            valueDate: '1970-01-01',
+          },
+          true,
+        ),
+      ).toBeNull();
+    });
+
+    it('keeps a real booking date', () => {
+      const normalized = IntegrationBank.normalizeTransaction(
+        { ...transaction, bookingDate: '2026-12-10', valueDate: '2026-12-11' },
+        true,
+      );
+      expect(normalized?.date).toBe('2026-12-10');
+      expect(normalized?.bookingDate).toBe('2026-12-10');
+    });
+  });
 });
