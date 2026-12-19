@@ -78,9 +78,36 @@ export async function addE2EInitScripts(target: Page | BrowserContext) {
   }
 }
 
+const vrtCalledTests = new Set<string>();
+
+type VrtTagCheckFixtures = {
+  _vrtTagCheck: void;
+};
+
+const testWithVrtCheck = base.extend<VrtTagCheckFixtures>({
+  _vrtTagCheck: [
+    // oxlint-disable-next-line eslint/no-empty-pattern -- Playwright requires destructuring the fixture parameter
+    async ({}, use, testInfo) => {
+      vrtCalledTests.delete(testInfo.testId);
+      await use();
+      const called = vrtCalledTests.delete(testInfo.testId);
+      if (
+        testInfo.status === 'passed' &&
+        testInfo.tags.includes('@vrt') &&
+        !called
+      ) {
+        throw new Error(
+          `Test "${testInfo.title}" is tagged @vrt but never called toMatchThemeScreenshots(). Remove { tag: '@vrt' } or add a screenshot assertion.`,
+        );
+      }
+    },
+    { auto: true },
+  ],
+});
+
 export const test = process.env.VRT
-  ? base
-  : base.extend<object, { browser: Browser }>({
+  ? testWithVrtCheck
+  : testWithVrtCheck.extend<object, { browser: Browser }>({
       browser: [
         async ({ browser }, runWithBrowser) => {
           const originalNewPage = browser.newPage.bind(browser);
@@ -100,6 +127,16 @@ export const expect = baseExpect.extend({
     target: Locator | Page,
     options?: { mask?: Locator[] },
   ) {
+    const testInfo = test.info();
+    vrtCalledTests.add(testInfo.testId);
+    if (!testInfo.tags.includes('@vrt')) {
+      return {
+        message: () =>
+          `Test "${testInfo.title}" calls toMatchThemeScreenshots() but is missing { tag: '@vrt' }. Add { tag: '@vrt' } so it runs in VRT CI.`,
+        pass: false,
+      };
+    }
+
     // Disable screenshot assertions in regular e2e tests;
     // only enable them when doing VRT tests
     if (!process.env.VRT) {

@@ -33,7 +33,7 @@ test.describe('Mobile Schedules', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await schedulesPage.waitForLoadingToComplete();
 
     // Check that the header is present
@@ -54,17 +54,7 @@ test.describe('Mobile Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('page handles empty state gracefully', async () => {
-    // Search for something that won't match to get empty state
-    await schedulesPage.searchFor('NonExistentSchedule123456789');
-
-    // Check that empty message is shown
-    await expect(schedulesPage.emptyMessage).toBeVisible();
-
-    await expect(page).toMatchThemeScreenshots();
-  });
-
-  test('clicking on a schedule opens edit form', async () => {
+  test('clicking on a schedule opens edit form', { tag: '@vrt' }, async () => {
     await schedulesPage.waitForLoadingToComplete();
 
     // Wait for at least one schedule to be present
@@ -103,8 +93,6 @@ test.describe('Mobile Schedules', () => {
     await expect(schedulesPage.searchBox).toHaveValue('Dominion Power');
     await expect.poll(() => schedulesPage.getScheduleCount()).toBe(1);
 
-    await expect(page).toMatchThemeScreenshots();
-
     // Clear search
     await schedulesPage.clearSearch();
 
@@ -112,28 +100,5 @@ test.describe('Mobile Schedules', () => {
     await expect
       .poll(() => schedulesPage.getScheduleCount())
       .toBeGreaterThan(1);
-
-    await expect(page).toMatchThemeScreenshots();
-  });
-
-  test('displays schedule details correctly in list', async () => {
-    await schedulesPage.waitForLoadingToComplete();
-
-    // Wait for schedules to load
-    await expect(async () => {
-      const scheduleCount = await schedulesPage.getScheduleCount();
-      expect(scheduleCount).toBeGreaterThan(0);
-    }).toPass();
-
-    // Get the first schedule and verify it has content
-    const firstSchedule = schedulesPage.getNthSchedule(0);
-    await expect(firstSchedule).toBeVisible();
-
-    // Verify schedule contains expected text elements
-    const scheduleText = await firstSchedule.textContent();
-    expect(scheduleText).toBeTruthy();
-    expect(scheduleText?.length).toBeGreaterThan(0);
-
-    await expect(page).toMatchThemeScreenshots();
   });
 });

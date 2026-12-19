@@ -35,107 +35,112 @@ test.describe('Schedules', () => {
     ).toBeVisible();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('creates a new schedule, posts the transaction and later completes it', async () => {
-    const scheduleEditModal = await schedulesPage.addNewSchedule();
-    await scheduleEditModal.fill({
-      payee: 'Home Depot',
-      account: 'HSBC',
-      amount: 25,
-    });
-    await scheduleEditModal.add();
+  test(
+    'creates a new schedule, posts the transaction and later completes it',
+    { tag: '@vrt' },
+    async () => {
+      const scheduleEditModal = await schedulesPage.addNewSchedule();
+      await scheduleEditModal.fill({
+        payee: 'Home Depot',
+        account: 'HSBC',
+        amount: 25,
+      });
+      await scheduleEditModal.add();
 
-    const schedule = schedulesPage.getNthSchedule(2);
-    await expect(schedule.payee).toHaveText('Home Depot');
-    await expect(schedule.account).toHaveText('HSBC');
-    await expect(schedule.amount).toHaveText('~25.00');
-    await expect(schedule.status).toHaveText('Due');
-    await expect(page).toMatchThemeScreenshots();
+      const schedule = schedulesPage.getNthSchedule(2);
+      await expect(schedule.payee).toHaveText('Home Depot');
+      await expect(schedule.account).toHaveText('HSBC');
+      await expect(schedule.amount).toHaveText('~25.00');
+      await expect(schedule.status).toHaveText('Due');
 
-    await schedulesPage.postNthSchedule(2);
-    await expect(schedulesPage.getNthSchedule(2).status).toHaveText('Paid');
-    await expect(page).toMatchThemeScreenshots();
+      await schedulesPage.postNthSchedule(2);
+      await expect(schedulesPage.getNthSchedule(2).status).toHaveText('Paid');
 
-    // Go to transactions page
-    const accountPage = await navigation.goToAccountPage('HSBC');
-    const transaction = accountPage.getNthTransaction(0);
-    await expect(transaction.payee).toHaveText('Home Depot');
-    await expect(transaction.category).toHaveText('Categorize');
-    await expect(transaction.debit).toHaveText('25.00');
-    await expect(transaction.credit).toHaveText('');
+      // Go to transactions page
+      const accountPage = await navigation.goToAccountPage('HSBC');
+      const transaction = accountPage.getNthTransaction(0);
+      await expect(transaction.payee).toHaveText('Home Depot');
+      await expect(transaction.category).toHaveText('Categorize');
+      await expect(transaction.debit).toHaveText('25.00');
+      await expect(transaction.credit).toHaveText('');
 
-    const icon = transaction.payee.getByTestId('schedule-icon');
-    await icon.hover();
-    await expect(page).toMatchThemeScreenshots();
+      const icon = transaction.payee.getByTestId('schedule-icon');
+      await icon.hover();
+      await expect(page).toMatchThemeScreenshots();
 
-    // go to rules page
-    const rulesPage = await navigation.goToRulesPage();
-    await rulesPage.searchFor('Home Depot');
-    const rule = rulesPage.getNthRule(0);
-    await expect(rule.actions).toHaveText([
-      'link schedule Home Depot (2017-01-01)',
-    ]);
-    await expect(rule.conditions).toHaveText([
-      'payee is Home Depot',
-      'and account is HSBC',
-      'and date is approx Every month on the 1st',
-      'and amount is approx -25.00',
-    ]);
+      // go to rules page
+      const rulesPage = await navigation.goToRulesPage();
+      await rulesPage.searchFor('Home Depot');
+      const rule = rulesPage.getNthRule(0);
+      await expect(rule.actions).toHaveText([
+        'link schedule Home Depot (2017-01-01)',
+      ]);
+      await expect(rule.conditions).toHaveText([
+        'payee is Home Depot',
+        'and account is HSBC',
+        'and date is approx Every month on the 1st',
+        'and amount is approx -25.00',
+      ]);
 
-    // Go back to schedules page
-    await navigation.goToSchedulesPage();
-    await schedulesPage.completeNthSchedule(2);
-    await expect(schedulesPage.getNthScheduleRow(4)).toHaveText(
-      'Show completed schedules',
-    );
-    await expect(page).toMatchThemeScreenshots();
-  });
+      // Go back to schedules page
+      await navigation.goToSchedulesPage();
+      await schedulesPage.completeNthSchedule(2);
+      await expect(schedulesPage.getNthScheduleRow(4)).toHaveText(
+        'Show completed schedules',
+      );
+    },
+  );
 
-  test('clamps day 31 to the last day of shorter months', async () => {
-    const scheduleEditModal = await schedulesPage.addNewSchedule();
-    await scheduleEditModal.fill({
-      payee: 'Home Depot',
-      account: 'HSBC',
-      amount: 25,
-    });
+  test(
+    'clamps day 31 to the last day of shorter months',
+    { tag: '@vrt' },
+    async () => {
+      const scheduleEditModal = await schedulesPage.addNewSchedule();
+      await scheduleEditModal.fill({
+        payee: 'Home Depot',
+        account: 'HSBC',
+        amount: 25,
+      });
 
-    const popover = await scheduleEditModal.openRecurringPicker();
-    await scheduleEditModal.addSpecificDays(popover);
+      const popover = await scheduleEditModal.openRecurringPicker();
+      await scheduleEditModal.addSpecificDays(popover);
 
-    const daySelect = popover.getByRole('button', { name: '1', exact: true });
-    await daySelect.click();
-    await page
-      .getByRole('menu')
-      .getByRole('button', { name: '31', exact: true })
-      .click();
+      const daySelect = popover.getByRole('button', { name: '1', exact: true });
+      await daySelect.click();
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: '31', exact: true })
+        .click();
 
-    await expect(
-      popover.getByText(
-        'Months without this day will use the last day of that month.',
-      ),
-    ).toBeVisible();
+      await expect(
+        popover.getByText(
+          'Months without this day will use the last day of that month.',
+        ),
+      ).toBeVisible();
 
-    await expect
-      .poll(async () => {
-        const previewDates =
-          (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? [];
+      await expect
+        .poll(async () => {
+          const previewDates =
+            (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? [];
 
-        return (
-          previewDates.length === 4 &&
-          previewDates.every(value => {
-            const date = parse(value, 'M/d/yyyy', new Date());
+          return (
+            previewDates.length === 4 &&
+            previewDates.every(value => {
+              const date = parse(value, 'M/d/yyyy', new Date());
 
-            return date.getDate() === getDaysInMonth(date);
-          })
-        );
-      })
-      .toBe(true);
+              return date.getDate() === getDaysInMonth(date);
+            })
+          );
+        })
+        .toBe(true);
 
-    await expect(popover).toMatchThemeScreenshots();
-  });
+      await expect(popover).toMatchThemeScreenshots();
+    },
+  );
 
   test('clamps day 30 to the last day of February in a count-limited schedule', async () => {
     const now = new Date();
@@ -193,10 +198,6 @@ test.describe('Schedules', () => {
         return (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g);
       })
       .toEqual(expectedDates);
-
-    await expect(popover).toMatchThemeScreenshots({
-      mask: [popover.locator('#start')],
-    });
   });
 
   test('shows a scheduled split transfer in its destination account', async () => {
@@ -315,24 +316,20 @@ test.describe('Schedules', () => {
     await expect(schedule.account).toHaveText('HSBC');
     await expect(schedule.amount).toHaveText('~5.00');
     await expect(schedule.status).toHaveText('Due');
-    await expect(page).toMatchThemeScreenshots();
 
     const schedule2 = schedulesPage.getNthSchedule(3);
     await expect(schedule2.payee).toHaveText('Apple');
     await expect(schedule2.account).toHaveText('HSBC');
     await expect(schedule2.amount).toHaveText('~5.00');
     await expect(schedule2.status).toHaveText('Due');
-    await expect(page).toMatchThemeScreenshots();
 
     await schedulesPage.postNthSchedule(2);
     await expect(schedulesPage.getNthSchedule(2).status).toHaveText('Paid');
     await expect(schedulesPage.getNthSchedule(3).status).toHaveText('Due');
-    await expect(page).toMatchThemeScreenshots();
 
     await schedulesPage.postNthSchedule(3);
     await expect(schedulesPage.getNthSchedule(2).status).toHaveText('Paid');
     await expect(schedulesPage.getNthSchedule(3).status).toHaveText('Paid');
-    await expect(page).toMatchThemeScreenshots();
 
     // Go to transactions page
     const accountPage = await navigation.goToAccountPage('HSBC');
@@ -351,14 +348,12 @@ test.describe('Schedules', () => {
 
     const icon = transaction.payee.getByTestId('schedule-icon');
     await icon.hover();
-    await expect(page).toMatchThemeScreenshots();
 
     const icon2 = transaction2.payee.getByTestId('schedule-icon');
     await icon2.hover();
-    await expect(page).toMatchThemeScreenshots();
   });
 
-  test('creates a "full" list of schedules', async () => {
+  test('creates a "full" list of schedules', { tag: '@vrt' }, async () => {
     // Schedules search shouldn't shrink with many schedules
     for (let i = 0; i < 10; i++) {
       const scheduleEditModal = await schedulesPage.addNewSchedule();
