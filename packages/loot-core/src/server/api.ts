@@ -961,6 +961,13 @@ handlers['api/transactions-merge'] = withMutation(async function ({ ids }) {
   return handlers['transactions-merge'](ids.map(id => ({ id })));
 });
 
+handlers['api/transactions-link-transfer'] = withMutation(async function ({
+  ids,
+}) {
+  checkFileOpen();
+  await handlers['transactions-link-transfer']({ ids });
+});
+
 handlers['api/accounts-get'] = async function () {
   checkFileOpen();
   const accounts: AccountEntity[] = await handlers['accounts-get']();

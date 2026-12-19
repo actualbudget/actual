@@ -25,6 +25,7 @@ type TransactionRowContextMenuProps = {
   onDelete: (ids: string[]) => void;
   onLinkSchedule: (ids: string[]) => void;
   onUnlinkSchedule: (ids: string[]) => void;
+  onUnlinkTransfer?: (id: string) => void;
   onCreateRule: (ids: string[]) => void;
   onScheduleAction: (
     name: 'skip' | 'post-transaction' | 'post-transaction-today' | 'complete',
@@ -41,6 +42,7 @@ export function useTransactionRowContextActions({
   onDelete,
   onLinkSchedule,
   onUnlinkSchedule,
+  onUnlinkTransfer,
   onCreateRule,
   onScheduleAction,
   onMakeAsNonSplitTransactions,
@@ -214,6 +216,15 @@ export function useTransactionRowContextActions({
       text: t('Link schedule'),
       onClick: () => onLinkSchedule(selectedIds),
       hidden: linked,
+    },
+    {
+      name: 'unlink-transfer',
+      text: t('Unlink transfer'),
+      onClick: () => onUnlinkTransfer?.(selectedIds[0]),
+      hidden:
+        !onUnlinkTransfer ||
+        selectedIds.length !== 1 ||
+        !getTransaction(selectedIds[0])?.transfer_id,
     },
     {
       name: 'create-rule',

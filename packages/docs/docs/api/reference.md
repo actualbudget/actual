@@ -23,7 +23,8 @@ import APIList from './APIList';
 "getTransactions",
 "updateTransaction",
 "deleteTransaction",
-"mergeTransactions"
+"mergeTransactions",
+"linkTransfer"
 ]} />
 
 <APIList title="Accounts" sections={[
@@ -370,6 +371,12 @@ The order of the ids does not decide which transaction survives:
 The surviving transaction keeps its own field values and fills in any empty ones from the deleted transaction. It is marked cleared if either transaction was.
 
 The merge fails if you pass the same id twice, or if the two transactions are in different accounts, have different amounts, or are transfers to different accounts.
+
+#### `linkTransfer`
+
+<Method name="linkTransfer" args={[{ name: 'ids', type: 'id[]' }]} />
+
+Link exactly two existing transactions as the two sides of a transfer. They must be in different accounts, have opposite amounts, and neither can already be a transfer or a split parent. Each transaction's payee becomes the other account's transfer payee. The category is cleared when both accounts are on budget or both are off budget. Throws if the transactions cannot be linked.
 
 #### Examples
 
