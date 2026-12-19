@@ -94,6 +94,80 @@ test.describe('Schedules', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
+  test('sorts schedules by date above posted transactions', async () => {
+    await navigation.goToBudgetPage();
+    await navigation.createAccount({
+      name: 'Schedule sort',
+      offBudget: false,
+      balance: 100,
+    });
+    await page.evaluate(async () => {
+      const accounts = await window.$send('accounts-get');
+      const account = accounts.find(({ name }) => name === 'Schedule sort');
+      if (!account) {
+        throw new Error('Schedule sort account was not created');
+      }
+      await window.$send('transactions-batch-update', {
+        added: [
+          {
+            id: crypto.randomUUID(),
+            account: account.id,
+            date: '2016-12-31',
+            amount: -100,
+            notes: 'Before the schedules',
+          },
+          {
+            id: crypto.randomUUID(),
+            account: account.id,
+            date: '2017-01-03',
+            amount: -200,
+            notes: 'After the schedules',
+          },
+        ],
+      });
+      for (const [date, amount] of [
+        ['2017-01-01', -2500],
+        ['2017-01-02', -5000],
+      ] as const) {
+        await window.$send('schedule/create', {
+          schedule: { posts_transaction: false, custom_upcoming_length: 7 },
+          conditions: [
+            { field: 'account', op: 'is', value: account.id },
+            { field: 'date', op: 'is', value: date },
+            { field: 'amount', op: 'is', value: amount },
+          ],
+        });
+      }
+    });
+
+    const accountPage = await navigation.goToAccountPage('Schedule sort');
+    await accountPage.setTransactionColumnVisibility('balance', true);
+    const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
+    await expect(accountPage.transactionTableRow).toHaveCount(5);
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('50.00');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('25.00');
+    await dateHeader.click();
+    await dateHeader.click();
+
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('25.00');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('50.00');
+    await expect(accountPage.getNthTransaction(2).notes).toHaveText(
+      'Before the schedules',
+    );
+    await expect(accountPage.getNthTransaction(3).payee).toHaveText(
+      'Starting Balance',
+    );
+    await expect(accountPage.getNthTransaction(4).notes).toHaveText(
+      'After the schedules',
+    );
+    await expect(accountPage.getNthTransaction(0).balance).toHaveText('72.00');
+    await expect(accountPage.getNthTransaction(1).balance).toHaveText('22.00');
+
+    await dateHeader.click();
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('50.00');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('25.00');
+  });
+
   test('clamps day 31 to the last day of shorter months', async () => {
     const scheduleEditModal = await schedulesPage.addNewSchedule();
     await scheduleEditModal.fill({
