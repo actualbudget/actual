@@ -101,8 +101,8 @@ async function hasOnlyTransfersFromOtherAccounts(id) {
 
 // The opening balance that was deleted after the account had synced, if any.
 // Deleted transactions stay in the table. Only a successful sync sets
-// `last_sync`, so a failed first sync does not count. Unlinking the account
-// clears its status, so linking it again can still set it up.
+// `last_sync`, so a failed first sync does not count. Unlinking or linking the
+// account again clears both, so a new link can still set it up.
 async function getDeletedOpeningBalance(
   id: AccountEntity['id'],
 ): Promise<Pick<TransactionEntity, 'date'> | undefined> {

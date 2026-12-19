@@ -1529,6 +1529,41 @@ describe('SimpleFin batch sync', () => {
       });
     });
 
+    test('sets up a linked again account when its first sync failed', async () => {
+      await prepareAccounts();
+      await transferToSavings('2017-10-05', 10000);
+      const syncSavings = () => {
+        mockSimpleFinTransactions({
+          'sf-savings': simpleFinAccount(70000),
+          errors: {},
+        });
+        return accountsApp.handlers['simplefin-batch-sync']({
+          ids: ['savings'],
+        });
+      };
+      await syncSavings();
+      const opening = (await getAllTransactions()).find(
+        t => t.starting_balance_flag,
+      );
+      await db.deleteTransaction({ id: opening.id });
+      await db.update('accounts', { id: 'savings', bank: 'bank-1' });
+      await accountsApp.handlers['account-unlink']({ id: 'savings' });
+      await db.update('accounts', {
+        id: 'savings',
+        account_id: 'sf-savings',
+        account_sync_source: 'simpleFin',
+      });
+      vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+      handlers['/simplefin/transactions'] = () => {
+        throw new Error('bank unavailable');
+      };
+      await accountsApp.handlers['simplefin-batch-sync']({ ids: ['savings'] });
+
+      await syncSavings();
+
+      expect(await getSavings()).toMatchObject({ count: 2, balance: 70000 });
+    });
+
     test('creates the opening balance when the first sync failed after one was deleted', async () => {
       await prepareAccounts();
       await transferToSavings('2017-10-05', 10000);
