@@ -211,6 +211,12 @@ export function ExperimentalFeatures() {
           <Trans>Native app features (app lock)</Trans>
         </FeatureToggle>
       )}
+      <FeatureToggle
+        flag="transactionSuggestions"
+        feedbackLink="https://github.com/actualbudget/actual/issues/7001"
+      >
+        <Trans>Transaction suggestions</Trans>
+      </FeatureToggle>
       {showServerPrefs && (
         <ServerFeatureToggle
           prefName="flags.plugins"

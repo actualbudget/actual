@@ -12,10 +12,16 @@ import {
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import {
+  mergeSuggestions,
+  splitTotal,
+  validateSuggestions,
+} from '#shared/suggestions';
+import {
   deleteTransaction,
   ungroupTransactions,
   updateTransaction,
 } from '#shared/transactions';
+import { validForTransfer } from '#shared/transfer';
 import { integerToAmount } from '#shared/util';
 import type { Handlers } from '#types/handlers';
 import type {
@@ -23,6 +29,7 @@ import type {
   CategoryGroupEntity,
   RecurConfig,
   ScheduleEntity,
+  TransactionSuggestions,
 } from '#types/models';
 import type { ServerHandlers } from '#types/server-handlers';
 
@@ -871,6 +878,112 @@ handlers['api/transactions-export'] = async function ({
   });
 };
 
+// Suggestions from the API are untrusted (often an AI tool): check their
+// shape, force the source and make sure referenced entities exist.
+async function validateApiSuggestions(
+  input: unknown,
+): Promise<TransactionSuggestions | null> {
+  if (input == null) {
+    return null;
+  }
+  let suggestions: TransactionSuggestions | null;
+  try {
+    suggestions = validateSuggestions(input, { source: 'api' });
+  } catch (e) {
+    throw APIError(e.message);
+  }
+
+  const { payee, category, split } = suggestions ?? {};
+  const payeeIds = [payee?.value, ...(split?.value ?? []).map(c => c.payee)];
+  const categoryIds = [
+    category?.value,
+    ...(split?.value ?? []).map(c => c.category),
+  ];
+  for (const id of new Set(payeeIds)) {
+    const row = id ? await db.getPayee(id) : null;
+    if (id && (!row || row.tombstone)) {
+      throw APIError(`Invalid suggestion: payee does not exist: ${id}`);
+    }
+  }
+  for (const id of new Set(categoryIds)) {
+    const row = id ? await db.getCategory(id) : null;
+    if (id && (!row || row.tombstone)) {
+      throw APIError(`Invalid suggestion: category does not exist: ${id}`);
+    }
+  }
+  return suggestions;
+}
+
+// A split suggestion has to fit its transaction: unsplit, and adding up to
+// its amount
+type SplitTarget = {
+  amount?: number;
+  is_parent?: boolean;
+  is_child?: boolean;
+  subtransactions?: unknown[];
+};
+
+function checkSplitFits(
+  transaction: SplitTarget,
+  suggestions: TransactionSuggestions | null | undefined,
+) {
+  const split = suggestions?.split?.value;
+  if (!split) {
+    return;
+  }
+  if (
+    transaction.is_parent ||
+    transaction.is_child ||
+    transaction.subtransactions?.length
+  ) {
+    throw APIError('Only an unsplit transaction can get a split suggestion');
+  }
+  if (splitTotal(split) !== transaction.amount) {
+    throw APIError(
+      'Invalid suggestion: the split amounts must add up to the transaction amount',
+    );
+  }
+}
+
+async function withValidSuggestions<T extends SplitTarget>(
+  transactions: T[],
+  { checkSplit = true }: { checkSplit?: boolean } = {},
+): Promise<T[]> {
+  return Promise.all(
+    transactions.map(async t => {
+      if (
+        Array.isArray(t.subtransactions) &&
+        t.subtransactions.some(
+          sub => sub != null && typeof sub === 'object' && 'suggestions' in sub,
+        )
+      ) {
+        throw APIError('Suggestions are not supported on split children');
+      }
+      if (!('suggestions' in t)) {
+        return t;
+      }
+      const suggestions = await validateApiSuggestions(t.suggestions);
+      if (suggestions?.transfer) {
+        // It needs both legs checked and written, which only suggest does
+        throw APIError('Use suggestTransactionChanges to suggest a transfer');
+      }
+      if (checkSplit) {
+        checkSplitFits(t, suggestions);
+      }
+      return { ...t, suggestions };
+    }),
+  );
+}
+
+function checkIds(ids: unknown): asserts ids is string[] {
+  if (
+    !Array.isArray(ids) ||
+    !ids.every(id => typeof id === 'string' && !id.includes("'"))
+  ) {
+    throw APIError('ids must be an array of transaction ids');
+  }
+}
+
 handlers['api/transactions-import'] = withMutation(async function ({
   accountId,
   transactions,
@@ -880,7 +993,7 @@ handlers['api/transactions-import'] = withMutation(async function ({
   checkFileOpen();
   return handlers['transactions-import']({
     accountId,
-    transactions,
+    transactions: await withValidSuggestions(transactions),
     isPreview,
     opts,
   });
@@ -893,7 +1006,7 @@ handlers['api/transactions-add'] = withMutation(async function ({
   learnCategories = false,
 }) {
   checkFileOpen();
-  await addTransactions(accountId, transactions, {
+  await addTransactions(accountId, await withValidSuggestions(transactions), {
     runTransfers,
     learnCategories,
   });
@@ -936,10 +1049,110 @@ handlers['api/transaction-update'] = withMutation(async function ({
     return [];
   }
 
+  // Sending back unchanged suggestions (e.g. a whole fetched transaction) must
+  // not re-validate them or relabel rule suggestions as API ones.
+  const unchanged =
+    'suggestions' in fields &&
+    JSON.stringify(fields.suggestions ?? null) ===
+      JSON.stringify(existing.suggestions ?? null);
+  const [validFields] = unchanged
+    ? [{ ...fields, suggestions: existing.suggestions }]
+    : await withValidSuggestions([fields], { checkSplit: false });
   // `fields` is partial; updateTransaction replaces a split child wholesale
-  const { diff } = updateTransaction(transactions, { ...existing, ...fields });
+  const updated = { ...existing, ...validFields };
+  // A changed amount can leave a split stale; accept reports that later
+  if ('suggestions' in fields && !unchanged) {
+    checkSplitFits(updated, updated.suggestions);
+  }
+  const { diff } = updateTransaction(transactions, updated);
   return (await handlers['transactions-batch-update'](diff))['updated'];
 });
+
+handlers['api/transaction-suggest'] = withMutation(async function ({
+  id,
+  suggestions,
+  sourceId,
+  confidence,
+}) {
+  checkFileOpen();
+  const ids = [id, ...(suggestions.transfer ? [suggestions.transfer] : [])];
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({ id: { $oneof: ids } })
+      .select('*')
+      .options({ splits: 'all' }),
+  );
+  const transaction = data.find(t => t.id === id);
+  if (!transaction) {
+    throw APIError('Transaction not found: ' + id);
+  }
+  const otherLeg = data.find(t => t.id === suggestions.transfer);
+  if (suggestions.transfer) {
+    if (
+      !otherLeg ||
+      [transaction, otherLeg].some(t => t.is_parent || t.is_child) ||
+      !validForTransfer(transaction, otherLeg)
+    ) {
+      throw APIError(
+        'Invalid suggestion: a transfer needs two unsplit transactions in different accounts, with opposite amounts, that are not transfers yet',
+      );
+    }
+  }
+
+  const incoming = await validateApiSuggestions(
+    Object.fromEntries(
+      Object.entries(suggestions).map(([field, value]) => [
+        field,
+        {
+          value,
+          ...(sourceId != null && { source_id: sourceId }),
+          ...(confidence != null && { confidence }),
+        },
+      ]),
+    ),
+  );
+  checkSplitFits(transaction, incoming);
+  // Merge instead of replace, so suggestions from rules or other tools on
+  // other fields are kept. A transfer suggestion goes on both legs.
+  const transfer = incoming?.transfer;
+  await handlers['transactions-batch-update']({
+    updated: [
+      { id, suggestions: mergeSuggestions(transaction.suggestions, incoming) },
+      ...(otherLeg && transfer
+        ? [
+            {
+              id: otherLeg.id,
+              suggestions: mergeSuggestions(otherLeg.suggestions, {
+                transfer: { ...transfer, value: id },
+              }),
+            },
+          ]
+        : []),
+    ],
+  });
+});
+
+handlers['api/transactions-accept-suggestions'] = withMutation(async function ({
+  ids,
+  fields,
+  allowReconciled = false,
+}) {
+  checkFileOpen();
+  checkIds(ids);
+  return handlers['transactions-accept-suggestions']({
+    ids,
+    fields,
+    allowReconciled,
+  });
+});
+
+handlers['api/transactions-dismiss-suggestions'] = withMutation(
+  async function ({ ids, fields }) {
+    checkFileOpen();
+    checkIds(ids);
+    return handlers['transactions-dismiss-suggestions']({ ids, fields });
+  },
+);
 
 handlers['api/transaction-delete'] = withMutation(async function ({ id }) {
   checkFileOpen();

@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import type {
+  ComponentProps,
   CSSProperties,
   ForwardedRef,
   KeyboardEvent,
@@ -51,6 +52,10 @@ import { memoizeOne } from '@actual-app/core/shared/memoize';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import { DEFAULT_UPCOMING_SCHEDULE_DAYS } from '@actual-app/core/shared/schedules';
+import {
+  buildAcceptDiff,
+  removeSuggestions,
+} from '@actual-app/core/shared/suggestions';
 import {
   addSplitTransaction,
   deleteTransaction,
@@ -124,10 +129,12 @@ import type {
   OnDragChangeCallback,
   OnDropCallback,
 } from '#hooks/useDragDrop';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { usePrevious } from '#hooks/usePrevious';
 import { useProperFocus } from '#hooks/useProperFocus';
+import { useQuery } from '#hooks/useQuery';
 import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import { SheetNameProvider } from '#hooks/useSheetName';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
@@ -146,6 +153,13 @@ import {
   isFutureTransaction,
 } from '#util/schedule-actions';
 
+import {
+  isSuggestedSplitId,
+  SuggestedSplitRow,
+  withSuggestedSplitRows,
+} from './SuggestedSplitRow';
+import { SuggestedValue } from './SuggestedValue';
+import { SuggestionActions } from './SuggestionActions';
 import {
   isTransactionTableColumnAvailableInChildRows,
   isTransactionTableColumnDisplayOnly,
@@ -639,6 +653,7 @@ type PayeeCellProps = {
   valueStyle: CSSProperties | null;
   transaction: SerializedTransaction;
   importedPayee?: PayeeEntity['id'];
+  suggestedPayee?: string;
   isPreview: boolean;
   onEdit: TransactionEditFunction;
   onUpdate: TransactionUpdateFunction;
@@ -658,6 +673,7 @@ function PayeeCell({
   valueStyle,
   transaction,
   importedPayee,
+  suggestedPayee,
   isPreview,
   onEdit,
   onUpdate,
@@ -799,6 +815,11 @@ function PayeeCell({
         }
       }}
       formatter={() => {
+        if (suggestedPayee != null) {
+          return (
+            <SuggestedValue current={displayPayee} suggested={suggestedPayee} />
+          );
+        }
         if (!displayPayee && isPreview) {
           return t('(No payee)');
         }
@@ -993,6 +1014,14 @@ type TransactionProps = {
   onDatePicked?: () => void;
   allTransactions?: TransactionEntity[];
   transaction: TransactionEntity;
+  // The other leg's account of a suggested transfer
+  suggestedTransferAccount?: AccountEntity;
+  // Accepts or dismisses this row's suggestions on the server and reloads,
+  // for suggested transfers, which change two rows
+  onServerSuggestions?: (
+    action: 'accept' | 'dismiss',
+    id: TransactionEntity['id'],
+  ) => void;
   subtransactions: TransactionEntity[] | null;
   transferAccountsByTransaction: {
     [id: TransactionEntity['id']]: AccountEntity | null;
@@ -1067,6 +1096,8 @@ const Transaction = memo(function Transaction({
   transaction: originalTransaction,
   subtransactions,
   transferAccountsByTransaction,
+  suggestedTransferAccount,
+  onServerSuggestions,
   editing,
   columns,
   showZeroInDeposit,
@@ -1246,8 +1277,99 @@ const Transaction = memo(function Transaction({
     }
   };
 
+  // Accepting or dismissing saves through the same path as an edit, so the
+  // row updates in place and the change can be undone.
+  const saveSuggestionChange = (changes: Partial<TransactionEntity>) => {
+    const deserialized = deserializeTransaction(
+      { ...transaction, ...changes, debit: '', credit: '' },
+      originalTransaction,
+    );
+    setTransaction(serializeTransaction(deserialized, showZeroInDeposit));
+    onSave(deserialized, subtransactions, 'suggestions');
+  };
+
+  const onAcceptSuggestions = async () => {
+    if (transaction.suggestions?.transfer && onServerSuggestions) {
+      onServerSuggestions('accept', transaction.id);
+      return;
+    }
+    const accept = () => {
+      const diff = buildAcceptDiff(transaction, undefined, (field, value) => {
+        if (field === 'notes') {
+          return true;
+        }
+        // Skip a payee or category deleted since it was suggested, and
+        // categories on off-budget rows. A category on a transfer is
+        // cleared by the server if the row is still a transfer after this.
+        return field === 'payee'
+          ? !!getPayeesById(payees)[value]
+          : !isOffBudget && !!getCategoriesById(categoryGroups)[value];
+      });
+      if (diff.suggestions?.split) {
+        dispatch(
+          addNotification({
+            notification: {
+              type: 'error',
+              message: t(
+                "The suggested split no longer adds up to this transaction's amount, so it was not applied.",
+              ),
+            },
+          }),
+        );
+      }
+      saveSuggestionChange(diff);
+    };
+    const confirm = (
+      confirmReason: 'editReconciled' | 'batchEditWithReconciledTransfer',
+    ) =>
+      dispatch(
+        pushModal({
+          modal: {
+            name: 'confirm-transaction-edit',
+            options: { onConfirm: accept, confirmReason },
+          },
+        }),
+      );
+
+    if (transaction.reconciled) {
+      confirm('editReconciled');
+      return;
+    }
+    // A new payee is written to the other leg of a transfer too, and
+    // splitting a transfer replaces the other leg
+    const suggestedPayeeId = transaction.suggestions?.payee?.value;
+    if (
+      transaction.transfer_id &&
+      ((suggestedPayeeId &&
+        suggestedPayeeId !== transaction.payee &&
+        getPayeesById(payees)[suggestedPayeeId]) ||
+        transaction.suggestions?.split)
+    ) {
+      const { data } = await aqlQuery(
+        q('transactions')
+          .filter({ id: transaction.transfer_id, reconciled: true })
+          .select('id'),
+      );
+      if ((data as TransactionEntity[]).length > 0) {
+        confirm('batchEditWithReconciledTransfer');
+        return;
+      }
+    }
+    accept();
+  };
+
   const onUpdateAfterConfirm: TransactionUpdateFunction = (name, value) => {
     const newTransaction = { ...transaction, [name]: value };
+
+    // Editing a field by hand replaces its suggestion
+    const suggestedField = (['payee', 'notes', 'category'] as const).find(
+      field => field === name,
+    );
+    if (suggestedField && transaction.suggestions?.[suggestedField]) {
+      newTransaction.suggestions = removeSuggestions(transaction.suggestions, [
+        suggestedField,
+      ]);
+    }
 
     // Don't change the note to an empty string if it's null (since they are both rendered the same)
     if (name === 'notes' && value === '' && transaction.notes == null) {
@@ -1378,7 +1500,29 @@ const Transaction = memo(function Transaction({
   // Join in some data
   const payee =
     (payees && payeeId && getPayeesById(payees)[payeeId]) || undefined;
+
+  // Split parents and their suggestions are handled separately
+  const suggestions =
+    useFeatureFlag('transactionSuggestions') && !isPreview && !isParent
+      ? transaction.suggestions
+      : null;
+  // Undefined when the suggested payee or category was deleted since
+  const suggestedPayee = suggestions?.transfer
+    ? suggestedTransferAccount &&
+      t('Transfer: {{account}}', { account: suggestedTransferAccount.name })
+    : suggestions?.payee &&
+      getPayeesById(payees)[suggestions.payee.value]?.name;
   const account = accounts && accountId && getAccountsById(accounts)[accountId];
+  // Linking clears the category unless the transfer goes in or out of the
+  // budget, the same as "Make transfer"
+  const transferClearsCategory =
+    !!suggestedTransferAccount &&
+    Boolean(suggestedTransferAccount.offbudget) ===
+      Boolean(account && account.offbudget);
+  const suggestedCategory = transferClearsCategory
+    ? t('Transfer')
+    : suggestions?.category &&
+      getCategoriesById(categoryGroups)[suggestions.category.value]?.name;
 
   const isChild = transaction.is_child;
   const transferAcct =
@@ -1387,6 +1531,25 @@ const Transaction = memo(function Transaction({
       : transferAccountsByTransaction[id];
   const isBudgetTransfer = transferAcct && transferAcct.offbudget === 0;
   const isOffBudget = account && account.offbudget === 1;
+
+  // shortcut: the buttons live in the category cell, so they are gone when
+  // that column is hidden; bulk actions cover it, add a row-level spot if not
+  const suggestionsContent = suggestions
+    ? (props: ComponentProps<typeof UnexposedCellContent>) => (
+        <>
+          <UnexposedCellContent {...props} />
+          <SuggestionActions
+            payee={payee?.name}
+            onAccept={onAcceptSuggestions}
+            onDismiss={() =>
+              suggestions?.transfer && onServerSuggestions
+                ? onServerSuggestions('dismiss', transaction.id)
+                : saveSuggestionChange({ suggestions: null })
+            }
+          />
+        </>
+      )
+    : undefined;
 
   const valueStyle = added
     ? { fontWeight: 600, color: theme.tableTextItemAdded }
@@ -1765,6 +1928,7 @@ const Transaction = memo(function Transaction({
             transaction={transaction}
             transferAccountsByTransaction={transferAccountsByTransaction}
             importedPayee={importedPayee}
+            suggestedPayee={suggestedPayee}
             isPreview={isPreview}
             onEdit={onEdit}
             onUpdate={onUpdate}
@@ -1780,6 +1944,7 @@ const Transaction = memo(function Transaction({
             key={columnId}
             note={notes ?? ''}
             scheduleNote={isPreview ? schedule?.name : null}
+            suggestedNote={suggestions?.notes?.value}
             focused={focusedField === 'notes'}
             valueStyle={valueStyle}
             isReadOnly={isPreview}
@@ -1934,6 +2099,7 @@ const Transaction = memo(function Transaction({
               readOnly: true,
               style: { fontStyle: 'italic' },
             }}
+            unexposedContent={suggestionsContent}
           />
         ) : (
           <CustomCell
@@ -1943,17 +2109,34 @@ const Transaction = memo(function Transaction({
             width="flex"
             textAlign="flex"
             value={categoryId}
-            formatter={value =>
-              value
+            formatter={value => {
+              const name = value
                 ? (getCategoriesById(categoryGroups)[value]?.name ?? '')
-                : transaction.id
-                  ? t('Categorize')
-                  : ''
-            }
+                : '';
+              const splitCount = suggestions?.split?.value.length;
+              if (splitCount) {
+                return (
+                  <SuggestedValue
+                    current={name}
+                    suggested={t('Split into {{count}}', { count: splitCount })}
+                  />
+                );
+              }
+              if (suggestedCategory != null) {
+                return (
+                  <SuggestedValue
+                    current={name}
+                    suggested={suggestedCategory}
+                  />
+                );
+              }
+              return value ? name : transaction.id ? t('Categorize') : '';
+            }}
+            unexposedContent={suggestionsContent}
             exposed={focusedField === 'category'}
             onExpose={name => !isPreview && onEdit(id, name)}
             valueStyle={
-              !categoryId
+              !categoryId && !suggestedCategory && !suggestions?.split
                 ? {
                     // uncategorized transaction
                     fontStyle: 'italic',
@@ -2273,6 +2456,7 @@ const Transaction = memo(function Transaction({
 type NotesCellProps = {
   note: string;
   scheduleNote: string | null | undefined;
+  suggestedNote?: string;
   focused: boolean;
   valueStyle: CSSProperties | null;
   isReadOnly: boolean;
@@ -2284,6 +2468,7 @@ type NotesCellProps = {
 function NotesCell({
   note,
   scheduleNote,
+  suggestedNote,
   focused,
   valueStyle,
   isReadOnly,
@@ -2332,13 +2517,21 @@ function NotesCell({
       name="notes"
       value={displayedNote}
       valueStyle={valueStyle}
-      formatter={value =>
-        NotesTagFormatter({
+      formatter={value => {
+        const formatted = NotesTagFormatter({
           notes: value,
           onNotesTagClick: onClickTag,
           onNotesChange,
-        })
-      }
+        });
+        return suggestedNote != null ? (
+          <SuggestedValue
+            current={value && formatted}
+            suggested={suggestedNote}
+          />
+        ) : (
+          formatted
+        );
+      }}
       focused={focused}
       exposed={focused}
       onExpose={onExpose}
@@ -2637,6 +2830,8 @@ function NewTransaction({
 }
 
 type TransactionTableInnerProps = {
+  suggestedTransferAccounts: Record<TransactionEntity['id'], AccountEntity>;
+  onServerSuggestions?: TransactionProps['onServerSuggestions'];
   tableRef: Ref<TableHandleRef<TransactionEntity>>;
   listContainerRef: RefObject<HTMLDivElement>;
   tableNavigator: TableNavigator<TransactionEntity>;
@@ -2817,6 +3012,24 @@ function TransactionTableInner({
     } = props;
 
     const trans = item;
+    if (isSuggestedSplitId(trans.id)) {
+      return (
+        <SuggestedSplitRow
+          columns={columns}
+          amountColumnWidths={amountColumnWidths}
+          amount={trans.amount}
+          payeeName={
+            trans.payee ? getPayeesById(payees)[trans.payee]?.name : ''
+          }
+          categoryName={
+            trans.category
+              ? getCategoriesById(categoryGroups)[trans.category]?.name
+              : ''
+          }
+          notes={trans.notes ?? ''}
+        />
+      );
+    }
     const selected = selectedItems.has(trans.id);
 
     const parent = trans.parent_id && props.transactionMap.get(trans.parent_id);
@@ -2859,7 +3072,12 @@ function TransactionTableInner({
     const findPrevReorderableDate = (): string | null => {
       for (let i = index - 1; i >= 0; i--) {
         const row = transactionsToRender[i];
-        if (row && !row.is_child && !isPreviewId(row.id)) {
+        if (
+          row &&
+          !row.is_child &&
+          !isPreviewId(row.id) &&
+          !isSuggestedSplitId(row.id)
+        ) {
           return row.date ?? null;
         }
       }
@@ -2868,7 +3086,12 @@ function TransactionTableInner({
     const findNextReorderableDate = (): string | null => {
       for (let i = index + 1; i < transactionsToRender.length; i++) {
         const row = transactionsToRender[i];
-        if (row && !row.is_child && !isPreviewId(row.id)) {
+        if (
+          row &&
+          !row.is_child &&
+          !isPreviewId(row.id) &&
+          !isSuggestedSplitId(row.id)
+        ) {
           return row.date ?? null;
         }
       }
@@ -2884,6 +3107,8 @@ function TransactionTableInner({
         editing={editing}
         transaction={trans}
         transferAccountsByTransaction={props.transferAccountsByTransaction}
+        suggestedTransferAccount={props.suggestedTransferAccounts[trans.id]}
+        onServerSuggestions={props.onServerSuggestions}
         subtransactions={childTransactions}
         columns={columns}
         selected={selected}
@@ -3062,6 +3287,7 @@ type TableState = {
 };
 
 export type TransactionTableProps = {
+  onServerSuggestions?: TransactionProps['onServerSuggestions'];
   transactions: readonly TransactionEntity[];
   loadMoreTransactions: () => void;
   accounts: AccountEntity[];
@@ -3245,6 +3471,7 @@ export const TransactionTable = forwardRef(
     ) as RefObject<HTMLDivElement>;
     const mergedRef = useMergedRefs(tableRef, ref);
 
+    const isSuggestionsEnabled = useFeatureFlag('transactionSuggestions');
     const transactionsWithExpandedSplits = useMemo(() => {
       let result: TransactionEntity[];
 
@@ -3281,8 +3508,13 @@ export const TransactionTable = forwardRef(
       }
 
       prevSplitsExpanded.current = splitsExpanded;
-      return result;
-    }, [prevSplitsExpanded, props.transactions, splitsExpanded]);
+      return isSuggestionsEnabled ? withSuggestedSplitRows(result) : result;
+    }, [
+      prevSplitsExpanded,
+      props.transactions,
+      splitsExpanded,
+      isSuggestionsEnabled,
+    ]);
 
     const transactionMap = useMemo(() => {
       return new Map(
@@ -3354,6 +3586,38 @@ export const TransactionTable = forwardRef(
         }),
       );
     }, [props.transactions, props.payees, props.accounts]);
+
+    // The accounts of the other legs of suggested transfers
+    const suggestedTransferIds = props.transactions
+      .map(t => t.suggestions?.transfer?.value)
+      .filter((id): id is string => id != null)
+      .join(',');
+    const { data: suggestedTransferLegs } = useQuery<{
+      id: string;
+      account: string;
+    }>(
+      () =>
+        suggestedTransferIds
+          ? q('transactions')
+              .filter({ id: { $oneof: suggestedTransferIds.split(',') } })
+              .select(['id', 'account'])
+              .options({ splits: 'all' })
+          : null,
+      [suggestedTransferIds],
+    );
+    const suggestedTransferAccounts = useMemo(() => {
+      const accounts = getAccountsById(props.accounts);
+      const legAccounts = new Map(
+        (suggestedTransferLegs ?? []).map(leg => [leg.id, leg.account]),
+      );
+      return Object.fromEntries(
+        props.transactions.flatMap(t => {
+          const leg = t.suggestions?.transfer?.value;
+          const account = leg && accounts[legAccounts.get(leg) ?? ''];
+          return account ? [[t.id, account]] : [];
+        }),
+      );
+    }, [props.transactions, props.accounts, suggestedTransferLegs]);
 
     const hasPrevSplitsExpanded = prevSplitsExpanded.current;
 
@@ -3628,6 +3892,10 @@ export const TransactionTable = forwardRef(
 
       if (item?.id && isPreviewId(item.id)) {
         fields = ['select'];
+      }
+      if (item?.id && isSuggestedSplitId(item.id)) {
+        // Read-only preview of a suggested split part
+        fields = [];
       }
       if (item?.id && isTemporaryId(item.id)) {
         // You can't focus the select/delete button of temporary
@@ -4124,6 +4392,7 @@ export const TransactionTable = forwardRef(
             transactionMap={transactionMap}
             transactionsByParent={transactionsByParent}
             transferAccountsByTransaction={transferAccountsByTransaction}
+            suggestedTransferAccounts={suggestedTransferAccounts}
             selectedItems={selectedItems}
             isExpanded={splitsExpanded.isExpanded}
             onSave={onSave}

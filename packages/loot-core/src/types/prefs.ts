@@ -7,7 +7,8 @@ export type FeatureFlag =
   | 'customThemes'
   | 'budgetAnalysisReport'
   | 'mobileCalculator'
-  | 'nativeAppFeatures';
+  | 'nativeAppFeatures'
+  | 'transactionSuggestions';
 
 /**
  * Cross-device preferences. These sync across devices when they are changed.
@@ -66,6 +67,7 @@ export type SyncedPrefs = Partial<
     | `flip-amount-${string}-${'csv' | 'qif'}`
     | `flags.${FeatureFlag}`
     | `learn-categories`
+    | `learn-categories-as-suggestions`
     | `show-hidden-tags`,
     string
   >

@@ -418,6 +418,42 @@ describe('Action', () => {
     }).toThrow(/invalid action operation/i);
   });
 
+  test('`suggest` operator stores a suggestion and leaves the field', () => {
+    const rule = new Rule({
+      id: 'rule-1',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'KROGER' }],
+      actions: [{ op: 'suggest', field: 'category', value: 'food' }],
+    });
+    const other = new Rule({
+      id: 'rule-2',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'KROGER' }],
+      actions: [{ op: 'suggest', field: 'notes', value: 'Groceries' }],
+    });
+    let item: Record<string, unknown> = {
+      imported_payee: 'KROGER',
+      category: null,
+      notes: '',
+    };
+    item = other.apply(rule.apply(item));
+
+    expect(item.category).toBe(null);
+    expect(item.notes).toBe('');
+    expect(item.suggestions).toEqual({
+      category: { value: 'food', source: 'rule', source_id: 'rule-1' },
+      notes: { value: 'Groceries', source: 'rule', source_id: 'rule-2' },
+    });
+
+    // Nothing to suggest when the field already has the value
+    const same = rule.apply({ imported_payee: 'KROGER', category: 'food' });
+    expect(same.suggestions).toBeUndefined();
+
+    expect(() => {
+      new Action('suggest', 'amount', 100, null);
+    }).toThrow(/invalid field for suggest/i);
+  });
+
   test('empty account values result in error', () => {
     expect(() => {
       new Action('set', 'account', '', null);
@@ -739,6 +775,52 @@ describe('Rule', () => {
   });
 
   describe('split actions', () => {
+    test('a split of suggest actions is stored as a suggestion', () => {
+      const rule = new Rule({
+        id: 'rule-1',
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'payee', value: '123' }],
+        actions: [
+          {
+            op: 'set-split-amount',
+            value: 100,
+            options: { splitIndex: 1, method: 'fixed-amount' },
+          },
+          {
+            op: 'suggest',
+            field: 'category',
+            value: 'food',
+            options: { splitIndex: 1 },
+          },
+          {
+            op: 'set-split-amount',
+            value: null,
+            options: { splitIndex: 2, method: 'remainder' },
+          },
+          {
+            op: 'suggest',
+            field: 'category',
+            value: 'fun',
+            options: { splitIndex: 2 },
+          },
+        ],
+      });
+
+      const result = rule.apply({ id: 't', payee: '123', amount: 300 });
+      expect(result.is_parent).toBeFalsy();
+      expect(result.subtransactions).toBeUndefined();
+      expect(result.suggestions).toEqual({
+        split: {
+          value: [
+            { amount: 100, category: 'food' },
+            { amount: 200, category: 'fun' },
+          ],
+          source: 'rule',
+          source_id: 'rule-1',
+        },
+      });
+    });
+
     test('splits can change the payee', () => {
       const rule = new Rule({
         conditionsOp: 'and',

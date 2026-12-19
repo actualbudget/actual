@@ -1358,6 +1358,425 @@ describe('API CRUD operations', () => {
     expect(after[0]).toMatchObject({ id: keptId, notes: 'notes' });
   });
 
+  // apis: suggestTransactionChanges, acceptSuggestions, dismissSuggestions
+  test('Transactions: suggestions can be made, accepted and dismissed', async () => {
+    const accountId = await api.createAccount({ name: 'suggest-account' }, 0);
+    const [group] = await api.getCategoryGroups();
+    const categoryId = await api.createCategory({
+      name: 'Transport',
+      group_id: group.id,
+    });
+    const payeeId = await api.createPayee({ name: 'Chef Bistro' });
+    await api.addTransactions(accountId, [
+      { date: '2023-11-03', amount: -2340 },
+      { date: '2023-11-04', amount: -5680 },
+    ]);
+    const getAll = () =>
+      api.getTransactions(accountId, '2023-11-01', '2023-11-30');
+    const [first, second] = await getAll();
+
+    await api.suggestTransactionChanges(
+      first.id,
+      { category: categoryId },
+      { sourceId: 'test-tool', confidence: 0.9 },
+    );
+    // A second call merges with the existing suggestions
+    await api.suggestTransactionChanges(first.id, { payee: payeeId });
+    await api.suggestTransactionChanges(second.id, { notes: 'Dinner' });
+
+    let [a, b] = await getAll();
+    expect(a.category).toBeFalsy();
+    expect(a.suggestions).toEqual({
+      category: {
+        value: categoryId,
+        source: 'api',
+        source_id: 'test-tool',
+        confidence: 0.9,
+      },
+      payee: { value: payeeId, source: 'api' },
+    });
+    expect(b.suggestions).toEqual({
+      notes: { value: 'Dinner', source: 'api' },
+    });
+
+    // Accepting one field applies it and keeps the other suggestion pending
+    await api.acceptSuggestions([first.id], ['category']);
+    [a] = await getAll();
+    expect(a.category).toBe(categoryId);
+    expect(a.suggestions).toEqual({ payee: { value: payeeId, source: 'api' } });
+
+    await api.dismissSuggestions([first.id]);
+    [a] = await getAll();
+    expect(a.payee).toBeFalsy();
+    expect(a.suggestions).toBeNull();
+
+    // Reconciled rows need explicit confirmation
+    await api.updateTransaction(second.id, { reconciled: true });
+    expect(await api.acceptSuggestions([second.id])).toEqual({
+      status: 'needs-confirmation',
+      reconciledIds: [second.id],
+    });
+    [, b] = await getAll();
+    expect(b.notes).toBeFalsy();
+    await api.acceptSuggestions([second.id], undefined, {
+      allowReconciled: true,
+    });
+    [, b] = await getAll();
+    expect(b.notes).toBe('Dinner');
+    expect(b.suggestions).toBeNull();
+  });
+
+  test('Transactions: a suggested split can be accepted', async () => {
+    const accountId = await api.createAccount({ name: 'split-account' }, 0);
+    const [group] = await api.getCategoryGroups();
+    const food = await api.createCategory({
+      name: 'Split food',
+      group_id: group.id,
+    });
+    const fun = await api.createCategory({
+      name: 'Split fun',
+      group_id: group.id,
+    });
+    await api.addTransactions(accountId, [
+      { date: '2023-11-06', amount: -15000 },
+      { date: '2023-11-07', amount: -9000 },
+    ]);
+    const getAll = () =>
+      api.getTransactions(accountId, '2023-11-01', '2023-11-30');
+    const all = await getAll();
+    const byAmount = (amount: number) => all.find(t => t.amount === amount)!;
+    const [first, second] = [byAmount(-15000), byAmount(-9000)];
+    const split = (amount: number) => ({
+      split: [
+        { amount: amount + 5000, category: food },
+        { amount: -5000, category: fun, notes: 'Movie' },
+      ],
+    });
+    await api.suggestTransactionChanges(first.id, split(-15000));
+    await api.suggestTransactionChanges(second.id, split(-9000));
+    // The amount changes after the suggestion was made
+    await api.updateTransaction(second.id, { amount: -10000 });
+    await expect(
+      api.suggestTransactionChanges(first.id, split(-1)),
+    ).rejects.toThrow('must add up');
+
+    expect(await api.acceptSuggestions([first.id, second.id])).toEqual({
+      status: 'ok',
+      ids: expect.arrayContaining([first.id, second.id]),
+      staleIds: [second.id],
+    });
+
+    const after = await getAll();
+    const [a, b] = [first, second].map(t => after.find(x => x.id === t.id)!);
+    expect(a.is_parent).toBe(true);
+    expect(a.suggestions).toBeNull();
+    expect(
+      a.subtransactions?.map(({ amount, category, notes }) => ({
+        amount,
+        category,
+        notes,
+      })),
+    ).toEqual([
+      { amount: -10000, category: food, notes: null },
+      { amount: -5000, category: fun, notes: 'Movie' },
+    ]);
+    expect(b.is_parent).toBe(false);
+    expect(b.suggestions?.split).toBeDefined();
+  });
+
+  test('Transactions: split suggestions must fit their transaction', async () => {
+    const accountId = await api.createAccount({ name: 'split-check' }, 0);
+    await expect(
+      api.addTransactions(accountId, [
+        {
+          date: '2023-11-08',
+          amount: -1000,
+          suggestions: {
+            split: {
+              value: [{ amount: -600 }, { amount: -300 }],
+              source: 'api',
+            },
+          },
+        },
+      ]),
+    ).rejects.toThrow('must add up');
+  });
+
+  test('Rules: a split cannot mix set and suggest actions', async () => {
+    const [category] = (await api.getCategories()).filter(c => !c.is_income);
+    await expect(
+      api.createRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ field: 'notes', op: 'is', value: 'mixed' }],
+        actions: [
+          {
+            op: 'set-split-amount',
+            value: null,
+            options: { splitIndex: 1, method: 'remainder' },
+          },
+          {
+            op: 'set',
+            field: 'category',
+            value: category.id,
+            options: { splitIndex: 1 },
+          },
+          {
+            op: 'set-split-amount',
+            value: null,
+            options: { splitIndex: 2, method: 'remainder' },
+          },
+          {
+            op: 'suggest',
+            field: 'category',
+            value: category.id,
+            options: { splitIndex: 2 },
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+  });
+
+  test('Transactions: a suggested transfer links both legs', async () => {
+    const checking = await api.createAccount({ name: 'xfer-checking' }, 0);
+    const savings = await api.createAccount({ name: 'xfer-savings' }, 0);
+    await api.addTransactions(checking, [
+      { date: '2023-11-10', amount: -50000, imported_payee: 'To SAV' },
+      { date: '2023-11-11', amount: -1000 },
+    ]);
+    await api.addTransactions(savings, [
+      { date: '2023-11-10', amount: 50000, imported_payee: 'From CHK' },
+    ]);
+    const get = (account: string) =>
+      api.getTransactions(account, '2023-11-01', '2023-11-30');
+    const out = (await get(checking)).find(t => t.amount === -50000)!;
+    const other = (await get(checking)).find(t => t.amount === -1000)!;
+    const into = (await get(savings))[0];
+
+    // Amounts must cancel out
+    await expect(
+      api.suggestTransactionChanges(other.id, { transfer: into.id }),
+    ).rejects.toThrow('transfer');
+
+    await api.suggestTransactionChanges(out.id, { transfer: into.id });
+    expect((await get(savings))[0].suggestions).toEqual({
+      transfer: { value: out.id, source: 'api' },
+    });
+
+    // Dismissing one leg dismisses the other
+    await api.dismissSuggestions([into.id]);
+    expect((await get(checking)).find(t => t.id === out.id)?.suggestions).toBe(
+      null,
+    );
+
+    await api.suggestTransactionChanges(out.id, { transfer: into.id });
+    expect(await api.acceptSuggestions([out.id])).toMatchObject({
+      status: 'ok',
+      staleIds: [],
+    });
+    const [a, b] = [
+      (await get(checking)).find(t => t.id === out.id)!,
+      (await get(savings))[0],
+    ];
+    expect(a).toMatchObject({ transfer_id: into.id, suggestions: null });
+    expect(b).toMatchObject({ transfer_id: out.id, suggestions: null });
+    const payees = await api.getPayees();
+    expect(payees.find(p => p.id === a.payee)?.transfer_acct).toBe(savings);
+    expect(payees.find(p => p.id === b.payee)?.transfer_acct).toBe(checking);
+  });
+
+  test('Transactions: suggested transfers only link matching pairs', async () => {
+    const checking = await api.createAccount({ name: 'pair-checking' }, 0);
+    const savings = await api.createAccount({ name: 'pair-savings' }, 0);
+    await api.addTransactions(checking, [
+      { date: '2023-11-12', amount: -2000, notes: 'a' },
+      { date: '2023-11-12', amount: -2000, notes: 'c' },
+    ]);
+    await api.addTransactions(savings, [
+      { date: '2023-11-12', amount: 2000, notes: 'b' },
+    ]);
+    const all = [
+      ...(await api.getTransactions(checking, '2023-11-01', '2023-11-30')),
+      ...(await api.getTransactions(savings, '2023-11-01', '2023-11-30')),
+    ];
+    const byNotes = (notes: string) => all.find(t => t.notes === notes)!;
+    const [a, b, c] = ['a', 'b', 'c'].map(byNotes);
+
+    // Only the add path that writes both legs may suggest a transfer
+    await expect(
+      api.addTransactions(checking, [
+        {
+          date: '2023-11-13',
+          amount: -1,
+          suggestions: { transfer: { value: b.id, source: 'api' } },
+        },
+      ]),
+    ).rejects.toThrow('suggestTransactionChanges');
+
+    // b is re-pointed at c, so a's suggestion is one-sided
+    await api.suggestTransactionChanges(a.id, { transfer: b.id });
+    await api.suggestTransactionChanges(c.id, { transfer: b.id });
+    expect(await api.acceptSuggestions([a.id, c.id])).toMatchObject({
+      status: 'ok',
+      staleIds: [a.id],
+    });
+    const after = await api.getTransactions(
+      savings,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    expect(after.find(t => t.id === b.id)?.transfer_id).toBe(c.id);
+    expect(
+      (await api.getTransactions(checking, '2023-11-01', '2023-11-30')).find(
+        t => t.id === a.id,
+      )?.transfer_id,
+    ).toBeFalsy();
+  });
+
+  test('Transactions: a suggested transfer to a reconciled leg needs confirmation', async () => {
+    const checking = await api.createAccount({ name: 'rec-checking' }, 0);
+    const savings = await api.createAccount({ name: 'rec-savings' }, 0);
+    await api.addTransactions(checking, [{ date: '2023-11-14', amount: -300 }]);
+    await api.addTransactions(savings, [{ date: '2023-11-14', amount: 300 }]);
+    const [out] = await api.getTransactions(
+      checking,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    const [into] = await api.getTransactions(
+      savings,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    await api.updateTransaction(into.id, { reconciled: true });
+    await api.suggestTransactionChanges(out.id, { transfer: into.id });
+    expect(await api.acceptSuggestions([out.id])).toEqual({
+      status: 'needs-confirmation',
+      reconciledIds: [out.id],
+    });
+    // Both legs selected, with notes suggested on the other leg
+    await api.suggestTransactionChanges(into.id, { notes: 'Savings' });
+    expect(
+      await api.acceptSuggestions([out.id, into.id], undefined, {
+        allowReconciled: true,
+      }),
+    ).toMatchObject({ status: 'ok', staleIds: [] });
+    const [linked] = await api.getTransactions(
+      savings,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    expect(linked).toMatchObject({
+      transfer_id: out.id,
+      notes: 'Savings',
+      suggestions: null,
+    });
+  });
+
+  test('Transactions: a transfer leg with a split suggestion is not linked', async () => {
+    const checking = await api.createAccount({ name: 'split-xfer' }, 0);
+    const savings = await api.createAccount({ name: 'split-xfer-sav' }, 0);
+    await api.addTransactions(checking, [{ date: '2023-11-15', amount: -900 }]);
+    await api.addTransactions(savings, [{ date: '2023-11-15', amount: 900 }]);
+    const [out] = await api.getTransactions(
+      checking,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    const [into] = await api.getTransactions(
+      savings,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    await api.suggestTransactionChanges(out.id, {
+      split: [{ amount: -400 }, { amount: -500 }],
+    });
+    await api.suggestTransactionChanges(out.id, { transfer: into.id });
+    expect(await api.acceptSuggestions([out.id])).toMatchObject({
+      status: 'ok',
+      staleIds: [out.id],
+    });
+    const [split] = await api.getTransactions(
+      checking,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    expect(split.is_parent).toBe(true);
+    expect(split.transfer_id).toBeFalsy();
+  });
+
+  test('Transactions: a new payee on a transfer with a reconciled other leg needs confirmation', async () => {
+    const fromId = await api.createAccount({ name: 'suggest-from' }, 0);
+    const toId = await api.createAccount({ name: 'suggest-to' }, 0);
+    const toPayee = (await api.getPayees()).find(p => p.transfer_acct === toId);
+    const payeeId = await api.createPayee({ name: 'Landlord' });
+    await api.addTransactions(
+      fromId,
+      [{ date: '2023-11-05', amount: -10000, payee: toPayee?.id }],
+      { runTransfers: true },
+    );
+    const [transfer] = await api.getTransactions(
+      fromId,
+      '2023-11-01',
+      '2023-11-30',
+    );
+    await api.updateTransaction(transfer.transfer_id ?? '', {
+      reconciled: true,
+    });
+    await api.suggestTransactionChanges(transfer.id, { payee: payeeId });
+
+    expect(await api.acceptSuggestions([transfer.id])).toEqual({
+      status: 'needs-confirmation',
+      reconciledIds: [transfer.id],
+    });
+  });
+
+  test('Transactions: invalid suggestions are rejected', async () => {
+    const accountId = await api.createAccount({ name: 'invalid-account' }, 0);
+    await api.addTransactions(accountId, [{ date: '2023-11-03', amount: -1 }]);
+    const [transaction] = await api.getTransactions(
+      accountId,
+      '2023-11-01',
+      '2023-11-30',
+    );
+
+    await expect(
+      api.suggestTransactionChanges(transaction.id, { category: 'missing' }),
+    ).rejects.toThrow('category does not exist');
+    await expect(
+      api.suggestTransactionChanges(
+        transaction.id,
+        { notes: 'x' },
+        { confidence: 5 },
+      ),
+    ).rejects.toThrow('confidence');
+    await expect(
+      api.updateTransaction(transaction.id, {
+        // @ts-expect-error - testing untrusted input
+        suggestions: { amount: { value: '1', source: 'rule' } },
+      }),
+    ).rejects.toThrow('unsupported field');
+    await expect(
+      // @ts-expect-error - testing untrusted input
+      api.updateTransaction(transaction.id, { suggestions: 5 }),
+    ).rejects.toThrow('must be an object');
+    await expect(
+      api.addTransactions(accountId, [
+        {
+          date: '2023-11-04',
+          amount: -1,
+          subtransactions: [
+            {
+              amount: -1,
+              // @ts-expect-error - testing untrusted input
+              suggestions: { notes: { value: 'x', source: 'rule' } },
+            },
+          ],
+        },
+      ]),
+    ).rejects.toThrow('split children');
+  });
+
   test('Transactions: import notes are preserved when importing', async () => {
     const accountId = await api.createAccount({ name: 'test-account' }, 0);
 
