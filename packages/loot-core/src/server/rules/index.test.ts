@@ -1083,6 +1083,174 @@ describe('Rule', () => {
       });
     });
 
+    describe('running a split rule again on a transaction it already split', () => {
+      // [method, value] for split 1, 2, 3, ...
+      function splitRule(splits: Array<[string, number | null]>) {
+        return new Rule({
+          conditionsOp: 'and',
+          conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+          actions: splits.map(([method, value], i) => ({
+            op: 'set-split-amount',
+            field: 'amount',
+            value,
+            options: { splitIndex: i + 1, method },
+          })),
+        });
+      }
+
+      const fixedAndHalves = (fixed: number) =>
+        splitRule([
+          ['fixed-amount', fixed],
+          ['fixed-percent', 50],
+          ['fixed-percent', 50],
+        ]);
+
+      test.each([
+        // [name, parent amount, rule, expected child amounts]
+        [
+          'fixed + 50/50 payment',
+          -1101,
+          fixedAndHalves(-100),
+          [-100, -500, -501],
+        ],
+        ['fixed + 50/50 deposit', 1101, fixedAndHalves(100), [100, 501, 500]],
+        [
+          'fixed + 33/33/34',
+          1101,
+          splitRule([
+            ['fixed-amount', 100],
+            ['fixed-percent', 33],
+            ['fixed-percent', 33],
+            ['fixed-percent', 34],
+          ]),
+          [100, 330, 331, 340],
+        ],
+        [
+          'fixed + 33/33/34 payment',
+          -1101,
+          splitRule([
+            ['fixed-amount', -100],
+            ['fixed-percent', 33],
+            ['fixed-percent', 33],
+            ['fixed-percent', 34],
+          ]),
+          [-100, -330, -331, -340],
+        ],
+        [
+          'fixed larger than the amount',
+          1101,
+          fixedAndHalves(2000),
+          [2000, -449, -450],
+        ],
+        [
+          'two fixed + percent',
+          1101,
+          splitRule([
+            ['fixed-amount', 100],
+            ['fixed-amount', 200],
+            ['fixed-percent', 100],
+          ]),
+          [100, 200, 801],
+        ],
+        [
+          'two fixed + percent + remainder',
+          1101,
+          splitRule([
+            ['fixed-amount', 100],
+            ['fixed-amount', 200],
+            ['fixed-percent', 50],
+            ['remainder', null],
+          ]),
+          [100, 200, 401, 400],
+        ],
+        [
+          'plain 50/50',
+          -1001,
+          splitRule([
+            ['fixed-percent', 50],
+            ['fixed-percent', 50],
+          ]),
+          [-500, -501],
+        ],
+      ])('%s on %i', (_name, amount, rule, expected) => {
+        const fresh = rule.apply({ id: 't1', imported_payee: 'James', amount });
+        expect(fresh.subtransactions.map(t => t.amount)).toEqual(expected);
+        expect(fresh.error).toBeNull();
+
+        // The rule runs again whenever a field of a new transaction is edited,
+        // e.g. on the payee before the amount is typed, and on "Run rules".
+        for (const seed of [0, 5000, -amount, amount]) {
+          const first = rule.apply({
+            id: 't1',
+            imported_payee: 'James',
+            amount: seed,
+          });
+          const childIds = first.subtransactions.map(t => t.id);
+          const again = rule.apply({ ...first, amount });
+          expect({
+            seed,
+            amounts: again.subtransactions.map(t => t.amount),
+            ids: again.subtransactions.map(t => t.id),
+            error: again.error,
+          }).toEqual({ seed, amounts: expected, ids: childIds, error: null });
+        }
+      });
+
+      test('keeps the amounts of extra splits the rule does not set', () => {
+        const rule = fixedAndHalves(100);
+        const first = rule.apply({
+          id: 't1',
+          imported_payee: 'James',
+          amount: 0,
+        });
+        const extra = { ...first.subtransactions[0], id: 'extra', amount: 101 };
+        const again = rule.apply({
+          ...first,
+          amount: 1101,
+          subtransactions: [...first.subtransactions, extra],
+        });
+        expect(again.subtransactions.map(t => t.amount)).toEqual([
+          100, 450, 450, 101,
+        ]);
+        expect(again.error).toBeNull();
+      });
+
+      test('keeps the amount of a formula split whose formula fails', () => {
+        const formulaAndRemainder = (formula: string) =>
+          new Rule({
+            conditionsOp: 'and',
+            conditions: [{ op: 'is', field: 'imported_payee', value: 'James' }],
+            actions: [
+              {
+                op: 'set-split-amount',
+                field: 'amount',
+                value: null,
+                options: { splitIndex: 1, method: 'formula', formula },
+              },
+              {
+                op: 'set-split-amount',
+                field: 'amount',
+                value: null,
+                options: { splitIndex: 2, method: 'remainder' },
+              },
+            ],
+          });
+
+        const first = formulaAndRemainder('=2').apply({
+          id: 't1',
+          imported_payee: 'James',
+          amount: 1000,
+        });
+        expect(first.subtransactions.map(t => t.amount)).toEqual([200, 800]);
+
+        // A failing formula sets no amount, so the split keeps the one it had
+        // rather than handing it to the remainder split.
+        const again = formulaAndRemainder('=NOT_A_FUNCTION(1)').apply(first);
+        expect(again.subtransactions.map(t => t.amount)).toEqual([200, 800]);
+        expect(again.subtransactions[0]._ruleErrors?.length).toBeGreaterThan(0);
+      });
+    });
+
     describe('formula support', () => {
       test('fixed-amount with formula calculates split amount', () => {
         const rule = new Rule({
