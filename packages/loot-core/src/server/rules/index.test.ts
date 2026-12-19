@@ -314,6 +314,30 @@ describe('Condition', () => {
     expect(cond.eval({ notes: 'foo' })).toBe(false);
   });
 
+  test('matches keeps uppercase regex escapes', () => {
+    let cond = new Condition('matches', 'notes', '^\\D+$', null);
+    expect(cond.eval({ notes: 'Coffee' })).toBe(true);
+    expect(cond.eval({ notes: 'Order 12345' })).toBe(false);
+
+    cond = new Condition('matches', 'notes', '^\\S+$', null);
+    expect(cond.eval({ notes: 'one' })).toBe(true);
+    expect(cond.eval({ notes: 'two words' })).toBe(false);
+
+    cond = new Condition('matches', 'notes', '^FO*$', null);
+    expect(cond.eval({ notes: 'foo' })).toBe(true);
+
+    cond = new Condition('matches', 'notes', '^\\A+$', null);
+    expect(cond.eval({ notes: 'AAA' })).toBe(true);
+
+    cond = new Condition('matches', 'notes', 'a\\Nb', null);
+    expect(cond.eval({ notes: 'anb' })).toBe(true);
+    expect(cond.eval({ notes: 'a\nb' })).toBe(false);
+
+    cond = new Condition('matches', 'notes', '^\\x\\A0$', null);
+    expect(cond.eval({ notes: 'xa0' })).toBe(true);
+    expect(cond.eval({ notes: '\u00a0' })).toBe(false);
+  });
+
   test('number validates value', () => {
     new Condition('isapprox', 'amount', 34, null);
 

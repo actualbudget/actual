@@ -923,6 +923,16 @@ describe('Transaction rules', () => {
       );
     });
 
+    test('"matches" keeps an uppercase escape like \\W', async () => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'matches', value: '^\\W' },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(
+        notes.filter(n => n !== 'plain').sort(),
+      );
+    });
+
     test('"contains" and "doesNotContain" with text starting with $', async () => {
       await insertNotes();
       const containing = await getMatchingTransactions([
