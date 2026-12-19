@@ -22,7 +22,8 @@ type Download = {
 type Platform = {
   id: PlatformId;
   name: string;
-  Logo: ComponentType<SVGProps<SVGSVGElement>>;
+  // An empty `title` drops the tooltip text the source SVG files carry.
+  Logo: ComponentType<SVGProps<SVGSVGElement> & { title?: string }>;
   // The first button is the recommended download.
   buttons: Download[];
   alternativesIntro?: string;
@@ -113,8 +114,8 @@ export function DesktopDownloads() {
       ))}
 
       <h2 className={styles.listHeading}>
-        <span className={styles.whenDetected}>Other platforms</span>
-        <span className={styles.whenUnknown}>Choose your platform</span>
+        <span className={styles.whenDetected}>Other Platforms</span>
+        <span className={styles.whenUnknown}>Choose Your Platform</span>
       </h2>
       <ul className={styles.list}>
         {platforms.map(platform => (
@@ -135,7 +136,13 @@ function FeaturedDownload({ platform }: PlatformProps) {
   return (
     <section className={styles.featured} data-platform={platform.id}>
       <h2 className={styles.featuredTitle}>
-        <Logo className={styles.logo} width={22} height={22} aria-hidden />
+        <Logo
+          className={styles.logo}
+          width={22}
+          height={22}
+          title=""
+          aria-hidden
+        />
         <span>Actual for {platform.name}</span>
       </h2>
       <p className={styles.featuredNote}>
@@ -185,7 +192,13 @@ function PlatformRow({ platform }: PlatformProps) {
   return (
     <li className={styles.row} data-platform={platform.id}>
       <span className={styles.rowName}>
-        <Logo className={styles.logo} width={18} height={18} aria-hidden />
+        <Logo
+          className={styles.logo}
+          width={18}
+          height={18}
+          title=""
+          aria-hidden
+        />
         {platform.name}
       </span>
       <span className={styles.rowLinks}>

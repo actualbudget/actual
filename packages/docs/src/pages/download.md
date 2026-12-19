@@ -20,7 +20,9 @@ If you want to preview upcoming features before they reach an official release, 
 
 ## Use Actual on All Your Devices
 
-The desktop app works on its own. To sync your budget between devices, use Actual on your phone or in a web browser, or use bank sync, you also need a sync server. The [Installation Guide](../docs/install/) explains which features need one.
+The desktop app works on its own. To sync your budget between devices or use bank sync, you also need a sync server. A server also gives you Actual as a web app, which you can open on your phone as well.
+
+Actual can also [run in a web browser without a server](../docs/install/#using-actual-locally-in-the-browser), but your budget is then kept only in that browser, with no sync and no automatic backups. The [Installation Guide](../docs/install/) explains which features need a server.
 
 Follow one of these guides to set up a server:
 
