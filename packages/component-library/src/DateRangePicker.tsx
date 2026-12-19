@@ -45,6 +45,16 @@ type DateRangePickerProps = {
   /** Pass `['month', 'day']` for callers that handle day-shaped values. */
   granularities?: DateRangeGranularity[];
   presets?: DateRangePreset[];
+  /**
+   * Key of the preset that committed the current range, when the caller
+   * knows it. Several presets can cover the same months — e.g. "1 year"
+   * and "Year to date" are both January–December in December — so the
+   * range alone cannot tell which one is active. Omit it to keep deriving
+   * the active preset from the range alone; `null` means no preset is
+   * active. A preset clicked while the picker is open always wins over
+   * this prop until the next manual edit.
+   */
+  activePresetKey?: string | null;
   firstDayOfWeek?: FirstDayOfWeek;
   /** BCP 47 language tag driving all date formatting. */
   locale: string;
@@ -75,6 +85,7 @@ export function DateRangePicker({
   maxDate,
   granularities = ['month'],
   presets,
+  activePresetKey,
   firstDayOfWeek = 'sun',
   locale,
   formatDayLabel,
@@ -271,10 +282,21 @@ export function DateRangePicker({
                     {presets?.map(preset => {
                       // Derive the active preset from the shown range instead
                       // of storing it, so it survives closing and reopening
-                      // without persisting anything.
+                      // without persisting anything. When several presets
+                      // cover the same range, the one clicked in this
+                      // session wins; otherwise the caller's key (from the
+                      // stored time-frame mode) breaks the tie, and without
+                      // either, no preset is highlighted rather than two.
                       const [presetStart, presetEnd] = preset.getRange();
-                      const isActive =
+                      const rangeMatches =
                         presetStart === draftStart && presetEnd === draftEnd;
+                      const activeKey = draftPreset?.key ?? activePresetKey;
+                      const isActive =
+                        activeKey === undefined
+                          ? rangeMatches
+                          : activeKey !== null &&
+                            preset.key === activeKey &&
+                            rangeMatches;
                       return (
                         <Button
                           key={preset.key}

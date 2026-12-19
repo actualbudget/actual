@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildDateRangePresets } from './dateRangePresets';
+import { buildDateRangePresets, getActivePresetKey } from './dateRangePresets';
 
 // In test mode, monthUtils.currentDay() returns '2017-01-01'
 // and monthUtils.currentMonth() returns '2017-01'
@@ -209,6 +209,116 @@ describe('buildDateRangePresets', () => {
       expect(keys).not.toContain('6-months');
       expect(keys).not.toContain('year-to-date');
       expect(keys).not.toContain('last-month');
+    });
+  });
+
+  describe('getActivePresetKey', () => {
+    function fakePreset(key: string, range: [string, string]) {
+      return {
+        key,
+        label: key,
+        getRange: (): [string, string] => range,
+        onSelect: vi.fn(),
+      };
+    }
+
+    it('returns null when no preset covers the range', () => {
+      const presets = [fakePreset('3-months', ['2016-11', '2017-01'])];
+      expect(
+        getActivePresetKey(presets, '2017-01', '2017-01', 'sliding-window'),
+      ).toBeNull();
+    });
+
+    it('returns the key of the only preset covering the range', () => {
+      const presets = [
+        fakePreset('3-months', ['2016-11', '2017-01']),
+        fakePreset('6-months', ['2016-08', '2017-01']),
+      ];
+      expect(
+        getActivePresetKey(presets, '2016-11', '2017-01', 'sliding-window'),
+      ).toBe('3-months');
+    });
+
+    it('disambiguates 1-year and year-to-date when they coincide in December', () => {
+      const presets = [
+        fakePreset('1-year', ['2026-01', '2026-12']),
+        fakePreset('year-to-date', ['2026-01', '2026-12']),
+      ];
+      expect(
+        getActivePresetKey(presets, '2026-01', '2026-12', 'sliding-window'),
+      ).toBe('1-year');
+      expect(
+        getActivePresetKey(presets, '2026-01', '2026-12', 'yearToDate'),
+      ).toBe('year-to-date');
+    });
+
+    it('disambiguates last-year and prior-year-to-date when they coincide in December', () => {
+      const presets = [
+        fakePreset('last-year', ['2025-01', '2025-12']),
+        fakePreset('prior-year-to-date', ['2025-01', '2025-12']),
+      ];
+      expect(
+        getActivePresetKey(presets, '2025-01', '2025-12', 'lastYear'),
+      ).toBe('last-year');
+      expect(
+        getActivePresetKey(presets, '2025-01', '2025-12', 'priorYearToDate'),
+      ).toBe('prior-year-to-date');
+    });
+
+    it('returns null when several presets cover the range but the mode matches none of them', () => {
+      const presets = [
+        fakePreset('1-year', ['2026-01', '2026-12']),
+        fakePreset('year-to-date', ['2026-01', '2026-12']),
+      ];
+      // A hand-picked range that happens to coincide with both presets.
+      expect(
+        getActivePresetKey(presets, '2026-01', '2026-12', 'static'),
+      ).toBeNull();
+      expect(getActivePresetKey(presets, '2026-01', '2026-12')).toBeNull();
+    });
+
+    it.each([true, false])(
+      'every built preset resolves by its own committed mode (show1Month=%s)',
+      show1Month => {
+        const onSelect = vi.fn();
+        const presets = buildDateRangePresets({
+          t: mockT,
+          onSelectRange: onSelect,
+          earliestTransaction: EARLIEST_TRANSACTION,
+          latestTransaction: LATEST_TRANSACTION,
+          show1Month,
+          includeAllTime: true,
+        });
+
+        for (const preset of presets) {
+          onSelect.mockClear();
+          preset.onSelect();
+          const [start, end, mode] = onSelect.mock.calls[0][0];
+          expect(getActivePresetKey(presets, start, end, mode)).toBe(
+            preset.key,
+          );
+        }
+      },
+    );
+
+    it('every built future preset resolves by its own committed mode', () => {
+      const onSelect = vi.fn();
+      const presets = buildDateRangePresets({
+        t: mockT,
+        onSelectRange: onSelect,
+        earliestTransaction: EARLIEST_TRANSACTION,
+        latestTransaction: LATEST_TRANSACTION,
+        show1Month: true,
+        showFutureRange: true,
+        includeAllTime: true,
+      });
+
+      for (const preset of presets) {
+        onSelect.mockClear();
+        preset.onSelect();
+        const [start, end, mode] = onSelect.mock.calls[0][0];
+        expect(getActivePresetKey(presets, start, end, mode)).toBe(preset.key);
+      }
     });
   });
 
