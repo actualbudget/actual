@@ -72,8 +72,71 @@ async function updateAccountBalance(id: AccountEntity['id'], balance: number) {
   await db.update('accounts', { id, balance_current: balance });
 }
 
-async function getAccountOldestTransaction(id): Promise<TransactionEntity> {
-  return (
+async function getImportTransactions(id: AccountEntity['id']) {
+  const { data } = await aqlQuery(
+    q('preferences')
+      .filter({ id: `sync-import-transactions-${id}` })
+      .select('value'),
+  );
+  return String(data?.[0]?.value ?? 'true') === 'true';
+}
+
+// Whether every transaction in the account is the other side of a transfer that
+// was entered in, or synced to, another account. Such an account holds no data
+// of its own yet, so its first bank sync still has to set it up.
+async function hasOnlyTransfersFromOtherAccounts(id) {
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({
+        account: id,
+        date: { $lte: monthUtils.currentDay() },
+        $or: [{ transfer_id: null }, { imported_id: { $ne: null } }],
+      })
+      .options({ splits: 'none' })
+      .select('id')
+      .limit(1),
+  );
+  return data.length === 0;
+}
+
+// The opening balance that was deleted after the account had synced, if any.
+// Deleted transactions stay in the table. Only a successful sync sets
+// `last_sync`, so a failed first sync does not count. Unlinking or linking the
+// account again clears both, so a new link can still set it up.
+async function getDeletedOpeningBalance(
+  id: AccountEntity['id'],
+): Promise<Pick<TransactionEntity, 'date'> | undefined> {
+  const deleted = await db.first<Pick<db.DbTransaction, 'date'>>(
+    `SELECT t.date FROM transactions t
+       JOIN accounts a ON a.id = t.acct
+      WHERE t.acct = ?
+        AND t.starting_balance_flag = 1
+        AND t.tombstone = 1
+        AND a.bank_sync_status IS NOT NULL
+        AND a.last_sync IS NOT NULL
+      ORDER BY t.date
+      LIMIT 1`,
+    [id],
+  );
+  return deleted ? { date: db.fromDateRepr(deleted.date) } : undefined;
+}
+
+async function getAccountOldestTransaction(
+  id,
+): Promise<Pick<TransactionEntity, 'date'> | undefined> {
+  const deletedOpeningBalance = await getDeletedOpeningBalance(id);
+
+  // The first sync always imports transactions, so an account that only syncs
+  // its balance keeps using the normal sync.
+  if (
+    !deletedOpeningBalance &&
+    (await getImportTransactions(id)) &&
+    (await hasOnlyTransfersFromOtherAccounts(id))
+  ) {
+    return undefined;
+  }
+
+  const oldestTransaction = (
     await aqlQuery(
       q('transactions')
         .filter({
@@ -85,6 +148,10 @@ async function getAccountOldestTransaction(id): Promise<TransactionEntity> {
         .limit(1),
     )
   ).data?.[0];
+
+  // An account whose opening balance was deleted after it synced is set up,
+  // even when nothing else is left in it.
+  return oldestTransaction ?? deletedOpeningBalance;
 }
 
 async function getAccountSyncStartDate(id) {
@@ -625,6 +692,8 @@ export type MatchTransactionsOptions = {
   strictIdChecking?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  // A transaction that no imported transaction may match.
+  unmatchableId?: TransactionEntity['id'] | null;
 };
 
 export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
@@ -655,6 +724,7 @@ export async function reconcileTransactions(
     updateDates = false,
     reimportDeleted,
     payeeNameNormalization,
+    unmatchableId,
   }: ReconcileTransactionsOptions = {},
 ): Promise<ReconcileTransactionsResult> {
   logger.log('Performing transaction reconciliation');
@@ -674,6 +744,7 @@ export async function reconcileTransactions(
     strictIdChecking,
     reimportDeleted,
     payeeNameNormalization,
+    unmatchableId,
   });
 
   // Finally, generate & commit the changes
@@ -848,6 +919,7 @@ export async function matchTransactions(
     strictIdChecking = true,
     reimportDeleted: reimportDeletedOverride,
     payeeNameNormalization,
+    unmatchableId,
   }: MatchTransactionsOptions = {},
 ) {
   logger.log('Performing transaction reconciliation matching');
@@ -861,7 +933,7 @@ export async function matchTransactions(
             .select('value'),
         ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
 
-  const hasMatched = new Set();
+  const hasMatched = new Set(unmatchableId ? [unmatchableId] : []);
   const exactMatchedParentIds = new Set<db.DbViewTransaction['id']>();
 
   const { normalized, payeesToCreate } = isBankSyncAccount
@@ -1140,11 +1212,7 @@ async function processBankSyncDownload(
   // that account sync sources can give two different transaction IDs even though it's the same transaction.
   const useStrictIdChecking = !acctRow.account_sync_source;
 
-  const importTransactions = await aqlQuery(
-    q('preferences')
-      .filter({ id: `sync-import-transactions-${id}` })
-      .select('value'),
-  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+  const importTransactions = await getImportTransactions(id);
 
   const updateDates = await aqlQuery(
     q('preferences')
@@ -1214,14 +1282,46 @@ async function processBankSyncDownload(
     const payee = await getStartingBalancePayee();
 
     return runMutator(async () => {
+      const { data: earlierTransfers } = await aqlQuery(
+        q('transactions')
+          .filter({ account: id, date: { $lt: startingBalanceDate } })
+          .options({ splits: 'none' })
+          .select(['id', 'amount']),
+      );
+
+      // The opening balance covers everything before its date, so leave out the
+      // transfers that are already there. One that matches a downloaded
+      // transaction is already left out, because the downloaded amounts are.
+      let openingBalance = balanceToUse;
+      if (
+        balanceToUse !== null &&
+        customStartingBalance === undefined &&
+        earlierTransfers.length > 0
+      ) {
+        // Matching changes the transactions it gets, so pass copies.
+        const { transactionsStep3 } = await matchTransactions(
+          id,
+          transactions.map(trans => ({ ...trans })),
+          { isBankSyncAccount: true, strictIdChecking: useStrictIdChecking },
+        );
+        const matched = new Set(
+          transactionsStep3.map(({ match }) => match?.id),
+        );
+        for (const transfer of earlierTransfers) {
+          if (!matched.has(transfer.id)) {
+            openingBalance -= transfer.amount;
+          }
+        }
+      }
+
       // Enable Banking reports no balance when the bank refuses the request;
       // there is then nothing to derive an opening balance from.
       const initialId =
-        balanceToUse === null
+        openingBalance === null
           ? null
           : await db.insertTransaction({
               account: id,
-              amount: balanceToUse,
+              amount: openingBalance,
               category: acctRow.offbudget === 0 ? payee.category : null,
               payee: payee.id,
               date: startingBalanceDate,
@@ -1233,7 +1333,9 @@ async function processBankSyncDownload(
         isBankSyncAccount: true,
         strictIdChecking: useStrictIdChecking,
         updateDates,
+        unmatchableId: initialId,
       });
+
       return {
         ...result,
         added: initialId === null ? result.added : [initialId, ...result.added],

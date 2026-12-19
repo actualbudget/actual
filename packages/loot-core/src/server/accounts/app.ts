@@ -277,9 +277,11 @@ async function linkSimpleFinAccount({
       account_id: externalAccount.account_id,
       bank: bank.id,
       account_sync_source: 'simpleFin',
-      // The status belongs to the previous link until this link's first sync
-      // finishes. The link dialog uses 'ok' to skip links that are set up.
+      // The status and the last sync belong to the previous link until this
+      // link's first sync finishes. The link dialog uses 'ok' to skip links
+      // that are set up.
       bank_sync_status: null,
+      last_sync: null,
     });
   } else {
     id = uuidv4();
@@ -1847,6 +1849,7 @@ async function unlinkAccount({ id }: { id: AccountEntity['id'] }) {
     balance_limit: null,
     account_sync_source: null,
     bank_sync_status: null,
+    last_sync: null,
   });
 
   if (isGoCardless === false) {
