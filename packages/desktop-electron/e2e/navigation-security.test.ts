@@ -1,8 +1,17 @@
 import { createServer } from 'node:http';
 
 import { expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { test } from './fixtures';
+
+// The window opens on `app://actual/` and comes back to it once the first
+// launch has been worked out, so the address alone does not say the app has
+// settled: the start page has to be showing as well
+async function waitForStartPage(electronPage: Page) {
+  await expect(electronPage.getByText('Welcome to Actual')).toBeVisible();
+  await expect(electronPage).toHaveURL('app://actual/');
+}
 
 for (const target of ['', '_blank', 'ipc']) {
   for (const url of [
@@ -22,7 +31,7 @@ for (const target of ['', '_blank', 'ipc']) {
         };
         return urls;
       });
-      await expect(electronPage).toHaveURL('app://actual/config-server');
+      await waitForStartPage(electronPage);
       const appUrl = electronPage.url();
       if (target === 'ipc') {
         await electronPage.evaluate(
@@ -55,7 +64,7 @@ test('redirects cannot replace the app with an external page', async ({
   electronApp,
   electronPage,
 }) => {
-  await expect(electronPage).toHaveURL('app://actual/config-server');
+  await waitForStartPage(electronPage);
   const appUrl = electronPage.url();
   const server = createServer((_req, res) => {
     res.writeHead(302, { Location: 'https://example.invalid/redirected' });
@@ -91,7 +100,7 @@ const startupLogTest = test.extend({ corruptGlobalPrefs: true });
 startupLogTest(
   'forwards queued startup logs to the app DevTools console',
   async ({ electronPage }) => {
-    await expect(electronPage).toHaveURL('app://actual/config-server');
+    await waitForStartPage(electronPage);
     const messages: string[] = [];
     const session = await electronPage.context().newCDPSession(electronPage);
     session.on('Runtime.consoleAPICalled', event => {

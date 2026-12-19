@@ -1,7 +1,10 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { getNormalisedString } from '@actual-app/core/shared/normalisation';
-import { unicodeLike } from '@actual-app/core/shared/unicodeLike';
+import {
+  escapeLikePattern,
+  unicodeLike,
+} from '@actual-app/core/shared/unicodeLike';
 import type { Handlers } from '@actual-app/core/types/handlers';
 import type {
   CategoryEntity,
@@ -154,7 +157,7 @@ export function filterCategoriesByConditions<
       typeof condition.value === 'string'
     ) {
       const matches = unicodeLike(
-        '%' + getNormalisedString(condition.value) + '%',
+        '%' + escapeLikePattern(getNormalisedString(condition.value)) + '%',
         textValue === null ? null : getNormalisedString(textValue),
       );
       return condition.op === 'contains'

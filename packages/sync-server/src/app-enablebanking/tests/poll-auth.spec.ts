@@ -395,6 +395,65 @@ describe('Enable Banking Express routes', () => {
       expect(pollRes.body.data.accounts).toHaveLength(1);
     }, 10000);
 
+    describe('short polls', () => {
+      beforeEach(() => {
+        // Only the server's own timers: supertest still needs real I/O.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      });
+
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      // Moves the clock until the poll answers, since the request may not
+      // have reached the handler the first time the clock moves.
+      async function shortPollUntilAnswered(state: string) {
+        let answered = false;
+        const poll = request(app)
+          .post('/poll-auth')
+          .send({ state, shortPoll: true })
+          .then(res => {
+            answered = true;
+            return res;
+          });
+        while (!answered) {
+          await new Promise(resolve => setImmediate(resolve));
+          vi.advanceTimersByTime(5_000);
+        }
+        return poll;
+      }
+
+      it('answers pending when the short wait runs out before the bank redirects back', async () => {
+        const res = await shortPollUntilAnswered('short-wait-state');
+
+        expect(res.body).toEqual({ status: 'ok', data: { pending: true } });
+      });
+
+      it('hands the result to the next poll when the bank redirects back between polls', async () => {
+        const state = 'between-polls-state';
+
+        const first = await shortPollUntilAnswered(state);
+        expect(first.body.data).toEqual({ pending: true });
+
+        mockFetchResponse({
+          session_id: 'session-between',
+          accounts: [{ uid: 'uid-1', name: 'Account' }],
+          aspsp: { name: 'BPER Banca', country: 'IT' },
+        });
+        mockFetchResponse({ balances: [] });
+        await request(app)
+          .get('/auth_callback')
+          .query({ code: 'the-auth-code', state });
+
+        const second = await request(app)
+          .post('/poll-auth')
+          .send({ state, shortPoll: true });
+
+        expect(second.body.data.session_id).toBe('session-between');
+        expect(second.body.data.accounts).toHaveLength(1);
+      });
+    });
+
     it('poll returns error when state is missing', async () => {
       const res = await request(app).post('/poll-auth').send({});
 

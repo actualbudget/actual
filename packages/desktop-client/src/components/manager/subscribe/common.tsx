@@ -4,7 +4,7 @@ import { useLocation } from 'react-router';
 
 import { theme } from '@actual-app/components/theme';
 import { send } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import type { Handlers } from '@actual-app/core/types/handlers';
 
 import {
@@ -48,6 +48,20 @@ export function useBootstrapped(redirect = true) {
         }
       };
 
+      // No server is used: the budget lives on this device only, and the
+      // start page is shown
+      const startOnThisDeviceOnly = async () => {
+        await setServerURL(null, { validate: false });
+        if (isCancelled) {
+          return;
+        }
+        await dispatch(loggedIn());
+        if (isCancelled) {
+          return;
+        }
+        void navigate('/');
+      };
+
       const url = await send('get-server-url');
       const bootstrapped = await send('get-did-bootstrap');
       if (isCancelled) {
@@ -55,6 +69,14 @@ export function useBootstrapped(redirect = true) {
       }
       if (url == null && !bootstrapped) {
         // A server hasn't been specified yet
+        if (Platform.isElectron) {
+          // The desktop app is never served by a sync server, so there is
+          // no origin to ask. Asked anyway, `app://actual` cannot be
+          // reached, which reads as a server that is briefly down
+          await startOnThisDeviceOnly();
+          return;
+        }
+
         const serverURL = window.location.origin;
         const result: Awaited<
           ReturnType<Handlers['subscribe-needs-bootstrap']>
@@ -70,20 +92,12 @@ export function useBootstrapped(redirect = true) {
 
           const isTransientFailure =
             'error' in result && result.error === 'network-failure';
-          if (isElectron() || isTransientFailure) {
+          if (isTransientFailure) {
             void navigate('/config-server');
             return;
           }
 
-          await setServerURL(null, { validate: false });
-          if (isCancelled) {
-            return;
-          }
-          await dispatch(loggedIn());
-          if (isCancelled) {
-            return;
-          }
-          void navigate('/');
+          await startOnThisDeviceOnly();
           return;
         }
 

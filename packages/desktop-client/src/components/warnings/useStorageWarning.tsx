@@ -3,7 +3,6 @@ import { Trans } from 'react-i18next';
 
 import type { StorageBackend } from '@actual-app/core/platform/client/browser-preload';
 import { send } from '@actual-app/core/platform/client/connection';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 
 import type { TitlebarWarning } from './types';
@@ -18,7 +17,7 @@ const SHARED_ARRAY_BUFFER_DOCS_URL =
 export function useStorageWarning(): TitlebarWarning | null {
   const [backend, setBackend] = useState<StorageBackend | null>(null);
   // The native mobile apps run in one web view, so these warnings are noise
-  const isIgnored = isElectron() || Platform.isNativeMobileApp;
+  const isIgnored = Platform.isElectron || Platform.isNativeMobileApp;
 
   useEffect(() => {
     if (isIgnored) {

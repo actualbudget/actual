@@ -1,24 +1,21 @@
-import React from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { SvgAdd } from '@actual-app/components/icons/v1';
 import { View } from '@actual-app/components/view';
 
+import { useSidebar } from '#components/sidebar/SidebarProvider';
+import { SidebarShell } from '#components/sidebar/SidebarShell';
+import { ToggleButton } from '#components/sidebar/ToggleButton';
 import { useGlobalPref } from '#hooks/useGlobalPref';
-import { replaceModal } from '#modals/modalsSlice';
-import { useDispatch } from '#redux';
 
-import { Accounts } from './Accounts';
-import { BudgetName } from './BudgetName';
-import { PrimaryButtons } from './PrimaryButtons';
-import { SecondaryButtons } from './SecondaryButtons';
-import { useSidebar } from './SidebarProvider';
-import { SidebarShell } from './SidebarShell';
-import { ToggleButton } from './ToggleButton';
+import { AccountsSection } from './AccountsSection';
+import { PrimaryNav } from './PrimaryNav';
+import { SidebarFooter } from './SidebarFooter';
+import { SidebarHeader } from './SidebarHeader';
+
+const DEFAULT_SIDEBAR_WIDTH = 270;
 
 export function Sidebar() {
   const { t } = useTranslation();
-  const dispatch = useDispatch();
   const sidebar = useSidebar();
   const [isFloating = false, setFloatingSidebarPref] =
     useGlobalPref('floatingSidebar');
@@ -27,40 +24,27 @@ export function Sidebar() {
     setFloatingSidebarPref(!isFloating);
   };
 
-  const onAddAccount = () => {
-    dispatch(replaceModal({ modal: { name: 'add-account', options: {} } }));
-  };
-
   return (
-    <SidebarShell>
-      <BudgetName>
-        {!sidebar.alwaysFloats && (
-          <ToggleButton isFloating={isFloating} onFloat={onFloat} />
-        )}
-      </BudgetName>
-
+    <SidebarShell
+      defaultWidth={DEFAULT_SIDEBAR_WIDTH}
+      className="sidebar-redesign"
+    >
       <View
-        style={{
-          flexGrow: 1,
-          '@media screen and (max-height: 480px)': {
-            overflowY: 'auto',
-          },
-        }}
+        role="navigation"
+        aria-label={t('Sidebar')}
+        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
       >
-        <PrimaryButtons />
+        <SidebarHeader>
+          {!sidebar.alwaysFloats && (
+            <ToggleButton isFloating={isFloating} onFloat={onFloat} />
+          )}
+        </SidebarHeader>
 
-        <Accounts />
+        <PrimaryNav />
 
-        <SecondaryButtons
-          buttons={[
-            {
-              title: t('Add account'),
-              Icon: SvgAdd,
-              onClick: onAddAccount,
-              dataTestId: 'sidebar-add-account',
-            },
-          ]}
-        />
+        <AccountsSection />
+
+        <SidebarFooter />
       </View>
     </SidebarShell>
   );

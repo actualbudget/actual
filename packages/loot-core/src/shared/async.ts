@@ -61,14 +61,17 @@ export function sequential<T extends AnyFunction>(
 
 export function once<T extends AnyFunction>(
   fn: T,
-): (...args: Parameters<T>) => Promise<Awaited<ReturnType<T>>> | null {
+): (...args: Parameters<T>) => Promise<Awaited<ReturnType<T>>> {
   let promise: Promise<Awaited<ReturnType<T>>> | null = null;
   return (...args: Parameters<T>) => {
     if (!promise) {
-      promise = fn.apply(null, args).finally(() => {
-        promise = null;
-      });
-      return promise;
+      const pending: Promise<Awaited<ReturnType<T>>> = fn
+        .apply(null, args)
+        .finally(() => {
+          promise = null;
+        });
+      promise = pending;
+      return pending;
     }
 
     return promise;

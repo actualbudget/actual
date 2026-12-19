@@ -647,7 +647,7 @@ function QueryItem({
           }}
         >
           <Text style={{ fontWeight: 600, fontFamily: 'monospace' }}>
-            <Trans>QUERY("{queryName}")</Trans>
+            {`QUERY("${queryName}")`}
           </Text>
         </View>
         <View
