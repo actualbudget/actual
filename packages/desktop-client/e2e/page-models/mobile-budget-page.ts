@@ -31,6 +31,7 @@ export class MobileBudgetPage {
   readonly categoryNames: Locator;
   readonly categoryGroupRows: Locator;
   readonly categoryGroupNames: Locator;
+  readonly categoryFilterButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -52,6 +53,9 @@ export class MobileBudgetPage {
     // Budget table locators
 
     this.budgetTableHeader = page.getByTestId('budget-table-header');
+    this.categoryFilterButton = this.budgetTableHeader.getByTestId(
+      'budget-category-filter',
+    );
 
     // Envelope budget summary buttons
     this.toBudgetButton = this.budgetTableHeader.getByRole('button', {
@@ -339,5 +343,64 @@ export class MobileBudgetPage {
     await budgetSummaryButton.click();
 
     return new TrackingBudgetSummaryModal(this.page.getByRole('dialog'));
+  }
+
+  async setCategoryFilter(name: string) {
+    await this.categoryFilterButton.click();
+    await this.page
+      .getByRole('dialog')
+      // Options carry their match count, like "Available (7)", once known
+      .getByRole('button', { name: new RegExp(`^${name}( \\(\\d+\\))?$`) })
+      .click();
+    await this.waitForCategoryFilter();
+  }
+
+  /** Waits until the filter has read its values and settled on its rows. */
+  async waitForCategoryFilter() {
+    await expect(this.categoryFilterButton).not.toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+  }
+
+  /**
+   * The name and balance, in cents, of every expense category row on screen.
+   * Income rows are left out: they show the amount received, not a balance.
+   */
+  async getVisibleCategoryBalances() {
+    const rows = await this.categoryRows.evaluateAll(elements =>
+      elements
+        .filter(row => !row.closest('[aria-label="Income categories"]'))
+        .map(row => ({
+          name:
+            row.querySelector('[data-testid="category-name"]')?.textContent ??
+            '',
+          balanceText:
+            row.querySelector('[aria-label^="Open balance menu for"]')
+              ?.textContent ?? '',
+        })),
+    );
+
+    return rows.map(({ name, balanceText }) => ({
+      name,
+      balance: Math.round(parseFloat(balanceText.replace(/,/g, '')) * 100),
+    }));
+  }
+
+  /**
+   * Like getVisibleCategoryBalances, once there are rows and every balance
+   * on screen has loaded.
+   */
+  async getLoadedCategoryBalances() {
+    let rows: Array<{ name: string; balance: number }> = [];
+    await expect
+      .poll(async () => {
+        rows = await this.getVisibleCategoryBalances();
+        return (
+          rows.length > 0 && rows.every(({ balance }) => !Number.isNaN(balance))
+        );
+      })
+      .toBe(true);
+    return rows;
   }
 }
