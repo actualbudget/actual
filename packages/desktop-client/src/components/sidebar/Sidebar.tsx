@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 
+import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { css } from '@emotion/css';
 
 import { useSidebar } from '#components/sidebar/SidebarProvider';
 import { SidebarShell } from '#components/sidebar/SidebarShell';
@@ -27,7 +29,9 @@ export function Sidebar() {
   return (
     <SidebarShell
       defaultWidth={DEFAULT_SIDEBAR_WIDTH}
-      className="sidebar-redesign"
+      className={css({
+        borderRight: `2px solid ${theme.pageBackground}`,
+      })}
     >
       <View
         role="navigation"
