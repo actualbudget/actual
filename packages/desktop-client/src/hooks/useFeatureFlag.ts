@@ -12,6 +12,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   budgetAnalysisReport: false,
   mobileCalculator: false,
   nativeAppFeatures: false,
+  reviewNewTransactions: false,
 };
 
 export function useFeatureFlag(name: FeatureFlag): boolean {

@@ -12,6 +12,8 @@ export const TRANSACTION_TABLE_COLUMN_IDS = [
   'deposit',
   'balance',
   'cleared',
+  // Only offered while the `reviewNewTransactions` experiment is on.
+  'reviewed',
 ] as const;
 
 export type TransactionTableColumnId =
@@ -40,11 +42,12 @@ export function isTransactionTableColumnDisplayOnly(
 }
 
 // Child (split) transactions render the date/account cells as blank
-// placeholders, so those columns can't be focused or edited in child rows.
+// placeholders and hide the reviewed cell (the review tag lives on the
+// parent), so those columns can't be focused or edited in child rows.
 export function isTransactionTableColumnAvailableInChildRows(
   id: TransactionTableColumnId,
 ): boolean {
-  return id !== 'date' && id !== 'account';
+  return id !== 'date' && id !== 'account' && id !== 'reviewed';
 }
 
 // User-facing column names, shared by the column manager modal and the
@@ -66,6 +69,7 @@ export function useTransactionTableColumnLabels(): Record<
     deposit: t('Deposit'),
     balance: t('Running balance'),
     cleared: t('Cleared'),
+    reviewed: t('Reviewed'),
   };
 }
 

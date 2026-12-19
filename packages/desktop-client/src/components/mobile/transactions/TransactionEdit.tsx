@@ -40,6 +40,11 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import { DEFAULT_UPCOMING_SCHEDULE_DAYS } from '@actual-app/core/shared/schedules';
 import {
+  isUnreviewed,
+  markReviewedOnCategoryChange,
+  setReviewed,
+} from '@actual-app/core/shared/tags';
+import {
   addSplitTransaction,
   deleteTransaction,
   makeEmptySplitSubtransactions,
@@ -94,6 +99,7 @@ import {
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useLocationPermission } from '#hooks/useLocationPermission';
 import { useNavigate } from '#hooks/useNavigate';
@@ -175,6 +181,15 @@ function deserializeTransaction(
   }
 
   return { ...realTransaction, date, amount: amountToInteger(amount || 0) };
+}
+
+// Shows new text in the uncontrolled notes input. The callers save the notes
+// themselves, so this doesn't trigger the input's onChange: React ignores an
+// input event for a value it already saw set. It does tell native listeners,
+// such as the tag autocomplete, which would otherwise keep the old text.
+function showNotes(input: HTMLInputElement, notes: string) {
+  input.value = notes;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 export function lookupName(items: CategoryEntity[], id?: CategoryEntity['id']) {
@@ -608,6 +623,11 @@ const ChildTransactionEdit = forwardRef<
 
 ChildTransactionEdit.displayName = 'ChildTransactionEdit';
 
+type UpdateOptions = {
+  // Remove #unreviewed from the notes as part of this update
+  markReviewed?: boolean;
+};
+
 type TransactionEditInnerProps = {
   isAdding: boolean;
   accounts: AccountEntity[];
@@ -616,10 +636,10 @@ type TransactionEditInnerProps = {
   dateFormat: string;
   transactions: TransactionEntity[];
   onSave: (transactions: TransactionEntity[]) => void;
-  onUpdate: <Field extends keyof TransactionEntity>(
+  onUpdate: (
     transaction: TransactionEntity,
-    field: Field,
-    value?: TransactionEntity[Field],
+    field: keyof TransactionEntity,
+    options?: UpdateOptions,
   ) => void;
   onDelete: (id: TransactionEntity['id']) => void;
   onSplit: (id: TransactionEntity['id']) => void;
@@ -667,6 +687,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     const { data: { grouped: categoryGroups } = { grouped: [] } } =
       useCategories();
     const noteRef = useRef<HTMLInputElement | null>(null);
+    const isReviewTagEnabled = useFeatureFlag('reviewNewTransactions');
 
     useEffect(() => {
       if (window.history.length === 1) {
@@ -915,14 +936,42 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         value: TransactionEntity[Field],
       ) => {
         const newTransaction = { ...serializedTransaction, [name]: value };
-        onUpdate(newTransaction, name);
+        // Moving a transaction to an off-budget account clears its category
+        // (the server does that on save), which marks it reviewed like any
+        // other category change.
+        const isOffBudgetMove =
+          name === 'account' &&
+          typeof value === 'string' &&
+          value !== serializedTransaction.account &&
+          !!accountsById?.[value]?.offbudget;
+        let markReviewed = false;
+        if (isReviewTagEnabled && (name === 'category' || isOffBudgetMove)) {
+          const { notes } = markReviewedOnCategoryChange(
+            serializedTransaction,
+            newTransaction,
+            { isOffBudgetMove },
+          );
+          // `serializedTransaction` can predate a notes edit still being
+          // saved (e.g. a picker opened mid-save), so onUpdate removes the tag
+          // from the latest notes rather than saving these ones.
+          markReviewed = notes !== serializedTransaction.notes;
+          // The notes input is uncontrolled and shows the latest text, so
+          // remove the tag there too.
+          if (markReviewed && noteRef.current) {
+            showNotes(
+              noteRef.current,
+              setReviewed(noteRef.current.value, true),
+            );
+          }
+        }
+        onUpdate(newTransaction, name, { markReviewed });
         onClearActiveEdit();
 
         if (name === 'account') {
           hasAccountChanged.current = serializedTransaction.account !== value;
         }
       },
-      [onClearActiveEdit, onUpdate],
+      [accountsById, isReviewTagEnabled, onClearActiveEdit, onUpdate],
     );
 
     const onUnlockReconciledInner = useCallback(
@@ -1524,6 +1573,27 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                 />
               </View>
             )}
+            {isReviewTagEnabled && !isAdding && (
+              <View style={{ alignItems: 'center' }}>
+                <FieldLabel title={t('Reviewed')} />
+                <ToggleField
+                  id="reviewed"
+                  aria-label={t('Reviewed')}
+                  isOn={!isUnreviewed(transaction.notes)}
+                  onToggle={isReviewed => {
+                    // The notes input is uncontrolled and may hold text
+                    // that isn't saved yet, so build on what it shows.
+                    const currentNotes =
+                      noteRef.current?.value ?? transaction.notes;
+                    const notes = setReviewed(currentNotes, isReviewed);
+                    if (noteRef.current) {
+                      showNotes(noteRef.current, notes);
+                    }
+                    return onUpdateInner(transaction, 'notes', notes);
+                  }}
+                />
+              </View>
+            )}
           </View>
 
           <View>
@@ -1739,6 +1809,7 @@ function TransactionEditUnconnected({
     async (
       serializedTransaction: TransactionEntity,
       updatedField: keyof TransactionEntity,
+      { markReviewed = false }: UpdateOptions = {},
     ) => {
       const transaction = deserializeTransaction(
         serializedTransaction,
@@ -1836,6 +1907,9 @@ function TransactionEditUnconnected({
         const merged = { ...latestTransaction };
         for (const field of changedFields) {
           (merged as Record<string, unknown>)[field] = newTransaction[field];
+        }
+        if (markReviewed) {
+          merged.notes = setReviewed(merged.notes, true);
         }
 
         // When editing a split parent without a fresh subtransactions payload
