@@ -104,7 +104,11 @@ Use this method when your server has one self-signed certificate that stays the 
 Only trust the certificate when the fingerprints match. A different fingerprint can mean that someone is intercepting the connection to your server.
 :::
 
-The app remembers the certificate for that server address and port, so it only asks once. If the server presents a different certificate, the message appears again.
+The app remembers the certificate for that server address and port, so it only asks once.
+
+If the server later presents a different certificate that your device does not trust, the app stops connecting to it. The message does not appear on its own: go back to the **Connect to a server** screen, tap **Connect** again, and compare the new fingerprint before you trust it.
+
+The app only checks the fingerprint of certificates that your device does not trust. A certificate that your device already trusts is accepted without a message.
 
 #### Installing Your Certificate Authority on the Device
 
