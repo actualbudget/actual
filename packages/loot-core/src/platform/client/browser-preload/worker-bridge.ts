@@ -80,6 +80,13 @@ export function requestStorageRelease(
   });
 }
 
+function isRestoreSuccess(reply: BridgeMessage) {
+  const result = reply.result as
+    | { error?: unknown; data?: { error?: unknown } | null }
+    | undefined;
+  return !result?.error && !result?.data?.error;
+}
+
 /** The Worker-like surface the connection layer interacts with. */
 export type WorkerLike = {
   onmessage: ((e: MessageEvent) => void) | null;
@@ -383,10 +390,12 @@ export class WorkerBridge {
       sharedPort.postMessage({ type: '__from-worker', msg: workerMsg });
       if (workerMsg.id === RESTORE_REQUEST_ID) {
         releaseHeldRequests();
-        sharedPort.postMessage({
-          type: '__from-worker',
-          msg: { type: 'push', name: 'backend-reconnected' },
-        });
+        if (isRestoreSuccess(workerMsg)) {
+          sharedPort.postMessage({
+            type: '__from-worker',
+            msg: { type: 'push', name: 'backend-reconnected' },
+          });
+        }
       }
     };
 

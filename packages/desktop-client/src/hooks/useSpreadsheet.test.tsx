@@ -4,10 +4,9 @@ import {
 } from '@actual-app/core/platform/client/connection';
 import { act, render, screen } from '@testing-library/react';
 
+import { useSheetValue } from '#hooks/useSheetValue';
+import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import { uncategorizedCount } from '#spreadsheet/bindings';
-
-import { useSheetValue } from './useSheetValue';
-import { SpreadsheetProvider } from './useSpreadsheet';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',

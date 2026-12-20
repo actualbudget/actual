@@ -175,12 +175,38 @@ describe('WorkerBridge takeover', () => {
     worker.onmessage?.(messageEvent({ type: 'connect' }));
     expect(sharedPort.postMessage).not.toHaveBeenCalledWith(reconnected);
 
-    const restoreReply = { type: 'reply', id: '__restore-budget', result: {} };
+    const restoreReply = {
+      type: 'reply',
+      id: '__restore-budget',
+      result: { data: {}, error: null },
+    };
     worker.onmessage?.(messageEvent(restoreReply));
     expect(sharedPort.postMessage.mock.calls.slice(-2)).toEqual([
       [{ type: '__from-worker', msg: restoreReply }],
       [reconnected],
     ]);
+  });
+
+  it.each([
+    ['the budget could not be loaded', { data: { error: 'storage-lost' } }],
+    ['the request itself failed', { data: null, error: { type: 'APIError' } }],
+  ])('does not announce the new backend when %s', (_reason, result) => {
+    const { sharedPort, fromCoordinator } = createBridge();
+    fromCoordinator({
+      type: '__become-leader',
+      initMsg: { type: 'init' },
+      budgetToRestore: 'budget-1',
+      pendingMsg: null,
+    });
+    const worker = FakeBackendWorker.created[0];
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
+
+    const restoreReply = { type: 'reply', id: '__restore-budget', result };
+    worker.onmessage?.(messageEvent(restoreReply));
+    expect(sharedPort.postMessage).toHaveBeenLastCalledWith({
+      type: '__from-worker',
+      msg: restoreReply,
+    });
   });
 
   it('keeps holding when the backend repeats its connect message during a restore', () => {
