@@ -68,9 +68,9 @@ function makeSpreadsheet() {
     }
 
     listen(): () => void {
-      const unlistenReconnected = listen('backend-reconnected', () => {
+      const unlistenReconnected = listen('backend-reconnected', event => {
         for (const { sheetName, name, query } of cellQueries.values()) {
-          void this.createQuery(sheetName, name, query);
+          void this.createQuery(sheetName, name, query, event.budgetId);
         }
       });
 
@@ -157,11 +157,17 @@ function makeSpreadsheet() {
       return send('get-cell-names', { sheetName });
     }
 
-    createQuery(sheetName: string, name: string, query: Query) {
+    createQuery(
+      sheetName: string,
+      name: string,
+      query: Query,
+      budgetId?: string,
+    ) {
       return send('create-query', {
         sheetName,
         name,
         query: query.serialize(),
+        budgetId,
       });
     }
   }

@@ -169,7 +169,11 @@ describe('WorkerBridge takeover', () => {
     const worker = FakeBackendWorker.created[0];
     const reconnected = {
       type: '__from-worker',
-      msg: { type: 'push', name: 'backend-reconnected' },
+      msg: {
+        type: 'push',
+        name: 'backend-reconnected',
+        args: { budgetId: 'budget-1' },
+      },
     };
 
     worker.onmessage?.(messageEvent({ type: 'connect' }));

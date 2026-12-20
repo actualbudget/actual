@@ -15,6 +15,7 @@ vi.mock(
 
 function createFakeBackend() {
   const registeredQueryCells = new Set<string>();
+  const replayedForBudgets: Array<string | undefined> = [];
   let count = 0;
 
   function pushCells() {
@@ -25,7 +26,8 @@ function createFakeBackend() {
   }
 
   initServer({
-    'create-query': async ({ sheetName, name }) => {
+    'create-query': async ({ sheetName, name, budgetId }) => {
+      replayedForBudgets.push(budgetId);
       registeredQueryCells.add(`${sheetName}!${name}`);
       pushCells();
       return 'ok';
@@ -39,8 +41,9 @@ function createFakeBackend() {
   return {
     restart() {
       registeredQueryCells.clear();
-      serverPush('backend-reconnected', undefined);
+      serverPush('backend-reconnected', { budgetId: 'budget-1' });
     },
+    replayedForBudgets,
     setCount(newCount: number) {
       count = newCount;
       pushCells();
@@ -70,5 +73,6 @@ describe('useSpreadsheet', () => {
     await act(async () => backend.restart());
     await act(async () => backend.setCount(2));
     expect(await screen.findByText('2')).toBeVisible();
+    expect(backend.replayedForBudgets).toEqual([undefined, 'budget-1']);
   });
 });

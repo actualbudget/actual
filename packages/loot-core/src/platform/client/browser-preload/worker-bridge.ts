@@ -323,7 +323,8 @@ export class WorkerBridge {
     // it has connected, or, during a takeover, until the restored budget is
     // open (the restore reply releases them)
     this._heldRequests = [];
-    const restoresBudget = budgetToRestore !== null;
+    const restoredBudgetId = budgetToRestore;
+    const restoresBudget = restoredBudgetId !== null;
     const releaseHeldRequests = () => {
       if (this.localBackendWorker !== localWorker || !this._heldRequests) {
         return;
@@ -393,7 +394,11 @@ export class WorkerBridge {
         if (isRestoreSuccess(workerMsg)) {
           sharedPort.postMessage({
             type: '__from-worker',
-            msg: { type: 'push', name: 'backend-reconnected' },
+            msg: {
+              type: 'push',
+              name: 'backend-reconnected',
+              args: { budgetId: restoredBudgetId },
+            },
           });
         }
       }

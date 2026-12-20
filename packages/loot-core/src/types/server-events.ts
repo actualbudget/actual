@@ -56,7 +56,7 @@ type SyncEvent = {
     }
 );
 
-type BackendReconnectedEvent = undefined;
+type BackendReconnectedEvent = { budgetId: string };
 
 type BackupUpdatedEvent = Backup[];
 
