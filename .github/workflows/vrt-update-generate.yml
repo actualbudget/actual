@@ -1,7 +1,8 @@
 name: VRT Update - Generate
-# SECURITY: This workflow runs in untrusted fork context with no write permissions.
+# SECURITY: This workflow runs untrusted PR code with no write permissions.
 # It only generates VRT patch artifacts that are later applied by vrt-update-apply.yml
 # Triggered by commenting "/update-vrt" on a pull request.
+run-name: 'VRT update for PR #${{ github.event.issue.number }}'
 on:
   issue_comment:
     types: [created]
@@ -44,8 +45,6 @@ jobs:
       startsWith(github.event.comment.body, '/update-vrt')
     outputs:
       head_sha: ${{ steps.pr.outputs.head_sha }}
-      head_ref: ${{ steps.pr.outputs.head_ref }}
-      head_repo: ${{ steps.pr.outputs.head_repo }}
     steps:
       - name: Get PR details
         id: pr
@@ -58,8 +57,6 @@ jobs:
               pull_number: context.issue.number
             });
             core.setOutput('head_sha', pr.head.sha);
-            core.setOutput('head_ref', pr.head.ref);
-            core.setOutput('head_repo', pr.head.repo.full_name);
 
   build-web:
     name: Build web bundle
@@ -317,21 +314,3 @@ jobs:
           path: vrt-update.patch
           retention-days: 5
 
-      - name: Save PR metadata
-        if: steps.create-patch.outputs.has_changes == 'true'
-        run: |
-          mkdir -p pr-metadata
-          echo "${{ github.event.issue.number }}" > pr-metadata/pr-number.txt
-          echo "${NEEDS_GET_PR_OUTPUTS_HEAD_REF}" > pr-metadata/head-ref.txt
-          echo "${NEEDS_GET_PR_OUTPUTS_HEAD_REPO}" > pr-metadata/head-repo.txt
-        env:
-          NEEDS_GET_PR_OUTPUTS_HEAD_REF: ${{ needs.get-pr.outputs.head_ref }}
-          NEEDS_GET_PR_OUTPUTS_HEAD_REPO: ${{ needs.get-pr.outputs.head_repo }}
-
-      - name: Upload PR metadata
-        if: steps.create-patch.outputs.has_changes == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: vrt-metadata-${{ github.event.issue.number }}
-          path: pr-metadata/
-          retention-days: 5

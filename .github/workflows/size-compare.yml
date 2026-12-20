@@ -51,6 +51,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           download-translations: 'false'
+          cache: 'false'
 
       # Compare the sizes GitHub reports for the artifacts of the `build.yml`
       # and `electron-pr.yml` runs of each exact commit (base and PR head).
