@@ -35,6 +35,11 @@ jobs:
           RUN_TITLE: ${{ github.event.workflow_run.display_title }}
         with:
           script: |
+            // No screenshot changes means no patch: skip before the fork checkout.
+            if (!require('fs').existsSync('/tmp/artifacts/vrt-update.patch')) {
+              core.info('No patch file found, skipping');
+              return;
+            }
             const match = /^VRT update for PR #(\d+)$/.exec(process.env.RUN_TITLE);
             if (!match) {
               core.info(`Run title "${process.env.RUN_TITLE}" names no PR, skipping`);
