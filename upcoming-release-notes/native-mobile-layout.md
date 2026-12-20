@@ -3,4 +3,4 @@ category: Bugfix
 authors: [jfdoming]
 ---
 
-Keep the mobile layout on tablets and foldable phones in the Android and iOS apps
+Keep the mobile layout in portrait on wide phones and tablets while allowing the desktop layout in landscape

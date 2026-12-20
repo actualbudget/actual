@@ -8,9 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import type { NavigateFunction } from 'react-router';
 
-import { ForceNarrowLayoutContext } from '@actual-app/components/hooks/useResponsive';
 import { send } from '@actual-app/core/platform/client/connection';
-import { isNativeMobileApp } from '@actual-app/core/shared/platform';
 import { q } from '@actual-app/core/shared/query';
 import { bindActionCreators } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -20,6 +18,7 @@ import * as appSlice from './app/appSlice';
 import { AuthProvider } from './auth/AuthProvider';
 import * as budgetfilesSlice from './budgetfiles/budgetfilesSlice';
 import { App } from './components/App';
+import { NativeLayoutProvider } from './components/NativeLayoutProvider';
 import { ServerProvider } from './components/ServerContext';
 import * as modalsSlice from './modals/modalsSlice';
 import * as notificationsSlice from './notifications/notificationsSlice';
@@ -100,9 +99,9 @@ root.render(
     <Provider store={store}>
       <ServerProvider>
         <AuthProvider>
-          <ForceNarrowLayoutContext value={isNativeMobileApp}>
+          <NativeLayoutProvider>
             <App />
-          </ForceNarrowLayoutContext>
+          </NativeLayoutProvider>
         </AuthProvider>
       </ServerProvider>
     </Provider>

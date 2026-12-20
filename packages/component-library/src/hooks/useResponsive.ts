@@ -4,7 +4,7 @@ import { useWindowSize } from 'usehooks-ts';
 
 import { breakpoints } from '#tokens';
 
-// Native apps keep mobile navigation even on tablets and unfolded phones.
+// Native apps can request mobile navigation without changing the measured width.
 export const ForceNarrowLayoutContext = createContext(false);
 
 export function useResponsive() {
