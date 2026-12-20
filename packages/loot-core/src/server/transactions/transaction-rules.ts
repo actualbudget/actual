@@ -614,7 +614,7 @@ export function conditionsToAQL(
       } else if (type === 'string') {
         return {
           [field]: {
-            $transform: !['hasTags', 'hasAnyTag'].includes(op)
+            $transform: !['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)
               ? '$lower'
               : undefined,
             [aqlOp]: value,
@@ -906,6 +906,18 @@ export function conditionsToAQL(
         }
         return {
           $or: tagValues.map(v => apply(field, '$regexp', makeTagAqlRegex(v))),
+        };
+      }
+
+      case 'hasNoneOfTags': {
+        const tagValues = extractTagsForFilter(value);
+        if (tagValues.length === 0) {
+          return { id: null };
+        }
+        return {
+          $and: tagValues.map(v =>
+            apply(field, '$notregexp', makeTagAqlRegex(v)),
+          ),
         };
       }
 

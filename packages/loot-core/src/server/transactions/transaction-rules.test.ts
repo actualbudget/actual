@@ -4,7 +4,11 @@ import { loadMappings } from '#server/db/mappings';
 import { Condition } from '#server/rules';
 // @ts-strict-ignore
 import { q } from '#shared/query';
-import { extractTagsFromText, makeExactTagSetQueryFilter } from '#shared/tags';
+import {
+  extractTagsFromText,
+  makeExactTagSetQueryFilter,
+  makeTagAqlRegex,
+} from '#shared/tags';
 
 import {
   actionsReferenceBalance,
@@ -1317,6 +1321,25 @@ describe('Transaction rules', () => {
       { field: 'notes', op: 'hasNoneOfTags', value: '#' },
     ]);
     expect(withoutTag).toEqual([]);
+  });
+
+  test('hasNoneOfTags on payee_name builds a case-sensitive filter', () => {
+    const { filters, errors } = conditionsToAQL([
+      { field: 'payee_name', op: 'hasNoneOfTags', value: '#online' },
+    ]);
+    expect(errors).toEqual([]);
+    expect(filters).toEqual([
+      {
+        $and: [
+          {
+            payee_name: {
+              $transform: undefined,
+              $notregexp: makeTagAqlRegex('#online'),
+            },
+          },
+        ],
+      },
+    ]);
   });
 
   test('transactions can be queried by hasTags when tag starts with dollar', async () => {

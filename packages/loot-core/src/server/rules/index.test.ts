@@ -344,6 +344,12 @@ describe('Condition', () => {
     expect(cond.eval({ notes: 'plain note' })).toBe(false);
   });
 
+  test('hasNoneOfTags checks payee_name in rules', () => {
+    const cond = new Condition('hasNoneOfTags', 'payee_name', '#online', null);
+    expect(cond.eval({ payee_name: 'Corner shop' })).toBe(true);
+    expect(cond.eval({ payee_name: 'Shop #online' })).toBe(false);
+  });
+
   test('number validates value', () => {
     new Condition('isapprox', 'amount', 34, null);
 
