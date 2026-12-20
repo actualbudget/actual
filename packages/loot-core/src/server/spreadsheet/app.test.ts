@@ -24,6 +24,17 @@ describe('create-query', () => {
     expect(sheet.get().hasCell('__global!count')).toBe(true);
   });
 
+  it('does nothing while no spreadsheet is open', async () => {
+    sheet.unloadSpreadsheet();
+    await expect(
+      app.handlers['create-query']({
+        sheetName: '__global',
+        name: 'count',
+        query,
+      }),
+    ).resolves.toBe('no-spreadsheet');
+  });
+
   it('ignores a query meant for another budget', async () => {
     await app.handlers['create-query']({
       sheetName: '__global',

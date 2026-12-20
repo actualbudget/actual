@@ -54,8 +54,13 @@ async function createQuery({
     return 'wrong-budget';
   }
 
+  const spreadsheet = sheet.get();
+  if (!spreadsheet) {
+    return 'no-spreadsheet';
+  }
+
   // Always run it regardless of cache. We don't know anything has changed
   // between the cache value being saved and now
-  sheet.get().createQuery(sheetName, name, query);
+  spreadsheet.createQuery(sheetName, name, query);
   return 'ok';
 }
