@@ -313,4 +313,3 @@ jobs:
           name: vrt-patch-${{ github.event.issue.number }}
           path: vrt-update.patch
           retention-days: 5
-
