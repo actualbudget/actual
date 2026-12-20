@@ -30,6 +30,7 @@ import {
 } from '#util/serverCertificate';
 
 import { ManagerBackButton } from './ManagerBackButton';
+import { normalizeServerUrl } from './normalizeServerUrl';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
@@ -351,10 +352,7 @@ export function ConfigServer() {
     setUntrustedCertificate(null);
     setLoading(true);
 
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
-    }
+    const httpUrl = normalizeServerUrl(url);
 
     const { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
@@ -568,6 +566,11 @@ export function ConfigServer() {
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
