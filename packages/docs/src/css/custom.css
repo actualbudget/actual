@@ -230,8 +230,7 @@ textarea {
 
 h1,
 h2,
-h3,
-.serif-header {
+h3 {
   font-family: var(--ifm-font-family-base);
   text-wrap: balance;
 }
@@ -243,11 +242,6 @@ h1 {
 h2,
 h3 {
   letter-spacing: -0.01em;
-}
-
-.serif-header {
-  font-weight: normal;
-  font-size: 1.75rem;
 }
 
 .markdown h1:first-child,

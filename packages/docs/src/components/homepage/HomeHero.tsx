@@ -1,0 +1,53 @@
+import Link from '@docusaurus/Link';
+import IconExternalLink from '@theme/Icon/ExternalLink';
+import ThemedImage from '@theme/ThemedImage';
+
+import styles from './homepage.module.css';
+
+export function HomeHero() {
+  return (
+    <header className={styles.hero}>
+      <div className={styles.shell}>
+        <h1 className={styles.heroTitle}>
+          Budget with the money you actually have
+        </h1>
+        <p className={styles.heroLead}>
+          Actual is a free, open-source budgeting app. Your budget lives on your
+          own computer, with no account to create and no subscription. Add sync
+          later if you want it on your phone or connected to your bank.
+        </p>
+        <div className={styles.actions}>
+          <Link
+            className={`${styles.button} ${styles.buttonPrimary}`}
+            to="/download"
+          >
+            Download Actual
+          </Link>
+          <Link
+            className={`${styles.button} ${styles.buttonSecondary}`}
+            to="https://demo.actualbudget.org/"
+          >
+            Try the demo
+            <IconExternalLink />
+          </Link>
+        </div>
+        <p className={styles.heroNote}>
+          For Windows, macOS and Linux. You can also{' '}
+          <Link to="#run">have it hosted or host it yourself</Link>.
+        </p>
+        <div className={styles.shotFrame}>
+          <ThemedImage
+            className={styles.shot}
+            alt="The budget screen in Actual. Each month has a column showing what was budgeted, spent and left over in every category."
+            sources={{
+              light: '/img/homepage/actual-main-budget.webp',
+              dark: '/img/homepage/actual-main-budget-dark.webp',
+            }}
+            width={1900}
+            height={1069}
+          />
+        </div>
+      </div>
+    </header>
+  );
+}
