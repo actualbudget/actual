@@ -66,7 +66,10 @@ const FIELD_INFO = {
     disallowedOps: new Set(['hasTags', 'hasAnyTag', 'hasNoneOfTags']),
   },
   payee: { type: 'id', disallowedOps: new Set(['onBudget', 'offBudget']) },
-  payee_name: { type: 'string' },
+  payee_name: {
+    type: 'string',
+    disallowedOps: new Set(['hasTags', 'hasAnyTag', 'hasNoneOfTags']),
+  },
   date: { type: 'date' },
   notes: { type: 'string', disallowedOps: new Set(['oneOf', 'notOneOf']) },
   amount: { type: 'number' },
