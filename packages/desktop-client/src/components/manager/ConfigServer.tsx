@@ -19,7 +19,6 @@ import { useNavigate } from '#hooks/useNavigate';
 import { saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn, signOut } from '#users/usersSlice';
-import { isCleartextRemoteUrl } from '#util/isCleartextRemoteUrl';
 import {
   canReloadFromServer,
   isAppOrigin,
@@ -336,10 +335,6 @@ export function ConfigServer() {
         return t(
           'Connection failed. If you use a self-signed certificate or were recently offline, try reloading from the server. Otherwise ensure you have HTTPS set up properly.',
         );
-      case 'insecure-http':
-        return t(
-          'This app only connects to a server over HTTPS. Enter an address that starts with https://.',
-        );
       default:
         return t(
           'Server does not look like an Actual server. Is it set up correctly?',
@@ -359,19 +354,6 @@ export function ConfigServer() {
     let httpUrl = url;
     if (!url.startsWith('http://') && !url.startsWith('https://')) {
       httpUrl = 'https://' + url;
-    }
-
-    // iOS used to refuse plain http itself. It no longer does, now that the
-    // app can accept certificates iOS does not trust (see Info.plist).
-    if (
-      Platform.isNativeMobileApp &&
-      // An iPad can report itself as a Mac, so iOS is "not Android" here.
-      !Platform.isAndroid &&
-      isCleartextRemoteUrl(httpUrl)
-    ) {
-      setLoading(false);
-      setError('insecure-http');
-      return;
     }
 
     const { error } = await setServerUrl(httpUrl);

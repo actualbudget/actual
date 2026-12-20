@@ -84,8 +84,6 @@ To configure the desktop app, follow these steps on the _Where's the server?_ sc
 
 ### Configuring the Mobile Apps
 
-The iOS and Android apps only connect to a server over HTTPS, unless the server runs on the device itself.
-
 The iOS and Android apps do not recognize a certificate that your device does not already trust. There are two ways to connect, depending on how your server gets its certificate.
 
 #### Trusting a Single Certificate
