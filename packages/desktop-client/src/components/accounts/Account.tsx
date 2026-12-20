@@ -2205,6 +2205,7 @@ export function Account() {
   const accountsSyncing = useSelector(state => state.account.accountsSyncing);
   const filterConditions = location?.state?.filterConditions || [];
   const filterConditionsOp = location?.state?.filterConditionsOp;
+
   const savedFiters = useTransactionFilters();
 
   const schedulesQuery = useMemo(
