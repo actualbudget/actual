@@ -172,6 +172,11 @@
   padding-bottom: 5rem;
 }
 
+/* The accent colour is too close to the band to show keyboard focus. */
+.featuresSection :focus-visible {
+  outline-color: var(--site-on-band);
+}
+
 .featuresSectionHeader {
   text-align: center;
   margin-bottom: 5rem;

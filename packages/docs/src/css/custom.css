@@ -333,6 +333,11 @@ article header h2[class*='title_'] a:hover {
   border-top: 1px solid var(--site-band-edge);
 }
 
+/* The accent colour is too close to the band to show keyboard focus. */
+.footer.footer--dark :focus-visible {
+  outline-color: var(--site-on-band);
+}
+
 /* Docs sidebar */
 
 .theme-doc-sidebar-container {
