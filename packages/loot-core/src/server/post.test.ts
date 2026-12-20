@@ -1,5 +1,4 @@
 import { fetch } from '#platform/server/fetch';
-import * as Platform from '#shared/platform';
 
 import { PostError } from './errors';
 import { del, patch, post, postBinary } from './post';
@@ -37,13 +36,19 @@ describe('postBinary', () => {
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     const options = mockedFetch.mock.calls[0][1];
     expect(options?.headers).not.toHaveProperty('Content-Length');
-    expect(new Headers(options?.headers).get('Connection')).toBe(
-      Platform.isBrowser ? null : 'close',
-    );
     expect(options?.headers).toMatchObject({
       'Content-Type': 'application/actual-sync',
       'X-ACTUAL-TOKEN': 'token',
     });
+  });
+
+  it('leaves connection reuse to Electron for desktop sync', async () => {
+    mockedFetch.mockResolvedValue(new Response('ok'));
+
+    await postBinary('https://test.env/sync/sync', new Uint8Array([1]), {});
+
+    const options = mockedFetch.mock.calls[0][1];
+    expect(new Headers(options?.headers).has('Connection')).toBe(false);
   });
 
   it('preserves the underlying fetch error as cause on network failure', async () => {
