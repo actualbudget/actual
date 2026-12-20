@@ -369,12 +369,20 @@ export function TransactionList({
       }
       if (isPreviewId(id)) {
         const targetTrans = allTransactions.find(t => t.id === targetId);
-        if (!targetTrans || targetTrans.date !== draggedTrans.date) {
+        if (
+          !targetTrans ||
+          targetTrans.date !== draggedTrans.date ||
+          draggedTrans.is_child ||
+          targetTrans.is_child
+        ) {
           return;
         }
 
         const previews = allTransactions.filter(
-          t => isPreviewId(t.id) && t.date === draggedTrans.date,
+          t =>
+            isPreviewId(t.id) &&
+            !t.is_child &&
+            t.date === draggedTrans.date,
         );
         const targetIdx = previews.findIndex(t => t.id === targetId);
         if (targetIdx === -1) {
