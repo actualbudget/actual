@@ -158,6 +158,31 @@ describe('WorkerBridge takeover', () => {
     expect(worker.posted[3]).toEqual({ id: 'q2', name: 'query' });
   });
 
+  it('announces the new backend to the tabs once the restored budget is open', () => {
+    const { sharedPort, fromCoordinator } = createBridge();
+    fromCoordinator({
+      type: '__become-leader',
+      initMsg: { type: 'init' },
+      budgetToRestore: 'budget-1',
+      pendingMsg: null,
+    });
+    const worker = FakeBackendWorker.created[0];
+    const reconnected = {
+      type: '__from-worker',
+      msg: { type: 'push', name: 'backend-reconnected' },
+    };
+
+    worker.onmessage?.({ data: { type: 'connect' } } as MessageEvent);
+    expect(sharedPort.postMessage).not.toHaveBeenCalledWith(reconnected);
+
+    const restoreReply = { type: 'reply', id: '__restore-budget', result: {} };
+    worker.onmessage?.({ data: restoreReply } as MessageEvent);
+    expect(sharedPort.postMessage.mock.calls.slice(-2)).toEqual([
+      [{ type: '__from-worker', msg: restoreReply }],
+      [reconnected],
+    ]);
+  });
+
   it('keeps holding when the backend repeats its connect message during a restore', () => {
     const { fromCoordinator } = createBridge();
     fromCoordinator({

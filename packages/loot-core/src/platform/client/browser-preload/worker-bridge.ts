@@ -370,10 +370,14 @@ export class WorkerBridge {
           }
         }
       }
+      sharedPort.postMessage({ type: '__from-worker', msg: workerMsg });
       if (workerMsg.id === RESTORE_REQUEST_ID) {
         releaseHeldRequests();
+        sharedPort.postMessage({
+          type: '__from-worker',
+          msg: { type: 'push', name: 'backend-reconnected' },
+        });
       }
-      sharedPort.postMessage({ type: '__from-worker', msg: workerMsg });
     };
 
     localWorker.postMessage(initMsg);
