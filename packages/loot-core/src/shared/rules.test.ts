@@ -20,11 +20,13 @@ describe('rules', () => {
       expect(isValidOp('notes', 'matches')).toBe(true);
       expect(isValidOp('notes', 'hasTags')).toBe(true);
       expect(isValidOp('notes', 'hasAnyTag')).toBe(true);
+      expect(isValidOp('notes', 'hasNoneOfTags')).toBe(true);
     });
 
     it('should return false for tag operations on imported_payee field', () => {
       expect(isValidOp('imported_payee', 'hasTags')).toBe(false);
       expect(isValidOp('imported_payee', 'hasAnyTag')).toBe(false);
+      expect(isValidOp('imported_payee', 'hasNoneOfTags')).toBe(false);
     });
 
     it('should return true for oneOf operation on payee field', () => {
@@ -52,6 +54,7 @@ describe('rules', () => {
       expect(validOps).toContain('matches');
       expect(validOps).toContain('hasTags');
       expect(validOps).toContain('hasAnyTag');
+      expect(validOps).toContain('hasNoneOfTags');
     });
 
     it('should include oneOf and notOneOf for payee field', () => {

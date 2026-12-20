@@ -119,6 +119,7 @@ export const CONDITION_TYPES = {
       'notOneOf',
       'hasTags',
       'hasAnyTag',
+      'hasNoneOfTags',
     ],
     nullable: true,
     parse(op, value, fieldName) {
@@ -144,7 +145,8 @@ export const CONDITION_TYPES = {
         op === 'matches' ||
         op === 'doesNotContain' ||
         op === 'hasTags' ||
-        op === 'hasAnyTag'
+        op === 'hasAnyTag' ||
+        op === 'hasNoneOfTags'
       ) {
         assert(
           value.length > 0,
@@ -153,7 +155,7 @@ export const CONDITION_TYPES = {
         );
       }
 
-      if (op === 'hasTags' || op === 'hasAnyTag') {
+      if (op === 'hasTags' || op === 'hasAnyTag' || op === 'hasNoneOfTags') {
         return value;
       }
 
@@ -379,6 +381,14 @@ export class Condition {
         }
         const note = String(fieldValue);
         return extractTagsForFilter(this.value).some(tag => hasTag(note, tag));
+      }
+
+      case 'hasNoneOfTags': {
+        const note = String(fieldValue);
+        const tags = extractTagsForFilter(this.value);
+        // `some` is false for an empty list, so without this check a condition
+        // with no tags would match every transaction
+        return tags.length > 0 && !tags.some(tag => hasTag(note, tag));
       }
 
       case 'notOneOf':

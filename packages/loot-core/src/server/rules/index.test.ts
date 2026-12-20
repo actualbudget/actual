@@ -324,6 +324,26 @@ describe('Condition', () => {
     expect(cond.eval({ notes })).toBe(expected);
   });
 
+  test.each([
+    ['plain note', true],
+    [null, true],
+    ['', true],
+    ['lunch #work', false],
+    ['#trip #other', false],
+    // Rules ignore case
+    ['lunch #WORK', false],
+    ['#workshop', true],
+    ['##work', true],
+  ])('hasNoneOfTags on %j is %s', (notes, expected) => {
+    const cond = new Condition('hasNoneOfTags', 'notes', '#work #trip', null);
+    expect(cond.eval({ notes })).toBe(expected);
+  });
+
+  test('hasNoneOfTags does not match a note when the condition lists no tags', () => {
+    const cond = new Condition('hasNoneOfTags', 'notes', '#', null);
+    expect(cond.eval({ notes: 'plain note' })).toBe(false);
+  });
+
   test('number validates value', () => {
     new Condition('isapprox', 'amount', 34, null);
 
