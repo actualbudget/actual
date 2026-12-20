@@ -369,28 +369,33 @@ export function TransactionList({
       }
       if (isPreviewId(id)) {
         const targetTrans = allTransactions.find(t => t.id === targetId);
-        if (!targetTrans || targetTrans.date !== draggedTrans.date) {
+        if (
+          !targetTrans ||
+          targetTrans.date !== draggedTrans.date ||
+          draggedTrans.is_child ||
+          targetTrans.is_child
+        ) {
           return;
         }
 
         const previews = allTransactions.filter(
-          t => isPreviewId(t.id) && t.date === draggedTrans.date,
+          t => isPreviewId(t.id) && !t.is_child && t.date === draggedTrans.date,
         );
         const targetIdx = previews.findIndex(t => t.id === targetId);
         if (targetIdx === -1) {
           return;
         }
 
-        let apiTargetId: string | null;
-        if (dropPos === 'after') {
-          apiTargetId = targetTrans.schedule ?? null;
-        } else {
-          const aboveIdx = targetIdx - 1;
-          apiTargetId =
-            aboveIdx >= 0 ? (previews[aboveIdx].schedule ?? null) : null;
-        }
+        // The display order is reversed for ascending dates, while
+        // schedule/move anchors in the stored descending order.
+        const isAscending = sortField === 'date' && ascDesc === 'asc';
+        const anchorIdx =
+          dropPos === 'after'
+            ? targetIdx + (isAscending ? 1 : 0)
+            : targetIdx - (isAscending ? 0 : 1);
+        const apiTargetId = previews[anchorIdx]?.schedule ?? null;
 
-        if (!draggedTrans.schedule) {
+        if (!draggedTrans.schedule || apiTargetId === draggedTrans.schedule) {
           return;
         }
 

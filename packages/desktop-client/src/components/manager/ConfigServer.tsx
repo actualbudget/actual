@@ -13,7 +13,6 @@ import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { Link } from '#components/common/Link';
-import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -30,6 +29,7 @@ import {
   trustServerCertificate,
 } from '#util/serverCertificate';
 
+import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
@@ -56,6 +56,10 @@ export function ElectronServerConfig({
 
   const canShowExternalServerConfig = !syncServerConfig?.port && !currentUrl;
   const hasInternalServerConfig = syncServerConfig?.port;
+  // Already on this device only with no server set up, there is nothing to
+  // stop using: the back button leads out
+  const userData = useSelector(state => state.user.data);
+  const canStopUsingServer = Boolean(hasInternalServerConfig) || !userData;
 
   const [startingSyncServer, setStartingSyncServer] = useState(false);
 
@@ -269,13 +273,15 @@ export function ElectronServerConfig({
             <Trans>Cancel</Trans>
           </Button>
         )}
-        <Button
-          variant="bare"
-          style={{ color: theme.pageTextLight, margin: 5 }}
-          onPress={dontUseSyncServer}
-        >
-          <Trans>Don't use a server</Trans>
-        </Button>
+        {canStopUsingServer && (
+          <Button
+            variant="bare"
+            style={{ color: theme.pageTextLight, margin: 5 }}
+            onPress={dontUseSyncServer}
+          >
+            <Trans>Don't use a server</Trans>
+          </Button>
+        )}
         {canShowExternalServerConfig && (
           <Button
             variant="bare"
@@ -427,11 +433,13 @@ export function ConfigServer() {
   return (
     <View
       style={{
+        // Anchor the Back button to the manager, below the preview banner.
+        position: 'static',
         width: '100%',
         maxWidth: 500,
         marginTop: -30,
         '@media (max-width: 359px)': {
-          // Keep the form below the fixed Back button when the keyboard opens.
+          // Keep the form below the Back button when the keyboard opens.
           marginTop: 'calc(30px + env(safe-area-inset-top))',
           overflowY: 'auto',
           '& > *': { flexShrink: 0 },
@@ -439,17 +447,10 @@ export function ConfigServer() {
       }}
     >
       {(userData || currentUrl) && (
-        <MobileBackButton
+        <ManagerBackButton
           onPress={() =>
             location.key !== 'default' ? navigate(-1) : navigate('/')
           }
-          style={{
-            position: 'fixed',
-            top: 'calc(10px + env(safe-area-inset-top))',
-            left: 'calc(10px + env(safe-area-inset-left))',
-            margin: 0,
-            zIndex: 4000,
-          }}
         />
       )}
       {serverConfigView === 'internal' && (
