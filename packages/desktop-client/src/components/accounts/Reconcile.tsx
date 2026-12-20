@@ -46,6 +46,9 @@ export function ReconcilingMessage({
   const format = useFormat();
   const [isCreatingTransaction, setIsCreatingTransaction] = useState(false);
   const targetDiff = targetBalance - cleared;
+  const transactionsToLock = useSheetValue<'account', 'transactionsToLock'>(
+    bindings.accountTransactionsToLock(accountId),
+  );
 
   async function onCreateTransactionPress() {
     setIsCreatingTransaction(true);
@@ -116,9 +119,11 @@ export function ReconcilingMessage({
             variant="primary"
             onPress={targetDiff === 0 ? onDone : onExit}
           >
-            {targetDiff === 0
-              ? t('Lock transactions')
-              : t('Exit reconciliation')}
+            {targetDiff !== 0
+              ? t('Exit reconciliation')
+              : transactionsToLock === 0
+                ? t('Done')
+                : t('Lock transactions')}
           </Button>
         </View>
         {targetDiff !== 0 && (

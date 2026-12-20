@@ -1,76 +1,72 @@
-// @ts-strict-ignore
 import * as connection from '@actual-app/core/platform/client/connection';
 import { q } from '@actual-app/core/shared/query';
-import { resetTracer, tracer } from '@actual-app/core/shared/test-helpers';
+import type { QueryState } from '@actual-app/core/shared/query';
+import { execTracer } from '@actual-app/core/shared/test-helpers';
+import type { ServerEvents } from '@actual-app/core/types/server-events';
 
 import { liveQuery } from './liveQuery';
 
-function wait(n) {
-  return new Promise(resolve => setTimeout(() => resolve(`wait(${n})`), n));
+type QueryResult = { data: unknown; dependencies: string[] };
+type EventListener = Parameters<typeof connection.listen>[1];
+
+let tracer = execTracer();
+
+function wait(n: number) {
+  return new Promise<string>(resolve =>
+    setTimeout(() => resolve(`wait(${n})`), n),
+  );
 }
 
-function isCountQuery(query) {
-  if (query.selectExpressions.length === 1) {
-    const select = query.selectExpressions[0];
-    return select.result && select.result.$count === '*';
-  }
-
-  return false;
-}
-
-const eventListeners = new Map();
+const eventListeners = new Map<string, EventListener[]>();
 
 function clearEventListeners() {
   eventListeners.clear();
 }
 
-function mockListen(name, listener): () => void {
-  if (!eventListeners.get(name)) {
-    eventListeners.set(name, []);
-  }
-  eventListeners.get(name).push(listener);
+function mockListen(name: string, listener: EventListener): () => void {
+  eventListeners.set(name, [...(eventListeners.get(name) ?? []), listener]);
 
   return () => {
-    const arr = eventListeners.get(name);
     eventListeners.set(
       name,
-      arr.filter(l => l !== listener),
+      (eventListeners.get(name) ?? []).filter(l => l !== listener),
     );
   };
 }
 
-function mockPublishEvent(name, args) {
-  const listeners = eventListeners.get(name);
-  if (listeners) {
-    listeners.forEach(listener => listener(args));
-  }
+function mockPublishEvent<K extends keyof ServerEvents>(
+  name: K,
+  args: ServerEvents[K],
+) {
+  eventListeners.get(name)?.forEach(listener => listener(args));
 }
 
-async function mockSend(name, args, { delay }) {
-  switch (name) {
-    case 'query':
-      const query = args;
-      if (!isCountQuery(query)) {
-        tracer.event('server-query');
-      }
-      if (delay) {
-        await wait(delay);
-      }
-      return { data: query.selectExpressions, dependencies: ['transactions'] };
-    default:
-      throw new Error(`Command not implemented: ${name}`);
+async function mockQuery(query: QueryState, delay?: number) {
+  tracer.event('server-query');
+  if (delay) {
+    await wait(delay);
   }
+  return { data: query.selectExpressions, dependencies: ['transactions'] };
 }
 
 function mockServer({
-  send = mockSend,
-  listen = mockListen,
-  isOwnRequest = (_id: string): boolean => false,
+  query = mockQuery,
+  isOwnRequest = () => false,
+}: {
+  query?: (query: QueryState) => Promise<QueryResult>;
+  isOwnRequest?: (id: string) => boolean;
 }) {
-  vi.spyOn(connection, 'send').mockImplementation((name, args) => {
-    return send(name, args, { delay: 0 });
+  vi.spyOn(connection, 'send').mockImplementation(async (name, args) => {
+    if (
+      name !== 'query' ||
+      typeof args !== 'object' ||
+      !('selectExpressions' in args)
+    ) {
+      throw new Error(`Command not implemented: ${name}`);
+    }
+    return query(args);
   });
-  vi.spyOn(connection, 'listen').mockImplementation(listen);
+  vi.spyOn(connection, 'listen').mockImplementation(mockListen);
   vi.spyOn(connection, 'isOwnRequest').mockImplementation(isOwnRequest);
 }
 
@@ -79,17 +75,13 @@ function clearMockServer() {
   vi.clearAllMocks();
 }
 
-function mockBasicServer(delay?) {
-  mockServer({
-    send: (name, args) => {
-      return mockSend(name, args, { delay });
-    },
-  });
+function mockBasicServer(delay?: number) {
+  mockServer({ query: query => mockQuery(query, delay) });
 }
 
 describe('liveQuery', () => {
   beforeEach(() => {
-    resetTracer();
+    tracer = execTracer();
     clearMockServer();
   });
 
@@ -214,18 +206,10 @@ describe('liveQuery', () => {
   it(`cancels existing requests`, async () => {
     let requestId = 0;
     mockServer({
-      send: async (name, args) => {
-        switch (name) {
-          case 'query':
-            const query = args;
-            if (!isCountQuery(query)) {
-              requestId++;
-            }
-            await wait(500);
-            return { data: requestId, dependencies: ['transactions'] };
-          default:
-            throw new Error(`Command not implemented: ${name}`);
-        }
+      query: async () => {
+        requestId++;
+        await wait(500);
+        return { data: requestId, dependencies: ['transactions'] };
       },
     });
 
@@ -316,7 +300,7 @@ describe('liveQuery', () => {
     await tracer.expect('data', ['*']);
   });
 
-  it(`unsubscribes correctly`, () => async done => {
+  it(`unsubscribes correctly`, () => async (done: () => void) => {
     mockBasicServer();
     tracer.start();
 

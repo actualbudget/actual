@@ -10,7 +10,7 @@ import { MobileSheet } from '#components/mobile/MobileSheet';
 import { MobileSheetConfirm } from '#components/mobile/MobileSheetConfirm';
 import { MobileSheetRow } from '#components/mobile/MobileSheetRow';
 import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
-import { buildAccountSide } from '#components/sidebar/redesign/useSidebarAccountTree';
+import { buildAccountSide } from '#components/sidebar/useSidebarAccountTree';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { collapseModals, replaceModal } from '#modals/modalsSlice';

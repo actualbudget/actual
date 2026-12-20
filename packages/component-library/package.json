@@ -84,7 +84,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "storybook": "^10.6.2",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vitest": "^5.0.4"
   },
   "peerDependencies": {

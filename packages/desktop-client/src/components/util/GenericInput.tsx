@@ -129,8 +129,8 @@ export const GenericInput = ({
   const dispatch = useDispatch();
   const { isNarrowWidth } = useResponsive();
   const { t } = useTranslation();
-  const { data: { grouped: categoryGroups } = { grouped: [] } } =
-    useCategories();
+  const { data: categories, isPlaceholderData, isStale } = useCategories();
+  const categoryGroups = categories?.grouped ?? [];
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
   let content: JSX.Element | null = null;
@@ -241,6 +241,13 @@ export const GenericInput = ({
           content = (
             <CategoryAutocomplete
               {...multiProps}
+              {...(multiProps.type === 'multi' &&
+                categories !== undefined &&
+                !isPlaceholderData && {
+                  missingItemLabel: isStale
+                    ? t('Unknown category')
+                    : t('(deleted)'),
+                })}
               categoryGroups={categoryGroups}
               openOnFocus={!isNarrowWidth}
               updateOnValueChange={isNarrowWidth}

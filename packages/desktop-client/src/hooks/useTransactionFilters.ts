@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { useMemo } from 'react';
 
 import { q } from '@actual-app/core/shared/query';
@@ -6,10 +5,15 @@ import type { TransactionFilterEntity } from '@actual-app/core/types/models';
 
 import { useQuery } from './useQuery';
 
-function toJS(rows): TransactionFilterEntity[] {
+type TransactionFilterRow = Omit<TransactionFilterEntity, 'conditionsOp'> & {
+  conditions_op: TransactionFilterEntity['conditionsOp'];
+};
+
+function toJS(
+  rows: ReadonlyArray<TransactionFilterRow>,
+): TransactionFilterEntity[] {
   const filters = rows.map(row => {
     return {
-      ...row.fields,
       id: row.id,
       name: row.name,
       tombstone: row.tombstone,
@@ -21,14 +25,14 @@ function toJS(rows): TransactionFilterEntity[] {
 }
 
 export function useTransactionFilters(): TransactionFilterEntity[] {
-  const { data } = useQuery<TransactionFilterEntity>(
+  const { data } = useQuery<TransactionFilterRow>(
     () => q('transaction_filters').select('*'),
     [],
   );
 
   return useMemo(
     () =>
-      toJS(data ? [...data] : []).sort((a, b) =>
+      toJS(data ?? []).sort((a, b) =>
         a.name
           .trim()
           .localeCompare(b.name.trim(), undefined, { ignorePunctuation: true }),
