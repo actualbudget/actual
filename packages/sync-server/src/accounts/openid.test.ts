@@ -5,9 +5,14 @@ import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
 
-import { loginWithOpenIdFinalize, loginWithOpenIdSetup } from './openid';
+import {
+  isValidRedirectUrl,
+  loginWithOpenIdFinalize,
+  loginWithOpenIdSetup,
+} from './openid';
 
 const provider = vi.hoisted(() => ({
+  discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
 }));
@@ -22,7 +27,15 @@ vi.mock('openid-client', async importOriginal => {
       return `https://identity.example/authorize?${new URLSearchParams(params).toString()}`;
     }
   }
-  return { ...actual, Issuer: { discover: async () => ({ Client }) } };
+  return {
+    ...actual,
+    Issuer: {
+      discover: async () => {
+        await provider.discover();
+        return { Client };
+      },
+    },
+  };
 });
 
 beforeEach(() => {
@@ -39,6 +52,7 @@ beforeEach(() => {
       }),
     ],
   );
+  provider.discover.mockReset();
   provider.callback.mockReset().mockResolvedValue({
     access_token: 'provider-token',
     claims: () => ({ iss: 'https://identity.example', sub: 'fixed-id' }),
@@ -91,3 +105,93 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+describe('isValidRedirectUrl', () => {
+  it.each([
+    'https://actual.example',
+    'https://actual.example/',
+    // The desktop app's local listener and the mobile apps' URL scheme.
+    'http://localhost:3010',
+    'actualbudget://localhost',
+  ])('accepts %s', url => {
+    expect(isValidRedirectUrl(url)).toBe(true);
+  });
+
+  it.each([
+    'http://actual.example',
+    'https://actual.example:8443',
+    'ftp://actual.example',
+    'smb://localhost/share',
+    'https://other.example',
+    'https://actual.example@other.example',
+    'not a url',
+    undefined,
+  ])('rejects %s', url => {
+    expect(isValidRedirectUrl(url)).toBe(false);
+  });
+
+  it('accepts HTTPS for a server configured with HTTP, but not the reverse', () => {
+    getAccountDb().mutate(
+      "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+      [JSON.stringify({ server_hostname: 'http://actual.example:5006' })],
+    );
+
+    expect(isValidRedirectUrl('http://actual.example:5006')).toBe(true);
+    expect(isValidRedirectUrl('https://actual.example:5006')).toBe(true);
+    expect(isValidRedirectUrl('https://actual.example')).toBe(false);
+  });
+
+  // A server configured with a plain HTTP address is often reached through a
+  // proxy that adds HTTPS, on the default port of each.
+  it('accepts HTTPS on the default port for a server configured with HTTP on its default port', () => {
+    getAccountDb().mutate(
+      "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+      [JSON.stringify({ server_hostname: 'http://actual.example' })],
+    );
+
+    expect(isValidRedirectUrl('https://actual.example')).toBe(true);
+    expect(isValidRedirectUrl('https://actual.example:8443')).toBe(false);
+  });
+});
+
+it('tells an unreachable provider apart from unusable settings', async () => {
+  provider.discover.mockRejectedValue(new Error('connect ECONNREFUSED'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  expect(await loginWithOpenIdSetup('https://actual.example')).toEqual({
+    error: 'openid-provider-unreachable',
+  });
+  expect(
+    await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
+  ).toEqual({ error: 'openid-provider-unreachable' });
+
+  // Settings the server cannot use are not the provider's doing.
+  provider.discover.mockReset();
+  getAccountDb().mutate(
+    "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+    [JSON.stringify({ issuer: 'https://identity.example' })],
+  );
+  expect(
+    await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
+  ).toEqual({ error: 'openid-setup-failed' });
+
+  log.mockRestore();
+});
+
+it('accepts a login state only once', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+
+  // An existing user, so that the first attempt completes the login.
+  provider.userinfo.mockResolvedValue({
+    sub: 'fixed-id',
+    preferred_username: 'admin',
+  });
+
+  const first = await loginWithOpenIdFinalize({ code: 'code', state });
+  expect(first.url).toContain('https://actual.example/openid-cb?token=');
+
+  expect(await loginWithOpenIdFinalize({ code: 'code', state })).toEqual({
+    error: 'invalid-or-expired-state',
+  });
+});

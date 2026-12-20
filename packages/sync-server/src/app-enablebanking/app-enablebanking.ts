@@ -119,7 +119,7 @@ async function buildSessionResult(
         );
       }
 
-      const preferredBalance = getPreferredBalance(balances);
+      const preferredBalance = getPreferredBalance(balances, session.aspsp);
 
       return {
         ...normalized,
@@ -666,7 +666,7 @@ bankSync.post(
       }
 
       // Keep missing balances distinct from a bank-reported zero balance.
-      const preferredBalance = getPreferredBalance(balances);
+      const preferredBalance = getPreferredBalance(balances, aspsp);
       const startingBalance = preferredBalance?.balanceAmount.amount ?? null;
 
       // Fetch all paginated transactions

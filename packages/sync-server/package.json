@@ -20,7 +20,7 @@
   "imports": {
     "#db": "./src/db.ts",
     "#account-db": "./src/account-db.js",
-    "#load-config": "./src/load-config.js",
+    "#load-config": "./src/load-config.ts",
     "#migrations": "./src/migrations.ts",
     "#accounts/*": "./src/accounts/*.js",
     "#app-enablebanking/services/*": "./src/app-enablebanking/services/*.ts",
@@ -79,7 +79,7 @@
     "start": "yarn build && node build/app.js",
     "start-monitor": "nodemon --exec 'yarn build && node build/app.js' --ignore './build/**/*' --ext 'ts,js' build/app.js",
     "build": "vite build",
-    "typecheck": "tsgo -b && tsc-strict",
+    "typecheck": "tsgo -b && tsc-strict --tsBuildInfoFile build/.tsbuildinfo-strict",
     "test": "NODE_ENV=test NODE_OPTIONS='--experimental-vm-modules --trace-warnings' vitest --run",
     "db:migrate": "yarn build && cross-env NODE_ENV=development node build/scripts/run-migrations.js up",
     "db:downgrade": "yarn build && cross-env NODE_ENV=development node build/scripts/run-migrations.js down",
@@ -127,7 +127,7 @@
     "nodemon": "^3.1.14",
     "supertest": "^7.3.1",
     "typescript-strict-plugin": "^2.4.4",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vitest": "^5.0.4"
   },
   "engines": {

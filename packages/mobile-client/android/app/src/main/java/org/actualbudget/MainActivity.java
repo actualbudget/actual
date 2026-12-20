@@ -5,9 +5,12 @@ import android.net.Uri;
 import android.os.Bundle;
 import androidx.core.content.pm.ShortcutInfoCompat;
 import androidx.core.content.pm.ShortcutManagerCompat;
+import androidx.core.graphics.Insets;
 import androidx.core.graphics.drawable.IconCompat;
-import java.util.Arrays;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
+import java.util.Arrays;
 
 public class MainActivity extends BridgeActivity {
 
@@ -23,6 +26,17 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         // There is no bridge when the device has no web view to show the app in.
         if (getBridge() != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content), (view, insets) -> {
+                // Reserve space for navigation buttons, but not the gesture bar.
+                // Before Android 10, tappable element insets can also include the keyboard.
+                Insets buttons = Insets.min(
+                    insets.getInsets(WindowInsetsCompat.Type.navigationBars()),
+                    insets.getInsets(WindowInsetsCompat.Type.tappableElement())
+                );
+                view.setPadding(buttons.left, 0, buttons.right, buttons.bottom);
+                // Capacitor handles the remaining insets, including the keyboard.
+                return insets.inset(buttons.left, 0, buttons.right, buttons.bottom);
+            });
             appLock = new AppLock(this, getBridge().getWebView());
             // Static launcher shortcuts clear the running task, including unsaved edits.
             ShortcutManagerCompat.setDynamicShortcuts(this, Arrays.asList(
