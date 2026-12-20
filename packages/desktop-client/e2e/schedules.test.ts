@@ -168,6 +168,59 @@ test.describe('Schedules', () => {
     await expect(accountPage.getNthTransaction(1).debit).toHaveText('25.00');
   });
 
+  test('reverses same-date schedules while keeping them above posted rows', async () => {
+    await navigation.goToBudgetPage();
+    await navigation.createAccount({
+      name: 'Same-date schedules',
+      offBudget: false,
+      balance: 100,
+    });
+    await page.evaluate(async () => {
+      const accounts = await window.$send('accounts-get');
+      const account = accounts.find(
+        ({ name }) => name === 'Same-date schedules',
+      );
+      if (!account) {
+        throw new Error('Same-date schedules account was not created');
+      }
+      for (const amount of [-1000, -2000, -3000]) {
+        await window.$send('schedule/create', {
+          schedule: { posts_transaction: false, custom_upcoming_length: 7 },
+          conditions: [
+            { field: 'account', op: 'is', value: account.id },
+            { field: 'date', op: 'is', value: '2017-01-01' },
+            { field: 'amount', op: 'is', value: amount },
+          ],
+        });
+      }
+    });
+
+    const accountPage = await navigation.goToAccountPage('Same-date schedules');
+    const previewDebits = async () =>
+      Promise.all(
+        [0, 1, 2].map(index =>
+          accountPage.getNthTransaction(index).debit.innerText(),
+        ),
+      );
+    await expect(accountPage.transactionTableRow).toHaveCount(4);
+    const descending = await previewDebits();
+    expect([...descending].sort()).toEqual(['10.00', '20.00', '30.00']);
+    await expect(accountPage.getNthTransaction(3).payee).toHaveText(
+      'Starting Balance',
+    );
+
+    const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
+    await dateHeader.click();
+    await dateHeader.click();
+    await expect.poll(previewDebits).toEqual([...descending].reverse());
+    await expect(accountPage.getNthTransaction(3).payee).toHaveText(
+      'Starting Balance',
+    );
+
+    await dateHeader.click();
+    await expect.poll(previewDebits).toEqual(descending);
+  });
+
   test('clamps day 31 to the last day of shorter months', async () => {
     const scheduleEditModal = await schedulesPage.addNewSchedule();
     await scheduleEditModal.fill({
