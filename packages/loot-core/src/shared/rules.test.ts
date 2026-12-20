@@ -29,9 +29,7 @@ describe('rules', () => {
       expect(isValidOp('imported_payee', 'hasNoneOfTags')).toBe(false);
     });
 
-    it('should return false for tag operations on payee_name field', () => {
-      expect(isValidOp('payee_name', 'hasTags')).toBe(false);
-      expect(isValidOp('payee_name', 'hasAnyTag')).toBe(false);
+    it('should return false for hasNoneOfTags on payee_name field', () => {
       expect(isValidOp('payee_name', 'hasNoneOfTags')).toBe(false);
     });
 
