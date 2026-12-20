@@ -351,9 +351,9 @@ export function ConfigServer() {
     setUntrustedCertificate(null);
     setLoading(true);
 
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
+    let httpUrl = url.trim();
+    if (!/^https?:\/\//i.test(httpUrl)) {
+      httpUrl = 'https://' + httpUrl;
     }
 
     const { error } = await setServerUrl(httpUrl);
@@ -568,6 +568,11 @@ export function ConfigServer() {
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
