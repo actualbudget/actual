@@ -12,6 +12,7 @@ import {
 } from './openid';
 
 const provider = vi.hoisted(() => ({
+  discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
 }));
@@ -26,7 +27,15 @@ vi.mock('openid-client', async importOriginal => {
       return `https://identity.example/authorize?${new URLSearchParams(params).toString()}`;
     }
   }
-  return { ...actual, Issuer: { discover: async () => ({ Client }) } };
+  return {
+    ...actual,
+    Issuer: {
+      discover: async () => {
+        await provider.discover();
+        return { Client };
+      },
+    },
+  };
 });
 
 beforeEach(() => {
@@ -43,6 +52,7 @@ beforeEach(() => {
       }),
     ],
   );
+  provider.discover.mockReset();
   provider.callback.mockReset().mockResolvedValue({
     access_token: 'provider-token',
     claims: () => ({ iss: 'https://identity.example', sub: 'fixed-id' }),
@@ -142,6 +152,30 @@ describe('isValidRedirectUrl', () => {
     expect(isValidRedirectUrl('https://actual.example')).toBe(true);
     expect(isValidRedirectUrl('https://actual.example:8443')).toBe(false);
   });
+});
+
+it('tells an unreachable provider apart from unusable settings', async () => {
+  provider.discover.mockRejectedValue(new Error('connect ECONNREFUSED'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  expect(await loginWithOpenIdSetup('https://actual.example')).toEqual({
+    error: 'openid-provider-unreachable',
+  });
+  expect(
+    await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
+  ).toEqual({ error: 'openid-provider-unreachable' });
+
+  // Settings the server cannot use are not the provider's doing.
+  provider.discover.mockReset();
+  getAccountDb().mutate(
+    "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+    [JSON.stringify({ issuer: 'https://identity.example' })],
+  );
+  expect(
+    await loginWithOpenIdFinalize({ code: 'code', state: 'state' }),
+  ).toEqual({ error: 'openid-setup-failed' });
+
+  log.mockRestore();
 });
 
 it('accepts a login state only once', async () => {

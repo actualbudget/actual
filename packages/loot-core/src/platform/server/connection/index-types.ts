@@ -1,6 +1,15 @@
 import type { Handlers } from '#types/handlers';
 import type { ServerEvents } from '#types/server-events';
 
+// A request from the client to run one of the server handlers
+export type HandlerRequest = {
+  id: string;
+  name: keyof Handlers;
+  args?: Parameters<Handlers[keyof Handlers]>[0];
+  undoTag?: string;
+  catchErrors?: boolean;
+};
+
 export declare function init(
   channel: Window | number, // in electron the port number, in web the worker
   handlers: Handlers,

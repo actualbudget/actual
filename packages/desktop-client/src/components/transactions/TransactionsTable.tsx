@@ -1452,6 +1452,7 @@ const Transaction = memo(function Transaction({
     canDrag &&
     !isSelectingBalance &&
     !isOnlyTransactionOnDate &&
+    !(isPreview && isChildTransaction) &&
     (!editing || focusedField === 'select' || focusedField === 'cleared');
   const { dragRef, dragProps } = useDrag<TransactionEntity>({
     item: originalTransaction,
@@ -1467,7 +1468,11 @@ const Transaction = memo(function Transaction({
   const draggedIsPreview = draggedId != null && isPreviewId(draggedId);
   const isSiblingDrag = isChildTransaction && draggedParentId === parentId;
   const isSiblingPreviewDrag =
-    isPreview && draggedIsPreview && draggedDate === transaction.date;
+    isPreview &&
+    !isChildTransaction &&
+    draggedIsPreview &&
+    !draggedParentId &&
+    draggedDate === transaction.date;
   const safeOnDrop: OnDropCallback | undefined = isPreview
     ? isSiblingPreviewDrag
       ? onDrop
@@ -1495,7 +1500,12 @@ const Transaction = memo(function Transaction({
     // same date. Never mix preview and real transactions.
     if (isPreview !== draggedIsPreview) return false;
     if (isPreview) {
-      return draggedDate === transaction.date && dropPos != null;
+      return (
+        !isChildTransaction &&
+        !draggedParentId &&
+        draggedDate === transaction.date &&
+        dropPos != null
+      );
     }
 
     // When dragging a child transaction, only siblings are valid targets

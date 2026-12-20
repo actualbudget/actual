@@ -97,8 +97,8 @@ type BalanceForecastInnerProps = {
 
 function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const { t } = useTranslation();
-  const { isNarrowWidth } = useResponsive();
   const navigate = useNavigate();
+  const { isNarrowWidth } = useResponsive();
   const updateDashboardWidgetMutation = useUpdateDashboardWidgetMutation();
   const format = useFormat();
   const privacyMode = usePrivacyMode();
