@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { TransactionForRules } from '#server/transactions/transaction-rules';
 import { getCurrency } from '#shared/currencies';
-import { setCachedUserPreferences } from '#shared/formulas/customFunctions';
+import {
+  createDatedBalanceKey,
+  setCachedUserPreferences,
+} from '#shared/formulas/customFunctions';
+import type { DatedBalanceRequest } from '#shared/formulas/customFunctions';
+import { currentDay } from '#shared/months';
 
 import { Action } from './action';
 
@@ -696,5 +701,108 @@ describe('Formula-based rule actions', () => {
         expect(transaction.notes).toBe('hi world hi');
       });
     });
+  });
+});
+
+describe('Dated balances in rule formulas', () => {
+  const action = new Action('set', 'notes', null, {});
+
+  function requestedDates(formula: string, transaction = {}) {
+    const requests = new Map<string, DatedBalanceRequest>();
+    action.executeFormulaSync(
+      formula,
+      { account: 'acct-current', date: '2026-03-10', ...transaction },
+      requests,
+    );
+    return [...requests.values()];
+  }
+
+  it.each([
+    ['an ISO string', '"2026-01-15"'],
+    ['a DD/MM/YYYY string', '"15/01/2026"'],
+    ['a YYYY/MM/DD string', '"2026/01/15"'],
+    ['a date serial number', '46037'],
+    ['DATE()', 'DATE(2026,1,15)'],
+  ])('resolves BALANCE_OF dates given as %s', (_label, dateExpr) => {
+    expect(requestedDates(`=BALANCE_OF("Savings", ${dateExpr})`)).toEqual([
+      { account: 'Savings', date: '2026-01-15' },
+    ]);
+  });
+
+  it('resolves the date and today variables', () => {
+    expect(requestedDates('=BALANCE_OF("Savings", date)')).toEqual([
+      { account: 'Savings', date: '2026-03-10' },
+    ]);
+    expect(requestedDates('=BALANCE_ON(today)')).toEqual([
+      { account: 'acct-current', date: currentDay() },
+    ]);
+  });
+
+  it('collects every dated request without duplicates', () => {
+    expect(
+      requestedDates(
+        '=BALANCE_OF("Savings") + BALANCE_OF("Savings", date) + BALANCE_ON(date) + BALANCE_OF("Savings", "2026-03-10")',
+      ),
+    ).toEqual([
+      { account: 'Savings', date: '2026-03-10' },
+      { account: 'acct-current', date: '2026-03-10' },
+    ]);
+  });
+
+  it('returns prefetched balances as amounts, combined with one-arg BALANCE_OF', () => {
+    const transaction: Partial<TransactionForRules> = {
+      account: 'acct-current',
+      date: '2026-03-10',
+      _balanceOfPrefetched: new Map([['Savings', 10000]]),
+      _datedBalancePrefetched: new Map([
+        [
+          createDatedBalanceKey({ account: 'Savings', date: '2026-01-15' }),
+          2500,
+        ],
+        [
+          createDatedBalanceKey({
+            account: 'acct-current',
+            date: '2026-03-10',
+          }),
+          -1234,
+        ],
+      ]),
+    };
+
+    expect(
+      action.executeFormulaSync(
+        '=BALANCE_OF("Savings") + BALANCE_OF("Savings", "2026-01-15") + BALANCE_ON(date)',
+        transaction,
+      ),
+    ).toBeCloseTo(100 + 25 - 12.34);
+  });
+
+  it('fails the formula when a balance was not prefetched', () => {
+    expect(() =>
+      action.executeFormulaSync('=BALANCE_OF("Savings", "2026-01-15")', {}),
+    ).toThrow('The balance on 2026-01-15 could not be looked up');
+  });
+
+  it('returns 0 from BALANCE_ON without an account, if the date is valid', () => {
+    expect(requestedDates('=BALANCE_ON(date)', { account: null })).toEqual([]);
+    expect(action.executeFormulaSync('=BALANCE_ON("2026-01-15")', {})).toBe(0);
+    expect(() => action.executeFormulaSync('=BALANCE_ON(0)', {})).toThrow(
+      'Invalid date',
+    );
+  });
+
+  it.each(['"soon"', '', '0', '20260115', 'DATE(10000,1,1)'])(
+    'fails the formula for the invalid date %s',
+    dateExpr => {
+      expect(() =>
+        requestedDates(`=BALANCE_OF("Savings", ${dateExpr})`),
+      ).toThrow('Formula error');
+    },
+  );
+
+  it('accepts the last supported date', () => {
+    expect(requestedDates('=BALANCE_ON("9999-12-31")')).toEqual([
+      { account: 'acct-current', date: '9999-12-31' },
+    ]);
   });
 });

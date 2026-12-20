@@ -12,6 +12,20 @@ import type { RuleEntity } from '#types/models';
 import { Action } from './action';
 import { Condition } from './condition';
 
+/**
+ * The `parent_*` variables split formulas read. They keep parent data separate
+ * from the child fields changed by split actions.
+ */
+export function getParentVariables(transaction: Partial<TransactionForRules>) {
+  return {
+    parent_amount: transaction.amount,
+    parent_notes: transaction.notes ?? '',
+    parent_imported_payee: transaction.imported_payee ?? '',
+    parent_payee: transaction.payee ?? '',
+    parent_account: transaction.account ?? '',
+  };
+}
+
 function execNonSplitActions(actions: Action[], transaction) {
   const update = transaction;
   actions.forEach(action => action.exec(update));
@@ -43,19 +57,15 @@ function execSplitActions(actions: Action[], transaction) {
       const { data } = addSplitTransaction(newTransactions, transaction.id);
       newTransactions = data;
     }
-    // Keep parent data separate from the child fields changed by split actions.
-    newTransactions[splitTransactionIndex].parent_amount = transaction.amount;
-    newTransactions[splitTransactionIndex].parent_notes =
-      transaction.notes ?? '';
-    newTransactions[splitTransactionIndex].parent_imported_payee =
-      transaction.imported_payee ?? '';
-    newTransactions[splitTransactionIndex].parent_payee =
-      transaction.payee ?? '';
-    newTransactions[splitTransactionIndex].parent_account =
-      transaction.account ?? '';
+    Object.assign(
+      newTransactions[splitTransactionIndex],
+      getParentVariables(transaction),
+    );
     newTransactions[splitTransactionIndex].balance = transaction.balance;
     newTransactions[splitTransactionIndex]._balanceOfPrefetched =
       transaction._balanceOfPrefetched;
+    newTransactions[splitTransactionIndex]._datedBalancePrefetched =
+      transaction._datedBalancePrefetched;
     action.exec(newTransactions[splitTransactionIndex]);
   });
 

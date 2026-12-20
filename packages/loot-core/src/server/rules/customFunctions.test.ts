@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
   createBudgetQueryPrefetchKey,
+  createDatedBalanceKey,
   CustomFunctionsPlugin,
   customFunctionsTranslations,
 } from '#shared/formulas/customFunctions';
@@ -17,6 +18,7 @@ function createFormulaQueryContext(): Required<FormulaQueryContext> {
     queryExtractTimeframeStartNames: new Set(),
     queryExtractTimeframeEndNames: new Set(),
     balanceOfNames: new Set(),
+    datedBalanceRequests: new Map(),
     budgetQueryRequests: new Map(),
     querySumPrefetch: new Map(),
     queryCountPrefetch: new Map(),
@@ -24,6 +26,7 @@ function createFormulaQueryContext(): Required<FormulaQueryContext> {
     queryExtractTimeframeStartPrefetch: new Map(),
     queryExtractTimeframeEndPrefetch: new Map(),
     balanceOfPrefetch: new Map(),
+    datedBalancePrefetch: new Map(),
     budgetQueryPrefetch: new Map(),
     budgetQueryErrors: new Map(),
   };
@@ -227,5 +230,30 @@ describe('CustomFunctionsPlugin formula query functions', () => {
 
     expect(result).toBe(10);
     expect(context.budgetQueryRequests.get(budgetKey)).toEqual(request);
+  });
+
+  it('records dated BALANCE_OF requests and returns prefetched balances', () => {
+    const context = createFormulaQueryContext();
+    const request = { account: 'Checking', date: '2026-01-15' };
+    context.balanceOfPrefetch.set('Checking', 500);
+    context.datedBalancePrefetch.set(createDatedBalanceKey(request), 123.45);
+
+    const result = evaluateFormula(
+      '=BALANCE_OF("Checking") - BALANCE_OF("Checking", DATE(2026,1,15))',
+      context,
+    );
+
+    expect(result).toBeCloseTo(376.55);
+    expect(context.balanceOfNames).toEqual(new Set(['Checking']));
+    expect([...context.datedBalanceRequests.values()]).toEqual([request]);
+  });
+
+  it('keeps BALANCE_ON out of report formulas', () => {
+    const context = createFormulaQueryContext();
+
+    const result = evaluateFormula('=BALANCE_ON(DATE(2026,1,15))', context);
+
+    expect(result).toEqual(expect.objectContaining({ type: 'NAME' }));
+    expect(context.datedBalanceRequests.size).toBe(0);
   });
 });

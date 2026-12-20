@@ -42,6 +42,7 @@ type RuleSpec = {
   frequency: 'monthly' | 'yearly' | 'weekly' | 'daily';
   interval?: number;
   actions?: ConstructorParameters<typeof Rule>[0]['actions'];
+  account?: string;
 };
 
 function makeRule({
@@ -51,6 +52,7 @@ function makeRule({
   frequency,
   interval = 1,
   actions = [],
+  account,
 }: RuleSpec): Rule {
   return new Rule({
     id,
@@ -74,6 +76,9 @@ function makeRule({
         type: 'date',
       },
       { op: 'is', field: 'amount', value: amount, type: 'number' },
+      ...(account
+        ? [{ op: 'is' as const, field: 'account', value: account, type: 'id' }]
+        : []),
     ],
     actions,
   });
@@ -112,6 +117,61 @@ describe('createScheduleList', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(db.getAccounts).mockResolvedValue([]);
+  });
+
+  it('uses the schedule account for BALANCE_ON', async () => {
+    // The test setup loads transaction-rules before this file's mocks apply,
+    // so import everything again with the mocked queries.
+    vi.resetModules();
+    const { aqlQuery: mockedQuery } = await import('#server/aql');
+    vi.mocked(mockedQuery).mockResolvedValue({
+      data: -18014,
+      dependencies: [],
+    });
+    const mockedDb = await import('#server/db');
+    vi.mocked(mockedDb.first).mockResolvedValue({ id: 1, completed: 0 });
+    vi.mocked(mockedDb.getAccounts).mockResolvedValue([
+      { id: 'card', name: 'Card' },
+    ] as Awaited<ReturnType<typeof mockedDb.getAccounts>>);
+    const scheduleApp = await import('#server/schedules/app');
+    vi.mocked(scheduleApp.getRuleForSchedule).mockResolvedValue(
+      makeRule({
+        start: '2024-08-01',
+        amount: -10000,
+        frequency: 'monthly',
+        account: 'card',
+        actions: [
+          {
+            op: 'set',
+            field: 'amount',
+            value: 0,
+            options: { formula: '=BALANCE_ON(date - 14)' },
+          },
+        ],
+      }),
+    );
+    const fresh = await import('./schedule-template');
+
+    const { t } = await fresh.createScheduleList(
+      [
+        {
+          type: 'schedule',
+          name: 'Card payment',
+          priority: 0,
+          directive: 'template',
+        },
+      ],
+      '2024-08-01',
+      defaultCategory,
+    );
+
+    expect(t[0].target).toBe(18014);
+    const query = vi.mocked(mockedQuery).mock.calls[0][0] as ReturnType<
+      typeof q
+    >;
+    expect(query.serialize().filterExpressions).toEqual([
+      { account: 'card', is_parent: false, date: { $lte: '2024-07-18' } },
+    ]);
   });
 
   it('includes dateConditions on each returned entry', async () => {

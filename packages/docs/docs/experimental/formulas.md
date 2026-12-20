@@ -59,7 +59,8 @@ to [HyperFormula’s built-in functions list](https://hyperformula.handsontable.
 | `AND`                           | Query, Rules | Returns TRUE if all arguments are TRUE.                                                                                                                               | `=AND(1=1, 2=2)`                                                                                                              | Accepts more than 2 conditions                                                                                  |
 | `AVERAGE`                       | Query        | Returns the average of all numbers in a range.                                                                                                                        | `=AVERAGE(1, 2, 3)`                                                                                                           | Accepts more than 2 values                                                                                      |
 | `AVERAGEA`                      | Query        | Returns the average, including text and logical values.                                                                                                               | `=AVERAGEA(1, TRUE, "2")`                                                                                                     | Accepts more than 2 values                                                                                      |
-| `BALANCE_OF`                    | Query, Rules | Balance for an account; pass a quoted account id or exact account name. In rules, the running balance at this transaction; in reports, the account's current balance. | `=BALANCE_OF("550e8400-e29b-41d4-a716-446655440000"); =BALANCE_OF("Checking")`                                                | —                                                                                                               |
+| `BALANCE_OF`                    | Query, Rules | Balance for an account; pass a quoted account id or exact account name. In rules, the running balance at this transaction; in reports, the account's current balance. | `=BALANCE_OF("Checking"); =BALANCE_OF("Checking", "2026-01-15")`                                                              | Second argument: `dateExpr`, for the balance at the end of that day                                             |
+| `BALANCE_ON`                    | Rules        | Balance of the current transaction's account at the end of the given day.                                                                                             | `=BALANCE_ON("2026-01-15"); =BALANCE_ON(EDATE(date, -1))`                                                                     | —                                                                                                               |
 | `BUDGET_QUERY`                  | Query        | Returns a budget dimension total for a set of categories over a month range. Dimension is one of: `budgeted`, `spent`, `balance_start`, `balance_end`, `goal`.        | `=BUDGET_QUERY("spent", QUERY_EXTRACT_CATEGORIES("q"), QUERY_EXTRACT_TIMEFRAME_START("q"), QUERY_EXTRACT_TIMEFRAME_END("q"))` | —                                                                                                               |
 | `CEILING`                       | Query, Rules | Rounds up to nearest multiple of significance.                                                                                                                        | `=CEILING(10.2, 1)`                                                                                                           | —                                                                                                               |
 | `CHAR`                          | Query, Rules | Converts number to character.                                                                                                                                         | `=CHAR(65)`                                                                                                                   | —                                                                                                               |
@@ -241,6 +242,16 @@ Example:
 =BALANCE_OF("Checking") + BALANCE_OF("Savings")
 ```
 
+Pass a date as the second argument to get the balance **at the end of that day**, including every transaction on it:
+
+```text
+=BALANCE_OF("Checking", "2026-01-15")
+=BALANCE_OF("Checking", EDATE(TODAY(), -1))
+```
+
+See [Dates for balances](#dates-for-balances) for the date forms you can use. `BALANCE_ON` is only available in rule
+formulas.
+
 :::tip
 In rule formulas, `BALANCE_OF` instead returns the running balance **at a specific transaction** —
 see [Rule formulas](#rule-formulas) below.
@@ -390,6 +401,40 @@ formulas as likely you no longer need to use these functions.
 - For the **current** transaction’s account, use the `balance` variable instead of `BALANCE_OF`.
 - `BALANCE_OF` is also available in Formula cards, where it returns the account's current balance instead —
   see [Account balances with `BALANCE_OF("name")`](#account-balances-with-balance_ofname) above.
+
+**Balances on a date (`BALANCE_OF` with a date, `BALANCE_ON`):**
+
+```text
+=BALANCE_OF("Checking", "2026-01-15")
+=BALANCE_ON(date)
+=BALANCE_ON(EDATE(date, -1))
+```
+
+- `BALANCE_OF("…", dateExpr)` returns that account's balance at the end of the day `dateExpr` resolves to, including
+  every transaction on that day. Split transactions count once.
+- `BALANCE_ON(dateExpr)` does the same for the current transaction's account. It returns **0** when the transaction has
+  no account. It is not available in Formula cards.
+- If the account is not found, the value is **0**. If `dateExpr` is not a valid date, the formula fails with a
+  `#VALUE!` error.
+- Balances are looked up just before a rule's actions run. If an earlier action **in the same rule** changes the account or
+  date the formula uses, the formula fails with a `#VALUE!` error. Make that change in an earlier rule instead. The
+  same error appears if the date depends on another dated balance.
+- You can use one-argument `BALANCE_OF`, two-argument `BALANCE_OF` and `BALANCE_ON` together in one formula.
+
+#### Dates for balances
+
+`dateExpr` can be any of:
+
+- A quoted date: `"2026-01-15"`, `"15/01/2026"` or `"2026/01/15"`
+- The `date` or `today` variable, in rule formulas only
+- A date function such as `DATE(2026, 1, 15)`, `EDATE(TODAY(), -1)` or `DATEVALUE("15/01/2026")`
+- A date serial number, such as `46037` for 2026-01-15
+
+For example, if a card statement closes on the 21st, this is the card's balance at the previous month's closing date:
+
+```text
+=BALANCE_OF("My credit card", DATE(YEAR(EDATE(date, -1)), MONTH(EDATE(date, -1)), 21))
+```
 
 **Loan payment functions (`IPMT`, `PPMT`, `NPER`, `CUMIPMT`, `CUMPRINC`):**
 

@@ -24,6 +24,26 @@ export type BudgetQueryRequest = {
   endMonth: string;
 };
 
+/**
+ * A balance as of the end of `date` (ISO, inclusive) for `account`: an account
+ * id or exact name from BALANCE_OF, or the transaction's account id for
+ * BALANCE_ON.
+ */
+export type DatedBalanceRequest = {
+  account: string;
+  date: string;
+};
+
+// 9999-12-31, the last date a query accepts.
+const MAX_DATE_SERIAL = 2958465;
+
+export function createDatedBalanceKey({
+  account,
+  date,
+}: DatedBalanceRequest): string {
+  return JSON.stringify([account, date]);
+}
+
 export type FormulaQueryContext = {
   queryNames?: Set<string>;
   queryCountNames?: Set<string>;
@@ -31,6 +51,8 @@ export type FormulaQueryContext = {
   queryExtractTimeframeStartNames?: Set<string>;
   queryExtractTimeframeEndNames?: Set<string>;
   balanceOfNames?: Set<string>;
+  /** Unset on the final run, where a balance must have been prefetched. */
+  datedBalanceRequests?: Map<string, DatedBalanceRequest>;
   budgetQueryRequests?: Map<string, BudgetQueryRequest>;
   querySumPrefetch?: Map<string, number>;
   queryCountPrefetch?: Map<string, number>;
@@ -38,13 +60,23 @@ export type FormulaQueryContext = {
   queryExtractTimeframeStartPrefetch?: Map<string, string>;
   queryExtractTimeframeEndPrefetch?: Map<string, string>;
   balanceOfPrefetch?: Map<string, number>;
+  datedBalancePrefetch?: Map<string, number>;
   budgetQueryPrefetch?: Map<string, number>;
   budgetQueryErrors?: Map<string, string>;
 };
 
+/** Rule formulas set `rule`; report/query formulas set `formulaQuery`. */
 type CustomFunctionsContext = {
-  balanceOfPrefetch?: Map<string, number>;
+  rule?: RuleFormulaContext;
   formulaQuery?: FormulaQueryContext;
+};
+
+export type RuleFormulaContext = Pick<
+  FormulaQueryContext,
+  'balanceOfPrefetch' | 'datedBalanceRequests' | 'datedBalancePrefetch'
+> & {
+  /** The account of the transaction being evaluated, for BALANCE_ON. */
+  account?: string | null;
 };
 
 export type UserPreferences = {
@@ -208,16 +240,55 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
     );
   }
 
+  /**
+   * Record a dated balance request during discovery, or return the prefetched
+   * balance. HyperFormula has already coerced `dateSerial`, so date strings and
+   * DATE()/EDATE()/TODAY() results all arrive as a serial number. It coerces an
+   * empty date to 0.
+   */
+  private datedBalance(account: string | null | undefined, dateSerial: number) {
+    if (!(dateSerial >= 1 && dateSerial < MAX_DATE_SERIAL + 1)) {
+      return new CellError(ErrorType.VALUE, 'Invalid date');
+    }
+    if (!account) {
+      return 0;
+    }
+    const { year, month, day } =
+      this.dateTimeHelper.numberToSimpleDate(dateSerial);
+    const date = [year, month, day]
+      .map(part => String(part).padStart(2, '0'))
+      .join('-');
+
+    const ctx = this.getCustomFunctionsContext();
+    const balances = ctx?.rule ?? ctx?.formulaQuery;
+    const request: DatedBalanceRequest = { account, date };
+    const key = createDatedBalanceKey(request);
+    balances?.datedBalanceRequests?.set(key, request);
+    const balance = balances?.datedBalancePrefetch?.get(key);
+    if (balance === undefined && !balances?.datedBalanceRequests) {
+      // The account or date differs from what discovery saw.
+      return new CellError(
+        ErrorType.VALUE,
+        `The balance on ${date} could not be looked up`,
+      );
+    }
+    return balance ?? 0;
+  }
+
   balanceOf(ast: ProcedureAst, state: InterpreterState) {
     return this.runFunction(
       ast.args,
       state,
       this.metadata('BALANCE_OF'),
-      (accountKey: string) => {
-        const ctx = this.getCustomFunctionsContext();
-        if (ctx?.balanceOfPrefetch) {
+      (accountKey: string, dateSerial?: number) => {
+        if (dateSerial !== undefined) {
+          return this.datedBalance(accountKey, dateSerial);
+        }
+
+        const ruleCtx = this.getCustomFunctionsContext()?.rule;
+        if (ruleCtx) {
           // Rule formulas: prefetched relative to the transaction being evaluated.
-          return ctx.balanceOfPrefetch.get(accountKey) ?? 0;
+          return ruleCtx.balanceOfPrefetch?.get(accountKey) ?? 0;
         }
 
         // Report/query formulas: no single transaction to be "before", so this
@@ -225,6 +296,24 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
         const formulaQueryCtx = this.getFormulaQueryContext();
         formulaQueryCtx?.balanceOfNames?.add(accountKey);
         return formulaQueryCtx?.balanceOfPrefetch?.get(accountKey) ?? 0;
+      },
+    );
+  }
+
+  balanceOn(ast: ProcedureAst, state: InterpreterState) {
+    return this.runFunction(
+      ast.args,
+      state,
+      this.metadata('BALANCE_ON'),
+      (dateSerial: number) => {
+        const ruleCtx = this.getCustomFunctionsContext()?.rule;
+        if (!ruleCtx) {
+          return new CellError(
+            ErrorType.NAME,
+            'BALANCE_ON is only available in rule formulas',
+          );
+        }
+        return this.datedBalance(ruleCtx.account, dateSerial);
       },
     );
   }
@@ -532,7 +621,14 @@ export class CustomFunctionsPlugin extends FunctionPlugin {
 CustomFunctionsPlugin.implementedFunctions = {
   BALANCE_OF: {
     method: 'balanceOf',
-    parameters: [{ argumentType: FunctionArgumentType.STRING }],
+    parameters: [
+      { argumentType: FunctionArgumentType.STRING },
+      { argumentType: FunctionArgumentType.NUMBER, optionalArg: true },
+    ],
+  },
+  BALANCE_ON: {
+    method: 'balanceOn',
+    parameters: [{ argumentType: FunctionArgumentType.NUMBER }],
   },
   FIXED: {
     method: 'fixed',
@@ -699,6 +795,7 @@ CustomFunctionsPlugin.implementedFunctions = {
 export const customFunctionsTranslations = {
   enUS: {
     BALANCE_OF: 'BALANCE_OF',
+    BALANCE_ON: 'BALANCE_ON',
     FIXED: 'FIXED',
     INTEGER_TO_AMOUNT: 'INTEGER_TO_AMOUNT',
     QUERY: 'QUERY',

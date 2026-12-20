@@ -10,6 +10,10 @@ import {
   CustomFunctionsPlugin,
   customFunctionsTranslations,
 } from '#shared/formulas/customFunctions';
+import type {
+  DatedBalanceRequest,
+  RuleFormulaContext,
+} from '#shared/formulas/customFunctions';
 import { currentDay, format, parseDate } from '#shared/months';
 import { FIELD_TYPES } from '#shared/rules';
 import { amountToInteger, integerToAmount } from '#shared/util';
@@ -304,10 +308,14 @@ export class Action {
    * the way in, so the formula both reads and returns the amounts a user sees
    * in the app rather than the integers the transaction stores. Callers writing
    * the result back to an amount field convert it with `amountToInteger`.
+   *
+   * Passing `datedBalanceRequests` makes this a discovery run: it collects the
+   * dated balances the formula reads, so they can be prefetched.
    */
   executeFormulaSync(
     formula: string,
     transaction: Partial<TransactionForRules>,
+    datedBalanceRequests?: Map<string, DatedBalanceRequest>,
   ): unknown {
     let hfInstance: ReturnType<typeof HyperFormula.buildEmpty> | null = null;
 
@@ -316,18 +324,18 @@ export class Action {
     }
 
     try {
-      // The prefetched balances are integers; formulas work in amounts.
-      const balanceOfPrefetch = new Map<string, number>();
-      for (const [key, integerAmount] of transaction['_balanceOfPrefetched'] ??
-        []) {
-        balanceOfPrefetch.set(key, integerToAmount(integerAmount));
-      }
+      const ruleContext: RuleFormulaContext = {
+        account: transaction.account,
+        balanceOfPrefetch: toAmounts(transaction._balanceOfPrefetched),
+        datedBalanceRequests,
+        datedBalancePrefetch: toAmounts(transaction._datedBalancePrefetched),
+      };
 
       hfInstance = HyperFormula.buildEmpty({
         licenseKey: 'gpl-v3',
         language: 'enUS',
         dateFormats: ['DD/MM/YYYY', 'YYYY-MM-DD', 'YYYY/MM/DD'],
-        context: { balanceOfPrefetch },
+        context: { rule: ruleContext },
       });
 
       const sheetName = hfInstance.addSheet('Sheet1');
@@ -349,7 +357,10 @@ export class Action {
       };
 
       for (const key of Object.keys(fieldValues)) {
-        if (key === '_balanceOfPrefetched') {
+        if (
+          key === '_balanceOfPrefetched' ||
+          key === '_datedBalancePrefetched'
+        ) {
           continue;
         }
         const rawValue = fieldValues[key];
@@ -389,7 +400,10 @@ export class Action {
 
       return cellValue;
     } catch (err) {
-      logger.error('Formula execution error:', err);
+      // A formula that fails discovery is reported when its action runs.
+      if (!datedBalanceRequests) {
+        logger.error('Formula execution error:', err);
+      }
       throw err;
     } finally {
       try {
@@ -409,4 +423,14 @@ export class Action {
       ...(this.options ? { options: this.options } : {}),
     };
   }
+}
+
+// The prefetched balances are integers; formulas work in amounts.
+function toAmounts(integerBalances?: Map<string, number>) {
+  return new Map(
+    Array.from(integerBalances ?? [], ([key, amount]) => [
+      key,
+      integerToAmount(amount),
+    ]),
+  );
 }

@@ -52,6 +52,7 @@ function createFormulaQueryContext(): Required<FormulaQueryContext> {
     queryExtractTimeframeStartNames: new Set(),
     queryExtractTimeframeEndNames: new Set(),
     balanceOfNames: new Set(),
+    datedBalanceRequests: new Map(),
     budgetQueryRequests: new Map(),
     querySumPrefetch: new Map(),
     queryCountPrefetch: new Map(),
@@ -59,6 +60,7 @@ function createFormulaQueryContext(): Required<FormulaQueryContext> {
     queryExtractTimeframeStartPrefetch: new Map(),
     queryExtractTimeframeEndPrefetch: new Map(),
     balanceOfPrefetch: new Map(),
+    datedBalancePrefetch: new Map(),
     budgetQueryPrefetch: new Map(),
     budgetQueryErrors: new Map(),
   };
@@ -224,11 +226,19 @@ export function useFormulaExecution(
           throwOnCellError: false,
         });
 
+        // The second run can ask for other dates, once it has real values.
+        await prefetchAccountBalances(
+          formulaQueryContext,
+          currentAccounts ?? [],
+        );
         await prefetchBudgetQueries(formulaQueryContext);
 
         const cellValue = evaluateFormulaWithContext({
           formula,
-          formulaQueryContext,
+          formulaQueryContext: {
+            ...formulaQueryContext,
+            datedBalanceRequests: undefined,
+          },
           locale: formulaLocale,
           namedExpressions: currentNamedExpressions,
         });
@@ -328,27 +338,41 @@ async function prefetchAccountBalances(
   formulaQueryContext: Required<FormulaQueryContext>,
   accounts: SimpleAccount[],
 ) {
-  for (const literal of formulaQueryContext.balanceOfNames) {
-    const account =
-      accounts.find(candidate => candidate.id === literal) ??
-      accounts.find(candidate => candidate.name === literal);
+  const findAccount = (literal: string) =>
+    accounts.find(candidate => candidate.id === literal) ??
+    accounts.find(candidate => candidate.name === literal);
 
-    if (!account) {
-      formulaQueryContext.balanceOfPrefetch.set(literal, 0);
+  for (const literal of formulaQueryContext.balanceOfNames) {
+    if (formulaQueryContext.balanceOfPrefetch.has(literal)) {
       continue;
     }
-
+    const account = findAccount(literal);
     formulaQueryContext.balanceOfPrefetch.set(
       literal,
-      await fetchAccountBalance(account.id),
+      account ? await fetchAccountBalance(account.id) : 0,
+    );
+  }
+
+  for (const [key, request] of formulaQueryContext.datedBalanceRequests) {
+    if (formulaQueryContext.datedBalancePrefetch.has(key)) {
+      continue;
+    }
+    const account = findAccount(request.account);
+    formulaQueryContext.datedBalancePrefetch.set(
+      key,
+      account ? await fetchAccountBalance(account.id, request.date) : 0,
     );
   }
 }
 
-async function fetchAccountBalance(accountId: string): Promise<number> {
+/** Current balance, or the end-of-day balance on `date` (inclusive). */
+async function fetchAccountBalance(
+  accountId: string,
+  date?: string,
+): Promise<number> {
   try {
     const balanceQuery = q('transactions')
-      .filter({ account: accountId })
+      .filter({ account: accountId, ...(date && { date: { $lte: date } }) })
       .calculate({ $sum: '$amount' });
     const { data } = await send('query', balanceQuery.serialize());
     return integerToAmount(data || 0, 2);

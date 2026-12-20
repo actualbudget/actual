@@ -1,7 +1,7 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
-import { Condition } from '#server/rules';
+import { Action, Condition } from '#server/rules';
 // @ts-strict-ignore
 import { q } from '#shared/query';
 import {
@@ -12,6 +12,7 @@ import {
 
 import {
   actionsReferenceBalance,
+  applyActions,
   conditionsToAQL,
   deleteRule,
   getProbableCategory,
@@ -2386,5 +2387,220 @@ describe('Running balance for rules', () => {
     expect(transaction.notes).toBe('plain');
     expect(transaction).not.toHaveProperty('balance');
     expect(queries()).toBe(0);
+  });
+});
+
+describe('Dated balances in rule formulas', () => {
+  async function setupAccounts() {
+    await loadRules();
+    const checking = await db.insertAccount({ name: 'Checking' });
+    const savings = await db.insertAccount({ name: 'Savings' });
+    await db.insertTransaction({
+      account: savings,
+      date: '2026-01-10',
+      amount: 10000,
+    });
+    await db.insertTransaction({
+      account: savings,
+      date: '2026-01-15',
+      amount: 2500,
+    });
+    await db.insertTransaction({
+      account: savings,
+      date: '2026-01-16',
+      amount: 99900,
+    });
+    // A split counts once: its children, not the parent.
+    const parent = await db.insertTransaction({
+      account: checking,
+      date: '2026-02-10',
+      amount: -3000,
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      account: checking,
+      date: '2026-02-10',
+      amount: -1000,
+      is_child: true,
+      parent_id: parent,
+    });
+    await db.insertTransaction({
+      account: checking,
+      date: '2026-02-10',
+      amount: -2000,
+      is_child: true,
+      parent_id: parent,
+    });
+    await db.insertTransaction({
+      account: checking,
+      date: '2026-03-01',
+      amount: 50000,
+    });
+    return { checking, savings };
+  }
+
+  function setNotes(formula: string, splitIndex?: number) {
+    return {
+      op: 'set' as const,
+      field: 'notes',
+      value: '',
+      options: { formula, splitIndex },
+    };
+  }
+
+  async function insertActions(
+    actions: Parameters<typeof insertRule>[0]['actions'],
+    { payee = 'kroger', stage = null }: { payee?: string; stage?: 'pre' } = {},
+  ) {
+    await insertRule({
+      stage,
+      conditionsOp: 'and',
+      conditions: [{ op: 'contains', field: 'imported_payee', value: payee }],
+      actions,
+    });
+  }
+
+  function runKroger(account: string) {
+    return runRules({
+      imported_payee: 'kroger',
+      account,
+      date: '2026-03-10',
+      amount: -100,
+    });
+  }
+
+  async function runNotesFormula(formula: string, checking: string) {
+    await insertActions([setNotes(formula)]);
+    return runKroger(checking);
+  }
+
+  test('BALANCE_OF with a date is the inclusive end-of-day balance', async () => {
+    const { checking } = await setupAccounts();
+    const transaction = await runNotesFormula(
+      '=BALANCE_OF("Savings", "2026-01-15") & "|" & BALANCE_OF("Savings", DATE(2026,1,14)) & "|" & BALANCE_OF("Savings", "16/01/2026")',
+      checking,
+    );
+    expect(transaction.notes).toBe('125|100|1124');
+    expect(transaction).not.toHaveProperty('_datedBalancePrefetched');
+  });
+
+  test('BALANCE_ON uses the current account and sums split children once', async () => {
+    const { checking } = await setupAccounts();
+    const transaction = await runNotesFormula(
+      '=BALANCE_ON(EDATE(date, -1)) & "|" & BALANCE_ON(date)',
+      checking,
+    );
+    expect(transaction.notes).toBe('-30|470');
+  });
+
+  test('combines one-arg BALANCE_OF, dated BALANCE_OF and BALANCE_ON', async () => {
+    const { checking, savings } = await setupAccounts();
+    const transaction = await runNotesFormula(
+      `=BALANCE_OF("Savings") & "|" & BALANCE_OF("${savings}", 46037) & "|" & BALANCE_ON("2026-02-10")`,
+      checking,
+    );
+    expect(transaction.notes).toBe('1124|125|-30');
+  });
+
+  test('an unknown account has a dated balance of 0', async () => {
+    const { checking } = await setupAccounts();
+    const transaction = await runNotesFormula(
+      '=BALANCE_OF("Nope", date)',
+      checking,
+    );
+    expect(transaction.notes).toBe('0');
+  });
+
+  test('uses the account and date set by an earlier rule', async () => {
+    const { checking, savings } = await setupAccounts();
+    await insertActions(
+      [
+        { op: 'set', field: 'account', value: savings },
+        { op: 'set', field: 'date', value: '2026-01-15' },
+      ],
+      { stage: 'pre' },
+    );
+    const transaction = await runNotesFormula('=BALANCE_ON(date)', checking);
+    expect(transaction.notes).toBe('125');
+  });
+
+  test('reports an error when the same rule changes the date first', async () => {
+    const { checking } = await setupAccounts();
+    await insertActions([
+      { op: 'set', field: 'date', value: '2026-01-15' },
+      setNotes('=BALANCE_ON(date)'),
+    ]);
+    const transaction = await runKroger(checking);
+    expect(transaction.notes).toBeUndefined();
+    expect(transaction._ruleErrors).toEqual([
+      expect.stringContaining('could not be looked up'),
+    ]);
+  });
+
+  test('lets another balance choose the date', async () => {
+    const { checking } = await setupAccounts();
+    const transaction = await runNotesFormula(
+      '=BALANCE_OF("Savings", IF(AND(balance > 0, BALANCE_OF("Savings") > 0), "2026-01-15", "2026-01-10"))',
+      checking,
+    );
+    expect(transaction.notes).toBe('125');
+  });
+
+  test('works in split actions next to parent variables', async () => {
+    const { checking } = await setupAccounts();
+    await insertActions([setNotes('=MAX(parent_amount, BALANCE_ON(date))', 1)]);
+    const transaction = await runKroger(checking);
+    expect(transaction.subtransactions?.[0].notes).toBe('470');
+    expect(transaction.subtransactions?.[0]).not.toHaveProperty(
+      '_datedBalancePrefetched',
+    );
+  });
+
+  test('an earlier rule does not affect which balances are found', async () => {
+    const { checking } = await setupAccounts();
+    const formula =
+      '=BALANCE_OF("Savings", IF(BALANCE_OF("Savings", "2026-01-10") > 0, "2026-01-15", "2026-01-10"))';
+    await insertActions([setNotes('=BALANCE_OF("Savings", "2026-01-10")')], {
+      stage: 'pre',
+    });
+    const transaction = await runNotesFormula(formula, checking);
+    expect(transaction._ruleErrors).toEqual([
+      expect.stringContaining('could not be looked up'),
+    ]);
+  });
+
+  test('evaluates only the formulas of matching rules', async () => {
+    const { checking } = await setupAccounts();
+    await insertActions([setNotes('=BALANCE_ON(20260115)')], {
+      payee: 'walmart',
+    });
+    await insertActions([setNotes('="plain"')]);
+
+    const evaluate = vi.spyOn(Action.prototype, 'executeFormulaSync');
+    const transaction = await runKroger(checking);
+    const evaluations = evaluate.mock.calls.length;
+    evaluate.mockRestore();
+
+    expect(transaction.notes).toBe('plain');
+    expect(evaluations).toBe(1);
+  });
+
+  test('applyActions looks up balances for each transaction', async () => {
+    const { savings } = await setupAccounts();
+    const { data: transactions } = await aqlQuery(
+      q('transactions')
+        .filter({ account: savings })
+        .orderBy({ date: 'asc' })
+        .select('*'),
+    );
+    await applyActions(transactions, [setNotes('=BALANCE_ON(date)')]);
+
+    const { data } = await aqlQuery(
+      q('transactions')
+        .filter({ account: savings })
+        .orderBy({ date: 'asc' })
+        .select('notes'),
+    );
+    expect(data.map(({ notes }) => notes)).toEqual(['100', '125', '1124']);
   });
 });
