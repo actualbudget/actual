@@ -24,6 +24,16 @@ export type TerminatableWorker = {
   terminate: () => void;
 };
 
+/** The part of a SharedWorker port the bridge needs; fakes stand in for tests. */
+export type SharedPort = {
+  postMessage: (message: unknown) => void;
+  start: () => void;
+  addEventListener: (
+    type: 'message',
+    handler: (event: MessageEvent) => void,
+  ) => void;
+};
+
 /**
  * Asks the backend to let go of its storage before the worker is
  * terminated: the IndexedDB fallback persists its pending write, the OPFS
@@ -90,7 +100,7 @@ export type WorkerLike = {
  * Multiple budgets can be open simultaneously — each has its own leader.
  */
 export class WorkerBridge {
-  _sharedPort: MessagePort;
+  _sharedPort: SharedPort;
   _onmessage: ((e: MessageEvent) => void) | null;
   _listeners: Array<{ type: string; handler: (e: MessageEvent) => void }>;
   _started: boolean;
@@ -106,7 +116,7 @@ export class WorkerBridge {
   localBackendWorker: Worker | null;
   backendWorkerUrl: URL;
 
-  constructor(sharedPort: MessagePort, backendWorkerUrl: URL) {
+  constructor(sharedPort: SharedPort, backendWorkerUrl: URL) {
     this._sharedPort = sharedPort;
     this._onmessage = null;
     this._listeners = [];
