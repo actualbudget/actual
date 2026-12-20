@@ -106,7 +106,11 @@ Only trust the certificate when the fingerprints match. A different fingerprint 
 
 The app remembers the certificate for that server address and port, so it only asks once.
 
-If the server later presents a different certificate that your device does not trust, the app stops connecting to it. The message does not appear on its own: go back to the **Connect to a server** screen, tap **Connect** again, and compare the new fingerprint before you trust it.
+If the server later presents a different certificate that your device does not trust, the app stops connecting to it. The message does not appear on its own. To see it again:
+
+1. If a budget is open, open **Settings** and tap **Switch file**.
+2. At the bottom of the screen, tap **Change** next to the address of your server. The **Connect to a server** screen opens.
+3. Tap **Connect**, and compare the new fingerprint before you trust it.
 
 The app only checks the fingerprint of certificates that your device does not trust. A certificate that your device already trusts is accepted without a message.
 
