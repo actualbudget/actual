@@ -314,6 +314,16 @@ describe('Condition', () => {
     expect(cond.eval({ notes: 'foo' })).toBe(false);
   });
 
+  test.each([
+    ['hasTags', '#work #trip', true],
+    ['hasTags', 'lunch #work', false],
+    ['hasAnyTag', 'lunch #work', true],
+    ['hasAnyTag', '#workshop', false],
+  ])('%s on %j is %s', (op, notes, expected) => {
+    const cond = new Condition(op, 'notes', '#work #trip', null);
+    expect(cond.eval({ notes })).toBe(expected);
+  });
+
   test('number validates value', () => {
     new Condition('isapprox', 'amount', 34, null);
 

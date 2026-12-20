@@ -22,6 +22,11 @@ describe('rules', () => {
       expect(isValidOp('notes', 'hasAnyTag')).toBe(true);
     });
 
+    it('should return false for tag operations on imported_payee field', () => {
+      expect(isValidOp('imported_payee', 'hasTags')).toBe(false);
+      expect(isValidOp('imported_payee', 'hasAnyTag')).toBe(false);
+    });
+
     it('should return true for oneOf operation on payee field', () => {
       expect(isValidOp('payee', 'oneOf')).toBe(true);
     });
