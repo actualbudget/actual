@@ -10,7 +10,7 @@ test.describe('Mobile Reports', () => {
   let configurationPage: ConfigurationPage;
 
   test.beforeEach(async ({ browser }) => {
-    page = await browser.newPage();
+    page = await browser.newPage({ isMobile: true, hasTouch: true });
     navigation = new Navigation(page);
     configurationPage = new ConfigurationPage(page);
 
@@ -60,5 +60,34 @@ test.describe('Mobile Reports', () => {
     // invokes `useDisplayPayee`.
     await expect(transactionList.getByRole('option').first()).toBeVisible();
     await expect(errorFallback).not.toBeVisible();
+  });
+
+  test('fit-to-card amounts stay inside the card with enlarged mobile text', async () => {
+    const reports = await navigation.goToReportsPage();
+    await reports.waitToLoad();
+    await reports.selectReportCardMenuItem('Avg Per Month', 'Fit to card');
+    await page.setViewportSize({ width: 288, height: 720 });
+    const card = page.getByRole('button', { name: /Avg Per Month/ });
+    await expect(card).toBeVisible();
+    await page.addStyleTag({
+      content: 'html { -webkit-text-size-adjust: 125% }',
+    });
+    const amount = card.locator('[aria-label*="amount"]');
+    await expect(amount).toBeVisible();
+    await expect
+      .poll(() =>
+        amount.evaluate(element => {
+          const bounds = element.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const text = range.getBoundingClientRect();
+          return (
+            text.width > 0 &&
+            text.left >= bounds.left &&
+            text.right <= bounds.right
+          );
+        }),
+      )
+      .toBe(true);
   });
 });
