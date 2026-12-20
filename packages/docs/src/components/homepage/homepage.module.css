@@ -78,7 +78,6 @@
 }
 
 .heroTitle {
-  max-width: 18ch;
   margin: 0;
   font-size: clamp(2.25rem, 1.5rem + 3.2vw, 3.75rem);
   line-height: 1.05;
@@ -129,7 +128,7 @@
 }
 
 .introTitle {
-  max-width: 16ch;
+  max-width: 20ch;
   margin: 0;
   font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.25rem);
   line-height: 1.15;
@@ -285,10 +284,6 @@
 
   background: var(--site-band);
   color: var(--site-on-band-muted);
-}
-
-.community .introTitle {
-  max-width: 20ch;
 }
 
 .communityText {

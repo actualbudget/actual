@@ -24,7 +24,7 @@ export function HomeShowcase() {
   return (
     // The navbar's "Features" link points at this id.
     <div id="features">
-      <Feature title="A plan made from real money">
+      <Feature title="Budget with the money you actually have">
         <p>
           Actual uses envelope budgeting. You divide the money that is already
           in your accounts between categories, and anything you don't spend

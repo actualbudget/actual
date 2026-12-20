@@ -8,9 +8,7 @@ export function HomeHero() {
   return (
     <header className={styles.hero}>
       <div className={styles.shell}>
-        <h1 className={styles.heroTitle}>
-          Budget with the money you actually have
-        </h1>
+        <h1 className={styles.heroTitle}>Your Finances&nbsp;— made simple</h1>
         <p className={styles.heroLead}>
           Actual is a free, open-source budgeting app. Your budget lives on your
           own computer, with no account to create and no subscription. Add sync

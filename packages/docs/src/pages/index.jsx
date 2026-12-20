@@ -17,7 +17,7 @@ export default function Home() {
 
   return (
     <Layout
-      title="Free, open-source budgeting app"
+      title="Your Finances — made simple"
       description="Actual is a free, open-source budgeting app. Your budget lives on your own computer, with optional sync between devices, bank connections and end-to-end encryption."
     >
       <main>
