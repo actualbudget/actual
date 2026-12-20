@@ -101,11 +101,6 @@ export async function decode(
   const messages: Message[] = [];
 
   for (const envelopePb of responsePb.messages) {
-    const timestamp = Timestamp.parse(envelopePb.timestamp);
-    if (!timestamp) {
-      throw new Timestamp.InvalidError(envelopePb.timestamp);
-    }
-
     let msg;
 
     if (envelopePb.isEncrypted) {
@@ -129,6 +124,11 @@ export async function decode(
       msg = fromBinary(MessageSchema, decrypted);
     } else {
       msg = fromBinary(MessageSchema, envelopePb.content);
+    }
+
+    const timestamp = Timestamp.parse(envelopePb.timestamp);
+    if (!timestamp) {
+      throw new Timestamp.InvalidError(envelopePb.timestamp);
     }
 
     messages.push({

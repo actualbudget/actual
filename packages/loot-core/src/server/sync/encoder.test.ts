@@ -1,5 +1,6 @@
 import {
   create,
+  EncryptedDataSchema,
   MessageEnvelopeSchema,
   MessageSchema,
   SyncResponseSchema,
@@ -11,8 +12,8 @@ import * as prefs from '#server/prefs';
 
 import { decode } from './encoder';
 
-function encodeResponse(timestamp: string) {
-  const content = toBinary(
+function encodeResponse(timestamp: string, { isEncrypted = false } = {}) {
+  const message = toBinary(
     MessageSchema,
     create(MessageSchema, {
       dataset: 'transactions',
@@ -22,16 +23,23 @@ function encodeResponse(timestamp: string) {
     }),
   );
 
+  const content = isEncrypted
+    ? toBinary(
+        EncryptedDataSchema,
+        create(EncryptedDataSchema, {
+          data: message,
+          iv: new Uint8Array(12),
+          authTag: new Uint8Array(16),
+        }),
+      )
+    : message;
+
   return toBinary(
     SyncResponseSchema,
     create(SyncResponseSchema, {
       merkle: JSON.stringify({ hash: 0 }),
       messages: [
-        create(MessageEnvelopeSchema, {
-          timestamp,
-          content,
-          isEncrypted: false,
-        }),
+        create(MessageEnvelopeSchema, { timestamp, content, isEncrypted }),
       ],
     }),
   );
@@ -62,5 +70,16 @@ describe('sync encoder', () => {
     await expect(decode(encodeResponse('not-a-timestamp'))).rejects.toThrow(
       Timestamp.InvalidError,
     );
+  });
+
+  it('reports a missing key before checking the timestamp', async () => {
+    await prefs.savePrefs({ encryptKeyId: 'unknown-key' }, { avoidSync: true });
+
+    await expect(
+      decode(encodeResponse('not-a-timestamp', { isEncrypted: true })),
+    ).rejects.toMatchObject({
+      reason: 'decrypt-failure',
+      meta: { isMissingKey: true },
+    });
   });
 });
