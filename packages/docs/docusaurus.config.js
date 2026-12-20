@@ -101,7 +101,11 @@ module.exports = {
           onUntruncatedBlogPosts: 'ignore',
         },
         theme: {
-          customCss: require.resolve('./src/css/custom.css'),
+          customCss: [
+            require.resolve('@fontsource-variable/inter/wght.css'),
+            require.resolve('@fontsource-variable/inter/wght-italic.css'),
+            require.resolve('./src/css/custom.css'),
+          ],
         },
       }),
     ],

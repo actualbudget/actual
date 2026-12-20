@@ -7,9 +7,6 @@
  * variables are then mapped onto those roles, and components read the roles.
  */
 
-@import '@fontsource-variable/inter/wght.css';
-@import '@fontsource-variable/inter/wght-italic.css';
-
 /* Light theme roles */
 :root {
   --site-page: #ffffff;
