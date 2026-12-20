@@ -27,6 +27,12 @@ import {
   parseRecurDate,
 } from './rule-utils';
 
+// `note` is expected to be lowercase already; rules ignore case
+function hasTag(note: string, tag: string): boolean {
+  const escapedTag = tag.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`).test(note);
+}
+
 export const CONDITION_TYPES = {
   date: {
     ops: ['is', 'isapprox', 'isbetween', 'gt', 'gte', 'lt', 'lte'],
@@ -359,33 +365,20 @@ export class Condition {
         }
         return this.value.indexOf(fieldValue) !== -1;
 
-      case 'hasTags':
+      case 'hasTags': {
         if (fieldValue === null) {
           return false;
         }
-        const normalizedFieldValue = String(fieldValue);
-        const tags = extractTagsForFilter(this.value);
-        return !tags.some(tag => {
-          const escapedTag = tag
-            .toLowerCase()
-            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const pattern = new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`);
-          return !pattern.test(normalizedFieldValue);
-        });
+        const note = String(fieldValue);
+        return extractTagsForFilter(this.value).every(tag => hasTag(note, tag));
+      }
 
       case 'hasAnyTag': {
         if (fieldValue === null) {
           return false;
         }
-        const normalizedFieldValue = String(fieldValue);
-        const tags = extractTagsForFilter(this.value);
-        return tags.some(tag => {
-          const escapedTag = tag
-            .toLowerCase()
-            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const pattern = new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`);
-          return pattern.test(normalizedFieldValue);
-        });
+        const note = String(fieldValue);
+        return extractTagsForFilter(this.value).some(tag => hasTag(note, tag));
       }
 
       case 'notOneOf':
