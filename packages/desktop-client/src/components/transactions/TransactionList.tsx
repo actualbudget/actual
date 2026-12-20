@@ -379,10 +379,7 @@ export function TransactionList({
         }
 
         const previews = allTransactions.filter(
-          t =>
-            isPreviewId(t.id) &&
-            !t.is_child &&
-            t.date === draggedTrans.date,
+          t => isPreviewId(t.id) && !t.is_child && t.date === draggedTrans.date,
         );
         const targetIdx = previews.findIndex(t => t.id === targetId);
         if (targetIdx === -1) {
