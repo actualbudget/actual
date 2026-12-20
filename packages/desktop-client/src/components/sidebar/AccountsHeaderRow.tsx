@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import {
@@ -13,7 +13,9 @@ import { theme } from '@actual-app/components/theme';
 import { radius, spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
+import { EstimateDescription } from '#components/accounts/EstimateDescription';
 import { Link } from '#components/common/Link';
+import { useCurrentEstimateLines } from '#hooks/useCurrentEstimateLines';
 import { replaceModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import * as bindings from '#spreadsheet/bindings';
@@ -37,6 +39,8 @@ export function AccountsHeaderRow({
   onToggleSearch,
 }: AccountsHeaderRowProps) {
   const { t } = useTranslation();
+  const estimateLines = useCurrentEstimateLines({});
+  const estimateId = useId();
   const dispatch = useDispatch();
   const addButtonRef = useRef<HTMLDivElement>(null);
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
@@ -63,6 +67,7 @@ export function AccountsHeaderRow({
       <Link
         variant="internal"
         to="/accounts"
+        aria-describedby={estimateLines.length ? estimateId : undefined}
         isExactPathMatch
         style={{
           fontSize: 13,
@@ -126,9 +131,11 @@ export function AccountsHeaderRow({
         <SidebarBalance
           binding={bindings.allAccountBalance()}
           testId="sidebar-all-accounts-balance"
+          title={estimateLines.join('\n')}
           style={{ fontSize: 12, fontWeight: 600 }}
         />
       </Link>
+      <EstimateDescription id={estimateId} lines={estimateLines} />
     </View>
   );
 }

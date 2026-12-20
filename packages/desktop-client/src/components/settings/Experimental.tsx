@@ -26,6 +26,7 @@ type FeatureToggleProps = {
   children: ReactNode;
   feedbackLink?: string;
   note?: ReactNode;
+  subFeatures?: ReactNode;
 };
 
 function FeatureToggle({
@@ -35,6 +36,7 @@ function FeatureToggle({
   error,
   children,
   note,
+  subFeatures,
 }: FeatureToggleProps) {
   const enabled = useFeatureFlag(flagName);
   const [_, setFlagPref] = useSyncedPref(`flags.${flagName}`);
@@ -62,7 +64,9 @@ function FeatureToggle({
           />
         </FeatureControl>
       }
-    />
+    >
+      {subFeatures}
+    </SettingsRow>
   );
 }
 
@@ -148,6 +152,10 @@ function ServerFeatureToggle({
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
 
+  const currencyEnabled = useFeatureFlag('currency');
+  const multicurrencyEnabled = useFeatureFlag('multicurrency');
+  const [budgetCurrency] = useSyncedPref('defaultCurrencyCode');
+
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
 
@@ -185,6 +193,26 @@ export function ExperimentalFeatures() {
       <FeatureToggle
         flag="currency"
         feedbackLink="https://github.com/actualbudget/actual/issues/5191"
+        subFeatures={
+          currencyEnabled && (
+            <FeatureToggle
+              flag="multicurrency"
+              // Turning it off stays possible without a budget currency.
+              disableToggle={!budgetCurrency && !multicurrencyEnabled}
+              error={
+                <Trans>
+                  Choose a default currency under Currency first. It is set to
+                  None.
+                </Trans>
+              }
+              note={
+                <Trans>Experimental preview. Requires a budget currency.</Trans>
+              }
+            >
+              <Trans>Multiple currencies</Trans>
+            </FeatureToggle>
+          )
+        }
       >
         <Trans>Currency support</Trans>
       </FeatureToggle>

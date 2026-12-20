@@ -221,6 +221,7 @@ const sidebars = {
             'experimental/balance-forecast-report',
             'experimental/budget-analysis-report',
             'experimental/redesigned-sidebar',
+            'experimental/exchange-rates',
           ],
         },
       ],

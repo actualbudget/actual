@@ -24,7 +24,9 @@ const SasMastercardNorway: IEnableBankingBank = {
       return IntegrationBank.getFallbackBalance(balances);
     }
 
-    if (debt.balanceAmount.amount <= 0) {
+    const trimmed = debt.balanceAmount.amount.trim();
+    const numeric = Number(trimmed);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
       return debt;
     }
 
@@ -32,7 +34,7 @@ const SasMastercardNorway: IEnableBankingBank = {
       ...debt,
       balanceAmount: {
         ...debt.balanceAmount,
-        amount: -debt.balanceAmount.amount,
+        amount: `-${trimmed.replace(/^\+/, '')}`,
       },
     };
   },

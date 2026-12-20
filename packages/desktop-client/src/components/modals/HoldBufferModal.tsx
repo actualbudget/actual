@@ -12,6 +12,7 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FieldLabel } from '#components/mobile/MobileForms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { AmountInput } from '#components/util/AmountInput';
+import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import type { Modal as ModalType } from '#modals/modalsSlice';
@@ -26,6 +27,7 @@ export function HoldBufferModal({ onSubmit }: HoldBufferModalProps) {
   const { t } = useTranslation(); // Initialize i18next
   const [hideFraction] = useSyncedPref('hideFraction');
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const precision = useAmountPrecision();
   const available = useEnvelopeSheetValue(envelopeBudget.toBudget) ?? 0;
   const [amount, setAmount] = useState<number>(available);
   const [prevAvailable, setPrevAvailable] = useState(available);
@@ -65,11 +67,13 @@ export function HoldBufferModal({ onSubmit }: HoldBufferModalProps) {
               // button below submits it
               <CalculatorAmountInput
                 variant="signed"
-                value={integerToAmount(amount)}
+                value={integerToAmount(amount, precision)}
                 autoFocus
                 autoFocusDelay={150}
                 style={{ ...amountStyle, height: styles.mobileMinHeight }}
-                onChange={newAmount => setAmount(amountToInteger(newAmount))}
+                onChange={newAmount =>
+                  setAmount(amountToInteger(newAmount, precision))
+                }
               />
             ) : (
               <InitialFocus>

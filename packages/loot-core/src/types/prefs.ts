@@ -3,6 +3,7 @@ export type FeatureFlag =
   | 'actionTemplating'
   | 'formulaMode'
   | 'currency'
+  | 'multicurrency'
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
@@ -24,6 +25,10 @@ export type SyncedPrefs = Partial<
     | 'currencySymbolPosition'
     | 'currencySpaceBetweenAmountAndSymbol'
     | 'defaultCurrencyCode'
+    | 'amountEncoding'
+    | 'multicurrencyBaseCurrency'
+    | 'exchange-rates-provider'
+    | 'exchange-rates-auto-update'
     | `show-account-${string}-net-worth-chart`
     | `side-nav.show-balance-history-${string}`
     // @deprecated: superseded by `transaction-table-columns-${string}`; only
@@ -47,6 +52,7 @@ export type SyncedPrefs = Partial<
     | `parse-date-${string}-${'csv' | 'qif'}`
     | `import-reimport-deleted-${string}`
     | `csv-mappings-${string}`
+    | `csv-currency-column-${string}`
     | `csv-delimiter-${string}`
     | `csv-skip-start-lines-${string}`
     | `csv-skip-end-lines-${string}`
@@ -91,6 +97,16 @@ export type MetadataPrefs = Partial<{
    * has no `cloudFileId`, even with a server configured.
    */
   isLocalOnly: boolean;
+  amountEncoding: string;
+  amountEncodingTransition: {
+    id: string;
+    sourceGroupId: string;
+    sourceEncoding: string | null;
+    targetEncoding: string | null;
+    targetCurrencyCode: string;
+  };
+  /** Settled exchange-rate gaps for this device; never synced. */
+  exchangeRateGaps: string[];
 }>;
 
 /**
@@ -163,7 +179,14 @@ export type GlobalPrefs = Partial<{
   notifyWhenUpdateIsAvailable: boolean;
   lastSeenNewsDate: string; // YYYY-MM-DD of the newest news entry the user has seen on this device
   showNewsFeed: boolean; // Whether in-app notifications (bell, Notifications page, release toast) are shown.
+  /** Exchange rate provider settings on this device; never synced. */
+  exchangeRateProviderSettings: ExchangeRateProviderSettings;
 }>;
+
+/** Each provider's own settings by provider id, then setting name. */
+export type ExchangeRateProviderSettings = {
+  [providerId: string]: { [name: string]: string };
+};
 
 // GlobalPrefsJson represents what's saved in the global-store.json file
 export type GlobalPrefsJson = Partial<{
@@ -193,6 +216,7 @@ export type GlobalPrefsJson = Partial<{
   notifyWhenUpdateIsAvailable?: GlobalPrefs['notifyWhenUpdateIsAvailable'];
   lastSeenNewsDate?: GlobalPrefs['lastSeenNewsDate'];
   showNewsFeed?: GlobalPrefs['showNewsFeed'];
+  'exchange-rate-provider-settings'?: GlobalPrefs['exchangeRateProviderSettings'];
 }>;
 
 export type AuthMethods = 'password' | 'openid';

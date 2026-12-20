@@ -144,7 +144,11 @@ describe('AccountGroupPickerSheet', () => {
     );
 
     expect(store.getState().modals.modalStack).toEqual([
-      { name: 'account-group-menu', options: { groupId: savings.id } },
+      {
+        id: expect.any(String),
+        name: 'account-group-menu',
+        options: { groupId: savings.id },
+      },
     ]);
   });
 
@@ -155,7 +159,11 @@ describe('AccountGroupPickerSheet', () => {
     await user.click(await screen.findByRole('button', { name: 'New group' }));
 
     expect(store.getState().modals.modalStack).toEqual([
-      { name: 'new-account-group', options: { accountId: checking.id } },
+      {
+        id: expect.any(String),
+        name: 'new-account-group',
+        options: { accountId: checking.id },
+      },
     ]);
   });
 });

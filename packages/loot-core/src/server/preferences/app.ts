@@ -13,6 +13,10 @@ import {
 } from '#server/prefs';
 import { getServer } from '#server/server-config';
 import { undoable } from '#server/undo';
+import {
+  assertBaseCurrencyChangeAllowed,
+  BASE_CURRENCY_LOCK,
+} from '#server/util/currency';
 import { stringToInteger } from '#shared/util';
 import type { GlobalPrefs, MetadataPrefs, SyncedPrefs } from '#types/prefs';
 
@@ -29,9 +33,11 @@ export type PreferencesHandlers = {
 export const app = createApp<PreferencesHandlers>();
 
 const FORMULA_FORMAT_SYNCED_PREFS = new Set<keyof SyncedPrefs>([
+  'flags.currency',
   'numberFormat',
   'hideFraction',
   'defaultCurrencyCode',
+  'amountEncoding',
   'currencySymbolPosition',
   'currencySpaceBetweenAmountAndSymbol',
 ]);
@@ -53,6 +59,27 @@ async function saveSyncedPrefs({
 }) {
   if (!id) {
     return;
+  }
+  if (id === BASE_CURRENCY_LOCK) {
+    throw new Error('base-currency-lock-protected');
+  }
+  if (id === 'defaultCurrencyCode') {
+    await assertBaseCurrencyChangeAllowed(value ?? '');
+  }
+
+  const hasAmountEncoding = Boolean(_getMetadataPrefs()?.amountEncoding);
+  if (
+    (id === 'amountEncoding' ||
+      (id === 'defaultCurrencyCode' && hasAmountEncoding)) &&
+    value !==
+      (
+        await db.first<{ value: string }>(
+          'SELECT value FROM preferences WHERE id = ?',
+          [id],
+        )
+      )?.value
+  ) {
+    throw new Error('amount-encoding-transition-required');
   }
 
   await db.update('preferences', {
@@ -145,6 +172,12 @@ async function saveGlobalPrefs(prefs: GlobalPrefs) {
   if (prefs.showNewsFeed !== undefined) {
     await asyncStorage.setItem('showNewsFeed', prefs.showNewsFeed);
   }
+  if (prefs.exchangeRateProviderSettings !== undefined) {
+    await asyncStorage.setItem(
+      'exchange-rate-provider-settings',
+      prefs.exchangeRateProviderSettings,
+    );
+  }
   return 'ok';
 }
 
@@ -166,6 +199,7 @@ async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     notifyWhenUpdateIsAvailable,
     lastSeenNewsDate,
     showNewsFeed,
+    'exchange-rate-provider-settings': exchangeRateProviderSettings,
   } = await asyncStorage.multiGet([
     'floating-sidebar',
     'category-expanded-state',
@@ -183,6 +217,7 @@ async function loadGlobalPrefs(): Promise<GlobalPrefs> {
     'notifyWhenUpdateIsAvailable',
     'lastSeenNewsDate',
     'showNewsFeed',
+    'exchange-rate-provider-settings',
   ] as const);
   return {
     floatingSidebar: floatingSidebar === 'true',
@@ -213,6 +248,7 @@ async function loadGlobalPrefs(): Promise<GlobalPrefs> {
         : notifyWhenUpdateIsAvailable, // default to true
     lastSeenNewsDate: lastSeenNewsDate || undefined,
     showNewsFeed: showNewsFeed === undefined ? true : showNewsFeed, // default to true
+    exchangeRateProviderSettings: exchangeRateProviderSettings || undefined,
   };
 }
 
@@ -232,11 +268,15 @@ async function saveMetadataPrefs(prefsToSet: MetadataPrefs) {
       throw new Error('No sync server set');
     }
 
-    await post(syncServer + '/update-user-filename', {
-      token: userToken,
-      fileId: cloudFileId,
-      name: prefsToSet.budgetName,
-    });
+    await post(
+      syncServer + '/update-user-filename',
+      {
+        token: userToken,
+        fileId: cloudFileId,
+        name: prefsToSet.budgetName,
+      },
+      { 'X-ACTUAL-AMOUNT-ENCODING': '1' },
+    );
   }
 
   await _saveMetadataPrefs(prefsToSet);

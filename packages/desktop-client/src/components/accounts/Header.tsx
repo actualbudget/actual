@@ -43,17 +43,23 @@ import { FiltersStack } from '#components/filters/FiltersStack';
 import type { SavedFilter } from '#components/filters/SavedFilterMenuButton';
 import { NotesButton } from '#components/NotesButton';
 import { SelectedTransactionsButton } from '#components/transactions/SelectedTransactionsButton';
+import { BaseAmountLabels } from '#hooks/BaseAmountLabels';
+import { BudgetCurrencyFormat } from '#hooks/BudgetCurrencyFormat';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
 import { useLocalPref } from '#hooks/useLocalPref';
+import { useMulticurrencyAvailable } from '#hooks/useMulticurrencyAvailable';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
+import { useStaleEncoding } from '#hooks/useStaleEncoding';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 
 import type { TableRef } from './Account';
 import { Balances } from './Balance';
 import { BalanceHistoryGraph } from './BalanceHistoryGraph';
+import { CurrentEstimateLines } from './CurrentEstimateLines';
 import { ReconcileMenu, ReconcilingMessage } from './Reconcile';
+import { StaleEncodingWarning } from './StaleEncodingWarning';
 
 type AccountHeaderProps = {
   tableRef: TableRef;
@@ -184,6 +190,7 @@ export function AccountHeader({
   onMergeTransactions,
 }: AccountHeaderProps) {
   const { t } = useTranslation();
+  const [budgetCurrency] = useSyncedPref('defaultCurrencyCode');
 
   const [reconcileOpen, setReconcileOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -319,17 +326,39 @@ export function AccountHeader({
               isFiltered={isFiltered}
               filteredAmount={filteredAmount}
             />
+            <CurrentEstimateLines account={account} accountId={accountId} />
+            <StaleEncodingWarning accountId={accountId} />
           </View>
 
-          <BalanceHistoryGraph
-            ref={graphRef}
-            accountId={accountId}
-            style={{
-              height: 'calc(5vh + 5vw)',
-              margin: 0,
-              display: showNetWorthChart ? 'flex' : 'none',
-            }}
-          />
+          {/* The history graph charts stored base amounts, and a foreign
+              account's native amounts beside them. */}
+          <BudgetCurrencyFormat>
+            <BalanceHistoryGraph
+              ref={graphRef}
+              accountId={accountId}
+              native={
+                account?.currency && account.currency_precision != null
+                  ? {
+                      currency: account.currency,
+                      precision: account.currency_precision,
+                    }
+                  : undefined
+              }
+              aria-label={
+                account?.currency
+                  ? t('Balance history in {{currency}} and {{base}} (base)', {
+                      currency: account.currency,
+                      base: budgetCurrency,
+                    })
+                  : undefined
+              }
+              style={{
+                height: 'calc(5vh + 5vw)',
+                margin: 0,
+                display: showNetWorthChart ? 'flex' : 'none',
+              }}
+            />
+          </BudgetCurrencyFormat>
         </View>
         <SpaceBetween gap={10} style={{ marginTop: 12 }}>
           {canSync && (
@@ -369,8 +398,13 @@ export function AccountHeader({
             </Button>
           )}
           <View style={{ flexShrink: 0 }}>
-            {/* @ts-expect-error fix me */}
-            <FilterButton onApply={onApplyFilter} />
+            {/* Filters match stored base amounts, so they use budget format. */}
+            <BudgetCurrencyFormat>
+              <BaseAmountLabels enabled={!!account?.currency}>
+                {/* @ts-expect-error fix me */}
+                <FilterButton onApply={onApplyFilter} />
+              </BaseAmountLabels>
+            </BudgetCurrencyFormat>
           </View>
           <View style={{ flex: 1 }} />
 
@@ -564,17 +598,21 @@ export function AccountHeader({
           )}
         </SpaceBetween>
         {filterConditions?.length > 0 && (
-          <FiltersStack
-            conditions={filterConditions}
-            conditionsOp={filterConditionsOp}
-            onUpdateFilter={onUpdateFilter}
-            onDeleteFilter={onDeleteFilter}
-            onClearFilters={onClearFilters}
-            onReloadSavedFilter={onReloadSavedFilter}
-            filterId={filterId}
-            savedFilters={savedFilters}
-            onConditionsOpChange={onConditionsOpChange}
-          />
+          <BudgetCurrencyFormat>
+            <BaseAmountLabels enabled={!!account?.currency}>
+              <FiltersStack
+                conditions={filterConditions}
+                conditionsOp={filterConditionsOp}
+                onUpdateFilter={onUpdateFilter}
+                onDeleteFilter={onDeleteFilter}
+                onClearFilters={onClearFilters}
+                onReloadSavedFilter={onReloadSavedFilter}
+                filterId={filterId}
+                savedFilters={savedFilters}
+                onConditionsOpChange={onConditionsOpChange}
+              />
+            </BaseAmountLabels>
+          </BudgetCurrencyFormat>
         )}
       </View>
       {reconcileAmount != null && account && (
@@ -742,7 +780,9 @@ type AccountMenuProps = {
       | 'toggle-reconciled'
       | 'toggle-net-worth-chart'
       | 'manage-columns'
-      | 'account-group',
+      | 'account-group'
+      | 'change-currency'
+      | 'recalculate-recorded',
   ) => void;
 };
 
@@ -756,6 +796,9 @@ function AccountMenu({
 }: AccountMenuProps) {
   const { t } = useTranslation();
   const syncServerStatus = useSyncServerStatus();
+  const multicurrencyAvailable = useMulticurrencyAvailable();
+  // Rows from another device in an earlier currency are repaired first.
+  const stale = useStaleEncoding(account?.id);
 
   return (
     <Menu
@@ -811,6 +854,19 @@ function AccountMenu({
               : []
           : []),
 
+        ...(multicurrencyAvailable && !account.closed && stale.count === 0
+          ? [
+              { name: 'change-currency', text: t('Change currency…') } as const,
+              ...(account.currency
+                ? [
+                    {
+                      name: 'recalculate-recorded',
+                      text: t('Recalculate recorded values…'),
+                    } as const,
+                  ]
+                : []),
+            ]
+          : []),
         ...(account.closed
           ? [{ name: 'reopen', text: t('Reopen account') } as const]
           : [{ name: 'close', text: t('Close account') } as const]),

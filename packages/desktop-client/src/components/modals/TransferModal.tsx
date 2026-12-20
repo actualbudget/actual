@@ -16,6 +16,7 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FieldLabel, TapField } from '#components/mobile/MobileForms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { AmountInput } from '#components/util/AmountInput';
+import { useAmountPrecision } from '#hooks/useAmountPrecision';
 import { useCategories } from '#hooks/useCategories';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -36,6 +37,7 @@ export function TransferModal({
   const { t } = useTranslation();
   const [hideFraction] = useSyncedPref('hideFraction');
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  const precision = useAmountPrecision();
 
   const { data: { grouped: originalCategoryGroups } = { grouped: [] } } =
     useCategories();
@@ -113,11 +115,13 @@ export function TransferModal({
               {mobileCalculatorEnabled ? (
                 <CalculatorAmountInput
                   variant="signed"
-                  value={integerToAmount(amount)}
+                  value={integerToAmount(amount, precision)}
                   autoFocus
                   autoFocusDelay={150}
                   style={{ ...amountStyle, height: styles.mobileMinHeight }}
-                  onChange={newAmount => setAmount(amountToInteger(newAmount))}
+                  onChange={newAmount =>
+                    setAmount(amountToInteger(newAmount, precision))
+                  }
                   onEnter={onAmountEnter}
                 />
               ) : (
