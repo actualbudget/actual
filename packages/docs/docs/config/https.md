@@ -110,6 +110,8 @@ If the server later presents a different certificate that your device does not t
 
 The app only checks the fingerprint of certificates that your device does not trust. A certificate that your device already trusts is accepted without a message.
 
+A server on the device itself, reached through `localhost` or `127.0.0.1`, is the exception: the app accepts any certificate from it without a message, because that connection never leaves the device.
+
 #### Installing Your Certificate Authority on the Device
 
 Some setups replace the server's certificate regularly. Examples are [mkcert](https://github.com/FiloSottile/mkcert), a private certificate authority, and Caddy with `tls internal`, which replaces its certificate often. Trusting a single certificate does not last with these, because the app asks again after every replacement.
