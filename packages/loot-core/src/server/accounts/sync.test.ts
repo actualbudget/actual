@@ -671,6 +671,53 @@ describe('Account sync', () => {
     ).toBe(-1239);
   });
 
+  test('reconcile does not add a duplicate imported_id within the same import', async () => {
+    const { id } = await prepareDatabase();
+
+    const result = await reconcileTransactions(id, [
+      {
+        date: '2024-02-01',
+        amount: 10000,
+        imported_id: 'duplicate-id',
+      },
+      {
+        date: '2024-02-02',
+        amount: 20000,
+        imported_id: 'duplicate-id',
+        notes: 'filled in by the duplicate row',
+      },
+    ]);
+
+    expect(result.added.length).toBe(1);
+
+    const transactions = await getAllTransactions();
+    expect(transactions.length).toBe(1);
+    // The first row wins, like successive calls; blank fields are filled.
+    expect(transactions[0].amount).toBe(10000);
+    expect(transactions[0].notes).toBe('filled in by the duplicate row');
+  });
+
+  test('reconcile still adds a duplicate imported_id with forceAddTransaction', async () => {
+    const { id } = await prepareDatabase();
+
+    const result = await reconcileTransactions(id, [
+      {
+        date: '2024-02-01',
+        amount: 10000,
+        imported_id: 'duplicate-id',
+      },
+      {
+        date: '2024-02-02',
+        amount: 20000,
+        imported_id: 'duplicate-id',
+        forceAddTransaction: true,
+      },
+    ]);
+
+    expect(result.added.length).toBe(2);
+    expect((await getAllTransactions()).length).toBe(2);
+  });
+
   describe('compareFuzzyMatchCandidates', () => {
     const transDate = '2024-04-05';
     const alreadyImported = {
