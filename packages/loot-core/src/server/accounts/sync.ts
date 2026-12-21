@@ -663,6 +663,11 @@ export async function reconcileTransactions(
   const added = [];
   const updatedPreview = [];
   const existingPayeeMap = new Map<string, string>();
+  // Transactions added earlier in this same import, keyed by imported_id.
+  // Matching only looks at the database, so without this a repeated
+  // imported_id in one call would be inserted twice, even though the
+  // same rows in successive calls reconcile into a single transaction.
+  const addedByImportedId = new Map<string, (typeof added)[number]>();
 
   const {
     payeesToCreate,
@@ -769,19 +774,51 @@ export async function reconcileTransactions(
         });
       }
     } else {
-      // Insert a new transaction
-      const { forceAddTransaction: _forceAddTransaction, ...newTrans } = trans;
-      const finalTransaction = {
-        ...newTrans,
-        id: uuidv4(),
-        category: trans.category || null,
-        cleared: trans.cleared ?? defaultCleared,
-      };
+      const alreadyAdded =
+        trans.imported_id && !trans.forceAddTransaction
+          ? addedByImportedId.get(trans.imported_id)
+          : undefined;
 
-      if (subtransactions && subtransactions.length > 0) {
-        added.push(...makeSplitTransaction(finalTransaction, subtransactions));
+      if (alreadyAdded) {
+        // Same imported_id as a transaction added earlier in this call:
+        // merge into it the same way a successive call would update the
+        // existing transaction (existing values win, blanks are filled),
+        // instead of inserting a duplicate.
+        alreadyAdded.payee = alreadyAdded.payee || trans.payee || null;
+        alreadyAdded.category = alreadyAdded.category || trans.category || null;
+        alreadyAdded.imported_payee =
+          alreadyAdded.imported_payee || trans.imported_payee || null;
+        alreadyAdded.notes = alreadyAdded.notes || trans.notes || null;
+        alreadyAdded.cleared = alreadyAdded.cleared || trans.cleared || false;
+        alreadyAdded.raw_synced_data =
+          alreadyAdded.raw_synced_data ?? trans.raw_synced_data ?? null;
+        updatedPreview.push({ transaction: trans, ignored: true });
       } else {
-        added.push(finalTransaction);
+        // Insert a new transaction
+        const { forceAddTransaction: _forceAddTransaction, ...newTrans } =
+          trans;
+        const finalTransaction = {
+          ...newTrans,
+          id: uuidv4(),
+          category: trans.category || null,
+          cleared: trans.cleared ?? defaultCleared,
+        };
+
+        let addedTransaction = finalTransaction;
+        if (subtransactions && subtransactions.length > 0) {
+          const splitTransactions = makeSplitTransaction(
+            finalTransaction,
+            subtransactions,
+          );
+          addedTransaction = splitTransactions[0];
+          added.push(...splitTransactions);
+        } else {
+          added.push(finalTransaction);
+        }
+
+        if (trans.imported_id && !trans.forceAddTransaction) {
+          addedByImportedId.set(trans.imported_id, addedTransaction);
+        }
       }
     }
   }
