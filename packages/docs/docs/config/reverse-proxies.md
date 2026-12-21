@@ -41,8 +41,8 @@ There are two ways to make the apps work:
 :::caution
 Whichever way you choose, do the following first, while the login page still protects the whole server:
 
-- Set your server password in Actual. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server.
-- If you are moving the sign-in to OpenID, also sign in to Actual with OpenID once yourself. The first person to do so [becomes the server owner](oauth-auth.md#after-setup).
+- Set your server password in Actual, and do so before you turn on OpenID. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server. A server that was started with OpenID already turned on has no password to set, so the next step is what protects it.
+- If OpenID is turned on or you plan to turn it on, sign in to Actual with OpenID once yourself. The first person to do so [becomes the server owner](oauth-auth.md#after-setup).
 
 Without the login page, your server password is what protects Actual. Anyone who knows it can still sign in with it after you set up OpenID, so choose a strong one.
 

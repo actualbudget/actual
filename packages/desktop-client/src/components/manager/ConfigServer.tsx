@@ -376,8 +376,6 @@ export function ConfigServer() {
           // The desktop app's requests are not made by a browser, so they
           // fail for other reasons.
           !Platform.isElectron &&
-          // The web app is cross-origin isolated (the mobile apps are not),
-          // which makes the check unreliable: see `isServerBehindLoginPage`.
           !globalThis.crossOriginIsolated &&
           !isAppOrigin(httpUrl) &&
           (await isServerBehindLoginPage(httpUrl))
