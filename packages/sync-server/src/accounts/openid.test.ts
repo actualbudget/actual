@@ -5,6 +5,7 @@ import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
 import { config } from '#load-config';
+import { insertUser } from '#services/user-service';
 
 import {
   firstOpenIdLoginNeedsPassword,
@@ -71,6 +72,7 @@ afterEach(() => {
   db.mutate("DELETE FROM auth WHERE method = 'openid'");
   db.mutate('DELETE FROM pending_openid_requests');
   db.mutate("DELETE FROM sessions WHERE auth_method = 'openid'");
+  db.mutate("DELETE FROM users WHERE id = 'repeat-user'");
 });
 
 it.each(['', 'actual:*', 'actual-sensitive:openid'])(
@@ -108,6 +110,21 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+it('answers a repeated callback with the first result', async () => {
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+
+  const [first, second] = await Promise.all([
+    loginWithOpenIdFinalize({ code: 'one-time-code', state }),
+    loginWithOpenIdFinalize({ code: 'one-time-code', state }),
+  ]);
+
+  expect(first).toEqual({ url: expect.stringContaining('/openid-cb?token=') });
+  expect(second).toEqual(first);
+  expect(provider.callback).toHaveBeenCalledTimes(1);
+});
 
 describe('first OpenID login on a server that has a password', () => {
   let users: Array<{ id: string; user_name: string }>;
@@ -235,7 +252,7 @@ it('tells an unreachable provider apart from unusable settings', async () => {
   log.mockRestore();
 });
 
-it('accepts a login state only once', async () => {
+it('rejects a login state reused with a different code', async () => {
   const start = await loginWithOpenIdSetup('https://actual.example');
   const state = new URL(start.url ?? '').searchParams.get('state');
 
@@ -248,7 +265,7 @@ it('accepts a login state only once', async () => {
   const first = await loginWithOpenIdFinalize({ code: 'code', state });
   expect(first.url).toContain('https://actual.example/openid-cb?token=');
 
-  expect(await loginWithOpenIdFinalize({ code: 'code', state })).toEqual({
-    error: 'invalid-or-expired-state',
-  });
+  expect(
+    await loginWithOpenIdFinalize({ code: 'different-code', state }),
+  ).toEqual({ error: 'invalid-or-expired-state' });
 });
