@@ -259,6 +259,36 @@ describe('Transaction rules', () => {
     expect(transaction.category).toBe('shopping');
   });
 
+  test('runRules resolves payee names through the provided resolver', async () => {
+    await loadRules();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'New Payee' }],
+    });
+
+    const trans = {
+      imported_payee: 'Bakkerij',
+      payee: null,
+      category: null,
+    };
+
+    // A preview resolves the name without creating the payee.
+    const resolvePayeeName = vi.fn(async () => 'preview-payee');
+    const previewed = await runRules(trans, null, { resolvePayeeName });
+    expect(resolvePayeeName).toHaveBeenCalledWith('New Payee');
+    expect(previewed.payee).toBe('preview-payee');
+    expect(await db.getPayeeByName('New Payee')).toBe(null);
+
+    // Without a resolver the payee is created as before.
+    const imported = await runRules(trans);
+    const payee = await db.getPayeeByName('New Payee');
+    expect(payee).not.toBe(null);
+    expect(imported.payee).toBe(payee.id);
+  });
+
   test('loadRules loads all the rules', async () => {
     await loadRules();
     await insertRule({
