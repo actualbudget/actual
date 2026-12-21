@@ -18,7 +18,10 @@ import type {
 
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { MobilePageHeader, Page } from '#components/Page';
-import { updateScheduleConditions } from '#components/schedules/schedule-edit-utils';
+import {
+  getScheduleCategoryToSave,
+  updateScheduleConditions,
+} from '#components/schedules/schedule-edit-utils';
 import { ScheduleEditForm } from '#components/schedules/ScheduleEditForm';
 import { useNavigate } from '#hooks/useNavigate';
 import { useScheduleEdit } from '#hooks/useScheduleEdit';
@@ -107,6 +110,7 @@ export function MobileScheduleEditPage() {
           name: state.fields.name,
         },
         conditions,
+        category: getScheduleCategoryToSave(state.schedule, state.fields),
       },
     );
 

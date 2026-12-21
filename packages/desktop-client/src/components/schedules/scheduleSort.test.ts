@@ -15,8 +15,19 @@ function schedule(
   completed = false,
   _payee = 'landlord',
   _account = 'checking',
+  category?: string,
 ) {
-  return { id, name, next_date, completed, _payee, _account } as ScheduleEntity;
+  return {
+    id,
+    name,
+    next_date,
+    completed,
+    _payee,
+    _account,
+    _actions: category
+      ? [{ op: 'set', field: 'category', value: category }]
+      : [],
+  } as ScheduleEntity;
 }
 
 const payeeNames = new Map([
@@ -28,16 +39,37 @@ const accountNames = new Map([
   ['checking', 'Checking'],
   ['savings', 'savings'],
 ]);
+const categoryNames = new Map([
+  ['housing', 'Housing'],
+  ['bills', 'bills'],
+]);
 const names = {
   payeeName: (id: string) => payeeNames.get(id),
   accountName: (id: string) => accountNames.get(id),
+  categoryName: (id: string | null) => (id ? categoryNames.get(id) : undefined),
 };
 
 // Already in the backend's default order: not completed first, then by date.
 const schedules = [
-  schedule('rent', 'Rent', '2026-01-01'),
+  schedule(
+    'rent',
+    'Rent',
+    '2026-01-01',
+    false,
+    'landlord',
+    'checking',
+    'housing',
+  ),
   schedule('unnamed', undefined, '2026-01-02', false, 'power', 'savings'),
-  schedule('bill-10', 'bill 10', '2026-01-03', false, 'bank'),
+  schedule(
+    'bill-10',
+    'bill 10',
+    '2026-01-03',
+    false,
+    'bank',
+    'checking',
+    'bills',
+  ),
   schedule('bill-2', 'Bill 2', '2026-01-04', false, 'no-payee', 'savings'),
   schedule('rent-2', 'rent', '2026-01-05'),
   schedule('old', 'Archive', '2025-12-01', true, 'bank', 'savings'),
@@ -143,5 +175,17 @@ describe('sortSchedules', () => {
         ),
       ),
     ).toEqual(['unnamed', 'bill-2', 'rent', 'bill-10', 'rent-2', 'old']);
+  });
+
+  it('sorts by category name, with schedules without a category last', () => {
+    expect(
+      ids(
+        sortSchedules(
+          schedules,
+          { column: 'category', direction: 'asc' },
+          names,
+        ),
+      ),
+    ).toEqual(['bill-10', 'rent', 'unnamed', 'bill-2', 'rent-2', 'old']);
   });
 });

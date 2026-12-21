@@ -6,8 +6,10 @@ import { Condition } from '#server/rules';
 import { RSchedule } from '#server/util/rschedule';
 import type {
   RecurConfig,
+  RuleActionEntity,
   RuleConditionEntity,
   ScheduleEntity,
+  SetRuleActionEntity,
 } from '#types/models';
 
 import * as monthUtils from './months';
@@ -457,6 +459,39 @@ export function extractScheduleConds(conditions) {
           (cond.op === 'is' || cond.op === 'isapprox') && cond.field === 'date',
       ) || null,
   };
+}
+
+// A schedule's category is not a condition: it is a plain `set category`
+// action on its rule, applied to the whole transaction. Templated, formula
+// and split actions are rule customizations, so they are not the schedule's
+// category.
+export function isScheduleCategoryAction(
+  action: RuleActionEntity,
+): action is SetRuleActionEntity {
+  return (
+    action.op === 'set' &&
+    action.field === 'category' &&
+    !action.options?.template &&
+    !action.options?.formula &&
+    !action.options?.splitIndex
+  );
+}
+
+export function getScheduleCategory(
+  actions: RuleActionEntity[] | null | undefined,
+): string | null {
+  const action = actions?.find(isScheduleCategoryAction);
+  return typeof action?.value === 'string' && action.value
+    ? action.value
+    : null;
+}
+
+// Splitting a transaction moves the category onto its splits, so a schedule
+// whose rule splits has no single category to edit.
+export function hasScheduleSplitActions(
+  actions: RuleActionEntity[] | null | undefined,
+): boolean {
+  return !!actions?.some(action => action.op === 'set-split-amount');
 }
 
 export function getNextDate(

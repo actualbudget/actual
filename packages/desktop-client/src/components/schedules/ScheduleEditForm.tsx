@@ -14,7 +14,10 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
-import { UPCOMING_LENGTH_PRESET_OPTIONS } from '@actual-app/core/shared/schedules';
+import {
+  hasScheduleSplitActions,
+  UPCOMING_LENGTH_PRESET_OPTIONS,
+} from '@actual-app/core/shared/schedules';
 import type {
   RecurConfig,
   ScheduleEntity,
@@ -43,6 +46,8 @@ export type ScheduleFormFields = {
   amount: null | number | { num1: number; num2: number };
   amountOp: null | string;
   date: null | string | RecurConfig;
+  // Set on transactions from the schedule; not used to match them
+  category: null | string;
   posts_transaction: boolean;
   custom_upcoming_length: null | string;
   name: null | string;
@@ -53,6 +58,11 @@ export type ScheduleEditFormDispatch =
       type: 'set-field';
       field: 'name' | 'account' | 'payee';
       value: string;
+    }
+  | {
+      type: 'set-field';
+      field: 'category';
+      value: string | null;
     }
   | {
       type: 'set-field';
@@ -124,10 +134,21 @@ export function ScheduleEditForm({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { isNarrowWidth } = useResponsive();
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
+  // A split moves the category onto its splits, which "Edit as rule" handles
+  const canSetCategory = !hasScheduleSplitActions(schedule._actions);
 
   return (
     <>
-      <View style={{ display: 'block', overflow: 'auto', padding: 10 }}>
+      <View
+        style={{
+          display: 'block',
+          overflow: 'auto',
+          padding: 10,
+          // The dialog sizes to its content; keep the width it had when the
+          // upcoming length and auto-add help texts shared a row
+          minWidth: isNarrowWidth ? undefined : '53rem',
+        }}
+      >
         <SpaceBetween style={{ marginTop: 10 }}>
           <FormField style={{ flex: 1 }}>
             <FormLabel title={t('Schedule Name')} htmlFor="name-field" />
@@ -255,17 +276,46 @@ export function ScheduleEditForm({
           </FormField>
         </SpaceBetween>
 
-        <View style={{ marginTop: 20 }}>
-          <FormLabel title={t('Date')} />
-        </View>
-
         <SpaceBetween
           style={{
+            marginTop: 20,
             alignItems: 'flex-start',
-            justifyContent: 'space-between',
+            // Too narrow for two columns on a phone: stack them
+            display: isNarrowWidth ? 'grid' : 'flex',
+            gridTemplateColumns: '1fr',
           }}
         >
-          <View style={{ width: '13.44rem' }}>
+          <View style={{ flex: 1 }}>
+            <SpaceBetween
+              style={{
+                marginBottom: 3,
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <FormLabel title={t('Date')} style={{ margin: 0 }} />
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  userSelect: 'none',
+                }}
+              >
+                <Checkbox
+                  id="form_repeats"
+                  checked={repeats}
+                  onChange={e => {
+                    dispatch({
+                      type: 'set-repeats',
+                      repeats: e.target.checked,
+                    });
+                  }}
+                />
+                <label htmlFor="form_repeats" style={{ userSelect: 'none' }}>
+                  <Trans>Repeats</Trans>
+                </label>
+              </View>
+            </SpaceBetween>
             {repeats ? (
               <RecurringSchedulePicker
                 // @ts-expect-error fix me
@@ -309,154 +359,147 @@ export function ScheduleEditForm({
             )}
           </View>
 
-          <View
-            style={{
-              marginTop: 5,
-              flexDirection: 'row',
-              alignItems: 'center',
-              userSelect: 'none',
-            }}
-          >
-            <Checkbox
-              id="form_repeats"
-              checked={repeats}
-              onChange={e => {
-                dispatch({ type: 'set-repeats', repeats: e.target.checked });
-              }}
-            />
-            <label htmlFor="form_repeats" style={{ userSelect: 'none' }}>
-              <Trans>Repeats</Trans>
-            </label>
-          </View>
-        </SpaceBetween>
+          <View style={{ flex: 1 }}>
+            <FormField>
+              <FormLabel
+                title={t('Upcoming length')}
+                htmlFor="upcoming-length-field"
+              />
+              {(() => {
+                const isPreset =
+                  fields.custom_upcoming_length != null &&
+                  UPCOMING_LENGTH_PRESET_OPTIONS.some(
+                    o => o.value === fields.custom_upcoming_length,
+                  );
+                const isCustomValue =
+                  fields.custom_upcoming_length != null && !isPreset;
+                const isValidCustomFormat =
+                  fields.custom_upcoming_length != null &&
+                  /^[1-9]\d*-(day|week|month|year)$/.test(
+                    fields.custom_upcoming_length,
+                  );
+                const safeCustomValue =
+                  isCustomValue && isValidCustomFormat
+                    ? fields.custom_upcoming_length
+                    : '1-day';
 
-        <SpaceBetween
-          style={{
-            marginTop: 20,
-            display: isNarrowWidth ? 'grid' : 'flex',
-            gridTemplateColumns: '1fr 1fr',
-          }}
-        >
-          <FormField style={{ flex: 1 }}>
-            <FormLabel
-              title={t('Upcoming length')}
-              htmlFor="upcoming-length-field"
-            />
-            {(() => {
-              const isPreset =
-                fields.custom_upcoming_length != null &&
-                UPCOMING_LENGTH_PRESET_OPTIONS.some(
-                  o => o.value === fields.custom_upcoming_length,
-                );
-              const isCustomValue =
-                fields.custom_upcoming_length != null && !isPreset;
-              const isValidCustomFormat =
-                fields.custom_upcoming_length != null &&
-                /^[1-9]\d*-(day|week|month|year)$/.test(
-                  fields.custom_upcoming_length,
-                );
-              const safeCustomValue =
-                isCustomValue && isValidCustomFormat
-                  ? fields.custom_upcoming_length
-                  : '1-day';
+                const options: Array<
+                  readonly [string, string] | typeof Menu.line
+                > = [
+                  ['', t('Use global default')] as [string, string],
+                  ...UPCOMING_LENGTH_PRESET_OPTIONS.map(
+                    o => [o.value, t(o.labelKey)] as [string, string],
+                  ),
+                  ['custom', t('Custom length')] as [string, string],
+                ];
 
-              const options: Array<
-                readonly [string, string] | typeof Menu.line
-              > = [
-                ['', t('Use global default')] as [string, string],
-                ...UPCOMING_LENGTH_PRESET_OPTIONS.map(
-                  o => [o.value, t(o.labelKey)] as [string, string],
-                ),
-                ['custom', t('Custom length')] as [string, string],
-              ];
-
-              return (
-                <>
-                  <Select
-                    id="upcoming-length-field"
-                    options={options}
-                    value={
-                      fields.custom_upcoming_length == null
-                        ? ''
-                        : isPreset
-                          ? fields.custom_upcoming_length
-                          : 'custom'
-                    }
-                    onChange={value => {
-                      dispatch({
-                        type: 'set-field',
-                        field: 'custom_upcoming_length',
-                        value:
-                          value === ''
-                            ? null
-                            : value === 'custom'
-                              ? '1-day'
-                              : value,
-                      });
-                    }}
-                  />
-                  {isCustomValue && (
-                    <CustomUpcomingLength
-                      tempValue={safeCustomValue}
+                return (
+                  <>
+                    <Select
+                      id="upcoming-length-field"
+                      options={options}
+                      value={
+                        fields.custom_upcoming_length == null
+                          ? ''
+                          : isPreset
+                            ? fields.custom_upcoming_length
+                            : 'custom'
+                      }
                       onChange={value => {
                         dispatch({
                           type: 'set-field',
                           field: 'custom_upcoming_length',
-                          value,
+                          value:
+                            value === ''
+                              ? null
+                              : value === 'custom'
+                                ? '1-day'
+                                : value,
                         });
                       }}
                     />
-                  )}
-                </>
-              );
-            })()}
-            <Text
-              size="small"
-              style={{ color: theme.pageTextLight, marginTop: 3 }}
-            >
-              <Trans>
-                How far in advance this schedule appears as upcoming
-              </Trans>
-            </Text>
-          </FormField>
-
-          <FormField style={{ flex: 1 }}>
-            <FormLabel title=" " />
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                userSelect: 'none',
-                minHeight: 28,
-              }}
-            >
-              <Checkbox
-                id="form_posts_transaction"
-                checked={fields.posts_transaction}
-                onChange={e => {
-                  dispatch({
-                    type: 'set-field',
-                    field: 'posts_transaction',
-                    value: e.target.checked,
-                  });
-                }}
-              />
-              <label
-                htmlFor="form_posts_transaction"
-                style={{ userSelect: 'none' }}
+                    {isCustomValue && (
+                      <CustomUpcomingLength
+                        tempValue={safeCustomValue}
+                        onChange={value => {
+                          dispatch({
+                            type: 'set-field',
+                            field: 'custom_upcoming_length',
+                            value,
+                          });
+                        }}
+                      />
+                    )}
+                  </>
+                );
+              })()}
+              <Text
+                size="small"
+                style={{ color: theme.pageTextLight, marginTop: 3 }}
               >
-                <Trans>Automatically add transaction</Trans>
-              </label>
-            </View>
-            <Text
-              size="small"
-              style={{ color: theme.pageTextLight, marginTop: 3 }}
-            >
-              <Trans>
-                Automatically create transactions in the specified account
-              </Trans>
-            </Text>
-          </FormField>
+                <Trans>
+                  How far in advance this schedule appears as upcoming
+                </Trans>
+              </Text>
+            </FormField>
+            {canSetCategory && (
+              <FormField style={{ marginTop: 15 }}>
+                <FormLabel
+                  title={t('Set category')}
+                  id="category-label"
+                  htmlFor="category-field"
+                />
+                <GenericInput
+                  type="id"
+                  field="category"
+                  value={fields.category || ''}
+                  onChange={id =>
+                    dispatch({
+                      type: 'set-field',
+                      field: 'category',
+                      value: id || null,
+                    })
+                  }
+                />
+              </FormField>
+            )}
+            <FormField style={{ marginTop: 15 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  userSelect: 'none',
+                  minHeight: 28,
+                }}
+              >
+                <Checkbox
+                  id="form_posts_transaction"
+                  checked={fields.posts_transaction}
+                  onChange={e => {
+                    dispatch({
+                      type: 'set-field',
+                      field: 'posts_transaction',
+                      value: e.target.checked,
+                    });
+                  }}
+                />
+                <label
+                  htmlFor="form_posts_transaction"
+                  style={{ userSelect: 'none' }}
+                >
+                  <Trans>Automatically add transaction</Trans>
+                </label>
+              </View>
+              <Text
+                size="small"
+                style={{ color: theme.pageTextLight, marginTop: 3 }}
+              >
+                <Trans>
+                  Automatically create transactions in the specified account
+                </Trans>
+              </Text>
+            </FormField>
+          </View>
         </SpaceBetween>
 
         <SpaceBetween

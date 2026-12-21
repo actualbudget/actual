@@ -15,7 +15,7 @@ import {
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import { getNextDate } from '#shared/schedules';
-import type { RecurConfig } from '#types/models';
+import type { RecurConfig, RuleConditionEntity } from '#types/models';
 import type { ServerEvents } from '#types/server-events';
 
 import {
@@ -27,6 +27,7 @@ import {
   app as schedulesApp,
   setNextDate,
   skipNextDate,
+  updateCategoryAction,
   updateConditions,
   updateSchedule,
 } from './app';
@@ -1544,6 +1545,133 @@ describe('schedule app', () => {
         MockDate.reset();
         await schedulesApp.stopServices();
       }
+    });
+
+    describe('category', () => {
+      async function getRule(id: string) {
+        const { data: ruleId } = await aqlQuery(
+          q('schedules').filter({ id }).calculate('rule'),
+        );
+        const row = await db.first<Pick<db.DbRule, 'conditions' | 'actions'>>(
+          'SELECT conditions, actions FROM rules WHERE id = ?',
+          [ruleId],
+        );
+        return {
+          id: ruleId,
+          conditions: JSON.parse(row.conditions),
+          actions: JSON.parse(row.actions),
+        };
+      }
+
+      async function insertCategories() {
+        const group = await db.insertCategoryGroup({ name: 'Bills' });
+        return Promise.all([
+          db.insertCategory({ name: 'Rent', cat_group: group }),
+          db.insertCategory({ name: 'Power', cat_group: group }),
+        ]);
+      }
+
+      const conditions: RuleConditionEntity[] = [
+        { op: 'is', field: 'amount', value: -6000 },
+        { op: 'is', field: 'date', value: '2016-12-31' },
+      ];
+
+      it('sets the category as an action, not a condition', async () => {
+        const [rent] = await insertCategories();
+        const id = await createSchedule({ conditions, category: rent });
+
+        const rule = await getRule(id);
+        expect(rule.actions).toContainEqual({
+          op: 'set',
+          field: 'category',
+          value: rent,
+        });
+        expect(rule.conditions.map(c => c.field)).not.toContain('category');
+      });
+
+      it('changes, keeps and removes the category on update', async () => {
+        const [rent, power] = await insertCategories();
+        const id = await createSchedule({ conditions, category: rent });
+        const categoryOf = async () =>
+          (await getRule(id)).actions
+            .filter(a => a.field === 'category')
+            .map(a => a.value);
+
+        await updateSchedule({ schedule: { id }, conditions, category: power });
+        expect(await categoryOf()).toEqual([power]);
+
+        // Leaving the category out keeps it
+        await updateSchedule({ schedule: { id, name: 'Power bill' } });
+        await updateSchedule({ schedule: { id }, conditions });
+        expect(await categoryOf()).toEqual([power]);
+
+        await updateSchedule({ schedule: { id }, category: null });
+        expect(await categoryOf()).toEqual([]);
+        expect((await getRule(id)).actions).toEqual([
+          expect.objectContaining({ op: 'link-schedule', value: id }),
+        ]);
+      });
+
+      it('posts transactions with the category', async () => {
+        MockDate.set(new Date(2016, 11, 31, 12));
+        schedulesApp.startServices();
+
+        try {
+          const [rent] = await insertCategories();
+          const accountId = await db.insertAccount({ name: 'Checking' });
+          const id = await createSchedule({
+            schedule: { posts_transaction: true },
+            conditions: [
+              { op: 'is', field: 'account', value: accountId },
+              ...conditions,
+            ],
+            category: rent,
+          });
+
+          await advanceSchedulesService(true);
+
+          const { data: transactions } = await aqlQuery(
+            q('transactions').filter({ schedule: id }).select(['category']),
+          );
+          expect(transactions.map(t => t.category)).toEqual([rent]);
+        } finally {
+          MockDate.reset();
+          await schedulesApp.stopServices();
+        }
+      });
+
+      it('leaves templated, split and other actions alone', () => {
+        const actions = [
+          { op: 'link-schedule' as const, value: 's1' },
+          {
+            op: 'set' as const,
+            field: 'category',
+            value: null,
+            options: { template: '{{notes}}' },
+          },
+          { op: 'set' as const, field: 'notes', value: 'rent' },
+        ];
+
+        expect(updateCategoryAction(actions, undefined)).toBeNull();
+        expect(updateCategoryAction(actions, null)).toBeNull();
+        expect(updateCategoryAction(actions, 'c1')).toEqual([
+          ...actions,
+          { op: 'set', field: 'category', value: 'c1' },
+        ]);
+
+        expect(() =>
+          updateCategoryAction(
+            [
+              {
+                op: 'set-split-amount',
+                value: 100,
+                options: { splitIndex: 1, method: 'fixed-amount' },
+              },
+            ],
+            'c1',
+          ),
+        ).toThrow(/splits/);
+      });
     });
 
     it('advances a recurring schedule without an account when paid', async () => {

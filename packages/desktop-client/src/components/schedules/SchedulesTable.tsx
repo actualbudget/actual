@@ -12,7 +12,11 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { format as monthUtilFormat } from '@actual-app/core/shared/months';
 import { getNormalisedString } from '@actual-app/core/shared/normalisation';
-import { getScheduledAmount } from '@actual-app/core/shared/schedules';
+import {
+  getScheduleCategory,
+  getScheduledAmount,
+  hasScheduleSplitActions,
+} from '@actual-app/core/shared/schedules';
 import type { ScheduleStatuses } from '@actual-app/core/shared/schedules';
 import type { ScheduleEntity } from '@actual-app/core/types/models';
 
@@ -21,6 +25,7 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { DisplayId } from '#components/util/DisplayId';
 import { useAccounts } from '#hooks/useAccounts';
+import { useCategories } from '#hooks/useCategories';
 import { useContextMenu } from '#hooks/useContextMenu';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
@@ -157,6 +162,30 @@ export function ScheduleAmountCell({
   );
 }
 
+function ScheduleCategoryField({
+  schedule,
+  categoryName,
+}: {
+  schedule: ScheduleEntity;
+  categoryName: (id: string | null) => string | undefined;
+}) {
+  const { t } = useTranslation();
+  const name = hasScheduleSplitActions(schedule._actions)
+    ? t('Split')
+    : categoryName(getScheduleCategory(schedule._actions));
+
+  return (
+    <Field width="flex" name="category">
+      <Text
+        style={name == null ? { color: theme.pageTextSubdued } : null}
+        title={name ?? t('None')}
+      >
+        {name ?? t('None')}
+      </Text>
+    </Field>
+  );
+}
+
 function ScheduleRow({
   schedule,
   onAction,
@@ -164,9 +193,11 @@ function ScheduleRow({
   minimal,
   statuses,
   dateFormat,
+  categoryName,
 }: {
   schedule: ScheduleEntity;
   dateFormat: string;
+  categoryName: (id: string | null) => string | undefined;
 } & Pick<
   SchedulesTableProps,
   'onSelect' | 'onAction' | 'minimal' | 'statuses'
@@ -249,6 +280,12 @@ function ScheduleRow({
       <Field width="flex" name="account">
         <DisplayId type="accounts" id={schedule._account} />
       </Field>
+      {!minimal && (
+        <ScheduleCategoryField
+          schedule={schedule}
+          categoryName={categoryName}
+        />
+      )}
       <Field width={110} name="date">
         {schedule.next_date
           ? monthUtilFormat(schedule.next_date, dateFormat)
@@ -322,6 +359,15 @@ export function SchedulesTable({
 
   const { data: payees } = usePayees();
   const { data: accounts = [] } = useAccounts();
+  const { data: categoryData } = useCategories();
+  // Stable between renders, as the filter below is memoized on it
+  const categoryName = useMemo(() => {
+    const categoriesById = new Map(
+      (categoryData?.list ?? []).map(c => [c.id, c.name]),
+    );
+    return (id: string | null): string | undefined =>
+      id == null ? undefined : categoriesById.get(id);
+  }, [categoryData]);
 
   // Only the full schedules page offers sorting; the minimal table used for
   // linking schedules keeps the default date order.
@@ -360,6 +406,7 @@ export function SchedulesTable({
     return schedules.filter(schedule => {
       const payee = payees.find(p => schedule._payee === p.id);
       const account = accounts.find(a => schedule._account === a.id);
+      const category = categoryName(getScheduleCategory(schedule._actions));
       const amount = getScheduledAmount(schedule._amount);
       let amountStr = '';
       if (schedule._amountOp === 'isbetween') {
@@ -377,18 +424,29 @@ export function SchedulesTable({
         filterIncludes(schedule.name) ||
         filterIncludes(payee && payee.name) ||
         filterIncludes(account && account.name) ||
+        filterIncludes(category) ||
         filterIncludes(amountStr) ||
         filterIncludes(statuses.get(schedule.id)) ||
         filterIncludes(dateStr)
       );
     });
-  }, [payees, accounts, schedules, filter, statuses, format, dateFormat]);
+  }, [
+    payees,
+    accounts,
+    categoryName,
+    schedules,
+    filter,
+    statuses,
+    format,
+    dateFormat,
+  ]);
 
   const payeesById = new Map(payees?.map(p => [p.id, p.name]));
   const accountsById = new Map(accounts.map(a => [a.id, a.name]));
   const sortedSchedules = sortSchedules(filteredSchedules, sort, {
     payeeName: id => payeesById.get(id),
     accountName: id => accountsById.get(id),
+    categoryName,
   });
 
   const items = getTableItems(sortedSchedules, allowCompleted, showCompleted);
@@ -422,7 +480,7 @@ export function SchedulesTable({
     return (
       <ScheduleRow
         schedule={item as ScheduleEntity}
-        {...{ statuses, dateFormat, onSelect, onAction, minimal }}
+        {...{ statuses, dateFormat, onSelect, onAction, minimal, categoryName }}
       />
     );
   }
@@ -441,6 +499,11 @@ export function SchedulesTable({
         <Field width="flex" truncate={!!minimal}>
           {sortableHeader('account', t('Account'), <Trans>Account</Trans>)}
         </Field>
+        {!minimal && (
+          <Field width="flex">
+            {sortableHeader('category', t('Category'), <Trans>Category</Trans>)}
+          </Field>
+        )}
         <Field width={110} truncate={!!minimal}>
           {sortableHeader('date', t('Next date'), <Trans>Next date</Trans>)}
         </Field>

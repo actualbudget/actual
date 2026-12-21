@@ -21,7 +21,10 @@ import type { Modal as ModalType } from '#modals/modalsSlice';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch } from '#redux';
 
-import { updateScheduleConditions } from './schedule-edit-utils';
+import {
+  getScheduleCategoryToSave,
+  updateScheduleConditions,
+} from './schedule-edit-utils';
 import { ScheduleEditForm } from './ScheduleEditForm';
 
 type ScheduleEditModalProps = Extract<
@@ -61,6 +64,9 @@ export function ScheduleEditModal({ id, transaction }: ScheduleEditModalProps) {
           _amountOp: 'is',
           name: transaction.payee ? payees[transaction.payee].name : '',
           _payee: transaction.payee ? transaction.payee : '',
+          _actions: transaction.category
+            ? [{ op: 'set', field: 'category', value: transaction.category }]
+            : [],
           _date: {
             ...date,
             frequency: 'monthly',
@@ -133,6 +139,7 @@ export function ScheduleEditModal({ id, transaction }: ScheduleEditModalProps) {
           name: state.fields.name,
         },
         conditions,
+        category: getScheduleCategoryToSave(state.schedule, state.fields),
       },
     );
 

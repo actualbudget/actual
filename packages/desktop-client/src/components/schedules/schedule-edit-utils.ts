@@ -1,4 +1,7 @@
-import { extractScheduleConds } from '@actual-app/core/shared/schedules';
+import {
+  extractScheduleConds,
+  hasScheduleSplitActions,
+} from '@actual-app/core/shared/schedules';
 import type {
   RuleConditionEntity,
   RuleConditionOp,
@@ -7,6 +10,17 @@ import type {
 import { t } from 'i18next';
 
 import type { ScheduleFormFields } from './ScheduleEditForm';
+
+// The category to save with the schedule. `undefined` leaves the rule's
+// category alone: the form has no category field for a schedule that splits.
+export function getScheduleCategoryToSave(
+  schedule: Partial<ScheduleEntity>,
+  fields: ScheduleFormFields,
+): string | null | undefined {
+  return hasScheduleSplitActions(schedule._actions)
+    ? undefined
+    : fields.category;
+}
 
 export function updateScheduleConditions(
   schedule: Partial<ScheduleEntity>,
