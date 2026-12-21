@@ -39,6 +39,14 @@ block both. If you believe an issue should exist, share the proposed title
 and body with the user and let them file it. Updating existing issues (and
 commenting on them) remains allowed.
 
+## Don't ask to work on an issue — just send a PR
+
+We do not assign issues to anyone. **Never comment on an issue asking to be
+assigned, or asking whether you may work on it.** If you want to work on
+something, open a PR for it and link the issue (`Fixes #1234`). For larger
+changes, discuss the approach on the issue first, but still don't ask for
+permission or an assignment.
+
 ## GitHub comment, review and issue prefix
 
 **Prefix everything you post to GitHub with the robot emoji 🤖** — pull-request

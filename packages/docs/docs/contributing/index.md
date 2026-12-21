@@ -88,7 +88,7 @@ Existing issues are a good place to start, especially if you want to contribute 
 
 1. All issues are open to be worked on by anyone.
 2. Working on the highest rated [feature requests](https://github.com/actualbudget/actual/issues?q=label%3A%22needs+votes%22+sort%3Areactions-%2B1-desc+) would also be appreciated.
-3. We do not assign issues to specific people.
+3. We do not assign issues to specific people, so there is no need to ask to be assigned or to ask whether you can work on an issue. If you want to work on something, just open a PR.
 
 ### Submitting an Idea for Something you Want to Work On
 

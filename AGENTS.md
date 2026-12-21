@@ -524,6 +524,10 @@ Before committing changes, ensure:
 
 See [PR and Commit Rules](.github/agents/pr-and-commit-rules.md) for complete PR creation rules, including the PR description format and the GitHub comment/review/issue 🤖 prefix.
 
+**Don't ask to be assigned to an issue or ask permission to work on it.** We
+don't assign issues. If you want to work on something, just send a PR.
+
+
 ## Code Review Guidelines
 
 When performing code reviews (especially for LLM agents): **see [CODE_REVIEW_GUIDELINES.md](./CODE_REVIEW_GUIDELINES.md)** for specific guidelines.
