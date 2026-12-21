@@ -145,7 +145,8 @@ export async function getScheduleLinkedTransactionIds() {
       .select(['id'])
       .options({ splits: 'all' }),
   );
-  return new Set((data as Array<{ id: string }>).map(({ id }) => id));
+  const rows: Array<{ id: string }> = data;
+  return new Set(rows.map(({ id }) => id));
 }
 
 async function getTransferPayeesByAccountIds(accountIds: string[]) {

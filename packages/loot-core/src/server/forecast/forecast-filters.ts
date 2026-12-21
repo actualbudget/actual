@@ -115,7 +115,7 @@ export async function getEstimateHistoryTransactions({
   estimateFilterInfo: ForecastFilterInfo;
   startDate: string;
   endDate: string;
-}) {
+}): Promise<TransactionEntity[]> {
   if (accountIds.length === 0) {
     return [];
   }
@@ -139,7 +139,7 @@ export async function getEstimateHistoryTransactions({
   }
 
   const { data } = await aqlQuery(query);
-  return data as TransactionEntity[];
+  return data;
 }
 
 function getValueByPath(
