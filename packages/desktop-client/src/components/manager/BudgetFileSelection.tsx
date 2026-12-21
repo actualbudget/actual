@@ -25,7 +25,7 @@ import { Popover } from '@actual-app/components/popover';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { tokens } from '@actual-app/components/tokens';
+import { nonNarrowStyles, tokens } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import { isNonProductionEnvironment } from '@actual-app/core/shared/environment';
@@ -627,9 +627,9 @@ export function BudgetFileSelection({
               width: '100vw',
             }
           : { marginBottom: 20 }),
-        [`@media (min-width: ${tokens.breakpoint_small})`]: {
+        ...nonNarrowStyles({
           maxWidth: tokens.breakpoint_small,
-        },
+        }),
       }}
     >
       {showHeader && (

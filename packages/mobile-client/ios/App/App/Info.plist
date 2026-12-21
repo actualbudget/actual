@@ -65,6 +65,10 @@
 	<string>Your location is used to suggest nearby payees when you add a transaction.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is used to suggest nearby payees when you add a transaction.</string>
+	<!-- Without this key iOS never asks for local network access, so a sync
+	     server on the local network cannot be reached at all. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Actual connects to a sync server on your local network to sync your budget.</string>
 	<!-- iOS has no types of its own for OFX and QFX files. -->
 	<key>UTImportedTypeDeclarations</key>
 	<array>
@@ -109,6 +113,33 @@
 					<string>application/vnd.intu.qfx</string>
 				</array>
 			</dict>
+		</dict>
+	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>actualbudget://shortcut/transactions/new</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Add Transaction</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>actualbudget://shortcut/accounts</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Accounts</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>creditcard</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>actualbudget://shortcut/reports</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Reports</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>chart.bar</string>
 		</dict>
 	</array>
 	<key>UIApplicationSceneManifest</key>

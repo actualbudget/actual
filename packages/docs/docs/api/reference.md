@@ -319,7 +319,7 @@ It will also create transfers if a transfer payee is specified. See [transfers](
 This method has the following optional flags (passed as the `opts` object):
 
 - `defaultCleared`: whether imported transactions should be marked as cleared (defaults to `true`)
-- `dryRun`: if `true`, returns what would be added/updated without actually modifying the database (defaults to `false`)
+- `dryRun`: if `true`, previews changes without adding or updating transactions (defaults to `false`)
 - `reimportDeleted`: if `true`, transactions that were previously imported and then deleted will be reimported; if `false`, they will be skipped (defaults to `true` for backward compatibility — note that the [file import UI](../transactions/importing.md#avoiding-duplicate-transactions) defaults to `false`)
 - `payeeNameNormalization`: how `payee_name` is processed when creating a payee — `'title-case'` re-capitalizes each word, `'original'` keeps the name as given, apart from trimming surrounding whitespace (defaults to `'title-case'`)
 
@@ -337,6 +337,25 @@ This method returns an object with the following fields:
 - `added`: an array of ids of transactions that were added
 - `updated`: an array of ids of transactions that were updated (such as being cleared)
 - `errors`: any errors that occurred during the process (most likely a single error with no changes to transactions)
+
+To preview an import, pass the same options you plan to use for the import and set `dryRun` to `true`. For example, to see how many transactions would be added or updated without restoring previously deleted transactions:
+
+```js
+const options = { reimportDeleted: false };
+const preview = await api.importTransactions(accountId, transactions, {
+  ...options,
+  dryRun: true,
+});
+
+if (preview.errors.length) {
+  console.error(preview.errors);
+} else {
+  console.log('Would add:', preview.added.length);
+  console.log('Would update:', preview.updated.length);
+}
+```
+
+After reviewing the counts, run `await api.importTransactions(accountId, transactions, options)` to apply the import. Use the IDs returned by that call to look up new transactions. The IDs in `preview.added` are temporary.
 
 #### `getTransactions`
 

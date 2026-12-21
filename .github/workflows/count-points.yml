@@ -28,6 +28,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           download-translations: 'false'
+          cache: 'false'
       - name: Count points
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
