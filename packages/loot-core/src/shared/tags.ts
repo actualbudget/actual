@@ -51,8 +51,10 @@ export function makeTagAqlRegex(tag: string): string {
   const tagWithHash = tag.startsWith('#') ? tag : `#${tag}`;
   const escapedTag = tagWithHash
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    // AQL unescapes `\$`, so a character class is needed for a literal `$`.
-    .replace(/\\\$/g, '[$]');
+    // AQL unescapes `\$` and `\:`, so a character class is needed for a
+    // literal `$` or `:`.
+    .replace(/\\\$/g, '[$]')
+    .replace(/:/g, '[:]');
 
   return `(^|[^#])${escapedTag}([\\s#]|$)`;
 }

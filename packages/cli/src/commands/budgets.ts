@@ -150,4 +150,43 @@ export function registerBudgetsCommand(program: Command) {
         { mutates: true },
       );
     });
+
+  budgets
+    .command('apply-template')
+    .description('Budget a category for a month from its templates')
+    .requiredOption('--month <month>', 'Budget month (YYYY-MM)')
+    .requiredOption('--category <id>', 'Category ID')
+    .action(async cmdOpts => {
+      const opts = program.opts();
+      await withConnection(
+        opts,
+        async () => {
+          await api.applyCategoryTemplate(cmdOpts.month, cmdOpts.category);
+          printOutput({ success: true }, opts.format);
+        },
+        { mutates: true },
+      );
+    });
+
+  budgets
+    .command('template-amount')
+    .description(
+      'Show the amount the templates of a category would budget for a month',
+    )
+    .requiredOption('--month <month>', 'Budget month (YYYY-MM)')
+    .requiredOption('--category <id>', 'Category ID')
+    .action(async cmdOpts => {
+      const opts = program.opts();
+      await withConnection(
+        opts,
+        async () => {
+          const amount = await api.getCategoryTemplateAmount(
+            cmdOpts.month,
+            cmdOpts.category,
+          );
+          printOutput({ amount }, opts.format);
+        },
+        { mutates: false },
+      );
+    });
 }

@@ -7,6 +7,11 @@ type FloatingActionBarProps = PropsWithChildren & {
   style: CSSProperties;
 };
 
+// Measured from the bottom of the screen. Exported so that whatever has to
+// stay clear of the bar (the list's padding, toasts) follows it if it moves.
+export const FLOATING_ACTION_BAR_BOTTOM = 10;
+export const FLOATING_ACTION_BAR_HEIGHT = 60;
+
 export function FloatingActionBar({ style, children }: FloatingActionBarProps) {
   return (
     <View
@@ -14,10 +19,10 @@ export function FloatingActionBar({ style, children }: FloatingActionBarProps) {
         backgroundColor: theme.floatingActionBarBackground,
         color: theme.floatingActionBarText,
         position: 'fixed',
-        bottom: 10,
+        bottom: FLOATING_ACTION_BAR_BOTTOM,
         margin: '0 10px',
         width: '95vw',
-        height: 60,
+        height: FLOATING_ACTION_BAR_HEIGHT,
         zIndex: 100,
         borderRadius: 8,
         border: `1px solid ${theme.floatingActionBarBorder}`,

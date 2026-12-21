@@ -35,7 +35,8 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 
 import { FinancialText } from '#components/FinancialText';
-import { Page, PageHeader } from '#components/Page';
+import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Container } from '#components/reports/Container';
 import { getCustomTick } from '#components/reports/getCustomTick';
@@ -48,6 +49,7 @@ import { useBalanceForecastSeries } from '#hooks/useBalanceForecast';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
+import { useNavigate } from '#hooks/useNavigate';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -93,6 +95,7 @@ type BalanceForecastInnerProps = {
 
 function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { isNarrowWidth } = useResponsive();
   const format = useFormat();
   const privacyMode = usePrivacyMode();
@@ -496,6 +499,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
       )}
     </>
   );
+  const title = <Trans>Balance Forecast</Trans>;
   const headerChildren = widget ? (
     <Button variant="primary" onPress={onSaveWidget}>
       <Trans>Save widget</Trans>
@@ -504,7 +508,18 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
 
   return (
     <Page
-      header={<PageHeader title={<Trans>Balance Forecast</Trans>} />}
+      header={
+        isNarrowWidth ? (
+          <MobilePageHeader
+            title={title}
+            leftContent={
+              <MobileBackButton onPress={() => navigate('/reports')} />
+            }
+          />
+        ) : (
+          <PageHeader title={title} />
+        )
+      }
       padding={0}
     >
       {isTrackingBudgetForecast || activeSeries ? (

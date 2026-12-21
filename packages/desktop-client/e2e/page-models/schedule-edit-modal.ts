@@ -94,7 +94,14 @@ export class ScheduleEditModal {
     await expect(
       popover.getByRole('button', { name: '1', exact: true }),
     ).toBeVisible();
-    await this.page.keyboard.press('Escape');
+
+    // Removing the Add specific days button returns focus to the start date.
+    const startDate = popover.locator('#start');
+    const calendar = this.page.getByTestId('date-select-tooltip');
+    await expect(startDate).toBeFocused();
+    await expect(calendar).toBeVisible();
+    await startDate.press('Escape');
+    await expect(calendar).toBeHidden();
   }
 
   async save() {

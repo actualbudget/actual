@@ -109,6 +109,15 @@ You can also rename or delete a group, or add an account to it, directly from th
 
 Deleting a group doesn't delete its accounts. They become ungrouped.
 
+## Account Groups on Mobile
+
+On a phone, the **Accounts** page lists your accounts under the same groups, each with its balance.
+
+- Tap the arrow next to a group to collapse or expand it.
+- Tap a group's name to rename it, add an account to it, move it up or down, or delete it.
+- Tap **+** at the top of the page and choose **Add account group** to create a group.
+- To change an account's group, open the account, tap its name at the top of the page and choose **Set account group**. Then choose a group, **None**, or **New group**.
+
 ## Rearranging Accounts and Groups
 
 Accounts and groups can be reordered by dragging them:

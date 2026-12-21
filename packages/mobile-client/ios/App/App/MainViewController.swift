@@ -39,7 +39,8 @@ class ServerCertificatePlugin: CAPPlugin, CAPBridgedPlugin {
     private static let loopbackHosts: Set<String> = ["localhost", "127.0.0.1", "::1"]
     private static let trustedCertificatesKey = "trustedServerCertificates"
 
-    // The fingerprint of the certificate last refused for each "host:port".
+    // The fingerprint of the certificate refused for each "host:port", until
+    // it is trusted or the server presents one that is accepted.
     // Written on the main thread, read from plugin calls.
     private var rejectedFingerprints: [String: String] = [:]
     private let lock = NSLock()
@@ -65,17 +66,27 @@ class ServerCertificatePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.global(qos: .userInitiated).async {
             // A certificate the device trusts gets the normal handling.
             let fingerprint = SecTrustEvaluateWithError(trust, nil) ? nil : Self.fingerprint(of: trust)
+            let isAccepted = fingerprint != nil && self.trustedFingerprints[server] == fingerprint
+            if isAccepted {
+                // The credential carries this trust object back to the web
+                // view's networking, which may check it again and would still
+                // find the certificate untrusted. Marking the failures as
+                // accepted, for this certificate only, makes that check pass.
+                SecTrustSetExceptions(trust, SecTrustCopyExceptions(trust))
+            }
             DispatchQueue.main.async {
-                if let fingerprint = fingerprint, self.trustedFingerprints[server] == fingerprint {
-                    completionHandler(.useCredential, URLCredential(trust: trust))
-                    return
-                }
-                if let fingerprint = fingerprint {
-                    self.lock.lock()
+                self.lock.lock()
+                if !isAccepted, let fingerprint = fingerprint {
                     self.rejectedFingerprints[server] = fingerprint
-                    self.lock.unlock()
+                } else if isAccepted, self.rejectedFingerprints[server] == fingerprint {
+                    self.rejectedFingerprints[server] = nil
                 }
-                completionHandler(.performDefaultHandling, nil)
+                self.lock.unlock()
+                if isAccepted {
+                    completionHandler(.useCredential, URLCredential(trust: trust))
+                } else {
+                    completionHandler(.performDefaultHandling, nil)
+                }
             }
         }
         return true
@@ -102,6 +113,13 @@ class ServerCertificatePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         trustedFingerprints[server] = fingerprint
+        // It is no longer refused. A connection that still fails is then not
+        // put down to the certificate again.
+        lock.lock()
+        if rejectedFingerprints[server] == fingerprint {
+            rejectedFingerprints[server] = nil
+        }
+        lock.unlock()
         call.resolve()
     }
 

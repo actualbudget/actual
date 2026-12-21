@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button, ButtonWithLoading } from '@actual-app/components/button';
@@ -47,6 +47,19 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
     browserError: string | null;
   } | null>(null);
   const browserError = unreachable?.browserError;
+  const unreachableMessageRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const message = unreachableMessageRef.current;
+    // If the delete button had focus when it disappeared, focus falls to the body.
+    if (
+      unreachable &&
+      message &&
+      message.ownerDocument.activeElement === message.ownerDocument.body
+    ) {
+      message.focus();
+    }
+  }, [unreachable]);
 
   async function onDelete(
     scope: 'cloud' | 'local',
@@ -101,7 +114,7 @@ export function DeleteFileModal({ file }: DeleteFileModalProps) {
           >
             {unreachable && (
               <>
-                <Text>
+                <Text ref={unreachableMessageRef} tabIndex={-1}>
                   <Trans>
                     This browser is not letting Actual use its private file
                     system, where the copy of this file on this device is kept.

@@ -16,7 +16,6 @@ import {
 } from './account-db';
 import {
   firstOpenIdLoginNeedsPassword,
-  isValidRedirectUrl,
   loginWithOpenIdSetup,
 } from './accounts/openid';
 import {
@@ -114,13 +113,6 @@ app.post('/login', authRateLimiter, async (req, res) => {
       break;
     }
     case 'openid': {
-      if (!isValidRedirectUrl(req.body.returnUrl)) {
-        res
-          .status(400)
-          .send({ status: 'error', reason: 'Invalid redirect URL' });
-        return;
-      }
-
       const { error, url } = await loginWithOpenIdSetup(
         req.body.returnUrl,
         req.body.password,

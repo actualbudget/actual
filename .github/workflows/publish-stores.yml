@@ -67,7 +67,7 @@ jobs:
   #   (downloadable only once) is the P8 secret's full contents.
   ios:
     name: iOS
-    if: github.event_name != 'workflow_dispatch' || inputs.store == 'ios'
+    if: (github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch') && (github.event_name != 'workflow_dispatch' || inputs.store == 'ios')
     runs-on: xcode-27
     environment: release
     concurrency:
@@ -213,7 +213,7 @@ jobs:
 
   android:
     name: Android
-    if: github.event_name != 'workflow_dispatch' || inputs.store == 'android'
+    if: (github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch') && (github.event_name != 'workflow_dispatch' || inputs.store == 'android')
     runs-on: depot-macos-latest
     environment: release
     concurrency:
@@ -337,7 +337,7 @@ jobs:
   #   with the iOS job.
   mac-app-store:
     name: Mac App Store
-    if: github.event_name != 'workflow_dispatch' || inputs.store == 'mac-app-store'
+    if: (github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch') && (github.event_name != 'workflow_dispatch' || inputs.store == 'mac-app-store')
     runs-on: depot-macos-latest
     environment: release
     concurrency:
@@ -433,7 +433,7 @@ jobs:
   # `release` environment so a manual run without a valid tag fails right away.
   release-tag:
     name: Resolve release tag
-    if: github.event_name == 'release' || inputs.store == 'flathub' || inputs.store == 'microsoft-store'
+    if: (github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch') && (github.event_name == 'release' || inputs.store == 'flathub' || inputs.store == 'microsoft-store')
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve_version.outputs.tag }}
@@ -471,7 +471,7 @@ jobs:
   flathub:
     name: Flathub
     needs: release-tag
-    if: github.event_name == 'release' || inputs.store == 'flathub'
+    if: (github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch') && (github.event_name == 'release' || inputs.store == 'flathub')
     runs-on: depot-ubuntu-22.04
     environment: release
     concurrency:
@@ -564,7 +564,7 @@ jobs:
   microsoft-store:
     name: Microsoft Store
     needs: release-tag
-    if: github.event_name == 'release' || inputs.store == 'microsoft-store'
+    if: (github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch') && (github.event_name == 'release' || inputs.store == 'microsoft-store')
     runs-on: depot-windows-2022
     environment: release
     concurrency:

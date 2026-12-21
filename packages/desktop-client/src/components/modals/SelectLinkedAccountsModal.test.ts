@@ -9,6 +9,7 @@ import {
   externalBalanceToInteger,
   getDefaultStartingSettings,
   getSelectableAccountOptions,
+  isUnchangedSimpleFinLink,
   resolveStartingSettings,
 } from './SelectLinkedAccountsModal';
 
@@ -113,6 +114,116 @@ describe('computeInitialLinkState', () => {
 
     expect(initiallyChosenAccounts).toEqual({ 'ext-1': 'local-1' });
   });
+});
+
+describe('isUnchangedSimpleFinLink', () => {
+  const linked = makeLocalAccount({
+    id: 'local-1',
+    account_id: 'ext-1',
+    account_sync_source: 'simpleFin',
+    last_sync: '1765000000000',
+    bank_sync_status: 'ok',
+  });
+
+  it('skips a SimpleFIN account already linked to the same external account (#4779)', () => {
+    expect(
+      isUnchangedSimpleFinLink({
+        syncSource: 'simpleFin',
+        localAccount: linked,
+        externalAccountId: 'ext-1',
+        hasCustomStartingSettings: false,
+      }),
+    ).toBe(true);
+  });
+
+  it.each([null, 'failed', 'rate-limit-exceeded', 'pending'] as const)(
+    'links again when the last sync status is %s, so a failed link can be retried',
+    status => {
+      expect(
+        isUnchangedSimpleFinLink({
+          syncSource: 'simpleFin',
+          localAccount: { ...linked, bank_sync_status: status },
+          externalAccountId: 'ext-1',
+          hasCustomStartingSettings: false,
+        }),
+      ).toBe(false);
+    },
+  );
+
+  it('links again after unlinking and relinking when the new sync failed, even with an old last_sync', () => {
+    // Unlinking keeps last_sync; relinking clears the status until it syncs.
+    expect(
+      isUnchangedSimpleFinLink({
+        syncSource: 'simpleFin',
+        localAccount: { ...linked, bank_sync_status: null },
+        externalAccountId: 'ext-1',
+        hasCustomStartingSettings: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('links an account moved to a different external account', () => {
+    expect(
+      isUnchangedSimpleFinLink({
+        syncSource: 'simpleFin',
+        localAccount: linked,
+        externalAccountId: 'ext-2',
+        hasCustomStartingSettings: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('links new and manual accounts', () => {
+    for (const localAccount of [
+      undefined,
+      makeLocalAccount({ id: 'manual' }),
+    ]) {
+      expect(
+        isUnchangedSimpleFinLink({
+          syncSource: 'simpleFin',
+          localAccount,
+          externalAccountId: 'ext-1',
+          hasCustomStartingSettings: false,
+        }),
+      ).toBe(false);
+    }
+  });
+
+  it('links an account linked through another provider with the same id', () => {
+    expect(
+      isUnchangedSimpleFinLink({
+        syncSource: 'simpleFin',
+        localAccount: { ...linked, account_sync_source: 'pluggyai' },
+        externalAccountId: 'ext-1',
+        hasCustomStartingSettings: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('links again when the user set custom starting settings', () => {
+    expect(
+      isUnchangedSimpleFinLink({
+        syncSource: 'simpleFin',
+        localAccount: linked,
+        externalAccountId: 'ext-1',
+        hasCustomStartingSettings: true,
+      }),
+    ).toBe(false);
+  });
+
+  it.each(['goCardless', 'pluggyai', 'akahu', 'enableBanking'] as const)(
+    'always links %s accounts again',
+    syncSource => {
+      expect(
+        isUnchangedSimpleFinLink({
+          syncSource,
+          localAccount: { ...linked, account_sync_source: syncSource },
+          externalAccountId: 'ext-1',
+          hasCustomStartingSettings: false,
+        }),
+      ).toBe(false);
+    },
+  );
 });
 
 describe('getSelectableAccountOptions', () => {

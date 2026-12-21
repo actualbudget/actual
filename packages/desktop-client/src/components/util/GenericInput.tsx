@@ -29,7 +29,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
-import { AmountInput } from './AmountInput';
+import { AmountInputWithMobileCalculator } from './AmountInputWithMobileCalculator';
 import { PercentInput } from './PercentInput';
 
 type GenericInputProps = {
@@ -129,8 +129,8 @@ export const GenericInput = ({
   const dispatch = useDispatch();
   const { isNarrowWidth } = useResponsive();
   const { t } = useTranslation();
-  const { data: { grouped: categoryGroups } = { grouped: [] } } =
-    useCategories();
+  const { data: categories, isPlaceholderData, isStale } = useCategories();
+  const categoryGroups = categories?.grouped ?? [];
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
   let content: JSX.Element | null = null;
@@ -241,6 +241,13 @@ export const GenericInput = ({
           content = (
             <CategoryAutocomplete
               {...multiProps}
+              {...(multiProps.type === 'multi' &&
+                categories !== undefined &&
+                !isPlaceholderData && {
+                  missingItemLabel: isStale
+                    ? t('Unknown category')
+                    : t('(deleted)'),
+                })}
               categoryGroups={categoryGroups}
               openOnFocus={!isNarrowWidth}
               updateOnValueChange={isNarrowWidth}
@@ -493,7 +500,7 @@ export const GenericInput = ({
       switch (props.numberFormatType) {
         case 'currency':
           content = (
-            <AmountInput
+            <AmountInputWithMobileCalculator
               ref={ref}
               value={props.value}
               onUpdate={props.onChange}

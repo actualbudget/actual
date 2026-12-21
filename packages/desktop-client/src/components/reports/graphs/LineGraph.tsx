@@ -24,6 +24,12 @@ import {
 
 import { FinancialText } from '#components/FinancialText';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
+import {
+  COMPACT_X_AXIS_FONT_SIZE,
+  COMPACT_X_AXIS_HEIGHT,
+  COMPACT_X_AXIS_TICK_SIZE,
+  hasRoomForCompactXAxis,
+} from '#components/reports/compactXAxis';
 import { Container } from '#components/reports/Container';
 import { getCustomTick } from '#components/reports/getCustomTick';
 import { numberFormatterTooltip } from '#components/reports/numberFormatter';
@@ -230,7 +236,13 @@ export function LineGraph({
               width={width}
               height={height}
               data={data.intervalData}
-              margin={{ top: 10, right: 10, left: leftMargin, bottom: 10 }}
+              margin={{
+                top: 10,
+                right: 10,
+                left: leftMargin,
+                // The compact axis brings its own spacing below the lines
+                bottom: compact && hasRoomForCompactXAxis(height) ? 0 : 10,
+              }}
               style={{ cursor: pointer }}
             >
               {showTooltip && (
@@ -250,7 +262,18 @@ export function LineGraph({
               {!compact && <CartesianGrid strokeDasharray="3 3" />}
               <XAxis
                 dataKey="date"
-                tick={{ fill: theme.pageText }}
+                hide={compact && !hasRoomForCompactXAxis(height)}
+                {...(compact && {
+                  height: COMPACT_X_AXIS_HEIGHT,
+                  tickSize: COMPACT_X_AXIS_TICK_SIZE,
+                  tickMargin: 1,
+                  interval: 'preserveStartEnd',
+                  minTickGap: 10,
+                })}
+                tick={{
+                  fill: theme.pageText,
+                  ...(compact && { fontSize: COMPACT_X_AXIS_FONT_SIZE }),
+                }}
                 tickLine={{ stroke: theme.pageText }}
               />
               {!compact && (
