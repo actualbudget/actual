@@ -761,21 +761,20 @@ class AccountInternal extends PureComponent<
     }
   };
 
-  onTransactionsChange = (updatedTransaction: TransactionEntity) => {
+  onTransactionsChange = (
+    id: TransactionEntity['id'],
+    update: (current: TransactionEntity) => TransactionEntity,
+  ) => {
     // Apply changes to pagedQuery data optimistically. Set the flag so that
     // onData skips the expensive aggregate DB queries for this update.
     this._isOptimisticUpdate = true;
-    this.paged?.optimisticUpdate(data => {
-      if (updatedTransaction._deleted) {
-        return data.filter(t => t.id !== updatedTransaction.id);
-      } else {
-        return data.map(t => {
-          return t.id === updatedTransaction.id ? updatedTransaction : t;
-        });
-      }
-    });
+    this.paged?.optimisticUpdate(data =>
+      data.map(transaction =>
+        transaction.id === id ? update(transaction) : transaction,
+      ),
+    );
 
-    this.props.dispatch(updateNewTransactions({ id: updatedTransaction.id }));
+    this.props.dispatch(updateNewTransactions({ id }));
   };
 
   canCalculateBalance = () => {
