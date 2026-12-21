@@ -62,7 +62,8 @@ export function ForecastSeriesEditor({
           style={{
             gap: 12,
             padding: 12,
-            border: `1px solid ${theme.tableBorder}`,
+            // tableBorder is nearly invisible on tableBackground in light mode
+            border: `1px solid ${theme.tableBorderSeparator}`,
             borderRadius: 6,
             backgroundColor: theme.tableBackground,
           }}

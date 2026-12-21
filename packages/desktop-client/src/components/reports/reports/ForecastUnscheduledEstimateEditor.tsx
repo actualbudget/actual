@@ -115,6 +115,10 @@ export function ForecastUnscheduledEstimateEditor({
               key={value}
               selected={mode === value}
               onSelect={() => onModeChange(value)}
+              // Without a border, unselected buttons vanish on tableBackground
+              style={{
+                border: `1px solid ${mode === value ? theme.buttonPrimaryBorder : theme.buttonNormalBorder}`,
+              }}
             >
               {label}
             </ModeButton>
