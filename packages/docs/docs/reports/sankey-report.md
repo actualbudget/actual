@@ -34,6 +34,7 @@ On mobile, open the full report and tap an item to see its total. Tap a flow to 
 ## Important Information
 
 - A Sankey chart cannot show negative amounts directly. If you move money out of a category, for example to cover overspending with savings, the chart may show that money as a flow out of the category. Some totals in **Budgeted** view may therefore differ from the budget overview.
+- In **Spent** view, refunds and discounts are subtracted from the spending in their category when the **Payee** layer is hidden. When it is shown, a refund from a different payee than the purchase appears as income.
 - In **Budgeted** view, only **Category** and **Category group** filters apply. The report warns you if it ignores other filters.
 
 ## Quick Troubleshooting
