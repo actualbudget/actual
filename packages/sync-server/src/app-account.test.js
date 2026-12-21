@@ -313,6 +313,25 @@ describe('/login', () => {
     expect(sessionCount()).toEqual(before);
   });
 
+  it('should refuse header login when OpenID is enforced', async () => {
+    enforceOpenId();
+    config.set('loginMethod', 'header');
+    onTestFinished(() => config.set('loginMethod', 'password'));
+    await bootstrapPassword('testpassword');
+    insertAuthRow('openid', 1);
+    getAccountDb().mutate(
+      "UPDATE auth SET active = 0 WHERE method = 'password'",
+    );
+
+    const res = await request(app)
+      .post('/login')
+      .set('x-actual-password', 'testpassword')
+      .send();
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.body).toEqual({ status: 'error', reason: 'openid-enforced' });
+  });
+
   it('should reject wrong password even when method is explicitly requested', async () => {
     await bootstrapPassword('testpassword');
     insertAuthRow('openid', 1);

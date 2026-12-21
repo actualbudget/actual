@@ -84,13 +84,18 @@ app.get('/login-methods', (req, res) => {
 });
 
 app.post('/login', authRateLimiter, async (req, res) => {
-  // ACTUAL_OPENID_ENFORCE: refuse password login once OpenID is active.
-  if (req.body?.loginMethod === 'password' && isOpenIdEnforced()) {
+  const loginMethod = getLoginMethod(req);
+
+  // ACTUAL_OPENID_ENFORCE: once OpenID is active, refuse every login that
+  // checks the server password, which the header method does as well.
+  if (
+    (req.body?.loginMethod === 'password' || loginMethod !== 'openid') &&
+    isOpenIdEnforced()
+  ) {
     res.status(400).send({ status: 'error', reason: 'openid-enforced' });
     return;
   }
 
-  const loginMethod = getLoginMethod(req);
   console.log('Logging in via ' + loginMethod);
   let tokenRes = null;
   switch (loginMethod) {

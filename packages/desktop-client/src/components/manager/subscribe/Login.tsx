@@ -138,21 +138,27 @@ function OpenIdLogin({ setError }) {
       const created = await send('owner-created');
       setWarnMasterCreation(!created);
       if (created) {
-        setFirstLoginCheck('done');
-        return;
+        return false;
       }
       // Only the login that creates the owner can need the server password.
       const result = await send('subscribe-needs-bootstrap');
       if ('error' in result) {
-        // Unknown whether a password is needed: the button retries the check.
-        setError(result.error);
-        setFirstLoginCheck('failed');
-        return;
+        throw new Error(result.error);
       }
-      setAskForPassword(Boolean(result.firstOpenIdLoginNeedsPassword));
-      setFirstLoginCheck('done');
+      return Boolean(result.firstOpenIdLoginNeedsPassword);
     }
-    void loadFirstLoginState();
+    // If the check fails it is unknown whether a password is needed, so the
+    // button retries the check instead of signing in.
+    loadFirstLoginState().then(
+      needsPassword => {
+        setAskForPassword(needsPassword);
+        setFirstLoginCheck('done');
+      },
+      () => {
+        setError('network-failure');
+        setFirstLoginCheck('failed');
+      },
+    );
   }, [firstLoginCheckAttempt, setError]);
 
   async function onSubmitOpenId() {
