@@ -36,7 +36,7 @@ Schedules usually cover regular income and bills, but not everyday shopping or o
 1. Open the line editor as described in [Comparing Lines](#comparing-lines).
 2. In the line's **Unscheduled spending** section, select a **Method**:
    - **Fixed monthly amount**: under **Amount**, enter what you expect to spend each month, for example $800. Use a positive amount for extra income instead.
-   - **Average of past months**: under **Period**, pick the date range to average, using the same date picker as the report header. It starts with the last 6 months.
+   - **Average of past months**: under **Period**, pick the date range to average, using the same date picker as the report header.
 3. Select **Save widget** to keep the setting for the dashboard widget.
 
 ![The line editor with one line averaging the last 6 months of unscheduled spending from Bank of America, without income, and the forecast falling by that amount between scheduled payments](/img/experimental/balance-forecast-report/balance-forecast-report-line-editor@2x.webp)
