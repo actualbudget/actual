@@ -101,13 +101,13 @@ export function useMobileAppUrlOpen() {
 }
 
 /**
- * Parses a URL as if its scheme were https: Android web views before
- * Chromium 130 do not split a custom-scheme URL into host and path, so the
- * path would come out as `//localhost/openid-cb` and the sign-in would be
- * dropped. A URL without a host (`actualbudget:/openid-cb`,
- * `actualbudget:///openid-cb`) is left as it is,
- * because as an https URL its path would be read as the host. Returns null
- * for a host that https does not allow.
+ * The URL constructor in older versions of Chromium does not split a URL with
+ * a custom scheme into separate host and path parts, but rather keeps both
+ * under the path. This function injects a 'https:' prefix when parsing to work
+ * around this bug. A URL without a host (`actualbudget:/openid-cb`,
+ * `actualbudget:///openid-cb`) is left as it is, because as an https URL its
+ * path would be read as the host. Returns null for a host that https does not
+ * allow.
  */
 export function parseAsHttps(url: string) {
   try {

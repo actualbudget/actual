@@ -207,8 +207,6 @@ export async function loginWithOpenIdSetup(
 // started in the mobile app is handed to an installed copy of the web app,
 // which requests it again a moment after the browser did. The provider's code
 // works only once, so a repeat within ten seconds gets the first answer.
-// ponytail: kept in memory, which holds for one server process. Move it to
-// pending_openid_requests if the server ever runs as several.
 const recentCallbacks = new Map<
   string,
   ReturnType<typeof finalizeOpenIdLogin>
