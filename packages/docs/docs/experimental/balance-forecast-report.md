@@ -18,15 +18,28 @@ For each forecast day, Actual updates the running balance with posted transactio
 
 Tracking Budget files can also use **Tracking budget** as the forecast source. This mode starts from the current on-budget balance and projects each month by adding budgeted income and subtracting budgeted expenses. It does not use schedules, account filters, or report filters, and it always uses monthly granularity.
 
+## Comparing Lines
+
+The report can show up to four lines in one chart, for example one per account or one for a group of accounts. Select **Compare lines** (or **Edit lines**) in the report header to open the line editor.
+
+Each line has its own box. At the top are the line's color, its name, and **Remove**. Below that are two sections:
+
+- **Transactions**: the line's filters. Select **Filter** to choose which accounts, categories, or other transactions the line includes. Without filters, the line includes all transactions.
+- **Unscheduled spending**: an optional estimate for spending your schedules do not cover. See [Unscheduled Spending Estimates](#unscheduled-spending-estimates).
+
+Select **Add line** to add another line, then **Save widget** to keep the lines for the dashboard widget.
+
 ## Unscheduled Spending Estimates
 
 Schedules usually cover regular income and bills, but not everyday shopping or one-off payments. Without them, a forecast can look better than your real future balance. Each forecast line can include an estimate for this unscheduled spending:
 
-1. Select **Compare lines** (or **Edit lines**) in the report header to open the line editor.
-2. Each line has its own box. Its **Transactions** section holds the line's filters. Below it, in the **Unscheduled spending** section, select a **Method** button to choose how the line estimates it:
-   - **Fixed monthly amount**: enter the amount you expect to spend each month, for example $800. Use a positive amount for extra income instead.
+1. Open the line editor as described in [Comparing Lines](#comparing-lines).
+2. In the line's **Unscheduled spending** section, select a **Method**:
+   - **Fixed monthly amount**: under **Amount**, enter what you expect to spend each month, for example $800. Use a positive amount for extra income instead.
    - **Average of past months**: under **Period**, pick the date range to average, using the same date picker as the report header. It starts with the last 6 months.
 3. Select **Save widget** to keep the setting for the dashboard widget.
+
+![The line editor with one line averaging the last 6 months of unscheduled spending from Bank of America, without income, and the forecast falling by that amount between scheduled payments](/img/experimental/balance-forecast-report/balance-forecast-report-line-editor.webp)
 
 The monthly amount is spread evenly over each day of the month, starting today, so the current month only includes its remaining days. Days before today are never changed.
 
@@ -63,7 +76,7 @@ Only transactions that are **linked** to a schedule are left out of the average.
 - **Granularity**: switch between monthly and daily views.
 - **Forecast source**: choose scheduled transactions, or choose Tracking Budget in Tracking Budget files.
 - **Filters**: use the Filter button to narrow the transactions and schedules included in scheduled transaction forecasts. Filters are ignored when the forecast source is Tracking Budget.
-- **Compare lines**: compare up to four lines with their own accounts, filters, and [unscheduled spending estimate](#unscheduled-spending-estimates).
+- **Compare lines**: compare up to four lines, each with its own filters and unscheduled spending estimate. See [Comparing Lines](#comparing-lines).
 - **Save widget**: save the current report settings back to the dashboard widget.
 
 ## Quick troubleshooting
