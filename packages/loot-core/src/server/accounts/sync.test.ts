@@ -887,6 +887,97 @@ describe('Account sync', () => {
     ).toBe('child-provider-id');
   });
 
+  async function insertUnclearedSplit(accountId: string) {
+    await db.insertTransaction({
+      id: 'split-parent',
+      account: accountId,
+      amount: -1000,
+      date: '2024-04-05',
+      is_parent: true,
+      cleared: false,
+    });
+    await db.insertTransaction({
+      id: 'split-child-1',
+      account: accountId,
+      amount: -299,
+      date: '2024-04-05',
+      is_child: true,
+      parent_id: 'split-parent',
+      cleared: false,
+    });
+    await db.insertTransaction({
+      id: 'split-child-2',
+      account: accountId,
+      amount: -701,
+      date: '2024-04-05',
+      is_child: true,
+      parent_id: 'split-parent',
+      cleared: false,
+    });
+  }
+
+  function getCleared(
+    transactions: Awaited<ReturnType<typeof getAllTransactions>>,
+    id: string,
+  ) {
+    return transactions.find(transaction => transaction.id === id).cleared;
+  }
+
+  test('reconcile clears a split parent when the import clears all its children', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+      { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-1')).toBe(1);
+    expect(getCleared(transactions, 'split-child-2')).toBe(1);
+    expect(getCleared(transactions, 'split-parent')).toBe(1);
+  });
+
+  test('reconcile clears a split parent when a later import clears its last child', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+    ]);
+
+    let transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-1')).toBe(1);
+    expect(getCleared(transactions, 'split-parent')).toBe(0);
+
+    await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+    ]);
+
+    transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-2')).toBe(1);
+    expect(getCleared(transactions, 'split-parent')).toBe(1);
+  });
+
+  test('reconcile does not clear a split parent in the import preview', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    await reconcileTransactions(
+      id,
+      [
+        { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+        { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+      ],
+      { isPreview: true },
+    );
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-parent')).toBe(0);
+  });
+
   test(
     'given an imported tx with no imported_id, ' +
       'when using fuzzy search V2, existing transaction has an imported_id, matches amount, and is within 7 days of imported tx, ' +
