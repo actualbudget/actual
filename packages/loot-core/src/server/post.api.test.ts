@@ -1,7 +1,7 @@
 import { once } from 'node:events';
+import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { setTimeout } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 
 import { post, postBinary } from './post';
@@ -70,10 +70,11 @@ describe('sync after uninterrupted local work', () => {
 
   afterEach(() => server.terminate());
 
-  // Local work that starts on a later turn of the event loop and then never
-  // yields, so Node cannot notice that the server closed the connection.
+  // Local work that never yields, so Node cannot notice that the server
+  // closed the connection. It starts from a file-system callback, as budget
+  // work does; started from a timer, Node 24 notices the close in time.
   async function doUninterruptedLocalWork(ms: number) {
-    await setTimeout(0);
+    await stat('.');
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
   }
 
