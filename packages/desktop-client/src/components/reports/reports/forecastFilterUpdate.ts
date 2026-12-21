@@ -19,3 +19,9 @@ export function applyFilterUpdate(
   }
   return { conditions: [...conditions, change], conditionsOp };
 }
+
+/**
+ * Cancels the top margin of filter pills so they line up with a Filter button
+ * on the same row; wrapped rows keep it as spacing.
+ */
+export const INLINE_APPLIED_FILTERS_STYLE = { marginTop: -10 };

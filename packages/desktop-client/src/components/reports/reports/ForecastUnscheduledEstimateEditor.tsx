@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
-import { Select } from '@actual-app/components/select';
+import { ModeButton } from '@actual-app/components/mode-button';
+import { SpaceBetween } from '@actual-app/components/space-between';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
@@ -13,7 +15,7 @@ import type {
 } from '@actual-app/core/types/models/forecast';
 
 import { AppliedFilters } from '#components/filters/AppliedFilters';
-import { FilterButton } from '#components/filters/FiltersMenu';
+import { FormLabel, FormTextLabel, SectionLabel } from '#components/forms';
 import { ReportDateRangeControl } from '#components/reports/ReportDateRangeControl';
 import { getLatestRange } from '#components/reports/reportRanges';
 import { AmountInput } from '#components/util/AmountInput';
@@ -24,14 +26,13 @@ import { useNavigate } from '#hooks/useNavigate';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { ForecastAmount } from './ForecastAmount';
-import { applyFilterUpdate } from './forecastFilterUpdate';
-import type { ForecastFilterChange } from './forecastFilterUpdate';
+import { ForecastFilterButton } from './ForecastFilterButton';
+import {
+  applyFilterUpdate,
+  INLINE_APPLIED_FILTERS_STYLE,
+} from './forecastFilterUpdate';
 
 type EstimateMode = 'none' | ForecastUnscheduledEstimate['mode'];
-type AverageEstimate = Extract<
-  ForecastUnscheduledEstimate,
-  { mode: 'average' }
->;
 
 export type EstimateDateRangeBounds = {
   /** Months that can be picked, newest first. */
@@ -67,8 +68,7 @@ export function ForecastUnscheduledEstimateEditor({
     (estimate?.mode === 'average' && estimate.timeFrame)
       ? estimate.mode
       : 'none';
-  const modeId = `forecast-estimate-mode-${lineId}`;
-  const valueId = `forecast-estimate-value-${lineId}`;
+  const idPrefix = `forecast-estimate-${lineId}`;
 
   function onModeChange(newMode: EstimateMode) {
     if (newMode === mode) {
@@ -88,36 +88,42 @@ export function ForecastUnscheduledEstimateEditor({
     }
   }
 
+  const modeOptions: Array<[EstimateMode, ReactNode]> = [
+    ['none', <Trans key="none">Not estimated</Trans>],
+    ['manual', <Trans key="manual">Fixed monthly amount</Trans>],
+    ['average', <Trans key="average">Average of past months</Trans>],
+  ];
+
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 8 }}>
+      <SectionLabel
+        title={t('Unscheduled spending')}
+        style={{ marginBottom: 0 }}
+      />
       <View
         style={{
-          flexDirection: 'row',
+          display: 'grid',
+          gridTemplateColumns: 'max-content minmax(0, 1fr)',
+          columnGap: 12,
+          rowGap: 8,
           alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 8,
         }}
       >
-        <label htmlFor={modeId}>
-          <Trans>Unscheduled spending</Trans>:
-        </label>
-        <Select
-          id={modeId}
-          value={mode}
-          onChange={onModeChange}
-          options={[
-            ['none', t('Not estimated')],
-            ['manual', t('Fixed monthly amount')],
-            ['average', t('Average of past months')],
-          ]}
-        />
+        <EstimateField label={t('Method')} labelId={`${idPrefix}-mode`}>
+          {modeOptions.map(([value, label]) => (
+            <ModeButton
+              key={value}
+              selected={mode === value}
+              onSelect={() => onModeChange(value)}
+            >
+              {label}
+            </ModeButton>
+          ))}
+        </EstimateField>
         {estimate?.mode === 'manual' && (
-          <>
-            <label htmlFor={valueId}>
-              <Trans>Per month</Trans>
-            </label>
+          <EstimateField label={t('Amount')} htmlFor={`${idPrefix}-amount`}>
             <AmountInput
-              id={valueId}
+              id={`${idPrefix}-amount`}
               value={estimate.monthlyAmount}
               zeroSign="-"
               onUpdate={monthlyAmount =>
@@ -128,171 +134,199 @@ export function ForecastUnscheduledEstimateEditor({
                 privacyMode && !isNarrowWidth ? REDACTED_INPUT_CLASS : undefined
               }
             />
-          </>
+            <span style={{ color: theme.pageTextLight }}>
+              <Trans>per month</Trans>
+            </span>
+          </EstimateField>
         )}
         {mode === 'average' && estimate?.mode === 'average' && (
           <>
-            <ReportDateRangeControl
-              start={estimate.timeFrame.start}
-              end={estimate.timeFrame.end}
-              mode={estimate.timeFrame.mode}
-              allMonths={dateRangeBounds.allMonths}
-              earliestTransaction={dateRangeBounds.earliestTransaction}
-              latestTransaction={monthUtils.currentDay()}
-              granularities={['month', 'day']}
-              onChangeDates={(start, end, rangeMode) =>
-                onChange({
-                  ...estimate,
-                  timeFrame: { start, end, mode: rangeMode },
-                })
+            <EstimateField label={t('Period')} labelId={`${idPrefix}-period`}>
+              <ReportDateRangeControl
+                start={estimate.timeFrame.start}
+                end={estimate.timeFrame.end}
+                mode={estimate.timeFrame.mode}
+                allMonths={dateRangeBounds.allMonths}
+                earliestTransaction={dateRangeBounds.earliestTransaction}
+                latestTransaction={monthUtils.currentDay()}
+                granularities={['month', 'day']}
+                onChangeDates={(start, end, rangeMode) =>
+                  onChange({
+                    ...estimate,
+                    timeFrame: { start, end, mode: rangeMode },
+                  })
+                }
+              />
+            </EstimateField>
+            <EstimateField
+              label={
+                <ForecastFilterButton
+                  onApply={filter =>
+                    onChange({
+                      ...estimate,
+                      ...applyFilterUpdate(
+                        estimate.conditions ?? [],
+                        estimate.conditionsOp ?? 'and',
+                        filter,
+                      ),
+                    })
+                  }
+                />
               }
-            />
-            <FilterButton
-              compact={false}
-              hover={false}
-              onApply={(filter: ForecastFilterChange) =>
-                onChange({
-                  ...estimate,
-                  ...applyFilterUpdate(
-                    estimate.conditions ?? [],
-                    estimate.conditionsOp ?? 'and',
-                    filter,
-                  ),
-                })
-              }
-            />
+              groupLabel={t('Average filters')}
+            >
+              {estimate.conditions?.length ? (
+                <AppliedFilters
+                  style={INLINE_APPLIED_FILTERS_STYLE}
+                  conditions={estimate.conditions}
+                  conditionsOp={estimate.conditionsOp ?? 'and'}
+                  onUpdate={(oldFilter, newFilter) =>
+                    onChange({
+                      ...estimate,
+                      conditions: estimate.conditions?.map(filter =>
+                        filter === oldFilter ? newFilter : filter,
+                      ),
+                    })
+                  }
+                  onDelete={deleted =>
+                    onChange({
+                      ...estimate,
+                      conditions: estimate.conditions?.filter(
+                        filter => filter !== deleted,
+                      ),
+                    })
+                  }
+                  onConditionsOpChange={conditionsOp =>
+                    onChange({ ...estimate, conditionsOp })
+                  }
+                />
+              ) : (
+                <span style={{ color: theme.pageTextLight }}>
+                  <Trans>
+                    Uses all of this line's unscheduled transactions
+                  </Trans>
+                </span>
+              )}
+            </EstimateField>
+            {resolved?.average && (
+              <AverageSummary
+                monthlyAmount={resolved.monthlyAmount}
+                average={resolved.average}
+                formatDate={date => monthUtils.format(date, dateFormat)}
+                formatMonths={months =>
+                  new Intl.NumberFormat(language, {
+                    maximumFractionDigits: 1,
+                  }).format(months)
+                }
+                onShowTransactions={transactionIds =>
+                  void navigate('/accounts', {
+                    state: {
+                      goBack: true,
+                      filterConditions: [
+                        {
+                          customName: t('Average for {{line}}', {
+                            line: lineName,
+                          }),
+                          queryFilter: { id: { $oneof: transactionIds } },
+                        },
+                      ],
+                    },
+                  })
+                }
+              />
+            )}
           </>
         )}
       </View>
-      {mode === 'average' && estimate?.mode === 'average' && (
-        <AverageDetails
-          estimate={estimate}
-          resolved={resolved}
-          onChange={onChange}
-          formatDate={date => monthUtils.format(date, dateFormat)}
-          formatMonths={months =>
-            new Intl.NumberFormat(language, {
-              maximumFractionDigits: 1,
-            }).format(months)
-          }
-          onShowTransactions={transactionIds =>
-            void navigate('/accounts', {
-              state: {
-                goBack: true,
-                filterConditions: [
-                  {
-                    customName: t('Average for {{line}}', { line: lineName }),
-                    queryFilter: { id: { $oneof: transactionIds } },
-                  },
-                ],
-              },
-            })
-          }
-        />
-      )}
     </View>
   );
 }
 
-function AverageDetails({
-  estimate,
-  resolved,
-  onChange,
+/**
+ * One label/content row of the estimate settings grid. A non-text label (such
+ * as a button) needs `groupLabel` to name the content.
+ */
+function EstimateField({
+  label,
+  labelId,
+  htmlFor,
+  groupLabel,
+  children,
+}: {
+  label: ReactNode;
+  labelId?: string;
+  htmlFor?: string;
+  groupLabel?: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {typeof label !== 'string' ? (
+        label
+      ) : htmlFor ? (
+        <FormLabel
+          title={label}
+          htmlFor={htmlFor}
+          style={{ marginBottom: 0 }}
+        />
+      ) : (
+        <FormTextLabel title={label} id={labelId} style={{ marginBottom: 0 }} />
+      )}
+      <View
+        role="group"
+        aria-label={groupLabel}
+        aria-labelledby={htmlFor || groupLabel ? undefined : labelId}
+      >
+        <SpaceBetween gap={8}>{children}</SpaceBetween>
+      </View>
+    </>
+  );
+}
+
+function AverageSummary({
+  monthlyAmount,
+  average,
   formatDate,
   formatMonths,
   onShowTransactions,
 }: {
-  estimate: AverageEstimate;
-  resolved: ResolvedForecastUnscheduledEstimate | undefined;
-  onChange: (estimate: ForecastUnscheduledEstimate) => void;
+  monthlyAmount: number;
+  average: NonNullable<ResolvedForecastUnscheduledEstimate['average']>;
   formatDate: (date: string) => string;
   formatMonths: (months: number) => string;
   onShowTransactions: (transactionIds: string[]) => void;
 }) {
   const { t } = useTranslation();
-  const conditions = estimate.conditions ?? [];
-  const average = resolved?.average;
-  const transactionCount = average?.transactionIds.length ?? 0;
+  const transactionCount = average.transactionIds.length;
 
   return (
-    <>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 8,
-        }}
-      >
-        <span style={{ color: theme.pageTextLight }}>
-          <Trans>Average filters</Trans>:
+    <View style={{ gridColumn: 2 }}>
+      <SpaceBetween gap={8} style={{ color: theme.pageTextLight }}>
+        <span>
+          {average.months === 0 ? (
+            <Trans>No transactions in this range yet</Trans>
+          ) : (
+            <Trans count={average.months}>
+              <ForecastAmount amount={monthlyAmount} inline /> per month (total{' '}
+              <ForecastAmount amount={average.total} inline /> over{' '}
+              {{ months: formatMonths(average.months) }} months,{' '}
+              {{ startDate: formatDate(average.startDate) }} to{' '}
+              {{ endDate: formatDate(average.endDate) }})
+            </Trans>
+          )}
         </span>
-        {conditions.length ? (
-          <AppliedFilters
-            conditions={conditions}
-            conditionsOp={estimate.conditionsOp ?? 'and'}
-            onUpdate={(oldFilter, newFilter) =>
-              onChange({
-                ...estimate,
-                conditions: conditions.map(filter =>
-                  filter === oldFilter ? newFilter : filter,
-                ),
-              })
-            }
-            onDelete={deleted =>
-              onChange({
-                ...estimate,
-                conditions: conditions.filter(filter => filter !== deleted),
-              })
-            }
-            onConditionsOpChange={conditionsOp =>
-              onChange({ ...estimate, conditionsOp })
-            }
-          />
-        ) : (
-          <span style={{ color: theme.pageTextLight }}>
-            <Trans>Uses all of this line's unscheduled transactions</Trans>
-          </span>
-        )}
-      </View>
-      {average && (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 8,
-            color: theme.pageTextLight,
-          }}
-        >
-          <span>
-            {average.months === 0 ? (
-              <Trans>No transactions in this range yet</Trans>
-            ) : (
-              <Trans count={average.months}>
-                <ForecastAmount amount={resolved?.monthlyAmount ?? 0} /> per
-                month (total <ForecastAmount amount={average.total} /> over{' '}
-                {{ months: formatMonths(average.months) }} months,{' '}
-                {{ startDate: formatDate(average.startDate) }} to{' '}
-                {{ endDate: formatDate(average.endDate) }})
-              </Trans>
-            )}
-          </span>
-          <Tooltip
-            content={t('Save the widget first to keep unsaved changes.')}
+        <Tooltip content={t('Save the widget first to keep unsaved changes.')}>
+          <Button
+            variant="bare"
+            isDisabled={transactionCount === 0}
+            onPress={() => onShowTransactions(average.transactionIds)}
           >
-            <Button
-              variant="bare"
-              isDisabled={transactionCount === 0}
-              onPress={() => onShowTransactions(average.transactionIds)}
-            >
-              <Trans count={transactionCount}>
-                Show {{ count: transactionCount }} transactions
-              </Trans>
-            </Button>
-          </Tooltip>
-        </View>
-      )}
-    </>
+            <Trans count={transactionCount}>
+              Show {{ count: transactionCount }} transactions
+            </Trans>
+          </Button>
+        </Tooltip>
+      </SpaceBetween>
+    </View>
   );
 }

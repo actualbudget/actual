@@ -23,9 +23,9 @@ Tracking Budget files can also use **Tracking budget** as the forecast source. T
 Schedules usually cover regular income and bills, but not everyday shopping or one-off payments. Without them, a forecast can look better than your real future balance. Each forecast line can include an estimate for this unscheduled spending:
 
 1. Select **Compare lines** (or **Edit lines**) in the report header to open the line editor.
-2. Under **Unscheduled spending**, choose how the line estimates it:
+2. Each line has its own box. Its **Transactions** section holds the line's filters. Below it, in the **Unscheduled spending** section, select a **Method** button to choose how the line estimates it:
    - **Fixed monthly amount**: enter the amount you expect to spend each month, for example $800. Use a positive amount for extra income instead.
-   - **Average of past months**: pick the date range to average, using the same date picker as the report header. It starts with the last 6 months.
+   - **Average of past months**: under **Period**, pick the date range to average, using the same date picker as the report header. It starts with the last 6 months.
 3. Select **Save widget** to keep the setting for the dashboard widget.
 
 The monthly amount is spread evenly over each day of the month, starting today, so the current month only includes its remaining days. Days before today are never changed.
@@ -36,7 +36,7 @@ Actual adds up the line's posted transactions in the chosen date range and divid
 
 - **Live and Static ranges**: quick ranges such as **6 months** are **Live**, so a saved widget keeps averaging the most recent months. A range you pick by hand is **Static** and stays the same. Select **Live** or **Static** next to the date picker to switch.
 - **Partial months**: the range stops at today and does not start before the line's first transaction. A month that is only partly included counts by its share of days. For example, the first 15 days of a 30-day month count as half a month.
-- **Average filters**: use the **Filter** button next to the date picker to narrow the average further. For example, add **Payee is not** your employer to leave an unscheduled salary out, or **Category is** your groceries category to average only groceries. These filters apply on top of the line's own filters.
+- **Average filters**: use the **Filter** button below **Period** in the **Unscheduled spending** section to narrow the average further. For example, add **Payee is not** your employer to leave an unscheduled salary out, or **Category is** your groceries category to average only groceries. These filters apply on top of the line's own filters.
 
 The editor shows the monthly amount, the total, and the range it used. Select **Show transactions** to open the transaction list filtered to exactly the transactions in the average. Save the widget first if you have unsaved changes, because leaving the report discards them.
 
