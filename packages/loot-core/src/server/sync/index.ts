@@ -233,8 +233,12 @@ function fetchAll(table: string, ids: string[]) {
   return results;
 }
 
-// TODO make this type stricter.
-type DataMap = Map<string, unknown>;
+// A database row that messages were applied to. The columns depend on the
+// table, so they have to be checked before they are used.
+export type DataRow = { id: string; [column: string]: unknown };
+
+// The affected rows by table name, and then by row id
+export type DataMap = Map<string, Map<string, DataRow>>;
 
 function fetchData(idsPerTable: Record<string, string[]>): DataMap {
   const data: DataMap = new Map();
