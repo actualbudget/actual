@@ -477,21 +477,44 @@ export function isScheduleCategoryAction(
   );
 }
 
+// Whether the schedule's single category stands for everything its rule does
+// with the category. A rule that splits moves the category onto its splits,
+// and one with several or templated category actions has no single value, so
+// those are left to "Edit as rule".
+export function isScheduleCategoryEditable(
+  actions: RuleActionEntity[] | null | undefined,
+): boolean {
+  if (!actions) {
+    return true;
+  }
+  // The same test the rule engine uses to decide whether a rule splits
+  const splits = actions.some(
+    action =>
+      action.op === 'set-split-amount' ||
+      ('options' in action && (action.options?.splitIndex ?? 0) > 0),
+  );
+  const categoryActions = actions.filter(
+    action => action.op === 'set' && action.field === 'category',
+  );
+  return (
+    !splits &&
+    categoryActions.length <= 1 &&
+    categoryActions.every(isScheduleCategoryAction)
+  );
+}
+
+// The schedule's category, or null when it has none or the rule sets it in a
+// way a single category cannot show (see `isScheduleCategoryEditable`).
 export function getScheduleCategory(
   actions: RuleActionEntity[] | null | undefined,
 ): string | null {
+  if (!isScheduleCategoryEditable(actions)) {
+    return null;
+  }
   const action = actions?.find(isScheduleCategoryAction);
   return typeof action?.value === 'string' && action.value
     ? action.value
     : null;
-}
-
-// Splitting a transaction moves the category onto its splits, so a schedule
-// whose rule splits has no single category to edit.
-export function hasScheduleSplitActions(
-  actions: RuleActionEntity[] | null | undefined,
-): boolean {
-  return !!actions?.some(action => action.op === 'set-split-amount');
 }
 
 export function getNextDate(

@@ -15,7 +15,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
 import {
-  hasScheduleSplitActions,
+  isScheduleCategoryEditable,
   UPCOMING_LENGTH_PRESET_OPTIONS,
 } from '@actual-app/core/shared/schedules';
 import type {
@@ -134,8 +134,9 @@ export function ScheduleEditForm({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { isNarrowWidth } = useResponsive();
   const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
-  // A split moves the category onto its splits, which "Edit as rule" handles
-  const canSetCategory = !hasScheduleSplitActions(schedule._actions);
+  // Splits and rules that set the category more than once are edited with
+  // "Edit as rule" instead
+  const canSetCategory = isScheduleCategoryEditable(schedule._actions);
 
   return (
     <>
@@ -180,6 +181,7 @@ export function ScheduleEditForm({
             <GenericInput
               type="id"
               field="payee"
+              inputId="payee-field"
               value={fields.payee || ''}
               onChange={id =>
                 dispatch({ type: 'set-field', field: 'payee', value: id })
@@ -196,6 +198,7 @@ export function ScheduleEditForm({
             <GenericInput
               type="id"
               field="account"
+              inputId="account-field"
               value={fields.account || ''}
               onChange={id =>
                 dispatch({ type: 'set-field', field: 'account', value: id })
@@ -442,16 +445,17 @@ export function ScheduleEditForm({
                 </Trans>
               </Text>
             </FormField>
-            {canSetCategory && (
-              <FormField style={{ marginTop: 15 }}>
-                <FormLabel
-                  title={t('Set category')}
-                  id="category-label"
-                  htmlFor="category-field"
-                />
+            <FormField style={{ marginTop: 15 }}>
+              <FormLabel
+                title={t('Set category')}
+                id="category-label"
+                htmlFor="category-field"
+              />
+              {canSetCategory ? (
                 <GenericInput
                   type="id"
                   field="category"
+                  inputId="category-field"
                   value={fields.category || ''}
                   onChange={id =>
                     dispatch({
@@ -461,8 +465,20 @@ export function ScheduleEditForm({
                     })
                   }
                 />
-              </FormField>
-            )}
+              ) : !adding && schedule.rule ? (
+                // The rule sets the category in ways this field cannot show,
+                // so point to the rule editor where it is set
+                <Button
+                  id="category-field"
+                  onPress={() => onEditRule(schedule.rule)}
+                  style={{ justifyContent: 'flex-start' }}
+                >
+                  <Trans>(see rules)</Trans>
+                </Button>
+              ) : (
+                <Input id="category-field" value={t('(see rules)')} disabled />
+              )}
+            </FormField>
             <FormField style={{ marginTop: 15 }}>
               <View
                 style={{

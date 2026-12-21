@@ -1,3 +1,4 @@
+import { getScheduleCategory } from '@actual-app/core/shared/schedules';
 import type { ScheduleEntity } from '@actual-app/core/types/models';
 
 import {
@@ -46,7 +47,10 @@ const categoryNames = new Map([
 const names = {
   payeeName: (id: string) => payeeNames.get(id),
   accountName: (id: string) => accountNames.get(id),
-  categoryName: (id: string | null) => (id ? categoryNames.get(id) : undefined),
+  categoryLabel: (s: ScheduleEntity) => {
+    const id = getScheduleCategory(s._actions);
+    return id ? categoryNames.get(id) : undefined;
+  },
 };
 
 // Already in the backend's default order: not completed first, then by date.

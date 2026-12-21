@@ -1,4 +1,3 @@
-import { getScheduleCategory } from '@actual-app/core/shared/schedules';
 import type { ScheduleEntity } from '@actual-app/core/types/models';
 
 const SORT_COLUMNS = ['name', 'payee', 'account', 'category', 'date'] as const;
@@ -51,11 +50,11 @@ const nameCollator = new Intl.Collator(undefined, {
   numeric: true,
 });
 
-/** Looks up the payee, account and category names the table shows. */
+/** Looks up the payee, account and category labels the table shows. */
 export type ScheduleNameLookup = {
   payeeName: (id: ScheduleEntity['_payee']) => string | undefined;
   accountName: (id: ScheduleEntity['_account']) => string | undefined;
-  categoryName: (id: string | null) => string | undefined;
+  categoryLabel: (schedule: ScheduleEntity) => string | undefined;
 };
 
 function sortValue(
@@ -71,7 +70,7 @@ function sortValue(
     case 'account':
       return names.accountName(schedule._account);
     case 'category':
-      return names.categoryName(getScheduleCategory(schedule._actions));
+      return names.categoryLabel(schedule);
     case 'date':
       return schedule.next_date;
     default:

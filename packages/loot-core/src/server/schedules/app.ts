@@ -34,8 +34,8 @@ import {
   getNextDateAfter,
   getScheduledAmount,
   getStatus,
-  hasScheduleSplitActions,
   isScheduleCategoryAction,
+  isScheduleCategoryEditable,
   recurConfigToRSchedule,
 } from '#shared/schedules';
 import type {
@@ -188,36 +188,29 @@ export function updateCategoryAction(
   if (category === undefined) {
     return null;
   }
-  if (category != null && hasScheduleSplitActions(actions)) {
-    throw new Error('Cannot set the category of a schedule that splits');
+  if (!isScheduleCategoryEditable(actions)) {
+    throw new Error(
+      'Cannot set the category of a schedule whose rule splits or sets it more than once',
+    );
   }
 
+  // There is at most one category action, as checked above
   const index = actions.findIndex(isScheduleCategoryAction);
   if (index === -1) {
     return category == null
       ? null
       : [...actions, { op: 'set', field: 'category', value: category }];
   }
-
-  // Keep only one category action: a later one would override the first
-  const updated = actions
-    .map((action, i): RuleActionEntity =>
-      i === index &&
-      category != null &&
-      isScheduleCategoryAction(action) &&
-      action.value !== category
-        ? { ...action, value: category }
-        : action,
-    )
-    .filter(
-      (action, i) =>
-        !isScheduleCategoryAction(action) || (i === index && category != null),
-    );
-
-  const changed =
-    updated.length !== actions.length ||
-    updated.some((action, i) => action !== actions[i]);
-  return changed ? updated : null;
+  if (category == null) {
+    return actions.filter((_, i) => i !== index);
+  }
+  const action = actions[index];
+  if (!isScheduleCategoryAction(action) || action.value === category) {
+    return null;
+  }
+  return actions.map((a, i): RuleActionEntity =>
+    i === index ? { ...action, value: category } : a,
+  );
 }
 
 export async function getRuleForSchedule(id: string | null): Promise<Rule> {

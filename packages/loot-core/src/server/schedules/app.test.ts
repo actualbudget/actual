@@ -14,8 +14,16 @@ import {
 } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
-import { getNextDate } from '#shared/schedules';
-import type { RecurConfig, RuleConditionEntity } from '#types/models';
+import {
+  getNextDate,
+  getScheduleCategory,
+  isScheduleCategoryEditable,
+} from '#shared/schedules';
+import type {
+  RecurConfig,
+  RuleActionEntity,
+  RuleConditionEntity,
+} from '#types/models';
 import type { ServerEvents } from '#types/server-events';
 
 import {
@@ -1640,37 +1648,73 @@ describe('schedule app', () => {
         }
       });
 
-      it('leaves templated, split and other actions alone', () => {
+      it('keeps the other actions of the rule', () => {
         const actions = [
           { op: 'link-schedule' as const, value: 's1' },
-          {
-            op: 'set' as const,
-            field: 'category',
-            value: null,
-            options: { template: '{{notes}}' },
-          },
           { op: 'set' as const, field: 'notes', value: 'rent' },
         ];
 
         expect(updateCategoryAction(actions, undefined)).toBeNull();
         expect(updateCategoryAction(actions, null)).toBeNull();
-        expect(updateCategoryAction(actions, 'c1')).toEqual([
+        const withCategory = updateCategoryAction(actions, 'c1');
+        expect(withCategory).toEqual([
           ...actions,
           { op: 'set', field: 'category', value: 'c1' },
         ]);
+        expect(updateCategoryAction(withCategory!, 'c1')).toBeNull();
+        expect(updateCategoryAction(withCategory!, 'c2')).toEqual([
+          ...actions,
+          { op: 'set', field: 'category', value: 'c2' },
+        ]);
+        expect(updateCategoryAction(withCategory!, null)).toEqual(actions);
+      });
 
-        expect(() =>
-          updateCategoryAction(
-            [
-              {
-                op: 'set-split-amount',
-                value: 100,
-                options: { splitIndex: 1, method: 'fixed-amount' },
-              },
-            ],
-            'c1',
-          ),
-        ).toThrow(/splits/);
+      it('refuses rules a single category cannot show', () => {
+        const link = { op: 'link-schedule' as const, value: 's1' };
+        const rules: RuleActionEntity[][] = [
+          // Two category actions: the rule applies the last one
+          [
+            link,
+            { op: 'set', field: 'category', value: 'c1' },
+            { op: 'set', field: 'category', value: 'c2' },
+          ],
+          // A templated category
+          [
+            link,
+            {
+              op: 'set',
+              field: 'category',
+              value: null,
+              options: { template: '{{notes}}' },
+            },
+          ],
+          // Splits, with or without a split amount
+          [
+            link,
+            {
+              op: 'set-split-amount',
+              value: 100,
+              options: { splitIndex: 1, method: 'fixed-amount' },
+            },
+          ],
+          [
+            link,
+            {
+              op: 'set',
+              field: 'category',
+              value: 'c1',
+              options: { splitIndex: 1 },
+            },
+          ],
+        ];
+
+        for (const actions of rules) {
+          expect(isScheduleCategoryEditable(actions)).toBe(false);
+          expect(getScheduleCategory(actions)).toBeNull();
+          expect(updateCategoryAction(actions, undefined)).toBeNull();
+          expect(() => updateCategoryAction(actions, 'c1')).toThrow();
+          expect(() => updateCategoryAction(actions, null)).toThrow();
+        }
       });
     });
 

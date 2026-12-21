@@ -15,7 +15,7 @@ import { getNormalisedString } from '@actual-app/core/shared/normalisation';
 import {
   getScheduleCategory,
   getScheduledAmount,
-  hasScheduleSplitActions,
+  isScheduleCategoryEditable,
 } from '@actual-app/core/shared/schedules';
 import type { ScheduleStatuses } from '@actual-app/core/shared/schedules';
 import type { ScheduleEntity } from '@actual-app/core/types/models';
@@ -164,23 +164,24 @@ export function ScheduleAmountCell({
 
 function ScheduleCategoryField({
   schedule,
-  categoryName,
+  categoryLabel,
 }: {
   schedule: ScheduleEntity;
-  categoryName: (id: string | null) => string | undefined;
+  categoryLabel: (schedule: ScheduleEntity) => string | undefined;
 }) {
   const { t } = useTranslation();
-  const name = hasScheduleSplitActions(schedule._actions)
-    ? t('Split')
-    : categoryName(getScheduleCategory(schedule._actions));
+  const label = categoryLabel(schedule);
+  // "(see rules)" is a pointer rather than a category, so it is subdued too
+  const isSubdued =
+    label == null || !isScheduleCategoryEditable(schedule._actions);
 
   return (
     <Field width="flex" name="category">
       <Text
-        style={name == null ? { color: theme.pageTextSubdued } : null}
-        title={name ?? t('None')}
+        style={isSubdued ? { color: theme.pageTextSubdued } : null}
+        title={label ?? t('None')}
       >
-        {name ?? t('None')}
+        {label ?? t('None')}
       </Text>
     </Field>
   );
@@ -193,11 +194,11 @@ function ScheduleRow({
   minimal,
   statuses,
   dateFormat,
-  categoryName,
+  categoryLabel,
 }: {
   schedule: ScheduleEntity;
   dateFormat: string;
-  categoryName: (id: string | null) => string | undefined;
+  categoryLabel: (schedule: ScheduleEntity) => string | undefined;
 } & Pick<
   SchedulesTableProps,
   'onSelect' | 'onAction' | 'minimal' | 'statuses'
@@ -283,7 +284,7 @@ function ScheduleRow({
       {!minimal && (
         <ScheduleCategoryField
           schedule={schedule}
-          categoryName={categoryName}
+          categoryLabel={categoryLabel}
         />
       )}
       <Field width={110} name="date">
@@ -360,14 +361,21 @@ export function SchedulesTable({
   const { data: payees } = usePayees();
   const { data: accounts = [] } = useAccounts();
   const { data: categoryData } = useCategories();
-  // Stable between renders, as the filter below is memoized on it
-  const categoryName = useMemo(() => {
+  // The category the table shows, filters and sorts on. Rules that split or
+  // set the category more than once show "(see rules)". Stable between
+  // renders, as the filter below is memoized on it.
+  const categoryLabel = useMemo(() => {
     const categoriesById = new Map(
       (categoryData?.list ?? []).map(c => [c.id, c.name]),
     );
-    return (id: string | null): string | undefined =>
-      id == null ? undefined : categoriesById.get(id);
-  }, [categoryData]);
+    return (schedule: ScheduleEntity): string | undefined => {
+      if (!isScheduleCategoryEditable(schedule._actions)) {
+        return t('(see rules)');
+      }
+      const id = getScheduleCategory(schedule._actions);
+      return id == null ? undefined : categoriesById.get(id);
+    };
+  }, [categoryData, t]);
 
   // Only the full schedules page offers sorting; the minimal table used for
   // linking schedules keeps the default date order.
@@ -406,7 +414,7 @@ export function SchedulesTable({
     return schedules.filter(schedule => {
       const payee = payees.find(p => schedule._payee === p.id);
       const account = accounts.find(a => schedule._account === a.id);
-      const category = categoryName(getScheduleCategory(schedule._actions));
+      const category = categoryLabel(schedule);
       const amount = getScheduledAmount(schedule._amount);
       let amountStr = '';
       if (schedule._amountOp === 'isbetween') {
@@ -433,7 +441,7 @@ export function SchedulesTable({
   }, [
     payees,
     accounts,
-    categoryName,
+    categoryLabel,
     schedules,
     filter,
     statuses,
@@ -446,7 +454,7 @@ export function SchedulesTable({
   const sortedSchedules = sortSchedules(filteredSchedules, sort, {
     payeeName: id => payeesById.get(id),
     accountName: id => accountsById.get(id),
-    categoryName,
+    categoryLabel,
   });
 
   const items = getTableItems(sortedSchedules, allowCompleted, showCompleted);
@@ -480,7 +488,14 @@ export function SchedulesTable({
     return (
       <ScheduleRow
         schedule={item as ScheduleEntity}
-        {...{ statuses, dateFormat, onSelect, onAction, minimal, categoryName }}
+        {...{
+          statuses,
+          dateFormat,
+          onSelect,
+          onAction,
+          minimal,
+          categoryLabel,
+        }}
       />
     );
   }

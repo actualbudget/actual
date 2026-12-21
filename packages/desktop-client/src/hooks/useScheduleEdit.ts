@@ -8,6 +8,7 @@ import {
   getScheduleCategory,
   getScheduledAmount,
   isScheduleCategoryAction,
+  isScheduleCategoryEditable,
 } from '@actual-app/core/shared/schedules';
 import type {
   RecurConfig,
@@ -105,9 +106,9 @@ function createScheduleEditReducer(useGetScheduledAmount: boolean = false) {
         // action too, but one the form edits, so it is not custom.
         const conds = extractScheduleConds(schedule._conditions);
         const condsSet = new Set(Object.values(conds));
-        const categoryAction = schedule._actions?.find(
-          isScheduleCategoryAction,
-        );
+        const categoryAction = isScheduleCategoryEditable(schedule._actions)
+          ? schedule._actions?.find(isScheduleCategoryAction)
+          : undefined;
         const isCustom = !!(
           schedule._conditions?.find(c => !condsSet.has(c)) ||
           schedule._actions?.find(
