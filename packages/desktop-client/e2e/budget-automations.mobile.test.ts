@@ -98,5 +98,7 @@ test.describe('Mobile budget automations', () => {
 
     await automationsModal.getByRole('button', { name: 'Cancel' }).click();
     await expect(automationsModal).toBeHidden();
+    await navigation.navbar.getByRole('link', { name: 'Accounts' }).click();
+    await expect(page).toHaveURL(/\/accounts$/);
   });
 });

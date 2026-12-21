@@ -51,6 +51,19 @@ test.describe('Mobile Reports', () => {
     await expect(showTransactions.or(errorFallback).first()).toBeVisible();
     await expect(errorFallback).not.toBeVisible();
 
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { bottom: 34 },
+    });
+    await page
+      .getByRole('button', { name: 'January 31, 2017' })
+      .click({ trial: true });
+    await showTransactions.click({ trial: true });
+    expect(
+      await showTransactions.evaluate(
+        el => window.innerHeight - el.getBoundingClientRect().bottom,
+      ),
+    ).toBeGreaterThanOrEqual(34);
     await showTransactions.click();
 
     const transactionList = page.getByLabel('Transaction list');

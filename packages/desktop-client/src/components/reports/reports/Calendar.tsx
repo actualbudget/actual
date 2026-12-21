@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
-import { animated, config, useSpring } from 'react-spring';
+import { config, useSpring } from 'react-spring';
 
 import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
@@ -33,6 +33,7 @@ import { format as formatDate, parseISO } from 'date-fns';
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { FinancialText } from '#components/FinancialText';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { MobileBottomDrawer } from '#components/mobile/MobileBottomDrawer';
 import { TransactionList as TransactionListMobile } from '#components/mobile/transactions/TransactionList';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -542,6 +543,13 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
         )
       }
       padding={0}
+      style={
+        isNarrowWidth
+          ? {
+              paddingBottom: `calc(${CHEVRON_HEIGHT}px + env(safe-area-inset-bottom))`,
+            }
+          : undefined
+      }
     >
       <View style={{ minHeight: !isNarrowWidth ? '120px' : 'unset' }}>
         <Header
@@ -698,19 +706,12 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                   />
                 </SplitsExpandedProvider>
               ) : (
-                <animated.div
+                <MobileBottomDrawer
                   {...bind()}
                   style={{
                     y,
-                    touchAction: 'pan-x',
-                    backgroundColor: theme.mobileNavBackground,
-                    borderTop: `1px solid ${theme.menuBorder}`,
-                    ...styles.shadow,
                     height: totalHeight + CHEVRON_HEIGHT,
-                    width: '100%',
-                    position: 'fixed',
-                    zIndex: 100,
-                    bottom: 0,
+                    boxSizing: 'content-box',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
@@ -725,7 +726,8 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                     }
                     className={css({
                       color: theme.pageTextSubdued,
-                      height: 42,
+                      height: CHEVRON_HEIGHT,
+                      flexShrink: 0,
                       '&[data-pressed]': { backgroundColor: 'transparent' },
                     })}
                   >
@@ -759,7 +761,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                       />
                     </DisplayPayeeProvider>
                   </View>
-                </animated.div>
+                </MobileBottomDrawer>
               )}
             </View>
           </SchedulesProvider>

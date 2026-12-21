@@ -380,15 +380,15 @@ export function Notifications({ style }: { style?: CSSProperties }) {
     .slice(-MAX_VISIBLE_NOTIFICATIONS)
     .reverse();
 
-  // A custom inset is measured from the bottom of the screen by whatever the
-  // toast has to clear (the mobile nav bar, the floating action bar). Those
-  // sit at the screen edge themselves, so the safe area is not added on top
-  // of it, but a small inset (the collapsed nav bar) must not drop the toast
-  // below where it would be with nothing to clear.
+  // The navigation drawer sits above the safe area, whereas the floating
+  // transaction bar measures its offset from the screen edge.
   const defaultBottom = 'calc(20px + env(safe-area-inset-bottom))';
-  const bottom = notificationInset?.bottom
-    ? `max(${notificationInset.bottom}px, ${defaultBottom})`
-    : defaultBottom;
+  let bottom = defaultBottom;
+  if (notificationInset?.bottom) {
+    bottom = notificationInset.aboveSafeArea
+      ? `calc(${notificationInset.bottom}px + env(safe-area-inset-bottom))`
+      : `max(${notificationInset.bottom}px, ${defaultBottom})`;
+  }
 
   return (
     <View
