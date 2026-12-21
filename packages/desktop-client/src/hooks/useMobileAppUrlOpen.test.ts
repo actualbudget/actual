@@ -8,11 +8,12 @@ describe('parseAsHttps', () => {
     expect(url?.search).toBe('?token=abc');
   });
 
-  it('keeps the path of a URL without a host', () => {
-    expect(parseAsHttps('actualbudget:/openid-cb?token=abc')?.pathname).toBe(
-      '/openid-cb',
-    );
-  });
+  it.each(['actualbudget:/openid-cb', 'actualbudget:///openid-cb'])(
+    'keeps the path of a URL without a host: %s',
+    url => {
+      expect(parseAsHttps(`${url}?token=abc`)?.pathname).toBe('/openid-cb');
+    },
+  );
 
   it('returns null for a host that https does not allow', () => {
     expect(parseAsHttps('actualbudget://local%host/openid-cb')).toBeNull();
