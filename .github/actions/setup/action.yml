@@ -57,6 +57,17 @@ runs:
       shell: bash
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
+    # On Depot, a pull request from a fork finds master's cache entries by
+    # exact key (the yarn cache above hits), but the lage restore-keys prefix
+    # below finds nothing until the PR has saved an entry of its own. So first
+    # restore the entry that master saved for the PR's base commit, by its
+    # exact key. The next step then restores the PR's own entry on top.
+    - name: Restore Lage cache from base branch
+      uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+      if: ${{ inputs.cache == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      with:
+        path: ${{ format('{0}/node_modules/.cache/lage', inputs.working-directory) }}
+        key: lage-v3-${{ runner.os }}-${{ github.job }}-${{ github.event.pull_request.base.sha }}
     - name: Cache Lage
       uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
       if: ${{ inputs.cache == 'true' }}
