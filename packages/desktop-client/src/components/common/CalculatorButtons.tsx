@@ -6,8 +6,17 @@ import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { getNumberFormat } from '@actual-app/core/shared/util';
+import { css } from '@emotion/css';
 
 import { hapticKeyPress } from '#util/haptics';
+
+// Keys are 6px apart. A key's hit area reaches halfway into the gaps around
+// it, so a tap between two keys presses the nearer one.
+export const keyHitAreaClassName = css({
+  position: 'relative',
+  overflow: 'visible',
+  '&::after': { content: '""', position: 'absolute', inset: -3 },
+});
 
 export function CalculatorButtons({
   inputRef,
@@ -293,6 +302,7 @@ function CalculatorButton({
       variant="normal"
       // Every key here can be typed into the input, so Tab skips them
       excludeFromTabOrder
+      className={keyHitAreaClassName}
       onPointerDown={e => {
         e.preventDefault();
         onInteractionStart?.();

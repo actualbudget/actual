@@ -385,7 +385,7 @@ This release speeds up transaction editing, makes syncing more resilient to vers
 - Improves bank file imports, fixing accented letters (like é or ü) showing up garbled and supporting more CSV formats
 - Experimental: Adds a [redesigned sidebar](./experimental/redesigned-sidebar.md), based on the winning entry from the [sidenav design competition](../blog/sidenav-design-winner), that lets you organise accounts into groups, reorder them by drag and drop, and search them
 - Experimental: Adds income streams, a yearly cashflow chart, custom stocks/bonds/cash mixes and much more to the [Monte Carlo analysis report](./reports/monte-carlo-analysis.md)
-- Experimental: Adds an option to show transfers in the spent view of the [Sankey report](./experimental/sankey-report.md)
+- Experimental: Adds an option to show transfers in the spent view of the [Sankey report](./reports/sankey-report.md)
 
 **Docker Tag: 26.10.0**
 
