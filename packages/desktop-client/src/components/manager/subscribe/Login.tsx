@@ -134,6 +134,8 @@ function OpenIdLogin({ setError }) {
   }
 
   useEffect(() => {
+    // The user may switch to another login method while the check is running.
+    let isActive = true;
     async function loadFirstLoginState() {
       const created = await send('owner-created');
       setWarnMasterCreation(!created);
@@ -143,7 +145,7 @@ function OpenIdLogin({ setError }) {
       // Only the login that creates the owner can need the server password.
       const result = await send('subscribe-needs-bootstrap');
       if ('error' in result) {
-        throw new Error(result.error);
+        throw new Error(result.error, { cause: 'bootstrap' });
       }
       return Boolean(result.firstOpenIdLoginNeedsPassword);
     }
@@ -151,14 +153,25 @@ function OpenIdLogin({ setError }) {
     // button retries the check instead of signing in.
     loadFirstLoginState().then(
       needsPassword => {
-        setAskForPassword(needsPassword);
-        setFirstLoginCheck('done');
+        if (isActive) {
+          setAskForPassword(needsPassword);
+          setFirstLoginCheck('done');
+        }
       },
-      () => {
-        setError('network-failure');
-        setFirstLoginCheck('failed');
+      (error: Error) => {
+        if (isActive) {
+          // Errors the server check reports keep their code; anything else
+          // is a request that never completed.
+          setError(
+            error.cause === 'bootstrap' ? error.message : 'network-failure',
+          );
+          setFirstLoginCheck('failed');
+        }
       },
     );
+    return () => {
+      isActive = false;
+    };
   }, [firstLoginCheckAttempt, setError]);
 
   async function onSubmitOpenId() {
@@ -391,6 +404,10 @@ export function Login() {
         return t('Invalid password');
       case 'network-failure':
         return t('Unable to contact the server');
+      case 'parse-failure':
+        return t('The server sent a response that could not be read.');
+      case 'get-server-failure':
+        return t('The server address is not valid.');
       case 'internal-error':
         return t('Internal error');
       case 'openid-provider-unreachable':
