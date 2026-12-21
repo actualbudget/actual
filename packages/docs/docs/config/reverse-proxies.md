@@ -44,7 +44,7 @@ Whichever way you choose, do the following first, while the login page still pro
 - Set your server password in Actual, and do so before you turn on OpenID. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server. A server that was started with OpenID already turned on has no password to set, so the next step is what protects it.
 - If OpenID is turned on or you plan to turn it on, sign in to Actual with OpenID once yourself. The first person to do so [becomes the server owner](oauth-auth.md#after-setup).
 
-Without the login page, your server password is what protects Actual. Anyone who knows it can still sign in with it after you set up OpenID, so choose a strong one.
+Without the login page, your server password is what protects Actual. Anyone who knows it can still sign in with it after you set up OpenID, so choose a strong one. The exception is a server where OpenID is the only allowed way to sign in ([`ACTUAL_OPENID_ENFORCE`](oauth-auth.md#environment-variables)), which does not accept the password.
 
 If your reverse proxy signs you in to Actual by adding the password to each request ([HTTP header authentication](../advanced/http-header-auth.md)), make sure it does not add the password to requests that skip the login page. Otherwise anyone who can reach the server is signed in without a password.
 :::
