@@ -10,8 +10,10 @@
  * unreadable ("opaque") reply whenever anything answers at all.
  *
  * ponytail: the web app is cross-origin isolated, which makes the browser
- * block that reply too, so this is always false there. It works in the mobile
- * apps, which are not isolated and are where a login page cannot be passed.
+ * block that reply too unless the server opts in with a
+ * `Cross-Origin-Resource-Policy` header, so callers must not ask there. It
+ * works in the mobile apps, which are not isolated and are where a login page
+ * cannot be passed.
  */
 // How long finding out about a login page may hold up the error it explains.
 const DETECTION_TIMEOUT_MS = 10_000;
