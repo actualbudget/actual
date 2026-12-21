@@ -9,7 +9,7 @@ As always, if you need any help or want something clarified, jump into the Disco
 
 ### Expectations
 
-For smaller improvements or features - feel free to submit a PR or an issue if you don't have the necessary skills to build it yourself. For larger features we would recommend first opening an issue to discuss it with the team.
+If you want to work on an improvement or feature - big or small - just submit a PR. If you don't have the necessary skills to build it yourself, open an issue instead.
 
 We aren't going to take every single little change. Don't be offended if we close your PR. In order for the project to stay healthy, we need to guard our bandwidth and also only take changes that align with Actual.
 
@@ -94,7 +94,7 @@ Existing issues are a good place to start, especially if you want to contribute 
 
 Okay, so you have an idea for something that you think would be great in Actual Budget, but how do you pitch it to the community so that all your hard work is not wasted?
 
-If the feature is relatively small, feel free to start the discussion by opening a PR. However, if you want to work on a larger change/feature, please open an issue or comment on an existing issue for the feature first. This lets the maintainers make sure your approach fits well both with the technical and ideological architecture of the project.
+Start the discussion by opening a PR, whether the change is small or large. There is no need to ask for permission or to be assigned first. The maintainers will discuss the approach with you on the PR to make sure it fits well both with the technical and ideological architecture of the project.
 
 ### Submitting a Pull Request
 

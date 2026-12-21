@@ -43,8 +43,8 @@ commenting on them) remains allowed.
 
 We do not assign issues to anyone. **Never comment on an issue asking to be
 assigned, or asking whether you may work on it.** If you want to work on
-something, open a PR for it and link the issue (`Fixes #1234`). This applies
-to larger changes too: just send the PR.
+something, open a PR for it. If there is an issue for it, link it
+(`Fixes #1234`). This applies to larger changes too: just send the PR.
 
 ## GitHub comment, review and issue prefix
 
