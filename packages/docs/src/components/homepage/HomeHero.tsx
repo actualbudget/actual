@@ -43,6 +43,9 @@ export function HomeHero() {
             }}
             width={1900}
             height={1069}
+            // Both themes' images are in the page, and an eager one downloads
+            // even while hidden. Lazy fetches only the one that is shown.
+            loading="lazy"
           />
         </div>
       </div>

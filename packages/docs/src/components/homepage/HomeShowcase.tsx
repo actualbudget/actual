@@ -23,7 +23,7 @@ type FeatureProps = {
 export function HomeShowcase() {
   return (
     // The navbar's "Features" link points at this id.
-    <div id="features">
+    <div id="features" className={styles.anchorTarget}>
       <Feature title="Budget with the money you actually have">
         <p>
           Actual uses envelope budgeting. You divide the money that is already

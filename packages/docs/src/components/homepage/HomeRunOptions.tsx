@@ -67,7 +67,10 @@ const options: RunOption[] = [
 
 export function HomeRunOptions() {
   return (
-    <section id="run" className={`${styles.section} ${styles.run}`}>
+    <section
+      id="run"
+      className={`${styles.section} ${styles.run} ${styles.anchorTarget}`}
+    >
       <div className={styles.shell}>
         <div className={styles.intro}>
           <h2 className={styles.introTitle}>Three ways to run it</h2>

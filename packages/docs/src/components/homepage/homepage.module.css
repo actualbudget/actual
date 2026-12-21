@@ -12,6 +12,11 @@
   padding-block: clamp(3.5rem, 8vw, 6rem);
 }
 
+/* Targets of in-page links stop below the sticky navbar, not under it. */
+.anchorTarget {
+  scroll-margin-top: var(--ifm-navbar-height);
+}
+
 /* Buttons */
 
 .button {
