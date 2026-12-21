@@ -961,6 +961,58 @@ describe('Account sync', () => {
     expect(getCleared(transactions, 'split-parent')).toBe(1);
   });
 
+  test('reconcile queues a split parent only once when the import also matches it', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -1000, payee_name: 'Shop', cleared: true },
+      { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+      { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+    expect(result.updated.filter(id => id === 'split-parent')).toHaveLength(1);
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-parent')).toBe(1);
+  });
+
+  test('reconcile uses the last queued cleared value of a child', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+    await db.updateTransaction({ id: 'split-child-1', imported_id: 'child-1' });
+    await db.updateTransaction({ id: 'split-child-2', imported_id: 'child-2' });
+
+    await reconcileTransactions(id, [
+      {
+        date: '2024-04-06',
+        amount: -299,
+        payee_name: 'Shop',
+        imported_id: 'child-1',
+        cleared: true,
+      },
+      {
+        date: '2024-04-06',
+        amount: -299,
+        payee_name: 'Other shop',
+        imported_id: 'child-1',
+        cleared: false,
+      },
+      {
+        date: '2024-04-06',
+        amount: -701,
+        payee_name: 'Shop',
+        imported_id: 'child-2',
+        cleared: true,
+      },
+    ]);
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-1')).toBe(0);
+    expect(getCleared(transactions, 'split-parent')).toBe(0);
+  });
+
   test('reconcile does not clear a split parent in the import preview', async () => {
     const { id } = await prepareDatabase();
     await insertUnclearedSplit(id);

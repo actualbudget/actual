@@ -795,27 +795,38 @@ export async function reconcileTransactions(
   // An import can match the children of a split one by one. Once all of a
   // split's children are cleared, mark the parent as cleared too, so the
   // split doesn't show as uncleared.
-  for (const parentId of parentsOfClearedChildren) {
-    const parent = await db.first<Pick<db.DbViewTransaction, 'cleared'>>(
-      'SELECT cleared FROM v_transactions WHERE id = ?',
-      [parentId],
-    );
-    if (!parent || parent.cleared) {
-      continue;
+  if (parentsOfClearedChildren.size > 0) {
+    // The cleared value each transaction ends up with once the queued
+    // updates are applied in order
+    const queuedCleared = new Map<string, boolean>();
+    for (const update of updated) {
+      if ('cleared' in update) {
+        queuedCleared.set(update.id, Boolean(update.cleared));
+      }
     }
 
-    const children = await db.all<Pick<db.DbViewTransaction, 'id' | 'cleared'>>(
-      'SELECT id, cleared FROM v_transactions WHERE parent_id = ?',
-      [parentId],
-    );
-    const allChildrenCleared = children.every(
-      child =>
-        child.cleared ||
-        updated.some(update => update.id === child.id && update.cleared),
-    );
+    for (const parentId of parentsOfClearedChildren) {
+      const parent = await db.first<Pick<db.DbViewTransaction, 'cleared'>>(
+        'SELECT cleared FROM v_transactions WHERE id = ?',
+        [parentId],
+      );
+      if (!parent || (queuedCleared.get(parentId) ?? Boolean(parent.cleared))) {
+        continue;
+      }
 
-    if (children.length > 0 && allChildrenCleared) {
-      updated.push({ id: parentId, cleared: true });
+      const children = await db.all<
+        Pick<db.DbViewTransaction, 'id' | 'cleared'>
+      >('SELECT id, cleared FROM v_transactions WHERE parent_id = ?', [
+        parentId,
+      ]);
+      const allChildrenCleared = children.every(
+        child => queuedCleared.get(child.id) ?? Boolean(child.cleared),
+      );
+
+      if (children.length > 0 && allChildrenCleared) {
+        updated.push({ id: parentId, cleared: true });
+        queuedCleared.set(parentId, true);
+      }
     }
   }
 
