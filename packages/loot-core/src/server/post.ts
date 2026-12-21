@@ -224,9 +224,6 @@ export async function postBinary(url, data, headers) {
       body: Platform.isBrowser ? data : Buffer.from(data),
       headers: {
         'Content-Type': 'application/actual-sync',
-        ...(!Platform.isBrowser && !Platform.isElectron
-          ? { Connection: 'close' }
-          : {}),
         ...headers,
       },
     });

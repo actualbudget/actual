@@ -13,7 +13,11 @@ vi.unmock('#server/post');
 // The test runner resolves #shared/platform to Electron by default.
 // oxlint-disable-next-line no-restricted-imports
 vi.mock('#shared/platform', () => import('../shared/platform.api'));
-vi.mock('#platform/server/fetch', () => ({ fetch: globalThis.fetch }));
+vi.mock(
+  '#platform/server/fetch',
+  // oxlint-disable-next-line no-restricted-imports
+  () => import('../platform/server/fetch/index.api'),
+);
 
 it('closes the Node API sync socket before it can go stale between batches', async () => {
   const closed = vi.fn();
