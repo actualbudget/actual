@@ -1,7 +1,7 @@
 import { keyframes } from '@emotion/css';
 
 import { theme } from './theme';
-import { tokens } from './tokens';
+import { nonNarrowStyles } from './tokens';
 
 // oxlint-disable-next-line typescript/no-explicit-any
 export type CSSProperties = Record<string, any>;
@@ -70,23 +70,23 @@ export const styles: CSSProperties = {
       minHeight: 700, // ensure we can scroll on small screens
     },
     paddingTop: 8, // height of the titlebar
-    [`@media (min-width: ${tokens.breakpoint_small})`]: {
+    ...nonNarrowStyles({
       paddingTop: 36,
-    },
+    }),
   },
   pageContent: {
     paddingLeft: 2,
     paddingRight: 2,
-    [`@media (min-width: ${tokens.breakpoint_small})`]: {
+    ...nonNarrowStyles({
       paddingLeft: 20,
       paddingRight: 20,
-    },
+    }),
   },
   settingsPageContent: {
     padding: 20,
-    [`@media (min-width: ${tokens.breakpoint_small})`]: {
+    ...nonNarrowStyles({
       padding: 'inherit',
-    },
+    }),
   },
   staticText: {
     cursor: 'default',

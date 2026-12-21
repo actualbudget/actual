@@ -18,6 +18,7 @@ import * as appSlice from './app/appSlice';
 import { AuthProvider } from './auth/AuthProvider';
 import * as budgetfilesSlice from './budgetfiles/budgetfilesSlice';
 import { App } from './components/App';
+import { NativeLayoutProvider } from './components/NativeLayoutProvider';
 import { ServerProvider } from './components/ServerContext';
 import * as modalsSlice from './modals/modalsSlice';
 import * as notificationsSlice from './notifications/notificationsSlice';
@@ -98,7 +99,9 @@ root.render(
     <Provider store={store}>
       <ServerProvider>
         <AuthProvider>
-          <App />
+          <NativeLayoutProvider>
+            <App />
+          </NativeLayoutProvider>
         </AuthProvider>
       </ServerProvider>
     </Provider>

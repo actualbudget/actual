@@ -23,12 +23,12 @@ Currently, Actual comes with the following built-in widgets and reports:
 - [Custom Reports](./custom-reports.md)
 - [Crossover Point](#crossover-point)
 - [Monte Carlo Analysis](./monte-carlo-analysis.md)
+- [Sankey report](./sankey-report.md)
 
 The following are available as experimental features:
 
 - [Budget Analysis report](../experimental/budget-analysis-report.md)
 - [Balance Forecast report](../experimental/balance-forecast-report.md)
-- [Sankey report](../experimental/sankey-report.md)
 
 ## Cash Flow Graph
 

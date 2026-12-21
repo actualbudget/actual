@@ -511,7 +511,9 @@ export type SankeyWidget = AbstractWidget<
     conditionsOp?: 'and' | 'or';
     timeFrame?: TimeFrame;
     mode?: 'budgeted' | 'spent';
+    /** @deprecated Legacy category limit, retained to read saved widgets. */
     topNcategories?: number;
+    categoryPercentage?: number;
     categorySort?: 'per-group' | 'global' | 'budget-order';
     showPercentages?: boolean;
     groupAccounts?: boolean;

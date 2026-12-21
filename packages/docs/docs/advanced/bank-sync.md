@@ -1,6 +1,18 @@
 # Connecting Your Bank
 
 We are excited to offer optional bank integration in Actual.
+
+:::note Bank sync is not the same as device sync
+
+Actual has two separate syncing systems that are easy to confuse:
+
+- **Device sync** keeps your budget data in sync between your own devices (for example, laptop and phone) through the Actual sync server. See [Syncing Across Devices](../getting-started/sync.md).
+- **Bank sync** — the subject of this page — pulls new transactions from your bank into Actual through a third-party provider like SimpleFIN or GoCardless. It is one-way (bank → Actual), runs on a schedule rather than in real time, and only while Actual is open.
+
+Editing a transaction in Actual never changes anything at your bank.
+
+:::
+
 Here are a couple of considerations to know about before making the decision to use bank sync in your installation of Actual Budget.
 
 - This integration relies on you providing your own API credentials that you will need to get by signing up with the service provider and Generate Keys and Secrets that will be used in Actual.
