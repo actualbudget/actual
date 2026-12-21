@@ -8,7 +8,9 @@ vi.hoisted(() => {
   vi.resetModules();
 });
 vi.unmock('#server/post');
-vi.mock('#shared/platform', () => ({ isBrowser: false, isElectron: false }));
+// The test runner resolves #shared/platform to Electron by default.
+// oxlint-disable-next-line no-restricted-imports
+vi.mock('#shared/platform', () => import('../shared/platform.api'));
 vi.mock('#platform/server/fetch', () => ({ fetch: globalThis.fetch }));
 
 it('closes the Node API sync socket before it can go stale between batches', async () => {
