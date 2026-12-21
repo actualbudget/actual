@@ -30,7 +30,7 @@ describe('Notifications', () => {
     });
   });
 
-  it('combines custom bottom inset with safe-area-inset-bottom', () => {
+  it('does not add the safe area on top of a custom bottom inset', () => {
     const store = createTestAppStore();
     store.dispatch(setNotificationInset({ inset: { bottom: 100 } }));
     store.dispatch(
@@ -47,7 +47,7 @@ describe('Notifications', () => {
 
     const wrapper = container.firstElementChild as HTMLElement;
     expect(wrapper).toHaveStyle({
-      bottom: 'calc(100px + env(safe-area-inset-bottom))',
+      bottom: 'max(100px, calc(20px + env(safe-area-inset-bottom)))',
     });
   });
 });

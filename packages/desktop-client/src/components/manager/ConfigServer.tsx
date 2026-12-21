@@ -9,12 +9,10 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { Link } from '#components/common/Link';
-import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -30,7 +28,9 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import { normalizeServerUrl } from '#util/serverUrl';
 
+import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
@@ -57,6 +57,10 @@ export function ElectronServerConfig({
 
   const canShowExternalServerConfig = !syncServerConfig?.port && !currentUrl;
   const hasInternalServerConfig = syncServerConfig?.port;
+  // Already on this device only with no server set up, there is nothing to
+  // stop using: the back button leads out
+  const userData = useSelector(state => state.user.data);
+  const canStopUsingServer = Boolean(hasInternalServerConfig) || !userData;
 
   const [startingSyncServer, setStartingSyncServer] = useState(false);
 
@@ -270,13 +274,15 @@ export function ElectronServerConfig({
             <Trans>Cancel</Trans>
           </Button>
         )}
-        <Button
-          variant="bare"
-          style={{ color: theme.pageTextLight, margin: 5 }}
-          onPress={dontUseSyncServer}
-        >
-          <Trans>Don't use a server</Trans>
-        </Button>
+        {canStopUsingServer && (
+          <Button
+            variant="bare"
+            style={{ color: theme.pageTextLight, margin: 5 }}
+            onPress={dontUseSyncServer}
+          >
+            <Trans>Don't use a server</Trans>
+          </Button>
+        )}
         {canShowExternalServerConfig && (
           <Button
             variant="bare"
@@ -307,7 +313,7 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set when the native app refused the server's certificate, so the user can
+  // Set when the app itself refused the server's certificate, so the user can
   // choose to trust it.
   const [untrustedCertificate, setUntrustedCertificate] = useState<{
     url: string;
@@ -338,18 +344,20 @@ export function ConfigServer() {
   }
 
   async function onSubmit() {
-    if (url === null || url === '' || loading) {
+    if (url === null || loading) {
+      return;
+    }
+
+    // iOS capitalises the first letter of the field, so a typed scheme may be
+    // `Https://`; normalize it instead of prefixing a second scheme.
+    const httpUrl = normalizeServerUrl(url);
+    if (!httpUrl) {
       return;
     }
 
     setError(null);
     setUntrustedCertificate(null);
     setLoading(true);
-
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
-    }
 
     const { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
@@ -418,7 +426,7 @@ export function ConfigServer() {
   const [serverConfigView, onSetServerConfigView] = useState<
     'internal' | 'external'
   >(() => {
-    if (isElectron() && !hasExternalServerConfig) {
+    if (Platform.isElectron && !hasExternalServerConfig) {
       return 'internal';
     }
 
@@ -426,19 +434,15 @@ export function ConfigServer() {
   });
 
   return (
-    <View style={{ maxWidth: 500, marginTop: -30 }}>
+    // Not positioned, so that the back button below is placed in the
+    // manager's own area. Pinned to the window, it sat on top of the banner
+    // a preview build shows above the app
+    <View style={{ maxWidth: 500, marginTop: -30, position: 'static' }}>
       {(userData || currentUrl) && (
-        <MobileBackButton
+        <ManagerBackButton
           onPress={() =>
             location.key !== 'default' ? navigate(-1) : navigate('/')
           }
-          style={{
-            position: 'fixed',
-            top: 'calc(10px + env(safe-area-inset-top))',
-            left: 10,
-            margin: 0,
-            zIndex: 4000,
-          }}
         />
       )}
       {serverConfigView === 'internal' && (
@@ -531,7 +535,7 @@ export function ConfigServer() {
                   onTrust={onTrustCertificate}
                 />
               )}
-              {isElectron() && (
+              {Platform.isElectron && (
                 <View
                   style={{
                     display: 'flex',
@@ -567,6 +571,11 @@ export function ConfigServer() {
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
@@ -599,7 +608,7 @@ export function ConfigServer() {
               </Button>
             ) : (
               <>
-                {!isElectron() && !Platform.isNativeMobileApp && (
+                {!Platform.isElectron && !Platform.isNativeMobileApp && (
                   <Button
                     variant="bare"
                     style={{ color: theme.pageTextLink }}

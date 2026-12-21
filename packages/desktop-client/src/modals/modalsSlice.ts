@@ -73,12 +73,25 @@ export type Modal =
     }
   | {
       name: 'new-account-group';
+      options?: {
+        accountId?: AccountEntity['id'];
+      };
     }
   | {
       name: 'account-groups';
       options: {
         accountId: AccountEntity['id'];
       };
+    }
+  | {
+      name: 'account-group-menu';
+      options: {
+        groupId: AccountGroupEntity['id'];
+        isOffBudget?: boolean;
+      };
+    }
+  | {
+      name: 'add-account-menu';
     }
   | {
       name: 'close-account';

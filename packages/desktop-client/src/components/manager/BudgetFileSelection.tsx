@@ -25,13 +25,11 @@ import { Popover } from '@actual-app/components/popover';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { tokens } from '@actual-app/components/tokens';
+import { nonNarrowStyles, tokens } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
-import {
-  isElectron,
-  isNonProductionEnvironment,
-} from '@actual-app/core/shared/environment';
+import { isNonProductionEnvironment } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import type {
   File,
   LocalFile,
@@ -52,6 +50,7 @@ import {
 import { useMultiuserEnabled } from '#components/ServerContext';
 import { useInitialMount } from '#hooks/useInitialMount';
 import { useMetadataPref } from '#hooks/useMetadataPref';
+import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch, useSelector } from '#redux';
@@ -520,7 +519,9 @@ function BudgetFileSelectionHeader({
           }}
         >
           {onRefresh && <RefreshButton onRefresh={onRefresh} />}
-          {isElectron() && <SettingsButton onOpenSettings={onOpenSettings} />}
+          {Platform.isElectron && (
+            <SettingsButton onOpenSettings={onOpenSettings} />
+          )}
         </View>
       )}
     </View>
@@ -537,6 +538,7 @@ export function BudgetFileSelection({
   quickSwitchMode = false,
 }: BudgetFileSelectionProps) {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
   const multiuserEnabled = useMultiuserEnabled();
   const [id] = useMetadataPref('id');
@@ -579,10 +581,10 @@ export function BudgetFileSelection({
       }
     : {};
 
-  const onCreate = ({ testMode = false } = {}) => {
+  const onCreateTestFile = () => {
     if (!creating) {
       setCreating(true);
-      void dispatch(createBudget({ testMode }));
+      void dispatch(createBudget({ testMode: true }));
     }
   };
 
@@ -625,9 +627,9 @@ export function BudgetFileSelection({
               width: '100vw',
             }
           : { marginBottom: 20 }),
-        [`@media (min-width: ${tokens.breakpoint_small})`]: {
+        ...nonNarrowStyles({
           maxWidth: tokens.breakpoint_small,
-        },
+        }),
       }}
     >
       {showHeader && (
@@ -693,7 +695,7 @@ export function BudgetFileSelection({
 
           <Button
             variant="primary"
-            onPress={() => onCreate()}
+            onPress={() => navigate('/new-budget')}
             style={{
               ...narrowButtonStyle,
               marginLeft: 10,
@@ -705,7 +707,7 @@ export function BudgetFileSelection({
           {isNonProductionEnvironment() && (
             <Button
               variant="primary"
-              onPress={() => onCreate({ testMode: true })}
+              onPress={onCreateTestFile}
               style={{
                 ...narrowButtonStyle,
                 marginLeft: 10,

@@ -20,6 +20,12 @@ export function GoalTemplateModal() {
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
           <View>
+            <Text style={{ marginBottom: 15 }}>
+              <Trans>
+                This text syntax only applies to categories that run from their
+                notes. Other categories are set up in their automations window.
+              </Trans>
+            </Text>
             <TableHeader>
               <Field width="flex">
                 <Trans>Weekly Templates</Trans>

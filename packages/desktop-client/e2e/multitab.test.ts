@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 
 import { addE2EInitScripts, expect, test } from './fixtures';
+import type { AccountPage } from './page-models/account-page';
 import { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
@@ -29,6 +30,47 @@ async function addTransactionAndCheck(page: Page, notes: string) {
   // The demo account has later-dated transactions, so look for the note
   await expect(accountPage.transactionTable.getByText(notes)).toBeVisible();
   return accountPage;
+}
+
+function notesCell(accountPage: AccountPage, notes: string) {
+  return accountPage.transactionTable
+    .getByTestId('notes')
+    .filter({ hasText: notes });
+}
+
+// Edits a transaction's note in one tab and expects the other tab, open on
+// the same account, to show the edit without a refresh
+async function expectNoteEditToSync(
+  editingTab: Page,
+  otherTab: Page,
+  editedNotes: string,
+) {
+  // The user agent above makes the demo budget random, and the tags in a
+  // demo note can fill the notes cell, so that a click on it lands on a tag
+  // instead of opening the editor. The edit is made to a transaction added
+  // here, whose note is plain text.
+  const originalNotes = 'before edit';
+  const editingAccount = await addTransactionAndCheck(
+    editingTab,
+    originalNotes,
+  );
+  const otherAccount = await new Navigation(otherTab).goToAccountPage(
+    'Ally Savings',
+  );
+  await expect(notesCell(otherAccount, originalNotes)).toBeVisible();
+
+  await notesCell(editingAccount, originalNotes).click();
+  // The cell shows no text while it is edited, so find the editor by role
+  const notesEditor = editingAccount.transactionTable.getByRole('combobox');
+  // Fail quickly if clicking did not activate edit mode
+  await expect(notesEditor).toBeVisible({ timeout: 5000 });
+  await notesEditor.fill(editedNotes);
+  await editingTab.keyboard.press('Tab');
+
+  await expect(notesCell(editingAccount, editedNotes)).toHaveText(editedNotes);
+  await expect(notesCell(otherAccount, editedNotes)).toHaveText(editedNotes, {
+    timeout: 10_000,
+  });
 }
 
 // Simulates the user switching away from a tab and back
@@ -117,106 +159,15 @@ test.describe('Multiple tabs on one budget', () => {
   });
 
   test('transaction edits sync to another tab without refresh', async () => {
-    // Open the same account in both tabs
-    const accountA = await new Navigation(leader).goToAccountPage(
-      'Ally Savings',
-    );
-    const accountB = await new Navigation(follower).goToAccountPage(
-      'Ally Savings',
-    );
-
-    // Select the first transaction in each tab
-    const rowA = accountA.transactionTableRow.first();
-    const rowB = accountB.transactionTableRow.first();
-
-    await expect(rowA).toBeVisible();
-    await expect(rowB).toBeVisible();
-
-    // Verify that both tabs display the same transaction
-    const payee = (await rowA.getByTestId('payee').innerText()).trim();
-    await expect(rowB.getByTestId('payee')).toHaveText(payee);
-
-    const notesA = rowA.getByTestId('notes');
-    const notesB = rowB.getByTestId('notes');
-
-    const originalNotes = (await notesA.innerText()).trim();
-    await expect(notesB).toHaveText(originalNotes);
-
-    // Edit the transaction in the first tab
-
-    const bounds = await notesA.boundingBox();
-    if (!bounds) {
-      throw new Error('Notes cell is not visible');
-    }
-    // Click in the empty area on the right, avoiding clickable tags
-    await notesA.click({
-      position: {
-        x: bounds.width - 12,
-        y: bounds.height / 2,
-      },
-    });
-    const notesEditor = notesA.getByRole('combobox');
-    // Fail quickly if clicking did not activate edit mode
-    await expect(notesEditor).toBeVisible({ timeout: 5000 });
-
-    await notesEditor.fill('regression-9423');
-    await leader.keyboard.press('Tab');
-
-    // Confirm the first tab displays the new value
-    await expect(notesA).toHaveText('regression-9423');
-
-    // The second tab must update without a manual refresh
-    await expect(notesB).toHaveText('regression-9423', {
-      timeout: 10_000,
-    });
+    await expectNoteEditToSync(leader, follower, 'regression-9423');
   });
 
   test('follower transaction edits sync to leader without refresh', async () => {
-    const leaderAccount = await new Navigation(leader).goToAccountPage(
-      'Ally Savings',
+    await expectNoteEditToSync(
+      follower,
+      leader,
+      'regression-9423-from-follower',
     );
-    const followerAccount = await new Navigation(follower).goToAccountPage(
-      'Ally Savings',
-    );
-
-    const leaderRow = leaderAccount.transactionTableRow.first();
-    const followerRow = followerAccount.transactionTableRow.first();
-
-    await expect(leaderRow).toBeVisible();
-    await expect(followerRow).toBeVisible();
-
-    const payee = (await followerRow.getByTestId('payee').innerText()).trim();
-    await expect(leaderRow.getByTestId('payee')).toHaveText(payee);
-
-    const followerNotes = followerRow.getByTestId('notes');
-    const leaderNotes = leaderRow.getByTestId('notes');
-
-    const originalNotes = (await followerNotes.innerText()).trim();
-    await expect(leaderNotes).toHaveText(originalNotes);
-
-    const bounds = await followerNotes.boundingBox();
-    if (!bounds) {
-      throw new Error('Follower notes cell is not visible');
-    }
-
-    await followerNotes.click({
-      position: {
-        x: bounds.width - 12,
-        y: bounds.height / 2,
-      },
-    });
-
-    const editor = followerNotes.getByRole('combobox');
-    await expect(editor).toBeVisible({ timeout: 5000 });
-
-    const newNotes = 'regression-9423-from-follower';
-    await editor.fill(newNotes);
-    await follower.keyboard.press('Tab');
-
-    await expect(followerNotes).toHaveText(newNotes);
-    await expect(leaderNotes).toHaveText(newNotes, {
-      timeout: 10_000,
-    });
   });
 });
 

@@ -16,10 +16,73 @@ import * as actions from './actions';
 import * as budget from './base';
 import * as cleanupGroupActions from './cleanup-groups';
 import * as cleanupActions from './cleanup-template';
-import { storeNoteCleanups } from './cleanup-template-notes';
 import * as goalActions from './goal-template';
 import { sortCategories } from './sort-categories';
-import * as goalNoteActions from './template-notes';
+import type { TemplateNotification } from './template-notification';
+import * as textTemplates from './text-templates';
+
+function afterRefresh<Args extends unknown[], Result>(
+  refresh: () => Promise<unknown>,
+  action: (...args: Args) => Promise<Result>,
+) {
+  const undoableAction = undoable(action);
+  return async (...args: Args): Promise<Result> => {
+    await refresh();
+    return undoableAction(...args);
+  };
+}
+
+const applyTemplate = afterRefresh(
+  textTemplates.refreshNoteTemplates,
+  goalActions.applyTemplate,
+);
+const overwriteTemplate = afterRefresh(
+  textTemplates.refreshNoteTemplates,
+  goalActions.overwriteTemplate,
+);
+const applyMultipleCategoryTemplates = afterRefresh(
+  textTemplates.refreshNoteTemplates,
+  goalActions.applyMultipleCategoryTemplates,
+);
+const applySingleCategoryTemplate = afterRefresh(
+  textTemplates.refreshNoteTemplates,
+  goalActions.applySingleCategoryTemplate,
+);
+const cleanupTemplate = afterRefresh(
+  textTemplates.refreshNoteCleanups,
+  cleanupActions.cleanupTemplate,
+);
+
+async function checkTemplates(): Promise<TemplateNotification> {
+  const errors = [
+    ...(await textTemplates.checkNoteTemplates()),
+    ...(await goalActions.checkStoredTemplates()),
+  ];
+  if (errors.length > 0) {
+    return {
+      sticky: true,
+      message: 'template-errors',
+      pre: errors.join('\n\n'),
+    };
+  }
+  return {
+    type: 'message',
+    message: 'templates-check-passed',
+  };
+}
+
+async function setCategoryAutomations(
+  args: Parameters<typeof goalActions.storeTemplates>[0],
+): Promise<void> {
+  if (args.settings?.source === 'ui') {
+    await textTemplates.stripMigratedNotes(
+      args.categoriesWithTemplates.map(({ id }) => id),
+      () => goalActions.storeTemplates(args),
+    );
+    return;
+  }
+  await goalActions.storeTemplates(args);
+}
 
 export type BudgetHandlers = {
   'budget/budget-amount': typeof actions.setBudget;
@@ -32,12 +95,12 @@ export type BudgetHandlers = {
   'budget/set-12month-avg': typeof actions.set12MonthAvg;
   'budget/set-n-month-avg': typeof actions.setNMonthAvg;
   'budget/set-group-n-month-avg': typeof actions.setGroupNMonthAvg;
-  'budget/check-templates': typeof goalActions.runCheckTemplates;
-  'budget/apply-goal-template': typeof goalActions.applyTemplate;
-  'budget/apply-multiple-templates': typeof goalActions.applyMultipleCategoryTemplates;
-  'budget/overwrite-goal-template': typeof goalActions.overwriteTemplate;
-  'budget/apply-single-template': typeof goalActions.applySingleCategoryTemplate;
-  'budget/cleanup-goal-template': typeof cleanupActions.cleanupTemplate;
+  'budget/check-templates': typeof checkTemplates;
+  'budget/apply-goal-template': typeof applyTemplate;
+  'budget/apply-multiple-templates': typeof applyMultipleCategoryTemplates;
+  'budget/overwrite-goal-template': typeof overwriteTemplate;
+  'budget/apply-single-template': typeof applySingleCategoryTemplate;
+  'budget/cleanup-goal-template': typeof cleanupTemplate;
   'budget/hold-for-next-month': typeof actions.holdForNextMonth;
   'budget/reset-hold': typeof actions.resetHold;
   'budget/cover-overspending': typeof actions.coverOverspending;
@@ -64,11 +127,13 @@ export type BudgetHandlers = {
   'category-group-delete': typeof deleteCategoryGroup;
   'must-category-transfer': typeof isCategoryTransferRequired;
   'budget/get-category-automations': typeof goalActions.getTemplatesForCategory;
-  'budget/set-category-automations': typeof goalActions.storeTemplates;
+  'budget/set-category-automations': typeof setCategoryAutomations;
   'budget/dry-run-category-template': typeof goalActions.dryRunCategoryTemplate;
-  'budget/store-note-templates': typeof goalNoteActions.storeNoteTemplates;
-  'budget/store-note-cleanups': typeof storeNoteCleanups;
-  'budget/render-note-templates': typeof goalNoteActions.unparse;
+  'budget/store-note-templates': typeof textTemplates.refreshNoteTemplates;
+  'budget/store-note-cleanups': typeof textTemplates.refreshNoteCleanups;
+  'budget/migrate-note-templates': typeof textTemplates.migrateNoteTemplates;
+  'budget/unmigrate-category-automations': typeof textTemplates.unmigrateCategoryAutomations;
+  'budget/render-note-templates': typeof textTemplates.renderTemplatesAsText;
   'budget/create-cleanup-group': typeof cleanupGroupActions.createCleanupGroup;
 };
 
@@ -96,30 +161,18 @@ app.method(
   'budget/set-group-n-month-avg',
   mutator(undoable(actions.setGroupNMonthAvg)),
 );
-app.method(
-  'budget/check-templates',
-  mutator(undoable(goalActions.runCheckTemplates)),
-);
-app.method(
-  'budget/apply-goal-template',
-  mutator(undoable(goalActions.applyTemplate)),
-);
+app.method('budget/check-templates', mutator(undoable(checkTemplates)));
+app.method('budget/apply-goal-template', mutator(applyTemplate));
 app.method(
   'budget/apply-multiple-templates',
-  mutator(undoable(goalActions.applyMultipleCategoryTemplates)),
+  mutator(applyMultipleCategoryTemplates),
 );
-app.method(
-  'budget/overwrite-goal-template',
-  mutator(undoable(goalActions.overwriteTemplate)),
-);
+app.method('budget/overwrite-goal-template', mutator(overwriteTemplate));
 app.method(
   'budget/apply-single-template',
-  mutator(undoable(goalActions.applySingleCategoryTemplate)),
+  mutator(applySingleCategoryTemplate),
 );
-app.method(
-  'budget/cleanup-goal-template',
-  mutator(undoable(cleanupActions.cleanupTemplate)),
-);
+app.method('budget/cleanup-goal-template', mutator(cleanupTemplate));
 app.method(
   'budget/hold-for-next-month',
   mutator(undoable(actions.holdForNextMonth)),
@@ -179,7 +232,7 @@ app.method(
 );
 app.method(
   'budget/set-category-automations',
-  mutator(undoable(goalActions.storeTemplates)),
+  mutator(undoable(setCategoryAutomations)),
 );
 app.method(
   'budget/dry-run-category-template',
@@ -187,10 +240,21 @@ app.method(
 );
 app.method(
   'budget/store-note-templates',
-  mutator(goalNoteActions.storeNoteTemplates),
+  mutator(textTemplates.refreshNoteTemplates),
 );
-app.method('budget/store-note-cleanups', mutator(storeNoteCleanups));
-app.method('budget/render-note-templates', goalNoteActions.unparse);
+app.method(
+  'budget/store-note-cleanups',
+  mutator(textTemplates.refreshNoteCleanups),
+);
+app.method(
+  'budget/migrate-note-templates',
+  mutator(textTemplates.migrateNoteTemplates),
+);
+app.method(
+  'budget/unmigrate-category-automations',
+  mutator(undoable(textTemplates.unmigrateCategoryAutomations)),
+);
+app.method('budget/render-note-templates', textTemplates.renderTemplatesAsText);
 app.method(
   'budget/create-cleanup-group',
   mutator(undoable(cleanupGroupActions.createCleanupGroup)),

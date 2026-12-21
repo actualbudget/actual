@@ -1,10 +1,9 @@
-// @ts-strict-ignore
 import { Timestamp } from '@actual-app/crdt';
 
 import { addSyncListener, applyMessages } from './index';
-import type { Message } from './index';
+import type { DataMap, Message } from './index';
 
-function migrateParentIds(_oldValues, newValues) {
+function migrateParentIds(_oldValues: DataMap, newValues: DataMap) {
   newValues.forEach((items, table) => {
     if (table === 'transactions') {
       const toApply: Message[] = [];
@@ -16,13 +15,17 @@ function migrateParentIds(_oldValues, newValues) {
           newValue.id.includes('/')
         ) {
           const parentId = newValue.id.split('/')[0];
+          const timestamp = Timestamp.send();
+          if (!timestamp) {
+            throw new Error('Cannot set `parent_id`: the clock is not loaded');
+          }
 
           toApply.push({
             dataset: 'transactions',
             row: newValue.id,
             column: 'parent_id',
             value: parentId,
-            timestamp: Timestamp.send(),
+            timestamp,
           });
         }
       });
@@ -34,7 +37,7 @@ function migrateParentIds(_oldValues, newValues) {
   });
 }
 
-let _unlisten = null;
+let _unlisten: (() => void) | null = null;
 export function listen() {
   unlisten();
   _unlisten = addSyncListener(migrateParentIds);
