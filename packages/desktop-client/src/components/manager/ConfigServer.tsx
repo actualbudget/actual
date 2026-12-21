@@ -448,10 +448,21 @@ export function ConfigServer() {
   });
 
   return (
-    // Not positioned, so that the back button below is placed in the
-    // manager's own area. Pinned to the window, it sat on top of the banner
-    // a preview build shows above the app
-    <View style={{ maxWidth: 500, marginTop: -30, position: 'static' }}>
+    <View
+      style={{
+        // Anchor the Back button to the manager, below the preview banner.
+        position: 'static',
+        width: '100%',
+        maxWidth: 500,
+        marginTop: -30,
+        '@media (max-width: 359px)': {
+          // Keep the form below the Back button when the keyboard opens.
+          marginTop: 'calc(30px + env(safe-area-inset-top))',
+          overflowY: 'auto',
+          '& > *': { flexShrink: 0 },
+        },
+      }}
+    >
       {(userData || currentUrl) && (
         <ManagerBackButton
           onPress={() =>
@@ -592,7 +603,12 @@ export function ConfigServer() {
             </>
           )}
           <View
-            style={{ display: 'flex', flexDirection: 'row', marginTop: 30 }}
+            style={{
+              flexDirection: 'row',
+              gap: 10,
+              marginTop: 30,
+              '@media (max-width: 359px)': { flexDirection: 'column' },
+            }}
           >
             <BigInput
               autoFocus
@@ -604,7 +620,7 @@ export function ConfigServer() {
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
-              style={{ flex: 1, marginRight: 10 }}
+              style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
               onEnter={onSubmit}
             />
             <ButtonWithLoading

@@ -51,7 +51,9 @@ export function useMobileAppUrlOpen() {
       void importOpenedFile(url, store, navigate);
       return;
     }
-    const { protocol, host, pathname, search } = new URL(url);
+    const original = new URL(url);
+    const { protocol } = original;
+    const { host, pathname, search } = parseAsHttps(url) ?? original;
     if (
       protocol === 'actualbudget:' &&
       host === 'shortcut' &&
@@ -96,6 +98,23 @@ export function useMobileAppUrlOpen() {
       void listener.then(handle => handle.remove());
     };
   }, []);
+}
+
+/**
+ * The URL constructor in older versions of Chromium does not split a URL with
+ * a custom scheme into separate host and path parts, but rather keeps both
+ * under the path. This function injects a 'https:' prefix when parsing to work
+ * around this bug. A URL without a host (`actualbudget:/openid-cb`,
+ * `actualbudget:///openid-cb`) is left as it is, because as an https URL its
+ * path would be read as the host. Returns null for a host that https does not
+ * allow.
+ */
+export function parseAsHttps(url: string) {
+  try {
+    return new URL(url.replace(/^[^:]+:(?=\/\/[^/])/, 'https:'));
+  } catch {
+    return null;
+  }
 }
 
 async function importOpenedFile(

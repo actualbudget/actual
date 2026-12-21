@@ -32,12 +32,9 @@ export function needsBootstrap() {
 export function listLoginMethods() {
   const accountDb = getAccountDb();
   const rows = accountDb.all('SELECT method, display_name, active FROM auth');
+  const isEnforced = isOpenIdEnforced();
   return rows
-    .filter(f =>
-      rows.length > 1 && config.get('enforceOpenId')
-        ? f.method === 'openid'
-        : true,
-    )
+    .filter(f => !isEnforced || f.method === 'openid')
     .map(r => ({
       method: r.method,
       active: r.active,
@@ -50,6 +47,12 @@ export function getActiveLoginMethod() {
   const { method } =
     accountDb.first('SELECT method FROM auth WHERE active = 1') || {};
   return method;
+}
+
+// Enforcement only applies once OpenID is the active method, so a server that
+// has not been moved to OpenID cannot lock itself out.
+export function isOpenIdEnforced() {
+  return config.get('enforceOpenId') && getActiveLoginMethod() === 'openid';
 }
 
 /*
