@@ -40,7 +40,7 @@ import {
 import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
-import { ungroupTransaction, updateTransaction } from '#shared/transactions';
+import { recalculateSplit, ungroupTransaction } from '#shared/transactions';
 import { escapeLikePattern } from '#shared/unicodeLike';
 import { fastSetMerge, partitionByField } from '#shared/util';
 import type {
@@ -1001,30 +1001,75 @@ export async function applyActions(
     finalized.push(await finalizeTransactionForRules(trans));
   }
 
-  const updatedIds = new Set(finalized.map(trans => trans.id));
-  const withChildren: TransactionEntity[] = [];
-  for (const trans of finalized) {
-    const children = trans.is_parent
-      ? (await getChildTransactions(trans.id)).filter(
-          child => !updatedIds.has(child.id),
-        )
-      : [];
+  // Deleting has its own path, which also cleans up children and transfers
+  const deleted = finalized.filter(trans => trans.tombstone);
+  const changed = finalized.filter(trans => !trans.tombstone);
 
-    if (children.length > 0) {
-      // Children share fields like the account and date with their parent
-      const original = transactions.find(({ id }) => id === trans.id);
-      const { data } = updateTransaction([original, ...children], trans);
-      withChildren.push(
-        ...(trans.tombstone
-          ? data.map(t => ({ ...t, tombstone: trans.tombstone }))
-          : data),
-      );
+  const originals = new Map(transactions.map(trans => [trans.id, trans]));
+  const changes: Partial<TransactionEntity>[] = [];
+  for (const trans of changed) {
+    const original = originals.get(trans.id);
+    if (original?.is_parent && !original.subtransactions) {
+      changes.push(...(await getSplitChanges(original, trans, changed)));
     } else {
-      withChildren.push(trans);
+      changes.push(trans);
     }
   }
 
-  return batchUpdateTransactions({ updated: withChildren });
+  return batchUpdateTransactions({
+    updated: changes as TransactionEntity[],
+    deleted,
+  });
+}
+
+// Only returns what the rule changed on a split parent, so that newer edits to
+// the split aren't overwritten. Children share some fields with their parent.
+async function getSplitChanges(
+  original: TransactionEntity,
+  parent: TransactionEntity,
+  changed: TransactionEntity[],
+): Promise<Partial<TransactionEntity>[]> {
+  const hasChanged = (field: string) => parent[field] !== original[field];
+
+  const parentChanges: Partial<TransactionEntity> = { id: parent.id };
+  for (const field of Object.keys(original)) {
+    // Split parents don't have a category
+    if (field !== 'category' && hasChanged(field)) {
+      parentChanges[field] = parent[field];
+    }
+  }
+  if (parent._ruleErrors) {
+    parentChanges._ruleErrors = parent._ruleErrors;
+  }
+
+  const changedById = new Map(changed.map(trans => [trans.id, trans]));
+  const children = await getChildTransactions(parent.id);
+
+  if (hasChanged('amount')) {
+    parentChanges.error = recalculateSplit({
+      ...parent,
+      subtransactions: children.map(
+        child => changedById.get(child.id) ?? child,
+      ),
+    }).error;
+  }
+
+  const sharedFields = ['account', 'date', 'cleared'].filter(hasChanged);
+  const childChanges = children
+    .filter(child => !changedById.has(child.id))
+    .map(child => {
+      const childChange: Partial<TransactionEntity> = { id: child.id };
+      for (const field of sharedFields) {
+        childChange[field] = parent[field];
+      }
+      if (hasChanged('payee') && child.payee === original.payee) {
+        childChange.payee = parent.payee;
+      }
+      return childChange;
+    })
+    .filter(childChange => Object.keys(childChange).length > 1);
+
+  return [parentChanges, ...childChanges];
 }
 
 async function getChildTransactions(

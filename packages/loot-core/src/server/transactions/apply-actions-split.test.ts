@@ -6,6 +6,8 @@ import type { RuleActionEntity, TransactionEntity } from '#types/models';
 
 import { applyActions, loadRules } from './transaction-rules';
 
+import { batchUpdateTransactions } from '.';
+
 const splitActions: RuleActionEntity[] = [
   {
     op: 'set-split-amount',
@@ -91,6 +93,82 @@ describe('applying a split rule to an existing split', () => {
     ]);
 
     expect(await getTransactions('all')).toEqual([]);
+  });
+
+  test('removes the other side of a transfer when deleting a split', async () => {
+    await db.insertPayee({ id: 'to-acc', name: '', transfer_acct: 'acc' });
+    await db.insertPayee({ id: 'to-other', name: '', transfer_acct: 'other' });
+    await batchUpdateTransactions({
+      updated: [{ id: 'child1', payee: 'to-other' }],
+    });
+    expect(await getTransactions('all')).toHaveLength(4);
+
+    const parent = (await getTransactions('none')).filter(t => t.is_parent);
+    await applyActions(parent, [{ op: 'delete-transaction', value: '' }]);
+
+    expect(await getTransactions('all')).toEqual([]);
+  });
+
+  test('only writes what the rule changed', async () => {
+    await db.insertPayee({ id: 'payee', name: 'Payee' });
+    await db.updateTransaction({ id: 'parent', payee: 'payee' });
+    const parents = await getTransactions('none');
+
+    // Edited after the preview was loaded
+    await db.updateTransaction({ id: 'parent', amount: -900 });
+    await db.updateTransaction({ id: 'child2', amount: -600 });
+
+    const update = vi.spyOn(db, 'updateTransaction');
+    await applyActions(parents, [
+      { op: 'set', field: 'notes', value: 'updated', type: 'string' },
+    ]);
+    const updatedIds = update.mock.calls.map(([{ id }]) => id);
+    update.mockRestore();
+
+    expect(updatedIds).not.toContain('child1');
+    expect(updatedIds).not.toContain('child2');
+    const transactions = await getTransactions('all');
+    expect(transactions.find(t => t.id === 'parent')).toMatchObject({
+      amount: -900,
+      notes: 'updated',
+      error: null,
+    });
+    expect(transactions.find(t => t.id === 'child1')?.payee).toBe(null);
+  });
+
+  test('does not report an unbalanced split when only some children are passed', async () => {
+    const transactions = (await getTransactions('all')).filter(
+      t => t.id !== 'child2',
+    );
+    await applyActions(transactions, [
+      { op: 'set', field: 'notes', value: 'updated', type: 'string' },
+    ]);
+
+    const [parent] = await getTransactions('none');
+    expect(parent.error).toBe(null);
+  });
+
+  test('reports an unbalanced split when the parent amount changes', async () => {
+    await applyActions(await getTransactions('none'), [
+      { op: 'set', field: 'amount', value: -1200, type: 'number' },
+    ]);
+
+    const [parent] = await getTransactions('none');
+    expect(parent).toMatchObject({
+      amount: -1200,
+      error: { type: 'SplitTransactionError', difference: -200 },
+    });
+  });
+
+  test('does not set a category on the parent', async () => {
+    await db.insertCategoryGroup({ id: 'group', name: 'Group' });
+    await db.insertCategory({ id: 'cat', name: 'Cat', cat_group: 'group' });
+    await applyActions(await getTransactions('none'), [
+      { op: 'set', field: 'category', value: 'cat', type: 'id' },
+    ]);
+
+    const [parent] = await getTransactions('none');
+    expect(parent.category).toBe(null);
   });
 
   test('moves the children along with the parent', async () => {
