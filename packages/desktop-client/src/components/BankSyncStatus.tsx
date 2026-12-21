@@ -36,7 +36,8 @@ export function BankSyncStatus() {
         right: 0,
         marginTop: 5,
         alignItems: 'center',
-        zIndex: 501,
+        zIndex: 1001,
+        pointerEvents: 'none',
       }}
     >
       {transitions(

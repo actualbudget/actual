@@ -18,6 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { setAppState, sync } from '#app/appSlice';
 import { closeBudget, loadBudget } from '#budgetfiles/budgetfilesSlice';
 import { handleGlobalEvents } from '#global-events';
+import { useAndroidBackButton } from '#hooks/useAndroidBackButton';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useMobileAppUrlOpen } from '#hooks/useMobileAppUrlOpen';
@@ -50,6 +51,7 @@ import { UpdateNotification } from './UpdateNotification';
 function AppInner() {
   const [budgetId] = useMetadataPref('id');
   useMobileAppUrlOpen();
+  useAndroidBackButton();
   const [cloudFileId] = useMetadataPref('cloudFileId');
   const { t } = useTranslation();
   const { showBoundary: showErrorBoundary } = useErrorBoundary();
