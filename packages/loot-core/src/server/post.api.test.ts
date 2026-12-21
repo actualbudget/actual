@@ -8,11 +8,8 @@ vi.hoisted(() => {
   vi.resetModules();
 });
 vi.unmock('#server/post');
-vi.mock('#shared/platform', () => import('../shared/platform.api'));
-vi.mock(
-  '#platform/server/fetch',
-  () => import('../platform/server/fetch/index.api'),
-);
+vi.mock('#shared/platform', () => ({ isBrowser: false, isElectron: false }));
+vi.mock('#platform/server/fetch', () => ({ fetch: globalThis.fetch }));
 
 it('closes the Node API sync socket before it can go stale between batches', async () => {
   const closed = vi.fn();
