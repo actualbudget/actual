@@ -39,7 +39,7 @@ Schedules usually cover regular income and bills, but not everyday shopping or o
    - **Average of past months**: under **Period**, pick the date range to average, using the same date picker as the report header. It starts with the last 6 months.
 3. Select **Save widget** to keep the setting for the dashboard widget.
 
-![The line editor with one line averaging the last 6 months of unscheduled spending from Bank of America, without income, and the forecast falling by that amount between scheduled payments](/img/experimental/balance-forecast-report/balance-forecast-report-line-editor.webp)
+![The line editor with one line averaging the last 6 months of unscheduled spending from Bank of America, without income, and the forecast falling by that amount between scheduled payments](/img/experimental/balance-forecast-report/balance-forecast-report-line-editor@2x.webp)
 
 The monthly amount is spread evenly over each day of the month, starting today, so the current month only includes its remaining days. Days before today are never changed.
 
