@@ -28,6 +28,7 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import { normalizeServerUrl } from '#util/serverUrl';
 
 import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
@@ -343,18 +344,20 @@ export function ConfigServer() {
   }
 
   async function onSubmit() {
-    if (url === null || url === '' || loading) {
+    if (url === null || loading) {
+      return;
+    }
+
+    // iOS capitalises the first letter of the field, so a typed scheme may be
+    // `Https://`; normalize it instead of prefixing a second scheme.
+    const httpUrl = normalizeServerUrl(url);
+    if (!httpUrl) {
       return;
     }
 
     setError(null);
     setUntrustedCertificate(null);
     setLoading(true);
-
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
-    }
 
     const { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
@@ -568,6 +571,11 @@ export function ConfigServer() {
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
