@@ -319,7 +319,7 @@ It will also create transfers if a transfer payee is specified. See [transfers](
 This method has the following optional flags (passed as the `opts` object):
 
 - `defaultCleared`: whether imported transactions should be marked as cleared (defaults to `true`)
-- `dryRun`: if `true`, previews changes without adding or updating transactions (defaults to `false`). Rules still run during the preview. If a rule sets `payee_name` to a name that doesn't exist, Actual can create that payee even if you never apply the import.
+- `dryRun`: if `true`, previews changes without adding or updating transactions (defaults to `false`)
 - `reimportDeleted`: if `true`, transactions that were previously imported and then deleted will be reimported; if `false`, they will be skipped (defaults to `true` for backward compatibility — note that the [file import UI](../transactions/importing.md#avoiding-duplicate-transactions) defaults to `false`)
 - `payeeNameNormalization`: how `payee_name` is processed when creating a payee — `'title-case'` re-capitalizes each word, `'original'` keeps the name as given, apart from trimming surrounding whitespace (defaults to `'title-case'`)
 
