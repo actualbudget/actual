@@ -51,13 +51,9 @@ export function useMobileAppUrlOpen() {
       void importOpenedFile(url, store, navigate);
       return;
     }
-    const { protocol } = new URL(url);
-    // Parsed as an https URL: Android web views before Chromium 130 do not
-    // split a custom-scheme URL into host and path, so the path would come
-    // out as `//localhost/openid-cb` and the sign-in would be dropped.
-    const { host, pathname, search } = new URL(
-      url.replace(/^[^:]+:/, 'https:'),
-    );
+    const original = new URL(url);
+    const { protocol } = original;
+    const { host, pathname, search } = parseAsHttps(url) ?? original;
     if (
       protocol === 'actualbudget:' &&
       host === 'shortcut' &&
@@ -102,6 +98,22 @@ export function useMobileAppUrlOpen() {
       void listener.then(handle => handle.remove());
     };
   }, []);
+}
+
+/**
+ * Parses a URL as if its scheme were https: Android web views before
+ * Chromium 130 do not split a custom-scheme URL into host and path, so the
+ * path would come out as `//localhost/openid-cb` and the sign-in would be
+ * dropped. A URL without a host (`actualbudget:/openid-cb`) is left as it is,
+ * because as an https URL its path would be read as the host. Returns null
+ * for a host that https does not allow.
+ */
+export function parseAsHttps(url: string) {
+  try {
+    return new URL(url.replace(/^[^:]+:(?=\/\/)/, 'https:'));
+  } catch {
+    return null;
+  }
 }
 
 async function importOpenedFile(
