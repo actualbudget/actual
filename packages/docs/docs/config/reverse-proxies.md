@@ -38,9 +38,11 @@ There are two ways to make the apps work:
 
   How to skip the login page depends on the tool. In Authentik, for example, it is the _Unauthenticated Paths_ setting of the proxy provider.
 
-  :::caution
-  Set your server password in Actual before you let these addresses skip the login page. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server.
-  :::
+:::caution
+Whichever way you choose, set your server password in Actual first, while the login page still protects the whole server. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server.
+
+If your reverse proxy signs you in to Actual by adding the password to each request ([HTTP header authentication](../advanced/http-header-auth.md)), make sure it does not add the password to requests that skip the login page. Otherwise anyone who can reach the server is signed in without a password.
+:::
 
 ## CADDY
 
