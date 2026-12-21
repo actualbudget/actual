@@ -55,9 +55,9 @@ export function HomeMore() {
               own devices.
             </li>
             <li>
-              Anyone leaving another budgeting app.{' '}
-              <Link to="/docs/migration/">The built-in importers</Link> bring
-              your YNAB history with you.
+              Anyone switching from another budgeting app.{' '}
+              <Link to="/docs/migration/">The migration guide</Link> lists the
+              apps you can import from, history included.
             </li>
             <li>
               Self-hosters and tinkerers. Run the server yourself, script it
