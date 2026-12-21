@@ -112,6 +112,10 @@ function OpenIdLogin({ setError }) {
   const { isNarrowWidth } = useResponsive();
   const [warnMasterCreation, setWarnMasterCreation] = useState(false);
   const [askForPassword, setAskForPassword] = useState(false);
+  const [firstLoginCheck, setFirstLoginCheck] = useState<
+    'pending' | 'failed' | 'done'
+  >('pending');
+  const [firstLoginCheckAttempt, setFirstLoginCheckAttempt] = useState(0);
   const [reviewOpenIdConfiguration, setReviewOpenIdConfiguration] =
     useState(false);
   const navigate = useNavigate();
@@ -134,20 +138,31 @@ function OpenIdLogin({ setError }) {
       const created = await send('owner-created');
       setWarnMasterCreation(!created);
       if (created) {
+        setFirstLoginCheck('done');
         return;
       }
       // Only the login that creates the owner can need the server password.
       const result = await send('subscribe-needs-bootstrap');
-      // If the check fails, show the field: the server may still require it.
-      setAskForPassword(
-        !('firstOpenIdLoginNeedsPassword' in result) ||
-          result.firstOpenIdLoginNeedsPassword,
-      );
+      if ('error' in result) {
+        // Unknown whether a password is needed: the button retries the check.
+        setError(result.error);
+        setFirstLoginCheck('failed');
+        return;
+      }
+      setAskForPassword(Boolean(result.firstOpenIdLoginNeedsPassword));
+      setFirstLoginCheck('done');
     }
     void loadFirstLoginState();
-  }, []);
+  }, [firstLoginCheckAttempt, setError]);
 
   async function onSubmitOpenId() {
+    if (firstLoginCheck === 'failed') {
+      setError(null);
+      setFirstLoginCheck('pending');
+      setFirstLoginCheckAttempt(attempt => attempt + 1);
+      return;
+    }
+
     const { error, redirectUrl } = await send('subscribe-sign-in', {
       returnUrl: await getOpenIdReturnUrl(),
       loginMethod: 'openid',
@@ -197,12 +212,15 @@ function OpenIdLogin({ setError }) {
                 width: 170,
               }}
               isDisabled={
-                firstLoginPassword === '' &&
-                askForPassword &&
-                warnMasterCreation
+                firstLoginCheck === 'pending' ||
+                (firstLoginPassword === '' &&
+                  askForPassword &&
+                  warnMasterCreation)
               }
             >
-              {warnMasterCreation ? (
+              {firstLoginCheck === 'failed' ? (
+                <Trans>Retry</Trans>
+              ) : warnMasterCreation ? (
                 <Trans>Start using OpenID</Trans>
               ) : (
                 <Trans>Sign in with OpenID</Trans>

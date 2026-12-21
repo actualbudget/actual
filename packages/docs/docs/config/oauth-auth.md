@@ -178,7 +178,7 @@ Use `oauth2` for providers like GitHub that don't fully support OpenID discovery
 
 When this is `false`, the server password keeps working as a login method after OpenID is enabled. When it is `true` and OpenID is enabled, logging in with the server password is refused, including from scripts that use the [API](../api/index.md), which then need an API key.
 
-The first OpenID login on a server that has a password always asks for that password, whatever this setting is.
+In any case, the first OpenID login on a server that has a password will always prompt for it.
 
 #### `ACTUAL_TOKEN_EXPIRATION`
 
