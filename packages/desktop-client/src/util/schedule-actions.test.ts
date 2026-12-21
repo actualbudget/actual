@@ -1,8 +1,12 @@
+import * as monthUtils from '@actual-app/core/shared/months';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initServer } from '#mocks/connection';
-import { createSingleTimeScheduleFromTransaction } from '#util/schedule-actions';
+import {
+  canConvertToSchedule,
+  createSingleTimeScheduleFromTransaction,
+} from '#util/schedule-actions';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -72,5 +76,37 @@ describe('createSingleTimeScheduleFromTransaction', () => {
         ),
       }),
     );
+  });
+});
+
+describe('canConvertToSchedule', () => {
+  function makeSingleTransaction(
+    overrides: Partial<TransactionEntity>,
+  ): TransactionEntity {
+    return {
+      id: 'temp',
+      account: 'account',
+      date: monthUtils.addDays(monthUtils.currentDay(), 8),
+      amount: -1000,
+      ...overrides,
+    };
+  }
+
+  it('allows a future transaction', () => {
+    expect(canConvertToSchedule(makeSingleTransaction({}))).toBe(true);
+  });
+
+  it('does not allow a transaction dated today', () => {
+    expect(
+      canConvertToSchedule(
+        makeSingleTransaction({ date: monthUtils.currentDay() }),
+      ),
+    ).toBe(false);
+  });
+
+  it('does not allow a future transaction a rule linked to a schedule', () => {
+    expect(
+      canConvertToSchedule(makeSingleTransaction({ schedule: 'schedule' })),
+    ).toBe(false);
   });
 });
