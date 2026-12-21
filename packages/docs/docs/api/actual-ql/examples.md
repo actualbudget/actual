@@ -23,15 +23,19 @@ To check which transactions you still need to match against a bank statement, fi
 ```js
 const { q, runQuery } = require('@actual-app/api');
 
-const { data } = await runQuery(
-  q('transactions')
-    .filter({ account: accountId, cleared: false })
-    .orderBy([{ date: 'asc' }])
-    .select(['date', 'payee.name', 'notes', 'amount']),
-);
+async function getUnclearedTransactions(accountId) {
+  const { data } = await runQuery(
+    q('transactions')
+      .options({ splits: 'none' })
+      .filter({ account: accountId, cleared: false })
+      .orderBy([{ date: 'asc' }])
+      .select(['date', 'payee.name', 'notes', 'amount']),
+  );
+  return data;
+}
 ```
 
-Use the ID of the account you want to check for `accountId`. If all its transactions have cleared, `data` is an empty array.
+Pass the account ID to `getUnclearedTransactions`. The `splits: 'none'` option returns each split transaction as a single row with the full amount shown on the bank statement. If all transactions have cleared, the function returns an empty array.
 
 ## Total Amount per Payee Between 6 Apr 2020 and 5 Apr 2021
 
