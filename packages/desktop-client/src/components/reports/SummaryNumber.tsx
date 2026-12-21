@@ -119,6 +119,10 @@ export function SummaryNumber({
         width: '100%',
         height: '100%',
         maxWidth: '100%',
+        // The amount already scales to the available space. Further mobile
+        // text inflation can push digits outside the card.
+        textSizeAdjust: 'none',
+        WebkitTextSizeAdjust: 'none',
         containerType: 'size',
         margin: `${CONTAINER_MARGIN}px 0`,
         justifyContent: 'center',

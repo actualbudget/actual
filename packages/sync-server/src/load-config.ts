@@ -72,7 +72,7 @@ convict.addFormat({
   coerce: value =>
     value
       .split(',')
-      .map(entry => entry.trim())
+      .map((entry: string) => entry.trim())
       .filter(Boolean),
 });
 
@@ -322,7 +322,7 @@ const configSchema = convict({
   },
 });
 
-let configPath = null;
+let configPath: string;
 
 if (process.env.ACTUAL_CONFIG_PATH) {
   debug(

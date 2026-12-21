@@ -243,7 +243,7 @@
     "typescript-strict-plugin": "^2.4.4",
     "usehooks-ts": "^3.1.1",
     "uuid": "^14.0.3",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.4"
   },

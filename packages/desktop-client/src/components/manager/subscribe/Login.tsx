@@ -111,8 +111,11 @@ function OpenIdLogin({ setError }) {
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
   const [warnMasterCreation, setWarnMasterCreation] = useState(false);
-  const loginMethods = useAvailableLoginMethods();
   const [askForPassword, setAskForPassword] = useState(false);
+  const [firstLoginCheck, setFirstLoginCheck] = useState<
+    'pending' | 'failed' | 'done'
+  >('pending');
+  const [firstLoginCheckAttempt, setFirstLoginCheckAttempt] = useState(0);
   const [reviewOpenIdConfiguration, setReviewOpenIdConfiguration] =
     useState(false);
   const navigate = useNavigate();
@@ -131,18 +134,54 @@ function OpenIdLogin({ setError }) {
   }
 
   useEffect(() => {
-    void send('owner-created').then(created => setWarnMasterCreation(!created));
-  }, []);
-
-  useEffect(() => {
-    if (loginMethods.some(method => method.method === 'password')) {
-      setAskForPassword(true);
-    } else {
-      setAskForPassword(false);
+    // The user may switch to another login method while the check is running.
+    let isActive = true;
+    async function loadFirstLoginState() {
+      const created = await send('owner-created');
+      setWarnMasterCreation(!created);
+      if (created) {
+        return false;
+      }
+      // Only the login that creates the owner can need the server password.
+      const result = await send('subscribe-needs-bootstrap');
+      if ('error' in result) {
+        throw new Error(result.error, { cause: 'bootstrap' });
+      }
+      return Boolean(result.firstOpenIdLoginNeedsPassword);
     }
-  }, [loginMethods]);
+    // If the check fails it is unknown whether a password is needed, so the
+    // button retries the check instead of signing in.
+    loadFirstLoginState().then(
+      needsPassword => {
+        if (isActive) {
+          setAskForPassword(needsPassword);
+          setFirstLoginCheck('done');
+        }
+      },
+      (error: Error) => {
+        if (isActive) {
+          // Errors the server check reports keep their code; anything else
+          // is a request that never completed.
+          setError(
+            error.cause === 'bootstrap' ? error.message : 'network-failure',
+          );
+          setFirstLoginCheck('failed');
+        }
+      },
+    );
+    return () => {
+      isActive = false;
+    };
+  }, [firstLoginCheckAttempt, setError]);
 
   async function onSubmitOpenId() {
+    if (firstLoginCheck === 'failed') {
+      setError(null);
+      setFirstLoginCheck('pending');
+      setFirstLoginCheckAttempt(attempt => attempt + 1);
+      return;
+    }
+
     const { error, redirectUrl } = await send('subscribe-sign-in', {
       returnUrl: await getOpenIdReturnUrl(),
       loginMethod: 'openid',
@@ -192,12 +231,15 @@ function OpenIdLogin({ setError }) {
                 width: 170,
               }}
               isDisabled={
-                firstLoginPassword === '' &&
-                askForPassword &&
-                warnMasterCreation
+                firstLoginCheck === 'pending' ||
+                (firstLoginPassword === '' &&
+                  askForPassword &&
+                  warnMasterCreation)
               }
             >
-              {warnMasterCreation ? (
+              {firstLoginCheck === 'failed' ? (
+                <Trans>Retry</Trans>
+              ) : warnMasterCreation ? (
                 <Trans>Start using OpenID</Trans>
               ) : (
                 <Trans>Sign in with OpenID</Trans>
@@ -362,8 +404,29 @@ export function Login() {
         return t('Invalid password');
       case 'network-failure':
         return t('Unable to contact the server');
+      case 'parse-failure':
+        return t('The server sent a response that could not be read.');
+      case 'get-server-failure':
+        return t('The server address is not valid.');
       case 'internal-error':
         return t('Internal error');
+      case 'openid-provider-unreachable':
+        return t(
+          'The server could not reach your OpenID provider. Check that the provider is running and that the server can connect to it.',
+        );
+      case 'openid-setup-failed':
+        return t(
+          'The server could not use its OpenID settings. Check the settings and that the OpenID provider is running.',
+        );
+      case 'configuration-error':
+        return t('This configuration is not valid. Please check it again.');
+      case 'openid-not-configured':
+        return t('OpenID is not set up on this server.');
+      case 'Invalid redirect URL': // what servers up to 26.12 answer
+      case 'invalid-return-url':
+        return t(
+          'The address you are using to reach the server does not match the one in its OpenID settings.',
+        );
       default:
         return t(`An unknown error occurred: {{error}}`, { error });
     }

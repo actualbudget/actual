@@ -2,6 +2,7 @@
 import React, {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { Card } from '@actual-app/components/card';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import { SvgLogo } from '@actual-app/components/icons/logo';
 import {
@@ -537,6 +539,11 @@ export function BudgetPage() {
       padding={0}
       header={
         <MobilePageHeader
+          style={{
+            // Reserve equal space for the menu and Today so the month stays centred.
+            display: 'grid',
+            gridTemplateColumns: '56px minmax(0, 1fr) 56px',
+          }}
           title={
             <MonthSelector
               month={startMonth}
@@ -965,6 +972,8 @@ function MonthSelector({
 }) {
   const locale = useLocale();
   const { t } = useTranslation();
+  const { width } = useResponsive();
+  const monthDescriptionId = useId();
   const prevEnabled = month > monthBounds.start;
   const nextEnabled = month < monthBounds.end;
 
@@ -993,7 +1002,9 @@ function MonthSelector({
       </Button>
       <Button
         variant="bare"
+        aria-describedby={monthDescriptionId}
         style={{
+          flexShrink: 1,
           textAlign: 'center',
           fontSize: 16,
           fontWeight: 500,
@@ -1004,9 +1015,16 @@ function MonthSelector({
         data-month={month}
       >
         <Text style={styles.underlinedText}>
-          {monthUtils.format(month, "MMMM ''yy", locale)}
+          {monthUtils.format(
+            month,
+            width < 340 ? "MMM ''yy" : "MMMM ''yy",
+            locale,
+          )}
         </Text>
       </Button>
+      <span hidden id={monthDescriptionId}>
+        {monthUtils.format(month, 'MMMM yyyy', locale)}
+      </span>
       <Button
         aria-label={t('Next month')}
         variant="bare"

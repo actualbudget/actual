@@ -1,6 +1,5 @@
 import { captureException } from '#platform/exceptions';
 import { logger } from '#platform/server/log';
-// @ts-strict-ignore
 import { APIError } from '#server/errors';
 import { isMutating, runHandler } from '#server/mutators';
 
@@ -51,7 +50,7 @@ export const init: T.Init = function (serverChn, handlers) {
         return;
       }
 
-      const { id, name, args, undoTag, catchErrors } = msg;
+      const { id, name, args, undoTag, catchErrors }: T.HandlerRequest = msg;
 
       if (handlers[name]) {
         runHandler(handlers[name], args, { undoTag, name, requestId: id }).then(
