@@ -3,4 +3,4 @@ category: Bugfixes
 authors: [NikolaKrtinic]
 ---
 
-Android app: Back on the first page sends the app to the background instead of doing nothing
+Send the Android app to the background when Back is pressed on the first page
