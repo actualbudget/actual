@@ -12,7 +12,10 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
-import type { CategoryGroupEntity } from '@actual-app/core/types/models';
+import type {
+  CategoryEntity,
+  CategoryGroupEntity,
+} from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 import { AutoTextSize } from 'auto-text-size';
 
@@ -30,6 +33,8 @@ type IncomeGroupProps = {
   categoryGroup: CategoryGroupEntity;
   month: string;
   showHiddenCategories: boolean;
+  /** Only these categories are listed; null lists every category. */
+  filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
   onEditCategoryGroup: (id: CategoryGroupEntity['id']) => void;
   onEditCategory: (id: string) => void;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
@@ -41,6 +46,7 @@ export function IncomeGroup({
   categoryGroup,
   month,
   showHiddenCategories,
+  filteredCategoryIds,
   onEditCategoryGroup,
   onEditCategory,
   onBudgetAction,
@@ -56,11 +62,14 @@ export function IncomeGroup({
       isCollapsed(categoryGroup.id)
         ? []
         : (categoryGroup.categories?.filter(
-            category => !category.hidden || showHiddenCategories,
+            category =>
+              (!category.hidden || showHiddenCategories) &&
+              (!filteredCategoryIds || filteredCategoryIds.has(category.id)),
           ) ?? []),
     [
       categoryGroup.categories,
       categoryGroup.id,
+      filteredCategoryIds,
       isCollapsed,
       showHiddenCategories,
     ],
