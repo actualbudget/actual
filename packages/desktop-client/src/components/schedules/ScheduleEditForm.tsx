@@ -137,6 +137,10 @@ export function ScheduleEditForm({
   // Splits and rules that set the category more than once are edited with
   // "Edit as rule" instead
   const canSetCategory = isScheduleCategoryEditable(schedule._actions);
+  // On desktop the autocompletes only read their value when they mount, so
+  // remount them when the schedule is reloaded (after "Edit as rule") to show
+  // what the rule now sets. Typing in the form does not change this key.
+  const reloadKey = JSON.stringify([schedule._conditions, schedule._actions]);
 
   return (
     <>
@@ -179,6 +183,7 @@ export function ScheduleEditForm({
               htmlFor="payee-field"
             />
             <GenericInput
+              key={reloadKey}
               type="id"
               field="payee"
               inputId="payee-field"
@@ -196,6 +201,7 @@ export function ScheduleEditForm({
               htmlFor="account-field"
             />
             <GenericInput
+              key={reloadKey}
               type="id"
               field="account"
               inputId="account-field"
@@ -453,6 +459,7 @@ export function ScheduleEditForm({
               />
               {canSetCategory ? (
                 <GenericInput
+                  key={reloadKey}
                   type="id"
                   field="category"
                   inputId="category-field"
