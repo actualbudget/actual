@@ -115,13 +115,18 @@ export function Header({
 
   // Which preset committed the current range, so the picker highlights only
   // that one when several presets cover the same months (e.g. "1 year" and
-  // "Year to date" in December). Preset ranges are month-shaped; normalize
-  // day-shaped bounds the same way the picker does. Resolve against the
-  // presets actually shown, which callers may override.
+  // "Year to date" in December). Normalize the bounds the same way the
+  // picker does when opening: day-shaped bounds stay exact when day
+  // granularity is enabled (e.g. Balance Forecast's "Start today" presets,
+  // whose ranges are day-shaped), otherwise bounds truncate to months.
+  // Resolve against the presets actually shown, which callers may override.
+  const preservesDayBounds =
+    (granularities?.includes('day') ?? false) &&
+    monthUtils.isValidYearMonthDay(start);
   const activePresetKey = getActivePresetKey(
     dateRangePresets ?? presets,
-    monthUtils.getMonth(start),
-    monthUtils.getMonth(end),
+    preservesDayBounds ? start : monthUtils.getMonth(start),
+    preservesDayBounds ? end : monthUtils.getMonth(end),
     mode,
   );
 

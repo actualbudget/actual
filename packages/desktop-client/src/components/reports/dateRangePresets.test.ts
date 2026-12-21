@@ -265,6 +265,21 @@ describe('buildDateRangePresets', () => {
       ).toBe('prior-year-to-date');
     });
 
+    it('resolves a day-shaped preset range when bounds are not truncated to months', () => {
+      // Balance Forecast "Start today" presets return day-shaped ranges.
+      const presets = [
+        fakePreset('from-today-3', ['2026-12-21', '2027-03-20']),
+        fakePreset('from-today-6', ['2026-12-21', '2027-06-20']),
+      ];
+      expect(
+        getActivePresetKey(presets, '2026-12-21', '2027-03-20', 'static'),
+      ).toBe('from-today-3');
+      // Month-truncated bounds match no day-shaped preset.
+      expect(
+        getActivePresetKey(presets, '2026-12', '2027-03', 'static'),
+      ).toBeNull();
+    });
+
     it('returns null when several presets cover the range but the mode matches none of them', () => {
       const presets = [
         fakePreset('1-year', ['2026-01', '2026-12']),
