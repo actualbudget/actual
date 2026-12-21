@@ -1,7 +1,7 @@
 // @ts-check
 // Note: type annotations allow type checking and IDEs autocompletion
 
-const { themes } = require('prism-react-renderer');
+const prismThemes = require('./src/prism-themes');
 
 const defaultOptions = {
   editUrl: 'https://github.com/actualbudget/actual/tree/master/packages/docs',
@@ -101,7 +101,11 @@ module.exports = {
           onUntruncatedBlogPosts: 'ignore',
         },
         theme: {
-          customCss: require.resolve('./src/css/custom.css'),
+          customCss: [
+            require.resolve('@fontsource-variable/inter/wght.css'),
+            require.resolve('@fontsource-variable/inter/wght-italic.css'),
+            require.resolve('./src/css/custom.css'),
+          ],
         },
       }),
     ],
@@ -200,8 +204,8 @@ module.exports = {
         copyright: `Copyright © ${new Date().getFullYear()} Actual Budget. Built with Docusaurus.`,
       },
       prism: {
-        theme: themes.github,
-        darkTheme: themes.dracula,
+        theme: prismThemes.light,
+        darkTheme: prismThemes.dark,
         additionalLanguages: ['nginx'],
       },
 

@@ -3,11 +3,7 @@ import createDebug from 'debug';
 import { custom, generators, Issuer } from 'openid-client';
 import { v4 as uuidv4 } from 'uuid';
 
-import {
-  clearExpiredSessions,
-  getAccountDb,
-  listLoginMethods,
-} from '#account-db';
+import { clearExpiredSessions, getAccountDb } from '#account-db';
 import { config } from '#load-config';
 import {
   getUserByUsername,
@@ -110,6 +106,20 @@ async function setupOpenIdClient(configParameter) {
   return client;
 }
 
+// The first OpenID login creates the server owner, so on a server that has a
+// password it must supply it. This reads the auth table directly because
+// listLoginMethods() hides the password method when OpenID is enforced.
+export function firstOpenIdLoginNeedsPassword(): boolean {
+  const accountDb = getAccountDb();
+  const { namedUsers } = accountDb.first(
+    "SELECT count(*) AS namedUsers FROM users WHERE user_name <> ''",
+  );
+  return (
+    namedUsers === 0 &&
+    accountDb.first("SELECT 1 FROM auth WHERE method = 'password'") != null
+  );
+}
+
 // Reads the stored OpenID settings (a row of the `auth` table) and connects to
 // the provider with them. Unusable settings and an unreachable provider get
 // separate errors: only the latter is fixed at the provider.
@@ -154,19 +164,11 @@ export async function loginWithOpenIdSetup(
 
   const accountDb = getAccountDb();
 
-  const { countUsersWithUserName } = accountDb.first(
-    'SELECT count(*) as countUsersWithUserName FROM users WHERE user_name <> ?',
-    [''],
-  );
-  if (countUsersWithUserName === 0) {
-    const methods = listLoginMethods();
-    if (methods.some(authMethod => authMethod.method === 'password')) {
-      const valid = await checkPassword(firstTimeLoginPassword);
-
-      if (!valid) {
-        return { error: 'invalid-password' };
-      }
-    }
+  if (
+    firstOpenIdLoginNeedsPassword() &&
+    !(await checkPassword(firstTimeLoginPassword))
+  ) {
+    return { error: 'invalid-password' };
   }
 
   const { error, client } = await connectToProvider(

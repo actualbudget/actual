@@ -65,6 +65,10 @@
 	<string>Your location is used to suggest nearby payees when you add a transaction.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is used to suggest nearby payees when you add a transaction.</string>
+	<!-- Without this key iOS never asks for local network access, so a sync
+	     server on the local network cannot be reached at all. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Actual connects to a sync server on your local network to sync your budget.</string>
 	<!-- iOS has no types of its own for OFX and QFX files. -->
 	<key>UTImportedTypeDeclarations</key>
 	<array>

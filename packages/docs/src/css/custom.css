@@ -1,17 +1,248 @@
 /**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
+ * Site theme for actualbudget.org.
+ *
+ * Colours come from the app's palette
+ * (packages/component-library/src/themes/source/palette.ts) so the site and
+ * the product agree. Each theme defines one set of --site-* roles. Infima's
+ * variables are then mapped onto those roles, and components read the roles.
  */
 
+/* Light theme roles */
+:root {
+  --site-page: #ffffff;
+  --site-chrome: #ffffff; /* navbar and sidebar */
+  --site-surface: #f7fafc; /* navy50: code, table heads, cards */
+  --site-band: #102a43; /* navy900: footer and homepage feature band */
+  --site-band-edge: #102a43;
+
+  --site-border: #d9e2ec; /* navy150 */
+  --site-border-subtle: #e8ecf0; /* navy100 */
+  --site-outline: #627d98; /* navy500: input edges, 3:1 against the page */
+
+  --site-text: #272630;
+  --site-text-secondary: #334e68; /* navy700: navigation */
+  --site-label: #486581; /* navy600: group labels in the sidebar */
+  --site-heading: #102a43; /* navy900 */
+  --site-muted: #486581; /* navy600 */
+  --site-on-band: #ffffff;
+  --site-on-band-muted: #d9e2ec; /* navy150 */
+
+  --site-link: #8719e0; /* purple500 */
+  --site-on-link: #ffffff;
+  --site-button: #8719e0; /* purple500 */
+  --site-button-hover: #7a0ecc; /* purple600 */
+  --site-on-button: #ffffff;
+
+  --site-note: #627d98; /* navy500 */
+  --site-note-title: #334e68; /* navy700 */
+  --site-tip: #27ab83; /* green500 */
+  --site-tip-title: #0c6b58; /* green800 */
+  --site-info: #2b8fed; /* blue500 */
+  --site-info-title: #0b5fa3; /* blue800 */
+  --site-warning: #e6bb20; /* orange500 */
+  --site-warning-title: #87540d; /* orange800 */
+  --site-danger: #e12d39; /* red500 */
+  --site-danger-title: #ab091e; /* red700 */
+  --site-callout-fill: 8%;
+  --site-callout-edge: 40%;
+
+  --site-measure: 44rem;
+
+  --ifm-color-primary: #8719e0;
+  --ifm-color-primary-dark: #7a0ecc;
+  --ifm-color-primary-darker: #690cb0;
+  --ifm-color-primary-darkest: #580a94;
+  --ifm-color-primary-light: #9446ed;
+  --ifm-color-primary-lighter: #a368fc;
+  --ifm-color-primary-lightest: #b990ff;
+
+  /* Steps up to 500 are fills and lines; 600 and above are text. */
+  --ifm-color-emphasis-0: #ffffff;
+  --ifm-color-emphasis-100: #f7fafc;
+  --ifm-color-emphasis-200: #e8ecf0;
+  --ifm-color-emphasis-300: #d9e2ec;
+  --ifm-color-emphasis-400: #bcccdc;
+  --ifm-color-emphasis-500: #9fb3c8;
+  --ifm-color-emphasis-600: #627d98;
+  --ifm-color-emphasis-700: #486581;
+  --ifm-color-emphasis-800: #334e68;
+  --ifm-color-emphasis-900: #243b53;
+  --ifm-color-emphasis-1000: #102a43;
+}
+
+/*
+ * Dark theme roles, from the app's Midnight theme. Infima sets its own dark
+ * values on html[data-theme='dark'], so the same selector is needed here: a
+ * bare [data-theme='dark'] cannot outrank it.
+ */
+html[data-theme='dark'] {
+  --site-page: #141520; /* gray800 */
+  --site-chrome: #080811; /* gray900 */
+  --site-surface: #242733; /* gray700 */
+  --site-band: #080811;
+  --site-band-edge: #242733;
+
+  --site-border: #373b4a; /* gray600 */
+  --site-border-subtle: #242733; /* gray700 */
+  --site-outline: #747c8b; /* gray400 */
+
+  --site-text: #e8ecf0; /* gray100 */
+  --site-text-secondary: #d4dae0; /* gray150: navigation */
+  --site-label: #bdc5cf; /* gray200: group labels in the sidebar */
+  --site-heading: #f6f8fa; /* gray50 */
+  --site-muted: #98a1ae; /* gray300 */
+  --site-on-band: #e8ecf0;
+  --site-on-band-muted: #98a1ae;
+
+  --site-link: #bb91ff; /* the Midnight theme's link colour */
+  --site-on-link: #080811;
+  --site-button: #9446ed; /* purple400 */
+  --site-button-hover: #8719e0; /* purple500 */
+  --site-on-button: #ffffff;
+
+  --site-note: #98a1ae; /* gray300 */
+  --site-note-title: #d4dae0; /* gray150 */
+  --site-tip-title: #8eedc7; /* green200 */
+  --site-info-title: #b3d9ff; /* blue150 */
+  --site-warning-title: #fcf088; /* orange200 */
+  --site-danger-title: #ffbdbd; /* red150 */
+  --site-callout-fill: 12%;
+  --site-callout-edge: 45%;
+
+  --ifm-color-primary: #bb91ff;
+  --ifm-color-primary-dark: #a368fc;
+  --ifm-color-primary-darker: #9446ed;
+  --ifm-color-primary-darkest: #8719e0;
+  --ifm-color-primary-light: #dac4ff;
+  --ifm-color-primary-lighter: #e4d4ff;
+  --ifm-color-primary-lightest: #f2ebfe;
+
+  --ifm-color-emphasis-0: #080811;
+  --ifm-color-emphasis-100: #242733;
+  --ifm-color-emphasis-200: #242733;
+  --ifm-color-emphasis-300: #373b4a;
+  --ifm-color-emphasis-400: #4d5768;
+  --ifm-color-emphasis-500: #747c8b;
+  --ifm-color-emphasis-600: #98a1ae;
+  --ifm-color-emphasis-700: #bdc5cf;
+  --ifm-color-emphasis-800: #d4dae0;
+  --ifm-color-emphasis-900: #e8ecf0;
+  --ifm-color-emphasis-1000: #ffffff;
+}
+
+/*
+ * Infima's variables, mapped onto the roles for both themes. html:root ties
+ * Infima's dark selector on specificity and wins by coming later.
+ */
+html:root {
+  --site-chevron: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg>');
+  --site-tint: color-mix(in srgb, var(--site-link) 12%, transparent);
+  --site-hover: color-mix(in srgb, var(--site-text) 6%, transparent);
+
+  --ifm-font-family-base:
+    'Inter Variable', -apple-system, 'BlinkMacSystemFont', 'Segoe UI', 'Roboto',
+    'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans',
+    'Helvetica Neue', 'Helvetica', 'Arial', sans-serif;
+  --ifm-font-weight-light: 400;
+  --ifm-font-weight-normal: 400;
+  --ifm-font-weight-semibold: 600;
+  --ifm-font-weight-bold: 700;
+  --ifm-heading-font-weight: 700;
+  --ifm-heading-color: var(--site-heading);
+  --ifm-code-font-size: 95%;
+  --ifm-global-radius: 4px;
+  --ifm-code-border-radius: 4px;
+  --ifm-global-shadow-lw: none;
+
+  --ifm-background-color: var(--site-page);
+  --ifm-background-surface-color: var(--site-chrome);
+  --ifm-color-content: var(--site-text);
+  --ifm-color-content-secondary: var(--site-muted);
+  --ifm-hover-overlay: var(--site-hover);
+
+  --ifm-navbar-shadow: none;
+  --ifm-navbar-link-color: var(--site-text);
+  --ifm-navbar-search-input-background-color: var(--site-surface);
+  --ifm-navbar-search-input-color: var(--site-text);
+  --ifm-navbar-search-input-placeholder-color: var(--site-muted);
+
+  --ifm-menu-color: var(--site-text-secondary);
+  --ifm-menu-color-active: var(--site-link);
+  --ifm-menu-color-background-active: var(--site-tint);
+  --ifm-menu-color-background-hover: var(--site-hover);
+  --ifm-breadcrumb-item-background-active: var(--site-tint);
+  --ifm-toc-link-color: var(--site-muted);
+  --ifm-toc-border-color: var(--site-border-subtle);
+
+  --ifm-code-background: var(--site-surface);
+  --ifm-card-background-color: var(--site-surface);
+  --ifm-table-border-color: var(--site-border);
+  --ifm-table-head-background: var(--site-surface);
+  --ifm-table-stripe-background: color-mix(
+    in srgb,
+    var(--site-text) 3%,
+    transparent
+  );
+  --ifm-hr-background-color: var(--site-border);
+  --ifm-blockquote-border-color: var(--site-border);
+  --ifm-blockquote-color: var(--site-text-secondary);
+
+  --ifm-scrollbar-track-background-color: transparent;
+  --ifm-scrollbar-thumb-background-color: var(--site-border);
+  --ifm-scrollbar-thumb-hover-background-color: var(--site-outline);
+
+  --docusaurus-highlighted-code-line-bg: color-mix(
+    in srgb,
+    var(--site-text) 10%,
+    transparent
+  );
+
+  --search-local-modal-background: var(--site-surface);
+  --search-local-hit-background: var(--site-page);
+  --search-local-hit-color: var(--site-text);
+  --search-local-hit-shadow: 0 0 0 1px var(--site-border-subtle);
+  --search-local-muted-color: var(--site-muted);
+  --search-local-highlight-color: var(--site-link);
+  --search-local-hit-active-color: var(--site-on-link);
+}
+
+/* Browser surfaces */
+
+::selection {
+  background: color-mix(in srgb, var(--site-link) 28%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--site-link);
+  outline-offset: 2px;
+}
+
+a {
+  text-underline-offset: 0.15em;
+}
+
+input,
+textarea {
+  caret-color: var(--site-link);
+}
+
+/* Type */
+
 h1,
+h2,
+h3,
 .serif-header {
   font-family: var(--ifm-font-family-base);
   text-wrap: balance;
 }
 
 h1 {
-  font-size: 2.5rem;
+  letter-spacing: -0.02em;
+}
+
+h2,
+h3 {
+  letter-spacing: -0.01em;
 }
 
 .serif-header {
@@ -19,47 +250,141 @@ h1 {
   font-size: 1.75rem;
 }
 
-/* You can override the default Infima variables here. */
-:root {
-  --ifm-color-primary: #6b46c1;
-  --ifm-color-primary-dark: var(--ifm-color-primary);
-  --ifm-color-primary-darker: var(--ifm-color-primary);
-  --ifm-color-primary-darkest: var(--ifm-color-primary);
-  --ifm-color-primary-light: var(--ifm-color-primary);
-  --ifm-color-primary-lighter: var(--ifm-color-primary);
-  --ifm-color-primary-lightest: var(--ifm-color-primary);
-  --ifm-code-font-size: 95%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+.markdown h1:first-child,
+article header h1[class*='title_'] {
+  --ifm-h1-font-size: 2.25rem;
+  font-size: var(--ifm-h1-font-size);
+}
 
-  --ifm-font-family-base:
-    'Inter Variable', -apple-system, 'BlinkMacSystemFont', 'Segoe UI', 'Roboto',
-    'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans',
-    'Helvetica Neue', 'Helvetica', 'Arial', sans-serif;
+.markdown > h2 {
+  --ifm-h2-font-size: 1.625rem;
+}
 
-  --ifm-font-weight-light: 400;
-  --ifm-font-weight-normal: 500;
-  --ifm-font-weight-semibold: 600;
-  --ifm-font-weight-bold: 800;
+.markdown > h3 {
+  --ifm-h3-font-size: 1.25rem;
+}
 
+/* Post titles in the blog list: heading colour at rest, link colour on hover */
+article header h2[class*='title_'] {
+  font-size: 1.75rem;
+}
+
+article header h2[class*='title_'] a {
+  color: var(--site-heading);
+}
+
+article header h2[class*='title_'] a:hover {
+  color: var(--site-link);
+}
+
+@media (max-width: 576px) {
+  .markdown h1:first-child,
+  article header h1[class*='title_'] {
+    --ifm-h1-font-size: 1.875rem;
+  }
+
+  article header h2[class*='title_'] {
+    font-size: 1.5rem;
+  }
+}
+
+/* Keep prose to a readable measure. Tables, images and code may run wider. */
+:is(.theme-doc-markdown, .blog-wrapper .markdown)
+  > :is(
+    p,
+    ul,
+    ol,
+    dl,
+    blockquote,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    header,
+    details,
+    .theme-admonition
+  ) {
+  max-width: var(--site-measure);
+}
+
+/* Navbar */
+
+.navbar {
+  border-bottom: 1px solid var(--site-border-subtle);
+}
+
+.navbar__link {
+  font-weight: 500;
+}
+
+.navbar__search-input {
+  border: 1px solid var(--site-outline);
+}
+
+/* Footer */
+
+.footer.footer--dark {
+  --ifm-footer-background-color: var(--site-band);
+  --ifm-footer-color: var(--site-on-band-muted);
+  --ifm-footer-link-color: var(--site-on-band);
+  --ifm-footer-link-hover-color: var(--site-on-band);
+  --ifm-footer-title-color: var(--site-on-band);
+  border-top: 1px solid var(--site-band-edge);
+}
+
+/* The accent colour is too close to the band to show keyboard focus. */
+.footer.footer--dark :focus-visible {
+  outline-color: var(--site-on-band);
+}
+
+/* Docs sidebar */
+
+.theme-doc-sidebar-container {
+  background: var(--site-chrome);
+}
+
+.theme-doc-sidebar-container .menu__link {
+  font-size: 0.9375rem;
+}
+
+.menu__link {
   font-weight: var(--ifm-font-weight-normal);
 }
 
-/* For readability concerns, you should choose a lighter palette in dark mode. */
-[data-theme='dark'] {
-  --ifm-color-primary: #967bd3;
-  --ifm-color-primary-dark: var(--ifm-color-primary);
-  --ifm-color-primary-darker: var(--ifm-color-primary);
-  --ifm-color-primary-darkest: var(--ifm-color-primary);
-  --ifm-color-primary-light: var(--ifm-color-primary);
-  --ifm-color-primary-lighter: var(--ifm-color-primary);
-  --ifm-color-primary-lightest: var(--ifm-color-primary);
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+.menu__link:not(.menu__link--active):hover {
+  color: var(--site-text);
 }
 
-.footer,
-.footer--dark {
-  --ifm-footer-background-color: #2e346b;
-  --ifm-footer-link-hover-color: #ccc;
+/* The current page reads the same whether or not it has pages beneath it:
+   accent colour, tint and semibold. */
+.menu__link--active:not(.menu__link--sublist),
+.menu__list-item-collapsible--active > .menu__link {
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+.menu__list-item-collapsible.menu__list-item-collapsible--active {
+  background: var(--site-tint);
+}
+
+/* Ancestors of the current page stay out of the accent colour, so only one
+   item in the sidebar is purple. */
+.menu__link--active:not([aria-current='page']) {
+  color: var(--site-heading);
+  font-weight: 500;
+}
+
+/* Nested groups: a hairline guide shows what belongs to the parent and where
+   the group ends. */
+.menu__list .menu__list {
+  margin-left: 0.75rem;
+  padding-left: 0.25rem;
+  border-left: 1px solid var(--site-border);
+}
+
+/* "Back to main menu" in the small-screen drawer */
+.navbar-sidebar__back {
+  background: var(--site-surface);
 }
 
 .menu__link--unavailable {
@@ -69,48 +394,147 @@ h1 {
 }
 
 .no-indent > .menu__list {
+  margin-left: 0;
   padding-left: 0;
+  border-left: 0;
 }
 
-/* Static sub-headers inside categories (links without href): muted,
-   small, letter-spaced labels. */
+/* Static group labels inside categories (links without href): smaller and
+   quieter than the pages they sit above. */
 .menu__list-item-collapsible > .menu__link:not([href]) {
   pointer-events: none;
   user-select: none;
-  text-transform: uppercase;
-  font-size: 0.72em;
-  font-weight: var(--ifm-font-weight-semibold);
-  letter-spacing: 0.08em;
-  color: var(--ifm-color-emphasis-600);
-  padding-top: 16px;
-  padding-bottom: 3px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--site-label);
+  padding-top: 14px;
+  padding-bottom: 2px;
 }
 
 .menu__list-item-collapsible:has(> .menu__link:not([href])):hover {
   background: initial;
 }
 
-/* Collapsible top-level section headers: heavier than the items they
-   contain, separated by a divider line above each section. */
+/* Collapsible top-level section headers: the strongest level in the sidebar,
+   set apart from the pages they contain. */
 .section-header {
   margin-top: 10px;
   padding-top: 6px;
 }
 
 .section-header > .menu__list-item-collapsible > .menu__link {
-  text-transform: uppercase;
-  font-size: 0.85em;
-  font-weight: var(--ifm-font-weight-bold);
-  letter-spacing: 0.05em;
-  color: var(--ifm-color-emphasis-800);
+  font-weight: var(--ifm-font-weight-semibold);
+  color: var(--site-heading);
 }
 
-.section-header
-  > .menu__list-item-collapsible
-  > .menu__link--sublist-caret::after {
-  opacity: 0.6;
+/* Chevrons: drawn from a mask so they take a theme colour, and kept smaller
+   and quieter than the labels they sit beside. */
+.menu__link--sublist-caret::after,
+.menu__caret::before {
+  background: var(--site-muted);
+  filter: none;
+  mask: var(--site-chevron) center / 1.5rem 1.5rem no-repeat;
 }
+
+.menu__link--sublist-caret:hover::after,
+.menu__caret:hover::before {
+  background: var(--site-text);
+}
+
+/* The "On this page" bar on small screens */
+.theme-doc-toc-mobile {
+  background-color: var(--site-surface);
+}
+
+/* Tables: horizontal rules only, aligned figures */
+
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+table thead tr {
+  border-bottom-width: 1px;
+}
+
+table th,
+table td {
+  border-left: 0;
+  border-right: 0;
+}
+
+/* Code blocks */
+
+.theme-code-block {
+  border: 1px solid var(--site-border-subtle);
+}
+
+/* Admonitions: a full hairline border and a tint of the type's hue. */
+
+.theme-admonition {
+  --site-callout: var(--site-note);
+  --site-callout-title: var(--site-note-title);
+
+  --ifm-alert-border-width: 1px;
+  --ifm-alert-border-left-width: 1px;
+  --ifm-alert-shadow: none;
+  --ifm-alert-background-color: color-mix(
+    in srgb,
+    var(--site-callout) var(--site-callout-fill),
+    var(--site-page)
+  );
+  --ifm-alert-background-color-highlight: color-mix(
+    in srgb,
+    var(--site-callout) 16%,
+    transparent
+  );
+  --ifm-alert-border-color: color-mix(
+    in srgb,
+    var(--site-callout) var(--site-callout-edge),
+    var(--site-page)
+  );
+  --ifm-alert-foreground-color: var(--site-callout-title);
+  --ifm-link-color: var(--site-link);
+  --ifm-link-hover-color: var(--site-link);
+}
+
+.theme-admonition-tip {
+  --site-callout: var(--site-tip);
+  --site-callout-title: var(--site-tip-title);
+}
+
+.theme-admonition-info {
+  --site-callout: var(--site-info);
+  --site-callout-title: var(--site-info-title);
+}
+
+.theme-admonition-warning,
+.theme-admonition-caution {
+  --site-callout: var(--site-warning);
+  --site-callout-title: var(--site-warning-title);
+}
+
+.theme-admonition-danger {
+  --site-callout: var(--site-danger);
+  --site-callout-title: var(--site-danger-title);
+}
+
+/* The title keeps the type's colour; the body reads as normal text. */
+.theme-admonition > div:last-child {
+  color: var(--site-text);
+}
+
+/* Images */
 
 img {
   height: auto;
+}
+
+/* Light screenshots on a dark page: frame them and take the edge off. */
+html[data-theme='dark']
+  :is(.theme-doc-markdown, .blog-wrapper .markdown)
+  img:not([src$='.svg']) {
+  border-radius: 4px;
+  outline: 1px solid var(--site-border);
+  outline-offset: -1px;
+  filter: brightness(0.9);
 }
