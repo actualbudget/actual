@@ -4,7 +4,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { tokens } from '@actual-app/components/tokens';
+import { nonNarrowStyles } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 import { setAppState } from '#app/appSlice';
@@ -55,14 +55,14 @@ function Version() {
         ':hover': { color: theme.pageText },
         margin: 15,
         marginLeft: 17,
-        [`@media (min-width: ${tokens.breakpoint_small})`]: {
+        ...nonNarrowStyles({
           position: 'absolute',
           bottom: 0,
           right: 0,
           marginLeft: 15,
           marginRight: 17,
           zIndex: 5001,
-        },
+        }),
       }}
     >
       <Trans>
