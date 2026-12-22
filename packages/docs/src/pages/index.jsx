@@ -23,8 +23,8 @@ export default function Home() {
       <main>
         <HomeHero />
         <HomeShowcase />
-        <HomeRunOptions />
         <HomeMore />
+        <HomeRunOptions />
         <HomeCommunity />
       </main>
     </Layout>

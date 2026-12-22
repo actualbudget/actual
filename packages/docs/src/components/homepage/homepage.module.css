@@ -8,8 +8,10 @@
   margin-inline: auto;
 }
 
+/* The space between sections stays at least twice the space inside one, so
+   each screenshot reads as part of the text above it. */
 .section {
-  padding-block: clamp(3.5rem, 8vw, 6rem);
+  padding-block: clamp(4.5rem, 9vw, 7.5rem);
 }
 
 /* Targets of in-page links stop below the sticky navbar, not under it. */
@@ -170,57 +172,68 @@
   background: var(--site-surface);
 }
 
-.options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(7, auto);
+/* Two groups, the app and a sync server, each with its options beside it. */
+.runGroups {
   margin-top: 2.5rem;
   border: 1px solid var(--site-border);
   border-radius: 4px;
   background: var(--site-page);
 }
 
-/* Each option borrows the shared rows, so the facts line up across all three. */
-.option {
+/* The same split as the heading above, so the options line up under the
+   section's introduction. */
+.runGroup {
   display: grid;
-  grid-row: 1 / -1;
-  grid-template-rows: subgrid;
-  padding: 1.5rem;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.5rem 3rem;
+  padding: 1.75rem 1.5rem;
 }
 
-.option + .option {
-  border-left: 1px solid var(--site-border);
+.runGroup + .runGroup {
+  border-top: 1px solid var(--site-border);
 }
 
-.optionName {
+.runGroupTitle {
   margin: 0 0 0.5rem;
   font-size: 1.25rem;
   line-height: 1.3;
 }
 
-.optionSummary {
-  margin: 0 0 1.25rem;
-}
-
-.fact {
+.runGroupDescription {
+  max-width: 26rem;
   margin: 0;
-  padding-block: 0.75rem;
-  border-top: 1px solid var(--site-border-subtle);
 }
 
-.factLabel {
-  display: block;
+.runGroupNote {
+  max-width: 26rem;
+  margin: 0.75rem 0 0;
   color: var(--site-muted);
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 
-.optionAction {
-  align-self: end;
-  padding-top: 0.75rem;
+.runOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
 }
 
-.optionAction .button {
-  width: 100%;
+/* The middle row stretches, so the buttons in a group sit on one line. */
+.runOption {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--site-border-subtle);
+}
+
+.runOptionName {
+  margin: 0 0 0.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+.runOptionSummary {
+  margin: 0 0 1rem;
 }
 
 .disclosure {
@@ -230,7 +243,20 @@
   font-size: 0.9375rem;
 }
 
-/* Who it suits, and what else is included */
+/* What else Actual does, and who it is for */
+
+/* Each follows a section that already ends with its own space. Two classes,
+   so this wins wherever it lands: the production build merges it with an
+   earlier rule, ahead of .section. */
+.section.following {
+  padding-top: 0;
+}
+
+.audience,
+.included {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
 
 .audience {
   margin: 0;
@@ -239,8 +265,8 @@
 }
 
 .audience li {
-  max-width: 30rem;
   padding-block: 0.875rem;
+  text-wrap: pretty;
   border-top: 1px solid var(--site-border-subtle);
 }
 
@@ -249,35 +275,32 @@
   border-top: 0;
 }
 
-.included {
-  margin: 0;
-}
-
-.includedRow {
-  display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
-  gap: 0.25rem 1.5rem;
-  padding-block: 0.875rem;
-  border-top: 1px solid var(--site-border-subtle);
-}
-
-.includedRow:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.includedRow dt {
+.audienceName {
   font-weight: var(--ifm-font-weight-semibold);
 }
 
-.includedRow dd {
-  margin: 0;
+/* The features sit across the full width, where the sections above have a
+   screenshot. */
+.included {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem 3rem;
+  margin: 2.5rem 0 0;
 }
 
-.columnTitle {
-  margin: 0 0 1.5rem;
-  font-size: 1.375rem;
-  line-height: 1.3;
+.includedItem {
+  padding-top: 1rem;
+  border-top: 1px solid var(--site-border-subtle);
+}
+
+.includedItem dt {
+  margin-bottom: 0.25rem;
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+.includedItem dd {
+  margin: 0;
+  text-wrap: pretty;
 }
 
 /* Open source, and the closing call to action */
@@ -353,18 +376,19 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .options {
+  .runGroup,
+  .runOptions {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
   }
 
-  .option {
-    grid-row: auto;
-    grid-template-rows: none;
+  .included {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 2rem;
   }
 
-  .option + .option {
-    border-top: 1px solid var(--site-border);
+  .runOption {
+    justify-items: stretch;
+    padding-left: 0;
     border-left: 0;
   }
 }
@@ -375,6 +399,11 @@
  * and let the right-hand side run off the frame.
  */
 @media (max-width: 640px) {
+  .feature .shotFrame,
+  .included {
+    margin-top: 2rem;
+  }
+
   .shot {
     width: 165%;
     max-width: none;
@@ -387,8 +416,9 @@
     width: min(100% - 2rem, 72rem);
   }
 
-  .includedRow {
+  .included {
     grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
   }
 }
 

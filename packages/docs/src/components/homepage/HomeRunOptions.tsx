@@ -8,12 +8,6 @@ import styles from './homepage.module.css';
 type RunOption = {
   name: string;
   summary: string;
-  // The same four facts for every option, in the same order, so they can be
-  // compared across the row.
-  budgetLives: string;
-  otherDevices: string;
-  bankSync: ReactNode;
-  cost: string;
   action: {
     label: string;
     to: string;
@@ -22,46 +16,59 @@ type RunOption = {
   };
 };
 
-const options: RunOption[] = [
+// Actual is an app you install, and a sync server is something you can add to
+// it. Each group says once what all of its options give you, so an option
+// only has to say how it differs from its neighbours.
+type RunGroup = {
+  title: string;
+  description: string;
+  note?: ReactNode;
+  options: RunOption[];
+};
+
+const groups: RunGroup[] = [
   {
-    name: 'Desktop app',
-    summary: 'The simplest start. Download it, open it and begin budgeting.',
-    budgetLives: 'On your computer',
-    otherDevices: 'This computer only, until you turn on sync',
-    bankSync: (
+    title: 'Install the app',
+    description:
+      'Your budget lives on your own device. It is free, and there is nothing else to set up.',
+    options: [
+      {
+        name: 'Desktop app',
+        summary: 'For Windows, macOS and Linux.',
+        action: { label: 'Download Actual', to: '/download', isPrimary: true },
+      },
+    ],
+  },
+  {
+    title: 'Add a sync server',
+    description:
+      'Optional. A server keeps your devices in sync, gives you Actual in any browser, including on your phone, and lets you use bank sync.',
+    note: (
       <>
-        After you start the{' '}
+        The desktop app can also{' '}
         <Link to="/docs/install/desktop-app#setting-up-the-desktop-app-local-server">
-          built-in sync server
+          run a sync server of its own
         </Link>
+        .
       </>
     ),
-    cost: 'Free',
-    action: { label: 'Download Actual', to: '/download', isPrimary: true },
-  },
-  {
-    name: 'Hosted for you',
-    summary:
-      'PikaPods runs a private sync server for you, with no command line.',
-    budgetLives: 'On your server and on each device you use',
-    otherDevices: 'Any browser, and your phone',
-    bankSync: 'Yes, through a supported provider',
-    cost: 'A small monthly fee',
-    action: {
-      label: 'Set up on PikaPods',
-      to: 'https://www.pikapods.com/pods?run=actual',
-      isExternal: true,
-    },
-  },
-  {
-    name: 'Your own server',
-    summary:
-      'Run the sync server yourself with Docker, the command-line tool or Fly.io.',
-    budgetLives: 'On your server and on each device you use',
-    otherDevices: 'Any browser, and your phone',
-    bankSync: 'Yes, through a supported provider',
-    cost: 'Free, on hardware you provide',
-    action: { label: 'Read the setup guides', to: '/docs/install/' },
+    options: [
+      {
+        name: 'Hosted for you',
+        summary:
+          'PikaPods runs it for a small monthly fee, with no command line.',
+        action: {
+          label: 'Set up on PikaPods',
+          to: 'https://www.pikapods.com/pods?run=actual',
+          isExternal: true,
+        },
+      },
+      {
+        name: 'Your own server',
+        summary: 'Free. Run it with Docker, the command-line tool or Fly.io.',
+        action: { label: 'Read the setup guides', to: '/docs/install/' },
+      },
+    ],
   },
 ];
 
@@ -73,39 +80,47 @@ export function HomeRunOptions() {
     >
       <div className={styles.shell}>
         <div className={styles.intro}>
-          <h2 className={styles.introTitle}>Three ways to run it</h2>
+          <h2 className={styles.introTitle}>Getting started</h2>
           <div className={styles.introBody}>
             <p>
-              Start on one computer and add the rest when you need it. The app
-              is the same whichever you choose, and you can move your budget
-              from one to another.
+              Use the app, a server, or both. You can change your setup later
+              and keep your budget.
             </p>
           </div>
         </div>
 
-        <div className={styles.options}>
-          {options.map(option => (
-            <article key={option.name} className={styles.option}>
-              <h3 className={styles.optionName}>{option.name}</h3>
-              <p className={styles.optionSummary}>{option.summary}</p>
-              <Fact label="Where your budget lives">{option.budgetLives}</Fact>
-              <Fact label="Other devices">{option.otherDevices}</Fact>
-              <Fact label="Bank sync">{option.bankSync}</Fact>
-              <Fact label="Cost">{option.cost}</Fact>
-              <div className={styles.optionAction}>
-                <Link
-                  className={`${styles.button} ${
-                    option.action.isPrimary
-                      ? styles.buttonPrimary
-                      : styles.buttonSecondary
-                  }`}
-                  to={option.action.to}
-                >
-                  {option.action.label}
-                  {option.action.isExternal && <IconExternalLink />}
-                </Link>
+        <div className={styles.runGroups}>
+          {groups.map(group => (
+            <div key={group.title} className={styles.runGroup}>
+              <div>
+                <h3 className={styles.runGroupTitle}>{group.title}</h3>
+                <p className={styles.runGroupDescription}>
+                  {group.description}
+                </p>
+                {group.note && (
+                  <p className={styles.runGroupNote}>{group.note}</p>
+                )}
               </div>
-            </article>
+              <div className={styles.runOptions}>
+                {group.options.map(option => (
+                  <article key={option.name} className={styles.runOption}>
+                    <h4 className={styles.runOptionName}>{option.name}</h4>
+                    <p className={styles.runOptionSummary}>{option.summary}</p>
+                    <Link
+                      className={`${styles.button} ${
+                        option.action.isPrimary
+                          ? styles.buttonPrimary
+                          : styles.buttonSecondary
+                      }`}
+                      to={option.action.to}
+                    >
+                      {option.action.label}
+                      {option.action.isExternal && <IconExternalLink />}
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
 
@@ -118,14 +133,5 @@ export function HomeRunOptions() {
         </p>
       </div>
     </section>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <p className={styles.fact}>
-      <span className={styles.factLabel}>{label}</span>
-      {children}
-    </p>
   );
 }

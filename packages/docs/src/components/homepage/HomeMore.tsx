@@ -45,33 +45,26 @@ const includedFeatures: IncludedFeature[] = [
 
 export function HomeMore() {
   return (
-    <section className={styles.section}>
-      <div className={`${styles.shell} ${styles.intro}`}>
-        <div>
-          <h2 className={styles.columnTitle}>Who it suits</h2>
-          <ul className={styles.audience}>
-            <li>
-              People who would rather their financial history stayed on their
-              own devices.
-            </li>
-            <li>
-              Anyone switching from another budgeting app.{' '}
-              <Link to="/docs/migration/">The migration guide</Link> lists the
-              apps you can import from, history included.
-            </li>
-            <li>
-              Self-hosters and tinkerers. Run the server yourself, script it
-              with the API, or{' '}
-              <Link to="/docs/custom-themes">build your own theme</Link>.
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h2 className={styles.columnTitle}>Also included</h2>
+    <>
+      {/* The same shape as the features above it: a heading and a paragraph,
+          then something across the full width. */}
+      <section className={`${styles.section} ${styles.following}`}>
+        <div className={styles.shell}>
+          <div className={styles.intro}>
+            <h2 className={styles.introTitle}>There's more to Actual</h2>
+            <div className={styles.introBody}>
+              <p>
+                Budgeting is only the start. Here are a few highlights, and with
+                a new release every month the list keeps growing.
+              </p>
+              <p>
+                <Link to="/docs/">Browse the docs</Link>
+              </p>
+            </div>
+          </div>
           <dl className={styles.included}>
             {includedFeatures.map(feature => (
-              <div key={feature.name} className={styles.includedRow}>
+              <div key={feature.name} className={styles.includedItem}>
                 <dt>
                   <Link to={feature.to}>{feature.name}</Link>
                 </dt>
@@ -80,7 +73,45 @@ export function HomeMore() {
             ))}
           </dl>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <section className={`${styles.section} ${styles.following}`}>
+        <div className={`${styles.shell} ${styles.intro}`}>
+          <h2 className={styles.introTitle}>Who it's for</h2>
+          <ul className={styles.audience}>
+            <li>
+              <strong className={styles.audienceName}>
+                People who want their budget kept private.
+              </strong>{' '}
+              It stays on your own devices, and syncing can be end-to-end
+              encrypted.
+            </li>
+            <li>
+              <strong className={styles.audienceName}>
+                People switching from another budgeting app.
+              </strong>{' '}
+              <Link to="/docs/migration/">The migration guide</Link> lists which
+              apps you can import from.
+            </li>
+            <li>
+              <strong className={styles.audienceName}>
+                People who like to run things themselves.
+              </strong>{' '}
+              Host your own server and build on it with{' '}
+              <Link to="/docs/api/">the API</Link>.
+            </li>
+            <li>
+              <strong className={styles.audienceName}>
+                People new to budgeting.
+              </strong>{' '}
+              <Link to="/docs/getting-started/envelope-budgeting">
+                The guide to envelope budgeting
+              </Link>{' '}
+              starts from the beginning.
+            </li>
+          </ul>
+        </div>
+      </section>
+    </>
   );
 }
