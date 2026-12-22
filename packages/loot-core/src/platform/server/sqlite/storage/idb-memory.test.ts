@@ -10,6 +10,7 @@ import {
   runQuery,
   transaction,
 } from '#platform/server/sqlite';
+import { runMutator } from '#server/mutators';
 
 import * as absurdMigration from './absurd-migration';
 import {
@@ -71,6 +72,66 @@ async function strandSnapshot(value: string) {
 }
 
 describe('IndexedDB in-memory store', () => {
+  it('persists a mutation before reporting it as complete', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+
+    await runMutator(async () => {
+      runQuery(db, "INSERT INTO t (v) VALUES ('saved mutation')");
+    });
+
+    const saved = await openDatabase((await rowBytes(PATH)) as Uint8Array);
+    expect(runQuery(saved, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'saved mutation' },
+    ]);
+    closeDatabase(saved);
+    closeDatabase(db);
+  });
+
+  it('reports a failed mutation flush and lets the next mutation persist', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockRejectedValueOnce(new Error('quota exceeded'));
+
+    try {
+      await expect(
+        runMutator(async () => {
+          runQuery(db, "INSERT INTO t (v) VALUES ('first')");
+        }),
+      ).rejects.toThrow(/not written/);
+    } finally {
+      setSpy.mockRestore();
+    }
+
+    await runMutator(async () => {
+      runQuery(db, "INSERT INTO t (v) VALUES ('second')");
+    });
+    const saved = await openDatabase((await rowBytes(PATH)) as Uint8Array);
+    expect(runQuery(saved, 'SELECT v FROM t ORDER BY id', [], true)).toEqual([
+      { v: 'first' },
+      { v: 'second' },
+    ]);
+    closeDatabase(saved);
+    closeDatabase(db);
+  });
+
+  it('does not report a flush as successful while a transaction is open', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+    execQuery(db, 'BEGIN');
+    runQuery(db, "INSERT INTO t (v) VALUES ('pending transaction')");
+
+    await expect(getSqliteStore().flush()).rejects.toThrow();
+    execQuery(db, 'COMMIT');
+    await getSqliteStore().flush();
+    closeDatabase(db);
+  });
+
   it('creates a database, persists after the debounce and reloads it', async () => {
     const db = await openDatabase(PATH);
     execQuery(db, SCHEMA);

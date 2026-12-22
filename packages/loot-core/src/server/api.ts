@@ -3,6 +3,7 @@ import { getClock } from '@actual-app/crdt';
 
 import * as connection from '#platform/server/connection';
 import { logger } from '#platform/server/log';
+import { flushSqliteStorage, getStorageBackend } from '#platform/server/sqlite';
 import {
   getBankSyncError,
   getDownloadError,
@@ -71,7 +72,10 @@ let IMPORT_MODE = false;
 function withMutation<Params extends Array<unknown>, ReturnType>(
   handler: (...args: Params) => Promise<ReturnType>,
 ) {
-  return (...args: Params) => {
+  return async (...args: Params) => {
+    if (batchPromise?.ending) {
+      await batchPromise.ending;
+    }
     return runMutator(
       async () => {
         const latestTimestamp = getClock().timestamp.toString();
@@ -92,7 +96,10 @@ function withMutation<Params extends Array<unknown>, ReturnType>(
 
         return result;
       },
-      { undoDisabled: true },
+      {
+        undoDisabled: true,
+        deferPersistence: batchPromise != null && !batchPromise.ending,
+      },
     );
   };
 }
@@ -213,19 +220,14 @@ handlers['api/batch-budget-start'] = async function () {
   // If we are importing, all we need to do is start a raw database
   // transaction. Updating spreadsheet cells doesn't go through the
   // syncing layer in that case.
-  if (IMPORT_MODE) {
-    void db.asyncTransaction(() => {
-      return new Promise((resolve, reject) => {
-        batchPromise = { resolve, reject };
-      });
-    });
-  } else {
-    void batchMessages(() => {
-      return new Promise((resolve, reject) => {
-        batchPromise = { resolve, reject };
-      });
-    });
-  }
+  let resolveBatch;
+  const waitForEnd = new Promise<void>(resolve => {
+    resolveBatch = resolve;
+  });
+  const completion = IMPORT_MODE
+    ? db.asyncTransaction(() => waitForEnd)
+    : batchMessages(() => waitForEnd);
+  batchPromise = { resolve: resolveBatch, completion };
 };
 
 handlers['api/batch-budget-end'] = async function () {
@@ -233,8 +235,23 @@ handlers['api/batch-budget-end'] = async function () {
     throw APIError('Cannot end a batch process: no batch started');
   }
 
-  batchPromise.resolve();
-  batchPromise = null;
+  const batch = batchPromise;
+  if (batch.ending) {
+    await batch.ending;
+    return;
+  }
+  batch.ending = (async () => {
+    await batch.completion;
+    if (getStorageBackend() === 'memory-idb') {
+      await flushSqliteStorage();
+    }
+  })();
+  batch.resolve();
+  try {
+    await batch.ending;
+  } finally {
+    batchPromise = null;
+  }
 };
 
 handlers['api/load-budget'] = async function ({ id }) {

@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { captureBreadcrumb, captureException } from '#platform/exceptions';
+import { flushSqliteStorage, getStorageBackend } from '#platform/server/sqlite';
 import { sequential } from '#shared/async';
 import type { HandlerFunctions, Handlers } from '#types/handlers';
 
@@ -94,14 +95,23 @@ export function disableGlobalMutations() {
   }
 }
 
-function _runMutator<T extends () => Promise<unknown>>(
+async function _runMutator<T extends () => Promise<unknown>>(
   func: T,
-  initialContext = {},
+  initialContext: { deferPersistence?: boolean; [key: string]: unknown } = {},
 ): Promise<Awaited<ReturnType<T>>> {
   currentContext = initialContext;
-  return func().finally(() => {
+  try {
+    const result = await func();
+    if (
+      !initialContext.deferPersistence &&
+      getStorageBackend() === 'memory-idb'
+    ) {
+      await flushSqliteStorage();
+    }
+    return result as Awaited<ReturnType<T>>;
+  } finally {
     currentContext = null;
-  }) as Promise<Awaited<ReturnType<T>>>;
+  }
 }
 // Type cast needed as TS looses types over nested generic returns
 const runMutatorSequential = sequential(_runMutator) as typeof _runMutator;

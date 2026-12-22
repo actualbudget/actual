@@ -545,6 +545,14 @@ export function createMemoryIdbStore({
     // Rejects when a file could not be written, so callers never take a
     // flush for durability it did not deliver
     async flush() {
+      const inProgress = [...entries.values()]
+        .filter(entry => entry.dirty && inTransaction(entry.db))
+        .map(entry => entry.path);
+      if (inProgress.length > 0) {
+        throw new Error(
+          'sqlite storage: transaction still open: ' + inProgress.join(', '),
+        );
+      }
       await Promise.all([
         ...[...entries.values()].map(flushEntry),
         ...pendingWrites.values(),
