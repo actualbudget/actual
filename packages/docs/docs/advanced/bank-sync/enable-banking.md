@@ -42,6 +42,29 @@ The access you give to your bank lasts for 90 days at most, and some banks allow
 
 Take care to pick the Actual account that belongs to each bank account. Your existing transactions are kept.
 
+## Disabling Extended Transaction History
+
+Some banks require an additional authentication step to grant
+access to transactions older than 90 days. If linking or
+reauthorizing your bank account fails during this step, you can
+disable the request for extended transaction history.
+
+Set the following environment variable on your Actual server:
+
+```yaml
+environment:
+  ACTUAL_ENABLEBANKING_TRANSACTIONS_EXTENDED_HISTORY: 'false'
+```
+
+Apply the updated server configuration and reauthorize the
+affected bank account.
+
+This setting defaults to `true`. Disabling it may limit
+transaction history to the last 90 days for banks that
+require additional authentication. Banks that provide
+extended history without additional authentication are
+unaffected.
+
 ## Using a Reverse Proxy
 
 When you sync, Actual passes the IP address of your device on to your bank. This tells the bank that you started the sync yourself. Banks can limit how often your data is fetched when that address is missing.
