@@ -77,10 +77,14 @@ This is useful for transactions that occur on multiple days of the month, such a
 
 <img width="380" alt="The recurrence editor set to the 10th of every month, moved after weekends" src="/img/schedules/schedules-add-repeat@2x.webp" />
 
-The **Move schedule** checkbox allows you to move the schedule either before or after a weekend, if the selected date falls on a weekend.
+**Move schedule** moves a date that falls on a weekend or a bank holiday to the closest day before or after it. Select **weekends**, **bank holidays** or both. With both, the new date is neither.
+
+For bank holidays, Actual suggests a country from your locale when available. Check the selection or search by name or code, such as _Texas_ or _US-TX_. Choosing a state or region replaces its country, because it already covers the national holidays observed there. You can choose more than one, and a holiday in any of them moves the schedule. Some states leave out a national holiday that banks observe, such as Columbus Day in California. To cover both, choose the state and then add the country again. Actual remembers your choice for this budget on this device.
+
+With bank holidays selected, Actual matches transactions against the moved date. If several payments on the same schedule move to one day, Actual posts and budgets for one payment that day.
 
 :::note
-Schedules do not account for holidays.
+Holidays come from the [date-holidays](https://github.com/commenthol/date-holidays) library, which lists public holidays. Banks do not always follow them. Many US banks stay open on holidays that only a state observes, and on the Friday before a holiday that falls on a Saturday. If your bank stays open on state holidays, choose only the country. Holidays that start partway through a day do not move a schedule.
 :::
 
 The **Amount** field allows you to enter the amount of the transaction.

@@ -129,6 +129,8 @@ __metadata:
     csv-parse: "npm:^7.0.3"
     csv-stringify: "npm:^6.9.0"
     date-fns: "npm:^4.4.0"
+    date-holidays: "npm:^4.0.1"
+    date-holidays-parser: "npm:^4.0.1"
     es-toolkit: "npm:^1.52.0"
     fake-indexeddb: "npm:^6.2.5"
     fast-check: "npm:^4.10.2"
@@ -4474,6 +4476,15 @@ __metadata:
   dependencies:
     "@hapi/hoek": "npm:^9.0.0"
   checksum: 10/084bfa647015f4fd3fdd51fadb2747d09ef2f5e1443d6cbada2988b0c88494f85edf257ec606c790db146ac4e34ff57f3fcb22e3299b8e06ed5c87ba7583495c
+  languageName: node
+  linkType: hard
+
+"@hnw/date-tibetan@npm:^1.0.2":
+  version: 1.0.2
+  resolution: "@hnw/date-tibetan@npm:1.0.2"
+  dependencies:
+    astronomia: "npm:^4.1.0"
+  checksum: 10/e18d3c5bbe05c97774c0f5f2852ea95caee7793ede6c31b905092c257aaf86898f8ead539556d49adea4ee03bfe1cc9e53db549fbab4ed7b1873a2bca17b378d
   languageName: node
   linkType: hard
 
@@ -10781,6 +10792,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"astronomia@npm:^4.1.0, astronomia@npm:^4.3.0":
+  version: 4.3.1
+  resolution: "astronomia@npm:4.3.1"
+  checksum: 10/4c2ecb7821e88293ea575f32bfae868a2d4af09f547f2bfc303f327bf8ed97d595bd5dab02da6d8031f2f350fb11379b32b873dd19eeaec82d948066ce784e2e
+  languageName: node
+  linkType: hard
+
 "async-exit-hook@npm:^2.0.1":
   version: 2.0.1
   resolution: "async-exit-hook@npm:2.0.1"
@@ -11625,6 +11643,15 @@ __metadata:
     keyv: "npm:^5.6.0"
     qified: "npm:^0.10.1"
   checksum: 10/216a896e17dfa9c598a69e2fff31216126e94286f6c0ceb1bfab1d34e6c1a8791e8dc34dbd28660ec72a84f1d370c3733a9fc481e00a5512fd4e0cfc35775db6
+  languageName: node
+  linkType: hard
+
+"caldate@npm:^3.0.0":
+  version: 3.0.0
+  resolution: "caldate@npm:3.0.0"
+  dependencies:
+    moment-timezone: "npm:^0.6.6"
+  checksum: 10/77b9725706ed14850e384c0a8d4391aa4b54257e2c78ec7ba9e2e99a6deac067419b8705ea7972f3c9090cbb412362b8ff9f26b48848a7b1a5b9070a96e67d43
   languageName: node
   linkType: hard
 
@@ -13569,10 +13596,64 @@ __metadata:
   languageName: node
   linkType: hard
 
+"date-bengali-revised@npm:^2.1.0":
+  version: 2.1.0
+  resolution: "date-bengali-revised@npm:2.1.0"
+  checksum: 10/7f6fac246e6b6f9e869388bef0e6e1402e3d1d4b99baf59adeec5141c5082b4126b0bc8cc28d65fb1a03851cc37d1745d0e978e01e15e1066ce0a9a461cb3ed9
+  languageName: node
+  linkType: hard
+
+"date-chinese@npm:^2.2.2":
+  version: 2.2.2
+  resolution: "date-chinese@npm:2.2.2"
+  dependencies:
+    astronomia: "npm:^4.3.0"
+  checksum: 10/1e6089f2fd69c2a80657641e3e28dd120203761b1895d74d3ff3c21f3245c5bc460dea8c90263bc3dd2734169c8df8550a03e52ce7f8e1678b81d6f4e125d51a
+  languageName: node
+  linkType: hard
+
+"date-easter@npm:^1.1.0":
+  version: 1.1.0
+  resolution: "date-easter@npm:1.1.0"
+  checksum: 10/9f34b2a165b861ea09827d472e61c88dd1fc07df36d756de077417e2a965460a78251fb1d9f42be29c51638c685cc6363939adb22faa29a3a1e3a86da8d7b20f
+  languageName: node
+  linkType: hard
+
 "date-fns@npm:^4.4.0":
   version: 4.4.0
   resolution: "date-fns@npm:4.4.0"
   checksum: 10/ae702acea42fb8452abe74f6d133c2360de9a14f00985645684b0df9c12280276649e95b52298a4fd7dabcc3b38799eb111107da99320d1cd94ba1d8a3d1c174
+  languageName: node
+  linkType: hard
+
+"date-holidays-parser@npm:^4.0.1":
+  version: 4.0.1
+  resolution: "date-holidays-parser@npm:4.0.1"
+  dependencies:
+    "@hnw/date-tibetan": "npm:^1.0.2"
+    astronomia: "npm:^4.3.0"
+    caldate: "npm:^3.0.0"
+    date-bengali-revised: "npm:^2.1.0"
+    date-chinese: "npm:^2.2.2"
+    date-easter: "npm:^1.1.0"
+    deepmerge: "npm:^4.3.1"
+    jalaali-js: "npm:^2.0.1"
+    moment-timezone: "npm:^0.6.6"
+  checksum: 10/c77e43bdf7b90919d114031bd264038c95a4649144db1140b2aa5596cca121af1e08457e199a95c5ccafaac33319f1594998e21776a92986afaf7b7b5109672a
+  languageName: node
+  linkType: hard
+
+"date-holidays@npm:^4.0.1":
+  version: 4.0.1
+  resolution: "date-holidays@npm:4.0.1"
+  dependencies:
+    caldate: "npm:^3.0.0"
+    date-holidays-parser: "npm:^4.0.1"
+    js-yaml: "npm:^5.5.0"
+    lodash: "npm:^4.18.1"
+  bin:
+    holidays2json: scripts/holidays2json.js
+  checksum: 10/875bab509e98725b7e74d48a5f5bc0ee4bac854ffc18470a6f969ad07e7736cddcbe53fbd6ed2e36e9a0c9dd24e68ce192b44bcd334d38cb6a4348902fc9d08c
   languageName: node
   linkType: hard
 
@@ -18001,6 +18082,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"jalaali-js@npm:^2.0.1":
+  version: 2.0.1
+  resolution: "jalaali-js@npm:2.0.1"
+  checksum: 10/33a904598c4aa645e99ae23f70d2bc43a793123d6bb35b8c6ae8685f7bbfa13fa327aae51d7faf1b705bff48f0c5aed7dc316e94ae738e45c2e2ce7cb6abfe93
+  languageName: node
+  linkType: hard
+
 "jest-diff@npm:^30.5.2":
   version: 30.5.2
   resolution: "jest-diff@npm:30.5.2"
@@ -18133,6 +18221,17 @@ __metadata:
   bin:
     js-yaml: bin/js-yaml.mjs
   checksum: 10/c01359a4fe69a1c032e9e57d7387a1cbdfbbd45bc69924885a3c9a9a020e066627dc125f7b46f7b929186b5a65471ae5fa478d3f773e35f7ccdf57d32fcf369f
+  languageName: node
+  linkType: hard
+
+"js-yaml@npm:^5.5.0":
+  version: 5.6.0
+  resolution: "js-yaml@npm:5.6.0"
+  dependencies:
+    argparse: "npm:^3.0.3"
+  bin:
+    js-yaml: bin/js-yaml.mjs
+  checksum: 10/0bbf8ba6010b3e9c0ab78ce13894487c5c8998d6ce3374e5e76d2d3a80f6f8cf994089eee57ba8646b266d093a0b09d0b6993538b3f0f08f8894c8c9b65319df
   languageName: node
   linkType: hard
 
@@ -18772,7 +18871,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lodash@npm:^4.17.15, lodash@npm:^4.17.20, lodash@npm:^4.17.21":
+"lodash@npm:^4.17.15, lodash@npm:^4.17.20, lodash@npm:^4.17.21, lodash@npm:^4.18.1":
   version: 4.18.1
   resolution: "lodash@npm:4.18.1"
   checksum: 10/306fea53dfd39dad1f03d45ba654a2405aebd35797b673077f401edb7df2543623dc44b9effbb98f69b32152295fff725a4cec99c684098947430600c6af0c3f
@@ -20298,6 +20397,22 @@ __metadata:
   version: 3.0.5
   resolution: "mockdate@npm:3.0.5"
   checksum: 10/ff74f43f56a12e1339e838aee623e37b6e4c378173905697f2a006a5c581eea9c71da54fcea76c27e7e744422e49395c668932bf09e67f024841240ffef91fd2
+  languageName: node
+  linkType: hard
+
+"moment-timezone@npm:^0.6.6":
+  version: 0.6.6
+  resolution: "moment-timezone@npm:0.6.6"
+  dependencies:
+    moment: "npm:^2.29.4"
+  checksum: 10/ae1407f23e54c7a2177c0ee58185000de965e758be027deebed3de2e62ff8e73692acb44aa9078449e61f06f814767c24de7bb5dfb0cea4108e991b1169b64ae
+  languageName: node
+  linkType: hard
+
+"moment@npm:^2.29.4":
+  version: 2.31.0
+  resolution: "moment@npm:2.31.0"
+  checksum: 10/fd3708d46f820c64fe1e064a60747533a55ee0aefd944490e18f08b2a83a5b6418bb4f42e1de47ef1f1a29f450c7ac41edd1fa6f940db30ded247c9717301b9f
   languageName: node
   linkType: hard
 

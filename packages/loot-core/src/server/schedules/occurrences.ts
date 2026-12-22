@@ -15,7 +15,7 @@ export type ScheduleDatesOptions = {
  * Each date is found with `getNextDateAfter`, the same step the app uses to
  * advance a schedule, so the result matches what the app shows: every
  * recurrence setting is honoured, the window applies to the dates after the
- * weekend move, and a date that several occurrences move onto (a daily
+ * weekend and bank holiday move, and a date that several occurrences move onto (a daily
  * schedule's Saturday and Sunday both landing on Monday) is listed once.
  *
  * At least one of `end`, `count`, or an ending recurrence must bound the
@@ -40,8 +40,13 @@ export function getScheduleDates(
     );
   }
 
-  if (date.skipWeekend && date.weekendSolveMode == null) {
-    throw new Error('`weekendSolveMode` is required when `skipWeekend` is set');
+  if (
+    (date.skipWeekend || date.holidayRegions?.length) &&
+    date.weekendSolveMode == null
+  ) {
+    throw new Error(
+      '`weekendSolveMode` is required when `skipWeekend` or `holidayRegions` is set',
+    );
   }
 
   const dateCond = { op: 'is', field: 'date', value: date };

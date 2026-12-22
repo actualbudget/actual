@@ -48,6 +48,35 @@ beforeEach(async () => {
 });
 
 describe('schedule app', () => {
+  it.each([
+    ['2026-12-28', 'monthly', 'after', ['2026-12-28']],
+    ['2026-12-24', 'daily', 'after', ['2026-12-28', '2026-12-29']],
+    ['2026-12-24', 'monthly', 'before', ['2027-01-25']],
+  ] as const)(
+    'on %s, previews and saves %s payments moved %s holidays',
+    async (today, frequency, weekendSolveMode, expected) => {
+      vi.mocked(monthUtils.currentDay).mockReturnValue(today);
+      const config = {
+        start: '2026-12-25',
+        frequency,
+        skipWeekend: true,
+        weekendSolveMode,
+        holidayRegions: ['US-TX'],
+      } satisfies RecurConfig;
+      const preview = schedulesApp.handlers['schedule/get-upcoming-dates'];
+      const dates = await preview({ config, count: expected.length });
+      expect(dates).toEqual(expected);
+
+      const id = await createSchedule({
+        conditions: [{ op: 'is', field: 'date', value: config }],
+      });
+      const { data } = await aqlQuery(
+        q('schedules').filter({ id }).calculate('next_date'),
+      );
+      expect(data).toBe(dates[0]);
+    },
+  );
+
   describe('utility', () => {
     it('conditions are updated when they exist', () => {
       const conds = [

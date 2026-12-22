@@ -41,6 +41,7 @@ type RuleSpec = {
   amount: number;
   frequency: 'monthly' | 'yearly' | 'weekly' | 'daily';
   interval?: number;
+  holidayRegions?: string[];
   actions?: ConstructorParameters<typeof Rule>[0]['actions'];
 };
 
@@ -50,6 +51,7 @@ function makeRule({
   amount,
   frequency,
   interval = 1,
+  holidayRegions,
   actions = [],
 }: RuleSpec): Rule {
   return new Rule({
@@ -65,8 +67,9 @@ function makeRule({
           interval,
           frequency,
           patterns: [],
-          skipWeekend: false,
-          weekendSolveMode: 'before',
+          skipWeekend: !!holidayRegions,
+          weekendSolveMode: 'after',
+          holidayRegions,
           endMode: 'never',
           endOccurrences: 1,
           endDate: '2099-01-01',
@@ -1046,6 +1049,31 @@ describe('runScheduleForecast budgeting rules', () => {
     directive: 'template',
     priority: 0,
   } as const;
+
+  it.each([
+    // The US observes New Year's Day on Friday, December 31.
+    ['2027-12-31', 'yearly', 'US', '2028-01-01', 10000],
+    // In Texas, December 24 through 28 all post on the 28th.
+    ['2026-12-24', 'daily', 'US-TX', '2026-12-01', 40000],
+  ] satisfies [string, RuleSpec['frequency'], string, string, number][])(
+    'budgets each distinct posting date in full for %s (%s)',
+    async (start, frequency, region, month, expected) => {
+      mockSingleSchedule({
+        start,
+        amount: -10000,
+        frequency,
+        holidayRegions: [region],
+      });
+      const { to_budget } = await runScheduleForecast(
+        [{ ...billTemplate, full: true }],
+        month,
+        0,
+        0,
+        defaultCategory,
+      );
+      expect(to_budget).toBe(expected);
+    },
+  );
 
   it('applies a percent adjustment to the schedule amount', async () => {
     mockSingleSchedule({

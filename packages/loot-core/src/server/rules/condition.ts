@@ -17,6 +17,7 @@ import {
   isValidOp,
   sortNumbers,
 } from '#shared/rules';
+import { getScheduleOccurrencesBetween } from '#shared/schedules';
 import { extractTagsForFilter } from '#shared/tags';
 
 import {
@@ -291,6 +292,17 @@ export class Condition {
 
           if (this.value.type === 'recur') {
             const { schedule } = this.value;
+            // Match the same date used for posting and paid status.
+            if (schedule.data.holidayRegions?.length) {
+              const days = this.op === 'isapprox' ? 2 : 0;
+              return (
+                getScheduleOccurrencesBetween(
+                  schedule,
+                  subDays(fieldValue, days),
+                  addDays(fieldValue, days + 1),
+                ).length > 0
+              );
+            }
             if (this.op === 'isapprox') {
               const fieldDate = parseDate(fieldValue);
               return schedule.occursBetween(

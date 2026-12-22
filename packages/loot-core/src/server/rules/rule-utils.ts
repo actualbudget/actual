@@ -227,7 +227,8 @@ export function parseRecurDate(desc) {
         rrules: rules,
         data: {
           skipWeekend: desc.skipWeekend,
-          weekendSolve: desc.weekendSolveMode,
+          weekendSolveMode: desc.weekendSolveMode,
+          holidayRegions: desc.holidayRegions,
         },
       }),
     };

@@ -244,6 +244,26 @@ describe('Condition', () => {
     expect(cond.eval({ date: '2019-05-17' })).toBe(true);
   });
 
+  // In Texas, the December 24 payment moves past the holidays and weekend to the 28th.
+  test.each([
+    ['is', '2026-12-28', true],
+    ['is', '2026-12-29', false],
+    ['isapprox', '2026-12-24', false],
+    ['isapprox', '2026-12-30', true],
+    ['isapprox', '2026-12-31', false],
+  ])('%s uses the moved date when matching %s', (op, date, expected) => {
+    const schedule = {
+      start: '2026-01-24',
+      frequency: 'monthly',
+      skipWeekend: true,
+      weekendSolveMode: 'after',
+      holidayRegions: ['US-TX'],
+    };
+    expect(new Condition(op, 'date', schedule, null).eval({ date })).toBe(
+      expected,
+    );
+  });
+
   test('date conditions work with comparison operators', () => {
     let cond = new Condition('gt', 'date', '2020-08-10', null);
     expect(cond.eval({ date: '2020-08-11' })).toBe(true);

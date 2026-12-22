@@ -39,6 +39,7 @@ import {
 } from '#shared/months';
 import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
+import { getDateWithSkippedDays } from '#shared/schedules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
 import { escapeLikePattern } from '#shared/unicodeLike';
@@ -732,13 +733,19 @@ export function conditionsToAQL(
       case 'is':
         if (type === 'date') {
           if (value.type === 'recur') {
-            const dates = value.schedule
+            const dates: string[] = value.schedule
               .occurrences({ take: recurDateBounds })
               .toArray()
-              .map(d => dayFromDate(d.date));
+              .map(({ date }) =>
+                dayFromDate(
+                  value.schedule.data.holidayRegions?.length
+                    ? getDateWithSkippedDays(date, value.schedule.data)
+                    : date,
+                ),
+              );
 
             return {
-              $or: dates.map(d => {
+              $or: [...new Set(dates)].map(d => {
                 if (op === 'isapprox') {
                   return {
                     $and: [

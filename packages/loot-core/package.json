@@ -205,6 +205,8 @@
     "csv-parse": "^7.0.3",
     "csv-stringify": "^6.9.0",
     "date-fns": "^4.4.0",
+    "date-holidays": "^4.0.1",
+    "date-holidays-parser": "^4.0.1",
     "es-toolkit": "^1.52.0",
     "fflate": "^0.8.3",
     "handlebars": "^4.7.10",
