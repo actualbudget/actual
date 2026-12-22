@@ -2,12 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { releaseBackendStorage, startBrowserBackend } from './start';
 import { releaseStorageThenTerminate, WorkerBridge } from './worker-bridge';
-import type { TerminatableWorker } from './worker-bridge';
+import type { SharedPort, TerminatableWorker } from './worker-bridge';
 
 type FakeWorker = TerminatableWorker & {
   posted: unknown[];
   reply: (message: unknown) => void;
 };
+
+function messageEvent(data: unknown) {
+  return new MessageEvent('message', { data });
+}
 
 function fakeWorker(): FakeWorker {
   const listeners: Array<(event: MessageEvent) => void> = [];
@@ -21,7 +25,7 @@ function fakeWorker(): FakeWorker {
     terminate: vi.fn<() => void>(),
     reply: message => {
       for (const listener of listeners) {
-        listener({ data: message } as MessageEvent);
+        listener(messageEvent(message));
       }
     },
   };
@@ -47,8 +51,7 @@ describe('releaseStorageThenTerminate', () => {
     ]);
     expect(worker.terminate).not.toHaveBeenCalled();
 
-    const request = worker.posted[0] as { id: string };
-    worker.reply({ type: 'reply', id: request.id, result: 'ok' });
+    worker.reply({ type: 'reply', id: '__storage-release', result: 'ok' });
     expect(worker.terminate).toHaveBeenCalledTimes(1);
 
     // The timeout must not terminate a second time
@@ -66,8 +69,7 @@ describe('releaseStorageThenTerminate', () => {
     expect(worker.terminate).toHaveBeenCalledTimes(1);
 
     // A late reply changes nothing
-    const request = worker.posted[0] as { id: string };
-    worker.reply({ type: 'reply', id: request.id, result: 'ok' });
+    worker.reply({ type: 'reply', id: '__storage-release', result: 'ok' });
     expect(worker.terminate).toHaveBeenCalledTimes(1);
   });
 
@@ -100,9 +102,9 @@ class FakeBackendWorker {
 
 function fakeSharedPort() {
   return {
-    postMessage: vi.fn(),
-    start: vi.fn(),
-    addEventListener: vi.fn(),
+    postMessage: vi.fn<SharedPort['postMessage']>(),
+    start: vi.fn<SharedPort['start']>(),
+    addEventListener: vi.fn<SharedPort['addEventListener']>(),
   };
 }
 
@@ -112,14 +114,12 @@ describe('WorkerBridge takeover', () => {
     vi.stubGlobal('Worker', FakeBackendWorker);
     const sharedPort = fakeSharedPort();
     const bridge = new WorkerBridge(
-      sharedPort as unknown as MessagePort,
+      sharedPort,
       new URL('http://localhost/worker.js'),
     );
-    const onSharedMessage = sharedPort.addEventListener.mock.calls[0][1] as (
-      event: MessageEvent,
-    ) => void;
+    const onSharedMessage = sharedPort.addEventListener.mock.calls[0][1];
     const fromCoordinator = (data: unknown) =>
-      onSharedMessage({ data } as MessageEvent);
+      onSharedMessage(messageEvent(data));
     return { bridge, sharedPort, fromCoordinator };
   }
 
@@ -142,20 +142,75 @@ describe('WorkerBridge takeover', () => {
     fromCoordinator({ type: '__to-worker', msg: { id: 'q1', name: 'query' } });
     expect(worker.posted).toHaveLength(1);
 
-    worker.onmessage?.({ data: { type: 'connect' } } as MessageEvent);
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
     expect(worker.posted[1]).toEqual(
       expect.objectContaining({ id: '__restore-budget', name: 'load-budget' }),
     );
     expect(worker.posted).toHaveLength(2);
 
-    worker.onmessage?.({
-      data: { type: 'reply', id: '__restore-budget', result: {} },
-    } as MessageEvent);
+    worker.onmessage?.(
+      messageEvent({ type: 'reply', id: '__restore-budget', result: {} }),
+    );
     expect(worker.posted[2]).toEqual({ id: 'q1', name: 'query' });
 
     // Later requests go straight through
     fromCoordinator({ type: '__to-worker', msg: { id: 'q2', name: 'query' } });
     expect(worker.posted[3]).toEqual({ id: 'q2', name: 'query' });
+  });
+
+  it('announces the new backend to the tabs once the restored budget is open', () => {
+    const { sharedPort, fromCoordinator } = createBridge();
+    fromCoordinator({
+      type: '__become-leader',
+      initMsg: { type: 'init' },
+      budgetToRestore: 'budget-1',
+      pendingMsg: null,
+    });
+    const worker = FakeBackendWorker.created[0];
+    const reconnected = {
+      type: '__from-worker',
+      msg: {
+        type: 'push',
+        name: 'backend-reconnected',
+        args: { budgetId: 'budget-1' },
+      },
+    };
+
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
+    expect(sharedPort.postMessage).not.toHaveBeenCalledWith(reconnected);
+
+    const restoreReply = {
+      type: 'reply',
+      id: '__restore-budget',
+      result: { data: {}, error: null },
+    };
+    worker.onmessage?.(messageEvent(restoreReply));
+    expect(sharedPort.postMessage.mock.calls.slice(-2)).toEqual([
+      [{ type: '__from-worker', msg: restoreReply }],
+      [reconnected],
+    ]);
+  });
+
+  it.each([
+    ['the budget could not be loaded', { data: { error: 'storage-lost' } }],
+    ['the request itself failed', { data: null, error: { type: 'APIError' } }],
+  ])('does not announce the new backend when %s', (_reason, result) => {
+    const { sharedPort, fromCoordinator } = createBridge();
+    fromCoordinator({
+      type: '__become-leader',
+      initMsg: { type: 'init' },
+      budgetToRestore: 'budget-1',
+      pendingMsg: null,
+    });
+    const worker = FakeBackendWorker.created[0];
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
+
+    const restoreReply = { type: 'reply', id: '__restore-budget', result };
+    worker.onmessage?.(messageEvent(restoreReply));
+    expect(sharedPort.postMessage).toHaveBeenLastCalledWith({
+      type: '__from-worker',
+      msg: restoreReply,
+    });
   });
 
   it('keeps holding when the backend repeats its connect message during a restore', () => {
@@ -171,8 +226,8 @@ describe('WorkerBridge takeover', () => {
 
     // The backend repeats it until a client answers, which none does
     // before the restore is over
-    worker.onmessage?.({ data: { type: 'connect' } } as MessageEvent);
-    worker.onmessage?.({ data: { type: 'connect' } } as MessageEvent);
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
 
     expect(worker.posted).toEqual([
       { type: 'init' },
@@ -195,7 +250,7 @@ describe('WorkerBridge takeover', () => {
     fromCoordinator({ type: '__to-worker', msg: { id: 'q1', name: 'query' } });
     expect(worker.posted).toEqual([{ type: 'init' }]);
 
-    worker.onmessage?.({ data: { type: 'connect' } } as MessageEvent);
+    worker.onmessage?.(messageEvent({ type: 'connect' }));
     expect(worker.posted).toEqual([
       { type: 'init' },
       { id: 'own', name: 'load-budget' },
@@ -258,8 +313,7 @@ describe('releaseBackendStorage', () => {
     const sharedPort = fakeSharedPort();
     startBrowserBackend({
       ...options,
-      createSharedWorker: () =>
-        ({ port: sharedPort }) as unknown as SharedWorker,
+      createSharedWorker: () => ({ port: sharedPort }),
     });
     const postedToCoordinator = sharedPort.postMessage.mock.calls.length;
 
@@ -267,17 +321,15 @@ describe('releaseBackendStorage', () => {
     releaseBackendStorage();
     expect(FakeBackendWorker.created).toEqual([]);
 
-    const onSharedMessage = sharedPort.addEventListener.mock.calls[0][1] as (
-      event: MessageEvent,
-    ) => void;
-    onSharedMessage({
-      data: {
+    const onSharedMessage = sharedPort.addEventListener.mock.calls[0][1];
+    onSharedMessage(
+      messageEvent({
         type: '__become-leader',
         initMsg: { type: 'init' },
         budgetToRestore: null,
         pendingMsg: null,
-      },
-    } as MessageEvent);
+      }),
+    );
 
     releaseBackendStorage();
     expect(FakeBackendWorker.created[0].posted).toEqual([

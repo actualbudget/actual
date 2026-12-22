@@ -28,6 +28,7 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import { normalizeServerUrl } from '#util/serverUrl';
 
 import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
@@ -343,18 +344,20 @@ export function ConfigServer() {
   }
 
   async function onSubmit() {
-    if (url === null || url === '' || loading) {
+    if (url === null || loading) {
+      return;
+    }
+
+    // iOS capitalises the first letter of the field, so a typed scheme may be
+    // `Https://`; normalize it instead of prefixing a second scheme.
+    const httpUrl = normalizeServerUrl(url);
+    if (!httpUrl) {
       return;
     }
 
     setError(null);
     setUntrustedCertificate(null);
     setLoading(true);
-
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
-    }
 
     const { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
@@ -431,10 +434,21 @@ export function ConfigServer() {
   });
 
   return (
-    // Not positioned, so that the back button below is placed in the
-    // manager's own area. Pinned to the window, it sat on top of the banner
-    // a preview build shows above the app
-    <View style={{ maxWidth: 500, marginTop: -30, position: 'static' }}>
+    <View
+      style={{
+        // Anchor the Back button to the manager, below the preview banner.
+        position: 'static',
+        width: '100%',
+        maxWidth: 500,
+        marginTop: -30,
+        '@media (max-width: 359px)': {
+          // Keep the form below the Back button when the keyboard opens.
+          marginTop: 'calc(30px + env(safe-area-inset-top))',
+          overflowY: 'auto',
+          '& > *': { flexShrink: 0 },
+        },
+      }}
+    >
       {(userData || currentUrl) && (
         <ManagerBackButton
           onPress={() =>
@@ -564,14 +578,24 @@ export function ConfigServer() {
             </>
           )}
           <View
-            style={{ display: 'flex', flexDirection: 'row', marginTop: 30 }}
+            style={{
+              flexDirection: 'row',
+              gap: 10,
+              marginTop: 30,
+              '@media (max-width: 359px)': { flexDirection: 'column' },
+            }}
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
-              style={{ flex: 1, marginRight: 10 }}
+              style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
               onEnter={onSubmit}
             />
             <ButtonWithLoading

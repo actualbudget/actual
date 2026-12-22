@@ -9,7 +9,7 @@ As always, if you need any help or want something clarified, jump into the Disco
 
 ### Expectations
 
-For smaller improvements or features - feel free to submit a PR or an issue if you don't have the necessary skills to build it yourself. For larger features we would recommend first opening an issue to discuss it with the team.
+If you want to work on an improvement or feature - big or small - just submit a PR. If you don't have the necessary skills to build it yourself, open an issue instead.
 
 We aren't going to take every single little change. Don't be offended if we close your PR. In order for the project to stay healthy, we need to guard our bandwidth and also only take changes that align with Actual.
 
@@ -88,13 +88,13 @@ Existing issues are a good place to start, especially if you want to contribute 
 
 1. All issues are open to be worked on by anyone.
 2. Working on the highest rated [feature requests](https://github.com/actualbudget/actual/issues?q=label%3A%22needs+votes%22+sort%3Areactions-%2B1-desc+) would also be appreciated.
-3. We do not assign issues to specific people.
+3. We do not assign issues to specific people, so there is no need to ask to be assigned or to ask whether you can work on an issue. If you want to work on something, just open a PR.
 
 ### Submitting an Idea for Something you Want to Work On
 
 Okay, so you have an idea for something that you think would be great in Actual Budget, but how do you pitch it to the community so that all your hard work is not wasted?
 
-If the feature is relatively small, feel free to start the discussion by opening a PR. However, if you want to work on a larger change/feature, please open an issue or comment on an existing issue for the feature first. This lets the maintainers make sure your approach fits well both with the technical and ideological architecture of the project.
+Start the discussion by opening a PR, whether the change is small or large. There is no need to ask for permission or to be assigned first. The maintainers will discuss the approach with you on the PR to make sure it fits well both with the technical and ideological architecture of the project.
 
 ### Submitting a Pull Request
 
@@ -102,7 +102,7 @@ If you have started implementing a new feature or bugfix please open a PR so oth
 
 When you open a PR please remember to do the following:
 
-- If applicable, please link the issue or feature request ticket. The easiest way to do this is by adding the text `Fixes #<ticket_number>` in the PR description.
+- If applicable, please link the issue or feature request ticket. The easiest way to do this is by adding the text `Fixes #<ticket_number>` in the PR description if the PR resolves the issue, or `Relates to #<ticket_number>` if it only covers part of it.
 - Prove that your change works. Verify it in a real browser and add a before and an after screenshot, or a video, to the Proof section of the PR description. PRs that change the app without proof are not reviewed.
 - Add a release note. These notes get used when generating the full release note at the next release.
 - Open your PR as a draft while you are still working on it, and mark it as ready for review once it is ready for maintainers. Drafts are labeled as work in progress automatically, and are closed after two weeks without activity.

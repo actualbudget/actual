@@ -10,7 +10,6 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { AppliedFilters } from '#components/filters/AppliedFilters';
 import { FilterButton } from '#components/filters/FiltersMenu';
-import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useAccounts } from '#hooks/useAccounts';
 
 import { MAX_FORECAST_SERIES } from './balanceForecastSeries';
@@ -117,12 +116,10 @@ export function ForecastSeriesEditor({
             >
               <span>
                 <Trans>Saved account selection</Trans>:{' '}
-                <PrivacyFilter>
-                  {accounts
-                    .filter(account => line.accounts?.includes(account.id))
-                    .map(account => account.name)
-                    .join(', ') || t('No accounts')}
-                </PrivacyFilter>
+                {accounts
+                  .filter(account => line.accounts?.includes(account.id))
+                  .map(account => account.name)
+                  .join(', ') || t('No accounts')}
               </span>
               <Button
                 variant="bare"
