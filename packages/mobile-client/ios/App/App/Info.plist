@@ -55,6 +55,14 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Without this, iOS refuses a server certificate the user chose to
+	     trust in the app (see ServerCertificatePlugin) whenever the server
+	     is reached by a domain name. It applies to the web view only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 	<!-- Opened files are copied into the app instead of being read where they
 	     are, so the web app can read them without asking for access. -->
 	<key>LSSupportsOpeningDocumentsInPlace</key>
