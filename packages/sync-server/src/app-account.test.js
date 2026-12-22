@@ -260,6 +260,124 @@ describe('getLoginMethod()', () => {
   });
 });
 
+describe('login methods with header authentication configured', () => {
+  const configureHeader = (allowed = ['password', 'header', 'openid']) => {
+    const loginMethod = config.get('loginMethod');
+    const allowedLoginMethods = config.get('allowedLoginMethods');
+    config.set('loginMethod', 'header');
+    config.set('allowedLoginMethods', allowed);
+    onTestFinished(() => {
+      config.set('loginMethod', loginMethod);
+      config.set('allowedLoginMethods', allowedLoginMethods);
+    });
+  };
+
+  afterEach(() => {
+    clearAuth();
+  });
+
+  it('should list only the stored methods when header is not configured', async () => {
+    await bootstrapPassword('testpassword');
+
+    const res = await request(app).get('/login-methods');
+
+    expect(res.body.methods).toEqual([
+      { method: 'password', active: 1, displayName: 'Password' },
+    ]);
+  });
+
+  it('should list header as the active method, the stored ones inactive', async () => {
+    configureHeader();
+    await bootstrapPassword('testpassword');
+
+    const res = await request(app).get('/login-methods');
+
+    expect(res.body.methods).toEqual([
+      { method: 'header', active: 1, displayName: 'Header' },
+      { method: 'password', active: 0, displayName: 'Password' },
+    ]);
+  });
+
+  it('should list header first when OpenID is the stored active method', async () => {
+    configureHeader();
+    await bootstrapPassword('testpassword');
+    insertAuthRow('openid', 1);
+    getAccountDb().mutate(
+      "UPDATE auth SET active = 0 WHERE method = 'password'",
+    );
+
+    const res = await request(app).get('/login-methods');
+
+    expect(res.body.methods.map(m => [m.method, m.active])).toEqual([
+      ['header', 1],
+      ['password', 0],
+      ['openid', 0],
+    ]);
+  });
+
+  it('should not list header when it is not an allowed method', async () => {
+    configureHeader(['password', 'openid']);
+    await bootstrapPassword('testpassword');
+
+    const res = await request(app).get('/login-methods');
+
+    expect(res.body.methods).toEqual([
+      { method: 'password', active: 1, displayName: 'Password' },
+    ]);
+  });
+
+  it('should not list header when OpenID is enforced', async () => {
+    configureHeader();
+    enforceOpenId();
+    await bootstrapPassword('testpassword');
+    insertAuthRow('openid', 1);
+    getAccountDb().mutate(
+      "UPDATE auth SET active = 0 WHERE method = 'password'",
+    );
+
+    const res = await request(app).get('/login-methods');
+
+    expect(res.body.methods.map(m => [m.method, m.active])).toEqual([
+      ['openid', 1],
+    ]);
+  });
+
+  it('should list nothing before the server is bootstrapped', async () => {
+    configureHeader();
+
+    const res = await request(app).get('/login-methods');
+
+    expect(res.body.methods).toEqual([]);
+  });
+
+  it('should tell the client to use header in /needs-bootstrap', async () => {
+    configureHeader();
+    await bootstrapPassword('testpassword');
+
+    const res = await request(app).get('/needs-bootstrap');
+
+    expect(res.body.data.bootstrapped).toBe(true);
+    expect(res.body.data.loginMethod).toBe('header');
+    expect(res.body.data.availableLoginMethods[0]).toEqual({
+      method: 'header',
+      active: 1,
+      displayName: 'Header',
+    });
+  });
+
+  it('should still allow the password fallback when no header is sent', async () => {
+    configureHeader();
+    await bootstrapPassword('testpassword');
+
+    const res = await request(app)
+      .post('/login')
+      .send({ loginMethod: 'password', password: 'testpassword' });
+
+    expect(res.statusCode).toEqual(200);
+    expect(res.body.data).toHaveProperty('token');
+  });
+});
+
 describe('/login', () => {
   afterEach(() => {
     clearAuth();

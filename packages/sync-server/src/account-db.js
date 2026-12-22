@@ -33,13 +33,34 @@ export function listLoginMethods() {
   const accountDb = getAccountDb();
   const rows = accountDb.all('SELECT method, display_name, active FROM auth');
   const isEnforced = isOpenIdEnforced();
-  return rows
+  const methods = rows
     .filter(f => !isEnforced || f.method === 'openid')
     .map(r => ({
       method: r.method,
       active: r.active,
       displayName: r.display_name,
     }));
+
+  // When the server is configured for header authentication, getLoginMethod()
+  // uses it regardless of the stored rows. List it as the active method so the
+  // login page tries it first instead of showing the password form. The stored
+  // rows stay listed, inactive, so the password fallback keeps working.
+  if (methods.length > 0 && !isEnforced && isHeaderLoginConfigured()) {
+    return [
+      { method: 'header', active: 1, displayName: 'Header' },
+      ...methods
+        .filter(m => m.method !== 'header')
+        .map(m => ({ ...m, active: 0 })),
+    ];
+  }
+  return methods;
+}
+
+function isHeaderLoginConfigured() {
+  return (
+    config.get('loginMethod') === 'header' &&
+    config.get('allowedLoginMethods').includes('header')
+  );
 }
 
 export function getActiveLoginMethod() {
@@ -75,11 +96,8 @@ export function getLoginMethod(req) {
   }
 
   //BY-PASS ANY OTHER CONFIGURATION TO ENSURE HEADER AUTH
-  if (
-    config.get('loginMethod') === 'header' &&
-    config.get('allowedLoginMethods').includes('header')
-  ) {
-    return config.get('loginMethod');
+  if (isHeaderLoginConfigured()) {
+    return 'header';
   }
 
   const activeMethod = getActiveLoginMethod();
