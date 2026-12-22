@@ -356,7 +356,9 @@ class AccountInternal extends PureComponent<
       balances: null,
       balancesTotal: null,
       showCleared: props.showCleared,
-      showReconciled: props.showReconciled,
+      // Opened from an amount on the budget page, which includes reconciled
+      // transactions, so show them even if they are usually hidden
+      showReconciled: props.showReconciled || props.categoryId != null,
       nameError: '',
       isAdding: false,
       sort: null,
@@ -1727,6 +1729,7 @@ class AccountInternal extends PureComponent<
         {
           transactions: [],
           filterConditions: conditions,
+          showReconciled: this.props.showReconciled,
         },
         () => {
           this.fetchTransactions();
