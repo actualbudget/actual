@@ -77,6 +77,36 @@ describe('schedule app', () => {
     },
   );
 
+  it.each(['2027-01-09', '2027-01-10'])(
+    'saves the next payment on %s, not the one moved to the Friday before',
+    async today => {
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2027-01-02');
+      const value = {
+        start: '2027-01-09',
+        frequency: 'monthly',
+        skipWeekend: true,
+        weekendSolveMode: 'before',
+      } satisfies RecurConfig;
+      const create = () =>
+        createSchedule({ conditions: [{ op: 'is', field: 'date', value }] });
+      const nextDate = async (id: string) =>
+        (await aqlQuery(q('schedules').filter({ id }).calculate('next_date')))
+          .data;
+      const id = await create();
+      expect(await nextDate(id)).toBe('2027-01-08');
+
+      vi.mocked(monthUtils.currentDay).mockReturnValue(today);
+      MockDate.set(monthUtils.parseDate(today));
+      try {
+        await updateSchedule({ schedule: { id }, resetNextDate: true });
+        expect(await nextDate(id)).toBe('2027-02-09');
+        expect(await nextDate(await create())).toBe('2027-02-09');
+      } finally {
+        MockDate.reset();
+      }
+    },
+  );
+
   describe('utility', () => {
     it('conditions are updated when they exist', () => {
       const conds = [

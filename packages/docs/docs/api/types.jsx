@@ -409,8 +409,8 @@ export const objects = {
       description: (
         <span>
           Whether a date moves to the closest open day <code>before</code> or{' '}
-          <code>after</code> it. Required when <code>skipWeekend</code> is true
-          or <code>holidayRegions</code> is set.
+          <code>after</code> it when <code>skipWeekend</code> is true or{' '}
+          <code>holidayRegions</code> is set. Defaults to <code>'after'</code>.
         </span>
       ),
     },

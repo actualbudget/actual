@@ -86,7 +86,7 @@ function parseConfig(config: Partial<RecurConfig>): StateConfig {
     frequency: 'monthly',
     patterns: [createMonthlyRecurrence(monthUtils.currentDay())],
     skipWeekend: false,
-    weekendSolveMode: 'before',
+    weekendSolveMode: 'after',
     endMode: 'never',
     endOccurrences: 1,
     endDate: monthUtils.currentDay(),

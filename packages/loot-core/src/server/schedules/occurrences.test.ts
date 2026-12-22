@@ -262,6 +262,22 @@ describe('getScheduleDates', () => {
       ).toEqual(['2024-05-31', '2024-06-03', '2024-06-04']);
     });
 
+    // Texas observes Sunday's Independence Day on Monday the 5th
+    it.each([
+      [{ skipWeekend: true }, '2027-07-05'],
+      [{ holidayRegions: ['US-TX'] }, '2027-07-06'],
+    ])(
+      'moves %j dates after the skipped days without a weekendSolveMode',
+      (config, expected) => {
+        expect(
+          getScheduleDates(
+            { frequency: 'monthly', start: '2027-07-04', ...config },
+            { start: '2027-07-01', count: 1 },
+          ),
+        ).toEqual([expected]);
+      },
+    );
+
     it('keeps weekend dates when skipWeekend is off', () => {
       expect(
         getScheduleDates(
@@ -286,15 +302,6 @@ describe('getScheduleDates', () => {
           { start: '2024-01-01' },
         ),
       ).toThrow('needs an `end` date or a `count`');
-    });
-
-    it('rejects skipWeekend without a weekendSolveMode', () => {
-      expect(() =>
-        getScheduleDates(
-          { frequency: 'daily', start: '2024-01-01', skipWeekend: true },
-          { start: '2024-01-01', count: 1 },
-        ),
-      ).toThrow('`weekendSolveMode` is required');
     });
   });
 });

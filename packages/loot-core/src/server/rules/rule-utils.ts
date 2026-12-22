@@ -219,9 +219,11 @@ export function iterateIds(
 
 export function parseRecurDate(desc) {
   try {
+    // The API and older rules can leave the direction out
+    const weekendSolveMode = desc.weekendSolveMode ?? 'after';
     if (
       desc.holidayRegions?.length &&
-      !['before', 'after'].includes(desc.weekendSolveMode)
+      !['before', 'after'].includes(weekendSolveMode)
     ) {
       throw new Error(
         "`weekendSolveMode` must be 'before' or 'after' when `holidayRegions` is set",
@@ -235,7 +237,7 @@ export function parseRecurDate(desc) {
         rrules: rules,
         data: {
           skipWeekend: desc.skipWeekend,
-          weekendSolveMode: desc.weekendSolveMode,
+          weekendSolveMode,
           holidayRegions: desc.holidayRegions,
         },
       }),

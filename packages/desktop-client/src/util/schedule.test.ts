@@ -329,7 +329,6 @@ describe('getRecurringDescription', () => {
             frequency: 'weekly',
             skipWeekend,
             holidayRegions,
-            weekendSolveMode: 'after',
           },
           'MM/dd/yyyy',
           enUS,

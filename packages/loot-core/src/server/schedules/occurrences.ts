@@ -40,15 +40,6 @@ export function getScheduleDates(
     );
   }
 
-  if (
-    (date.skipWeekend || date.holidayRegions?.length) &&
-    date.weekendSolveMode == null
-  ) {
-    throw new Error(
-      '`weekendSolveMode` is required when `skipWeekend` or `holidayRegions` is set',
-    );
-  }
-
   const dateCond = { op: 'is', field: 'date', value: date };
   const dates: string[] = [];
 
