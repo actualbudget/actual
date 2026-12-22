@@ -1285,6 +1285,36 @@ export async function addTransactions(
   return newTransactions;
 }
 
+// Reconciliation inserts only the first observation of each imported
+// identity in a download; repeated observations are merged into that
+// first observation's entry instead of being inserted again (see
+// `matchTransactions`). The starting balance derived in
+// `processBankSyncDownload` subtracts the downloaded transactions from
+// the reported current balance, so it must be derived from the same
+// effective observations — otherwise a first sync whose download
+// contains repeated identities opens with a balance that the
+// reconciled transactions do not add up to.
+function dedupeRepeatedObservations(transactions) {
+  const seenIdentities = new Set<string>();
+  return transactions.filter(trans => {
+    // The identity `normalizeBankSyncTransactions` assigns to the
+    // transaction: its transactionId, or — for booked transactions
+    // without one — its internalTransactionId namespaced by account.
+    let identity = trans.transactionId;
+    if (!identity && trans.booked && trans.internalTransactionId) {
+      identity = `${trans.account}-${trans.internalTransactionId}`;
+    }
+    if (!identity) {
+      return true;
+    }
+    if (seenIdentities.has(identity)) {
+      return false;
+    }
+    seenIdentities.add(identity);
+    return true;
+  });
+}
+
 async function processBankSyncDownload(
   download,
   id,
@@ -1324,13 +1354,16 @@ async function processBankSyncDownload(
     if (customStartingBalance !== undefined) {
       balanceToUse = customStartingBalance;
     } else if (acctRow.account_sync_source === 'simpleFin') {
-      const previousBalance = transactions.reduce((total, trans) => {
-        return total - amountToInteger(trans.transactionAmount.amount);
-      }, currentBalance);
+      const previousBalance = dedupeRepeatedObservations(transactions).reduce(
+        (total, trans) => {
+          return total - amountToInteger(trans.transactionAmount.amount);
+        },
+        currentBalance,
+      );
       balanceToUse = previousBalance;
     } else if (acctRow.account_sync_source === 'pluggyai') {
       const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
+      const previousBalance = dedupeRepeatedObservations(transactions).reduce(
         (total, trans) => total - trans.transactionAmount.amount * 100,
         currentBalance,
       );
@@ -1340,16 +1373,18 @@ async function processBankSyncDownload(
       currentBalance !== null
     ) {
       const importPending = await getImportPending(id);
-      const importable = importPending
-        ? transactions
-        : transactions.filter(trans => Boolean(trans.booked));
+      const importable = dedupeRepeatedObservations(
+        importPending
+          ? transactions
+          : transactions.filter(trans => Boolean(trans.booked)),
+      );
       const previousBalance = importable.reduce((total, trans) => {
         return total - amountToInteger(trans.transactionAmount.amount);
       }, currentBalance);
       balanceToUse = previousBalance;
     } else if (acctRow.account_sync_source === 'akahu') {
       const currentBalance = download.startingBalance;
-      const previousBalance = transactions.reduce(
+      const previousBalance = dedupeRepeatedObservations(transactions).reduce(
         (total, trans) =>
           total - amountToInteger(trans.transactionAmount.amount),
         currentBalance,
