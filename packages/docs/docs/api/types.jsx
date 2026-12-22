@@ -411,7 +411,7 @@ export const objects = {
           Whether a date moves to the closest day that is not skipped,{' '}
           <code>before</code> or <code>after</code> it, when{' '}
           <code>skipWeekend</code> is true or <code>holidayRegions</code> is
-          set. Defaults to <code>'after'</code>.
+          set. Defaults to <code>'before'</code>.
         </span>
       ),
     },

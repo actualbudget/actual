@@ -262,12 +262,12 @@ describe('getScheduleDates', () => {
       ).toEqual(['2024-05-31', '2024-06-03', '2024-06-04']);
     });
 
-    // Texas observes Sunday's Independence Day on Monday the 5th
+    // Independence Day is a Sunday
     it.each([
-      [{ skipWeekend: true }, '2027-07-05'],
-      [{ holidayRegions: ['US-TX'] }, '2027-07-06'],
+      [{ skipWeekend: true }, '2027-07-02'],
+      [{ holidayRegions: ['US-TX'] }, '2027-07-03'],
     ])(
-      'moves %j dates after the skipped days without a weekendSolveMode',
+      'moves %j dates before the skipped days without a weekendSolveMode',
       (config, expected) => {
         expect(
           getScheduleDates(

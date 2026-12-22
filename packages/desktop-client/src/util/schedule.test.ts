@@ -316,9 +316,9 @@ describe('getRecurringDescription', () => {
 
   it.each([
     [false, [], 'Every week on Monday'],
-    [true, undefined, 'Every week on Monday (after weekend)'],
-    [false, ['US-TX'], 'Every week on Monday (after bank holiday)'],
-    [true, ['US-TX'], 'Every week on Monday (after weekend or bank holiday)'],
+    [true, undefined, 'Every week on Monday (before weekend)'],
+    [false, ['US-TX'], 'Every week on Monday (before bank holiday)'],
+    [true, ['US-TX'], 'Every week on Monday (before weekend or bank holiday)'],
   ])(
     'describes skipWeekend=%s and holidayRegions=%j',
     (skipWeekend, holidayRegions, expected) => {

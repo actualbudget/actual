@@ -220,7 +220,7 @@ export function iterateIds(
 export function parseRecurDate(desc) {
   try {
     // The API and older rules can leave the direction out
-    const weekendSolveMode = desc.weekendSolveMode ?? 'after';
+    const weekendSolveMode = desc.weekendSolveMode ?? 'before';
     if (
       desc.holidayRegions?.length &&
       !['before', 'after'].includes(weekendSolveMode)

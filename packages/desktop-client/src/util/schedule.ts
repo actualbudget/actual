@@ -78,7 +78,7 @@ export function getRecurringDescription(
       break;
   }
 
-  const isAfter = config.weekendSolveMode !== 'before';
+  const isAfter = config.weekendSolveMode === 'after';
   let skippedDaysSuffix = '';
   if (config.skipWeekend && config.holidayRegions?.length) {
     skippedDaysSuffix = isAfter
