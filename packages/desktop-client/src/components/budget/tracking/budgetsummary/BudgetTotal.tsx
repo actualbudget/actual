@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
 import { Trans } from 'react-i18next';
@@ -18,7 +17,10 @@ type BudgetTotalProps<
   title: ReactNode;
   current: Binding<'tracking-budget', CurrentField>;
   target: Binding<'tracking-budget', TargetField>;
-  ProgressComponent: ComponentType<{ current; target }>;
+  ProgressComponent: ComponentType<{
+    current: Binding<'tracking-budget', CurrentField>;
+    target: Binding<'tracking-budget', TargetField>;
+  }>;
   style?: CSSProperties;
 };
 export function BudgetTotal<
