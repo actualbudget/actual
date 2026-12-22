@@ -314,13 +314,55 @@ describe('accounts commands', () => {
       );
     });
 
-    it('calls api.getAccountBalance with cutoff date', async () => {
-      await run(['accounts', 'balance', 'acct-1', '--cutoff', '2025-01-15']);
+    it.each([
+      { timezone: 'America/Los_Angeles', offset: 480 },
+      { timezone: 'UTC', offset: 0 },
+      { timezone: 'Pacific/Auckland', offset: -780 },
+    ])(
+      'uses the local cutoff day in $timezone',
+      async ({ timezone, offset }) => {
+        vi.stubEnv('TZ', timezone);
+        try {
+          const expected = new Date(2025, 0, 15);
+          expect(expected.getTimezoneOffset()).toBe(offset);
+
+          await run([
+            'accounts',
+            'balance',
+            'acct-1',
+            '--cutoff',
+            '2025-01-15',
+          ]);
+
+          const [id, cutoff] =
+            vi.mocked(api.getAccountBalance).mock.calls[0] ?? [];
+          expect(id).toBe('acct-1');
+          expect([
+            cutoff?.getFullYear(),
+            cutoff?.getMonth(),
+            cutoff?.getDate(),
+          ]).toEqual([2025, 0, 15]);
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+    );
+
+    it('preserves an explicit cutoff timestamp', async () => {
+      const timestamp = '2025-01-15T01:00:00Z';
+      await run(['accounts', 'balance', 'acct-1', '--cutoff', timestamp]);
 
       expect(api.getAccountBalance).toHaveBeenCalledWith(
         'acct-1',
-        new Date('2025-01-15'),
+        new Date(timestamp),
       );
+    });
+
+    it('rejects an invalid cutoff date before calling the API', async () => {
+      await expect(
+        run(['accounts', 'balance', 'acct-1', '--cutoff', 'not-a-date']),
+      ).rejects.toThrow('Invalid cutoff date');
+      expect(api.getAccountBalance).not.toHaveBeenCalled();
     });
   });
 });

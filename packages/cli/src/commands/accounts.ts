@@ -163,7 +163,12 @@ export function registerAccountsCommand(program: Command) {
     .action(async (id: string, cmdOpts) => {
       let cutoff: Date | undefined;
       if (cmdOpts.cutoff) {
-        const cutoffDate = new Date(cmdOpts.cutoff);
+        let cutoffValue = cmdOpts.cutoff;
+        // Bare ISO dates parse as UTC, but balances use the local calendar day.
+        if (/^\d{4}-\d{2}-\d{2}$/.test(cutoffValue)) {
+          cutoffValue = `${cutoffValue}T00:00:00`;
+        }
+        const cutoffDate = new Date(cutoffValue);
         if (Number.isNaN(cutoffDate.getTime())) {
           throw new Error(
             'Invalid cutoff date: expected a valid date (e.g. YYYY-MM-DD).',
