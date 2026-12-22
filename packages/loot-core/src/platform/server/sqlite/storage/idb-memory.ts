@@ -86,7 +86,7 @@ export function createMemoryIdbStore({
   const entries = new Map<string, Entry>();
   const byDb = new Map<WasmDatabase, Entry>();
   // Writes still in flight for closed databases, keyed by path
-  const pendingWrites = new Map<string, Promise<void>>();
+  const pendingWrites = new Map<string, Promise<Entry>>();
   // Snapshots whose write on close failed, kept so the next open of the
   // path continues from them instead of the stale row, and writes again
   const unsaved = new Map<string, { bytes: Uint8Array; rev: number }>();
@@ -377,9 +377,10 @@ export function createMemoryIdbStore({
         })
         .finally(() => entry.releaseLock());
       // Keep the write reachable for readFile/removeFile until it lands
-      pendingWrites.set(path, entry.pending);
-      void entry.pending.finally(() => {
-        if (pendingWrites.get(path) === entry.pending) {
+      const closing = entry.pending.then(() => entry);
+      pendingWrites.set(path, closing);
+      void closing.finally(() => {
+        if (pendingWrites.get(path) === closing) {
           pendingWrites.delete(path);
         }
       });
@@ -549,7 +550,12 @@ export function createMemoryIdbStore({
       const matches = (entryPath: string) => path == null || entryPath === path;
       const selectedEntries = () =>
         [...entries.values()].filter(entry => matches(entry.path));
-      const inProgress = selectedEntries()
+      const closingWrites = () =>
+        [...pendingWrites]
+          .filter(([entryPath]) => matches(entryPath))
+          .map(([, pending]) => pending);
+      const openEntries = selectedEntries();
+      const inProgress = openEntries
         .filter(entry => entry.dirty && inTransaction(entry.db))
         .map(entry => entry.path);
       if (inProgress.length > 0) {
@@ -557,18 +563,27 @@ export function createMemoryIdbStore({
           'sqlite storage: transaction still open: ' + inProgress.join(', '),
         );
       }
-      await Promise.all([
-        ...selectedEntries().map(flushEntry),
-        ...[...pendingWrites]
-          .filter(([entryPath]) => matches(entryPath))
-          .map(([, pending]) => pending),
+      const flushedEntries = await Promise.all([
+        ...openEntries.map(entry => flushEntry(entry).then(() => entry)),
+        ...closingWrites(),
       ]);
-      const notWritten = selectedEntries()
-        .filter(entry => entry.failed || entry.conflicted)
-        .map(entry => entry.path)
-        .concat([...unsaved.keys()].filter(matches));
-      if (notWritten.length > 0) {
-        throw new StorageWriteError(notWritten);
+      // A close can queue a final snapshot while the entry's write is pending.
+      // Wait for those writes before inspecting the remaining entries and snapshots.
+      for (
+        let writes = closingWrites();
+        writes.length;
+        writes = closingWrites()
+      ) {
+        flushedEntries.push(...(await Promise.all(writes)));
+      }
+      const notWritten = new Set([...unsaved.keys()].filter(matches));
+      for (const entry of [...flushedEntries, ...selectedEntries()]) {
+        if (entry.failed || entry.conflicted) {
+          notWritten.add(entry.path);
+        }
+      }
+      if (notWritten.size > 0) {
+        throw new StorageWriteError([...notWritten]);
       }
     },
 

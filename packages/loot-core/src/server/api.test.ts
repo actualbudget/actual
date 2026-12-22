@@ -27,6 +27,44 @@ describe('API handlers', () => {
   describe('batched API updates', () => {
     beforeEach(global.emptyDatabase());
 
+    it('persists a mutation admitted before the batch starts', async () => {
+      await prefs.loadPrefs();
+      setSyncingMode('disabled');
+      let releaseWrite!: () => void;
+      const writeGate = new Promise<void>(resolve => {
+        releaseWrite = resolve;
+      });
+      const previousAccountHandler = handlers['account-create'];
+      handlers['account-create'] = vi.fn(async ({ name }) => {
+        await writeGate;
+        return db.insertWithUUID('accounts', { name });
+      });
+      const backend = vi
+        .spyOn(sqlite, 'getStorageBackend')
+        .mockReturnValue('memory-idb');
+      const flush = vi.spyOn(sqlite, 'flushSqliteStorage');
+      const write = handlers['api/account-create']({
+        account: { name: 'Before batch' },
+      });
+      const starting = handlers['api/batch-budget-start']();
+
+      try {
+        releaseWrite();
+        const id = await write;
+        await starting;
+        expect(flush).toHaveBeenCalledOnce();
+        expect(
+          await db.first('SELECT name FROM accounts WHERE id = ?', [id]),
+        ).toEqual({ name: 'Before batch' });
+      } finally {
+        await starting;
+        await handlers['api/batch-budget-end']();
+        backend.mockRestore();
+        flush.mockRestore();
+        handlers['account-create'] = previousAccountHandler;
+      }
+    });
+
     it('waits for accepted mutations before flushing the batch', async () => {
       await prefs.loadPrefs();
       let finishWrite!: () => void;
@@ -97,10 +135,14 @@ describe('API handlers', () => {
         await handlers['api/batch-budget-start']();
         await handlers['api/account-create']({ account: { name: 'Third' } });
         flush.mockRejectedValueOnce(new Error('storage unavailable'));
-        await expect(handlers['api/batch-budget-end']()).rejects.toThrow(
-          'storage unavailable',
-        );
-        await handlers['api/account-create']({ account: { name: 'Fourth' } });
+        const failedBatch = handlers['api/batch-budget-end']();
+        const nextWrite = handlers['api/account-create']({
+          account: { name: 'Fourth' },
+        });
+        await Promise.all([
+          expect(failedBatch).rejects.toThrow('storage unavailable'),
+          expect(nextWrite).resolves.toEqual({ id: 'fourth' }),
+        ]);
         expect(flush).toHaveBeenCalledTimes(4);
       } finally {
         finishFlush();

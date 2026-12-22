@@ -73,8 +73,8 @@ function withMutation<Params extends Array<unknown>, ReturnType>(
   handler: (...args: Params) => Promise<ReturnType>,
 ) {
   return async (...args: Params) => {
-    if (batchPromise?.ending) {
-      await batchPromise.ending;
+    while (batchPromise?.ending) {
+      await Promise.allSettled([batchPromise.ending]);
     }
     const batch = batchPromise;
     const mutation = runMutator(
@@ -236,10 +236,18 @@ handlers['api/batch-budget-start'] = async function () {
   const waitForEnd = new Promise<void>(resolve => {
     resolveBatch = resolve;
   });
-  const completion = IMPORT_MODE
-    ? db.asyncTransaction(() => waitForEnd)
-    : batchMessages(() => waitForEnd);
+  const importing = IMPORT_MODE;
+  const started = runMutator(
+    async () => ({
+      completion: importing
+        ? db.asyncTransaction(() => waitForEnd)
+        : batchMessages(() => waitForEnd),
+    }),
+    { deferPersistence: true },
+  );
+  const completion = started.then(result => result.completion);
   batchPromise = { resolve: resolveBatch, completion, mutations: new Set() };
+  await started;
 };
 
 handlers['api/batch-budget-end'] = async function () {
