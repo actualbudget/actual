@@ -41,12 +41,12 @@ function validateFile(path) {
     reportError(`Release note ${path} is missing a category.`);
     return false;
   }
-  if (!categoryOrder.includes(data.category)) {
-    const suggestion = categoryAutocorrections[data.category];
+  const category = categoryAutocorrections[data.category] ?? data.category;
+  if (!categoryOrder.includes(category)) {
     reportError(
       `Release note ${path} category "${data.category}" is not one of ${categoryOrder
         .map(JSON.stringify)
-        .join(', ')}.${suggestion ? ` Did you mean "${suggestion}"?` : ''}`,
+        .join(', ')}`,
     );
     return false;
   }
