@@ -443,6 +443,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
 
   const openY = 0;
   const [mobileTransactionsOpen, setMobileTransactionsOpen] = useState(false);
+  const didDragRef = useRef(false);
 
   const [{ y }, api] = useSpring(
     () => ({
@@ -484,33 +485,47 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
   );
 
   const bind = useDrag(
-    ({ offset: [, oy], cancel }) => {
-      if (oy < 0) {
-        cancel();
-        void api.start({ to: { y: 0 }, immediate: true });
+    ({
+      last,
+      tap,
+      velocity: [, vy],
+      direction: [, dy],
+      offset: [, oy],
+      cancel,
+      canceled,
+    }) => {
+      if (tap || totalHeight <= 0) {
         return;
       }
 
-      if (oy > totalHeight * 0.05 && mobileTransactionsOpen) {
+      didDragRef.current = true;
+
+      if (oy < 0) {
         cancel();
-        close();
-        setMobileTransactionsOpen(false);
-      } else if (!mobileTransactionsOpen) {
-        if (oy / totalHeight > 0.05) {
-          cancel();
-          open({ canceled: true });
-          setMobileTransactionsOpen(true);
+      }
+
+      if (last) {
+        if (mobileTransactionsOpen) {
+          if (oy > totalHeight * 0.15 || (vy > 0.5 && dy > 0)) {
+            close(vy);
+          } else {
+            open({ canceled });
+          }
+        } else if (oy < totalHeight * 0.85 || (vy > 0.5 && dy < 0)) {
+          open({ canceled });
         } else {
-          void api.start({ to: { y: oy }, immediate: true });
+          close(vy);
         }
+      } else {
+        void api.start({ to: { y: Math.max(0, oy) }, immediate: true });
       }
     },
     {
       from: () => [0, y.get()],
       filterTaps: true,
       bounds: {
-        top: -totalHeight + CHEVRON_HEIGHT,
-        bottom: totalHeight - CHEVRON_HEIGHT,
+        top: 0,
+        bottom: totalHeight,
       },
       axis: 'y',
       rubberband: true,
@@ -707,7 +722,6 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                 </SplitsExpandedProvider>
               ) : (
                 <MobileBottomDrawer
-                  {...bind()}
                   style={{
                     y,
                     height: totalHeight + CHEVRON_HEIGHT,
@@ -715,35 +729,57 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
+                    touchAction: 'auto',
                   }}
                 >
-                  <Button
-                    variant="bare"
-                    onPress={() =>
-                      !mobileTransactionsOpen
-                        ? open({ canceled: false })
-                        : close()
-                    }
-                    className={css({
-                      color: theme.pageTextSubdued,
-                      height: CHEVRON_HEIGHT,
+                  <div
+                    {...bind()}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      justifyContent: 'center',
+                      touchAction: 'pan-x',
                       flexShrink: 0,
-                      '&[data-pressed]': { backgroundColor: 'transparent' },
-                    })}
+                    }}
                   >
-                    {!mobileTransactionsOpen && (
-                      <>
-                        <SvgCheveronUp width={16} height={16} />
-                        <Trans>Show transactions</Trans>
-                      </>
-                    )}
-                    {mobileTransactionsOpen && (
-                      <>
-                        <SvgCheveronDown width={16} height={16} />
-                        <Trans>Hide transactions</Trans>
-                      </>
-                    )}
-                  </Button>
+                    <Button
+                      variant="bare"
+                      onPressStart={e => {
+                        didDragRef.current = false;
+                        e.continuePropagation();
+                      }}
+                      onPress={() => {
+                        if (didDragRef.current) {
+                          didDragRef.current = false;
+                          return;
+                        }
+                        if (mobileTransactionsOpen) {
+                          close();
+                        } else {
+                          open({ canceled: false });
+                        }
+                      }}
+                      className={css({
+                        color: theme.pageTextSubdued,
+                        height: CHEVRON_HEIGHT,
+                        flexShrink: 0,
+                        '&[data-pressed]': { backgroundColor: 'transparent' },
+                      })}
+                    >
+                      {!mobileTransactionsOpen && (
+                        <>
+                          <SvgCheveronUp width={16} height={16} />
+                          <Trans>Show transactions</Trans>
+                        </>
+                      )}
+                      {mobileTransactionsOpen && (
+                        <>
+                          <SvgCheveronDown width={16} height={16} />
+                          <Trans>Hide transactions</Trans>
+                        </>
+                      )}
+                    </Button>
+                  </div>
                   <View
                     style={{
                       height: '100%',

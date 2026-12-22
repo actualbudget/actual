@@ -66,13 +66,43 @@ test.describe('Mobile Reports', () => {
     ).toBeGreaterThanOrEqual(34);
     await showTransactions.click();
 
+    const hideTransactions = page.getByRole('button', {
+      name: 'Hide transactions',
+    });
+    await expect(hideTransactions).toBeVisible();
+
     const transactionList = page.getByLabel('Transaction list');
     await expect(transactionList).toBeVisible();
+    await expect(transactionList).toBeInViewport();
 
     // Rendering a row at all is the assertion that matters — a row is what
     // invokes `useDisplayPayee`.
     await expect(transactionList.getByRole('option').first()).toBeVisible();
     await expect(errorFallback).not.toBeVisible();
+
+    await hideTransactions.click();
+    await expect(showTransactions).toBeVisible();
+    await expect
+      .poll(() =>
+        transactionList.evaluate(
+          el => el.getBoundingClientRect().top >= window.innerHeight - 34,
+        ),
+      )
+      .toBe(true);
+
+    // Dragging up on the handle should also open the drawer.
+    const handleBox = await showTransactions.boundingBox();
+    if (!handleBox) {
+      throw new Error('expected Show transactions button bounding box');
+    }
+    const startX = handleBox.x + handleBox.width / 2;
+    const startY = handleBox.y + handleBox.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY - 150, { steps: 10 });
+    await page.mouse.up();
+    await expect(hideTransactions).toBeVisible();
+    await expect(transactionList).toBeInViewport();
   });
 
   test('fit-to-card amounts stay inside the card with enlarged mobile text', async () => {
