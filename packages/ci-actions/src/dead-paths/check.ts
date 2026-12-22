@@ -28,7 +28,7 @@ function collectTargets(target: ExportTarget | undefined): string[] {
 /** Repo paths mentioned in backticks, e.g. `packages/loot-core/src/`. */
 export function findDocPaths(markdown: string): string[] {
   const matches = markdown.matchAll(
-    /`\/?((?:packages|scripts|bin|\.github|\.claude|\.agents|upcoming-release-notes)\/[\w./@*-]+)`/g,
+    /`\/?((?:packages|scripts|bin|\.github|\.claude|upcoming-release-notes)\/[\w./@*-]+)`/g,
   );
   return [...new Set([...matches].map(match => match[1]))];
 }

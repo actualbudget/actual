@@ -297,6 +297,7 @@ directory (e.g. `.claude/skills/impeccable/`) is missing, install it with
 - Keep a comment to one or two lines
 - Don't describe what the code does, what it used to do, or what your change
   fixed; that belongs in the PR description
+- JSDoc on an exported API may describe its contract when the types can't
 
 **React Patterns:**
 

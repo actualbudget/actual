@@ -63,7 +63,7 @@ Verify and flag misses as Important.
 
 ## Specific files / paths to give extra scrutiny
 
-- `packages/loot-core/migrations/` — schema migrations. Must be idempotent; flag any that aren't, and any that drop or rewrite data without a backfill story. **Critical** by default.
+- `packages/loot-core/migrations/` — schema migrations. Flag any that are renumbered without being idempotent, and any that drop or rewrite data without a backfill story. **Critical** by default.
 - `packages/loot-core/src/server/budget/` — budget math. Off-by-one or rounding errors here directly cost users money in their reports. Read carefully.
 - `packages/desktop-client/src/components/budget/` — main UI surface. Re-render patterns and selector usage matter here.
 - `packages/sync-server/` — server-side; review CRDT / sync changes carefully for ordering and race conditions.
