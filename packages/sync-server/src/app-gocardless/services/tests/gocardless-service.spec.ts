@@ -563,6 +563,58 @@ describe('goCardlessService', () => {
       expect(ids).toEqual(expected);
     });
 
+    it.each([
+      {
+        name: 'keeps purchases without a bank id made within the same second',
+        booked: [
+          {
+            bookingDate: '2000-01-02',
+            bookingDateTime: '2000-01-02T12:00:00.100Z',
+          },
+          {
+            bookingDate: '2000-01-02',
+            bookingDateTime: '2000-01-02T12:00:00.200Z',
+          },
+        ],
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'keeps purchases without a bank id that differ only in value time',
+        booked: [
+          {
+            bookingDateTime: '2000-01-02T12:00:00Z',
+            valueDateTime: '2000-01-01T09:00:00Z',
+          },
+          {
+            bookingDateTime: '2000-01-02T12:00:00+00:00',
+            valueDateTime: '2000-01-01T10:00:00Z',
+          },
+        ],
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'drops a repeat without a bank id when the offset moves it to another day',
+        booked: [
+          { bookingDateTime: '2000-01-02T00:30:00Z' },
+          { bookingDateTime: '2000-01-02T00:30:00+01:00' },
+        ],
+        expected: ['internal-0'],
+      },
+    ])('$name', async ({ booked, expected }) => {
+      vi.stubEnv('TZ', 'UTC');
+      const ids = await getBookedIds(
+        booked.map((dates, index) => ({
+          ...dates,
+          internalTransactionId: `internal-${index}`,
+          transactionAmount: { amount: '-5.00', currency: 'EUR' },
+          remittanceInformationUnstructured: 'EXAMPLE SHOP',
+        })),
+      );
+      vi.unstubAllEnvs();
+
+      expect(ids).toEqual(expected);
+    });
+
     it('calls goCardlessClient and fetch transactions for provided accountId', async () => {
       getTransactionsSpy.mockResolvedValue(mockTransactions);
 

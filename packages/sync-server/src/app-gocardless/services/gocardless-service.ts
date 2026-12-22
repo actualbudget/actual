@@ -116,7 +116,8 @@ export const handleGoCardlessError = (error: unknown): never => {
  * matches the returned list. Without a transaction id, only copies whose
  * timestamp format differs (`Z`, `+00:00`, `+01:00`) are repeats, pairing nth
  * copy with nth copy; same-format copies may be genuine purchases. Compares
- * local times, as the clock time stays the same when the offset differs.
+ * the raw dates and local times, as `date` can depend on the server time zone and
+ * the clock time stays the same when the offset differs.
  */
 function dropRepeatedTransactions(
   transactions: NormalizedTransaction[],
@@ -124,21 +125,24 @@ function dropRepeatedTransactions(
   const seen = new Set<string>();
   const copies = new Map<string, number>();
 
+  const toLocalTime = (timestamp?: string) =>
+    timestamp?.replace(/(Z|[+-]\d{2}:?\d{2})$/, '');
+
   function getKey(t: NormalizedTransaction) {
     const { amount, currency } = t.transactionAmount;
     if (t.transactionId) return `${t.transactionId}|${t.date}|${amount}`;
 
-    const timestamp = t.bookingDateTime ?? t.valueDateTime ?? '';
     const content = JSON.stringify([
-      t.date,
+      t.bookingDate,
       t.valueDate,
-      timestamp.slice(0, 'yyyy-MM-ddTHH:mm:ss'.length),
+      toLocalTime(t.bookingDateTime),
+      toLocalTime(t.valueDateTime),
       amount,
       currency,
       t.payeeName,
       t.notes,
     ]);
-    const copyKey = `${timestamp}|${content}`;
+    const copyKey = `${t.bookingDateTime}|${t.valueDateTime}|${content}`;
     const copy = (copies.get(copyKey) ?? 0) + 1;
     copies.set(copyKey, copy);
     return `${copy}|${content}`;
