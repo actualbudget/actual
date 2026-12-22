@@ -264,6 +264,21 @@ describe('Condition', () => {
     );
   });
 
+  test.each([undefined, 'sideways'])(
+    'bank holiday regions reject %s as the direction to move',
+    weekendSolveMode => {
+      const schedule = {
+        start: '2027-12-25',
+        frequency: 'monthly',
+        weekendSolveMode,
+        holidayRegions: ['US-TX'],
+      };
+      expect(() => new Condition('is', 'date', schedule, null)).toThrow(
+        '`weekendSolveMode` must be',
+      );
+    },
+  );
+
   test('date conditions work with comparison operators', () => {
     let cond = new Condition('gt', 'date', '2020-08-10', null);
     expect(cond.eval({ date: '2020-08-11' })).toBe(true);
