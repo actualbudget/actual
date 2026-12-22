@@ -10,6 +10,7 @@ import {
   migrationsDir,
   sqlWasmPath,
 } from '@actual-app/core/default-filesystem';
+import { trimHolidays } from '@actual-app/core/trim-holiday-data';
 import babel from '@rolldown/plugin-babel';
 import inject from '@rollup/plugin-inject';
 import basicSsl from '@vitejs/plugin-basic-ssl';
@@ -437,6 +438,7 @@ export default defineConfig(async ({ mode, command }) => {
             },
           }),
       injectShims(),
+      trimHolidays(),
       addWatchers(),
       mode === 'desktop' || isVitest ? undefined : lootCoreBackend(),
       mode === 'desktop' ? undefined : pluginsServiceAssets(),

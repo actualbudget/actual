@@ -8,6 +8,8 @@ import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 
+import { trimHolidays } from './trim-holiday-data.mjs';
+
 const require = createRequire(import.meta.url);
 const sqliteWasmPath = require.resolve('@sqlite.org/sqlite-wasm/sqlite3.wasm');
 
@@ -118,6 +120,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       peggyLoader(),
+      trimHolidays(),
       sqliteWasmAssets(),
       nodePolyfills({
         include: [

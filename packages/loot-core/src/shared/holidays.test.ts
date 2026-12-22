@@ -1,3 +1,6 @@
+import { trimHolidayData } from '@actual-app/core/trim-holiday-data';
+import { data } from 'date-holidays/data';
+
 import { getHolidayRegions, isBankHoliday } from './holidays';
 
 describe('isBankHoliday', () => {
@@ -41,4 +44,29 @@ describe('getHolidayRegions', () => {
   ])('names %s by its full path', (id, name) => {
     expect(getHolidayRegions('en')).toContainEqual({ id, name });
   });
+});
+
+describe('trimHolidayData', () => {
+  it('keeps every region and closed day', async () => {
+    vi.resetModules();
+    vi.doMock('date-holidays/data', () => ({ data: trimHolidayData(data) }));
+    const trimmed = await import('./holidays');
+    vi.doUnmock('date-holidays/data');
+
+    const regions = getHolidayRegions('en');
+    expect(trimmed.getHolidayRegions('en')).toEqual(regions);
+
+    // In 2026 an observance moves a Glarus holiday
+    const days = Array.from({ length: 365 }, (_, i) =>
+      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    );
+    for (const { id } of regions) {
+      expect([
+        id,
+        ...days.filter(day => trimmed.isBankHoliday(day, [id])),
+      ]).toEqual([id, ...days.filter(day => isBankHoliday(day, [id]))]);
+    }
+    // The second day of a holiday that starts together with a shorter one
+    expect(trimmed.isBankHoliday('2028-01-27', ['CX'])).toBe(true);
+  }, 20_000);
 });

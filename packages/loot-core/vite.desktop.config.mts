@@ -4,6 +4,8 @@ import { peggyLoader } from '@actual-app/vite-plugin-peggy';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig } from 'vite';
 
+import { trimHolidays } from './trim-holiday-data.mjs';
+
 export default defineConfig(({ mode }) => {
   const outDir = path.resolve(__dirname, 'lib-dist/electron');
 
@@ -44,6 +46,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       peggyLoader(),
+      trimHolidays(),
       visualizer({ template: 'raw-data', filename: `${outDir}/stats.json` }),
     ],
   };

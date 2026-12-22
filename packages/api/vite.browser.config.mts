@@ -1,6 +1,7 @@
 import path from 'path';
 
 import { collectEmbeddedAssets } from '@actual-app/core/default-filesystem';
+import { trimHolidays } from '@actual-app/core/trim-holiday-data';
 import { peggyLoader } from '@actual-app/vite-plugin-peggy';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
@@ -93,7 +94,12 @@ export default defineConfig({
   ],
   worker: {
     format: 'iife',
-    plugins: () => [sqliteWasmInWorker(), embeddedAssets(), peggyLoader()],
+    plugins: () => [
+      sqliteWasmInWorker(),
+      embeddedAssets(),
+      peggyLoader(),
+      trimHolidays(),
+    ],
   },
   build: {
     target: 'esnext',

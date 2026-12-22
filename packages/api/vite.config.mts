@@ -5,6 +5,7 @@ import {
   defaultDbPath,
   migrationsDir,
 } from '@actual-app/core/default-filesystem';
+import { trimHolidays } from '@actual-app/core/trim-holiday-data';
 import { peggyLoader } from '@actual-app/vite-plugin-peggy';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { defineConfig } from 'vite';
@@ -73,6 +74,7 @@ export default defineConfig({
   plugins: [
     cleanOutputDirs(),
     peggyLoader(),
+    trimHolidays(),
     copyNodeRuntimeAssets(),
     visualizer({ template: 'raw-data', filename: 'app/stats.json' }),
   ],

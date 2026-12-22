@@ -16,6 +16,8 @@
     "default-db.sqlite",
     "default-filesystem.mjs",
     "default-filesystem.d.ts",
+    "trim-holiday-data.mjs",
+    "trim-holiday-data.d.ts",
     "!src/**/*.test.ts",
     "!src/**/__tests__/**",
     "!src/**/__snapshots__/**",
@@ -182,6 +184,10 @@
     "./default-filesystem": {
       "types": "./default-filesystem.d.ts",
       "default": "./default-filesystem.mjs"
+    },
+    "./trim-holiday-data": {
+      "types": "./trim-holiday-data.d.ts",
+      "default": "./trim-holiday-data.mjs"
     }
   },
   "scripts": {
