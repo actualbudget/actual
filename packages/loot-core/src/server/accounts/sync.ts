@@ -676,8 +676,34 @@ export async function reconcileTransactions(
     payeeNameNormalization,
   });
 
+  // The entry claimed by the first observation of each imported
+  // identity in this call, with its state as of the last applied
+  // change. Repeated observations (flagged in `matchTransactions`)
+  // are applied to that entry instead of matching or inserting on
+  // their own, so a batch containing repeats produces the same
+  // result as the same observations delivered in separate calls.
+  const importedIdTargets = new Map<
+    string,
+    | { kind: 'existing'; state: db.DbViewTransaction }
+    | {
+        kind: 'added';
+        // Direct references to the objects staged in `added` (for a
+        // split, the parent object produced by `makeSplitTransaction`,
+        // which is not the inserted transaction object itself, plus
+        // its staged child objects). Holding the references keeps
+        // repeat handling constant-time and lets split-child
+        // propagation below mutate the exact objects that will be
+        // committed.
+        trans: TransactionEntity;
+        children: TransactionEntity[];
+      }
+  >();
+
   // Finally, generate & commit the changes
-  for (const { trans, subtransactions, match } of transactionsStep3) {
+  for (const stepData of transactionsStep3) {
+    const { trans, subtransactions, repeatedObservation } = stepData;
+    let match = stepData.match;
+
     // A skipped transaction still takes part in the matching above, so the
     // other transactions match the same way as in the import preview. It is
     // not imported or merged.
@@ -685,7 +711,69 @@ export async function reconcileTransactions(
       continue;
     }
 
+    if (repeatedObservation && trans.imported_id) {
+      const target = importedIdTargets.get(trans.imported_id);
+      if (target?.kind === 'added') {
+        // The first observation of this identity inserted a new entry
+        // in this call. Merge the repeated observation into that
+        // entry, using the same field semantics as an update of an
+        // existing entry (existing values win, blanks are filled,
+        // cleared is OR-ed, the amount is never rewritten).
+        const addedTrans = target.trans;
+        const clearedBefore = addedTrans.cleared;
+        const dateBefore = addedTrans.date;
+        addedTrans.payee = addedTrans.payee || trans.payee || null;
+        addedTrans.category = addedTrans.category || trans.category || null;
+        addedTrans.imported_payee = trans.imported_payee || null;
+        addedTrans.notes = addedTrans.notes || trans.notes || null;
+        addedTrans.cleared = addedTrans.cleared || trans.cleared || false;
+        addedTrans.raw_synced_data =
+          addedTrans.raw_synced_data ?? trans.raw_synced_data ?? null;
+        if (updateDates && trans.date) {
+          addedTrans.date = trans.date;
+        }
+
+        // Mirror the persisted-parent update path below: when a split
+        // parent's cleared state changes, or its date changes with
+        // updateDates, the change propagates to its children. The
+        // children of a split inserted in this same call are not in
+        // the database yet, so propagate to the staged child objects
+        // instead.
+        const clearedUpdated =
+          Boolean(addedTrans.cleared) !== Boolean(clearedBefore);
+        const dateUpdated =
+          updateDates && trans.date && dateBefore !== trans.date;
+        if (clearedUpdated || dateUpdated) {
+          for (const child of target.children) {
+            if (clearedUpdated) {
+              child.cleared = addedTrans.cleared;
+            }
+            if (dateUpdated) {
+              child.date = trans.date;
+            }
+          }
+        }
+        updatedPreview.push({ transaction: trans, ignored: true });
+        continue;
+      }
+      if (target?.kind === 'existing') {
+        // Update the claimed entry, against its current state (which
+        // reflects every earlier observation of this identity).
+        match = target.state;
+      }
+    }
+
     if (match && !trans.forceAddTransaction) {
+      // Record the claimed entry for this identity before the locked
+      // check, so repeated observations of a locked entry are ignored
+      // in exactly the same way.
+      if (trans.imported_id && !repeatedObservation) {
+        importedIdTargets.set(trans.imported_id, {
+          kind: 'existing',
+          state: match,
+        });
+      }
+
       // Skip updating already reconciled (locked) transactions
       if (match.reconciled) {
         updatedPreview.push({ transaction: trans, ignored: true });
@@ -713,6 +801,26 @@ export async function reconcileTransactions(
 
       if (updateDates && trans.date) {
         updates['date'] = trans.date;
+      }
+
+      // Track the entry's post-update state so a later observation of
+      // the same identity in this call is applied against it, exactly
+      // as if it had arrived in a subsequent call.
+      if (trans.imported_id) {
+        importedIdTargets.set(trans.imported_id, {
+          kind: 'existing',
+          state: {
+            ...match,
+            imported_id: updates.imported_id,
+            payee: updates.payee,
+            category: updates.category,
+            imported_payee: updates.imported_payee,
+            notes: updates.notes,
+            cleared: updates.cleared ? 1 : 0,
+            raw_synced_data: updates.raw_synced_data,
+            date: updates['date'] ? db.toDateRepr(updates['date']) : match.date,
+          },
+        });
       }
 
       const fieldsToMarkUpdated = Object.keys(updates).filter(k => {
@@ -779,9 +887,27 @@ export async function reconcileTransactions(
       };
 
       if (subtransactions && subtransactions.length > 0) {
-        added.push(...makeSplitTransaction(finalTransaction, subtransactions));
+        const splitParts = makeSplitTransaction(
+          finalTransaction,
+          subtransactions,
+        );
+        added.push(...splitParts);
+        if (trans.imported_id) {
+          importedIdTargets.set(trans.imported_id, {
+            kind: 'added',
+            trans: splitParts[0],
+            children: splitParts.slice(1),
+          });
+        }
       } else {
         added.push(finalTransaction);
+        if (trans.imported_id) {
+          importedIdTargets.set(trans.imported_id, {
+            kind: 'added',
+            trans: finalTransaction,
+            children: [],
+          });
+        }
       }
     }
   }
@@ -863,6 +989,13 @@ export async function matchTransactions(
 
   const hasMatched = new Set();
   const exactMatchedParentIds = new Set<db.DbViewTransaction['id']>();
+  // Imported identities already claimed by an earlier transaction in
+  // this call. Only the first observation of an identity takes part in
+  // matching; later observations are flagged as repeats and are applied
+  // to the first observation's entry during the commit phase (see
+  // `reconcileTransactions`), mirroring how they would find that entry
+  // through the imported_id match if they arrived in a later call.
+  const claimedImportedIds = new Set<string>();
 
   const { normalized, payeesToCreate } = isBankSyncAccount
     ? await normalizeBankSyncTransactions(transactions, acctId)
@@ -882,6 +1015,30 @@ export async function matchTransactions(
   } of normalized) {
     // Run the rules
     const trans = await runRules(originalTrans, accountsMap);
+
+    // A repeated observation of an imported identity does not match
+    // (or insert) independently: without this, it would consume a
+    // second, unrelated entry in the fuzzy passes below, or be
+    // inserted as a duplicate, because matching only consults
+    // committed database state. Skipped transactions and tombstones
+    // neither claim an identity nor count as repeats, and an explicit
+    // force-add always inserts its own entry — but still claims the
+    // identity, like the committed insert it produces would.
+    let repeatedObservation = false;
+    const transFlags = trans as TransactionEntity & {
+      skipTransaction?: boolean;
+      forceAddTransaction?: boolean;
+    };
+    if (trans.imported_id && !transFlags.skipTransaction && !trans.tombstone) {
+      if (
+        !transFlags.forceAddTransaction &&
+        claimedImportedIds.has(trans.imported_id)
+      ) {
+        repeatedObservation = true;
+      } else {
+        claimedImportedIds.add(trans.imported_id);
+      }
+    }
 
     let match: db.DbViewTransaction | null = null;
     let fuzzyDataset:
@@ -905,7 +1062,7 @@ export async function matchTransactions(
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
     // first.
-    if (trans.imported_id) {
+    if (trans.imported_id && !repeatedObservation) {
       const table = reimportDeleted
         ? 'v_transactions'
         : 'v_transactions_internal';
@@ -924,7 +1081,7 @@ export async function matchTransactions(
     }
 
     // If it didn't match, query data needed for fuzzy matching
-    if (!match) {
+    if (!match && !repeatedObservation) {
       // Fuzzy matching looks 7 days ahead and 7 days back. This
       // needs to select all fields that need to be read from the
       // matched transaction. See the final pass below for the needed
@@ -1006,6 +1163,7 @@ export async function matchTransactions(
       subtransactions: trans.subtransactions || subtransactions,
       match,
       fuzzyDataset,
+      repeatedObservation,
     });
   }
 
