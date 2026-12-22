@@ -107,6 +107,30 @@ export function useTransactions({
     transactionQueries.aql({ query, pageSize }),
   );
 
+  async function refetchLatest() {
+    // Without data of its own yet, the query can't cancel its first fetch:
+    // `refetch` joins it instead, and it may have read the rows before this
+    // change. Fetch again once it is done.
+    const isFirstFetch = queryResult.isPending || queryResult.isPlaceholderData;
+    await queryResult.refetch();
+    if (isFirstFetch) {
+      await queryResult.refetch();
+    }
+  }
+
+  // Lists call this on every scroll near their end, even during a refresh.
+  // By default that would cancel the refresh and keep the outdated rows, so
+  // join it instead and load the next page once it is done.
+  const fetchNextPage: typeof queryResult.fetchNextPage = async options => {
+    const loadNextPage = () =>
+      queryResult.fetchNextPage({ ...options, cancelRefetch: false });
+
+    const pageCount = queryResult.data?.pages.length;
+    const result = await loadNextPage();
+    const hasOnlyRefreshed = result.data?.pages.length === pageCount;
+    return hasOnlyRefreshed && result.hasNextPage ? loadNextPage() : result;
+  };
+
   const onSyncEvent = useEffectEvent((event: ServerEvents['sync-event']) => {
     if (event.type === 'applied') {
       const tables = event.tables;
@@ -115,7 +139,7 @@ export function useTransactions({
         tables.includes('category_mapping') ||
         tables.includes('payee_mapping')
       ) {
-        void queryResult.refetch();
+        void refetchLatest();
       }
     }
   });
@@ -163,6 +187,7 @@ export function useTransactions({
 
   return {
     ...queryResult,
+    fetchNextPage,
     transactions: flattenPages(queryResult.data),
     runningBalances,
   };
