@@ -8,8 +8,11 @@ type Api = {
   shutdown(): Promise<void>;
   getBudgets(): Promise<Array<{ id: string }>>;
   loadBudget(id: string): Promise<unknown>;
+  exportBudget(): Promise<Uint8Array>;
+  importBudget(input: Uint8Array): Promise<{ id: string }>;
   getAccounts(): Promise<Array<{ id: string; name: string }>>;
   runImport(budgetName: string, func: () => Promise<void>): Promise<void>;
+  batchBudgetUpdates(func: () => Promise<void>): Promise<void>;
   createAccount(account: { name: string }, balance?: number): Promise<string>;
   addTransactions(
     accountId: string,
@@ -287,6 +290,85 @@ async function setBackendWritesFailing(page: Page, isFailing: boolean) {
       : workingPut;
   }, isFailing);
 }
+
+test('keeps a failed fallback import available for export and retry', async ({
+  page,
+}) => {
+  await page.goto('/e2e/harness.html');
+  await page.evaluate(async () => {
+    const api = await window.apiReady;
+    await api.init({ dataDir: '/documents', storageBackend: 'memory-idb' });
+  });
+
+  await page.exposeFunction('failImportWrites', () =>
+    setBackendWritesFailing(page, true),
+  );
+  const { exported, ...result } = await page.evaluate(async () => {
+    const api = await window.apiReady;
+    let completedImport = false;
+    const error = await api
+      .runImport('Recovery budget', async () => {
+        await api.createAccount({ name: 'Before failure' });
+        await (
+          window as typeof window & {
+            failImportWrites(): Promise<void>;
+          }
+        ).failImportWrites();
+        await api.batchBudgetUpdates(async () => {
+          await api.createAccount({ name: 'After failure' });
+        });
+        completedImport = true;
+      })
+      .then(
+        () => null,
+        (failure: { code?: string }) => failure.code,
+      );
+    const mutationError = await api
+      .createAccount({ name: 'After import' })
+      .then(
+        () => null,
+        (failure: { code?: string }) => failure.code,
+      );
+    const exported = await api.exportBudget();
+    return {
+      completedImport,
+      error,
+      mutationError,
+      accounts: (await api.getAccounts()).map(account => account.name).sort(),
+      exported: Array.from(exported),
+    };
+  });
+  const accounts = ['After failure', 'After import', 'Before failure'];
+  expect(result).toEqual({
+    completedImport: true,
+    error: 'storage-write-failed',
+    mutationError: 'storage-write-failed',
+    accounts,
+  });
+
+  await setBackendWritesFailing(page, false);
+  await page.evaluate(async () => {
+    const api = await window.apiReady;
+    await api.shutdown();
+  });
+  await page.reload();
+  expect(
+    await page.evaluate(async exported => {
+      const api = await window.apiReady;
+      await api.init({ dataDir: '/documents', storageBackend: 'memory-idb' });
+      const [budget] = await api.getBudgets();
+      await api.loadBudget(budget.id);
+      const recovered = (await api.getAccounts())
+        .map(account => account.name)
+        .sort();
+      await api.importBudget(Uint8Array.from(exported));
+      const fromExport = (await api.getAccounts())
+        .map(account => account.name)
+        .sort();
+      return { recovered, fromExport };
+    }, exported),
+  ).toEqual({ recovered: accounts, fromExport: accounts });
+});
 
 test('keeps the worker and the budget when the last changes cannot be saved, and shuts down once they can', async ({
   page,

@@ -138,9 +138,9 @@ export function getStorageBackend(): StorageBackend {
 }
 
 // Persist anything pending (the IndexedDB fallback writes lazily)
-export async function flushSqliteStorage(): Promise<void> {
+export async function flushSqliteStorage(path?: string): Promise<void> {
   if (activeBackend !== 'legacy') {
-    await getSqliteStore().flush();
+    await getSqliteStore().flush(path);
   }
 }
 

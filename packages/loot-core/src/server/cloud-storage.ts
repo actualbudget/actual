@@ -142,7 +142,7 @@ export async function resetSyncState(newKeyState) {
   return {};
 }
 
-export async function exportBuffer() {
+export async function exportBuffer({ deferPersistence = false } = {}) {
   const { id, budgetName } = prefs.getPrefs();
   if (!budgetName) {
     return null;
@@ -154,47 +154,50 @@ export async function exportBuffer() {
   // because we are reading the sqlite file from disk. We want to make
   // sure that we get a valid snapshot of it so we want this to be
   // serialized with all other mutations.
-  const { zipped, entries } = await runMutator(async () => {
-    const rawDbContent = await fs.readFile(
-      fs.join(budgetDir, 'db.sqlite'),
-      'binary',
-    );
+  const { zipped, entries } = await runMutator(
+    async () => {
+      const rawDbContent = await fs.readFile(
+        fs.join(budgetDir, 'db.sqlite'),
+        'binary',
+      );
 
-    // Do some post-processing of the database. We NEVER upload the cache with
-    // the database; this forces new downloads to always recompute everything
-    // which is not only safer, but reduces the filesize a lot.
-    const memDb = await sqlite.openDatabase(rawDbContent);
-    sqlite.execQuery(
-      memDb,
-      `
+      // Do some post-processing of the database. We NEVER upload the cache with
+      // the database; this forces new downloads to always recompute everything
+      // which is not only safer, but reduces the filesize a lot.
+      const memDb = await sqlite.openDatabase(rawDbContent);
+      sqlite.execQuery(
+        memDb,
+        `
         DELETE FROM kvcache;
         DELETE FROM kvcache_key;
       `,
-    );
+      );
 
-    const dbContent = await sqlite.exportDatabase(memDb);
+      const dbContent = await sqlite.exportDatabase(memDb);
 
-    sqlite.closeDatabase(memDb);
+      sqlite.closeDatabase(memDb);
 
-    // mark it as a file that needs a new clock so when a new client
-    // downloads it, it'll get set to a unique node
-    const meta = JSON.parse(
-      await fs.readFile(fs.join(budgetDir, 'metadata.json')),
-    );
+      // mark it as a file that needs a new clock so when a new client
+      // downloads it, it'll get set to a unique node
+      const meta = JSON.parse(
+        await fs.readFile(fs.join(budgetDir, 'metadata.json')),
+      );
 
-    meta.resetClock = true;
-    // Keeping a budget on a device is that device's choice. A copy of the
-    // budget, exported or uploaded, starts without it
-    delete meta.isLocalOnly;
-    const metaContent = Buffer.from(JSON.stringify(meta), 'utf8');
+      meta.resetClock = true;
+      // Keeping a budget on a device is that device's choice. A copy of the
+      // budget, exported or uploaded, starts without it
+      delete meta.isLocalOnly;
+      const metaContent = Buffer.from(JSON.stringify(meta), 'utf8');
 
-    const entries = {
-      'db.sqlite': Buffer.from(dbContent),
-      'metadata.json': metaContent,
-    };
+      const entries = {
+        'db.sqlite': Buffer.from(dbContent),
+        'metadata.json': metaContent,
+      };
 
-    return { zipped: safeZip(entries), entries };
-  });
+      return { zipped: safeZip(entries), entries };
+    },
+    { deferPersistence },
+  );
 
   const warnings: string[] = [];
   if (exceedsSafeUnzipLimits(zipped, entries)) {

@@ -545,8 +545,11 @@ export function createMemoryIdbStore({
 
     // Rejects when a file could not be written, so callers never take a
     // flush for durability it did not deliver
-    async flush() {
-      const inProgress = [...entries.values()]
+    async flush(path) {
+      const matches = (entryPath: string) => path == null || entryPath === path;
+      const selectedEntries = () =>
+        [...entries.values()].filter(entry => matches(entry.path));
+      const inProgress = selectedEntries()
         .filter(entry => entry.dirty && inTransaction(entry.db))
         .map(entry => entry.path);
       if (inProgress.length > 0) {
@@ -555,13 +558,15 @@ export function createMemoryIdbStore({
         );
       }
       await Promise.all([
-        ...[...entries.values()].map(flushEntry),
-        ...pendingWrites.values(),
+        ...selectedEntries().map(flushEntry),
+        ...[...pendingWrites]
+          .filter(([entryPath]) => matches(entryPath))
+          .map(([, pending]) => pending),
       ]);
-      const notWritten = [...entries.values()]
+      const notWritten = selectedEntries()
         .filter(entry => entry.failed || entry.conflicted)
         .map(entry => entry.path)
-        .concat([...unsaved.keys()]);
+        .concat([...unsaved.keys()].filter(matches));
       if (notWritten.length > 0) {
         throw new StorageWriteError(notWritten);
       }

@@ -221,6 +221,39 @@ describe('IndexedDB in-memory store', () => {
     expect(await store.exists(copyPath)).toBe(false);
   });
 
+  it('flushes the requested file without reporting an unsaved closed file', async () => {
+    const store = getSqliteStore();
+    const first = await openDatabase(PATH);
+    execQuery(first, SCHEMA);
+    await store.flush();
+
+    const secondPath = '/documents/Actual/budget-two/db.sqlite';
+    const second = await openDatabase(secondPath);
+    execQuery(second, SCHEMA);
+    await store.flush();
+
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockRejectedValue(new Error('quota exceeded'));
+    try {
+      runQuery(first, "INSERT INTO t (v) VALUES ('unsaved')");
+      closeDatabase(first);
+      await expect(store.flush()).rejects.toThrow(/not written/);
+    } finally {
+      setSpy.mockRestore();
+    }
+
+    runQuery(second, "INSERT INTO t (v) VALUES ('saved')");
+    await store.flush(secondPath);
+    await expect(store.flush()).rejects.toThrow(/not written/);
+    const persisted = await openDatabase((await rowBytes(secondPath))!);
+    expect(runQuery(persisted, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'saved' },
+    ]);
+    closeDatabase(persisted);
+    closeDatabase(second);
+  });
+
   it('stops persisting and reports when another tab wrote the file', async () => {
     const db = await openDatabase(PATH);
     execQuery(db, SCHEMA);

@@ -76,7 +76,8 @@ function withMutation<Params extends Array<unknown>, ReturnType>(
     if (batchPromise?.ending) {
       await batchPromise.ending;
     }
-    return runMutator(
+    const batch = batchPromise;
+    const mutation = runMutator(
       async () => {
         const latestTimestamp = getClock().timestamp.toString();
         const result = await handler(...args);
@@ -98,9 +99,15 @@ function withMutation<Params extends Array<unknown>, ReturnType>(
       },
       {
         undoDisabled: true,
-        deferPersistence: batchPromise != null && !batchPromise.ending,
+        deferPersistence: IMPORT_MODE || batch != null,
       },
     );
+    if (batch) {
+      batch.mutations.add(mutation);
+      const remove = () => batch.mutations.delete(mutation);
+      void mutation.then(remove, remove);
+    }
+    return mutation;
   };
 }
 
@@ -210,7 +217,12 @@ function checkFileOpen() {
   }
 }
 
-let batchPromise = null;
+let batchPromise: {
+  resolve: () => void;
+  completion: Promise<void>;
+  mutations: Set<Promise<unknown>>;
+  ending?: Promise<void>;
+} | null = null;
 
 handlers['api/batch-budget-start'] = async function () {
   if (batchPromise) {
@@ -220,14 +232,14 @@ handlers['api/batch-budget-start'] = async function () {
   // If we are importing, all we need to do is start a raw database
   // transaction. Updating spreadsheet cells doesn't go through the
   // syncing layer in that case.
-  let resolveBatch;
+  let resolveBatch!: () => void;
   const waitForEnd = new Promise<void>(resolve => {
     resolveBatch = resolve;
   });
   const completion = IMPORT_MODE
     ? db.asyncTransaction(() => waitForEnd)
     : batchMessages(() => waitForEnd);
-  batchPromise = { resolve: resolveBatch, completion };
+  batchPromise = { resolve: resolveBatch, completion, mutations: new Set() };
 };
 
 handlers['api/batch-budget-end'] = async function () {
@@ -241,12 +253,13 @@ handlers['api/batch-budget-end'] = async function () {
     return;
   }
   batch.ending = (async () => {
+    await Promise.allSettled(batch.mutations);
+    batch.resolve();
     await batch.completion;
-    if (getStorageBackend() === 'memory-idb') {
-      await flushSqliteStorage();
+    if (!IMPORT_MODE && getStorageBackend() === 'memory-idb') {
+      await flushSqliteStorage(db.getDatabasePath() ?? undefined);
     }
   })();
-  batch.resolve();
   try {
     await batch.ending;
   } finally {
@@ -461,8 +474,16 @@ handlers['api/start-import'] = async function ({ budgetName }) {
 
 handlers['api/finish-import'] = async function () {
   checkFileOpen();
-
   sheet.get().markCacheDirty();
+  if (getStorageBackend() === 'memory-idb') {
+    try {
+      await flushSqliteStorage(db.getDatabasePath() ?? undefined);
+    } catch (error) {
+      IMPORT_MODE = false;
+      setSyncingMode('disabled');
+      throw error;
+    }
+  }
 
   // We always need to fully reload the app. Importing doesn't touch
   // the spreadsheet, but we can't just recreate the spreadsheet

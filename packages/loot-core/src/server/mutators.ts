@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 import { captureBreadcrumb, captureException } from '#platform/exceptions';
 import { flushSqliteStorage, getStorageBackend } from '#platform/server/sqlite';
+import { getDatabasePath } from '#server/db';
 import { sequential } from '#shared/async';
 import type { HandlerFunctions, Handlers } from '#types/handlers';
 
@@ -106,7 +107,7 @@ async function _runMutator<T extends () => Promise<unknown>>(
       !initialContext.deferPersistence &&
       getStorageBackend() === 'memory-idb'
     ) {
-      await flushSqliteStorage();
+      await flushSqliteStorage(getDatabasePath() ?? undefined);
     }
     return result as Awaited<ReturnType<T>>;
   } finally {
