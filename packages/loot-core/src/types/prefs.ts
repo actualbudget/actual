@@ -77,11 +77,12 @@ export type SyncedPrefs = Partial<
 export type MetadataPrefs = Partial<{
   budgetName: string;
   id: string;
-  lastUploaded: string;
+  // `null` after a sync reset or after loading a backup
+  lastUploaded: string | null;
   cloudFileId: string;
-  groupId: string;
+  groupId: string | null;
   encryptKeyId: string;
-  lastSyncedTimestamp: string;
+  lastSyncedTimestamp: string | null;
   resetClock: boolean;
   lastScheduleRun: string;
   userId: string; // TODO: delete this (unused)
