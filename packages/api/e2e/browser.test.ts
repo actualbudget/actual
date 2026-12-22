@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -184,16 +187,14 @@ test('supports a custom dataDir and persists it', async ({ page }) => {
 // Left alone, the fallback saves this long after the last change
 const FALLBACK_DEBOUNCE_MS = 1000;
 
-// The fallback saves a budget whole to IndexedDB; its row revision moves on
-// every save
-async function readFallbackRevision(page: Page) {
-  return page.evaluate(async () => {
+async function readFallbackRows(page: Page, includeContents = false) {
+  return page.evaluate(async includeContents => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('actual');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    type FileRow = { storage?: string; rev?: number };
+    type FileRow = { storage?: string; rev?: number; contents?: Uint8Array };
     const rows = await new Promise<FileRow[]>((resolve, reject) => {
       const request = db
         .transaction(['files'], 'readonly')
@@ -205,9 +206,66 @@ async function readFallbackRevision(page: Page) {
     db.close();
     return rows
       .filter(row => row.storage === 'memory-idb')
-      .reduce((sum, row) => sum + (row.rev ?? 0), 0);
-  });
+      .map(row => ({
+        rev: row.rev ?? 0,
+        contents:
+          includeContents && row.contents ? Array.from(row.contents) : [],
+      }));
+  }, includeContents);
 }
+
+// The fallback saves a budget whole to IndexedDB; its row revision moves on
+// every save
+async function readFallbackRevision(page: Page) {
+  return (await readFallbackRows(page)).reduce((sum, row) => sum + row.rev, 0);
+}
+
+test('persists earlier API writes before opening a batch on IndexedDB', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/e2e/harness.html');
+  await page.evaluate(async () => {
+    const api = await window.apiReady;
+    await api.init({ dataDir: '/documents', storageBackend: 'memory-idb' });
+    await api.runImport('Batch ordering', async () => {
+      await api.createAccount({ name: 'Checking' }, 0);
+    });
+  });
+  await page.exposeFunction('readSavedAccounts', async () => {
+    const rows = await readFallbackRows(page, true);
+    expect(rows).toHaveLength(1);
+    const snapshotPath = testInfo.outputPath('batch-start.sqlite');
+    await writeFile(snapshotPath, Uint8Array.from(rows[0].contents));
+    const database = new DatabaseSync(snapshotPath, { readOnly: true });
+    try {
+      return database
+        .prepare('SELECT name FROM accounts ORDER BY name')
+        .all()
+        .map(row => row.name);
+    } finally {
+      database.close();
+    }
+  });
+
+  const names = ['Prior write A', 'Prior write B', 'Prior write C'];
+  const accounts = await page.evaluate(async names => {
+    const api = await window.apiReady;
+    const writes = Promise.all(names.map(name => api.createAccount({ name })));
+    let savedAccounts: string[] = [];
+    await Promise.all([
+      writes,
+      api.batchBudgetUpdates(async () => {
+        savedAccounts = await (
+          window as typeof window & { readSavedAccounts(): Promise<string[]> }
+        ).readSavedAccounts();
+      }),
+    ]);
+    await api.shutdown();
+    return savedAccounts.filter(name => names.includes(name));
+  }, names);
+
+  expect(accounts).toEqual(names);
+});
 
 test('saves fallback changes when the page is hidden, so a reload without shutdown keeps them', async ({
   page,

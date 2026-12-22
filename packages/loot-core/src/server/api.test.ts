@@ -27,7 +27,49 @@ describe('API handlers', () => {
   describe('batched API updates', () => {
     beforeEach(global.emptyDatabase());
 
-    it('persists a mutation admitted before the batch starts', async () => {
+    it('reports a failed import transaction at batch end and allows another batch', async () => {
+      await prefs.loadPrefs();
+      const closeBudget = handlers['close-budget'];
+      const createBudget = handlers['create-budget'];
+      const deleteBudget = handlers['delete-budget'];
+      handlers['close-budget'] = vi.fn().mockResolvedValue(undefined);
+      handlers['create-budget'] = vi.fn().mockResolvedValue({ id: 'test' });
+      handlers['delete-budget'] = vi.fn().mockResolvedValue('ok');
+      const beginError = new Error('Could not begin transaction');
+      const transaction = vi
+        .spyOn(db, 'asyncTransaction')
+        .mockRejectedValueOnce(beginError);
+      const unhandledRejection = vi.fn();
+      process.on('unhandledRejection', unhandledRejection);
+
+      try {
+        await handlers['api/start-import']({ budgetName: 'Batch import' });
+        await handlers['api/batch-budget-start']();
+        await new Promise<void>(resolve => setImmediate(resolve));
+        await expect(handlers['api/batch-budget-end']()).rejects.toBe(
+          beginError,
+        );
+        expect(unhandledRejection).not.toHaveBeenCalledWith(
+          beginError,
+          expect.any(Promise),
+        );
+
+        await handlers['api/batch-budget-start']();
+        await expect(
+          handlers['api/batch-budget-end'](),
+        ).resolves.toBeUndefined();
+      } finally {
+        process.off('unhandledRejection', unhandledRejection);
+        transaction.mockRestore();
+        await handlers['api/abort-import']();
+        handlers['close-budget'] = closeBudget;
+        handlers['create-budget'] = createBudget;
+        handlers['delete-budget'] = deleteBudget;
+        setSyncingMode('disabled');
+      }
+    });
+
+    it('applies a mutation admitted before the batch starts', async () => {
       await prefs.loadPrefs();
       setSyncingMode('disabled');
       let releaseWrite!: () => void;

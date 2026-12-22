@@ -246,6 +246,7 @@ handlers['api/batch-budget-start'] = async function () {
     { deferPersistence: true },
   );
   const completion = started.then(result => result.completion);
+  void completion.catch(() => undefined);
   batchPromise = { resolve: resolveBatch, completion, mutations: new Set() };
   await started;
 };

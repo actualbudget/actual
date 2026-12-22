@@ -87,6 +87,7 @@ export function createMemoryIdbStore({
   const byDb = new Map<WasmDatabase, Entry>();
   // Writes still in flight for closed databases, keyed by path
   const pendingWrites = new Map<string, Promise<Entry>>();
+  const closedConflicts = new Set<string>();
   // Snapshots whose write on close failed, kept so the next open of the
   // path continues from them instead of the stale row, and writes again
   const unsaved = new Map<string, { bytes: Uint8Array; rev: number }>();
@@ -320,6 +321,7 @@ export function createMemoryIdbStore({
       }
       entries.set(path, entry);
       byDb.set(db, entry);
+      closedConflicts.delete(path);
       return db;
     } catch (error) {
       releaseLock();
@@ -375,7 +377,12 @@ export function createMemoryIdbStore({
             connection.send('storage-write-failed', { path });
           }
         })
-        .finally(() => entry.releaseLock());
+        .finally(() => {
+          if (entry.conflicted) {
+            closedConflicts.add(path);
+          }
+          entry.releaseLock();
+        });
       // Keep the write reachable for readFile/removeFile until it lands
       const closing = entry.pending.then(() => entry);
       pendingWrites.set(path, closing);
@@ -439,6 +446,7 @@ export function createMemoryIdbStore({
           rev: (row?.rev ?? 0) + 1,
         });
         unsaved.delete(path);
+        closedConflicts.delete(path);
       } finally {
         releaseLock();
       }
@@ -478,6 +486,7 @@ export function createMemoryIdbStore({
         for (const path of paths) {
           await deleteSqliteFileRow(path);
           unsaved.delete(path);
+          closedConflicts.delete(path);
         }
       } finally {
         for (const release of releases) {
@@ -502,6 +511,7 @@ export function createMemoryIdbStore({
         // Another worker moved it back while this one waited for the lock,
         // or it is gone: the legacy marker is not this store's to touch
         if (row?.storage == null) {
+          closedConflicts.delete(path);
           return;
         }
         assertNotInOpfs(path, row);
@@ -512,11 +522,13 @@ export function createMemoryIdbStore({
         if (bytes == null) {
           // Recorded but never saved: nothing to copy, the row just goes
           await deleteSqliteFileRow(path);
+          closedConflicts.delete(path);
           return;
         }
         await writeLegacyDatabaseBytes(legacyDatabaseName(path), bytes);
         await putSqliteFileRow({ filepath: path, contents: '' });
         unsaved.delete(path);
+        closedConflicts.delete(path);
       } finally {
         releaseLock();
       }
@@ -576,7 +588,9 @@ export function createMemoryIdbStore({
       ) {
         flushedEntries.push(...(await Promise.all(writes)));
       }
-      const notWritten = new Set([...unsaved.keys()].filter(matches));
+      const notWritten = new Set(
+        [...unsaved.keys(), ...closedConflicts].filter(matches),
+      );
       for (const entry of [...flushedEntries, ...selectedEntries()]) {
         if (entry.failed || entry.conflicted) {
           notWritten.add(entry.path);

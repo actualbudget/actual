@@ -313,7 +313,14 @@ describe('IndexedDB in-memory store', () => {
         { status: 'rejected', reason: expect.any(StorageWriteError) },
         { status: 'rejected', reason: expect.any(StorageWriteError) },
       ]);
+      await expect(store.flush(PATH)).rejects.toThrow(StorageWriteError);
+      await expect(store.flush()).rejects.toThrow(StorageWriteError);
       expect(await getSqliteFileRow(PATH)).toEqual(competingRow);
+
+      const reopened = await openDatabase(PATH);
+      expect(runQuery(reopened, 'SELECT v FROM t', [], true)).toEqual([]);
+      await expect(store.flush(PATH)).resolves.toBeUndefined();
+      closeDatabase(reopened);
     } finally {
       releaseWrite();
       await store.releaseAll();
