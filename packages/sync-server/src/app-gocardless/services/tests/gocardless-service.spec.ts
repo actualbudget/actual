@@ -20,6 +20,7 @@ import type {
   GoCardlessAccountId,
   GoCardlessInstitutionId,
   GoCardlessRequisitionId,
+  Transaction,
 } from '#app-gocardless/gocardless-node.types';
 import { GoCardlessApiError } from '#app-gocardless/services/gocardless-api';
 import {
@@ -496,25 +497,9 @@ describe('goCardlessService', () => {
   });
 
   describe('#getTransactions', () => {
-    it('drops a booked transaction returned twice, unless the copies fall on different days', async () => {
-      const transaction = {
-        transactionId: 'duplicate-id',
-        transactionAmount: { amount: '-5.00', currency: 'EUR' },
-        bookingDateTime: '2000-01-01T00:00:00Z',
-      };
+    async function getBookedIds(booked: Transaction[]) {
       getTransactionsSpy.mockResolvedValue({
-        transactions: {
-          booked: [
-            { ...transaction, internalTransactionId: 'internal-1' },
-            { ...transaction, internalTransactionId: 'internal-2' },
-            {
-              ...transaction,
-              internalTransactionId: 'internal-3',
-              bookingDateTime: '2000-01-02T00:00:00Z',
-            },
-          ],
-          pending: [],
-        },
+        transactions: { booked, pending: [] },
       });
 
       const { transactions } = await goCardlessService.getTransactions({
@@ -524,10 +509,58 @@ describe('goCardlessService', () => {
         endDate: '',
       });
 
-      expect(transactions.booked.map(t => t.internalTransactionId)).toEqual([
-        'internal-1',
-        'internal-3',
+      return transactions.booked.map(t => t.internalTransactionId);
+    }
+
+    it('drops a booked transaction returned twice, unless the copies fall on different days', async () => {
+      const transaction = {
+        transactionId: 'duplicate-id',
+        transactionAmount: { amount: '-5.00', currency: 'EUR' },
+        bookingDateTime: '2000-01-01T00:00:00Z',
+      };
+      const ids = await getBookedIds([
+        { ...transaction, internalTransactionId: 'internal-1' },
+        { ...transaction, internalTransactionId: 'internal-2' },
+        {
+          ...transaction,
+          internalTransactionId: 'internal-3',
+          bookingDateTime: '2000-01-02T00:00:00Z',
+        },
       ]);
+
+      expect(ids).toEqual(['internal-1', 'internal-3']);
+    });
+
+    it.each([
+      {
+        name: 'drops a repeat without a bank id when only the timestamp format differs',
+        suffixes: ['Z', '+01:00'],
+        expected: ['internal-0'],
+      },
+      {
+        name: 'keeps identical purchases without a bank id',
+        suffixes: ['Z', 'Z'],
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'keeps both identical purchases when each is returned twice',
+        suffixes: ['Z', '+00:00', 'Z', '+00:00'],
+        expected: ['internal-0', 'internal-2'],
+      },
+    ])('$name', async ({ suffixes, expected }) => {
+      const ids = await getBookedIds(
+        suffixes.map((suffix, index) => ({
+          internalTransactionId: `internal-${index}`,
+          transactionAmount: { amount: '-700.00', currency: 'EUR' },
+          bookingDate: '2000-01-02',
+          bookingDateTime: `2000-01-02T00:00:00${suffix}`,
+          valueDate: '2000-01-01',
+          valueDateTime: `2000-01-01T00:00:00${suffix}`,
+          remittanceInformationUnstructured: 'EXAMPLE SHOP',
+        })),
+      );
+
+      expect(ids).toEqual(expected);
     });
 
     it('calls goCardlessClient and fetch transactions for provided accountId', async () => {

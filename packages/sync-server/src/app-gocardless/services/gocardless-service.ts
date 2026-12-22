@@ -2,7 +2,10 @@ import createDebug from 'debug';
 import { v4 as uuidv4 } from 'uuid';
 
 import { BankFactory } from '#app-gocardless/bank-factory';
-import type { IBank } from '#app-gocardless/banks/bank.interface';
+import type {
+  IBank,
+  NormalizedTransaction,
+} from '#app-gocardless/banks/bank.interface';
 import {
   AccessDeniedError,
   AccountNotLinkedToRequisition,
@@ -107,6 +110,47 @@ export const handleGoCardlessError = (error: unknown): never => {
       throw new GenericGoCardlessError(error);
   }
 };
+
+/**
+ * Drops booked transactions the bank returned twice, so the starting balance
+ * matches the returned list. Without a transaction id, only copies whose
+ * timestamp format differs (`Z`, `+00:00`, `+01:00`) are repeats, pairing nth
+ * copy with nth copy; same-format copies may be genuine purchases. Compares
+ * local times, as the clock time stays the same when the offset differs.
+ */
+function dropRepeatedTransactions(
+  transactions: NormalizedTransaction[],
+): NormalizedTransaction[] {
+  const seen = new Set<string>();
+  const copies = new Map<string, number>();
+
+  function getKey(t: NormalizedTransaction) {
+    const { amount, currency } = t.transactionAmount;
+    if (t.transactionId) return `${t.transactionId}|${t.date}|${amount}`;
+
+    const timestamp = t.bookingDateTime ?? t.valueDateTime ?? '';
+    const content = JSON.stringify([
+      t.date,
+      t.valueDate,
+      timestamp.slice(0, 'yyyy-MM-ddTHH:mm:ss'.length),
+      amount,
+      currency,
+      t.payeeName,
+      t.notes,
+    ]);
+    const copyKey = `${timestamp}|${content}`;
+    const copy = (copies.get(copyKey) ?? 0) + 1;
+    copies.set(copyKey, copy);
+    return `${copy}|${content}`;
+  }
+
+  return transactions.filter(t => {
+    const key = getKey(t);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 export const goCardlessService = {
   isConfigured: (): boolean => {
@@ -472,20 +516,11 @@ export const goCardlessService = {
       .catch(handleGoCardlessError);
 
     const bank: IBank = BankFactory(institutionId);
-    // Banks can return a booked transaction twice in one response. Dropping
-    // the repeat here keeps the returned transactions and the starting balance
-    // derived from them in agreement, whichever client version imports them.
-    const seenBooked = new Set<string>();
-    response.transactions.booked = response.transactions.booked
-      .map(transaction => bank.normalizeTransaction(transaction, true))
-      .filter(t => t != null)
-      .filter(t => {
-        if (!t.transactionId) return true;
-        const key = `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
-        if (seenBooked.has(key)) return false;
-        seenBooked.add(key);
-        return true;
-      });
+    response.transactions.booked = dropRepeatedTransactions(
+      response.transactions.booked
+        .map(transaction => bank.normalizeTransaction(transaction, true))
+        .filter(t => t != null),
+    );
     response.transactions.pending = response.transactions.pending
       .map(transaction => bank.normalizeTransaction(transaction, false))
       .filter(t => t != null);
