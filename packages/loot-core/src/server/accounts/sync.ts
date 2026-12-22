@@ -1114,7 +1114,11 @@ export async function matchTransactions(
             -- If both ids are set, and we didn't match earlier then skip dedup
             (imported_id IS NULL OR ? IS NULL)
             AND date >= ? AND date <= ? AND amount = ?
-            AND account = ?`,
+            AND account = ?
+            -- The starting balance entry is a derived plug figure, not
+            -- a bank transaction: never let it absorb an imported
+            -- transaction through fuzzy matching
+            AND starting_balance_flag = 0`,
           [
             trans.imported_id || null,
             sevenDaysBefore,
@@ -1143,7 +1147,8 @@ export async function matchTransactions(
         >(
           `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
           FROM v_transactions
-          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?`,
+          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?
+            AND starting_balance_flag = 0`,
           [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId],
         );
       }

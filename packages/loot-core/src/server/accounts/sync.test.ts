@@ -1599,6 +1599,103 @@ describe('First sync with repeated imported identities', () => {
     await expectLedgerToMatchReportedBalance();
   });
 
+  test('simpleFin does not fuzzy-match a repeated observation onto the opening entry', async () => {
+    const providerAccountId = 'sf-account-collision';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-collision',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    // The reported balance is -20000 and the download holds two
+    // observations of one -100.00 transaction. Deriving the opening
+    // balance from the first observation gives -10000 — the same
+    // amount as the downloaded transaction, dated the same day. The
+    // opening entry must not absorb the bank transaction through
+    // fuzzy matching: the ledger needs both entries to total -20000.
+    const observation = {
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount: '-100.00' },
+      transactionId: 'BANK-001',
+    };
+    const transactions = [observation, observation];
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: transactions, pending: [] },
+        balances: [],
+        startingBalance: -20000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+
+    const all = await getAllTransactions();
+    const opening = all.find(t => t.starting_balance_flag);
+    const imported = all.filter(t => !t.starting_balance_flag);
+    expect(opening?.amount).toBe(-10000);
+    expect(opening?.imported_id).toBeNull();
+    expect(imported.map(t => t.amount)).toEqual([-10000]);
+    expect(imported[0]?.imported_id).toBe('BANK-001');
+    expect(all.reduce((total, t) => total + t.amount, 0)).toBe(-20000);
+  });
+
+  test('simpleFin does not fuzzy-match a single observation onto the opening entry', async () => {
+    const providerAccountId = 'sf-account-single-collision';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-single-collision',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    // A single -100.00 transaction against a reported balance of
+    // -20000 also derives an opening entry of -100.00's amount on the
+    // same date. No repetition is involved: the opening entry must
+    // never be a fuzzy-match candidate.
+    const observation = {
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount: '-100.00' },
+      transactionId: 'BANK-001',
+    };
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: {
+          all: [observation],
+          booked: [observation],
+          pending: [],
+        },
+        balances: [],
+        startingBalance: -20000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+
+    const all = await getAllTransactions();
+    const opening = all.find(t => t.starting_balance_flag);
+    const imported = all.filter(t => !t.starting_balance_flag);
+    expect(opening?.amount).toBe(-10000);
+    expect(opening?.imported_id).toBeNull();
+    expect(imported.map(t => t.amount)).toEqual([-10000]);
+    expect(imported[0]?.imported_id).toBe('BANK-001');
+    expect(all.reduce((total, t) => total + t.amount, 0)).toBe(-20000);
+  });
+
   test('enableBanking derives the opening balance from the first observation only', async () => {
     vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
     vi.mocked(asyncStorage.multiGet).mockResolvedValue({
