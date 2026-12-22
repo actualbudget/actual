@@ -408,9 +408,10 @@ export const objects = {
       type: `'before' | 'after'`,
       description: (
         <span>
-          Whether a date moves to the closest open day <code>before</code> or{' '}
-          <code>after</code> it when <code>skipWeekend</code> is true or{' '}
-          <code>holidayRegions</code> is set. Defaults to <code>'after'</code>.
+          Whether a date moves to the closest day that is not skipped,{' '}
+          <code>before</code> or <code>after</code> it, when{' '}
+          <code>skipWeekend</code> is true or <code>holidayRegions</code> is
+          set. Defaults to <code>'after'</code>.
         </span>
       ),
     },
@@ -420,7 +421,8 @@ export const objects = {
       description: (
         <span>
           Moves dates off the bank holidays of these countries, states or
-          regions, for example <code>['AT-9', 'US-TX']</code>.
+          regions, for example <code>['AT-9', 'US-TX']</code>. Set{' '}
+          <code>skipWeekend</code> too if dates must not land on a weekend.
         </span>
       ),
     },
