@@ -66,9 +66,13 @@ async function strandSnapshot(value: string) {
   const setSpy = vi
     .spyOn(idb, 'set')
     .mockRejectedValueOnce(new Error('quota exceeded'));
-  closeDatabase(db);
-  await sleep(10);
-  setSpy.mockRestore();
+  try {
+    closeDatabase(db);
+    await getSqliteStore().readFile(PATH);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    setSpy.mockRestore();
+  }
 }
 
 describe('IndexedDB in-memory store', () => {
