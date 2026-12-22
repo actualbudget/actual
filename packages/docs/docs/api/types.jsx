@@ -420,7 +420,7 @@ export const objects = {
       description: (
         <span>
           Moves dates off the bank holidays of these countries, states or
-          regions, for example <code>['US']</code> or <code>['US-TX']</code>.
+          regions, for example <code>['AT-9', 'US-TX']</code>.
         </span>
       ),
     },

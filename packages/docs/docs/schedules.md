@@ -75,16 +75,18 @@ Since a mortgage payment is a recurring transaction, the **Repeats** checkbox sh
 You can also enter more than one date by hitting the **+** button next to the date field.
 This is useful for transactions that occur on multiple days of the month, such as a bi-weekly payments.
 
-<img width="380" alt="The recurrence editor set to the 10th of every month, moved after weekends" src="/img/schedules/schedules-add-repeat@2x.webp" />
+<img width="390" alt="The recurrence editor set to the 10th of every month, moved after weekends and bank holidays in Denmark" src="/img/schedules/schedules-add-repeat@2x.webp" />
 
-**Move schedule** moves a date that falls on a weekend or a bank holiday to the closest day before or after it. Select **weekends**, **bank holidays** or both. With both, the new date is neither.
+Use **Move schedule** to move dates off **weekends**, **bank holidays** or both. Choose whether they move before or after.
 
-For bank holidays, Actual suggests a country from your locale when available. Check the selection or search by name or code, such as _Texas_ or _US-TX_. Choosing a state or region replaces its country, because it already covers the national holidays observed there. You can choose more than one, and a holiday in any of them moves the schedule. Some states leave out a national holiday that banks observe, such as Columbus Day in California. To cover both, choose the state and then add the country again. Actual remembers your choice for this budget on this device.
+The first time you select **bank holidays**, Actual suggests your locale's country, if available. After that, it starts with your last choice for this budget on this device. Search by name or code, such as `AT-9` for Vienna or `US-TX` for Texas. You can choose more than one, and a holiday in any of them moves the schedule.
 
-With bank holidays selected, Actual matches transactions against the moved date. If several payments on the same schedule move to one day, Actual posts and budgets for one payment that day.
+Choosing a state or region replaces the country or state it belongs to, because it usually includes the same national holidays. If it leaves out one that your bank observes, add the country again.
+
+With bank holidays selected, Actual matches transactions against the moved date. If several payments on the same schedule move to one day, Actual posts and budgets for only one.
 
 :::note
-Holidays come from the [date-holidays](https://github.com/commenthol/date-holidays) library, which lists public holidays. Banks do not always follow them. Many US banks stay open on holidays that only a state observes, and on the Friday before a holiday that falls on a Saturday. If your bank stays open on state holidays, choose only the country. Holidays that start partway through a day do not move a schedule.
+Actual uses the public and bank holidays from the [date-holidays](https://github.com/commenthol/date-holidays) library. Most countries list only public holidays, and your bank may not observe all of them. If it stays open on state or regional holidays, choose only the country. Holidays that start partway through a day do not move a schedule.
 :::
 
 The **Amount** field allows you to enter the amount of the transaction.
