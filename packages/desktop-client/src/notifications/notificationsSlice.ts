@@ -110,3 +110,17 @@ export const {
   removeNotification,
   setNotificationInset,
 } = actions;
+
+export function addStorageWriteFailedNotification() {
+  return addNotification({
+    notification: {
+      id: 'storage-write-failed',
+      type: 'error',
+      title: t('Unable to save changes'),
+      sticky: true,
+      message: t(
+        'Your latest changes could not be stored in this browser, which may be out of space. They are kept in memory for now: free up space, or export your budget before closing this tab.',
+      ),
+    },
+  });
+}

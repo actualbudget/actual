@@ -301,18 +301,25 @@ test('keeps the worker and the budget when the last changes cannot be saved, and
   });
 
   await setBackendWritesFailing(page, true);
-  const failure = await page.evaluate(async () => {
+  const failures = await page.evaluate(async () => {
     const api = await window.apiReady;
     const [account] = await api.getAccounts();
-    await api.addTransactions(account.id, [
-      { date: '2024-04-01', amount: -900, notes: 'not saved yet' },
-    ]);
-    return api.shutdown().then(
+    const save = await api
+      .addTransactions(account.id, [
+        { date: '2024-04-01', amount: -900, notes: 'not saved yet' },
+      ])
+      .then(
+        () => null,
+        (error: { code?: string }) => error.code,
+      );
+    const shutdown = await api.shutdown().then(
       () => null,
       (error: Error) => error.message,
     );
+    return { save, shutdown };
   });
-  expect(failure).toContain('Could not save the last changes');
+  expect(failures.save).toBe('storage-write-failed');
+  expect(failures.shutdown).toContain('Could not save the last changes');
 
   // Nothing was shut down: the worker is there, with the budget open and
   // the change in it

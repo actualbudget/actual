@@ -17,6 +17,7 @@ import type { Modal } from './modals/modalsSlice';
 import {
   addGenericErrorNotification,
   addNotification,
+  addStorageWriteFailedNotification,
 } from './notifications/notificationsSlice';
 import { payeeQueries } from './payees';
 import { loadPrefs } from './prefs/prefsSlice';
@@ -170,25 +171,8 @@ export function handleGlobalEvents(store: AppStore, queryClient: QueryClient) {
     );
   });
 
-  // The IndexedDB fallback could not store the budget, retry included; the
-  // id keeps one notification up however many writes fail. From here on the
-  // latest changes may be in the backend's memory only
-  let hasUnsavedChanges = false;
   const unlistenStorageWriteFailed = listen('storage-write-failed', () => {
-    hasUnsavedChanges = true;
-    store.dispatch(
-      addNotification({
-        notification: {
-          id: 'storage-write-failed',
-          type: 'error',
-          title: t('Unable to save changes'),
-          sticky: true,
-          message: t(
-            'Your latest changes could not be stored in this browser, which may be out of space. They are kept in memory for now: free up space, or export your budget before closing this tab.',
-          ),
-        },
-      }),
-    );
+    store.dispatch(addStorageWriteFailedNotification());
   });
 
   // The browser dropped the private file system under the open app, which
@@ -304,15 +288,11 @@ export function handleGlobalEvents(store: AppStore, queryClient: QueryClient) {
 
   // The storage engine is one choice for the whole origin. When another tab
   // changes it, this tab relaunches into the same engine: a tab left on the
-  // old one would keep the budgets there, or move them straight back. Not
-  // over changes it was told are only in memory, though: those are saved
-  // first, and the tab stays as it is for as long as they cannot be
+  // old one would keep the budgets there, or move them straight back. Flush
+  // first so even changes that have not yet triggered a warning are kept
+  // if they cannot be saved.
   const unlistenStorageBackendChange = listenOnWindow('storage', event => {
     if (event.key !== STORAGE_BACKEND_KEY) {
-      return;
-    }
-    if (!hasUnsavedChanges) {
-      window.Actual.relaunch();
       return;
     }
     void send('storage-flush', undefined, { catchErrors: true }).then(

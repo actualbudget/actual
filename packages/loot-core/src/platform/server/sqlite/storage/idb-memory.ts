@@ -21,6 +21,7 @@ import {
   BudgetInUseError,
   OpfsUnavailableError,
   StorageMigrationError,
+  StorageWriteError,
 } from './errors';
 import {
   deleteSqliteFileRow,
@@ -562,9 +563,7 @@ export function createMemoryIdbStore({
         .map(entry => entry.path)
         .concat([...unsaved.keys()]);
       if (notWritten.length > 0) {
-        throw new Error(
-          'sqlite storage: not written: ' + notWritten.join(', '),
-        );
+        throw new StorageWriteError(notWritten);
       }
     },
 
