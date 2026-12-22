@@ -48,6 +48,7 @@
     "build:storybook": "yarn workspace @actual-app/components build:storybook",
     "deploy:docs": "yarn workspace docs deploy",
     "generate:i18n": "yarn workspace @actual-app/web generate:i18n",
+    "generate:holidays": "node packages/loot-core/scripts/generate-holidays.mts && oxfmt packages/loot-core/src/shared/holiday-dates.ts packages/loot-core/src/shared/holiday-region-names.ts",
     "generate:release-notes": "node ./bin/release-note-generator.mts",
     "generate:news-feed": "yarn workspace @actual-app/ci-actions tsx bin/generate-news-feed.ts",
     "generate:theme-reference": "yarn workspace @actual-app/ci-actions tsx bin/generate-theme-reference.ts && oxfmt packages/docs/docs/custom-themes-variables.md",

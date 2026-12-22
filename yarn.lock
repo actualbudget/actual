@@ -130,7 +130,6 @@ __metadata:
     csv-stringify: "npm:^6.9.0"
     date-fns: "npm:^4.4.0"
     date-holidays: "npm:^4.0.1"
-    date-holidays-parser: "npm:^4.0.1"
     es-toolkit: "npm:^1.52.0"
     fake-indexeddb: "npm:^6.2.5"
     fast-check: "npm:^4.10.2"

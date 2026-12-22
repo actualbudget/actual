@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
-import { getHolidayRegions } from '@actual-app/core/shared/holidays';
-import type { HolidayRegion } from '@actual-app/core/shared/holidays';
+import { getHolidayRegions } from '@actual-app/core/shared/holiday-regions';
+import type { HolidayRegion } from '@actual-app/core/shared/holiday-regions';
 import { getNormalisedString } from '@actual-app/core/shared/normalisation';
 import { partition } from 'es-toolkit/array';
 

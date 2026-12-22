@@ -16,8 +16,6 @@
     "default-db.sqlite",
     "default-filesystem.mjs",
     "default-filesystem.d.ts",
-    "trim-holiday-data.mjs",
-    "trim-holiday-data.d.ts",
     "!src/**/*.test.ts",
     "!src/**/__tests__/**",
     "!src/**/__snapshots__/**",
@@ -184,10 +182,6 @@
     "./default-filesystem": {
       "types": "./default-filesystem.d.ts",
       "default": "./default-filesystem.mjs"
-    },
-    "./trim-holiday-data": {
-      "types": "./trim-holiday-data.d.ts",
-      "default": "./trim-holiday-data.mjs"
     }
   },
   "scripts": {
@@ -211,8 +205,6 @@
     "csv-parse": "^7.0.3",
     "csv-stringify": "^6.9.0",
     "date-fns": "^4.4.0",
-    "date-holidays": "^4.0.1",
-    "date-holidays-parser": "^4.0.1",
     "es-toolkit": "^1.52.0",
     "fflate": "^0.8.3",
     "handlebars": "^4.7.10",
@@ -234,6 +226,7 @@
     "buffer": "^6.0.3",
     "cross-env": "^10.1.0",
     "crypto-browserify": "^3.12.1",
+    "date-holidays": "^4.0.1",
     "fake-indexeddb": "^6.2.5",
     "fast-check": "^4.10.2",
     "jest-diff": "^30.5.2",
