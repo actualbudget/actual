@@ -54,8 +54,8 @@ export function HomeMore() {
             <h2 className={styles.introTitle}>There's more to Actual</h2>
             <div className={styles.introBody}>
               <p>
-                Budgeting is only the start. Here are a few highlights, and with
-                a new release every month the list keeps growing.
+                Budgeting is only the start. Here are a few highlights, and a
+                new release every month adds more.
               </p>
               <p>
                 <Link to="/docs/">Browse the docs</Link>
@@ -77,37 +77,39 @@ export function HomeMore() {
 
       <section className={`${styles.section} ${styles.following}`}>
         <div className={`${styles.shell} ${styles.intro}`}>
-          <h2 className={styles.introTitle}>Who it's for</h2>
+          <h2 className={styles.introTitle}>Is Actual for you?</h2>
           <ul className={styles.audience}>
             <li>
               <strong className={styles.audienceName}>
-                People who want their budget kept private.
+                If you're new to budgeting.
               </strong>{' '}
-              It stays on your own devices, and syncing can be end-to-end
-              encrypted.
+              You don't need any experience.{' '}
+              <Link to="/docs/getting-started/envelope-budgeting">
+                The guide to envelope budgeting
+              </Link>{' '}
+              explains the method from the very beginning.
             </li>
             <li>
               <strong className={styles.audienceName}>
-                People switching from another budgeting app.
+                If you want your budget kept private.
               </strong>{' '}
-              <Link to="/docs/migration/">The migration guide</Link> lists which
+              It stays on your own devices, and you can turn on end-to-end
+              encryption when you sync.
+            </li>
+            <li>
+              <strong className={styles.audienceName}>
+                If you're switching from another app.
+              </strong>{' '}
+              Bring your existing budget with you.{' '}
+              <Link to="/docs/migration/">The migration guide</Link> lists the
               apps you can import from.
             </li>
             <li>
               <strong className={styles.audienceName}>
-                People who like to run things themselves.
+                If you like to run things yourself.
               </strong>{' '}
               Host your own server and build on it with{' '}
               <Link to="/docs/api/">the API</Link>.
-            </li>
-            <li>
-              <strong className={styles.audienceName}>
-                People new to budgeting.
-              </strong>{' '}
-              <Link to="/docs/getting-started/envelope-budgeting">
-                The guide to envelope budgeting
-              </Link>{' '}
-              starts from the beginning.
             </li>
           </ul>
         </div>

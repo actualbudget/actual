@@ -10,9 +10,10 @@ export function HomeHero() {
       <div className={styles.shell}>
         <h1 className={styles.heroTitle}>Your Finances&nbsp;— made simple</h1>
         <p className={styles.heroLead}>
-          Actual is a free, open-source budgeting app. Your budget lives on your
-          own computer, with no account to create and no subscription. Add sync
-          later if you want it on your phone or connected to your bank.
+          Actual is a free, open-source budgeting app used by over 140,000
+          people. It runs on your own computer, with no account to create and no
+          subscription to pay. You can also use it on your phone and link it to
+          your bank.
         </p>
         <div className={styles.actions}>
           <Link
@@ -30,8 +31,8 @@ export function HomeHero() {
           </Link>
         </div>
         <p className={styles.heroNote}>
-          For Windows, macOS and Linux. You can also{' '}
-          <Link to="#run">have it hosted or host it yourself</Link>.
+          For Windows, macOS and Linux. There are{' '}
+          <Link to="#run">hosted and self-hosted options</Link> too.
         </p>
         <div className={styles.shotFrame}>
           <ThemedImage
