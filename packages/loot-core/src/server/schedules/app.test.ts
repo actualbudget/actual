@@ -77,6 +77,17 @@ describe('schedule app', () => {
     },
   );
 
+  it('rejects bank holiday regions without a direction to move', async () => {
+    const value = {
+      start: '2027-12-25',
+      frequency: 'monthly',
+      holidayRegions: ['US-TX'],
+    } satisfies RecurConfig;
+    await expect(
+      createSchedule({ conditions: [{ op: 'is', field: 'date', value }] }),
+    ).rejects.toThrow('`weekendSolveMode` is required');
+  });
+
   describe('utility', () => {
     it('conditions are updated when they exist', () => {
       const conds = [

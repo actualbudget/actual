@@ -219,6 +219,11 @@ export function iterateIds(
 
 export function parseRecurDate(desc) {
   try {
+    if (desc.holidayRegions?.length && !desc.weekendSolveMode) {
+      throw new Error(
+        '`weekendSolveMode` is required when `holidayRegions` is set',
+      );
+    }
     const rules = recurConfigToRSchedule(desc);
 
     return {
