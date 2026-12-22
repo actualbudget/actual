@@ -400,7 +400,11 @@ describe('repeated imported_id for a split transaction in one call', () => {
     for (const child of children) {
       expect(child.cleared).toBe(true);
     }
-    expect(children.map(c => c.notes).sort()).toEqual(['child A', 'child B']);
+    expect(
+      children
+        .map(c => c.notes)
+        .sort((a, b) => (a ?? '').localeCompare(b ?? '')),
+    ).toEqual(['child A', 'child B']);
   });
 
   test('split inserted and enriched across separate calls ends in the same state', async () => {
