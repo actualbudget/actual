@@ -641,9 +641,9 @@ describe('Transactions', () => {
               ?.name
           : 'Categorize',
       );
-      if (transaction.amount < 0) {
+      if (transaction.amount <= 0) {
         expect(queryField(container, 'debit', 'div', idx).textContent).toBe(
-          integerToCurrency(-transaction.amount),
+          integerToCurrency(Math.abs(transaction.amount)),
         );
         expect(queryField(container, 'credit', 'div', idx).textContent).toBe(
           '',
