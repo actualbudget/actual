@@ -126,9 +126,17 @@ export function useTransactions({
       queryResult.fetchNextPage({ ...options, cancelRefetch: false });
 
     const pageCount = queryResult.data?.pages.length;
-    const result = await loadNextPage();
-    const hasOnlyRefreshed = result.data?.pages.length === pageCount;
-    return hasOnlyRefreshed && result.hasNextPage ? loadNextPage() : result;
+    let result = await loadNextPage();
+    // The page count stays the same when this joined a refresh, or when
+    // another refresh cancelled loading the page
+    while (
+      !result.isError &&
+      result.hasNextPage &&
+      result.data?.pages.length === pageCount
+    ) {
+      result = await loadNextPage();
+    }
+    return result;
   };
 
   const onSyncEvent = useEffectEvent((event: ServerEvents['sync-event']) => {
