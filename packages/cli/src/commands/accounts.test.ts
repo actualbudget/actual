@@ -348,15 +348,64 @@ describe('accounts commands', () => {
       },
     );
 
-    it('preserves an explicit cutoff timestamp', async () => {
-      const timestamp = '2025-01-15T01:00:00Z';
-      await run(['accounts', 'balance', 'acct-1', '--cutoff', timestamp]);
+    it.each([
+      { timezone: 'UTC', cutoff: '2025-02-30' },
+      { timezone: 'UTC', cutoff: '2025-02-29' },
+      { timezone: 'Pacific/Apia', cutoff: '2011-12-30' },
+    ])(
+      'rejects $cutoff in $timezone before calling the API',
+      async ({ timezone, cutoff }) => {
+        vi.stubEnv('TZ', timezone);
+        try {
+          await expect(
+            run(['accounts', 'balance', 'acct-1', '--cutoff', cutoff]),
+          ).rejects.toThrow('Invalid cutoff date');
+          expect(api.getAccountBalance).not.toHaveBeenCalled();
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+    );
 
-      expect(api.getAccountBalance).toHaveBeenCalledWith(
-        'acct-1',
-        new Date(timestamp),
-      );
-    });
+    it.each([
+      { timezone: 'UTC', cutoff: '2024-02-29', day: [2024, 1, 29] },
+      {
+        timezone: 'America/Sao_Paulo',
+        cutoff: '2018-11-04',
+        day: [2018, 10, 4],
+      },
+    ])(
+      'accepts the valid date $cutoff in $timezone',
+      async ({ timezone, cutoff, day }) => {
+        vi.stubEnv('TZ', timezone);
+        try {
+          await run(['accounts', 'balance', 'acct-1', '--cutoff', cutoff]);
+
+          const [id, date] =
+            vi.mocked(api.getAccountBalance).mock.calls[0] ?? [];
+          expect(id).toBe('acct-1');
+          expect([
+            date?.getFullYear(),
+            date?.getMonth(),
+            date?.getDate(),
+          ]).toEqual(day);
+        } finally {
+          vi.unstubAllEnvs();
+        }
+      },
+    );
+
+    it.each(['2025-01-15T01:00:00Z', '2025-02-30T01:00:00Z'])(
+      'preserves an explicit cutoff timestamp %s',
+      async timestamp => {
+        await run(['accounts', 'balance', 'acct-1', '--cutoff', timestamp]);
+
+        expect(api.getAccountBalance).toHaveBeenCalledWith(
+          'acct-1',
+          new Date(timestamp),
+        );
+      },
+    );
 
     it('rejects an invalid cutoff date before calling the API', async () => {
       await expect(
