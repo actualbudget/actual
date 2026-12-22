@@ -42,6 +42,8 @@ jobs:
         run: yarn constraints
       - name: Check tsconfig project references are in sync
         run: yarn check:tsconfig-references
+      - name: Check that referenced paths exist
+        run: yarn check:dead-paths
   lint:
     needs: setup
     runs-on: depot-ubuntu-latest
