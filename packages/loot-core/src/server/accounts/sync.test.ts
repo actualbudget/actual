@@ -1743,3 +1743,182 @@ describe('First sync with repeated imported identities', () => {
     await expectLedgerToMatchReportedBalance();
   });
 });
+
+describe('First sync with pending observations and pending import off', () => {
+  afterEach(() => {
+    delete handlers['/simplefin/transactions'];
+    delete handlers['/pluggyai/transactions'];
+    delete handlers['/akahu/transactions'];
+  });
+
+  function setImportPendingOff(acctId: string) {
+    db.runQuery('INSERT INTO preferences (id, value) VALUES (?, ?)', [
+      `sync-import-pending-${acctId}`,
+      'false',
+    ]);
+  }
+
+  // With pending import off, reconciliation skips pending rows, so
+  // the opening balance must be derived from the booked rows only —
+  // the same treatment the Enable Banking branch already applies.
+  // Each scenario reports a balance of 10000 and imports one booked
+  // -10.00 transaction, so the ledger must total 10000 with an
+  // opening entry of 11000.
+  async function expectLedgerToMatchReportedBalance() {
+    const transactions = await getAllTransactions();
+    const opening = transactions.find(t => t.starting_balance_flag);
+    const imported = transactions.filter(t => !t.starting_balance_flag);
+    expect(imported.map(t => t.amount)).toEqual([-1000]);
+    expect(opening?.amount).toBe(11000);
+    expect(transactions.reduce((total, t) => total + t.amount, 0)).toBe(10000);
+  }
+
+  const bookedObservation = {
+    booked: true,
+    date: '2017-10-02',
+    payeeName: 'Coffee Shop',
+    transactionAmount: { amount: '-10.00' },
+    transactionId: 'tx-booked',
+  };
+  const pendingObservation = {
+    booked: false,
+    date: '2017-10-02',
+    payeeName: 'Coffee Shop',
+    transactionAmount: { amount: '-5.00' },
+    transactionId: 'tx-pending',
+  };
+
+  test('simpleFin derives the opening balance from booked rows only', async () => {
+    const providerAccountId = 'sf-account-pending';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-pending',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+    setImportPendingOff(acctId);
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    const transactions = [bookedObservation, pendingObservation];
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: [], pending: [] },
+        balances: [],
+        startingBalance: 10000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('simpleFin derives the opening balance from the booked twin of a pending pair', async () => {
+    const providerAccountId = 'sf-account-pending-pair';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-pending-pair',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+    setImportPendingOff(acctId);
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    // The pending row comes first and shares the booked row's
+    // transactionId. Deduplication must not keep the pending row in
+    // place of the booked one reconciliation will import.
+    const transactions = [
+      { ...pendingObservation, transactionId: 'tx-pair' },
+      { ...bookedObservation, transactionId: 'tx-pair' },
+    ];
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: [], pending: [] },
+        balances: [],
+        startingBalance: 10000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('pluggyai derives the opening balance from booked rows only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-pluggy-pending', 'pluggy-pending', 'Pluggy Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-pluggy-pending',
+      account_id: 'pluggy-pending',
+      name: 'Checking',
+      bank: 'bank-pluggy-pending',
+      account_sync_source: 'pluggyai',
+    });
+    setImportPendingOff(acctId);
+
+    const transactions = [
+      { ...bookedObservation, transactionAmount: { amount: -10 } },
+      { ...pendingObservation, transactionAmount: { amount: -5 } },
+    ];
+    handlers['/pluggyai/transactions'] = () => ({
+      transactions: { all: transactions, booked: [], pending: [] },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('akahu derives the opening balance from booked rows only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-akahu-pending', 'akahu-pending', 'Akahu Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-akahu-pending',
+      account_id: 'akahu-pending',
+      name: 'Checking',
+      bank: 'bank-akahu-pending',
+      account_sync_source: 'akahu',
+    });
+    setImportPendingOff(acctId);
+
+    // The Akahu server gives pending rows no transactionId; they
+    // still reach the download and must not enter the derivation.
+    const { transactionId: _dropped, ...pendingWithoutId } = pendingObservation;
+    const transactions = [bookedObservation, pendingWithoutId];
+    handlers['/akahu/transactions'] = () => ({
+      transactions: { all: transactions, booked: [], pending: [] },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+});

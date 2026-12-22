@@ -1359,16 +1359,25 @@ async function processBankSyncDownload(
     if (customStartingBalance !== undefined) {
       balanceToUse = customStartingBalance;
     } else if (acctRow.account_sync_source === 'simpleFin') {
-      const previousBalance = dedupeRepeatedObservations(transactions).reduce(
-        (total, trans) => {
-          return total - amountToInteger(trans.transactionAmount.amount);
-        },
-        currentBalance,
+      const importPending = await getImportPending(id);
+      const importable = dedupeRepeatedObservations(
+        importPending
+          ? transactions
+          : transactions.filter(trans => Boolean(trans.booked)),
       );
+      const previousBalance = importable.reduce((total, trans) => {
+        return total - amountToInteger(trans.transactionAmount.amount);
+      }, currentBalance);
       balanceToUse = previousBalance;
     } else if (acctRow.account_sync_source === 'pluggyai') {
       const currentBalance = download.startingBalance;
-      const previousBalance = dedupeRepeatedObservations(transactions).reduce(
+      const importPending = await getImportPending(id);
+      const importable = dedupeRepeatedObservations(
+        importPending
+          ? transactions
+          : transactions.filter(trans => Boolean(trans.booked)),
+      );
+      const previousBalance = importable.reduce(
         (total, trans) => total - trans.transactionAmount.amount * 100,
         currentBalance,
       );
@@ -1389,7 +1398,13 @@ async function processBankSyncDownload(
       balanceToUse = previousBalance;
     } else if (acctRow.account_sync_source === 'akahu') {
       const currentBalance = download.startingBalance;
-      const previousBalance = dedupeRepeatedObservations(transactions).reduce(
+      const importPending = await getImportPending(id);
+      const importable = dedupeRepeatedObservations(
+        importPending
+          ? transactions
+          : transactions.filter(trans => Boolean(trans.booked)),
+      );
+      const previousBalance = importable.reduce(
         (total, trans) =>
           total - amountToInteger(trans.transactionAmount.amount),
         currentBalance,
