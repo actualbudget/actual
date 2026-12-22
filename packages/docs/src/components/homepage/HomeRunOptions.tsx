@@ -65,7 +65,8 @@ const groups: RunGroup[] = [
       },
       {
         name: 'Your own server',
-        summary: 'Free. Run it with Docker, the command-line tool or Fly.io.',
+        summary:
+          'Free on your own hardware. Run it with Docker or the command-line tool, or pay to host it on Fly.io.',
         action: { label: 'Read the setup guides', to: '/docs/install/' },
       },
     ],
