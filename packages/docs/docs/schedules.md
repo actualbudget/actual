@@ -86,7 +86,7 @@ Choosing a state or region replaces the country or state it belongs to, because 
 With bank holidays selected, Actual matches transactions against the moved date. If several payments on the same schedule move to one day, Actual posts and budgets for only one.
 
 :::note
-Actual uses the public and bank holidays from the [date-holidays](https://github.com/commenthol/date-holidays) library. Most countries list only public holidays, and your bank may not observe all of them. If it stays open on state or regional holidays, choose only the country. Holidays that start partway through a day do not move a schedule.
+Actual uses the public and bank holidays from the [date-holidays](https://github.com/commenthol/date-holidays) library. Most countries list only public holidays, and your bank may not observe all of them. If it stays open on state or regional holidays, choose only the country. Holidays that start partway through a day do not move a schedule. If a date is missing or wrong, [report it to date-holidays](https://github.com/commenthol/date-holidays/issues).
 :::
 
 The **Amount** field allows you to enter the amount of the transaction.
