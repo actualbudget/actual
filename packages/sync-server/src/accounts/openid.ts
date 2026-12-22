@@ -117,7 +117,10 @@ async function setupOpenIdClient(configParameter) {
       resolveServerHostname(configParameter.server_hostname),
     ).toString(),
     validate_id_token: true,
+    // A configured value wins over the saved one, as for the server hostname,
+    // so it applies to settings saved from the UI without them being re-entered.
     id_token_signed_response_alg:
+      config.get('openId.id_token_signed_response_alg') ||
       configParameter.id_token_signed_response_alg ||
       pickIdTokenSignedResponseAlg(issuer),
   });

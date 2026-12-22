@@ -17,7 +17,10 @@ vi.mock('openid-client', async importOriginal => {
       return 'https://identity.example/authorize';
     }
   }
-  return { ...actual, Issuer: { discover: async () => ({ Client }) } };
+  return {
+    ...actual,
+    Issuer: { discover: async () => ({ Client, metadata: {} }) },
+  };
 });
 
 function setConfiguredServerHostname(value: string) {

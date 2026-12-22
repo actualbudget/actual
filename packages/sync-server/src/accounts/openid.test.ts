@@ -342,3 +342,21 @@ it.each([
     );
   },
 );
+
+it('prefers the configured ID token algorithm over the saved one', async () => {
+  const previous = config.get('openId.id_token_signed_response_alg');
+  config.set('openId.id_token_signed_response_alg', 'ES256');
+  onTestFinished(() => {
+    config.set('openId.id_token_signed_response_alg', previous);
+  });
+  provider.metadata = {
+    id_token_signing_alg_values_supported: ['RS256', 'ES256'],
+  };
+
+  const result = await loginWithOpenIdSetup('https://actual.example');
+
+  expect(result.error).toBeUndefined();
+  expect(provider.clientCreated).toHaveBeenCalledWith(
+    expect.objectContaining({ id_token_signed_response_alg: 'ES256' }),
+  );
+});
