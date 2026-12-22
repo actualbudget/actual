@@ -588,7 +588,7 @@ export function conditionsToAQL(
     }
 
     // Tag conditions build their own regex from the value.
-    if (!['hasTags', 'hasAnyTag'].includes(op)) {
+    if (!['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)) {
       const escape = v => (typeof v === 'string' ? escapeAqlString(v) : v);
       value = Array.isArray(value) ? value.map(escape) : escape(value);
     }
@@ -614,7 +614,7 @@ export function conditionsToAQL(
       } else if (type === 'string') {
         return {
           [field]: {
-            $transform: !['hasTags', 'hasAnyTag'].includes(op)
+            $transform: !['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)
               ? '$lower'
               : undefined,
             [aqlOp]: value,
@@ -639,6 +639,7 @@ export function conditionsToAQL(
         'doesNotContain',
         'hasTags',
         'hasAnyTag',
+        'hasNoneOfTags',
       ].includes(op)
     ) {
       const onSelf = (transform, aqlOp, val) => ({
@@ -720,6 +721,23 @@ export function conditionsToAQL(
               onSelf(undefined, '$regexp', makeTagAqlRegex(tag)),
               onParent(undefined, '$regexp', makeTagAqlRegex(tag)),
             ]),
+          };
+        }
+        case 'hasNoneOfTags': {
+          const tags = extractTagsForFilter(value);
+          if (tags.length === 0) {
+            return { id: null };
+          }
+          return {
+            $and: [
+              // Check a split's children, not its parent row: the parent's own
+              // note can be untagged even when every child is tagged.
+              { is_parent: false },
+              ...tags.flatMap(tag => [
+                onSelf(undefined, '$notregexp', makeTagAqlRegex(tag)),
+                onParent(undefined, '$notregexp', makeTagAqlRegex(tag), false),
+              ]),
+            ],
           };
         }
         default:
@@ -888,6 +906,18 @@ export function conditionsToAQL(
         }
         return {
           $or: tagValues.map(v => apply(field, '$regexp', makeTagAqlRegex(v))),
+        };
+      }
+
+      case 'hasNoneOfTags': {
+        const tagValues = extractTagsForFilter(value);
+        if (tagValues.length === 0) {
+          return { id: null };
+        }
+        return {
+          $and: tagValues.map(v =>
+            apply(field, '$notregexp', makeTagAqlRegex(v)),
+          ),
         };
       }
 
