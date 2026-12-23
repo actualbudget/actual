@@ -46,10 +46,8 @@ import {
 } from '#components/mobile/FloatingActionBar';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategoriesById } from '#hooks/useCategories';
-import { useLocale } from '#hooks/useLocale';
-
 import { useDateFormat } from '#hooks/useDateFormat';
-
+import { useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { usePayees } from '#hooks/usePayees';
 import { useScrollListener } from '#hooks/useScrollListener';
