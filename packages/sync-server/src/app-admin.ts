@@ -410,11 +410,20 @@ app.post(
     }
 
     const newUserIdFromDb = UserService.getUserById(newUserOwner.newUserId);
-    if (newUserIdFromDb === 0) {
+    if (!newUserIdFromDb) {
       res.status(400).send({
         status: 'error',
         reason: 'new-user-not-found',
         details: 'New user not found',
+      });
+      return;
+    }
+
+    if (!UserService.isUserEnabled(newUserIdFromDb)) {
+      res.status(400).send({
+        status: 'error',
+        reason: 'new-user-disabled',
+        details: 'New user is disabled',
       });
       return;
     }
