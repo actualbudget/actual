@@ -40,7 +40,7 @@ import {
   normalizeQueryTimeFrameStart,
 } from './queryTimeFrame';
 
-type QueryConfig = {
+export type QueryConfig = {
   conditions?: RuleConditionEntity[];
   conditionsOp?: 'and' | 'or';
   timeFrame?: TimeFrame;
@@ -153,11 +153,16 @@ function isPresetTimeRangeMode(
 }
 
 type QueryManagerProps = {
+  sharedDates?: boolean;
   queries: Record<string, QueryConfig>;
   onQueriesChange: (queries: Record<string, QueryConfig>) => void;
 };
 
-export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
+export function QueryManager({
+  queries,
+  onQueriesChange,
+  sharedDates,
+}: QueryManagerProps) {
   const { t } = useTranslation();
   const [newQueryName, setNewQueryName] = useState('');
   const [isAddingQuery, setIsAddingQuery] = useState(false);
@@ -286,6 +291,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
         <View style={{ display: 'block' }}>
           {Object.entries(queries).map(([queryName, config]) => (
             <QueryItem
+              sharedDates={sharedDates}
               key={queryName}
               queryName={queryName}
               defaultConfig={config}
@@ -300,6 +306,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
 }
 
 type QueryItemProps = {
+  sharedDates?: boolean;
   queryName: string;
   defaultConfig: QueryConfig;
   onUpdate: (config: QueryConfig) => void;
@@ -307,6 +314,7 @@ type QueryItemProps = {
 };
 
 function QueryItem({
+  sharedDates,
   queryName,
   defaultConfig,
   onUpdate,
@@ -391,8 +399,10 @@ function QueryItem({
         setIsTransactionBoundsReady(true);
       }
     }
-    void run();
-  }, []);
+    if (!sharedDates) {
+      void run();
+    }
+  }, [sharedDates]);
 
   const filters = useRuleConditionFilters(
     conditionsRef.current,
@@ -753,116 +763,118 @@ function QueryItem({
         </View>
       </View>
 
-      <View style={{ marginBottom: 12 }}>
-        <View
-          style={{
-            display: 'flex',
-            flexDirection: 'row',
-            justifyContent: 'flex-end',
-            gap: 8,
-            marginTop: 16,
-            alignItems: 'center',
-          }}
-        >
-          <Button
-            style={{ minWidth: 50 }}
-            variant={timeRangeMode === 'static' ? 'normal' : 'primary'}
-            onPress={() => {
-              const newMode =
-                timeRangeMode === 'static' ? 'sliding-window' : 'static';
-              const [newStart, newEnd] = calculateTimeRange(
-                asMonthSlidingTimeFrame({
-                  start: startDate,
-                  end: endDate,
-                  mode: newMode,
-                }),
-              );
-
-              setStartDate(newStart);
-              setEndDate(newEnd);
-              sendUpdate(
-                filters.conditions,
-                filters.conditionsOp,
-                newStart,
-                newEnd,
-                newMode,
-              );
+      {!sharedDates && (
+        <View style={{ marginBottom: 12 }}>
+          <View
+            style={{
+              display: 'flex',
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              gap: 8,
+              marginTop: 16,
+              alignItems: 'center',
             }}
           >
-            {timeRangeLabel}
-          </Button>
-          {isDateRangePickerReady ? (
-            <DateRangePicker
-              start={pickerStartDate}
-              end={pickerEndDate}
-              minDate={earliestMonth}
-              maxDate={latestMonth}
-              granularities={['month']}
-              locale={language}
-              formatDayLabel={formatDayLabel}
-              labels={{
-                selectBy: t('Select by'),
-                quickSelect: t('Quick select'),
-                month: t('Month'),
-                day: t('Day'),
-                previous: t('Previous'),
-                next: t('Next'),
-                previousMonth: t('Previous month'),
-                nextMonth: t('Next month'),
-                year: t('Year'),
-                dateRange: t('Date range'),
-              }}
-              presets={presets}
-              onChangeDates={(newStart, newEnd) => {
-                if (
-                  shouldIgnoreMonthPickerNoop(
-                    startDate,
-                    endDate,
-                    newStart,
-                    newEnd,
-                  )
-                ) {
-                  return;
-                }
+            <Button
+              style={{ minWidth: 50 }}
+              variant={timeRangeMode === 'static' ? 'normal' : 'primary'}
+              onPress={() => {
+                const newMode =
+                  timeRangeMode === 'static' ? 'sliding-window' : 'static';
+                const [newStart, newEnd] = calculateTimeRange(
+                  asMonthSlidingTimeFrame({
+                    start: startDate,
+                    end: endDate,
+                    mode: newMode,
+                  }),
+                );
 
-                const [normalizedStart, normalizedEnd] =
-                  normalizeMonthPickerSelectionForQuery(newStart, newEnd);
-
-                setStartDate(normalizedStart);
-                setEndDate(normalizedEnd);
+                setStartDate(newStart);
+                setEndDate(newEnd);
                 sendUpdate(
                   filters.conditions,
                   filters.conditionsOp,
-                  normalizedStart,
-                  normalizedEnd,
-                  'static',
+                  newStart,
+                  newEnd,
+                  newMode,
                 );
               }}
-            />
-          ) : (
-            <Button
-              variant="normal"
-              isDisabled
-              aria-label={t('Loading date range...')}
             >
-              {t('Loading date range...')}
+              {timeRangeLabel}
             </Button>
-          )}
-        </View>
+            {isDateRangePickerReady ? (
+              <DateRangePicker
+                start={pickerStartDate}
+                end={pickerEndDate}
+                minDate={earliestMonth}
+                maxDate={latestMonth}
+                granularities={['month']}
+                locale={language}
+                formatDayLabel={formatDayLabel}
+                labels={{
+                  selectBy: t('Select by'),
+                  quickSelect: t('Quick select'),
+                  month: t('Month'),
+                  day: t('Day'),
+                  previous: t('Previous'),
+                  next: t('Next'),
+                  previousMonth: t('Previous month'),
+                  nextMonth: t('Next month'),
+                  year: t('Year'),
+                  dateRange: t('Date range'),
+                }}
+                presets={presets}
+                onChangeDates={(newStart, newEnd) => {
+                  if (
+                    shouldIgnoreMonthPickerNoop(
+                      startDate,
+                      endDate,
+                      newStart,
+                      newEnd,
+                    )
+                  ) {
+                    return;
+                  }
 
-        {presetTimeRangeLabel ? (
-          <Input
-            value={presetTimeRangeLabel}
-            readOnly
-            disabled
-            style={{
-              width: '100%',
-              marginTop: 8,
-              textAlign: 'center',
-            }}
-          />
-        ) : null}
-      </View>
+                  const [normalizedStart, normalizedEnd] =
+                    normalizeMonthPickerSelectionForQuery(newStart, newEnd);
+
+                  setStartDate(normalizedStart);
+                  setEndDate(normalizedEnd);
+                  sendUpdate(
+                    filters.conditions,
+                    filters.conditionsOp,
+                    normalizedStart,
+                    normalizedEnd,
+                    'static',
+                  );
+                }}
+              />
+            ) : (
+              <Button
+                variant="normal"
+                isDisabled
+                aria-label={t('Loading date range...')}
+              >
+                {t('Loading date range...')}
+              </Button>
+            )}
+          </View>
+
+          {presetTimeRangeLabel ? (
+            <Input
+              value={presetTimeRangeLabel}
+              readOnly
+              disabled
+              style={{
+                width: '100%',
+                marginTop: 8,
+                textAlign: 'center',
+              }}
+            />
+          ) : null}
+        </View>
+      )}
 
       <View style={{ marginBottom: spacing.sm, flex: 1 }}>
         <Text
