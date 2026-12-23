@@ -49,6 +49,7 @@ import {
   applyFieldMappings,
   dateFormats,
   filterByStartDate,
+  getDeselectedOwnerImportedIds,
   isDateFormat,
   parseAmountFields,
   parseCategoryFields,
@@ -658,6 +659,17 @@ export function ImportTransactionsModal({
     const finalTransactions = [];
     let errorMessage;
 
+    // Imported identities whose owning observation is deselected below
+    // and therefore not part of the payload. A repeated observation of
+    // one of these identities is classified as ignored by the preview
+    // (it would only merge into the owning observation's entry), but it
+    // is still sent so the merge can happen when the owner is imported.
+    // If the owner is not sent, the repeat must not be sent either:
+    // reconciliation would treat it as the first observation of the
+    // identity and import it, even though the user deselected it.
+    const deselectedOwnerImportedIds =
+      getDeselectedOwnerImportedIds(transactions);
+
     for (let trans of transactions) {
       if (
         trans.isMatchedTransaction ||
@@ -666,6 +678,19 @@ export function ImportTransactionsModal({
         // skip transactions that are
         // - matched transaction (existing transaction added to show update changes)
         // - unselected transactions that are not ignored or merged by the reconcilation algorithm (only when reconcilation is enabled)
+        continue;
+      }
+
+      if (
+        reconcile &&
+        trans.ignored &&
+        !trans.existing &&
+        !trans.selected &&
+        typeof trans.imported_id === 'string' &&
+        deselectedOwnerImportedIds.has(trans.imported_id)
+      ) {
+        // skip repeated observations of an imported identity whose
+        // owning observation was deselected (see above)
         continue;
       }
 
