@@ -291,6 +291,14 @@ directory (e.g. `.claude/skills/impeccable/`) is missing, install it with
 - Structure files: exported component/page, helpers, static content, types
 - Create new components in their own files
 
+**Comments:**
+
+- Only comment to explain why the code is the way it is, when that isn't obvious
+- Keep a comment to one or two lines
+- Don't describe what the code does, what it used to do, or what your change
+  fixed; that belongs in the PR description
+- JSDoc on an exported API may describe its contract when the types can't
+
 **React Patterns:**
 
 - The project uses **React Compiler** (`babel-plugin-react-compiler`) in all app packages with React code (desktop-client, component-library). The compiler auto-memoizes component bodies, so you can omit manual `useCallback`, `useMemo`, and `React.memo` when adding or refactoring code; prefer inline callbacks and values unless a stable identity is required by a non-compiled dependency.
@@ -388,7 +396,6 @@ describe('ComponentName', () => {
 
 ### Key Source Directories
 
-- `packages/loot-core/src/client/` - Client-side core logic
 - `packages/loot-core/src/server/` - Server-side core logic
 - `packages/loot-core/src/shared/` - Shared utilities
 - `packages/loot-core/src/types/` - Type definitions
