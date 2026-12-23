@@ -70,8 +70,10 @@ export const payeeQueries = {
         });
       },
       placeholderData: [],
-      // Manually invalidated when payee locations change
-      staleTime: Infinity,
+      // The result depends on where the user is, so it must expire instead of
+      // living for the whole session like the payee lists. One minute matches
+      // the cached position in the location service.
+      staleTime: 60_000,
     }),
 };
 

@@ -33,6 +33,27 @@ class TestGeolocationAdapter implements GeolocationAdapter {
   }
 }
 
+class FlakyGeolocationAdapter implements GeolocationAdapter {
+  private callCount = 0;
+
+  constructor(
+    private failuresBeforeSuccess: number,
+    private mockPosition: LocationCoordinates,
+  ) {}
+
+  async getCurrentPosition(): Promise<LocationCoordinates> {
+    this.callCount++;
+    if (this.callCount <= this.failuresBeforeSuccess) {
+      throw new Error('Location unavailable');
+    }
+    return { ...this.mockPosition };
+  }
+
+  getCallCount(): number {
+    return this.callCount;
+  }
+}
+
 class TestApiClient implements LocationApiClient {
   public saveLocationCalls: Array<{
     payeeId: string;
@@ -73,6 +94,12 @@ class TestApiClient implements LocationApiClient {
   }
 }
 
+class FailingNearbyApiClient extends TestApiClient {
+  async getNearbyPayees(): Promise<NearbyPayeeEntity[]> {
+    throw new Error('Nearby lookup failed');
+  }
+}
+
 describe('LocationService Integration Tests', () => {
   let testGeolocation: TestGeolocationAdapter;
   let testApiClient: TestApiClient;
@@ -105,6 +132,17 @@ describe('LocationService Integration Tests', () => {
 
       expect(testGeolocation.getCallCount()).toBe(2); // Called again after reset
     });
+
+    it('shares one position request between concurrent callers', async () => {
+      const [first, second] = await Promise.all([
+        locationService.getCurrentPosition(),
+        locationService.getCurrentPosition(),
+      ]);
+
+      expect(first).toEqual(defaultPosition);
+      expect(second).toEqual(defaultPosition);
+      expect(testGeolocation.getCallCount()).toBe(1);
+    });
   });
 
   describe('Error Handling', () => {
@@ -133,6 +171,31 @@ describe('LocationService Integration Tests', () => {
       await expect(
         serviceWithError.savePayeeLocation('payee-123', defaultPosition),
       ).rejects.toThrow('Save failed');
+    });
+
+    it('does not cache a failed position request', async () => {
+      const flakyGeolocation = new FlakyGeolocationAdapter(1, defaultPosition);
+      const service = new LocationService(flakyGeolocation, testApiClient);
+
+      await expect(service.getCurrentPosition()).rejects.toThrow(
+        'Location unavailable',
+      );
+      await expect(service.getCurrentPosition()).resolves.toEqual(
+        defaultPosition,
+      );
+
+      expect(flakyGeolocation.getCallCount()).toBe(2);
+    });
+
+    it('propagates nearby payee lookup errors instead of an empty list', async () => {
+      const service = new LocationService(
+        testGeolocation,
+        new FailingNearbyApiClient(),
+      );
+
+      await expect(service.getNearbyPayees(defaultPosition)).rejects.toThrow(
+        'Nearby lookup failed',
+      );
     });
   });
 
