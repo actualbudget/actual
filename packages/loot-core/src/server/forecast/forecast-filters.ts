@@ -1,6 +1,7 @@
 import { aqlQuery } from '#server/aql';
 import { conditionsToAQL } from '#server/transactions/transaction-rules';
 import { q, unescapeAqlString } from '#shared/query';
+import { unicodeLike } from '#shared/unicodeLike';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
 
 import { getAccountRestrictionMode } from './forecast-accounts';
@@ -98,10 +99,6 @@ export async function getTransactions(
   return data;
 }
 
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function getValueByPath(
   object: Record<string, unknown> | null | undefined,
   path: string,
@@ -161,11 +158,6 @@ function applyTransform(value: unknown, transform: unknown) {
   }
 
   return value;
-}
-
-function likeToRegex(pattern: string) {
-  const regex = '^' + escapeRegex(pattern).replace(/%/g, '.*') + '$';
-  return new RegExp(regex, 'i');
 }
 
 function evaluateClause(actualValue: unknown, clause: unknown): boolean {
@@ -247,13 +239,13 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
           return (
             typeof normalizedActualValue === 'string' &&
             typeof expectedValue === 'string' &&
-            likeToRegex(expectedValue).test(normalizedActualValue)
+            unicodeLike(expectedValue, normalizedActualValue) === 1
           );
         case '$notlike':
           return (
             typeof normalizedActualValue === 'string' &&
             typeof expectedValue === 'string' &&
-            !likeToRegex(expectedValue).test(normalizedActualValue)
+            unicodeLike(expectedValue, normalizedActualValue) === 0
           );
         case '$regexp':
           if (
@@ -267,6 +259,24 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
             return new RegExp(expectedValue).test(normalizedActualValue);
           } catch {
             return false;
+          }
+        case '$notregexp':
+          // A missing value passes, as it does in the database query.
+          if (normalizedActualValue == null) {
+            return true;
+          }
+          if (
+            typeof normalizedActualValue !== 'string' ||
+            typeof expectedValue !== 'string'
+          ) {
+            return false;
+          }
+
+          try {
+            return !new RegExp(expectedValue).test(normalizedActualValue);
+          } catch {
+            // An invalid pattern matches nothing, so every value passes.
+            return true;
           }
         default:
           return false;

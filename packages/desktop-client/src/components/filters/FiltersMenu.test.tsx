@@ -255,3 +255,45 @@ describe('FilterEditor month', () => {
     );
   });
 });
+
+describe('FilterEditor "has none of tags"', () => {
+  const renderEditor = (
+    props: Partial<ComponentProps<typeof FilterEditor>> = {},
+  ) => {
+    const onSave = vi.fn();
+    render(
+      <FilterEditor
+        field="notes"
+        op="hasAnyTag"
+        value="#work"
+        onSave={onSave}
+        onClose={vi.fn()}
+        {...props}
+      />,
+      { wrapper: TestProviders },
+    );
+    return { onSave };
+  };
+
+  it('keeps the chosen tags when switching from "has any tag"', async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderEditor();
+
+    await user.click(screen.getByRole('button', { name: 'has none of tags' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        field: 'notes',
+        op: 'hasNoneOfTags',
+        value: '#work',
+      }),
+    );
+  });
+
+  it('uses the tag picker', () => {
+    renderEditor({ op: 'hasNoneOfTags', value: '' });
+
+    expect(screen.getByPlaceholderText('Choose tags')).toBeInTheDocument();
+  });
+});

@@ -1,7 +1,6 @@
 import { theme } from '@actual-app/components/theme';
 
 import { FinancialText } from '#components/FinancialText';
-import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useFormat } from '#hooks/useFormat';
 
 import type { ForecastChartLine } from './balanceForecastSeries';
@@ -42,9 +41,7 @@ export function ForecastSeriesTooltip({
             >
               <ForecastSeriesKey index={index} name={line.name} />
               <FinancialText>
-                <PrivacyFilter>
-                  {format(point.balance, 'financial')}
-                </PrivacyFilter>
+                {format(point.balance, 'financial')}
               </FinancialText>
             </div>
           )

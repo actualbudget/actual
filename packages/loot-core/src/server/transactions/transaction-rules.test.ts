@@ -4,7 +4,11 @@ import { loadMappings } from '#server/db/mappings';
 import { Condition } from '#server/rules';
 // @ts-strict-ignore
 import { q } from '#shared/query';
-import { extractTagsFromText, makeExactTagSetQueryFilter } from '#shared/tags';
+import {
+  extractTagsFromText,
+  makeExactTagSetQueryFilter,
+  makeTagAqlRegex,
+} from '#shared/tags';
 
 import {
   actionsReferenceBalance,
@@ -976,6 +980,95 @@ describe('Transaction rules', () => {
     });
   });
 
+  describe('"contains" conditions with a value that has %, ? or a backslash', () => {
+    const notes = [
+      '50% off',
+      '500 off',
+      'what?',
+      'whats',
+      'a?c',
+      'abc',
+      'c:\\temp',
+      'c:temp',
+      '\\$5 fee',
+      '$5 fee',
+      'a\\:b',
+      'a:b',
+    ];
+    const values = [
+      '50%',
+      '%',
+      '?',
+      'what?',
+      'a?c',
+      '\\',
+      '\\t',
+      'c:\\',
+      '\\$',
+      '\\:',
+    ];
+
+    async function insertNotes() {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const [i, note] of notes.entries()) {
+        await db.insertTransaction({
+          id: String(i),
+          date: '2026-01-01',
+          account,
+          notes: note,
+          amount: 100,
+        });
+      }
+    }
+
+    test.each(values)('"contains" finds notes with %s', async value => {
+      await insertNotes();
+      const expected = notes.filter(n => n.includes(value)).sort();
+
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'contains', value },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(expected);
+
+      const condition = new Condition('contains', 'notes', value, null);
+      expect(notes.filter(n => condition.eval({ notes: n })).sort()).toEqual(
+        expected,
+      );
+    });
+
+    test.each(values)(
+      '"doesNotContain" leaves out notes with %s',
+      async value => {
+        await insertNotes();
+        const transactions = await getMatchingTransactions([
+          { field: 'notes', op: 'doesNotContain', value },
+        ]);
+        expect(transactions.map(t => t.notes).sort()).toEqual(
+          notes.filter(n => !n.includes(value)).sort(),
+        );
+      },
+    );
+
+    test('"contains" on a payee matches the name as plain text', async () => {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const [i, name] of ['50% club', '500 club'].entries()) {
+        const payee = await db.insertPayee({ name });
+        await db.insertTransaction({
+          id: String(i),
+          date: '2026-01-01',
+          account,
+          payee,
+          amount: 100,
+        });
+      }
+
+      const transactions = await getMatchingTransactions([
+        { field: 'payee', op: 'contains', value: '50%' },
+      ]);
+      expect(transactions.map(t => t.id)).toEqual(['0']);
+    });
+  });
+
   test('transactions can be queried by hasTags', async () => {
     await loadRules();
     const account = await db.insertAccount({ name: 'bank' });
@@ -1204,6 +1297,59 @@ describe('Transaction rules', () => {
     ]);
 
     expect(transactions.map(t => t.id)).toEqual(['2']);
+  });
+
+  test('transactions can be queried by hasNoneOfTags', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+
+    const notesById = {
+      '1': 'a #Tag_1',
+      '2': '#Tag_2 b',
+      '3': 'plain',
+      '4': null,
+      '5': '##Tag_1',
+      '6': '#Tag_10',
+      '7': '#tag_1',
+    };
+    for (const [id, notes] of Object.entries(notesById)) {
+      await db.insertTransaction({
+        id,
+        date: '2020-10-01',
+        account,
+        notes,
+        amount: 123,
+      });
+    }
+
+    const matching = await getMatchingTransactions([
+      { field: 'notes', op: 'hasNoneOfTags', value: '#Tag_1 #Tag_2' },
+    ]);
+    expect(matching.map(t => t.id).sort()).toEqual(['3', '4', '5', '6', '7']);
+
+    const withoutTag = await getMatchingTransactions([
+      { field: 'notes', op: 'hasNoneOfTags', value: '#' },
+    ]);
+    expect(withoutTag).toEqual([]);
+  });
+
+  test('hasNoneOfTags on payee_name builds a case-sensitive filter', () => {
+    const { filters, errors } = conditionsToAQL([
+      { field: 'payee_name', op: 'hasNoneOfTags', value: '#online' },
+    ]);
+    expect(errors).toEqual([]);
+    expect(filters).toEqual([
+      {
+        $and: [
+          {
+            payee_name: {
+              $transform: undefined,
+              $notregexp: makeTagAqlRegex('#online'),
+            },
+          },
+        ],
+      },
+    ]);
   });
 
   test('transactions can be queried by hasTags when tag starts with dollar', async () => {

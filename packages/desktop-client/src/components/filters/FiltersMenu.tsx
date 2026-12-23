@@ -45,10 +45,10 @@ import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { usePayees } from '#hooks/usePayees';
 import { useTransactionFilters } from '#hooks/useTransactionFilters';
+import { isInsideAutocompleteModal } from '#util/popoverSelectors';
 import { mapField } from '#util/rule';
 
 import { CompactFiltersButton } from './CompactFiltersButton';
@@ -58,6 +58,7 @@ import { PayeeFilter } from './PayeeFilter';
 import { subfieldFromFilter } from './subfieldFromFilter';
 import { subfieldToOptions } from './subfieldToOptions';
 import { updateFilterReducer } from './updateFilterReducer';
+import { useCloseOnClickOutsidePopovers } from './useCloseOnClickOutsidePopovers';
 
 type FilterReducerState<T extends RuleConditionEntity> = Pick<
   T,
@@ -108,7 +109,6 @@ function ConfigureField<T extends RuleConditionEntity>({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const accounts = useAccounts();
   const accountGroups = useAccountGroups();
-  const isAccountGroupsEnabled = useFeatureFlag('newSidebarUI');
   const categories = useCategories();
   const payees = usePayees();
   const field =
@@ -190,7 +190,8 @@ function ConfigureField<T extends RuleConditionEntity>({
   // For account ops that do not use an input value but should preserve the current value in state
   const isNoValueAccountOp = (op: T['op']) =>
     ['onBudget', 'offBudget'].includes(op);
-  const isTagOp = (op: T['op']) => ['hasAnyTag', 'hasTags'].includes(op);
+  const isTagOp = (op: T['op']) =>
+    ['hasAnyTag', 'hasTags', 'hasNoneOfTags'].includes(op);
 
   // Convert stored ID value into text
   const resolveIdToText = (field: string, subfield: string, value: unknown) => {
@@ -407,8 +408,7 @@ function ConfigureField<T extends RuleConditionEntity>({
           {field === 'amount' ||
           field === 'date' ||
           field === 'category' ||
-          (field === 'account' &&
-            (isAccountGroupsEnabled || subfield === 'account_group')) ? (
+          field === 'account' ? (
             <Select
               options={subfieldSelectOptions(field)}
               value={subfield}
@@ -752,6 +752,14 @@ export function FilterButton<T extends RuleConditionEntity>({
     { fieldsOpen: false, condOpen: false, field: null, value: null },
   );
 
+  useCloseOnClickOutsidePopovers(
+    state.condOpen,
+    () => {
+      dispatch({ type: 'close' });
+    },
+    triggerRef,
+  );
+
   async function onValidateAndApply(cond: T) {
     // @ts-expect-error - fix me
     cond = unparse({ ...cond, type: FIELD_TYPES.get(cond.field) });
@@ -890,12 +898,7 @@ export function FilterButton<T extends RuleConditionEntity>({
 
           if (
             element instanceof HTMLElement &&
-            (element.closest('[data-testid="account-autocomplete-modal"]') ||
-              element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]') ||
-              element.closest(
-                '[data-testid="account-group-autocomplete-modal"]',
-              ))
+            isInsideAutocompleteModal(element)
           ) {
             return false;
           }

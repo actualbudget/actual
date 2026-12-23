@@ -15,7 +15,7 @@ import {
   splitTransaction,
   updateTransaction,
 } from '@actual-app/core/shared/transactions';
-import { applyChanges } from '@actual-app/core/shared/util';
+import type { Diff } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
   CategoryEntity,
@@ -37,6 +37,7 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
 import { applyRulesToTransaction } from './applyRulesToTransaction';
+import { isLastChild } from './table/utils';
 import type { ClearedFieldsByTransaction } from './table/utils';
 import { TransactionTable } from './TransactionsTable';
 import type { TransactionTableProps } from './TransactionsTable';
@@ -60,26 +61,27 @@ import type { TransactionTableProps } from './TransactionsTable';
 // differently than a full refresh. It's up to you to decide which
 // one to use when doing updates.
 
-async function saveDiff(diff, learnCategories) {
-  const remoteUpdates = await send('transactions-batch-update', {
+function saveDiff(
+  diff: Partial<Diff<TransactionEntity>>,
+  learnCategories: boolean,
+) {
+  return send('transactions-batch-update', {
     ...diff,
     learnCategories,
   });
-
-  if (remoteUpdates && remoteUpdates.updated.length > 0) {
-    return { updates: remoteUpdates };
-  }
-  return {};
 }
 
-async function saveDiffAndApply(diff, changes, onChange, learnCategories) {
-  const remoteDiff = await saveDiff(diff, learnCategories);
-  onChange(
-    // TODO:
-    // @ts-expect-error - fix me
-    applyTransactionDiff(changes.newTransaction, remoteDiff),
-    // @ts-expect-error - fix me
-    applyChanges(remoteDiff, changes.data),
+async function saveDiffAndApply(
+  id: TransactionEntity['id'],
+  diff: Diff<TransactionEntity>,
+  onChange: TransactionListProps['onChange'],
+  learnCategories: boolean,
+) {
+  const { updated } = await saveDiff(diff, learnCategories);
+  onChange(id, current =>
+    updated.length > 0
+      ? applyTransactionDiff(current, { added: [], deleted: [], updated })
+      : current,
   );
 }
 
@@ -127,8 +129,8 @@ type TransactionListProps = Pick<
   isFiltered?: boolean;
   allowReorder?: boolean;
   onChange: (
-    transaction: TransactionEntity,
-    transactions: TransactionEntity[],
+    id: TransactionEntity['id'],
+    update: (current: TransactionEntity) => TransactionEntity,
   ) => void;
   onApplyFilter: (
     f: Partial<RuleConditionEntity> | TransactionFilterEntity,
@@ -216,10 +218,10 @@ export function TransactionList({
             await saveDiff(changes.diff, isLearnCategoriesEnabled);
             onRefetch();
           } else {
-            onChange(changes.newTransaction, changes.data);
+            onChange(changes.newTransaction.id, () => changes.newTransaction);
             void saveDiffAndApply(
+              changes.newTransaction.id,
               changes.diff,
-              changes,
               onChange,
               isLearnCategoriesEnabled,
             );
@@ -233,12 +235,25 @@ export function TransactionList({
   );
 
   const onAddSplit = useCallback(
-    (id: TransactionEntity['id']) => {
-      const changes = addSplitTransaction(transactionsLatest.current, id);
-      onChange(changes.newTransaction, changes.data);
+    (id: TransactionEntity['id'], onlyIfLastChildWithRemainder = false) => {
+      const latest = transactionsLatest.current;
+      if (onlyIfLastChildWithRemainder) {
+        const index = latest.findIndex(t => t.id === id);
+        if (!isLastChild(latest, index)) {
+          return;
+        }
+        const parent = latest.find(t => t.id === latest[index].parent_id);
+        if (!parent?.error) {
+          return;
+        }
+      }
+
+      const changes = addSplitTransaction(latest, id);
+      transactionsLatest.current = changes.data;
+      onChange(changes.newTransaction.id, () => changes.newTransaction);
       void saveDiffAndApply(
+        changes.newTransaction.id,
         changes.diff,
-        changes,
         onChange,
         isLearnCategoriesEnabled,
       );
@@ -254,10 +269,11 @@ export function TransactionList({
         id,
         makeEmptySplitSubtransactions,
       );
-      onChange(changes.newTransaction, changes.data);
+      transactionsLatest.current = changes.data;
+      onChange(changes.newTransaction.id, () => changes.newTransaction);
       void saveDiffAndApply(
+        changes.newTransaction.id,
         changes.diff,
-        changes,
         onChange,
         isLearnCategoriesEnabled,
       );
@@ -369,28 +385,33 @@ export function TransactionList({
       }
       if (isPreviewId(id)) {
         const targetTrans = allTransactions.find(t => t.id === targetId);
-        if (!targetTrans || targetTrans.date !== draggedTrans.date) {
+        if (
+          !targetTrans ||
+          targetTrans.date !== draggedTrans.date ||
+          draggedTrans.is_child ||
+          targetTrans.is_child
+        ) {
           return;
         }
 
         const previews = allTransactions.filter(
-          t => isPreviewId(t.id) && t.date === draggedTrans.date,
+          t => isPreviewId(t.id) && !t.is_child && t.date === draggedTrans.date,
         );
         const targetIdx = previews.findIndex(t => t.id === targetId);
         if (targetIdx === -1) {
           return;
         }
 
-        let apiTargetId: string | null;
-        if (dropPos === 'after') {
-          apiTargetId = targetTrans.schedule ?? null;
-        } else {
-          const aboveIdx = targetIdx - 1;
-          apiTargetId =
-            aboveIdx >= 0 ? (previews[aboveIdx].schedule ?? null) : null;
-        }
+        // The display order is reversed for ascending dates, while
+        // schedule/move anchors in the stored descending order.
+        const isAscending = sortField === 'date' && ascDesc === 'asc';
+        const anchorIdx =
+          dropPos === 'after'
+            ? targetIdx + (isAscending ? 1 : 0)
+            : targetIdx - (isAscending ? 0 : 1);
+        const apiTargetId = previews[anchorIdx]?.schedule ?? null;
 
-        if (!draggedTrans.schedule) {
+        if (!draggedTrans.schedule || apiTargetId === draggedTrans.schedule) {
           return;
         }
 

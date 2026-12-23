@@ -19,24 +19,9 @@ function listing(...runs) {
   return { data: { workflow_runs: runs } };
 }
 
-function jobs(...entries) {
-  return {
-    data: {
-      jobs: entries.map(([name, status, conclusion]) => ({
-        name,
-        status,
-        conclusion,
-      })),
-    },
-  };
-}
-
-function resolve(
-  listWorkflowRuns,
-  { listJobsForWorkflowRun = vi.fn(), ...overrides } = {},
-) {
+function resolve(listWorkflowRuns, overrides = {}) {
   return resolveBuildRun({
-    github: { rest: { actions: { listWorkflowRuns, listJobsForWorkflowRun } } },
+    github: { rest: { actions: { listWorkflowRuns } } },
     owner: 'actualbudget',
     repo: 'actual',
     headSha: SHA,
@@ -318,158 +303,26 @@ describe('resolveBuildRun', () => {
     expect(listWorkflowRuns).not.toHaveBeenCalled();
   });
 
-  describe('with requiredJobs', () => {
-    const requiredJobs = ['web', 'api'];
+  it('returns nothing for an optional workflow that never ran', async () => {
+    const listWorkflowRuns = vi.fn().mockResolvedValue(listing());
+    const sleep = vi.fn();
 
-    // Build run 41909458917 had every stats artifact by 20:46 but only
-    // succeeded at 22:10 because the macOS `mobile` job queued for over an
-    // hour; the compare job (41909454254) timed out at 21:14.
-    it('accepts an in-progress run once the required jobs succeed', async () => {
-      const inProgress = makeRun(5, {
-        status: 'in_progress',
-        conclusion: null,
-      });
-      const listWorkflowRuns = vi.fn().mockResolvedValue(listing(inProgress));
-      const listJobsForWorkflowRun = vi
-        .fn()
-        .mockResolvedValue(
-          jobs(
-            ['web', 'completed', 'success'],
-            ['api', 'completed', 'success'],
-            ['mobile', 'queued', null],
-          ),
-        );
-      const sleep = vi.fn();
+    await expect(
+      resolve(listWorkflowRuns, { optional: true, sleep }),
+    ).resolves.toBeUndefined();
+    expect(sleep).not.toHaveBeenCalled();
+  });
 
-      await expect(
-        resolve(listWorkflowRuns, {
-          listJobsForWorkflowRun,
-          requiredJobs,
-          sleep,
-        }),
-      ).resolves.toBe(inProgress);
-      expect(listJobsForWorkflowRun).toHaveBeenCalledWith({
-        owner: 'actualbudget',
-        repo: 'actual',
-        run_id: 5,
-        filter: 'latest',
-        per_page: 100,
-      });
-      expect(sleep).not.toHaveBeenCalled();
-    });
+  it('still waits for an optional workflow that has started', async () => {
+    const listWorkflowRuns = vi
+      .fn()
+      .mockResolvedValueOnce(
+        listing(makeRun(1, { status: 'in_progress', conclusion: null })),
+      )
+      .mockResolvedValueOnce(listing(makeRun(1)));
 
-    it('accepts a failed run whose required jobs succeeded', async () => {
-      const failed = makeRun(5, { conclusion: 'failure' });
-      const listWorkflowRuns = vi.fn().mockResolvedValue(listing(failed));
-      const listJobsForWorkflowRun = vi
-        .fn()
-        .mockResolvedValue(
-          jobs(
-            ['web', 'completed', 'success'],
-            ['api', 'completed', 'success'],
-            ['mobile', 'completed', 'failure'],
-          ),
-        );
-
-      await expect(
-        resolve(listWorkflowRuns, { listJobsForWorkflowRun, requiredJobs }),
-      ).resolves.toBe(failed);
-    });
-
-    it('keeps waiting while a required job is unfinished', async () => {
-      const listWorkflowRuns = vi
-        .fn()
-        .mockResolvedValueOnce(
-          listing(makeRun(5, { status: 'in_progress', conclusion: null })),
-        )
-        .mockResolvedValueOnce(listing(makeRun(5)));
-      const listJobsForWorkflowRun = vi
-        .fn()
-        .mockResolvedValue(
-          jobs(['web', 'completed', 'success'], ['api', 'in_progress', null]),
-        );
-      const sleep = vi.fn();
-
-      await expect(
-        resolve(listWorkflowRuns, {
-          listJobsForWorkflowRun,
-          requiredJobs,
-          sleep,
-        }),
-      ).resolves.toMatchObject({ id: 5 });
-      expect(sleep).toHaveBeenCalledOnce();
-    });
-
-    it('does not accept a run missing a required job', async () => {
-      const listWorkflowRuns = vi
-        .fn()
-        .mockResolvedValue(listing(makeRun(5, { conclusion: 'failure' })));
-      const listJobsForWorkflowRun = vi
-        .fn()
-        .mockResolvedValue(jobs(['web', 'completed', 'success']));
-
-      await expect(
-        resolve(listWorkflowRuns, { listJobsForWorkflowRun, requiredJobs }),
-      ).rejects.toThrow(/run 5 for PR head finished without success/);
-    });
-
-    it('fails fast when a required job failed and the run finished', async () => {
-      const listWorkflowRuns = vi
-        .fn()
-        .mockResolvedValue(listing(makeRun(5, { conclusion: 'failure' })));
-      const listJobsForWorkflowRun = vi
-        .fn()
-        .mockResolvedValue(
-          jobs(
-            ['web', 'completed', 'failure'],
-            ['api', 'completed', 'success'],
-          ),
-        );
-      const sleep = vi.fn();
-
-      await expect(
-        resolve(listWorkflowRuns, {
-          listJobsForWorkflowRun,
-          requiredJobs,
-          sleep,
-        }),
-      ).rejects.toThrow(/finished without success/);
-      expect(sleep).not.toHaveBeenCalled();
-    });
-
-    it('skips the jobs lookup for successful runs', async () => {
-      const listWorkflowRuns = vi.fn().mockResolvedValue(listing(makeRun(5)));
-      const listJobsForWorkflowRun = vi.fn();
-
-      await resolve(listWorkflowRuns, { listJobsForWorkflowRun, requiredJobs });
-
-      expect(listJobsForWorkflowRun).not.toHaveBeenCalled();
-    });
-
-    it('skips the jobs lookup for builds awaiting approval', async () => {
-      const listWorkflowRuns = vi
-        .fn()
-        .mockResolvedValueOnce(
-          listing(makeRun(5, { conclusion: 'action_required' })),
-        )
-        .mockResolvedValueOnce(listing(makeRun(5)));
-      const listJobsForWorkflowRun = vi.fn();
-
-      await resolve(listWorkflowRuns, { listJobsForWorkflowRun, requiredJobs });
-
-      expect(listJobsForWorkflowRun).not.toHaveBeenCalled();
-    });
-
-    it('never looks up jobs when no jobs are required', async () => {
-      const listWorkflowRuns = vi
-        .fn()
-        .mockResolvedValue(listing(makeRun(5, { conclusion: 'failure' })));
-      const listJobsForWorkflowRun = vi.fn();
-
-      await expect(
-        resolve(listWorkflowRuns, { listJobsForWorkflowRun, requiredJobs: [] }),
-      ).rejects.toThrow(/finished without success/);
-      expect(listJobsForWorkflowRun).not.toHaveBeenCalled();
-    });
+    await expect(
+      resolve(listWorkflowRuns, { optional: true }),
+    ).resolves.toMatchObject({ id: 1 });
   });
 });

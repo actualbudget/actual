@@ -22,8 +22,6 @@ export default function Hello() {
       description={pageDescription}
       style={{ position: 'relative' }}
     >
-      <img alt="" src="/img/homepage/hero-bg.svg" className={classes.heroBg} />
-
       <div className={`${classes.main} ${classes.container}`}>
         <h1 className={classes.heroHeading}>Your Finances — made simple</h1>
         <p className={classes.heroText}>
@@ -163,12 +161,6 @@ export default function Hello() {
       </div>
 
       <div className={classes.featuresSection}>
-        <img
-          alt=""
-          src="/img/homepage/features-bg.svg"
-          className={classes.featuresBg}
-        />
-
         <h2 className={`${classes.featuresSectionHeader} serif-header`}>
           So many features!
         </h2>
@@ -268,7 +260,7 @@ export default function Hello() {
 
         <p
           className={classes.container}
-          style={{ maxWidth: 500, marginTop: '12em', marginBottom: '-12em' }}
+          style={{ maxWidth: 500, marginTop: '5em', marginBottom: 0 }}
         >
           <small style={{ opacity: 0.6 }}>
             * PikaPods donates 20% of fees people like you pay to run Actual on
