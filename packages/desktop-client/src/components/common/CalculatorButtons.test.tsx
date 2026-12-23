@@ -4,10 +4,13 @@ import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import {
   act,
   cleanup,
+  // user-event can't press with a pen
+  // oxlint-disable-next-line eslint/no-restricted-imports
   fireEvent,
   render,
   screen,
 } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { hapticKeyPress } from '#util/haptics';
 
@@ -44,9 +47,12 @@ describe('CalculatorButtons', () => {
   describe('holding backspace', () => {
     beforeEach(() => {
       vi.useFakeTimers();
+      // Testing Library only advances fake timers it recognizes as Jest's
+      vi.stubGlobal('jest', { advanceTimersByTime: vi.advanceTimersByTime });
     });
     afterEach(() => {
       cleanup();
+      vi.unstubAllGlobals();
       vi.useRealTimers();
     });
 
@@ -60,179 +66,122 @@ describe('CalculatorButtons', () => {
       input.setSelectionRange(input.value.length, input.value.length);
       return {
         ...result,
+        user: userEvent.setup({ delay: null }),
         input,
         backspace: screen.getByRole('button', { name: '\u232B' }),
       };
     };
 
     it('deletes once on a short press', async () => {
-      const { input, backspace } = setup();
-      fireEvent.pointerDown(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        width: 10,
-        height: 10,
-      });
+      const { user, input, backspace } = setup();
+      await user.pointer({ keys: '[TouchA>]', target: backspace });
       await act(() => vi.advanceTimersByTime(300));
       expect(input).toHaveValue('123456789');
-      fireEvent.pointerUp(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-      });
-      fireEvent.click(backspace);
+      await user.pointer({ keys: '[/TouchA]', target: backspace });
       expect(input).toHaveValue('12345678');
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('12345678');
     });
 
     it('repeats during a hold and stops without an extra deletion on release', async () => {
-      const { input, backspace } = setup();
-      fireEvent.pointerDown(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        width: 10,
-        height: 10,
-      });
+      const { user, input, backspace } = setup();
+      await user.pointer({ keys: '[TouchA>]', target: backspace });
       await act(() => vi.advanceTimersByTime(600));
       expect(input).toHaveValue('123456');
       expect(input).toHaveFocus();
       expect(input.selectionStart).toBe(6);
-      fireEvent.pointerUp(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-      });
-      fireEvent.click(backspace);
+      await user.pointer({ keys: '[/TouchA]', target: backspace });
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('123456');
     });
 
     it('deletes the selection first, then continues at the caret', async () => {
-      const { input, backspace } = setup();
+      const { user, input, backspace } = setup();
       input.setSelectionRange(3, 6);
-      fireEvent.pointerDown(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        width: 10,
-        height: 10,
-      });
+      await user.pointer({ keys: '[TouchA>]', target: backspace });
       await act(() => vi.advanceTimersByTime(400));
       expect(input).toHaveValue('123789');
       await act(() => vi.advanceTimersByTime(100));
       expect(input).toHaveValue('12789');
-      fireEvent.pointerUp(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-      });
-      fireEvent.click(backspace);
+      await user.pointer({ keys: '[/TouchA]', target: backspace });
     });
 
     it('stops when the pointer leaves the button', async () => {
-      const { input, backspace } = setup();
-      fireEvent.pointerDown(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        width: 10,
-        height: 10,
-      });
+      const { user, input, backspace } = setup();
+      await user.pointer({ keys: '[TouchA>]', target: backspace });
       await act(() => vi.advanceTimersByTime(400));
-      fireEvent.pointerLeave(backspace, { pointerId: 1, pointerType: 'mouse' });
+      await user.pointer({ pointerName: 'TouchA', target: input });
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('12345678');
-      fireEvent.pointerUp(input, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-      });
+      await user.pointer({ keys: '[/TouchA]', target: input });
     });
 
     it('stops on window blur and clears the timer when unmounted', async () => {
-      const { input, backspace, unmount } = setup();
-      fireEvent.pointerDown(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        width: 10,
-        height: 10,
-      });
+      const { user, input, backspace, unmount } = setup();
+      await user.pointer({ keys: '[TouchA>]', target: backspace });
       await act(() => vi.advanceTimersByTime(400));
-      fireEvent.blur(window);
+      act(() => {
+        window.dispatchEvent(new FocusEvent('blur'));
+      });
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('12345678');
-      fireEvent.pointerUp(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-      });
-      fireEvent.click(backspace);
-      fireEvent.pointerDown(backspace, {
-        pointerId: 1,
-        pointerType: 'mouse',
-        button: 0,
-        width: 10,
-        height: 10,
-      });
+      await user.pointer({ keys: '[/TouchA]', target: backspace });
+      await user.pointer({ keys: '[TouchA>]', target: backspace });
       unmount();
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('12345678');
     });
 
     it('keeps keyboard activation as a single deletion', async () => {
-      const { input, backspace } = setup();
+      const { user, input, backspace } = setup();
       await act(async () => {
         backspace.focus();
       });
-      fireEvent.keyDown(backspace, { key: ' ' });
+      await user.keyboard('[Space>]');
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('123456789');
-      fireEvent.keyUp(backspace, { key: ' ' });
+      await user.keyboard('[/Space]');
       expect(input).toHaveValue('12345678');
     });
   });
 
-  it('updates a controlled external input from keypad actions', () => {
+  it('updates a controlled external input from keypad actions', async () => {
     render(<TestCalculator />);
 
     const input = screen.getByLabelText('Expression');
 
     input.focus();
 
-    fireEvent.click(screen.getByRole('button', { name: '1' }));
-    fireEvent.click(screen.getByRole('button', { name: '2' }));
-    fireEvent.click(screen.getByRole('button', { name: '+' }));
-    fireEvent.click(screen.getByRole('button', { name: '3' }));
+    await userEvent.click(screen.getByRole('button', { name: '1' }));
+    await userEvent.click(screen.getByRole('button', { name: '2' }));
+    await userEvent.click(screen.getByRole('button', { name: '+' }));
+    await userEvent.click(screen.getByRole('button', { name: '3' }));
     expect(input).toHaveValue('12+3');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', '12+3'.length);
     expect(input).toHaveProperty('selectionEnd', '12+3'.length);
 
-    fireEvent.click(screen.getByRole('button', { name: '\u232B' }));
+    await userEvent.click(screen.getByRole('button', { name: '\u232B' }));
     expect(input).toHaveValue('12+');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', '12+'.length);
     expect(input).toHaveProperty('selectionEnd', '12+'.length);
 
-    fireEvent.click(screen.getByRole('button', { name: '3' }));
-    fireEvent.click(screen.getByRole('button', { name: '=' }));
+    await userEvent.click(screen.getByRole('button', { name: '3' }));
+    await userEvent.click(screen.getByRole('button', { name: '=' }));
     expect(input).toHaveValue('15');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', '15'.length);
     expect(input).toHaveProperty('selectionEnd', '15'.length);
 
-    fireEvent.click(screen.getByRole('button', { name: 'AC' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AC' }));
     expect(input).toHaveValue('');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', 0);
     expect(input).toHaveProperty('selectionEnd', 0);
   });
 
-  it('inserts and deletes at the current caret position', () => {
+  it('inserts and deletes at the current caret position', async () => {
     render(<TestCalculator initialValue="123" />);
 
     const input = screen.getByLabelText('Expression');
@@ -244,27 +193,27 @@ describe('CalculatorButtons', () => {
     input.focus();
     input.setSelectionRange(1, 1);
 
-    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    await userEvent.click(screen.getByRole('button', { name: '0' }));
     expect(input).toHaveValue('1023');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', 2);
     expect(input).toHaveProperty('selectionEnd', 2);
 
-    fireEvent.click(screen.getByRole('button', { name: '\u232B' }));
+    await userEvent.click(screen.getByRole('button', { name: '\u232B' }));
     expect(input).toHaveValue('123');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', 1);
     expect(input).toHaveProperty('selectionEnd', 1);
 
     input.setSelectionRange(1, 3);
-    fireEvent.click(screen.getByRole('button', { name: '9' }));
+    await userEvent.click(screen.getByRole('button', { name: '9' }));
     expect(input).toHaveValue('19');
     expect(input).toHaveFocus();
     expect(input).toHaveProperty('selectionStart', 2);
     expect(input).toHaveProperty('selectionEnd', 2);
   });
 
-  it('restores input focus when a keypad press starts after blur', () => {
+  it('restores input focus when a keypad press starts after blur', async () => {
     render(<TestCalculator initialValue="1+2" />);
 
     const input = screen.getByLabelText('Expression');
@@ -277,21 +226,21 @@ describe('CalculatorButtons', () => {
     input.setSelectionRange(input.value.length, input.value.length);
     input.blur();
 
-    fireEvent.click(screen.getByRole('button', { name: '3' }));
+    await userEvent.click(screen.getByRole('button', { name: '3' }));
 
     expect(input).toHaveValue('1+23');
     expect(input).toHaveFocus();
 
     input.blur();
 
-    fireEvent.click(screen.getByRole('button', { name: '=' }));
+    await userEvent.click(screen.getByRole('button', { name: '=' }));
 
     expect(input).toHaveValue('24');
     expect(input).toHaveFocus();
 
     input.blur();
 
-    fireEvent.click(screen.getByRole('button', { name: 'AC' }));
+    await userEvent.click(screen.getByRole('button', { name: 'AC' }));
 
     expect(input).toHaveValue('');
     expect(input).toHaveFocus();
@@ -302,57 +251,52 @@ describe('keypad haptics', () => {
   beforeEach(() => vi.clearAllMocks());
   afterEach(cleanup);
 
-  it('gives feedback on touch down without activating until release', () => {
+  it('gives feedback on touch down without activating until release', async () => {
     render(<TestCalculator />);
     const key = screen.getByRole('button', { name: '1' });
     const input = screen.getByLabelText('Expression');
-    fireEvent.pointerDown(key, {
-      pointerId: 1,
-      pointerType: 'touch',
-      button: 0,
-    });
+    const user = userEvent.setup();
+    await user.pointer({ keys: '[TouchA>]', target: key });
     expect(hapticKeyPress).toHaveBeenCalledTimes(1);
     expect(input).toHaveValue('');
-    fireEvent.pointerUp(key, { pointerId: 1, pointerType: 'touch', button: 0 });
-    fireEvent.click(key);
+    await user.pointer({ keys: '[/TouchA]', target: key });
     expect(input).toHaveValue('1');
     expect(hapticKeyPress).toHaveBeenCalledTimes(1);
   });
 
-  it('does not give feedback for a disabled key', () => {
+  it('does not give feedback for a disabled key', async () => {
     render(<TestCalculator />);
     const key = screen.getByRole<HTMLButtonElement>('button', { name: '1' });
     key.disabled = true;
-    fireEvent.pointerDown(key, {
-      pointerId: 1,
-      pointerType: 'touch',
-      button: 0,
-    });
+    await userEvent.pointer({ keys: '[TouchA>]', target: key });
     expect(hapticKeyPress).not.toHaveBeenCalled();
   });
 
-  it.each(['mouse', 'pen'])(
-    'does not give feedback for %s input',
-    pointerType => {
-      render(<TestCalculator />);
-      const key = screen.getByRole('button', { name: '1' });
-      fireEvent.pointerDown(key, { pointerId: 1, pointerType, button: 0 });
-      fireEvent.pointerUp(key, { pointerId: 1, pointerType, button: 0 });
-      fireEvent.click(key);
-      expect(hapticKeyPress).not.toHaveBeenCalled();
-    },
-  );
+  it('does not give feedback for mouse input', async () => {
+    render(<TestCalculator />);
+    await userEvent.click(screen.getByRole('button', { name: '1' }));
+    expect(screen.getByLabelText('Expression')).toHaveValue('1');
+    expect(hapticKeyPress).not.toHaveBeenCalled();
+  });
 
-  it('does not give feedback for keyboard or virtual activation', () => {
+  it('does not give feedback for pen input', () => {
+    render(<TestCalculator />);
+    const key = screen.getByRole('button', { name: '1' });
+    fireEvent.pointerDown(key, { pointerId: 1, pointerType: 'pen', button: 0 });
+    fireEvent.pointerUp(key, { pointerId: 1, pointerType: 'pen', button: 0 });
+    fireEvent.click(key);
+    expect(hapticKeyPress).not.toHaveBeenCalled();
+  });
+
+  it('does not give feedback for keyboard or virtual activation', async () => {
     render(<TestCalculator />);
     const key = screen.getByRole('button', { name: '1' });
     act(() => key.focus());
-    fireEvent.keyDown(key, { key: ' ' });
-    fireEvent.keyUp(key, { key: ' ' });
-    fireEvent.click(key);
-    fireEvent.input(screen.getByLabelText('Expression'), {
-      target: { value: '2' },
-    });
+    await userEvent.keyboard('[Space]');
+    // Assistive technology activates a key with a click and no pointer events
+    act(() => key.click());
+    await userEvent.type(screen.getByLabelText('Expression'), '2');
+    expect(screen.getByLabelText('Expression')).toHaveValue('112');
     expect(hapticKeyPress).not.toHaveBeenCalled();
   });
 });

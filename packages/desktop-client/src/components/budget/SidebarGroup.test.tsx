@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 
 import { generateCategoryGroup } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import {
   configureTestAppStore,
@@ -64,7 +65,10 @@ describe('SidebarGroup context menu', () => {
       />,
     );
 
-    fireEvent.contextMenu(screen.getByText('Usual Expenses'));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText('Usual Expenses'),
+    });
 
     expect(store.getState().contextMenu.isOpen).toBe(true);
     expect(contextMenuItemNames()).toEqual([
@@ -92,8 +96,9 @@ describe('SidebarGroup context menu', () => {
     );
 
     const input = screen.getByRole('textbox');
-    fireEvent.change(input, { target: { value: 'Renamed Group' } });
-    fireEvent.blur(input);
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Renamed Group');
+    await userEvent.tab();
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Renamed Group' }),
@@ -115,7 +120,10 @@ describe('SidebarGroup context menu', () => {
     );
     await act(() => Promise.resolve());
 
-    fireEvent.contextMenu(screen.getByText('Renamed Group'));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText('Renamed Group'),
+    });
 
     expect(store.getState().contextMenu.isOpen).toBe(true);
     expect(contextMenuItemNames()).toEqual([

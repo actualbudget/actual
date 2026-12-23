@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AmountInput } from './AmountInput';
@@ -11,20 +12,21 @@ vi.mock('#hooks/useSyncedPref', () => ({
 }));
 
 describe('AmountInput', () => {
-  it('keeps a hidden fraction until the text is edited', () => {
+  it('keeps a hidden fraction until the text is edited', async () => {
     const onUpdate = vi.fn();
     render(<AmountInput value={150050} onUpdate={onUpdate} />);
     const input = screen.getByRole('textbox');
 
-    fireEvent.focus(input);
-    fireEvent.keyUp(input, { key: 'Enter' });
-    fireEvent.blur(input);
-    fireEvent.click(screen.getByRole('button', { name: 'Make negative' }));
+    await userEvent.click(input);
+    await userEvent.keyboard('{Enter}');
+    // Pressing the button also blurs the input, which updates the amount
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Make negative' }),
+    );
     // Clearing and retyping the rounded text is an edit
-    fireEvent.focus(input);
-    fireEvent.change(input, { target: { value: '' } });
-    fireEvent.change(input, { target: { value: '1,501' } });
-    fireEvent.blur(input);
+    await userEvent.clear(input);
+    await userEvent.type(input, '1,501');
+    await userEvent.tab();
 
     expect(onUpdate.mock.calls).toEqual([
       [150050],

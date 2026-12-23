@@ -1,5 +1,6 @@
 import { send } from '@actual-app/core/platform/client/connection';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { TestProviders } from '#mocks';
@@ -28,14 +29,18 @@ it('stays open and shows the reason when the server rejects the credentials', as
     </TestProviders>,
   );
 
-  fireEvent.change(screen.getByLabelText('Application ID:'), {
-    target: { value: 'unknown-application' },
-  });
-  fireEvent.change(screen.getByLabelText('Secret Key (.pem file):'), {
-    target: { files: [new File(['key'], 'key.pem')] },
-  });
+  await userEvent.type(
+    screen.getByLabelText('Application ID:'),
+    'unknown-application',
+  );
+  await userEvent.upload(
+    screen.getByLabelText('Secret Key (.pem file):'),
+    new File(['key'], 'key.pem'),
+  );
   await screen.findByText('key.pem');
-  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Save and continue' }),
+  );
 
   expect(
     await screen.findByText('Application does not exist'),

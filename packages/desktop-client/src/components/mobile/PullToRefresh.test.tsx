@@ -1,6 +1,8 @@
 import {
   act,
   cleanup,
+  // user-event doesn't dispatch the touch events that a pull listens to
+  // oxlint-disable-next-line eslint/no-restricted-imports
   fireEvent,
   render,
   screen,

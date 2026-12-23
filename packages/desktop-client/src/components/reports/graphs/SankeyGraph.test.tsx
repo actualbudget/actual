@@ -1,6 +1,7 @@
 import type { ReactNode, SVGProps } from 'react';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SankeyGraph } from './SankeyGraph';
@@ -159,25 +160,27 @@ describe('SankeyGraph', () => {
     return { onDrilldownClick, links: container.querySelectorAll('path') };
   }
 
-  it('inspects a node before navigating to its transactions', () => {
+  it('inspects a node before navigating to its transactions', async () => {
     const { onDrilldownClick } = renderInteractiveChart();
-    fireEvent.click(screen.getByText('Long cate..'));
+    await userEvent.click(screen.getByText('Long cate..'));
     expect(
       screen.getByText('Long category name', { selector: 'div' }),
     ).toBeInTheDocument();
     expect(screen.getByText('1234')).toBeInTheDocument();
     expect(onDrilldownClick).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'View transactions' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'View transactions' }),
+    );
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'category', id: 'category' },
     ]);
   });
 
-  it('shows account inflow, outflow and net instead of the graph value', () => {
+  it('shows account inflow, outflow and net instead of the graph value', async () => {
     render(<SankeyGraph data={data} enableMobileInspection />);
 
-    fireEvent.click(screen.getByText('Checking'));
+    await userEvent.click(screen.getByText('Checking'));
     expect(screen.getByText('In')).toBeInTheDocument();
     expect(screen.getByText('Out')).toBeInTheDocument();
     expect(screen.getByText('Net')).toBeInTheDocument();
@@ -187,29 +190,29 @@ describe('SankeyGraph', () => {
     expect(screen.queryByText('999')).not.toBeInTheDocument();
   });
 
-  it('shows zero ledger totals in privacy mode', () => {
+  it('shows zero ledger totals in privacy mode', async () => {
     account.inflow = 0;
     account.outflow = 0;
     account.privacyMode = true;
     render(<SankeyGraph data={data} enableMobileInspection />);
 
-    fireEvent.click(screen.getByText('Checking'));
+    await userEvent.click(screen.getByText('Checking'));
     expect(screen.getAllByText('0')).toHaveLength(3);
     for (const value of screen.getAllByText('0')) {
       expect(value).toHaveStyle({ fontFamily: 'Redacted Script' });
     }
   });
 
-  it('falls back to the graph value when ledger totals are incomplete', () => {
+  it('falls back to the graph value when ledger totals are incomplete', async () => {
     account.outflow = undefined;
     render(<SankeyGraph data={data} enableMobileInspection />);
 
-    fireEvent.click(screen.getByText('Checking'));
+    await userEvent.click(screen.getByText('Checking'));
     expect(screen.getByText('999')).toBeInTheDocument();
     expect(screen.queryByText('In')).not.toBeInTheDocument();
   });
 
-  it('inspects a link and allows closing the details', () => {
+  it('inspects a link and allows closing the details', async () => {
     const { container } = render(
       <SankeyGraph data={data} enableMobileInspection />,
     );
@@ -217,7 +220,7 @@ describe('SankeyGraph', () => {
     expect(link).not.toBeNull();
     if (!link) return;
 
-    fireEvent.click(link);
+    await userEvent.click(link);
     expect(
       screen.getByText('Long payee name → Long category name'),
     ).toBeInTheDocument();
@@ -229,17 +232,19 @@ describe('SankeyGraph', () => {
     expect(
       screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(
       screen.queryByText('Long payee name → Long category name'),
     ).not.toBeInTheDocument();
   });
 
-  it('passes the selected link drilldown to the transactions action', () => {
+  it('passes the selected link drilldown to the transactions action', async () => {
     const { onDrilldownClick, links } = renderInteractiveChart();
-    fireEvent.click(links[0]);
+    await userEvent.click(links[0]);
     expect(onDrilldownClick).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'View transactions' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'View transactions' }),
+    );
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'payee', id: 'payee' },
     ]);
@@ -252,13 +257,13 @@ describe('SankeyGraph', () => {
       enabled: true,
     },
     { reason: 'mobile inspection ends', nextData: data, enabled: false },
-  ])('clears inspection when $reason', ({ nextData, enabled }) => {
+  ])('clears inspection when $reason', async ({ nextData, enabled }) => {
     const updated = (
       <SankeyGraph data={nextData} enableMobileInspection={enabled} />
     );
     const original = <SankeyGraph data={data} enableMobileInspection />;
     const { rerender } = render(original);
-    fireEvent.click(screen.getByText('Long cate..'));
+    await userEvent.click(screen.getByText('Long cate..'));
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     for (const chart of [updated, original]) {
       rerender(chart);
@@ -268,10 +273,10 @@ describe('SankeyGraph', () => {
     }
   });
 
-  it('keeps direct drilldown clicks on desktop', () => {
+  it('keeps direct drilldown clicks on desktop', async () => {
     responsive.isNarrowWidth = false;
     const { onDrilldownClick } = renderInteractiveChart();
-    fireEvent.click(screen.getByText('Long category name'));
+    await userEvent.click(screen.getByText('Long category name'));
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'category', id: 'category' },
     ]);
@@ -280,15 +285,15 @@ describe('SankeyGraph', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('inspects nodes and links without drilldowns on mobile', () => {
+  it('inspects nodes and links without drilldowns on mobile', async () => {
     const { links } = renderInteractiveChart();
-    fireEvent.click(screen.getByText('Other'));
+    await userEvent.click(screen.getByText('Other'));
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'View transactions' }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.click(links[1]);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await userEvent.click(links[1]);
     expect(screen.getByText('Other → Total')).toBeInTheDocument();
     expect(screen.getByText('100')).toBeInTheDocument();
     expect(
@@ -296,18 +301,18 @@ describe('SankeyGraph', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('drills down from desktop links and ignores marks without transactions', () => {
+  it('drills down from desktop links and ignores marks without transactions', async () => {
     responsive.isNarrowWidth = false;
     const {
       onDrilldownClick,
       links: [link, other],
     } = renderInteractiveChart();
-    fireEvent.click(link);
+    await userEvent.click(link);
     expect(onDrilldownClick).toHaveBeenCalledWith([
       { field: 'payee', id: 'payee' },
     ]);
-    fireEvent.click(other);
-    fireEvent.click(screen.getByText('Other'));
+    await userEvent.click(other);
+    await userEvent.click(screen.getByText('Other'));
     expect(onDrilldownClick).toHaveBeenCalledTimes(1);
   });
 

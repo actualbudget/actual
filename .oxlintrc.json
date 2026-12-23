@@ -379,6 +379,16 @@
             "name": "react-redux",
             "importNames": ["useStore"],
             "message": "Please import Actual's useStore() hook from `src/redux` instead."
+          },
+          {
+            "name": "@testing-library/react",
+            "importNames": ["fireEvent", "createEvent"],
+            "message": "Please use `userEvent` from `@testing-library/user-event` instead."
+          },
+          {
+            "name": "@testing-library/dom",
+            "importNames": ["fireEvent", "createEvent"],
+            "message": "Please use `userEvent` from `@testing-library/user-event` instead."
           }
         ],
         "patterns": [

@@ -1,5 +1,6 @@
 import { setNumberFormat } from '@actual-app/core/shared/util';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FocusableAmountInput } from './FocusableAmountInput';
@@ -18,14 +19,12 @@ describe('FocusableAmountInput', () => {
     mockPrefs.currencyCode = 'JPY';
   });
 
-  it('takes typed digits as whole units in a currency without decimals', () => {
+  it('takes typed digits as whole units in a currency without decimals', async () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={0} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
-    for (const digit of '1500') {
-      fireEvent.change(input, { target: { value: input.value + digit } });
-    }
+    await userEvent.type(input, '1500');
     expect(input.value).toBe('1,500');
   });
 
@@ -39,13 +38,14 @@ describe('FocusableAmountInput', () => {
     expect(text.textContent).toBe(input.value);
   });
 
-  it('keeps the input and the visible text in sync when text is pasted', () => {
+  it('keeps the input and the visible text in sync when text is pasted', async () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
     const text = screen.getByTestId('amount-input-text');
-    fireEvent.change(input, { target: { value: '9999' } });
+    input.select();
+    await userEvent.paste('9999');
     expect(input.value).toBe('9,999');
     expect(text.textContent).toBe(input.value);
   });
@@ -59,39 +59,43 @@ describe('FocusableAmountInput', () => {
     expect(screen.getByTestId('amount-input-text').textContent).toBe('0');
   });
 
-  it('treats a pasted number as an amount in a currency with decimals', () => {
+  it('treats a pasted number as an amount in a currency with decimals', async () => {
     mockPrefs.currencyCode = '';
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={0} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
-    fireEvent.paste(input, { clipboardData: { getData: () => '12' } });
+    await userEvent.click(input);
+    await userEvent.paste('12');
     expect(input.value).toBe('12.00');
   });
 
-  it('keeps the caret in place when a digit is inserted mid-number', () => {
+  it('keeps the caret in place when a digit is inserted mid-number', async () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
-    fireEvent.change(input, {
-      target: { value: '1,2934', selectionStart: 4, selectionEnd: 4 },
+    await userEvent.type(input, '9', {
+      initialSelectionStart: 3,
+      initialSelectionEnd: 3,
     });
     expect(input.value).toBe('12,934');
     expect(input.selectionStart).toBe(4);
   });
 
-  it('leaves a paste over part of the amount to the browser', () => {
+  it('replaces only the selected part of the amount when pasting', async () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     render(<FocusableAmountInput value={1234} focused />);
 
     const input = screen.getByTestId<HTMLInputElement>('amount-input');
-    const clipboardData = { getData: () => '5' };
+    await userEvent.click(input);
 
     input.setSelectionRange(1, 3);
-    expect(fireEvent.paste(input, { clipboardData })).toBe(true);
+    await userEvent.paste('5');
+    expect(input.value).toBe('1,534');
 
     input.setSelectionRange(0, input.value.length);
-    expect(fireEvent.paste(input, { clipboardData })).toBe(false);
+    await userEvent.paste('5');
+    expect(input.value).toBe('5');
   });
 });
