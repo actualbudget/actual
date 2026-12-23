@@ -46,6 +46,14 @@ export type RemoteFile = {
   usersWithAccess: UsersWithAccess[];
 };
 
+// Budget-scoped API keys (see sync-server validate-budget-session) do not
+// expire and are only accepted on an allowlist of endpoints. A 401 from an
+// endpoint outside that allowlist therefore does not mean the key is invalid,
+// and it must not be discarded like an expired session token.
+function isApiKeyToken(token: unknown): boolean {
+  return typeof token === 'string' && token.startsWith('actual_');
+}
+
 async function checkHTTPStatus(res) {
   if (res.status === 200) {
     return res;
@@ -57,7 +65,10 @@ async function checkHTTPStatus(res) {
       const body = JSON.parse(text);
       const error = res.status === 403 ? body.data : body;
       if (getServerErrorReason(error) === 'token-expired') {
-        await asyncStorage.removeItem('user-token');
+        const userToken = await asyncStorage.getItem('user-token');
+        if (!isApiKeyToken(userToken)) {
+          await asyncStorage.removeItem('user-token');
+        }
       }
     } catch {
       // Preserve the original HTTP error when the response is not JSON.
@@ -429,6 +440,14 @@ export async function possiblyUpload() {
   // We only want to upload existing cloud files that are part of a
   // valid group
   if (!cloudFileId || !groupId) {
+    return;
+  }
+
+  // The server rejects API keys on /upload-user-file, so a background
+  // upload authenticated with one can never succeed. Skipping it also
+  // keeps its 401 from poisoning later sync requests (see #10062).
+  const userToken = await asyncStorage.getItem('user-token');
+  if (isApiKeyToken(userToken)) {
     return;
   }
 
