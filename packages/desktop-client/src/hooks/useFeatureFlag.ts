@@ -6,6 +6,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   goalTemplatesEnabled: false,
   actionTemplating: false,
   formulaMode: false,
+  formulaReports: false,
   currency: false,
   balanceForecastReport: false,
   customThemes: false,

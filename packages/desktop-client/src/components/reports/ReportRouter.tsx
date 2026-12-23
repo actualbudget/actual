@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import type { ReactNode } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Route, Routes, useLocation } from 'react-router';
@@ -32,7 +33,15 @@ function ReportBoundary({ children }: { children: ReactNode }) {
   );
 }
 
+const FormulaPlayground = lazy(() =>
+  import('./reports/FormulaPlayground').then(m => ({
+    default: m.FormulaPlayground,
+  })),
+);
+
 export function ReportRouter() {
+  const formulaMode = useFeatureFlag('formulaMode');
+  const formulaReports = useFeatureFlag('formulaReports');
   const balanceForecastReportEnabled = useFeatureFlag('balanceForecastReport');
   const budgetAnalysisReportEnabled = useFeatureFlag('budgetAnalysisReport');
 
@@ -188,6 +197,16 @@ export function ReportRouter() {
           </ReportBoundary>
         }
       />
+      {formulaMode && formulaReports && (
+        <Route
+          path="/formula-playground"
+          element={
+            <ReportBoundary>
+              <FormulaPlayground />
+            </ReportBoundary>
+          }
+        />
+      )}
       <Route
         path="/formula"
         element={

@@ -22,6 +22,7 @@ import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormulaExecution } from '#hooks/useFormulaExecution';
 import { useNavigate } from '#hooks/useNavigate';
 import { useThemeColors } from '#hooks/useThemeColors';
@@ -55,6 +56,8 @@ type FormulaInnerProps = {
 
 function FormulaInner({ widget }: FormulaInnerProps) {
   const { t } = useTranslation();
+  const formulaMode = useFeatureFlag('formulaMode');
+  const formulaReports = useFeatureFlag('formulaReports');
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { isNarrowWidth } = useResponsive();
@@ -260,7 +263,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
       }
       padding={0}
     >
-      {widget && (
+      {(widget || (formulaMode && formulaReports)) && (
         <View
           style={{
             padding: 20,
@@ -270,13 +273,23 @@ function FormulaInner({ widget }: FormulaInnerProps) {
             background: theme.pageBackground,
           }}
         >
-          <Button
-            variant="primary"
-            onPress={onSaveWidget}
-            style={{ width: 100 }}
-          >
-            <Trans>Save widget</Trans>
-          </Button>
+          {formulaMode && formulaReports && (
+            <Button
+              onPress={() => navigate('/reports/formula-playground')}
+              style={{ marginRight: 12 }}
+            >
+              <Trans>Open formula playground</Trans>
+            </Button>
+          )}
+          {widget && (
+            <Button
+              variant="primary"
+              onPress={onSaveWidget}
+              style={{ width: 100 }}
+            >
+              <Trans>Save widget</Trans>
+            </Button>
+          )}
         </View>
       )}
       <View
