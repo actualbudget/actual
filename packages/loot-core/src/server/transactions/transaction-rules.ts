@@ -686,8 +686,8 @@ export function conditionsToAQL(
         case 'matches':
           return {
             $or: [
-              onSelf('$lower', '$regexp', value),
-              onParent('$lower', '$regexp', value),
+              onSelf(undefined, '$iregexp', value),
+              onParent(undefined, '$iregexp', value),
             ],
           };
         case 'doesNotContain':
@@ -868,9 +868,11 @@ export function conditionsToAQL(
       case 'matches':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a regex match
-        return type === 'id'
-          ? { [field + '.name']: { $transform: '$lower', $regexp: value } }
-          : apply(field, '$regexp', value);
+        return apply(
+          type === 'id' ? field + '.name' : field,
+          '$iregexp',
+          value,
+        );
       case 'doesNotContain':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a string match

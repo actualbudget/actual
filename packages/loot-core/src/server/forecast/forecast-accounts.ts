@@ -49,7 +49,7 @@ export function matchesAccountCondition(
       );
     case 'matches': {
       try {
-        return new RegExp(String(condition.value)).test(
+        return new RegExp(String(condition.value), 'i').test(
           String(account.name).toLowerCase(),
         );
       } catch {
@@ -85,7 +85,7 @@ function matchesAccountGroupCondition(
       return !groupName.includes(String(condition.value).toLowerCase());
     case 'matches': {
       try {
-        return new RegExp(String(condition.value)).test(groupName);
+        return new RegExp(String(condition.value), 'i').test(groupName);
       } catch {
         return false;
       }
