@@ -151,12 +151,12 @@ export function Input({
         props.onKeyDown?.(e);
       }}
       onKeyUp={e => {
-        props.onKeyUp?.(e);
-
         // The composition has already ended by the time its key is released
         if (isImeKey.current) {
+          e.stopPropagation();
           return;
         }
+        props.onKeyUp?.(e);
 
         if (e.key === 'Enter' && onEnter) {
           onEnter(e.currentTarget.value, e);
