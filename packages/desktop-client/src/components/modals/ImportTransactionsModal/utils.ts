@@ -312,9 +312,12 @@ export function filterByStartDate(
  * already-matched transaction (`isMatchedTransaction`) are not file
  * observations, and a tombstoned row never claims an identity on the
  * server, so it cannot be the owning observation either. An owning
- * observation that is ignored or matched to an existing transaction
- * stays in the payload (as an update or with `skipTransaction`), so its
- * identity is not reported here.
+ * observation that is ignored stays in the payload and claims its
+ * identity by merging, so its identity is not reported here. An owning
+ * observation matched to an existing transaction does count when
+ * deselected: it stays in the payload with `skipTransaction`, but a
+ * skipped transaction does not claim its identity on the server, so
+ * its repeats must be dropped the same way.
  */
 export function getDeselectedOwnerImportedIds(
   transactions: readonly ImportTransaction[],
@@ -333,7 +336,7 @@ export function getDeselectedOwnerImportedIds(
       continue;
     }
     seen.add(importedId);
-    if (!trans.selected && !trans.ignored && !trans.existing) {
+    if (!trans.selected && !trans.ignored) {
       deselected.add(importedId);
     }
   }

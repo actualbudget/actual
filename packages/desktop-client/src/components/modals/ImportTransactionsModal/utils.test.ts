@@ -378,15 +378,39 @@ describe('Import transactions', () => {
       expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
     });
 
-    it('does not report an identity whose owning observation matched an existing transaction', () => {
+    it('reports an identity whose deselected owning observation matched an existing transaction', () => {
       // An unselected existing match is still sent with skipTransaction,
-      // so the identity is not dropped from the payload.
+      // but a skipped transaction does not claim its identity on the
+      // server, so the identity is deselected exactly as if the owner
+      // were new: leaving the repeat in the payload would let it claim
+      // the identity itself and be inserted as a duplicate.
       const transactions = [
         row({
           trx_id: 'a1',
           imported_id: 'ID-1',
           existing: true,
           selected: false,
+        }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect([...getDeselectedOwnerImportedIds(transactions)]).toEqual([
+        'ID-1',
+      ]);
+    });
+
+    it('does not report an identity whose existing owning observation is kept for merging', () => {
+      const transactions = [
+        row({
+          trx_id: 'a1',
+          imported_id: 'ID-1',
+          existing: true,
+          selected: true,
+          selected_merge: true,
         }),
         row({
           trx_id: 'a2',
