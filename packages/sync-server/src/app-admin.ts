@@ -170,6 +170,14 @@ app.delete('/users', validateSessionMiddleware, async (req, res) => {
   }
 
   const { ids } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).send({
+      status: 'error',
+      reason: 'invalid-ids',
+      details: 'ids must be a non-empty array',
+    });
+    return;
+  }
   let totalDeleted = 0;
   ids.forEach((item: unknown) => {
     const ownerId = UserService.getOwnerId();
@@ -320,6 +328,14 @@ app.delete('/access', (req, res) => {
   }
 
   const { ids } = req.body || {};
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).send({
+      status: 'error',
+      reason: 'invalid-ids',
+      details: 'ids must be a non-empty array',
+    });
+    return;
+  }
   const totalDeleted = UserService.deleteUserAccessByFileId(ids, fileId);
 
   if (ids.length === totalDeleted) {
