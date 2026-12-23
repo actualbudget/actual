@@ -59,7 +59,7 @@ const groups: RunGroup[] = [
           'PikaPods runs it for a small monthly fee, with no command line.',
         action: {
           label: 'Set up on PikaPods',
-          to: 'https://www.pikapods.com/pods?run=actual',
+          to: 'https://www.pikapods.com/apps/actual',
           isExternal: true,
         },
       },

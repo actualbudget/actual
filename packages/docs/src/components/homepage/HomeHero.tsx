@@ -40,7 +40,7 @@ export function HomeHero() {
           </li>
           <li>
             <strong>Web app</strong> in any browser:{' '}
-            <Link to="https://www.pikapods.com/pods?run=actual">
+            <Link to="https://www.pikapods.com/apps/actual">
               set up on PikaPods in 2 minutes
             </Link>
             , or <Link to="/docs/install/">host it yourself</Link>.
