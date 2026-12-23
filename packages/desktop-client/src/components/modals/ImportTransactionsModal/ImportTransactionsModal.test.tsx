@@ -1,6 +1,12 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type { ParseFileOptions } from '@actual-app/core/server/transactions/import/parse-file';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,15 +35,44 @@ vi.mock('#hooks/useDateFormat', () => ({
   useDateFormat: () => 'MM/dd/yyyy',
 }));
 
+const accountMocks = vi.hoisted(() => ({
+  previewMutate: vi.fn(
+    (
+      _args: {
+        transactions: {
+          trx_id: string;
+          imported_id?: string;
+          notes?: string | null;
+        }[];
+      },
+      opts?: { onSuccess?: (preview: unknown[]) => void },
+    ) => {
+      opts?.onSuccess?.([]);
+    },
+  ),
+  importMutate:
+    vi.fn<(args: { transactions: { imported_id?: string }[] }) => void>(),
+}));
+
 vi.mock('#accounts', () => ({
   useImportPreviewTransactionsMutation: () => ({
-    mutate: vi.fn((_args, { onSuccess }) => onSuccess?.([])),
+    mutate: accountMocks.previewMutate,
     mutateAsync: vi.fn().mockResolvedValue({ added: [], updated: [] }),
   }),
   useImportTransactionsMutation: () => ({
-    mutate: vi.fn(),
+    mutate: accountMocks.importMutate,
     mutateAsync: vi.fn().mockResolvedValue({}),
   }),
+}));
+
+// jsdom has no layout, so AutoSizer would report 0x0 and the table would
+// render no rows. Give it a fixed size so the preview rows render.
+vi.mock('react-virtualized-auto-sizer', () => ({
+  AutoSizer: ({
+    renderProp,
+  }: {
+    renderProp: (size: { width: number; height: number }) => unknown;
+  }) => renderProp({ width: 900, height: 300 }),
 }));
 
 vi.mock('#payees', () => ({
@@ -241,6 +276,90 @@ describe('ImportTransactionsModal', () => {
         }),
       );
     });
+  });
+
+  it('does not import a repeated identity whose owning observation was deselected', async () => {
+    // Two observations of BANK-001 (the second is an in-call repeat that
+    // only merges into the first) and one of BANK-002.
+    vi.mocked(send).mockResolvedValue({
+      errors: [],
+      transactions: [
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: 'Statement note for BANK-001',
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Bakery Beta',
+          imported_payee: 'Bakery Beta',
+          amount: -25,
+          imported_id: 'BANK-002',
+          notes: null,
+        },
+      ],
+    });
+
+    // The preview classifies the repeated BANK-001 observation as ignored.
+    accountMocks.previewMutate.mockImplementation((args, opts) => {
+      opts?.onSuccess?.(
+        args.transactions.map(trans => ({
+          transaction: { trx_id: trans.trx_id },
+          ...(trans.imported_id === 'BANK-001' && trans.notes
+            ? { ignored: true }
+            : {}),
+        })),
+      );
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="test.ofx"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    // Rows: header, owning BANK-001 observation, its ignored repeat, BANK-002.
+    await screen.findByText('Bakery Beta');
+    const rows = screen.getAllByTestId('row');
+    expect(rows).toHaveLength(4);
+    const ownerCheckbox = within(rows[1]).getByRole('checkbox');
+    const repeatCheckbox = within(rows[2]).getByRole('checkbox');
+    expect(ownerCheckbox).toBeChecked();
+    expect(repeatCheckbox).not.toBeChecked();
+
+    // Deselect the owning observation; the button now counts only BANK-002.
+    await userEvent.click(ownerCheckbox);
+    expect(ownerCheckbox).not.toBeChecked();
+    const importButton = await screen.findByRole('button', {
+      name: 'Import 1 transactions',
+    });
+    await userEvent.click(importButton);
+
+    await waitFor(() => {
+      expect(accountMocks.importMutate).toHaveBeenCalledTimes(1);
+    });
+    const payload = accountMocks.importMutate.mock.calls[0][0];
+    // Neither the deselected owner nor its ignored repeat may be sent:
+    // reconciliation would otherwise treat the repeat as the first
+    // observation of BANK-001 and import it anyway.
+    expect(payload.transactions.map(trans => trans.imported_id)).toEqual([
+      'BANK-002',
+    ]);
   });
 
   describe('shouldPreserveImportSettingsForParse', () => {
