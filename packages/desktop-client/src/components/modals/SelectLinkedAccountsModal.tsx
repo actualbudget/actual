@@ -46,7 +46,6 @@ import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
@@ -1009,7 +1008,6 @@ function StartingOptionsFields({
   layout,
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
-  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const setAmount = (amount: IntegerAmount) =>
     onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
   const setCalculatorAmount = (amount: number) =>
@@ -1087,24 +1085,15 @@ function StartingOptionsFields({
           >
             <Trans>Balance on that date:</Trans>
           </Text>
-          {mobileCalculatorEnabled ? (
-            <CalculatorAmountInput
-              variant="signed"
-              negate={zeroSign === '-'}
-              value={integerToAmount(customStartingDate.amount ?? 0)}
-              onChange={setCalculatorAmount}
-              // Applying an unchanged 0 is still a chosen starting balance
-              onEnter={setCalculatorAmount}
-              style={{ width: '100%' }}
-            />
-          ) : (
-            <AmountInput
-              value={customStartingDate.amount ?? 0}
-              zeroSign={zeroSign}
-              onUpdate={setAmount}
-              style={{ width: '100%' }}
-            />
-          )}
+          <CalculatorAmountInput
+            variant="signed"
+            negate={zeroSign === '-'}
+            value={integerToAmount(customStartingDate.amount ?? 0)}
+            onChange={setCalculatorAmount}
+            // Applying an unchanged 0 is still a chosen starting balance
+            onEnter={setCalculatorAmount}
+            style={{ width: '100%' }}
+          />
         </View>
       </View>
     </View>
