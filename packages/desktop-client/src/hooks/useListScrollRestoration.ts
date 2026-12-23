@@ -60,16 +60,15 @@ export function useListScrollRestoration<T>({
     }
 
     let restoredScrollTop = 0;
+    let restoredScrollHeight = 0;
     let isRestored = false;
 
     const restore = () => {
-      const row = position.rows.find(({ key }) => layout.getLayoutInfo(key));
-      const rowTop = row && layout.getLayoutInfo(row.key)?.rect.y;
-      const target =
-        row && rowTop !== undefined ? rowTop - row.offset : position.scrollTop;
+      const target = getTargetScrollTop(position, layout, list.clientHeight);
       list.scrollTop = target;
       // The browser caps this when the content isn't tall enough yet
       restoredScrollTop = list.scrollTop;
+      restoredScrollHeight = list.scrollHeight;
       isRestored = Math.abs(restoredScrollTop - target) <= 1;
     };
 
@@ -77,8 +76,18 @@ export function useListScrollRestoration<T>({
     // Stay lined up while that changes its height, until the user scrolls.
     const observer = new ResizeObserver(restore);
 
+    // Row heights can also change without changing the total height, which only
+    // shows in the position of the rows. Leave the list alone if it was
+    // scrolled, `onScroll` decides what that means.
+    const rowObserver = new MutationObserver(() => {
+      if (isRestored && Math.abs(list.scrollTop - restoredScrollTop) <= 1) {
+        restore();
+      }
+    });
+
     const cleanup = () => {
       observer.disconnect();
+      rowObserver.disconnect();
       list.removeEventListener('scroll', onScroll);
       USER_INPUT_EVENTS.forEach(event => list.removeEventListener(event, stop));
     };
@@ -86,16 +95,17 @@ export function useListScrollRestoration<T>({
       savedPosition.current = undefined;
       cleanup();
     };
-    // Catches scrolling without input events, e.g. by a screen reader. The
-    // virtualizer also moves the list while it is still growing, so this only
-    // counts once the position was reached.
+    // Catches scrolling without input events, e.g. by a screen reader. Until
+    // the position is reached the virtualizer can move the list as well, but
+    // only when the height of its content changes.
     const onScroll = () => {
       const { scrollTop, scrollHeight, clientHeight } = list;
+      const isSameHeight = scrollHeight === restoredScrollHeight;
       const isAtEnd = scrollTop >= scrollHeight - clientHeight - 1;
       // Content that got shorter also moves the list up, to its new end
       const isCapped = isAtEnd && scrollTop < restoredScrollTop;
       if (
-        isRestored &&
+        (isRestored || isSameHeight) &&
         !isCapped &&
         Math.abs(scrollTop - restoredScrollTop) > 1
       ) {
@@ -105,6 +115,11 @@ export function useListScrollRestoration<T>({
 
     observer.observe(list);
     Array.from(list.children).forEach(child => observer.observe(child));
+    rowObserver.observe(list, {
+      attributes: true,
+      attributeFilter: ['style'],
+      subtree: true,
+    });
     list.addEventListener('scroll', onScroll, { passive: true });
     USER_INPUT_EVENTS.forEach(event =>
       list.addEventListener(event, stop, { passive: true }),
@@ -112,6 +127,31 @@ export function useListScrollRestoration<T>({
 
     return cleanup;
   }, [isReady, layout, listRef]);
+}
+
+/**
+ * Where to scroll to so that the saved rows are back where they were.
+ */
+function getTargetScrollTop<T>(
+  { scrollTop, rows }: ScrollPosition,
+  layout: ListLayout<T>,
+  clientHeight: number,
+): number {
+  const targets = rows.flatMap(({ key, offset }) => {
+    const info = layout.getLayoutInfo(key);
+    return info ? [info.rect.y - offset] : [];
+  });
+  if (targets.length === 0) {
+    return scrollTop;
+  }
+  // A row moves elsewhere in the list when its date is edited. Skip rows that
+  // ended up far from where most of the others are.
+  const sorted = [...targets].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  return (
+    targets.find(target => Math.abs(target - median) <= clientHeight / 2) ??
+    median
+  );
 }
 
 function getScrollPosition<T>(

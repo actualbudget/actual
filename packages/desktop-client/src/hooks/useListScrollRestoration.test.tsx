@@ -203,6 +203,36 @@ describe('useListScrollRestoration', () => {
     expect(getList().scrollTop).toBe(350);
   });
 
+  it('stays with the other rows when the first one on screen moved away', async () => {
+    render(<App />);
+    scrollTo(420);
+    await leave();
+    // Like editing the date of row 8, which puts it at the end of the list
+    const [row] = rows.splice(8, 1);
+    rows.push(row);
+    await goBack();
+
+    // Row 9 was 30 below the top of the list, and now starts at 400
+    expect(getList().scrollTop).toBe(370);
+  });
+
+  it('keeps the same rows on screen when the total height stays the same', async () => {
+    render(<App />);
+    scrollTo(420);
+    await leave();
+    await goBack();
+
+    // Nothing is resized, the virtualizer only moves the rows in between
+    rows = rows.map(({ key, height }) => ({
+      key,
+      height: key === 'row-0' ? 70 : key === 'row-19' ? 30 : height,
+    }));
+    await act(async () => {
+      getList().firstElementChild?.setAttribute('style', 'top: 20px');
+    });
+    expect(getList().scrollTop).toBe(440);
+  });
+
   it('waits for the rows that are not loaded yet', async () => {
     render(<App />);
     scrollTo(800);
@@ -252,12 +282,27 @@ describe('useListScrollRestoration', () => {
     expect(getList().scrollTop).toBe(400);
   });
 
+  it('stops waiting for more rows once the list is scrolled without input', async () => {
+    render(<App />);
+    scrollTo(800);
+    await leave();
+    rows = makeRows(10, 50);
+    await goBack();
+    // Like a screen reader does, while no rows are being added
+    scrollTo(350);
+
+    setRows(makeRows(20, 50));
+    expect(getList().scrollTop).toBe(350);
+  });
+
   it('is not stopped by the virtualizer moving a list that still grows', async () => {
     render(<App />);
     scrollTo(800);
     await leave();
     rows = makeRows(10, 50);
     await goBack();
+    // The virtualizer moves the list before the new height is reported
+    rows = makeRows(12, 50);
     scrollTo(350);
 
     setRows(makeRows(20, 50));
