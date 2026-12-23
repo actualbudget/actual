@@ -131,6 +131,53 @@ describe('exportQueryToCSV', () => {
     expect(rows[0].Account).toBe('Compte Chèque');
   });
 
+  it('numbers each split within its own parent', async () => {
+    await db.insertTransaction({
+      id: 'parent-1',
+      account: accountId,
+      amount: -3000,
+      date: '2026-01-15',
+      notes: 'Groceries',
+      is_parent: true,
+      sort_order: 0,
+    });
+    await db.insertTransaction({
+      id: 'child-1',
+      parent_id: 'parent-1',
+      account: accountId,
+      amount: -1000,
+      date: '2026-01-15',
+      notes: 'Food',
+      is_child: true,
+      sort_order: -1,
+    });
+    await db.insertTransaction({
+      id: 'child-2',
+      parent_id: 'parent-1',
+      account: accountId,
+      amount: -2000,
+      date: '2026-01-15',
+      is_child: true,
+      sort_order: -2,
+    });
+    await insertTransaction('Not split', '2026-01-14');
+
+    const rows = parseCsv(await exportQueryToCSV(q('transactions')));
+
+    expect(
+      rows.map(({ Notes, Amount, Split_Amount }) => [
+        Notes,
+        Amount,
+        Split_Amount,
+      ]),
+    ).toEqual([
+      ['(SPLIT INTO 2) Groceries', '0', '-30'],
+      ['(SPLIT 1 OF 2) Food', '-10', '0'],
+      ['(SPLIT 2 OF 2) ', '-20', '0'],
+      ['Not split', '-25', '0'],
+    ]);
+  });
+
   it('can be imported back without corrupting the first column', async () => {
     await insertTransaction('Optométriste');
     const directory = await mkdtemp(join(tmpdir(), 'actual-csv-export-'));
