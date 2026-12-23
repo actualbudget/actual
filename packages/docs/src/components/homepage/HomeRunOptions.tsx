@@ -11,13 +11,13 @@ type RunOption = {
   action: {
     label: string;
     to: string;
-    isPrimary?: boolean;
     isExternal?: boolean;
   };
 };
 
-// Actual is an app you install, and a sync server is something you can add to
-// it. Each group says once what all of its options give you, so an option
+// Actual comes as a desktop app and as a web app, and the page treats them as
+// equals: neither group is the main one, so no button here is the primary
+// one. Each group says once what all of its options give you, so an option
 // only has to say how it differs from its neighbours.
 type RunGroup = {
   title: string;
@@ -28,21 +28,21 @@ type RunGroup = {
 
 const groups: RunGroup[] = [
   {
-    title: 'Install the app',
+    title: 'Desktop app',
     description:
-      'Your budget lives on your own device. It is free, and there is nothing else to set up.',
+      'A standalone app, with nothing else to set up. Your budget lives on that one device and does not sync with others on its own.',
     options: [
       {
-        name: 'Desktop app',
+        name: 'Free download',
         summary: 'For Windows, macOS and Linux.',
-        action: { label: 'Download Actual', to: '/download', isPrimary: true },
+        action: { label: 'Download Actual', to: '/download' },
       },
     ],
   },
   {
-    title: 'Add a sync server',
+    title: 'Web app and server',
     description:
-      'Optional. A server keeps your devices in sync, gives you Actual in any browser, including on your phone, and lets you use bank sync.',
+      'The most fully featured way to run Actual. Open it in any browser, including on your phone, and the server keeps your devices in sync and lets you use bank sync.',
     note: (
       <>
         The desktop app can also{' '}
@@ -76,7 +76,7 @@ const groups: RunGroup[] = [
 export function HomeRunOptions() {
   return (
     <section
-      id="run"
+      id="getting-started"
       className={`${styles.section} ${styles.run} ${styles.anchorTarget}`}
     >
       <div className={styles.shell}>
@@ -84,8 +84,8 @@ export function HomeRunOptions() {
           <h2 className={styles.introTitle}>Getting started</h2>
           <div className={styles.introBody}>
             <p>
-              Use the app, a server, or both. You can change your setup later
-              and keep your budget.
+              Use the desktop app, the web app, or both. You can switch between
+              them later without losing your budget.
             </p>
           </div>
         </div>
@@ -108,11 +108,7 @@ export function HomeRunOptions() {
                     <h4 className={styles.runOptionName}>{option.name}</h4>
                     <p className={styles.runOptionSummary}>{option.summary}</p>
                     <Link
-                      className={`${styles.button} ${
-                        option.action.isPrimary
-                          ? styles.buttonPrimary
-                          : styles.buttonSecondary
-                      }`}
+                      className={`${styles.button} ${styles.buttonSecondary}`}
                       to={option.action.to}
                     >
                       {option.action.label}

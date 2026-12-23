@@ -10,10 +10,10 @@ import { HomeShowcase } from '../components/homepage/HomeShowcase';
 export default function Home() {
   // The broken-link checker cannot see anchors in React pages, so the ones
   // that links point at are registered here: "features" from the navbar and
-  // "run" from the hero.
+  // "getting-started" from the hero.
   const brokenLinks = useBrokenLinks();
   brokenLinks.collectAnchor('features');
-  brokenLinks.collectAnchor('run');
+  brokenLinks.collectAnchor('getting-started');
 
   return (
     <Layout

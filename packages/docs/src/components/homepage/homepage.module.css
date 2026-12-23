@@ -98,10 +98,18 @@
   line-height: 1.6;
 }
 
-.heroNote {
+/* One line for each way of getting Actual, so neither comes first by weight. */
+.heroWays {
   margin: 1rem 0 0;
+  padding: 0;
   color: var(--site-muted);
   font-size: 0.9375rem;
+  line-height: 1.8;
+  list-style: none;
+}
+
+.heroWays li {
+  margin: 0;
 }
 
 .hero .shotFrame {
@@ -172,7 +180,8 @@
   background: var(--site-surface);
 }
 
-/* Two groups, the app and a sync server, each with its options beside it. */
+/* Two groups, the desktop app and the web app, each with its options beside
+   it. */
 .runGroups {
   margin-top: 2.5rem;
   border: 1px solid var(--site-border);
@@ -202,6 +211,7 @@
 .runGroupDescription {
   max-width: 26rem;
   margin: 0;
+  text-wrap: pretty;
 }
 
 .runGroupNote {

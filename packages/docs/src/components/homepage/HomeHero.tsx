@@ -16,11 +16,14 @@ export function HomeHero() {
           your bank.
         </p>
         <div className={styles.actions}>
+          {/* The main button favours neither way of getting Actual: it leads
+              to the section that sets the two side by side. */}
           <Link
             className={`${styles.button} ${styles.buttonPrimary}`}
-            to="/download"
+            to="#getting-started"
+            onClick={scrollSmoothlyOnce}
           >
-            Download Actual
+            Get started
           </Link>
           <Link
             className={`${styles.button} ${styles.buttonSecondary}`}
@@ -30,10 +33,19 @@ export function HomeHero() {
             <IconExternalLink />
           </Link>
         </div>
-        <p className={styles.heroNote}>
-          For Windows, macOS and Linux. There are{' '}
-          <Link to="#run">hosted and self-hosted options</Link> too.
-        </p>
+        <ul className={styles.heroWays}>
+          <li>
+            <strong>Desktop app</strong> for Windows, macOS and Linux:{' '}
+            <Link to="/download">download it for free</Link>.
+          </li>
+          <li>
+            <strong>Web app</strong> in any browser:{' '}
+            <Link to="https://www.pikapods.com/pods?run=actual">
+              set up on PikaPods in 2 minutes
+            </Link>
+            , or <Link to="/docs/install/">host it yourself</Link>.
+          </li>
+        </ul>
         <div className={styles.shotFrame}>
           <ThemedImage
             className={styles.shot}
@@ -52,4 +64,23 @@ export function HomeHero() {
       </div>
     </header>
   );
+}
+
+// Makes the jump that this click starts a smooth scroll, then puts instant
+// scrolling back. Leaving smooth scrolling on for the page would also animate
+// the jump to the top that the site makes on every change of page.
+function scrollSmoothlyOnce() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    return;
+  }
+
+  const root = document.documentElement;
+  root.style.scrollBehavior = 'smooth';
+  const restore = () => {
+    root.style.scrollBehavior = '';
+  };
+  window.addEventListener('scrollend', restore, { once: true });
+  // For browsers without the scrollend event, and for a click made when the
+  // section is already in place, so that nothing scrolls.
+  window.setTimeout(restore, 1500);
 }
