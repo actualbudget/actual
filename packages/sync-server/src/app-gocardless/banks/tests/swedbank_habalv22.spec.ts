@@ -85,6 +85,19 @@ describe('#normalizeTransaction', () => {
     });
   });
 
+  it('extracts pending foreign currency card transaction creditor name', () => {
+    expect(
+      SwedbankHabaLV22.normalizeTransaction(
+        {
+          ...pendingCardTransaction,
+          remittanceInformationUnstructured:
+            'PIRKUMS 424242******4242 28.10.24 13:37 10.24 USD VALŪTAS KURSS 1.084746, KONVERTĀCIJAS MAKSA 0.19 EUR (111111) SOME CREDITOR NAME',
+        },
+        false,
+      )?.payeeName,
+    ).toEqual('Some Creditor Name');
+  });
+
   it('ignores card text that is not at the start of a segment', () => {
     const normalized = SwedbankHabaLV22.normalizeTransaction(
       {

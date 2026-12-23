@@ -24,7 +24,7 @@ export default {
     if (cardText) {
       if (!booked && !transaction.creditorName) {
         const creditorNameMatch = cardText.match(
-          /^PIRKUMS [\d*]+ \d{2}\.\d{2}\.(?:\d{2} \d{2}:\d{2}|\d{4}) [\d.]+ \w{3} \(\d+\) (.+)/,
+          /^PIRKUMS [\d*]+ \d{2}\.\d{2}\.(?:\d{2} \d{2}:\d{2}|\d{4}) [\d.]+ \w{3}\b.*? \(\d+\) (.+)/,
         );
 
         if (creditorNameMatch) {
