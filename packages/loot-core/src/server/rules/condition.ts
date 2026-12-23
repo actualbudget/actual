@@ -33,6 +33,19 @@ function hasTag(note: string, tag: string): boolean {
   return new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`).test(note);
 }
 
+function lowercaseRegex(pattern: string) {
+  // Keep \B \D \S \W as written (lowercase flips them); another escaped A-Z is a
+  // literal letter, written as \xHH so an unfinished escape before it (\x, \u, \c) cannot absorb it
+  return pattern.replace(/\\.|[^\\]+/g, part => {
+    if (/^\\[BDSW]$/.test(part)) {
+      return part;
+    }
+    return /^\\[A-Z]$/.test(part)
+      ? '\\x' + part[1].toLowerCase().charCodeAt(0).toString(16)
+      : part.toLowerCase();
+  });
+}
+
 export const CONDITION_TYPES = {
   date: {
     ops: ['is', 'isapprox', 'isbetween', 'gt', 'gte', 'lt', 'lte'],
@@ -105,6 +118,9 @@ export const CONDITION_TYPES = {
         );
         return value;
       }
+      if (op === 'matches' && typeof value === 'string') {
+        return lowercaseRegex(value);
+      }
       return value;
     },
   },
@@ -160,16 +176,7 @@ export const CONDITION_TYPES = {
       }
 
       if (op === 'matches') {
-        // Keep \B \D \S \W as written (lowercase flips them); another escaped A-Z is a
-        // literal letter, written as \xHH so an unfinished escape before it (\x, \u, \c) cannot absorb it
-        return value.replace(/\\.|[^\\]+/g, part => {
-          if (/^\\[BDSW]$/.test(part)) {
-            return part;
-          }
-          return /^\\[A-Z]$/.test(part)
-            ? '\\x' + part[1].toLowerCase().charCodeAt(0).toString(16)
-            : part.toLowerCase();
-        });
+        return lowercaseRegex(value);
       }
 
       return value.toLowerCase();

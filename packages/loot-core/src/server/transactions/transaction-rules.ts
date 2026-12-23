@@ -868,7 +868,9 @@ export function conditionsToAQL(
       case 'matches':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a regex match
-        return apply(type === 'id' ? field + '.name' : field, '$regexp', value);
+        return type === 'id'
+          ? { [field + '.name']: { $transform: '$lower', $regexp: value } }
+          : apply(field, '$regexp', value);
       case 'doesNotContain':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a string match

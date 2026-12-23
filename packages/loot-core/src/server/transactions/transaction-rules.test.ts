@@ -1049,6 +1049,49 @@ describe('Transaction rules', () => {
       },
     );
 
+    test.each(['^Kroger$', '^KROGER$', 'kroger', '^\\K\\Broger$', '^\\S+$'])(
+      '"matches" on a payee ignores case for %s',
+      async value => {
+        const account = await db.insertAccount({ name: 'bank' });
+        for (const name of ['Kroger', 'Corner Shop']) {
+          const payee = await db.insertPayee({ name });
+          await db.insertTransaction({
+            id: name,
+            date: '2026-01-01',
+            account,
+            payee,
+            amount: 100,
+          });
+        }
+
+        const transactions = await getMatchingTransactions([
+          { field: 'payee', op: 'matches', value },
+        ]);
+        expect(transactions.map(t => t.id)).toEqual(['Kroger']);
+      },
+    );
+
+    test.each(['account', 'category'])(
+      '"matches" on %s ignores case',
+      async field => {
+        const group = await db.insertCategoryGroup({ name: 'group' });
+        for (const name of ['Kroger', 'Corner Shop']) {
+          await db.insertTransaction({
+            id: name,
+            date: '2026-01-01',
+            account: await db.insertAccount({ name }),
+            category: await db.insertCategory({ name, cat_group: group }),
+            amount: 100,
+          });
+        }
+
+        const transactions = await getMatchingTransactions([
+          { field, op: 'matches', value: '^KROGER$' },
+        ]);
+        expect(transactions.map(t => t.id)).toEqual(['Kroger']);
+      },
+    );
+
     test('"contains" on a payee matches the name as plain text', async () => {
       const account = await db.insertAccount({ name: 'bank' });
       for (const [i, name] of ['50% club', '500 club'].entries()) {
