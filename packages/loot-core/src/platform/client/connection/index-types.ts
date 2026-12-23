@@ -21,6 +21,38 @@ export type ConnectionError = {
 );
 
 /**
+ * A message from the backend: the reply to a `send`, or an event it pushes.
+ * Messages cross a worker or IPC boundary, so they are not checked at runtime.
+ */
+export type BackendMessage =
+  | {
+      type: 'reply';
+      id: string;
+      result?: unknown;
+      mutated?: boolean;
+      undoTag?: string;
+      // api/* failures arrive as a reply carrying `error`
+      error?: unknown;
+    }
+  | { type: 'error'; id: string; error: unknown }
+  | { type: 'push'; name: string; args?: unknown }
+  // Sent when the backend could not start; the whole message is passed on as
+  // the rejection reason
+  | { type: 'app-init-failure' };
+
+/**
+ * Settles the promise of a pending `send`. Method syntax, so the typed
+ * `resolve` of each `send` promise can be stored.
+ */
+export type ReplyHandler = {
+  resolve(result: unknown): void;
+  reject(error: unknown): void;
+};
+
+/** A `listen` callback, stored for any event with its payload unchecked. */
+export type PushListener = (args: unknown) => unknown;
+
+/**
  * Send a command to the browser server.
  *
  * @param name The name of the command to be executed by the browser server.
