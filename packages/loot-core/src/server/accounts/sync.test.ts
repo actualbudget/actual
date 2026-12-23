@@ -1696,6 +1696,79 @@ describe('First sync with repeated imported identities', () => {
     expect(all.reduce((total, t) => total + t.amount, 0)).toBe(-20000);
   });
 
+  test('a transaction with a NULL starting_balance_flag remains fuzzy-matchable', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'null-flag',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+    });
+    // The column is nullable and every read path treats a NULL flag as
+    // an ordinary transaction, so such a row must stay eligible for
+    // fuzzy matching; only flag = 1 marks the opening entry.
+    db.runQuery(
+      'UPDATE transactions SET starting_balance_flag = NULL WHERE id = ?',
+      ['null-flag'],
+    );
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'OBS-NULL-FLAG',
+          transactionAmount: { amount: '-10.00' },
+          date: '2024-04-05',
+          payeeName: 'Merchant',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'null-flag')?.imported_id).toBe(
+      'OBS-NULL-FLAG',
+    );
+  });
+
+  test('a transaction with a NULL starting_balance_flag remains fuzzy-matchable with strict ID checking', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'null-flag',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+    });
+    db.runQuery(
+      'UPDATE transactions SET starting_balance_flag = NULL WHERE id = ?',
+      ['null-flag'],
+    );
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'OBS-NULL-FLAG',
+          transactionAmount: { amount: '-10.00' },
+          date: '2024-04-05',
+          payeeName: 'Merchant',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: true },
+    );
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'null-flag')?.imported_id).toBe(
+      'OBS-NULL-FLAG',
+    );
+  });
+
   test('enableBanking derives the opening balance from the first observation only', async () => {
     vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
     vi.mocked(asyncStorage.multiGet).mockResolvedValue({
