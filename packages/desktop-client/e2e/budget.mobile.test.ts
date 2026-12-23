@@ -420,6 +420,9 @@ budgetTypes.forEach(budgetType => {
         await budgetPage.getButtonForBudgeted(categoryName);
 
       await expect(budgetedButton).toHaveText(amountToCurrency(budgetAmount));
+      // Closing the menu scrolls to the refocused row, which only sometimes
+      // hides the navbar; scrolling back up always shows it.
+      await budgetPage.scrollToTop();
       await expect(page).toMatchThemeScreenshots();
     });
 
