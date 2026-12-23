@@ -447,5 +447,88 @@ describe('Import transactions', () => {
         'ID-2',
       ]);
     });
+
+    it('does not treat a tombstoned first observation as the owner', () => {
+      // The server never claims a tombstoned observation, so the second
+      // row is the owning observation; it is selected, so the identity
+      // is not deselected even though the tombstoned row is.
+      const transactions = [
+        row({
+          trx_id: 't1',
+          imported_id: 'ID-1',
+          tombstone: true,
+          selected: false,
+        }),
+        row({ trx_id: 'a1', imported_id: 'ID-1' }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
+    });
+
+    it('reports the identity when the observation after a tombstoned row is deselected', () => {
+      const transactions = [
+        row({
+          trx_id: 't1',
+          imported_id: 'ID-1',
+          tombstone: true,
+          selected: false,
+        }),
+        row({ trx_id: 'a1', imported_id: 'ID-1', selected: false }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect([...getDeselectedOwnerImportedIds(transactions)]).toEqual([
+        'ID-1',
+      ]);
+    });
+
+    it('never reports an identity whose observations are all tombstoned', () => {
+      const transactions = [
+        row({
+          trx_id: 't1',
+          imported_id: 'ID-1',
+          tombstone: true,
+          selected: false,
+        }),
+        row({
+          trx_id: 't2',
+          imported_id: 'ID-1',
+          tombstone: true,
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
+    });
+
+    it('still reports a deselected owner when a later observation is tombstoned', () => {
+      const transactions = [
+        row({ trx_id: 'a1', imported_id: 'ID-1', selected: false }),
+        row({
+          trx_id: 't1',
+          imported_id: 'ID-1',
+          tombstone: true,
+          selected: false,
+        }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect([...getDeselectedOwnerImportedIds(transactions)]).toEqual([
+        'ID-1',
+      ]);
+    });
   });
 });

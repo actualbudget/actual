@@ -50,8 +50,17 @@ const accountMocks = vi.hoisted(() => ({
       opts?.onSuccess?.([]);
     },
   ),
-  importMutate:
-    vi.fn<(args: { transactions: { imported_id?: string }[] }) => void>(),
+  importMutate: vi.fn<
+    (args: {
+      reconcile?: boolean;
+      transactions: {
+        imported_id?: string;
+        notes?: string | null;
+        forceAddTransaction?: boolean;
+        skipTransaction?: boolean;
+      }[];
+    }) => void
+  >(),
 }));
 
 vi.mock('#accounts', () => ({
@@ -360,6 +369,411 @@ describe('ImportTransactionsModal', () => {
     expect(payload.transactions.map(trans => trans.imported_id)).toEqual([
       'BANK-002',
     ]);
+  });
+
+  it('keeps later repeats of a deselected identity when a repeat is explicitly selected', async () => {
+    // Three observations of BANK-001 and one of BANK-002. The user
+    // deselects the owning BANK-001 observation but explicitly selects
+    // its first repeat, which then replaces the owner via force-add.
+    // The second repeat only carries notes and must stay in the
+    // payload so it can merge into the replacement entry.
+    vi.mocked(send).mockResolvedValue({
+      errors: [],
+      transactions: [
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: 'Statement note for BANK-001',
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Bakery Beta',
+          imported_payee: 'Bakery Beta',
+          amount: -25,
+          imported_id: 'BANK-002',
+          notes: null,
+        },
+      ],
+    });
+
+    // The preview classifies the repeated BANK-001 observations as ignored.
+    accountMocks.previewMutate.mockImplementation((args, opts) => {
+      const seen = new Set<string>();
+      opts?.onSuccess?.(
+        args.transactions.map(trans => {
+          const importedId = trans.imported_id;
+          const isRepeat =
+            typeof importedId === 'string' &&
+            importedId !== '' &&
+            seen.has(importedId);
+          if (typeof importedId === 'string' && importedId !== '') {
+            seen.add(importedId);
+          }
+          return {
+            transaction: { trx_id: trans.trx_id },
+            ...(isRepeat ? { ignored: true } : {}),
+          };
+        }),
+      );
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="test.ofx"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    // Rows: header, owning BANK-001 observation, its two ignored
+    // repeats, BANK-002.
+    await screen.findByText('Bakery Beta');
+    const rows = screen.getAllByTestId('row');
+    expect(rows).toHaveLength(5);
+    const ownerCheckbox = within(rows[1]).getByRole('checkbox');
+    const replacementCheckbox = within(rows[2]).getByRole('checkbox');
+    const repeatCheckbox = within(rows[3]).getByRole('checkbox');
+    expect(ownerCheckbox).toBeChecked();
+    expect(replacementCheckbox).not.toBeChecked();
+    expect(repeatCheckbox).not.toBeChecked();
+
+    // Deselect the owning observation; explicitly select the first repeat.
+    await userEvent.click(ownerCheckbox);
+    await userEvent.click(replacementCheckbox);
+    expect(ownerCheckbox).not.toBeChecked();
+    expect(replacementCheckbox).toBeChecked();
+
+    const importButton = await screen.findByRole('button', {
+      name: 'Import 2 transactions',
+    });
+    await userEvent.click(importButton);
+
+    await waitFor(() => {
+      expect(accountMocks.importMutate).toHaveBeenCalledTimes(1);
+    });
+    const payload = accountMocks.importMutate.mock.calls[0][0];
+    expect(payload.transactions.map(trans => trans.imported_id)).toEqual([
+      'BANK-001',
+      'BANK-001',
+      'BANK-002',
+    ]);
+    // The explicitly selected repeat replaces the deselected owner and
+    // is force-added...
+    expect(payload.transactions[0].forceAddTransaction).toBe(true);
+    // ...while the later repeat stays in the payload without force-add
+    // so its notes can merge into the replacement entry.
+    expect(payload.transactions[1].forceAddTransaction).toBeUndefined();
+    expect(payload.transactions[1].notes).toBe('Statement note for BANK-001');
+  });
+
+  it('keeps a repeat ahead of the explicitly selected repeat out of the payload', async () => {
+    // Same shape as the previous test, but the notes-carrying repeat
+    // comes before the explicitly selected repeat in the payload
+    // order. It stays skipped: sent ahead of the replacement, the
+    // server would claim the identity for it and insert it as its own
+    // entry instead of merging it into the replacement.
+    vi.mocked(send).mockResolvedValue({
+      errors: [],
+      transactions: [
+        {
+          date: '2026-12-12',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-11',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: 'Statement note for BANK-001',
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Bakery Beta',
+          imported_payee: 'Bakery Beta',
+          amount: -25,
+          imported_id: 'BANK-002',
+          notes: null,
+        },
+      ],
+    });
+
+    // The preview classifies the repeated BANK-001 observations as ignored.
+    accountMocks.previewMutate.mockImplementation((args, opts) => {
+      const seen = new Set<string>();
+      opts?.onSuccess?.(
+        args.transactions.map(trans => {
+          const importedId = trans.imported_id;
+          const isRepeat =
+            typeof importedId === 'string' &&
+            importedId !== '' &&
+            seen.has(importedId);
+          if (typeof importedId === 'string' && importedId !== '') {
+            seen.add(importedId);
+          }
+          return {
+            transaction: { trx_id: trans.trx_id },
+            ...(isRepeat ? { ignored: true } : {}),
+          };
+        }),
+      );
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="test.ofx"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    // Rows: header, owning BANK-001 observation (newest), its two
+    // ignored repeats (notes-carrying first), BANK-002.
+    await screen.findByText('Bakery Beta');
+    const rows = screen.getAllByTestId('row');
+    expect(rows).toHaveLength(5);
+    const ownerCheckbox = within(rows[1]).getByRole('checkbox');
+    const earlyRepeatCheckbox = within(rows[2]).getByRole('checkbox');
+    const replacementCheckbox = within(rows[3]).getByRole('checkbox');
+    expect(ownerCheckbox).toBeChecked();
+    expect(earlyRepeatCheckbox).not.toBeChecked();
+    expect(replacementCheckbox).not.toBeChecked();
+
+    // Deselect the owning observation; explicitly select the last repeat.
+    await userEvent.click(ownerCheckbox);
+    await userEvent.click(replacementCheckbox);
+    expect(replacementCheckbox).toBeChecked();
+
+    const importButton = await screen.findByRole('button', {
+      name: 'Import 2 transactions',
+    });
+    await userEvent.click(importButton);
+
+    await waitFor(() => {
+      expect(accountMocks.importMutate).toHaveBeenCalledTimes(1);
+    });
+    const payload = accountMocks.importMutate.mock.calls[0][0];
+    // Only the explicitly selected repeat is sent for BANK-001 (with
+    // force-add); the earlier repeat stays out of the payload.
+    expect(payload.transactions.map(trans => trans.imported_id)).toEqual([
+      'BANK-001',
+      'BANK-002',
+    ]);
+    expect(payload.transactions[0].forceAddTransaction).toBe(true);
+    expect(payload.transactions[0].notes).toBeNull();
+  });
+
+  it('does not import a differing repeat of a deselected identity', async () => {
+    // Two observations of BANK-001 whose payloads differ (payee and
+    // amount). The deselection guard is identity-based: the repeat is
+    // dropped with its deselected owner even though it is not a copy
+    // of the owner's row.
+    vi.mocked(send).mockResolvedValue({
+      errors: [],
+      transactions: [
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-09',
+          payee_name: 'Corner Cafe',
+          imported_payee: 'Corner Cafe',
+          amount: -140,
+          imported_id: 'BANK-001',
+          notes: 'Repeat with a different payee and amount',
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Bakery Beta',
+          imported_payee: 'Bakery Beta',
+          amount: -25,
+          imported_id: 'BANK-002',
+          notes: null,
+        },
+      ],
+    });
+
+    // The preview classifies the repeated BANK-001 observation as ignored.
+    accountMocks.previewMutate.mockImplementation((args, opts) => {
+      opts?.onSuccess?.(
+        args.transactions.map(trans => ({
+          transaction: { trx_id: trans.trx_id },
+          ...(trans.imported_id === 'BANK-001' && trans.notes
+            ? { ignored: true }
+            : {}),
+        })),
+      );
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="test.ofx"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    // Rows: header, owning BANK-001 observation, BANK-002, and the
+    // ignored repeat. (Preview order is newest first; the repeat is
+    // dated earlier than its owner, so the owner leads the identity.)
+    await screen.findByText('Bakery Beta');
+    const rows = screen.getAllByTestId('row');
+    expect(rows).toHaveLength(4);
+    const repeatRow = rows.find(
+      row => within(row).queryByText('Corner Cafe') != null,
+    );
+    const ownerRow = rows.find(
+      row =>
+        row !== repeatRow &&
+        within(row).queryByText('Restaurant Alpha') != null,
+    );
+    if (!repeatRow || !ownerRow) {
+      throw new Error('expected preview rows were not rendered');
+    }
+    const ownerCheckbox = within(ownerRow).getByRole('checkbox');
+    expect(ownerCheckbox).toBeChecked();
+
+    // Deselect the owning observation; the button now counts only BANK-002.
+    await userEvent.click(ownerCheckbox);
+    const importButton = await screen.findByRole('button', {
+      name: 'Import 1 transactions',
+    });
+    await userEvent.click(importButton);
+
+    await waitFor(() => {
+      expect(accountMocks.importMutate).toHaveBeenCalledTimes(1);
+    });
+    const payload = accountMocks.importMutate.mock.calls[0][0];
+    expect(payload.transactions.map(trans => trans.imported_id)).toEqual([
+      'BANK-002',
+    ]);
+  });
+
+  it('sends every observation of a repeated identity when reconciliation is disabled', async () => {
+    // With reconciliation disabled there is no per-row selection: the
+    // deselection guard does not apply and every observation is sent
+    // plainly, in order, for the server to claim and merge.
+    vi.mocked(send).mockResolvedValue({
+      errors: [],
+      transactions: [
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: 'Statement note for BANK-001',
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Bakery Beta',
+          imported_payee: 'Bakery Beta',
+          amount: -25,
+          imported_id: 'BANK-002',
+          notes: null,
+        },
+      ],
+    });
+
+    // The preview classifies the repeated BANK-001 observation as ignored.
+    accountMocks.previewMutate.mockImplementation((args, opts) => {
+      opts?.onSuccess?.(
+        args.transactions.map(trans => ({
+          transaction: { trx_id: trans.trx_id },
+          ...(trans.imported_id === 'BANK-001' && trans.notes
+            ? { ignored: true }
+            : {}),
+        })),
+      );
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="test.ofx"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    await screen.findByText('Bakery Beta');
+    // Turn off "Merge with existing transactions" (reconciliation).
+    await userEvent.click(
+      screen.getByLabelText('Merge with existing transactions'),
+    );
+
+    const importButton = await screen.findByRole('button', {
+      name: /Import \d+ transactions/,
+    });
+    await userEvent.click(importButton);
+
+    await waitFor(() => {
+      expect(accountMocks.importMutate).toHaveBeenCalledTimes(1);
+    });
+    const payload = accountMocks.importMutate.mock.calls[0][0];
+    expect(payload.reconcile).toBe(false);
+    expect(payload.transactions.map(trans => trans.imported_id)).toEqual([
+      'BANK-001',
+      'BANK-001',
+      'BANK-002',
+    ]);
+    // No observation is force-added or skipped: repeats are left for
+    // the server to claim and merge.
+    for (const trans of payload.transactions) {
+      expect(trans.forceAddTransaction).toBeUndefined();
+      expect(trans.skipTransaction).toBeUndefined();
+    }
   });
 
   describe('shouldPreserveImportSettingsForParse', () => {
