@@ -1,4 +1,9 @@
-import { filterByStartDate, parseCategoryFields, parseDate } from './utils';
+import {
+  filterByStartDate,
+  getDeselectedOwnerImportedIds,
+  parseCategoryFields,
+  parseDate,
+} from './utils';
 import type { ImportTransaction } from './utils';
 
 describe('Import transactions', () => {
@@ -303,6 +308,144 @@ describe('Import transactions', () => {
       expect(
         parseCategoryFields({ category: 'Missing category' }, categories),
       ).toBeNull();
+    });
+  });
+
+  describe('getDeselectedOwnerImportedIds', () => {
+    const row = (
+      overrides: Partial<ImportTransaction> &
+        Record<string, string | number | boolean>,
+    ): ImportTransaction =>
+      ({
+        trx_id: 'trx',
+        existing: false,
+        ignored: false,
+        selected: true,
+        selected_merge: false,
+        amount: -100,
+        inflow: 0,
+        outflow: 100,
+        inOut: '',
+        ...overrides,
+      }) as ImportTransaction;
+
+    it('reports an identity whose owning observation was deselected', () => {
+      const transactions = [
+        row({ trx_id: 'a1', imported_id: 'ID-1', selected: false }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+        row({ trx_id: 'b1', imported_id: 'ID-2' }),
+      ];
+      expect([...getDeselectedOwnerImportedIds(transactions)]).toEqual([
+        'ID-1',
+      ]);
+    });
+
+    it('does not report an identity whose owning observation is selected', () => {
+      const transactions = [
+        row({ trx_id: 'a1', imported_id: 'ID-1' }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
+    });
+
+    it('does not report an identity whose owning observation is ignored but retained', () => {
+      // An ignored owning observation (e.g. an unchanged match) stays in
+      // the payload, so its repeat keeps its preview behaviour.
+      const transactions = [
+        row({
+          trx_id: 'a1',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
+    });
+
+    it('does not report an identity whose owning observation matched an existing transaction', () => {
+      // An unselected existing match is still sent with skipTransaction,
+      // so the identity is not dropped from the payload.
+      const transactions = [
+        row({
+          trx_id: 'a1',
+          imported_id: 'ID-1',
+          existing: true,
+          selected: false,
+        }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+      ];
+      expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
+    });
+
+    it('only the first observation of an identity decides', () => {
+      const transactions = [
+        row({ trx_id: 'a1', imported_id: 'ID-1' }),
+        row({ trx_id: 'a2', imported_id: 'ID-1', selected: false }),
+      ];
+      expect(getDeselectedOwnerImportedIds(transactions).size).toBe(0);
+    });
+
+    it('ignores matched-transaction rows and rows without an imported id', () => {
+      const transactions = [
+        row({
+          trx_id: 'a1',
+          imported_id: 'ID-1',
+          selected: false,
+          isMatchedTransaction: true,
+        }),
+        row({ trx_id: 'a2', imported_id: 'ID-1', selected: false }),
+        row({ trx_id: 'c1', selected: false }),
+      ];
+      // The matched row is not a file observation; the first real
+      // observation of ID-1 is a2, which was deselected.
+      expect([...getDeselectedOwnerImportedIds(transactions)]).toEqual([
+        'ID-1',
+      ]);
+    });
+
+    it('reports each deselected identity independently', () => {
+      const transactions = [
+        row({ trx_id: 'a1', imported_id: 'ID-1', selected: false }),
+        row({
+          trx_id: 'a2',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+        row({
+          trx_id: 'a3',
+          imported_id: 'ID-1',
+          ignored: true,
+          selected: false,
+        }),
+        row({ trx_id: 'b1', imported_id: 'ID-2', selected: false }),
+        row({ trx_id: 'c1', imported_id: 'ID-3' }),
+      ];
+      expect([...getDeselectedOwnerImportedIds(transactions)].sort()).toEqual([
+        'ID-1',
+        'ID-2',
+      ]);
     });
   });
 });
