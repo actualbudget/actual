@@ -371,6 +371,117 @@ describe('ImportTransactionsModal', () => {
     ]);
   });
 
+  it('does not import a repeat whose existing matched owner was deselected', async () => {
+    // Two identical observations of BANK-001 and one of BANK-002. The
+    // first BANK-001 observation matches a manually entered transaction
+    // (it would update that entry, so the preview returns it as the
+    // existing owner); the second changes nothing further and is the
+    // ignored repeat. Deselecting the existing owner must suppress the
+    // repeat just as deselecting a new owner does: the owner itself is
+    // still submitted with skipTransaction for matching stability, but
+    // a skipped transaction does not claim BANK-001 on the server, so
+    // a submitted repeat would claim it and be inserted as a duplicate
+    // of the manual entry.
+    vi.mocked(send).mockResolvedValue({
+      errors: [],
+      transactions: [
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Restaurant Alpha',
+          imported_payee: 'Restaurant Alpha',
+          amount: -100,
+          imported_id: 'BANK-001',
+          notes: null,
+        },
+        {
+          date: '2026-12-10',
+          payee_name: 'Bakery Beta',
+          imported_payee: 'Bakery Beta',
+          amount: -25,
+          imported_id: 'BANK-002',
+          notes: null,
+        },
+      ],
+    });
+
+    accountMocks.previewMutate.mockImplementation((args, opts) => {
+      let bank001Seen = false;
+      opts?.onSuccess?.(
+        args.transactions.map(trans => {
+          if (trans.imported_id === 'BANK-001') {
+            if (!bank001Seen) {
+              bank001Seen = true;
+              return {
+                transaction: { trx_id: trans.trx_id },
+                existing: {
+                  date: '2026-12-10',
+                  payee: 'payee-alpha',
+                  imported_payee: 'Restaurant Alpha',
+                  amount: -10000,
+                  notes: null,
+                  cleared: false,
+                },
+              };
+            }
+            return {
+              transaction: { trx_id: trans.trx_id },
+              ignored: true,
+            };
+          }
+          return { transaction: { trx_id: trans.trx_id } };
+        }),
+      );
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="test.ofx"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    // Rows: header, owning BANK-001 observation, its matched existing
+    // transaction, the ignored repeat, BANK-002.
+    await screen.findByText('Bakery Beta');
+    const rows = screen.getAllByTestId('row');
+    expect(rows).toHaveLength(5);
+    const ownerCheckbox = within(rows[1]).getByRole('checkbox');
+    expect(ownerCheckbox).toBeChecked();
+
+    // The existing owner's checkbox cycles merge -> force-add ->
+    // deselected; two clicks reach the deselected state.
+    await userEvent.click(ownerCheckbox);
+    await userEvent.click(ownerCheckbox);
+    expect(ownerCheckbox).not.toBeChecked();
+
+    const importButton = await screen.findByRole('button', {
+      name: 'Import 1 transactions',
+    });
+    await userEvent.click(importButton);
+
+    await waitFor(() => {
+      expect(accountMocks.importMutate).toHaveBeenCalledTimes(1);
+    });
+    const payload = accountMocks.importMutate.mock.calls[0][0];
+    // The deselected existing owner is submitted with skipTransaction
+    // (matching stability); its repeat is not submitted at all.
+    expect(payload.transactions).toHaveLength(2);
+    expect(payload.transactions[0].imported_id).toBe('BANK-001');
+    expect(payload.transactions[0].skipTransaction).toBe(true);
+    expect(payload.transactions[1].imported_id).toBe('BANK-002');
+  });
+
   it('keeps later repeats of a deselected identity when a repeat is explicitly selected', async () => {
     // Three observations of BANK-001 and one of BANK-002. The user
     // deselects the owning BANK-001 observation but explicitly selects
@@ -692,9 +803,11 @@ describe('ImportTransactionsModal', () => {
   });
 
   it('sends every observation of a repeated identity when reconciliation is disabled', async () => {
-    // With reconciliation disabled there is no per-row selection: the
-    // deselection guard does not apply and every observation is sent
-    // plainly, in order, for the server to claim and merge.
+    // With reconciliation disabled there is no per-row selection and
+    // no claiming or merging: the deselection guard does not apply and
+    // every observation is sent plainly, in order, to
+    // api/transactions-add, which inserts each one as its own
+    // transaction.
     vi.mocked(send).mockResolvedValue({
       errors: [],
       transactions: [
@@ -768,8 +881,8 @@ describe('ImportTransactionsModal', () => {
       'BANK-001',
       'BANK-002',
     ]);
-    // No observation is force-added or skipped: repeats are left for
-    // the server to claim and merge.
+    // No observation is force-added or skipped: each one is inserted
+    // as sent, as its own transaction.
     for (const trans of payload.transactions) {
       expect(trans.forceAddTransaction).toBeUndefined();
       expect(trans.skipTransaction).toBeUndefined();
