@@ -1799,8 +1799,9 @@ describe('Transactions', () => {
     expect(row).toHaveAttribute('draggable', 'true');
 
     const user = userEvent.setup();
-    await user.pointer({ keys: '[MouseRight]', target: balance });
+    await user.pointer({ keys: '[MouseRight>]', target: balance });
     expect(row).toHaveAttribute('draggable', 'true');
+    await user.pointer({ keys: '[/MouseRight]', target: balance });
 
     await user.pointer({ keys: '[MouseLeft>]', target: balance });
     expect(row).toHaveAttribute('draggable', 'false');
