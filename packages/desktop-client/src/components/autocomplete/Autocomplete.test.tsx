@@ -2,9 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
+import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import { TestProviders } from '#mocks';
-
-import { Autocomplete } from './Autocomplete';
 
 const suggestions = [
   { id: 'cell', name: 'Cell' },
