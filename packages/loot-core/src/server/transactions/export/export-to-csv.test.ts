@@ -161,6 +161,25 @@ describe('exportQueryToCSV', () => {
       sort_order: -2,
     });
     await insertTransaction('Not split', '2026-01-14');
+    await db.insertTransaction({
+      id: 'parent-2',
+      account: accountId,
+      amount: -500,
+      date: '2026-01-13',
+      notes: 'Pharmacy',
+      is_parent: true,
+      sort_order: 0,
+    });
+    await db.insertTransaction({
+      id: 'child-3',
+      parent_id: 'parent-2',
+      account: accountId,
+      amount: -500,
+      date: '2026-01-13',
+      notes: 'Vitamins',
+      is_child: true,
+      sort_order: -1,
+    });
 
     const rows = parseCsv(await exportQueryToCSV(q('transactions')));
 
@@ -175,6 +194,8 @@ describe('exportQueryToCSV', () => {
       ['(SPLIT 1 OF 2) Food', '-10', '0'],
       ['(SPLIT 2 OF 2) ', '-20', '0'],
       ['Not split', '-25', '0'],
+      ['(SPLIT INTO 1) Pharmacy', '0', '-5'],
+      ['(SPLIT 1 OF 1) Vitamins', '-5', '0'],
     ]);
   });
 
