@@ -201,6 +201,7 @@ export function TransactionList({
             dependencies={[
               selectedTransactions,
               locale,
+              dateFormat,
               onTransactionPress,
               runningBalances,
               showRunningBalances,
