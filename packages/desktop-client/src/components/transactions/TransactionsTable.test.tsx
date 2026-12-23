@@ -1118,11 +1118,11 @@ describe('Transactions', () => {
   });
 
   test('dropdown payee displays on new transaction with account list column', async () => {
-    const { container, updateProps, queryByTestId } = renderTransactions({
+    const { container, updateProps, getByTestId } = renderTransactions({
       currentAccountId: null,
     });
     updateProps({ isAdding: true });
-    expect(queryByTestId('new-transaction')).toBeTruthy();
+    expect(getByTestId('new-transaction')).toBeTruthy();
 
     await editNewField(container, 'payee');
 
@@ -1219,13 +1219,18 @@ describe('Transactions', () => {
   });
 
   test('adding a new transaction works', async () => {
-    const { queryByTestId, container, getTransactions, updateProps } =
-      renderTransactions();
+    const {
+      queryByTestId,
+      getByTestId,
+      container,
+      getTransactions,
+      updateProps,
+    } = renderTransactions();
 
     expect(getTransactions().length).toBe(5);
     expect(queryByTestId('new-transaction')).toBe(null);
     updateProps({ isAdding: true });
-    expect(queryByTestId('new-transaction')).toBeTruthy();
+    expect(getByTestId('new-transaction')).toBeTruthy();
 
     let input = queryNewField(container, 'date', 'input');
 
