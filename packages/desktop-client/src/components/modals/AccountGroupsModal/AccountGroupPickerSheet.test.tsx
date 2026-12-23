@@ -4,7 +4,7 @@ import type {
   AccountEntity,
   AccountGroupEntity,
 } from '@actual-app/core/types/models';
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { accountGroupQueries } from '#account-groups';
@@ -106,7 +106,7 @@ describe('AccountGroupPickerSheet', () => {
 
     expect(screen.queryByRole('button', { name: 'None' })).toBeNull();
 
-    await act(async () => resolveGroups?.(groups));
+    resolveGroups?.(groups);
 
     expect(
       await screen.findByRole('button', { name: 'Everyday' }),

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { generateCategory } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -33,13 +33,8 @@ describe('SidebarCategory context menu', () => {
     store = configureTestAppStore({ queryClient: createTestQueryClient() });
   });
 
-  async function renderRow(children: ReactNode) {
-    const result = render(
-      <TestProviders store={store}>{children}</TestProviders>,
-    );
-    // Flush the async notes query kicked off on mount
-    await act(() => Promise.resolve());
-    return result;
+  function renderRow(children: ReactNode) {
+    return render(<TestProviders store={store}>{children}</TestProviders>);
   }
 
   function contextMenuItemNames() {
@@ -53,7 +48,7 @@ describe('SidebarCategory context menu', () => {
   it('opens after the category has been renamed', async () => {
     const onSave = vi.fn();
 
-    const { rerender } = await renderRow(
+    const { rerender } = renderRow(
       <SidebarCategory
         innerRef={null}
         category={category}
@@ -114,7 +109,6 @@ describe('SidebarCategory context menu', () => {
         />
       </TestProviders>,
     );
-    await act(() => Promise.resolve());
 
     await userEvent.pointer({
       keys: '[MouseRight]',
