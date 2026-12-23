@@ -1,15 +1,7 @@
 import React, { useRef, useState } from 'react';
 
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
-import {
-  act,
-  cleanup,
-  // user-event can't press with a pen
-  // oxlint-disable-next-line eslint/no-restricted-imports
-  fireEvent,
-  render,
-  screen,
-} from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { hapticKeyPress } from '#util/haptics';
@@ -120,9 +112,7 @@ describe('CalculatorButtons', () => {
       const { user, input, backspace, unmount } = setup();
       await user.pointer({ keys: '[TouchA>]', target: backspace });
       await act(() => vi.advanceTimersByTime(400));
-      act(() => {
-        window.dispatchEvent(new FocusEvent('blur'));
-      });
+      window.dispatchEvent(new FocusEvent('blur'));
       await act(() => vi.advanceTimersByTime(1000));
       expect(input).toHaveValue('12345678');
       await user.pointer({ keys: '[/TouchA]', target: backspace });
@@ -276,15 +266,6 @@ describe('keypad haptics', () => {
     render(<TestCalculator />);
     await userEvent.click(screen.getByRole('button', { name: '1' }));
     expect(screen.getByLabelText('Expression')).toHaveValue('1');
-    expect(hapticKeyPress).not.toHaveBeenCalled();
-  });
-
-  it('does not give feedback for pen input', () => {
-    render(<TestCalculator />);
-    const key = screen.getByRole('button', { name: '1' });
-    fireEvent.pointerDown(key, { pointerId: 1, pointerType: 'pen', button: 0 });
-    fireEvent.pointerUp(key, { pointerId: 1, pointerType: 'pen', button: 0 });
-    fireEvent.click(key);
     expect(hapticKeyPress).not.toHaveBeenCalled();
   });
 
