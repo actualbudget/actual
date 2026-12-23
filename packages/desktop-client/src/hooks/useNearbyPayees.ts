@@ -15,10 +15,10 @@ export function useNearbyPayees({ enabled }: { enabled: boolean }) {
   // The position can change while the screen stays open, and the native
   // location request can fail transiently. Refresh the list when the app
   // comes back instead of keeping the first answer for the whole session.
+  // The promise is returned so the hook's overlap guard stays active until
+  // the refetch finishes.
   useOnVisible(
-    () => {
-      void queryClient.invalidateQueries({ queryKey: nearbyQuery.queryKey });
-    },
+    () => queryClient.invalidateQueries({ queryKey: nearbyQuery.queryKey }),
     { isEnabled: enabled },
   );
 

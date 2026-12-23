@@ -72,7 +72,8 @@ export const payeeQueries = {
       placeholderData: [],
       // The result depends on where the user is, so it must expire instead of
       // living for the whole session like the payee lists. One minute matches
-      // the cached position in the location service.
+      // the position cache in the location service, though the two timers
+      // start independently.
       staleTime: 60_000,
     }),
 };

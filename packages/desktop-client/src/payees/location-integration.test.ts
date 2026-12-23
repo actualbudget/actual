@@ -54,6 +54,37 @@ class FlakyGeolocationAdapter implements GeolocationAdapter {
   }
 }
 
+class DeferredGeolocationAdapter implements GeolocationAdapter {
+  private callCount = 0;
+  private readonly request: Promise<LocationCoordinates>;
+  private resolveRequest!: (position: LocationCoordinates) => void;
+  private rejectRequest!: (error: Error) => void;
+
+  constructor() {
+    this.request = new Promise<LocationCoordinates>((resolve, reject) => {
+      this.resolveRequest = resolve;
+      this.rejectRequest = reject;
+    });
+  }
+
+  getCurrentPosition(): Promise<LocationCoordinates> {
+    this.callCount++;
+    return this.request;
+  }
+
+  resolve(position: LocationCoordinates): void {
+    this.resolveRequest(position);
+  }
+
+  reject(error: Error): void {
+    this.rejectRequest(error);
+  }
+
+  getCallCount(): number {
+    return this.callCount;
+  }
+}
+
 class TestApiClient implements LocationApiClient {
   public saveLocationCalls: Array<{
     payeeId: string;
@@ -142,6 +173,41 @@ describe('LocationService Integration Tests', () => {
       expect(first).toEqual(defaultPosition);
       expect(second).toEqual(defaultPosition);
       expect(testGeolocation.getCallCount()).toBe(1);
+    });
+
+    it('shares one rejecting position request between concurrent callers', async () => {
+      const deferredGeolocation = new DeferredGeolocationAdapter();
+      const service = new LocationService(deferredGeolocation, testApiClient);
+
+      const first = service.getCurrentPosition();
+      const second = service.getCurrentPosition();
+      expect(deferredGeolocation.getCallCount()).toBe(1);
+
+      // Attach the settlement handlers before rejecting the shared request.
+      const settled = Promise.allSettled([first, second]);
+      deferredGeolocation.reject(new Error('Location timeout'));
+
+      const results = await settled;
+      expect(results).toEqual([
+        { status: 'rejected', reason: new Error('Location timeout') },
+        { status: 'rejected', reason: new Error('Location timeout') },
+      ]);
+      expect(deferredGeolocation.getCallCount()).toBe(1);
+    });
+
+    it('does not cache a position that arrives after reset()', async () => {
+      const deferredGeolocation = new DeferredGeolocationAdapter();
+      const service = new LocationService(deferredGeolocation, testApiClient);
+
+      const first = service.getCurrentPosition();
+      service.reset();
+      deferredGeolocation.resolve(defaultPosition);
+
+      await expect(first).resolves.toEqual(defaultPosition);
+
+      // The reset cache must not be repopulated by the late result.
+      await service.getCurrentPosition();
+      expect(deferredGeolocation.getCallCount()).toBe(2);
     });
   });
 

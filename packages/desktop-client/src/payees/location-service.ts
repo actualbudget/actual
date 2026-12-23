@@ -14,6 +14,7 @@ export class LocationService {
   private currentPosition: LocationCoordinates | null = null;
   private lastLocationTime: number = 0;
   private pendingPosition: Promise<LocationCoordinates> | null = null;
+  private generation = 0;
   private readonly CACHE_DURATION = 60000; // 1 minute cache
 
   constructor(
@@ -38,11 +39,16 @@ export class LocationService {
       return this.pendingPosition;
     }
 
+    // A caller that joins the request after reset() still receives its
+    // result, but the cache write is skipped so the reset is not undone.
+    const generation = this.generation;
     this.pendingPosition = this.geolocation
       .getCurrentPosition()
       .then(position => {
-        this.currentPosition = position;
-        this.lastLocationTime = Date.now();
+        if (generation === this.generation) {
+          this.currentPosition = position;
+          this.lastLocationTime = Date.now();
+        }
         return position;
       })
       .catch(error => {
@@ -105,6 +111,7 @@ export class LocationService {
    * Useful for testing or when you want to force a fresh location request
    */
   reset(): void {
+    this.generation++;
     this.currentPosition = null;
     this.lastLocationTime = 0;
   }
