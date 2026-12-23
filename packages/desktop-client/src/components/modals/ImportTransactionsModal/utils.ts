@@ -310,9 +310,11 @@ export function filterByStartDate(
  * only row whose deselection expresses "do not import this identity".
  * Only the first file row of each identity decides; rows shown for an
  * already-matched transaction (`isMatchedTransaction`) are not file
- * observations. An owning observation that is ignored or matched to an
- * existing transaction stays in the payload (as an update or with
- * `skipTransaction`), so its identity is not reported here.
+ * observations, and a tombstoned row never claims an identity on the
+ * server, so it cannot be the owning observation either. An owning
+ * observation that is ignored or matched to an existing transaction
+ * stays in the payload (as an update or with `skipTransaction`), so its
+ * identity is not reported here.
  */
 export function getDeselectedOwnerImportedIds(
   transactions: readonly ImportTransaction[],
@@ -320,7 +322,7 @@ export function getDeselectedOwnerImportedIds(
   const seen = new Set<string>();
   const deselected = new Set<string>();
   for (const trans of transactions) {
-    if (trans.isMatchedTransaction) {
+    if (trans.isMatchedTransaction || trans.tombstone) {
       continue;
     }
     const importedId = trans.imported_id;
