@@ -117,6 +117,21 @@ export class BudgetPage {
     return selectedMonth;
   }
 
+  async getSelectedMonths() {
+    return this.selectedMonthButton.evaluateAll(months =>
+      months.map(month => month.getAttribute('data-month') ?? ''),
+    );
+  }
+
+  async showMonths(count: number) {
+    await this.page
+      .getByTitle('Choose the number of months shown at a time')
+      .locator('svg')
+      .nth(count - 1)
+      .click();
+    await expect(this.selectedMonthButton).toHaveCount(count);
+  }
+
   async #waitForNewMonthToLoad({
     currentMonth,
     errorMessage,

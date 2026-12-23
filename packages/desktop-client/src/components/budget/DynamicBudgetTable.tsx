@@ -123,6 +123,28 @@ const DynamicBudgetTable = ({
     [_onMonthSelect, startMonth],
   );
   useHotkeys(
+    'shift+left',
+    () => {
+      _onMonthSelect(monthUtils.subMonths(startMonth, numMonths));
+    },
+    {
+      preventDefault: true,
+      scopes: ['app'],
+    },
+    [_onMonthSelect, startMonth, numMonths],
+  );
+  useHotkeys(
+    'shift+right',
+    () => {
+      _onMonthSelect(monthUtils.addMonths(startMonth, numMonths));
+    },
+    {
+      preventDefault: true,
+      scopes: ['app'],
+    },
+    [_onMonthSelect, startMonth, numMonths],
+  );
+  useHotkeys(
     '0',
     () => {
       _onMonthSelect(
