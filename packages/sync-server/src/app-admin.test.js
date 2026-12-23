@@ -373,6 +373,20 @@ describe('/admin', () => {
         expect(res.body.status).toBe('error');
         expect(res.body.reason).toBe('not-all-deleted');
       });
+
+      it.each([{}, { ids: 'not-an-array' }, { ids: [] }])(
+        'should return 400 when ids is missing, non-array, or empty (%j)',
+        async body => {
+          const res = await request(app)
+            .delete('/users')
+            .send(body)
+            .set('x-actual-token', sessionToken);
+
+          expect(res.statusCode).toEqual(400);
+          expect(res.body.status).toBe('error');
+          expect(res.body.reason).toBe('invalid-ids');
+        },
+      );
     });
 
     describe('DELETE /users before anyone has logged in through OpenID', () => {
@@ -560,6 +574,21 @@ describe('/admin', () => {
         expect(res.body.status).toBe('error');
         expect(res.body.reason).toBe('not-all-deleted');
       });
+
+      it.each([{}, { ids: 'not-an-array' }, { ids: [] }])(
+        'should return 400 when ids is missing, non-array, or empty (%j)',
+        async body => {
+          const res = await request(app)
+            .delete('/access')
+            .send(body)
+            .query({ fileId })
+            .set('x-actual-token', sessionToken);
+
+          expect(res.statusCode).toEqual(400);
+          expect(res.body.status).toBe('error');
+          expect(res.body.reason).toBe('invalid-ids');
+        },
+      );
     });
   });
 });
