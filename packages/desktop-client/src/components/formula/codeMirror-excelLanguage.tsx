@@ -44,20 +44,26 @@ import type {
   FormulaBadgeVariant,
 } from './formulaBadgeRanges';
 import {
+  accountReference,
   budgetQueryDimensions,
   getBudgetCategoryCompletionSection,
   getBudgetDimensionCompletionSection,
   getDynamicReportQueryCompletions,
   getFormulaCategoryForName,
-  getFormulaFunctionByName,
   getFormulaFunctionCategoryConfig,
+  getFormulaFunctionsForMode,
   getFunctionCompletions,
   getFunctionSignatureCompletionSection,
   getNamedVariableCompletions,
   getRuleFieldCompletions,
+  getVariableCompletionSection,
   sortFormulaCompletions,
 } from './formulaCatalog';
-import type { FormulaFunctionDef, FormulaMode } from './formulaCatalog';
+import type {
+  FormulaFunctionDef,
+  FormulaMode,
+  PlaygroundEditorOptions,
+} from './formulaCatalog';
 
 // Tooltip components using the same styles as Tooltip.tsx
 function FunctionTooltip({
@@ -564,7 +570,7 @@ const excelFormulaParser: StreamParser<{ inString: boolean }> = {
     }
 
     // Handle function names (uppercase letters followed by parenthesis)
-    if (stream.match(/^[A-Z_][A-Z0-9_]*/)) {
+    if (stream.match(/^[A-Z_][A-Z0-9_]*\b/)) {
       const word = stream.current();
       // Check if it's a function (next non-whitespace is '(')
       const pos = stream.pos;
@@ -596,13 +602,32 @@ const excelFormulaParser: StreamParser<{ inString: boolean }> = {
 };
 
 // Autocomplete extension
-export function excelFormulaAutocomplete(
+function excelFormulaAutocomplete(
   mode: FormulaMode,
+  functions: Record<string, FormulaFunctionDef>,
   queries?: Record<string, unknown>,
   variables?: Record<string, number | string>,
   categoryBadges?: Record<string, string>,
+  accounts?: Array<{ id: string; name: string }>,
+  namesBefore?: (prefix: string) => string[],
 ): Extension {
-  const functionCompletions = getFunctionCompletions(mode);
+  const accountCompletions: Completion[] = (accounts ?? []).map(
+    ({ id, name }) => {
+      const reference = accountReference({ name, id }, accounts ?? []);
+      return {
+        label: name,
+        detail: reference === name ? undefined : id,
+        type: 'constant',
+        info:
+          reference === name
+            ? t('Insert the account name {{name}}.', { name })
+            : t('Insert the account ID for {{name}}.', { name }),
+        apply: applyFormulaStringCompletion(reference),
+        boost: 20,
+      };
+    },
+  );
+  const functionCompletions = getFunctionCompletions(functions);
   const queryCompletions =
     mode === 'query' ? getDynamicReportQueryCompletions(queries) : [];
   const variableCompletions = getNamedVariableCompletions(variables);
@@ -638,11 +663,10 @@ export function excelFormulaAutocomplete(
           return null;
         }
 
-        const activeFunctionContext = getActiveFunctionArgumentContext(
-          context.state.doc.sliceString(0, context.pos),
-        );
+        const prefix = context.state.doc.sliceString(0, context.pos);
+        const activeFunctionContext = getActiveFunctionArgumentContext(prefix);
         const activeFunctionDefinition = activeFunctionContext
-          ? getFormulaFunctionByName(activeFunctionContext.name, mode)
+          ? functions[activeFunctionContext.name.toUpperCase()]
           : undefined;
         const activeFunctionSignatureCompletion =
           activeFunctionContext && activeFunctionDefinition
@@ -655,6 +679,12 @@ export function excelFormulaAutocomplete(
           mode === 'query' && activeFunctionContext?.name === 'BUDGET_QUERY';
 
         const baseSuggestions: Completion[] = [
+          ...(namesBefore?.(prefix).map(label => ({
+            label,
+            type: 'variable',
+            section: { name: getVariableCompletionSection(), rank: -1 },
+            boost: 20,
+          })) ?? []),
           ...variableCompletions,
           ...budgetDimensionCompletions,
           ...budgetCategoryCompletions,
@@ -665,6 +695,10 @@ export function excelFormulaAutocomplete(
 
         const contextualSuggestions: Completion[] = activeFunctionContext
           ? [
+              ...(activeFunctionContext.name === 'BALANCE_OF' &&
+              activeFunctionContext.argumentIndex === 0
+                ? accountCompletions
+                : []),
               ...(activeFunctionSignatureCompletion
                 ? [activeFunctionSignatureCompletion]
                 : []),
@@ -705,13 +739,16 @@ export function excelFormulaAutocomplete(
 }
 
 // Hover tooltip for documentation
-export function excelFormulaHover(mode: FormulaMode): Extension {
+function excelFormulaHover(
+  mode: FormulaMode,
+  functions: Record<string, FormulaFunctionDef>,
+): Extension {
   return hoverTooltip((view, pos) => {
     const word = view.state.wordAt(pos);
     if (!word) return null;
     const w = view.state.doc.sliceString(word.from, word.to);
     const upper = w.toUpperCase();
-    const funcDef = getFormulaFunctionByName(upper, mode);
+    const funcDef = functions[upper];
     if (funcDef) {
       return {
         pos: word.from,
@@ -1179,11 +1216,22 @@ export function excelFormulaExtension(
   variables?: Record<string, number | string>,
   onBadgeClick?: (details: FormulaBadgeClick) => void,
   categoryBadges?: Record<string, string>,
+  accounts?: Array<{ id: string; name: string }>,
+  playground?: PlaygroundEditorOptions,
 ): Extension[] {
+  const functions = getFormulaFunctionsForMode(mode, playground);
   return [
     excelFormulaLanguage,
-    excelFormulaAutocomplete(mode, queries, variables, categoryBadges),
-    excelFormulaHover(mode),
+    excelFormulaAutocomplete(
+      mode,
+      functions,
+      queries,
+      variables,
+      categoryBadges,
+      accounts,
+      playground?.namesBefore,
+    ),
+    excelFormulaHover(mode, functions),
     formulaBadgeExtension(
       mode,
       queries,
