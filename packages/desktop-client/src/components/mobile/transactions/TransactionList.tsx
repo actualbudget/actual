@@ -398,7 +398,11 @@ function SelectedTransactionsFloatingActionBar({
       return false;
     }
     const [fromTrans, toTrans] = twoTransactions;
-    return validForTransfer(fromTrans, toTrans);
+    return (
+      !fromTrans.is_parent &&
+      !toTrans.is_parent &&
+      validForTransfer(fromTrans, toTrans)
+    );
   }, [twoTransactions]);
 
   const canMerge = useMemo(() => {
@@ -669,7 +673,7 @@ function SelectedTransactionsFloatingActionBar({
                     },
                   });
                 } else if (type === 'transfer') {
-                  void onSetTransfer?.(selectedTransactionsArray, payees, ids =>
+                  void onSetTransfer?.(selectedTransactionsArray, ids =>
                     showUndoNotification({
                       message: t(
                         'Successfully marked {{count}} transactions as transfer.',
