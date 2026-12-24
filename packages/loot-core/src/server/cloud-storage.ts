@@ -46,7 +46,7 @@ export type RemoteFile = {
   usersWithAccess: UsersWithAccess[];
 };
 
-async function checkHTTPStatus(res) {
+async function checkHTTPStatus(res, userToken: string) {
   if (res.status === 200) {
     return res;
   }
@@ -56,7 +56,11 @@ async function checkHTTPStatus(res) {
     try {
       const body = JSON.parse(text);
       const error = res.status === 403 ? body.data : body;
-      if (getServerErrorReason(error) === 'token-expired') {
+      if (
+        getServerErrorReason(error) === 'token-expired' &&
+        // The user may have signed in again while the server was answering
+        (await asyncStorage.getItem('user-token')) === userToken
+      ) {
         await asyncStorage.removeItem('user-token');
       }
     } catch {
@@ -67,9 +71,12 @@ async function checkHTTPStatus(res) {
   throw new HTTPError(res.status, text);
 }
 
-async function fetchJSON(...args: Parameters<typeof fetch>) {
-  let res = await fetch(...args);
-  res = await checkHTTPStatus(res);
+async function fetchJSON(
+  url: string,
+  init: RequestInit & { headers: Record<string, string> },
+) {
+  let res = await fetch(url, init);
+  res = await checkHTTPStatus(res, init.headers['X-ACTUAL-TOKEN']);
   return res.json();
 }
 
@@ -488,7 +495,7 @@ export async function download(cloudFileId, localId?: string) {
       'X-ACTUAL-FILE-ID': cloudFileId,
     },
   })
-    .then(checkHTTPStatus)
+    .then(res => checkHTTPStatus(res, userToken))
     .then(res => {
       if (res.arrayBuffer) {
         return res.arrayBuffer().then(ab => Buffer.from(ab));
