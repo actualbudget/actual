@@ -57,13 +57,18 @@ export const loadRemoteFiles = createAppAsyncThunk(
 export const loadAllFiles = createAppAsyncThunk(
   `${sliceName}/loadAllFiles`,
   async (_, { dispatch, getState }) => {
+    const serverUrl = await send('get-server-url');
     // The server's part first: it can be long in coming, and a budget may
     // be made or deleted on this device meanwhile. Read after it, the
     // device's part is as it stands when the two are put together
     const files = await send('get-remote-files');
     const budgets = await send('get-budgets');
 
-    dispatch(setAllFiles({ budgets, remoteFiles: files }));
+    // The server may have been changed, or given up, while it was answering.
+    // Its files do not belong in the list then
+    if ((await send('get-server-url')) === serverUrl) {
+      dispatch(setAllFiles({ budgets, remoteFiles: files }));
+    }
 
     return getState().budgetfiles.allFiles;
   },
@@ -78,7 +83,12 @@ export const loadAllFilesInTime = createAppAsyncThunk(
   async (_, { dispatch }) => {
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const hasFileList = await Promise.race([
-      dispatch(loadAllFiles()).then(() => true),
+      dispatch(loadAllFiles())
+        .unwrap()
+        .then(
+          () => true,
+          () => false,
+        ),
       new Promise<boolean>(resolve => {
         timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
       }),

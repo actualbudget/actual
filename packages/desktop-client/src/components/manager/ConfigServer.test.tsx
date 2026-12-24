@@ -32,20 +32,32 @@ vi.mock('#hooks/useNavigate', () => ({ useNavigate: () => navigate }));
 
 const SERVER_URL = 'https://sync.example.test';
 
+let store: ReturnType<typeof configureTestAppStore>;
+
 function mockUser(user: { offline: boolean; tokenExpired?: boolean } | null) {
   vi.mocked(send as (name: string) => Promise<unknown>).mockImplementation(
     async name => {
       if (name === 'subscribe-sign-out') user = null;
       if (name === 'subscribe-get-user') return user;
       if (name === 'get-budgets' || name === 'get-remote-files') return [];
+      if (name === 'get-server-url') return SERVER_URL;
       return {};
     },
   );
 }
 
+function mockAnswer(name: string, answer: () => Promise<unknown>) {
+  const others = vi.mocked(send).getMockImplementation() as (
+    name: string,
+  ) => Promise<unknown>;
+  vi.mocked(send as typeof others).mockImplementation(request =>
+    request === name ? answer() : others(request),
+  );
+}
+
 async function pressConnect(url: string) {
   const queryClient = createTestQueryClient();
-  const store = configureTestAppStore({ queryClient });
+  store = configureTestAppStore({ queryClient });
   const users: Array<ReturnType<typeof store.getState>['user']['data']> = [];
   store.subscribe(() => users.push(store.getState().user.data));
   render(
@@ -102,14 +114,7 @@ describe('ConfigServer', () => {
   describe('when the server never sends its files', () => {
     beforeEach(async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      const answer = vi.mocked(send).getMockImplementation() as (
-        name: string,
-      ) => Promise<unknown>;
-      vi.mocked(send as typeof answer).mockImplementation(name =>
-        name === 'get-remote-files'
-          ? new Promise(() => undefined)
-          : answer(name),
-      );
+      mockAnswer('get-remote-files', () => new Promise(() => undefined));
       await pressConnect(SERVER_URL);
       await vi.advanceTimersByTimeAsync(1_000);
     });
@@ -127,6 +132,49 @@ describe('ConfigServer', () => {
       await vi.advanceTimersByTimeAsync(5_000);
       expect(navigate).not.toHaveBeenCalled();
     });
+  });
+
+  it('lists the budgets on this device when the list of files fails', async () => {
+    mockAnswer('get-remote-files', () => Promise.reject(new Error('failed')));
+    mockAnswer('get-budgets', async () => [{ id: 'local', name: 'Local' }]);
+
+    await connectTo(SERVER_URL);
+
+    expect(store.getState().budgetfiles.allFiles).toMatchObject([
+      { id: 'local', state: 'local' },
+    ]);
+  });
+
+  it('leaves out the files of a server the user has stopped using', async () => {
+    let serverUrl: string | null = SERVER_URL;
+    let sendFiles: (files: unknown[]) => void = () => undefined;
+    mockAnswer('get-server-url', async () => serverUrl);
+    mockAnswer('get-remote-files', () =>
+      serverUrl
+        ? new Promise(resolve => {
+            sendFiles = resolve;
+          })
+        : Promise.resolve(null),
+    );
+    vi.mocked(useSetServerURL).mockReturnValue(
+      vi.fn(async url => {
+        serverUrl = url;
+        return {};
+      }),
+    );
+    await pressConnect(SERVER_URL);
+    await waitFor(() => expect(send).toHaveBeenCalledWith('get-remote-files'));
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Stop using a server' }),
+    );
+    await waitFor(() =>
+      expect(store.getState().budgetfiles.allFiles).toEqual([]),
+    );
+    sendFiles([{ fileId: 'remote', name: 'Remote', deleted: false }]);
+    await new Promise(resolve => setTimeout(resolve));
+
+    expect(store.getState().budgetfiles.allFiles).toEqual([]);
   });
 
   // The app shows a notice for an expired session, which would stay up after
