@@ -298,7 +298,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   };
 
   const onChangeExpression = useCallback(
-    (text: string, decimalEntry: number | null = null) => {
+    (
+      text: string,
+      decimalEntry: number | null = null,
+      negative: boolean = isNegative,
+    ) => {
       decimalEntryRef.current = decimalEntry;
       setIosInitialInteraction(true);
       setExpression(text);
@@ -306,7 +310,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       if (amount === null) {
         return;
       }
-      setLiveValue(hasSeparateSign && isNegative ? -amount : amount);
+      setLiveValue(hasSeparateSign && negative ? -amount : amount);
     },
     [
       setExpression,
@@ -379,6 +383,20 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       SINGLE_NUMBER.test(pasted)
         ? currencyToInteger(pasted)
         : null;
+    // Like a typed one, a leading minus picks the sign of the whole amount
+    if (
+      hasSeparateSign &&
+      amount !== null &&
+      pasted.startsWith('-') &&
+      from === 0 &&
+      to === text.length
+    ) {
+      const unsigned = formatInteger(Math.abs(amount));
+      setIsNegative(true);
+      setCaret(unsigned.length);
+      onChangeExpression(unsigned, null, true);
+      return;
+    }
     const inserted = amount === null ? pasted : formatInteger(amount);
     setCaret(from + inserted.length);
     onChangeExpression(text.slice(0, from) + inserted + text.slice(to));
