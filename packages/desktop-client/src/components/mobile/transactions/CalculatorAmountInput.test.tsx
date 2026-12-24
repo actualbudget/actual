@@ -359,6 +359,7 @@ describe('CalculatorAmountInput signed variant', () => {
         <InlineField label="Balance" htmlFor="balance" width="100%">
           <CalculatorAmountInput
             id="balance"
+            aria-label="Balance"
             variant="signed"
             value={12.5}
             onChange={onChange}
@@ -366,7 +367,7 @@ describe('CalculatorAmountInput signed variant', () => {
         </InlineField>
       </TestProviders>,
     );
-    expect(screen.getByRole('textbox', { name: 'Balance:' })).toHaveValue(
+    expect(screen.getByRole('textbox', { name: 'Balance' })).toHaveValue(
       '12.50',
     );
     await userEvent.click(screen.getByText('Balance:'));

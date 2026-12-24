@@ -74,6 +74,7 @@ export const calculatorAmountNormalStyle = {
 
 export type CalculatorAmountInputProps = {
   id?: string;
+  'aria-label'?: string;
   value: number;
   /**
    * `signed` looks like the regular form amount field: a +/- button in front
@@ -455,6 +456,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     <input
       ref={inputRef}
       id={props.id}
+      aria-label={props['aria-label']}
       data-testid="amount-input"
       type="text"
       value={expression}

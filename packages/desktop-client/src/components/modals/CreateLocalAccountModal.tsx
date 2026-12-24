@@ -300,6 +300,7 @@ export function CreateLocalAccountModal({
                 {isCalculatorEnabled ? (
                   <CalculatorAmountInput
                     id={balanceId}
+                    aria-label={t('Balance')}
                     variant="signed"
                     value={toRelaxedNumber(balance)}
                     // Whole cents with two decimals read the same in every
@@ -314,6 +315,7 @@ export function CreateLocalAccountModal({
                 ) : (
                   <Input
                     id={balanceId}
+                    aria-label={t('Balance')}
                     name="balance"
                     inputMode="decimal"
                     value={balance}
