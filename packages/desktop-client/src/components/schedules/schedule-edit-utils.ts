@@ -1,4 +1,8 @@
-import { extractScheduleConds } from '@actual-app/core/shared/schedules';
+import {
+  extractScheduleConds,
+  getScheduleCategory,
+  isScheduleCategoryEditable,
+} from '@actual-app/core/shared/schedules';
 import type {
   RuleConditionEntity,
   RuleConditionOp,
@@ -7,6 +11,26 @@ import type {
 import { t } from 'i18next';
 
 import type { ScheduleFormFields } from './ScheduleEditForm';
+
+// The category to save with the schedule. `undefined` leaves the rule's
+// category alone: when the form cannot edit it, and when the user did not
+// change it, so a newer change made in Rules or on another device is kept.
+export function getScheduleCategoryToSave(
+  schedule: Partial<ScheduleEntity>,
+  fields: ScheduleFormFields,
+): string | null | undefined {
+  if (!isScheduleCategoryEditable(schedule._actions)) {
+    return undefined;
+  }
+  // A new schedule has no rule yet, so its category is always saved
+  if (
+    schedule.id &&
+    fields.category === getScheduleCategory(schedule._actions)
+  ) {
+    return undefined;
+  }
+  return fields.category;
+}
 
 export function updateScheduleConditions(
   schedule: Partial<ScheduleEntity>,

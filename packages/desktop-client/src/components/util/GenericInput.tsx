@@ -34,6 +34,8 @@ import { PercentInput } from './PercentInput';
 
 type GenericInputProps = {
   ref?: Ref<HTMLInputElement>;
+  // The id of the input, for a label's `htmlFor` (payee, account and category)
+  inputId?: string;
   style?: CSSProperties;
   inputStyle?: CSSProperties;
 } & (
@@ -122,6 +124,7 @@ type GenericInputProps = {
 
 export const GenericInput = ({
   ref,
+  inputId,
   style,
   inputStyle,
   ...props
@@ -160,6 +163,7 @@ export const GenericInput = ({
               updateOnValueChange={isNarrowWidth}
               inputProps={{
                 ref,
+                id: inputId,
                 ...(showPlaceholder ? { placeholder: t('nothing') } : null),
                 onClick: () => {
                   if (!isNarrowWidth) {
@@ -205,6 +209,7 @@ export const GenericInput = ({
                   updateOnValueChange={isNarrowWidth}
                   inputProps={{
                     ref,
+                    id: inputId,
                     ...(showPlaceholder ? { placeholder: t('nothing') } : null),
                     onClick: () => {
                       if (!isNarrowWidth) {
@@ -254,6 +259,7 @@ export const GenericInput = ({
               showHiddenCategories
               inputProps={{
                 ref,
+                id: inputId,
                 ...(showPlaceholder ? { placeholder: t('nothing') } : null),
                 onClick: () => {
                   if (!isNarrowWidth) {

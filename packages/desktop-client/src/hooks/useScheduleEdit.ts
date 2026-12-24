@@ -5,7 +5,10 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import {
   extractScheduleConds,
+  getScheduleCategory,
   getScheduledAmount,
+  isScheduleCategoryAction,
+  isScheduleCategoryEditable,
 } from '@actual-app/core/shared/schedules';
 import type {
   RecurConfig,
@@ -37,6 +40,11 @@ type ScheduleEditAction =
       type: 'set-field';
       field: 'name' | 'account' | 'payee';
       value: string;
+    }
+  | {
+      type: 'set-field';
+      field: 'category';
+      value: string | null;
     }
   | {
       type: 'set-field';
@@ -94,12 +102,18 @@ function createScheduleEditReducer(useGetScheduledAmount: boolean = false) {
       case 'set-schedule': {
         const schedule = action.schedule;
 
-        // See if there are custom rules
+        // See if there are custom rules. The schedule's own category is an
+        // action too, but one the form edits, so it is not custom.
         const conds = extractScheduleConds(schedule._conditions);
         const condsSet = new Set(Object.values(conds));
+        const categoryAction = isScheduleCategoryEditable(schedule._actions)
+          ? schedule._actions?.find(isScheduleCategoryAction)
+          : undefined;
         const isCustom = !!(
           schedule._conditions?.find(c => !condsSet.has(c)) ||
-          schedule._actions?.find(a => a.op !== 'link-schedule')
+          schedule._actions?.find(
+            a => a.op !== 'link-schedule' && a !== categoryAction,
+          )
         );
 
         return {
@@ -112,6 +126,7 @@ function createScheduleEditReducer(useGetScheduledAmount: boolean = false) {
             amount: schedule._amount || 0,
             amountOp: schedule._amountOp || 'isapprox',
             date: schedule._date ?? null,
+            category: getScheduleCategory(schedule._actions),
             posts_transaction: action.schedule.posts_transaction ?? false,
             custom_upcoming_length:
               action.schedule.custom_upcoming_length ?? null,
@@ -260,6 +275,7 @@ export function useScheduleEdit({
       amount: null,
       amountOp: null,
       date: null,
+      category: null,
       posts_transaction: false,
       custom_upcoming_length: null,
       name: null,

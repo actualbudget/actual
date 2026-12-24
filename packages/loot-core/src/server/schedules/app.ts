@@ -34,6 +34,8 @@ import {
   getNextDateAfter,
   getScheduledAmount,
   getStatus,
+  isScheduleCategoryAction,
+  isScheduleCategoryEditable,
   recurConfigToRSchedule,
 } from '#shared/schedules';
 import type {
@@ -173,6 +175,42 @@ function updateActions(
   });
 
   return changed ? updated : null;
+}
+
+// Set the schedule's category, a `set category` action on its rule (it never
+// adds a condition, so it does not change which transactions match). An
+// `undefined` category leaves the actions as they are, `null` removes the
+// category. Returns `null` when nothing changed.
+export function updateCategoryAction(
+  actions: RuleActionEntity[],
+  category: string | null | undefined,
+): RuleActionEntity[] | null {
+  if (category === undefined) {
+    return null;
+  }
+  if (!isScheduleCategoryEditable(actions)) {
+    throw new Error(
+      'Cannot set the category of a schedule whose rule splits or sets it more than once',
+    );
+  }
+
+  // There is at most one category action, as checked above
+  const index = actions.findIndex(isScheduleCategoryAction);
+  if (index === -1) {
+    return category == null
+      ? null
+      : [...actions, { op: 'set', field: 'category', value: category }];
+  }
+  if (category == null) {
+    return actions.filter((_, i) => i !== index);
+  }
+  const action = actions[index];
+  if (!isScheduleCategoryAction(action) || action.value === category) {
+    return null;
+  }
+  return actions.map((a, i): RuleActionEntity =>
+    i === index ? { ...action, value: category } : a,
+  );
 }
 
 export async function getRuleForSchedule(id: string | null): Promise<Rule> {
@@ -343,9 +381,11 @@ async function allowAutoPostingToRunAgainToday(postsTransaction: boolean) {
 export async function createSchedule({
   schedule = null,
   conditions = [],
+  category,
 }: {
   schedule?: Partial<ScheduleEntity> | null;
   conditions?: RuleConditionEntity[];
+  category?: string | null;
 } = {}): Promise<ScheduleEntity['id']> {
   const scheduleId = schedule?.id || uuidv4();
 
@@ -376,7 +416,12 @@ export async function createSchedule({
     stage: null,
     conditionsOp: 'and',
     conditions,
-    actions: [{ op: 'link-schedule', value: scheduleId }],
+    actions: [
+      { op: 'link-schedule', value: scheduleId },
+      ...(category
+        ? [{ op: 'set', field: 'category', value: category } as const]
+        : []),
+    ],
   });
 
   const now = Date.now();
@@ -404,10 +449,12 @@ export async function createSchedule({
 export async function updateSchedule({
   schedule,
   conditions,
+  category,
   resetNextDate,
 }: {
   schedule: Partial<ScheduleEntity> & Pick<ScheduleEntity, 'id'>;
   conditions?: RuleConditionEntity[];
+  category?: string | null;
   resetNextDate?: boolean;
 }) {
   if (schedule.rule) {
@@ -427,8 +474,8 @@ export async function updateSchedule({
 
   // This must be outside the `batchMessages` call because we change
   // and then read data
-  if (conditions) {
-    const { date: dateCond } = extractScheduleConds(conditions);
+  if (conditions || category !== undefined) {
+    const { date: dateCond } = extractScheduleConds(conditions ?? []);
     if (dateCond && dateCond.value == null) {
       throw new Error('Date is required');
     }
@@ -451,12 +498,19 @@ export async function updateSchedule({
       const oldConditions = rule.serialize().conditions;
       const newConditions = updateConditions(oldConditions, conditions);
 
-      const newActions = updateActions(newConditions, rule.serialize().actions);
+      const oldActions = rule.serialize().actions;
+      const syncedActions = updateActions(newConditions, oldActions);
+      const newActions = updateCategoryAction(
+        syncedActions ?? oldActions,
+        category,
+      );
 
       await updateRule({
         id: rule.id,
         conditions: newConditions,
-        ...(newActions ? { actions: newActions } : {}),
+        ...(newActions || syncedActions
+          ? { actions: newActions ?? syncedActions }
+          : {}),
       });
 
       // Annoyingly, sometimes it has `type` and sometimes it doesn't
@@ -482,8 +536,18 @@ export async function updateSchedule({
           reset: true,
         });
       }
-    } else if (resetNextDate) {
-      await setNextDate({ id: schedule.id, reset: true });
+    } else {
+      const newActions = updateCategoryAction(
+        rule?.serialize().actions ?? [],
+        category,
+      );
+      if (newActions) {
+        await updateRule({ id: rule.id, actions: newActions });
+      }
+
+      if (resetNextDate) {
+        await setNextDate({ id: schedule.id, reset: true });
+      }
     }
 
     await db.updateWithSchema('schedules', scheduleFields);
