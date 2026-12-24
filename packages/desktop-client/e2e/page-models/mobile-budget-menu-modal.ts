@@ -39,14 +39,12 @@ export class BudgetMenuModal {
   }
 
   async setBudgetAmount(newAmount: string) {
-    if (!(await this.budgetAmountInput.isVisible())) {
-      await this.locator
-        .getByRole('button', { name: /^-?[\d,]+\.\d{2}$/ })
-        .click();
-    }
+    // Tapping first keeps the caret move on focus from undoing fill's selection
+    await this.budgetAmountInput.click();
     await this.budgetAmountInput.fill(newAmount);
-    await this.budgetAmountInput.blur();
-    await this.close();
+    // Applying the amount saves it and closes the menu
+    await this.budgetAmountInput.press('Enter');
+    await this.locator.waitFor({ state: 'hidden' });
   }
 
   async copyLastMonthBudget() {

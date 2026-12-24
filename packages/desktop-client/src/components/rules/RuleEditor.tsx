@@ -314,7 +314,6 @@ function ConditionEditor({
   onAdd,
 }) {
   const { isNarrowWidth } = useResponsive();
-  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const {
     field: originalField,
     op,
@@ -349,20 +348,19 @@ function ConditionEditor({
 
   let valueEditor;
   if (type === 'number' && op === 'isbetween') {
-    valueEditor =
-      isNarrowWidth && mobileCalculatorEnabled ? (
-        <ScheduleCalculatorAmountInput
-          key={inputKey}
-          amount={value}
-          onChange={v => onChange('value', v)}
-        />
-      ) : (
-        <BetweenAmountInput
-          key={inputKey}
-          defaultValue={value}
-          onChange={v => onChange('value', v)}
-        />
-      );
+    valueEditor = isNarrowWidth ? (
+      <ScheduleCalculatorAmountInput
+        key={inputKey}
+        amount={value}
+        onChange={v => onChange('value', v)}
+      />
+    ) : (
+      <BetweenAmountInput
+        key={inputKey}
+        defaultValue={value}
+        onChange={v => onChange('value', v)}
+      />
+    );
   } else if (type === 'date' && op === 'isbetween') {
     valueEditor = (
       <BetweenDateInput

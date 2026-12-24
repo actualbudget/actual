@@ -420,6 +420,9 @@ budgetTypes.forEach(budgetType => {
         await budgetPage.getButtonForBudgeted(categoryName);
 
       await expect(budgetedButton).toHaveText(amountToCurrency(budgetAmount));
+      // Closing the menu scrolls to the refocused row, which only sometimes
+      // hides the navbar; scrolling back up always shows it.
+      await budgetPage.scrollToTop();
       await expect(page).toMatchThemeScreenshots();
     });
 
@@ -491,7 +494,9 @@ budgetTypes.forEach(budgetType => {
         .getByRole('button', { name: 'Add an automation' })
         .click();
       const amountField = automationsModal.locator('#amount-field');
-      await amountField.fill(String(amountToTemplate));
+      // Tapping first keeps the caret move on focus from undoing fill's selection
+      await amountField.click();
+      await amountField.fill(`${amountToTemplate}00`);
       await amountField.press('Enter');
       await automationsModal
         .getByRole('spinbutton', { name: 'Priority' })

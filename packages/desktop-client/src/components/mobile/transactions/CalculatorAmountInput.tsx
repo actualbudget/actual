@@ -91,8 +91,7 @@ export type CalculatorAmountInputProps = {
   onBlur?: (event: FocusEvent<HTMLElement>) => void;
   /**
    * For amounts that are saved as soon as they change: only Apply (or Enter)
-   * keeps an edit, leaving the field any other way throws it away. Only the
-   * calculator has an Apply, so the regular amount input ignores this.
+   * keeps an edit, leaving the field any other way throws it away.
    */
   discardOnBlur?: boolean;
   autoFocus?: boolean;
