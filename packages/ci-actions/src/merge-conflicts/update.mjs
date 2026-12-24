@@ -87,9 +87,9 @@ function renderReminder(login, base) {
 }
 
 /**
- * Labels pull requests that are ready for review but conflict with the base branch, reminds
- * outside contributors to resolve the conflict, and removes the label once
- * they have.
+ * Labels pull requests that are ready for review but conflict with the base
+ * branch, reminds outside contributors to resolve the conflict, and removes
+ * the label once they have.
  *
  * @param {object} options
  * @param {any} options.github Octokit client from actions/github-script.

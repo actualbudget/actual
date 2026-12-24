@@ -14,22 +14,26 @@ on:
       - master
   # See banner above: base-branch checkout only, no PR-supplied code is run.
   pull_request_target: # zizmor: ignore[dangerous-triggers]
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [reopened, synchronize, labeled]
     branches:
       - master
 
 permissions: {}
 
-# Every run checks all open PRs, so a newer run can stand in for a queued one.
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
   update:
     name: Update merge conflict labels
-    if: github.repository == 'actualbudget/actual'
+    # Of all labels, only "ready for review" makes a PR eligible for a reminder.
+    if: >-
+      github.repository == 'actualbudget/actual'
+      && (github.event.action != 'labeled'
+      || github.event.label.name == ':mag: ready for review')
     runs-on: depot-ubuntu-latest
+    # Every run checks all open PRs, so a newer run can stand in for a queued
+    # one. Set on the job so that runs skipped by the `if` don't replace it.
+    concurrency:
+      group: ${{ github.workflow }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write
