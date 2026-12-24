@@ -1,0 +1,124 @@
+import { MemoryRouter } from 'react-router';
+
+import { send } from '@actual-app/core/platform/client/connection';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { useServerURL, useSetServerURL } from '#components/ServerContext';
+import {
+  configureTestAppStore,
+  createTestQueryClient,
+  TestProviders,
+} from '#mocks';
+
+import { ConfigServer } from './ConfigServer';
+
+// The test setup has loaded the store with the real connection already:
+// start over, so that its actions meet the mock
+vi.hoisted(vi.resetModules);
+
+const navigate = vi.hoisted(() => vi.fn());
+
+vi.mock('@actual-app/core/platform/client/connection', () => ({
+  send: vi.fn(),
+  listen: vi.fn(),
+  unlisten: vi.fn(),
+}));
+vi.mock('#components/ServerContext', () => ({
+  useServerURL: vi.fn(),
+  useSetServerURL: vi.fn(),
+}));
+vi.mock('#hooks/useNavigate', () => ({ useNavigate: () => navigate }));
+
+const SERVER_URL = 'https://sync.example.test';
+
+function mockUser(user: { offline: boolean; tokenExpired?: boolean } | null) {
+  vi.mocked(send as (name: string) => Promise<unknown>).mockImplementation(
+    async name => {
+      if (name === 'subscribe-sign-out') user = null;
+      if (name === 'subscribe-get-user') return user;
+      if (name === 'get-budgets' || name === 'get-remote-files') return [];
+      return {};
+    },
+  );
+}
+
+async function connectTo(url: string) {
+  const queryClient = createTestQueryClient();
+  const store = configureTestAppStore({ queryClient });
+  const users: Array<ReturnType<typeof store.getState>['user']['data']> = [];
+  store.subscribe(() => users.push(store.getState().user.data));
+  render(
+    <TestProviders queryClient={queryClient} store={store}>
+      <MemoryRouter>
+        <ConfigServer />
+      </MemoryRouter>
+    </TestProviders>,
+  );
+
+  const address = screen.getByPlaceholderText('https://example.com');
+  await userEvent.clear(address);
+  await userEvent.type(address, url);
+  await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/'));
+  return users;
+}
+
+// Signing out also removes the saved encryption keys
+describe('ConfigServer', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useServerURL).mockReturnValue(SERVER_URL);
+    vi.mocked(useSetServerURL).mockReturnValue(vi.fn(async () => ({})));
+    mockUser({ offline: false });
+  });
+
+  it.each([SERVER_URL, `${SERVER_URL}/`])(
+    'stays signed in when connecting to the current server again as %s',
+    async url => {
+      await connectTo(url);
+
+      expect(send).not.toHaveBeenCalledWith('subscribe-sign-out');
+    },
+  );
+
+  it('reloads the user and the budget list when the session is kept', async () => {
+    const users = await connectTo(SERVER_URL);
+
+    expect(users.at(-1)).toEqual({ offline: false });
+    expect(send).toHaveBeenCalledWith('get-remote-files');
+  });
+
+  // The app shows a notice for an expired session, which would stay up after
+  // signing in again
+  it('signs out of an expired session without storing it', async () => {
+    mockUser({ offline: false, tokenExpired: true });
+
+    const users = await connectTo(SERVER_URL);
+
+    expect(send).toHaveBeenCalledWith('subscribe-sign-out');
+    expect(users.some(user => user?.tokenExpired)).toBe(false);
+  });
+
+  it('stays signed in when the server cannot check the session', async () => {
+    mockUser({ offline: true });
+
+    await connectTo(SERVER_URL);
+
+    expect(send).not.toHaveBeenCalledWith('subscribe-sign-out');
+  });
+
+  it('signs out when connecting to a different server', async () => {
+    await connectTo('https://other.example.test');
+
+    expect(send).toHaveBeenCalledWith('subscribe-sign-out');
+  });
+
+  it('signs out when the server does not know the session', async () => {
+    mockUser(null);
+
+    await connectTo(SERVER_URL);
+
+    expect(send).toHaveBeenCalledWith('subscribe-sign-out');
+  });
+});
