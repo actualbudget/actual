@@ -3,4 +3,4 @@ category: Maintenance
 authors: [MatissJanis]
 ---
 
-Stop automatically closing pull requests that are waiting on a maintainer
+Keep pull requests open while they wait on a maintainer, and remind contributors when theirs has merge conflicts

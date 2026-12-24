@@ -1,0 +1,56 @@
+name: Merge conflicts
+
+##########################################################################################
+# This workflow uses the 'pull_request_target' event so that its token can label and     #
+# comment on fork PRs. It does NOT check out or execute any code from the PR: it only    #
+# runs the base branch's script, which reads PR metadata through the API. Keep it that   #
+# way: do not check out the PR head or run PR scripts.                                   #
+##########################################################################################
+
+on:
+  # A push to master is what makes other PRs conflict.
+  push:
+    branches:
+      - master
+  # See banner above: base-branch checkout only, no PR-supplied code is run.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches:
+      - master
+
+permissions: {}
+
+# Every run checks all open PRs, so a newer run can stand in for a queued one.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update merge conflict labels
+    if: github.repository == 'actualbudget/actual'
+    runs-on: depot-ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: packages/ci-actions
+
+      - name: Label conflicting PRs and remind their authors
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { updateMergeConflicts } = await import(
+              `${process.env.GITHUB_WORKSPACE}/packages/ci-actions/src/merge-conflicts/update.mjs`
+            );
+            await updateMergeConflicts({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: 'master',
+              log: message => core.info(message),
+            });
