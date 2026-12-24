@@ -7,6 +7,7 @@ import type { CSSProperties } from './styles';
 type InlineFieldProps = {
   label: ReactNode;
   labelWidth?: number;
+  htmlFor?: string;
   children?: ReactNode;
   width: number | string;
   style?: CSSProperties;
@@ -15,12 +16,14 @@ type InlineFieldProps = {
 export function InlineField({
   label,
   labelWidth,
+  htmlFor,
   children,
   width,
   style,
 }: InlineFieldProps) {
   return (
     <label
+      htmlFor={htmlFor}
       className={css([
         {
           display: 'flex',

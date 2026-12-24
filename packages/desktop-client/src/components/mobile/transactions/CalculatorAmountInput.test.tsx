@@ -1,3 +1,4 @@
+import { InlineField } from '@actual-app/components/inline-field';
 import { setNumberFormat } from '@actual-app/core/shared/util';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -349,6 +350,28 @@ describe('CalculatorAmountInput signed variant', () => {
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.blur(input);
     expect(onChange).toHaveBeenCalledWith(5);
+  });
+
+  it('takes its accessible name from an associated label, not the sign button', async () => {
+    const onChange = vi.fn();
+    render(
+      <TestProviders store={createTestAppStore()}>
+        <InlineField label="Balance" htmlFor="balance" width="100%">
+          <CalculatorAmountInput
+            id="balance"
+            variant="signed"
+            value={12.5}
+            onChange={onChange}
+          />
+        </InlineField>
+      </TestProviders>,
+    );
+    expect(screen.getByRole('textbox', { name: 'Balance:' })).toHaveValue(
+      '12.50',
+    );
+    await userEvent.click(screen.getByText('Balance:'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(positiveSign()).toBeInTheDocument();
   });
 
   it('disables the sign button with the input', () => {

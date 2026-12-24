@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -79,6 +79,7 @@ export function CreateLocalAccountModal({
       ? groups
       : [...groups, { id: PENDING_GROUP_ID, name: newGroupName }];
 
+  const balanceId = useId();
   const [nameError, setNameError] = useState(null);
   const [balanceError, setBalanceError] = useState(false);
 
@@ -291,9 +292,14 @@ export function CreateLocalAccountModal({
                 </View>
               </InlineField>
 
-              <InlineField label={t('Balance')} width="100%">
+              <InlineField
+                label={t('Balance')}
+                htmlFor={balanceId}
+                width="100%"
+              >
                 {isCalculatorEnabled ? (
                   <CalculatorAmountInput
+                    id={balanceId}
                     variant="signed"
                     value={toRelaxedNumber(balance)}
                     // Whole cents with two decimals read the same in every
@@ -307,6 +313,7 @@ export function CreateLocalAccountModal({
                   />
                 ) : (
                   <Input
+                    id={balanceId}
                     name="balance"
                     inputMode="decimal"
                     value={balance}
