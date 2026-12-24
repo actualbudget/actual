@@ -17,6 +17,20 @@ describe('App.combine', () => {
     expect(main.handlers['second/get']()).toBe('two');
   });
 
+  it('only accepts apps whose handlers the combining app has', () => {
+    const main = createApp<FirstHandlers>();
+
+    const withExtraName = createApp<FirstHandlers & SecondHandlers>();
+    // @ts-expect-error second/get is not a handler of the combining app
+    main.combine(withExtraName);
+
+    const withOtherSignature = createApp<{ 'first/get': () => string }>();
+    // @ts-expect-error first/get returns a number in the combining app
+    main.combine(withOtherSignature);
+
+    expect(main.handlers).toEqual({});
+  });
+
   it('rejects two apps with the same method name', () => {
     const first = createApp<FirstHandlers>();
     first.method('first/get', () => 1);

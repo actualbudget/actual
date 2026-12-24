@@ -17,6 +17,16 @@ type Events = {
 type UnlistenService = () => void;
 type Service = () => UnlistenService;
 
+// Partial<Handlers> alone lets an app with extra handler names through
+// as long as one of its names matches
+type OnlyKnownHandlers<Apps, Handlers> = {
+  [I in keyof Apps]: Apps[I] extends App<infer AppHandlers>
+    ? Exclude<keyof AppHandlers, keyof Handlers> extends never
+      ? Apps[I]
+      : never
+    : never;
+};
+
 class App<Handlers> {
   events: Emitter<Events>;
   handlers: Handlers;
@@ -46,8 +56,11 @@ class App<Handlers> {
     this.services.push(func);
   }
 
-  combine(...apps: Array<App<Partial<Handlers>>>) {
-    for (const app of apps) {
+  combine<Apps extends Array<App<Partial<Handlers>>>>(
+    ...apps: Apps & OnlyKnownHandlers<Apps, Handlers>
+  ) {
+    const combined: Array<App<Partial<Handlers>>> = apps;
+    for (const app of combined) {
       const names = Object.keys(app.handlers) as Array<string & keyof Handlers>;
       names.forEach(name => {
         const handler = app.handlers[name];
