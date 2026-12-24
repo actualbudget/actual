@@ -9,6 +9,7 @@ import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
+import type { TimeFrame } from '@actual-app/core/types/models';
 import type {
   ForecastUnscheduledEstimate,
   ResolvedForecastUnscheduledEstimate,
@@ -17,7 +18,10 @@ import type {
 import { AppliedFilters } from '#components/filters/AppliedFilters';
 import { FormLabel, FormTextLabel, SectionLabel } from '#components/forms';
 import { ReportDateRangeControl } from '#components/reports/ReportDateRangeControl';
-import { getLatestRange } from '#components/reports/reportRanges';
+import {
+  calculateTimeRange,
+  getLatestRange,
+} from '#components/reports/reportRanges';
 import { AmountInput } from '#components/util/AmountInput';
 import { REDACTED_INPUT_CLASS } from '#components/util/FinancialInput';
 import { useDateFormat } from '#hooks/useDateFormat';
@@ -147,8 +151,7 @@ export function ForecastUnscheduledEstimateEditor({
           <>
             <EstimateField label={t('Period')} labelId={`${idPrefix}-period`}>
               <ReportDateRangeControl
-                start={estimate.timeFrame.start}
-                end={estimate.timeFrame.end}
+                {...getCurrentRange(estimate.timeFrame)}
                 mode={estimate.timeFrame.mode}
                 allMonths={dateRangeBounds.allMonths}
                 earliestTransaction={dateRangeBounds.earliestTransaction}
@@ -244,6 +247,20 @@ export function ForecastUnscheduledEstimateEditor({
       </View>
     </View>
   );
+}
+
+/** The range a saved time frame covers now; live ranges move over time. */
+function getCurrentRange(timeFrame: TimeFrame) {
+  const [start, end] = calculateTimeRange(timeFrame);
+  return {
+    // "Prior year to date" ends on a day. The picker needs both ends in the
+    // same shape, or it widens the end to its whole month.
+    start:
+      monthUtils.isValidYearMonth(start) && monthUtils.isValidYearMonthDay(end)
+        ? monthUtils.firstDayOfMonth(start)
+        : start,
+    end,
+  };
 }
 
 /**
