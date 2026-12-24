@@ -452,5 +452,18 @@
       "#f59e0b"
     ],
     "mode": "dark"
+  },
+  {
+    "name": "Harbor Blue",
+    "repo": "404robot/actual-harbor-blue",
+    "colors": [
+      "#0f2f66",
+      "#ffffff",
+      "#1b5fb8",
+      "#eaf1fb",
+      "#82ade5",
+      "#2c8200"
+    ],
+    "mode": "light"
   }
 ]
