@@ -77,5 +77,7 @@ declare global {
 
   var currentMonth: string | null;
 
+  var currentWeek: string | null;
+
   var emptyDatabase: (avoidUpdate?: boolean) => () => Promise<void>;
 }

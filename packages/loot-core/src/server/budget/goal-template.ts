@@ -2,7 +2,6 @@ import { logger } from '#platform/server/log';
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { batchMessages } from '#server/sync';
-// @ts-strict-ignore
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import { isTemplateExpired } from '#shared/templates';
@@ -171,7 +170,9 @@ export async function checkStoredTemplates(): Promise<string[]> {
       await CategoryTemplateContext.checkByAndSchedule(templates);
       await CategoryTemplateContext.checkPercentage(templates);
     } catch (e) {
-      errors.push(`${category.name}: ${e.message}`);
+      errors.push(
+        `${category.name}: ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
   }
   return errors;
@@ -324,7 +325,9 @@ async function computeTemplates(
         templateContext.getPriorities().forEach(p => prioritiesSet.add(p));
         templateContexts.push(templateContext);
       } catch (e) {
-        errors.push(`${category.name}: ${e.message}`);
+        errors.push(
+          `${category.name}: ${e instanceof Error ? e.message : String(e)}`,
+        );
       }
 
       // do a reset of the goals that are orphaned
