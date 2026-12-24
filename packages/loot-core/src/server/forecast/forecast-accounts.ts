@@ -50,7 +50,7 @@ export function matchesAccountCondition(
     case 'matches': {
       try {
         return new RegExp(String(condition.value), 'i').test(
-          String(account.name).toLowerCase(),
+          String(account.name),
         );
       } catch {
         return false;
@@ -80,9 +80,13 @@ function matchesAccountGroupCondition(
     case 'notOneOf':
       return groupId == null || !condition.value.includes(groupId);
     case 'contains':
-      return groupName.includes(String(condition.value).toLowerCase());
+      return groupName
+        .toLowerCase()
+        .includes(String(condition.value).toLowerCase());
     case 'doesNotContain':
-      return !groupName.includes(String(condition.value).toLowerCase());
+      return !groupName
+        .toLowerCase()
+        .includes(String(condition.value).toLowerCase());
     case 'matches': {
       try {
         return new RegExp(String(condition.value), 'i').test(groupName);
@@ -104,9 +108,7 @@ export async function expandAccountGroupConditions(
 
   const accounts = await db.getAccounts();
   const groups = await db.getAccountGroups();
-  const groupNames = new Map(
-    groups.map(group => [group.id, group.name.toLowerCase()]),
-  );
+  const groupNames = new Map(groups.map(group => [group.id, group.name]));
 
   return conditions.map(condition => {
     if (condition.field !== 'account_group') {

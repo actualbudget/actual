@@ -614,7 +614,12 @@ export function conditionsToAQL(
       } else if (type === 'string') {
         return {
           [field]: {
-            $transform: !['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)
+            $transform: ![
+              'matches',
+              'hasTags',
+              'hasAnyTag',
+              'hasNoneOfTags',
+            ].includes(op)
               ? '$lower'
               : undefined,
             [aqlOp]: value,

@@ -274,7 +274,7 @@ export class Condition {
       return false;
     }
 
-    if (typeof fieldValue === 'string') {
+    if (typeof fieldValue === 'string' && this.op !== 'matches') {
       fieldValue = fieldValue.toLowerCase();
     }
 

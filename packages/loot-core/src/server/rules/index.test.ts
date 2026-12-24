@@ -332,6 +332,10 @@ describe('Condition', () => {
     cond = new Condition('matches', 'notes', '^\\É+$', null);
     expect(cond.eval({ notes: 'ÉÉ' })).toBe(true);
 
+    // Lowercasing İ gives two characters
+    cond = new Condition('matches', 'notes', '^İ$', null);
+    expect(cond.eval({ notes: 'İ' })).toBe(true);
+
     cond = new Condition('matches', 'notes', 'a\\Nb', null);
     expect(cond.eval({ notes: 'anb' })).toBe(true);
     expect(cond.eval({ notes: 'a\nb' })).toBe(false);

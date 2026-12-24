@@ -1077,6 +1077,22 @@ describe('Transaction rules', () => {
       expect(transactions.map(t => t.id)).toEqual(['Kroger']);
     });
 
+    test('"matches" on an imported payee compares the name as written', async () => {
+      const account = await db.insertAccount({ name: 'bank' });
+      await db.insertTransaction({
+        id: '1',
+        date: '2026-01-01',
+        account,
+        imported_payee: 'İSTANBUL',
+        amount: 100,
+      });
+
+      const transactions = await getMatchingTransactions([
+        { field: 'imported_payee', op: 'matches', value: '^İstanbul$' },
+      ]);
+      expect(transactions.map(t => t.id)).toEqual(['1']);
+    });
+
     test.each(['account', 'category'])(
       '"matches" on %s ignores case',
       async field => {
