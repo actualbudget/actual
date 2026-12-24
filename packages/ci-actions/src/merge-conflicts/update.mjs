@@ -1,4 +1,5 @@
 export const CONFLICT_LABEL = '⛓️‍💥 merge conflict';
+export const READY_LABEL = ':mag: ready for review';
 
 const MAINTAINER_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
@@ -14,7 +15,6 @@ const QUERY = `
         pageInfo { hasNextPage endCursor }
         nodes {
           number
-          isDraft
           mergeable
           authorAssociation
           author { __typename login }
@@ -28,7 +28,6 @@ const QUERY = `
 /**
  * @typedef {{
  *   number: number,
- *   isDraft: boolean,
  *   mergeable: 'CONFLICTING' | 'MERGEABLE' | 'UNKNOWN',
  *   authorAssociation: string,
  *   author: {__typename: string, login: string} | null,
@@ -56,19 +55,23 @@ async function listOpenPullRequests({ github, owner, repo, base }) {
 
 /**
  * Decides what a pull request needs. The label records that the author was
- * already told, so each new conflict is announced once.
+ * already told, so each new conflict is announced once. A conflict on a PR
+ * that isn't ready for review is left alone until the PR is.
  *
  * @param {PullRequest} pull
  * @returns {{label: 'add' | 'remove' | null, remind: boolean}}
  */
 export function getConflictAction(pull) {
-  const isLabeled = pull.labels.nodes.some(
-    label => label.name === CONFLICT_LABEL,
-  );
+  const labels = pull.labels.nodes.map(label => label.name);
+  const isLabeled = labels.includes(CONFLICT_LABEL);
   if (pull.mergeable === 'MERGEABLE' && isLabeled) {
     return { label: 'remove', remind: false };
   }
-  if (pull.mergeable === 'CONFLICTING' && !isLabeled && !pull.isDraft) {
+  if (
+    pull.mergeable === 'CONFLICTING' &&
+    !isLabeled &&
+    labels.includes(READY_LABEL)
+  ) {
     return {
       label: 'add',
       remind:
@@ -84,7 +87,7 @@ function renderReminder(login, base) {
 }
 
 /**
- * Labels open pull requests that conflict with the base branch, reminds
+ * Labels pull requests that are ready for review but conflict with the base branch, reminds
  * outside contributors to resolve the conflict, and removes the label once
  * they have.
  *

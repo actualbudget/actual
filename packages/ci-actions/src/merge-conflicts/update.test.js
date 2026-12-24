@@ -3,22 +3,24 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CONFLICT_LABEL,
   getConflictAction,
+  READY_LABEL,
   updateMergeConflicts,
 } from './update.mjs';
 
 function pull(overrides = {}) {
   return {
     number: 1,
-    isDraft: false,
     mergeable: 'CONFLICTING',
     authorAssociation: 'CONTRIBUTOR',
     author: { __typename: 'User', login: 'someone' },
-    labels: { nodes: [] },
+    labels: { nodes: [{ name: READY_LABEL }] },
     ...overrides,
   };
 }
 
-const labeled = { labels: { nodes: [{ name: CONFLICT_LABEL }] } };
+const labeled = {
+  labels: { nodes: [{ name: READY_LABEL }, { name: CONFLICT_LABEL }] },
+};
 
 describe('getConflictAction', () => {
   it('labels and reminds on a new conflict', () => {
@@ -51,9 +53,26 @@ describe('getConflictAction', () => {
     expect(getConflictAction(pull({ author: null }))).toEqual(quiet);
   });
 
-  it('ignores drafts and PRs whose mergeability is unknown', () => {
+  it('ignores conflicts on PRs that are not ready for review', () => {
+    expect(getConflictAction(pull({ labels: { nodes: [] } }))).toEqual({
+      label: null,
+      remind: false,
+    });
+  });
+
+  it('removes the label even if the PR is no longer ready for review', () => {
+    expect(
+      getConflictAction(
+        pull({
+          mergeable: 'MERGEABLE',
+          labels: { nodes: [{ name: CONFLICT_LABEL }] },
+        }),
+      ),
+    ).toEqual({ label: 'remove', remind: false });
+  });
+
+  it('ignores PRs whose mergeability is unknown', () => {
     const nothing = { label: null, remind: false };
-    expect(getConflictAction(pull({ isDraft: true }))).toEqual(nothing);
     expect(getConflictAction(pull({ mergeable: 'UNKNOWN' }))).toEqual(nothing);
     expect(
       getConflictAction(pull({ ...labeled, mergeable: 'UNKNOWN' })),
