@@ -14,7 +14,14 @@ import { TOKEN_EXPIRATION_NEVER } from '#util/validate-user';
 import { checkPassword } from './password';
 
 export type ConfigParameter = {
-  issuer?: string;
+  issuer?:
+    | string
+    | {
+        name?: string;
+        authorization_endpoint?: string;
+        token_endpoint?: string;
+        userinfo_endpoint?: string;
+      };
   discoveryURL?: string;
   client_id?: string;
   client_secret?: string;
@@ -285,12 +292,11 @@ async function finalizeOpenIdLogin(body) {
       });
     }
     const userInfo = await client.userinfo(tokenSet.access_token);
-    const identity =
-      userInfo.preferred_username ??
+    const identity = (userInfo.preferred_username ??
       userInfo.login ??
       userInfo.email ??
       userInfo.id ??
-      userInfo.sub;
+      userInfo.sub) as string | number | undefined;
 
     if (identity == null) {
       return { error: 'openid-grant-failed: no identification was found' };
