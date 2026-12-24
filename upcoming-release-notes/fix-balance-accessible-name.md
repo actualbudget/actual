@@ -3,4 +3,4 @@ category: Bugfix
 authors: [Yashu2084]
 ---
 
-Give the balance textbox in the Create Local Account modal its "Balance" accessible name on narrow layouts, instead of associating the label with the sign button
+Help screen-reader users find the balance field when adding an account on a small screen, and stop its label from changing the sign
