@@ -194,6 +194,9 @@ export function ExperimentalFeatures() {
       >
         <Trans>Mobile calculator</Trans>
       </FeatureToggle>
+      <FeatureToggle flag="futureBufferMode">
+        <Trans>Automatic "For next month"</Trans>
+      </FeatureToggle>
       <FeatureToggle
         flag="balanceForecastReport"
         feedbackLink="https://github.com/actualbudget/actual/issues/7669"

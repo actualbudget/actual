@@ -104,7 +104,7 @@ export type ApiHandlers = {
     amount: number;
   }) => Promise<boolean>;
 
-  'api/budget-reset-hold': (arg: { month: string }) => Promise<void>;
+  'api/budget-reset-hold': (arg: { month: string }) => Promise<boolean>;
 
   'api/budget-apply-category-template': (arg: {
     month: string;
