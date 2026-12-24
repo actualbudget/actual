@@ -129,4 +129,22 @@ describe('updateMergeConflicts', () => {
     expect(issues.addLabels).not.toHaveBeenCalled();
     expect(issues.createComment).not.toHaveBeenCalled();
   });
+
+  it('retries a failed reminder next time and still handles the other PRs', async () => {
+    const { github, issues } = makeGitHub({
+      nodes: [pull({ number: 1 }), pull({ number: 2 })],
+    });
+    issues.createComment.mockRejectedValueOnce(new Error('rate limited'));
+
+    await expect(updateMergeConflicts({ github, ...options })).rejects.toThrow(
+      '1 PR(s) failed to update',
+    );
+
+    expect(issues.removeLabel).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ issue_number: 1, name: CONFLICT_LABEL }),
+    );
+    expect(issues.createComment).toHaveBeenLastCalledWith(
+      expect.objectContaining({ issue_number: 2 }),
+    );
+  });
 });

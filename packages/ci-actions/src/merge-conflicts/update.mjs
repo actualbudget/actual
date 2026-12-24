@@ -18,7 +18,7 @@ const QUERY = `
           mergeable
           authorAssociation
           author { __typename login }
-          labels(first: 50) { nodes { name } }
+          labels(first: 100) { nodes { name } }
         }
       }
     }
@@ -118,30 +118,46 @@ export async function updateMergeConflicts({
     pulls = await listOpenPullRequests({ github, owner, repo, base });
   }
 
+  const errors = [];
   for (const pull of pulls) {
-    if (pull.mergeable === 'UNKNOWN') {
-      log?.(`#${pull.number}: mergeability unknown, leaving it as is.`);
+    try {
+      await updatePullRequest({ github, owner, repo, base, pull, log });
+    } catch (error) {
+      log?.(`#${pull.number}: failed, continuing with the other PRs.`);
+      errors.push(error);
     }
-    const { label, remind } = getConflictAction(pull);
-    const issue = { owner, repo, issue_number: pull.number };
+  }
+  if (errors.length > 0) {
+    throw new AggregateError(errors, `${errors.length} PR(s) failed to update`);
+  }
+}
 
-    if (label === 'add') {
-      // Label first: if the comment fails, the author is not told twice.
-      await github.rest.issues.addLabels({
-        ...issue,
-        labels: [CONFLICT_LABEL],
-      });
-      log?.(`#${pull.number}: has conflicts, label added.`);
-    } else if (label === 'remove') {
-      await github.rest.issues.removeLabel({ ...issue, name: CONFLICT_LABEL });
-      log?.(`#${pull.number}: conflicts resolved, label removed.`);
-    }
-    if (remind) {
+async function updatePullRequest({ github, owner, repo, base, pull, log }) {
+  if (pull.mergeable === 'UNKNOWN') {
+    log?.(`#${pull.number}: mergeability unknown, leaving it as is.`);
+  }
+  const { label, remind } = getConflictAction(pull);
+  const issue = { owner, repo, issue_number: pull.number };
+
+  if (label === 'remove') {
+    await github.rest.issues.removeLabel({ ...issue, name: CONFLICT_LABEL });
+    log?.(`#${pull.number}: conflicts resolved, label removed.`);
+  } else if (label === 'add') {
+    await github.rest.issues.addLabels({ ...issue, labels: [CONFLICT_LABEL] });
+    log?.(`#${pull.number}: has conflicts, label added.`);
+  }
+
+  if (remind) {
+    try {
       await github.rest.issues.createComment({
         ...issue,
         body: renderReminder(pull.author.login, base),
       });
-      log?.(`#${pull.number}: reminded @${pull.author.login}.`);
+    } catch (error) {
+      // Without the label, the next run tries the reminder again.
+      await github.rest.issues.removeLabel({ ...issue, name: CONFLICT_LABEL });
+      throw error;
     }
+    log?.(`#${pull.number}: reminded @${pull.author.login}.`);
   }
 }
