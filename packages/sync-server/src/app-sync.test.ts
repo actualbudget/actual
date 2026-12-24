@@ -224,7 +224,11 @@ describe('/user-create-key', () => {
     expect(res.statusCode).toEqual(200);
     expect(res.body).toEqual({ status: 'ok' });
 
-    const rows = getAccountDb().all(
+    const rows = getAccountDb().all<{
+      encrypt_salt: string | null;
+      encrypt_keyid: string | null;
+      encrypt_test: string | null;
+    }>(
       'SELECT encrypt_salt, encrypt_keyid, encrypt_test FROM files WHERE id = ?',
       [fileId],
     );
@@ -257,7 +261,11 @@ describe('/user-create-key', () => {
     expect(res.statusCode).toEqual(403);
     expect(res.text).toEqual('file-access-not-allowed');
 
-    const rows = getAccountDb().all(
+    const rows = getAccountDb().all<{
+      encrypt_salt: string | null;
+      encrypt_keyid: string | null;
+      encrypt_test: string | null;
+    }>(
       'SELECT encrypt_salt, encrypt_keyid, encrypt_test FROM files WHERE id = ?',
       [fileId],
     );
@@ -294,7 +302,11 @@ describe('/user-create-key', () => {
     expect(res.statusCode).toEqual(200);
     expect(res.body).toEqual({ status: 'ok' });
 
-    const rows = getAccountDb().all(
+    const rows = getAccountDb().all<{
+      encrypt_salt: string | null;
+      encrypt_keyid: string | null;
+      encrypt_test: string | null;
+    }>(
       'SELECT encrypt_salt, encrypt_keyid, encrypt_test FROM files WHERE id = ?',
       [fileId],
     );
@@ -341,9 +353,10 @@ describe('/reset-user-file', () => {
     expect(res.body).toEqual({ status: 'ok' });
 
     // Verify that the file is marked as deleted
-    const rows = getAccountDb().all('SELECT group_id FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = getAccountDb().all<{ group_id: string | null }>(
+      'SELECT group_id FROM files WHERE id = ?',
+      [fileId],
+    );
 
     expect(rows[0].group_id).toBeNull();
   });
@@ -400,9 +413,10 @@ describe('/reset-user-file', () => {
     expect(res.statusCode).toEqual(200);
     expect(res.body).toEqual({ status: 'ok' });
 
-    const rows = getAccountDb().all('SELECT group_id FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = getAccountDb().all<{ group_id: string | null }>(
+      'SELECT group_id FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].group_id).toBeNull();
   });
 
@@ -426,9 +440,10 @@ describe('/reset-user-file', () => {
     expect(res.statusCode).toEqual(403);
     expect(res.text).toEqual('file-access-not-allowed');
 
-    const rows = getAccountDb().all('SELECT group_id FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = getAccountDb().all<{ group_id: string | null }>(
+      'SELECT group_id FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].group_id).toEqual(groupId);
   });
 });
@@ -524,9 +539,13 @@ describe('/upload-user-file', () => {
     });
 
     // Verify that the file does not exist before upload
-    const rowsBefore = getAccountDb().all('SELECT * FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rowsBefore = getAccountDb().all<{
+      id: string;
+      group_id: string | null;
+      sync_version: number | null;
+      name: string | null;
+      encrypt_meta: string | null;
+    }>('SELECT * FROM files WHERE id = ?', [fileId]);
 
     expect(rowsBefore.length).toBe(0);
 
@@ -545,9 +564,13 @@ describe('/upload-user-file', () => {
 
     const receivedGroupid = res.body.groupId;
     // Verify that the file exists in the accountDb
-    const rowsAfter = getAccountDb().all('SELECT * FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rowsAfter = getAccountDb().all<{
+      id: string;
+      group_id: string | null;
+      sync_version: number | null;
+      name: string | null;
+      encrypt_meta: string | null;
+    }>('SELECT * FROM files WHERE id = ?', [fileId]);
     expect(rowsAfter.length).toBe(1);
     expect(rowsAfter[0].id).toEqual(fileId);
     expect(rowsAfter[0].group_id).toEqual(receivedGroupid);
@@ -613,9 +636,13 @@ describe('/upload-user-file', () => {
     const receivedGroupid = res.body.groupId;
 
     // Verify that the file was updated in the accountDb
-    const rowsAfter = getAccountDb().all('SELECT * FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rowsAfter = getAccountDb().all<{
+      id: string;
+      group_id: string | null;
+      sync_version: number | null;
+      name: string | null;
+      encrypt_meta: string | null;
+    }>('SELECT * FROM files WHERE id = ?', [fileId]);
     expect(rowsAfter.length).toBe(1);
     expect(rowsAfter[0].id).toEqual(fileId);
     expect(rowsAfter[0].group_id).toEqual(receivedGroupid);
@@ -808,9 +835,10 @@ describe('/upload-user-file', () => {
     expect(fs.readFileSync(getPathForUserFile(fileId), 'utf8')).toEqual(
       newContent,
     );
-    const rows = getAccountDb().all('SELECT name FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = getAccountDb().all<{ name: string | null }>(
+      'SELECT name FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].name).toEqual('admin-renamed.txt');
   });
 
@@ -1084,9 +1112,10 @@ describe('/update-user-filename', () => {
     expect(res.body).toEqual({ status: 'ok' });
 
     // Verify that the filename was updated
-    const rows = getAccountDb().all('SELECT name FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = getAccountDb().all<{ name: string | null }>(
+      'SELECT name FROM files WHERE id = ?',
+      [fileId],
+    );
 
     expect(rows[0].name).toEqual(newName);
   });
@@ -1124,9 +1153,10 @@ describe('/update-user-filename', () => {
     expect(res.statusCode).toEqual(200);
     expect(res.body).toEqual({ status: 'ok' });
 
-    const rows = getAccountDb().all('SELECT name FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = getAccountDb().all<{ name: string | null }>(
+      'SELECT name FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].name).toEqual(newName);
   });
 });
@@ -1380,9 +1410,10 @@ describe('/delete-user-file', () => {
     expect(res.body).toEqual({ status: 'ok' });
 
     // Verify that the file is marked as deleted
-    const rows = accountDb.all('SELECT deleted FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = accountDb.all<{ deleted: number }>(
+      'SELECT deleted FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].deleted).toBe(1);
   });
 
@@ -1406,9 +1437,10 @@ describe('/delete-user-file', () => {
     expect(res.text).toEqual('file-access-not-allowed');
 
     // Verify that the file is NOT deleted
-    const rows = accountDb.all('SELECT deleted FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = accountDb.all<{ deleted: number }>(
+      'SELECT deleted FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].deleted).toBe(0);
   });
 
@@ -1432,9 +1464,10 @@ describe('/delete-user-file', () => {
     expect(res.body).toEqual({ status: 'ok' });
 
     // Verify that the file is deleted
-    const rows = accountDb.all('SELECT deleted FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = accountDb.all<{ deleted: number }>(
+      'SELECT deleted FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].deleted).toBe(1);
   });
 
@@ -1458,9 +1491,10 @@ describe('/delete-user-file', () => {
     expect(res.body).toEqual({ status: 'ok' });
 
     // Verify that the file is deleted
-    const rows = accountDb.all('SELECT deleted FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = accountDb.all<{ deleted: number }>(
+      'SELECT deleted FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].deleted).toBe(1);
   });
 
@@ -1486,9 +1520,10 @@ describe('/delete-user-file', () => {
     expect(res.statusCode).toEqual(403);
     expect(res.text).toEqual('file-access-not-allowed');
 
-    const rows = accountDb.all('SELECT deleted FROM files WHERE id = ?', [
-      fileId,
-    ]);
+    const rows = accountDb.all<{ deleted: number }>(
+      'SELECT deleted FROM files WHERE id = ?',
+      [fileId],
+    );
     expect(rows[0].deleted).toBe(0);
   });
 });

@@ -3,7 +3,7 @@ import { getAccountDb } from '../src/account-db';
 export const up = async function () {
   const accountDb = getAccountDb();
 
-  const admin = accountDb.first(
+  const admin = accountDb.first<{ id: string }>(
     'SELECT id FROM users WHERE role = ? ORDER BY id LIMIT 1',
     ['ADMIN'],
   );

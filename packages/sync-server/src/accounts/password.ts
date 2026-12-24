@@ -59,7 +59,7 @@ function isLegacyHash(hash: unknown): boolean {
 // Whether the stored password still uses the legacy hashing algorithm. It is
 // replaced the next time the password is used to log in.
 export function passwordNeedsRehash(): boolean {
-  const auth = getAccountDb().first(
+  const auth = getAccountDb().first<{ extra_data: string | null }>(
     "SELECT extra_data FROM auth WHERE method = 'password'",
   );
   return isLegacyHash(auth?.extra_data);
@@ -99,9 +99,10 @@ export async function loginWithPassword(
 
   const accountDb = getAccountDb();
   const { extra_data: passwordHash } =
-    accountDb.first('SELECT extra_data FROM auth WHERE method = ?', [
-      'password',
-    ]) || {};
+    accountDb.first<{ extra_data: string | null }>(
+      'SELECT extra_data FROM auth WHERE method = ?',
+      ['password'],
+    ) || {};
 
   if (!passwordHash) {
     return { error: 'invalid-password' };
@@ -120,7 +121,7 @@ export async function loginWithPassword(
   return accountDb.transaction(() => {
     // Password verification yields to other requests. A reset must also
     // invalidate logins that were still verifying the previous password.
-    const currentAuth = accountDb.first(
+    const currentAuth = accountDb.first<{ extra_data: string | null }>(
       "SELECT extra_data FROM auth WHERE method = 'password'",
     );
     if (currentAuth?.extra_data !== passwordHash) {
@@ -133,9 +134,9 @@ export async function loginWithPassword(
       );
     }
 
-    const { totalOfUsers } = accountDb.first(
+    const { totalOfUsers } = accountDb.first<{ totalOfUsers: number }>(
       'SELECT count(*) as totalOfUsers FROM users',
-    );
+    ) ?? { totalOfUsers: 0 };
     let userId = null;
     if (totalOfUsers === 0) {
       userId = uuidv4();
@@ -144,10 +145,10 @@ export async function loginWithPassword(
         [userId, '', '', 'ADMIN'],
       );
     } else {
-      const { id: userIdFromDb } = accountDb.first(
+      const { id: userIdFromDb } = accountDb.first<{ id: string }>(
         'SELECT id FROM users WHERE user_name = ?',
         [''],
-      );
+      ) ?? { id: undefined };
 
       userId = userIdFromDb;
 
@@ -185,7 +186,7 @@ export async function changePassword(
     return { error: 'invalid-password' };
   }
 
-  const auth = accountDb.first(
+  const auth = accountDb.first<{ extra_data: string | null }>(
     "SELECT extra_data FROM auth WHERE method = 'password'",
   );
   if (!auth) {
@@ -201,8 +202,9 @@ export async function changePassword(
   return accountDb.transaction(() => {
     if (
       currentPassword !== undefined &&
-      accountDb.first("SELECT extra_data FROM auth WHERE method = 'password'")
-        ?.extra_data !== auth.extra_data
+      accountDb.first<{ extra_data: string | null }>(
+        "SELECT extra_data FROM auth WHERE method = 'password'",
+      )?.extra_data !== auth.extra_data
     ) {
       return { error: 'invalid-current-password' };
     }
@@ -228,9 +230,10 @@ export async function checkPassword(password: string): Promise<boolean> {
 
   const accountDb = getAccountDb();
   const { extra_data: passwordHash } =
-    accountDb.first('SELECT extra_data FROM auth WHERE method = ?', [
-      'password',
-    ]) || {};
+    accountDb.first<{ extra_data: string | null }>(
+      'SELECT extra_data FROM auth WHERE method = ?',
+      ['password'],
+    ) || {};
 
   if (!passwordHash) {
     return false;

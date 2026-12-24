@@ -77,8 +77,11 @@ describe('API key lifecycle', () => {
       fileIds: [fileId],
       createdAt: expect.any(Number),
     });
-    const row = db.first('SELECT * FROM api_keys WHERE id = ?', [metadata.id]);
-    expect(row.key_hash).toBe(createHash('sha256').update(key).digest('hex'));
+    const row = db.first<{ key_hash: string }>(
+      'SELECT * FROM api_keys WHERE id = ?',
+      [metadata.id],
+    );
+    expect(row?.key_hash).toBe(createHash('sha256').update(key).digest('hex'));
     expect(JSON.stringify(row)).not.toContain(key);
 
     const listed = await request(app).get('/').set('X-ACTUAL-TOKEN', session);

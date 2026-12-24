@@ -6,9 +6,10 @@ export function getUserByUsername(userName) {
     return null;
   }
   const { id } =
-    getAccountDb().first('SELECT id FROM users WHERE user_name = ?', [
-      userName,
-    ]) || {};
+    getAccountDb().first<{ id: string }>(
+      'SELECT id FROM users WHERE user_name = ?',
+      [userName],
+    ) || {};
   return id || null;
 }
 
@@ -17,7 +18,9 @@ export function getUserById(userId) {
     return null;
   }
   const { id } =
-    getAccountDb().first('SELECT * FROM users WHERE id = ?', [userId]) || {};
+    getAccountDb().first<{ id: string }>('SELECT * FROM users WHERE id = ?', [
+      userId,
+    ]) || {};
   return id || null;
 }
 
@@ -26,8 +29,10 @@ export function getFileById(fileId) {
     return null;
   }
   const { id } =
-    getAccountDb().first('SELECT * FROM files WHERE files.id = ?', [fileId]) ||
-    {};
+    getAccountDb().first<{ id: string }>(
+      'SELECT * FROM files WHERE files.id = ?',
+      [fileId],
+    ) || {};
   return id || null;
 }
 
@@ -37,7 +42,7 @@ export function validateRole(roleId) {
 }
 
 export function getOwnerCount(): number {
-  const { ownerCount } = getAccountDb().first(
+  const { ownerCount } = getAccountDb().first<{ ownerCount: number }>(
     `SELECT count(*) as ownerCount FROM users WHERE users.user_name <> '' and users.owner = 1`,
   ) || { ownerCount: 0 };
   return ownerCount;
@@ -49,14 +54,21 @@ export function getOwnerCount(): number {
 // password login, which has an empty user name.
 export function getOwnerId() {
   const { id } =
-    getAccountDb().first(
+    getAccountDb().first<{ id: string }>(
       `SELECT users.id FROM users WHERE users.owner = 1 ORDER BY users.user_name = '' LIMIT 1`,
     ) || {};
   return id;
 }
 
 export function getAllUsers() {
-  return getAccountDb().all(
+  return getAccountDb().all<{
+    id: string;
+    userName: string;
+    displayName: string | null;
+    enabled: number;
+    owner: number;
+    role: string | null;
+  }>(
     `SELECT users.id, user_name as userName, display_name as displayName, enabled, ifnull(owner,0) as owner, role
      FROM users
      WHERE users.user_name <> ''`,
@@ -190,7 +202,7 @@ export function revokeApiKeysWithoutBudgetAccess() {
 
 export function countUserAccess(fileId, userId) {
   const { accessCount } =
-    getAccountDb().first(
+    getAccountDb().first<{ accessCount: number }>(
       `SELECT COUNT(*) as accessCount
        FROM files
        WHERE files.id = ? AND (files.owner = ? OR EXISTS (
@@ -205,7 +217,7 @@ export function countUserAccess(fileId, userId) {
 
 export function checkFilePermission(fileId, userId) {
   return (
-    getAccountDb().first(
+    getAccountDb().first<{ granted: number }>(
       `SELECT 1 as granted
        FROM files
        WHERE files.id = ? and (files.owner = ?)`,
@@ -290,7 +302,9 @@ export function getAllUserAccess(fileId) {
 
 export function getOpenIDConfig() {
   return (
-    getAccountDb().first(`SELECT * FROM auth WHERE method = ?`, ['openid']) ||
-    null
+    getAccountDb().first<{ extra_data: string | null }>(
+      `SELECT * FROM auth WHERE method = ?`,
+      ['openid'],
+    ) || null
   );
 }

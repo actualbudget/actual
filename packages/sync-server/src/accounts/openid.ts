@@ -14,11 +14,19 @@ import { TOKEN_EXPIRATION_NEVER } from '#util/validate-user';
 import { checkPassword } from './password';
 
 export type ConfigParameter = {
-  issuer?: string;
+  issuer?:
+    | string
+    | {
+        name?: string;
+        authorization_endpoint?: string;
+        token_endpoint?: string;
+        userinfo_endpoint?: string;
+      };
   discoveryURL?: string;
   client_id?: string;
   client_secret?: string;
   server_hostname?: string;
+  authMethod?: string;
 };
 
 const debugSensitive = createDebug('actual-sensitive:openid');
@@ -111,7 +119,7 @@ async function setupOpenIdClient(configParameter) {
 // listLoginMethods() hides the password method when OpenID is enforced.
 export function firstOpenIdLoginNeedsPassword(): boolean {
   const accountDb = getAccountDb();
-  const { namedUsers } = accountDb.first(
+  const { namedUsers } = accountDb.first<{ namedUsers: number }>(
     "SELECT count(*) AS namedUsers FROM users WHERE user_name <> ''",
   );
   return (
@@ -172,7 +180,10 @@ export async function loginWithOpenIdSetup(
   }
 
   const { error, client } = await connectToProvider(
-    accountDb.first('SELECT extra_data FROM auth WHERE method = ?', ['openid']),
+    accountDb.first<{ extra_data: string | null }>(
+      'SELECT extra_data FROM auth WHERE method = ?',
+      ['openid'],
+    ),
   );
   if (error) {
     return { error };
@@ -243,7 +254,7 @@ async function finalizeOpenIdLogin(body) {
 
   const accountDb = getAccountDb();
   const { error, client, settings } = await connectToProvider(
-    accountDb.first(
+    accountDb.first<{ extra_data: string | null }>(
       "SELECT extra_data FROM auth WHERE method = 'openid' AND active = 1",
     ),
   );
@@ -251,7 +262,10 @@ async function finalizeOpenIdLogin(body) {
     return { error };
   }
 
-  const pendingRequest = accountDb.first(
+  const pendingRequest = accountDb.first<{
+    code_verifier: string;
+    return_url: string | null;
+  }>(
     'SELECT code_verifier, return_url FROM pending_openid_requests WHERE state = ? AND expiry_time > ?',
     [body.state, Date.now()],
   );
@@ -285,21 +299,24 @@ async function finalizeOpenIdLogin(body) {
       });
     }
     const userInfo = await client.userinfo(tokenSet.access_token);
-    const identity =
+    const identityValue =
       userInfo.preferred_username ??
       userInfo.login ??
       userInfo.email ??
       userInfo.id ??
       userInfo.sub;
 
-    if (identity == null) {
+    if (identityValue == null) {
       return { error: 'openid-grant-failed: no identification was found' };
     }
+    const identity = String(identityValue);
 
     let userId = null;
     try {
       accountDb.transaction(() => {
-        const { countUsersWithUserName } = accountDb.first(
+        const { countUsersWithUserName } = accountDb.first<{
+          countUsersWithUserName: number;
+        }>(
           'SELECT count(*) as countUsersWithUserName FROM users WHERE user_name <> ?',
           [''],
         );
@@ -321,7 +338,11 @@ async function finalizeOpenIdLogin(body) {
             [
               userId,
               identity,
-              userInfo.name ?? userInfo.email ?? identity,
+              typeof userInfo.name === 'string'
+                ? userInfo.name
+                : typeof userInfo.email === 'string'
+                  ? userInfo.email
+                  : identity,
               countUsersWithUserName === 0 ? '1' : '0',
               countUsersWithUserName === 0 ? 'ADMIN' : 'BASIC',
             ],
@@ -330,12 +351,12 @@ async function finalizeOpenIdLogin(body) {
           if (countUsersWithUserName === 0) {
             const userFromPasswordMethod = getUserByUsername('');
             if (userFromPasswordMethod) {
-              transferAllFilesFromUser(userId, userFromPasswordMethod.user_id);
+              transferAllFilesFromUser(userId, userFromPasswordMethod);
             }
           }
         } else {
           const { id: userIdFromDb, display_name: displayName } =
-            accountDb.first(
+            accountDb.first<{ id: string; display_name: string | null }>(
               'SELECT id, display_name FROM users WHERE user_name = ? and enabled = 1',
               [identity],
             ) || {};
@@ -344,7 +365,7 @@ async function finalizeOpenIdLogin(body) {
             throw new Error('openid-grant-failed');
           }
 
-          if (!displayName && userInfo.name) {
+          if (!displayName && typeof userInfo.name === 'string') {
             accountDb.mutate('UPDATE users set display_name = ? WHERE id = ?', [
               userInfo.name,
               userIdFromDb,
@@ -394,7 +415,7 @@ async function finalizeOpenIdLogin(body) {
 }
 
 export function getServerHostname() {
-  const auth = getAccountDb().first(
+  const auth = getAccountDb().first<{ extra_data: string | null }>(
     'select * from auth WHERE method = ? and active = 1',
     ['openid'],
   );

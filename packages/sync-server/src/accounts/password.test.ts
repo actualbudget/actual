@@ -19,7 +19,7 @@ vi.mock('argon2', { spy: true });
 const FALLBACK_OWNER_ID = 'password-test-owner';
 
 function getStoredPasswordHash() {
-  const row = getAccountDb().first(
+  const row = getAccountDb().first<{ extra_data: string | null }>(
     "SELECT extra_data FROM auth WHERE method = 'password'",
   );
   return row ? row.extra_data : null;
@@ -259,7 +259,7 @@ describe('password session revocation', () => {
     for (const token of [first.token, second.token]) {
       expect(
         getAccountDb().first('SELECT token FROM sessions WHERE token = ?', [
-          token,
+          token ?? '',
         ]),
       ).toBeNull();
     }
@@ -284,7 +284,7 @@ describe('password session revocation', () => {
       );
       expect(await checkPassword('old password')).toBe(true);
       expect(
-        db.first('SELECT token FROM sessions WHERE token = ?', [token]),
+        db.first('SELECT token FROM sessions WHERE token = ?', [token ?? '']),
       ).not.toBeNull();
     } finally {
       db.exec('DROP TRIGGER fail_password_revocation');

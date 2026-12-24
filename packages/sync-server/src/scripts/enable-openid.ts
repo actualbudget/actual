@@ -21,7 +21,8 @@ if (needsBootstrap()) {
       console.log('OpenID already enabled.');
       process.exit(0);
     }
-    const { error } = (await enableOpenID(config.getProperties())) || {};
+    const { error } =
+      (await enableOpenID({ openId: config.getProperties().openId })) || {};
 
     if (error) {
       console.log('Error enabling openid:', error);

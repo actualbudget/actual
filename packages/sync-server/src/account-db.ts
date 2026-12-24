@@ -1,6 +1,7 @@
 import { join, resolve } from 'node:path';
 
 import { bootstrapOpenId } from './accounts/openid';
+import type { ConfigParameter } from './accounts/openid';
 import {
   bootstrapPassword,
   hashPassword,
@@ -9,12 +10,41 @@ import {
   setPasswordHash,
   verifyPassword,
 } from './accounts/password';
+import type { PasswordResponse } from './accounts/password';
 import { openDatabase } from './db';
+import type { WrappedDatabase } from './db';
 import { config } from './load-config';
 
-let _accountDb;
+export type LoginSettings = {
+  password?: unknown;
+  openId?: ConfigParameter;
+};
 
-export function getAccountDb() {
+export type SessionRow = {
+  token: string;
+  expires_at: number | null;
+  user_id: string;
+  auth_method: string | null;
+};
+
+export type UserRow = {
+  id: string;
+  user_name: string | null;
+  display_name: string | null;
+  role: string | null;
+  enabled: number;
+  owner: number;
+};
+
+type AuthMethodRow = {
+  method: string;
+  display_name: string | null;
+  active: number | null;
+};
+
+let _accountDb: WrappedDatabase | undefined;
+
+export function getAccountDb(): WrappedDatabase {
   if (_accountDb === undefined) {
     const dbPath = join(resolve(config.get('serverFiles')), 'account.sqlite');
     _accountDb = openDatabase(dbPath);
@@ -23,15 +53,21 @@ export function getAccountDb() {
   return _accountDb;
 }
 
-export function needsBootstrap() {
+export function needsBootstrap(): boolean {
   const accountDb = getAccountDb();
   const rows = accountDb.all('SELECT * FROM auth');
   return rows.length === 0;
 }
 
-export function listLoginMethods() {
+export function listLoginMethods(): {
+  method: string;
+  active: number | null;
+  displayName: string | null;
+}[] {
   const accountDb = getAccountDb();
-  const rows = accountDb.all('SELECT method, display_name, active FROM auth');
+  const rows = accountDb.all<AuthMethodRow>(
+    'SELECT method, display_name, active FROM auth',
+  );
   const isEnforced = isOpenIdEnforced();
   return rows
     .filter(f => !isEnforced || f.method === 'openid')
@@ -42,17 +78,20 @@ export function listLoginMethods() {
     }));
 }
 
-export function getActiveLoginMethod() {
+export function getActiveLoginMethod(): string | undefined {
   const accountDb = getAccountDb();
-  const { method } =
-    accountDb.first('SELECT method FROM auth WHERE active = 1') || {};
-  return method;
+  const row = accountDb.first<{ method: string }>(
+    'SELECT method FROM auth WHERE active = 1',
+  );
+  return row?.method;
 }
 
 // Enforcement only applies once OpenID is the active method, so a server that
 // has not been moved to OpenID cannot lock itself out.
-export function isOpenIdEnforced() {
-  return config.get('enforceOpenId') && getActiveLoginMethod() === 'openid';
+export function isOpenIdEnforced(): boolean {
+  return Boolean(
+    config.get('enforceOpenId') && getActiveLoginMethod() === 'openid',
+  );
 }
 
 /*
@@ -61,17 +100,21 @@ export function isOpenIdEnforced() {
  * config options
  * fall back to using password
  */
-export function getLoginMethod(req) {
+export function getLoginMethod(req?: {
+  body?: { loginMethod?: unknown } | null;
+}): string {
+  const requestedMethod = req?.body?.loginMethod;
   if (
-    typeof req !== 'undefined' &&
-    (req.body || { loginMethod: null }).loginMethod &&
-    config.get('allowedLoginMethods').includes(req.body.loginMethod)
+    typeof requestedMethod === 'string' &&
+    requestedMethod &&
+    config.get('allowedLoginMethods').includes(requestedMethod)
   ) {
     const accountDb = getAccountDb();
-    const row = accountDb.first('SELECT method FROM auth WHERE method = ?', [
-      req.body.loginMethod,
-    ]);
-    if (row) return req.body.loginMethod;
+    const row = accountDb.first<{ method: string }>(
+      'SELECT method FROM auth WHERE method = ?',
+      [requestedMethod],
+    );
+    if (row) return requestedMethod;
   }
 
   //BY-PASS ANY OTHER CONFIGURATION TO ENSURE HEADER AUTH
@@ -86,7 +129,10 @@ export function getLoginMethod(req) {
   return activeMethod || config.get('loginMethod');
 }
 
-export async function bootstrap(loginSettings, forced = false) {
+export async function bootstrap(
+  loginSettings: LoginSettings | null | undefined,
+  forced = false,
+): Promise<PasswordResponse> {
   if (!loginSettings) {
     return { error: 'invalid-login-settings' };
   }
@@ -95,22 +141,23 @@ export async function bootstrap(loginSettings, forced = false) {
 
   const accountDb = getAccountDb();
 
-  let passwordHash;
+  let passwordHash: string | undefined;
+  let validatedPassword: string | undefined;
   if (passEnabled) {
     if (!isValidPassword(loginSettings.password)) {
       return { error: 'invalid-password' };
     }
-    passwordHash = await hashPassword(loginSettings.password);
+    validatedPassword = loginSettings.password;
+    passwordHash = await hashPassword(validatedPassword);
   }
 
   accountDb.mutate('BEGIN TRANSACTION');
   try {
-    const { countOfOwner } =
-      accountDb.first(
-        `SELECT count(*) as countOfOwner
+    const { countOfOwner } = accountDb.first<{ countOfOwner: number }>(
+      `SELECT count(*) as countOfOwner
    FROM users
    WHERE users.user_name <> '' and users.owner = 1`,
-      ) || {};
+    ) ?? { countOfOwner: 0 };
 
     if (!forced && (!openIdEnabled || countOfOwner > 0)) {
       if (!needsBootstrap()) {
@@ -129,12 +176,12 @@ export async function bootstrap(loginSettings, forced = false) {
       return { error: 'max-one-method-allowed' };
     }
 
-    if (passEnabled) {
+    if (passEnabled && passwordHash) {
       setPasswordHash(passwordHash);
     }
 
     if (openIdEnabled && forced) {
-      const { error } = await bootstrapOpenId(loginSettings.openId);
+      const { error } = await bootstrapOpenId(loginSettings.openId ?? {});
       if (error) {
         accountDb.mutate('ROLLBACK');
         return { error };
@@ -142,23 +189,25 @@ export async function bootstrap(loginSettings, forced = false) {
     }
 
     accountDb.mutate('COMMIT');
-    return passEnabled ? await loginWithPassword(loginSettings.password) : {};
+    return validatedPassword ? await loginWithPassword(validatedPassword) : {};
   } catch (error) {
     accountDb.mutate('ROLLBACK');
     throw error;
   }
 }
 
-export function isAdmin(userId) {
+export function isAdmin(userId: string): boolean {
   return hasPermission(userId, 'ADMIN');
 }
 
-export function hasPermission(userId, permission) {
+export function hasPermission(userId: string, permission: string): boolean {
   return getUserPermission(userId) === permission;
 }
 
-export async function enableOpenID(loginSettings) {
-  if (!loginSettings || !loginSettings.openId) {
+export async function enableOpenID(
+  loginSettings: LoginSettings | null | undefined,
+): Promise<{ error?: string } | undefined> {
+  if (!loginSettings?.openId) {
     return { error: 'invalid-login-settings' };
   }
 
@@ -173,32 +222,36 @@ export async function enableOpenID(loginSettings) {
   });
 }
 
-export async function disableOpenID(loginSettings) {
-  if (!loginSettings || !loginSettings.password) {
+export async function disableOpenID(
+  loginSettings: LoginSettings | null | undefined,
+): Promise<{ error?: string } | undefined> {
+  if (!loginSettings?.password) {
     return { error: 'invalid-login-settings' };
   }
 
   const accountDb = getAccountDb();
-  const { extra_data: passwordHash } =
-    accountDb.first('SELECT extra_data FROM auth WHERE method = ?', [
-      'password',
-    ]) || {};
+  const row = accountDb.first<{ extra_data: string | null }>(
+    'SELECT extra_data FROM auth WHERE method = ?',
+    ['password'],
+  );
+  const passwordHash = row?.extra_data;
 
   if (!passwordHash) {
     return { error: 'invalid-password' };
   }
 
-  if (!loginSettings?.password) {
+  if (!isValidPassword(loginSettings.password)) {
     return { error: 'invalid-password' };
   }
+  const password = loginSettings.password;
 
-  const confirmed = await verifyPassword(loginSettings.password, passwordHash);
+  const confirmed = await verifyPassword(password, passwordHash);
 
   if (!confirmed) {
     return { error: 'invalid-password' };
   }
 
-  const { error } = await bootstrapPassword(loginSettings.password);
+  const { error } = await bootstrapPassword(password);
   if (error) {
     return { error };
   }
@@ -225,9 +278,9 @@ export async function disableOpenID(loginSettings) {
   }
 }
 
-export function getSession(token) {
+export function getSession(token: string): SessionRow | null {
   const accountDb = getAccountDb();
-  return accountDb.first(
+  return accountDb.first<SessionRow>(
     `SELECT sessions.*
      FROM sessions
      JOIN users ON users.id = sessions.user_id
@@ -236,33 +289,38 @@ export function getSession(token) {
   );
 }
 
-export function getUserInfo(userId) {
+export function getUserInfo(userId: string): UserRow | null {
   const accountDb = getAccountDb();
-  return accountDb.first('SELECT * FROM users WHERE id = ?', [userId]);
+  return accountDb.first<UserRow>('SELECT * FROM users WHERE id = ?', [userId]);
 }
 
-export function getUserPermission(userId) {
+export function getUserPermission(userId: string): string {
   const accountDb = getAccountDb();
-  const { role } = accountDb.first(
+  const row = accountDb.first<{ role: string | null }>(
     `SELECT role FROM users
           WHERE users.id = ?`,
     [userId],
-  ) || { role: '' };
+  );
 
-  return role;
+  return row?.role ?? '';
 }
 
-export function getServerPrefs() {
+export function getServerPrefs(): Record<string, string> {
   const accountDb = getAccountDb();
-  const rows = accountDb.all('SELECT key, value FROM server_prefs') || [];
+  const rows =
+    accountDb.all<{ key: string; value: string }>(
+      'SELECT key, value FROM server_prefs',
+    ) || [];
 
-  return rows.reduce((prefs, row) => {
+  return rows.reduce<Record<string, string>>((prefs, row) => {
     prefs[row.key] = row.value;
     return prefs;
   }, {});
 }
 
-export function setServerPrefs(prefs) {
+export function setServerPrefs(
+  prefs: Record<string, string> | null | undefined,
+): void {
   const accountDb = getAccountDb();
 
   if (!prefs) {
@@ -279,7 +337,7 @@ export function setServerPrefs(prefs) {
   });
 }
 
-export function clearExpiredSessions() {
+export function clearExpiredSessions(): void {
   const clearThreshold = Math.floor(Date.now() / 1000) - 3600;
 
   const deletedSessions = getAccountDb().mutate(

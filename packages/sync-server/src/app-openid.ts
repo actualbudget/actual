@@ -87,7 +87,7 @@ app.post('/config', openIdConfigRateLimiter, async (req, res) => {
   }
 
   try {
-    const openIdConfig = JSON.parse(auth.extra_data);
+    const openIdConfig = JSON.parse(auth.extra_data ?? 'null');
     res.send({ status: 'ok', data: { openId: openIdConfig } });
   } catch {
     res

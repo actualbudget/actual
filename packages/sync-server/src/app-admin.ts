@@ -410,7 +410,7 @@ app.post(
     }
 
     const newUserIdFromDb = UserService.getUserById(newUserOwner.newUserId);
-    if (newUserIdFromDb === 0) {
+    if (!newUserIdFromDb) {
       res.status(400).send({
         status: 'error',
         reason: 'new-user-not-found',

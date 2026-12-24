@@ -26,9 +26,10 @@ describe('secretsService', () => {
     expect(result).toBeDefined();
     expect(result.changes).toBe(1);
     expect(
-      getAccountDb().first('SELECT value FROM secrets WHERE name = ?', [
-        `${testSecretName}:${testFileId}`,
-      ])?.value,
+      getAccountDb().first<{ value: string }>(
+        'SELECT value FROM secrets WHERE name = ?',
+        [`${testSecretName}:${testFileId}`],
+      )?.value,
     ).toBe(testSecretValue);
   });
 
@@ -63,9 +64,10 @@ describe('secretsService', () => {
     expect(secretsService.get(testSecretName)).toBe('global-value');
     expect(secretsService.exists(testSecretName)).toBe(true);
     expect(
-      getAccountDb().first('SELECT value FROM secrets WHERE name = ?', [
-        testSecretName,
-      ])?.value,
+      getAccountDb().first<{ value: string }>(
+        'SELECT value FROM secrets WHERE name = ?',
+        [testSecretName],
+      )?.value,
     ).toBe('global-value');
   });
 
@@ -101,9 +103,10 @@ describe('secretsService', () => {
 
       expect(secretsService.get(testSecretName, fileAId)).toBe('file-value');
       expect(
-        getAccountDb().first('SELECT value FROM secrets WHERE name = ?', [
-          `${testSecretName}:${fileAId}`,
-        ])?.value,
+        getAccountDb().first<{ value: string }>(
+          'SELECT value FROM secrets WHERE name = ?',
+          [`${testSecretName}:${fileAId}`],
+        )?.value,
       ).toBe('file-value');
     });
 
