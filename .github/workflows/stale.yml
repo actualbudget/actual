@@ -20,6 +20,8 @@ jobs:
           days-before-close: 3
           days-before-issue-stale: -1
           include-only-assigned: true
+          # These PRs are waiting on a maintainer, not on their author.
+          exempt-pr-labels: ':mag: ready for review,:white_check_mark: approved,:star2: needs more approvals'
   stale-wip:
     if: github.repository == 'actualbudget/actual' || github.event_name == 'workflow_dispatch'
     permissions:
