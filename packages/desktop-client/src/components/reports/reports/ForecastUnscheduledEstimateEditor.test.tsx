@@ -2,20 +2,24 @@ import { MemoryRouter } from 'react-router';
 
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { TimeFrame } from '@actual-app/core/types/models';
+import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { TestProviders } from '#mocks';
+import { createTestAppStore, TestProviders } from '#mocks';
+import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
 import { ForecastUnscheduledEstimateEditor } from './ForecastUnscheduledEstimateEditor';
 
 const currentMonth = monthUtils.currentMonth();
 
-function renderEditor(timeFrame: TimeFrame) {
+function renderEditor(timeFrame: TimeFrame, prefs: SyncedPrefs = {}) {
+  const store = createTestAppStore();
+  store.dispatch(mergeSyncedPrefs(prefs));
   const onChange = vi.fn();
   render(
     <MemoryRouter>
-      <TestProviders>
+      <TestProviders store={store}>
         <ForecastUnscheduledEstimateEditor
           lineId="line"
           lineName="Line"
@@ -76,4 +80,18 @@ describe('ForecastUnscheduledEstimateEditor', () => {
       expect(onChange).not.toHaveBeenCalled();
     },
   );
+
+  it('starts the day calendar on the preferred first day of the week', () => {
+    renderEditor(
+      { start: '2024-02-10', end: '2024-03-05', mode: 'static' },
+      { firstDayOfWeekIdx: '3' },
+    );
+
+    fireEvent.click(screen.getByTestId('date-range-picker-trigger'));
+
+    const weekdays = [...document.querySelectorAll('th')].map(
+      header => header.textContent,
+    );
+    expect(weekdays).toEqual(['W', 'T', 'F', 'S', 'S', 'M', 'T']);
+  });
 });

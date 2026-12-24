@@ -28,6 +28,7 @@ import { useDateFormat } from '#hooks/useDateFormat';
 import { useLanguage } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
+import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import { ForecastAmount } from './ForecastAmount';
 import { ForecastFilterButton } from './ForecastFilterButton';
@@ -63,6 +64,7 @@ export function ForecastUnscheduledEstimateEditor({
   const navigate = useNavigate();
   const language = useLanguage();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
+  const [firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
   const privacyMode = usePrivacyMode();
   // Like PrivacyFilter, redaction is desktop-only for now
   const { isNarrowWidth } = useResponsive();
@@ -156,6 +158,7 @@ export function ForecastUnscheduledEstimateEditor({
                 allMonths={dateRangeBounds.allMonths}
                 earliestTransaction={dateRangeBounds.earliestTransaction}
                 latestTransaction={monthUtils.currentDay()}
+                firstDayOfWeekIdx={firstDayOfWeekIdx}
                 granularities={['month', 'day']}
                 onChangeDates={(start, end, rangeMode) =>
                   onChange({
