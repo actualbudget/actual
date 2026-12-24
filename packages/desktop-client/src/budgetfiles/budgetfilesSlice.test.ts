@@ -54,7 +54,7 @@ describe('the list of files', () => {
     expect(listedFiles()).toEqual(['Local', 'New']);
   });
 
-  it('is an earlier one when the request after it has failed', async () => {
+  it('is an earlier one that comes after a later one has failed', async () => {
     void store.dispatch(loadAllFiles());
     void store.dispatch(loadAllFiles());
     await answer(1, null);
@@ -88,9 +88,16 @@ describe('the list of files', () => {
 
   it('stays empty after signing out while it is waited for', async () => {
     void store.dispatch(loadAllFilesInTime());
+    await vi.advanceTimersByTimeAsync(4_999);
+    // The wait is over next, and this device takes a moment to list its part
+    vi.mocked(send).mockImplementationOnce(
+      () => new Promise(resolve => setTimeout(resolve, 10, [])),
+    );
+    await vi.advanceTimersByTimeAsync(1);
     await store.dispatch(signOut());
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(10);
 
+    expect(send).toHaveBeenCalledWith('get-budgets');
     expect(listedFiles()).toBeUndefined();
   });
 });

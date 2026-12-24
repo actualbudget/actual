@@ -95,10 +95,13 @@ export const loadAllFilesInTime = createAppAsyncThunk(
       }),
     ]);
     clearTimeout(timeoutId);
-    if (!hasFileList && request > getState().budgetfiles.lastUsedRequest) {
+    if (!hasFileList) {
       // What is on this device is listed meanwhile. The server's part
       // joins it when it comes
-      await dispatch(loadBudgets());
+      const budgets = await send('get-budgets');
+      if (request > getState().budgetfiles.lastUsedRequest) {
+        dispatch(setBudgets({ budgets }));
+      }
     }
   },
 );
@@ -895,7 +898,8 @@ const budgetfilesSlice = createSlice({
         return;
       }
       if (action.payload.remoteFiles) {
-        // Not for a request that failed: an earlier one may still do better
+        // Not for one that failed, so that the list of an earlier one that is
+        // still on its way is used when it comes
         state.lastUsedRequest = action.payload.request;
       }
       state.budgets = action.payload.budgets;
