@@ -1,7 +1,7 @@
 import { MemoryRouter } from 'react-router';
 
 import { send } from '@actual-app/core/platform/client/connection';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
@@ -43,7 +43,7 @@ function mockUser(user: { offline: boolean; tokenExpired?: boolean } | null) {
   );
 }
 
-async function connectTo(url: string) {
+async function pressConnect(url: string) {
   const queryClient = createTestQueryClient();
   const store = configureTestAppStore({ queryClient });
   const users: Array<ReturnType<typeof store.getState>['user']['data']> = [];
@@ -60,6 +60,11 @@ async function connectTo(url: string) {
   await userEvent.clear(address);
   await userEvent.type(address, url);
   await userEvent.click(screen.getByRole('button', { name: 'Connect' }));
+  return users;
+}
+
+async function connectTo(url: string) {
+  const users = await pressConnect(url);
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('/'));
   return users;
 }
@@ -73,7 +78,12 @@ describe('ConfigServer', () => {
     mockUser({ offline: false });
   });
 
-  it.each([SERVER_URL, `${SERVER_URL}/`])(
+  it.each([
+    SERVER_URL,
+    `${SERVER_URL}/`,
+    'https://Sync.Example.test',
+    `${SERVER_URL}:443`,
+  ])(
     'stays signed in when connecting to the current server again as %s',
     async url => {
       await connectTo(url);
@@ -87,6 +97,36 @@ describe('ConfigServer', () => {
 
     expect(users.at(-1)).toEqual({ offline: false });
     expect(send).toHaveBeenCalledWith('get-remote-files');
+  });
+
+  describe('when the server never sends its files', () => {
+    beforeEach(async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const answer = vi.mocked(send).getMockImplementation() as (
+        name: string,
+      ) => Promise<unknown>;
+      vi.mocked(send as typeof answer).mockImplementation(name =>
+        name === 'get-remote-files'
+          ? new Promise(() => undefined)
+          : answer(name),
+      );
+      await pressConnect(SERVER_URL);
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it('goes on with the budgets on this device', async () => {
+      expect(navigate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(send).toHaveBeenCalledWith('get-budgets');
+      expect(navigate).toHaveBeenCalledWith('/');
+    });
+
+    it('stays where the user has gone meanwhile', async () => {
+      cleanup();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(navigate).not.toHaveBeenCalled();
+    });
   });
 
   // The app shows a notice for an expired session, which would stay up after

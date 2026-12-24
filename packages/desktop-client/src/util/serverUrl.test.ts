@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normalizeServerUrl } from './serverUrl';
+import { isSameServerUrl, normalizeServerUrl } from './serverUrl';
 
 describe('normalizeServerUrl', () => {
   it.each([
@@ -40,5 +40,26 @@ describe('normalizeServerUrl', () => {
   it('returns an empty string when there is nothing to connect to', () => {
     expect(normalizeServerUrl('')).toBe('');
     expect(normalizeServerUrl('   ')).toBe('');
+  });
+});
+
+describe('isSameServerUrl', () => {
+  it.each([
+    ['https://example.com', 'https://example.com/'],
+    ['https://Example.com', 'https://example.com'],
+    ['https://example.com:443', 'https://example.com'],
+    ['http://localhost:5006/budget/', 'http://localhost:5006/budget'],
+  ])('treats %s and %s as the same server', (a, b) => {
+    expect(isSameServerUrl(a, b)).toBe(true);
+  });
+
+  it.each([
+    ['https://example.com', 'http://example.com'],
+    ['https://example.com', 'https://example.com:5006'],
+    ['https://example.com/a', 'https://example.com/A'],
+    ['https://example.com', null],
+    [null, null],
+  ])('treats %s and %s as different servers', (a, b) => {
+    expect(isSameServerUrl(a, b)).toBe(false);
   });
 });

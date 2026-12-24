@@ -69,6 +69,29 @@ export const loadAllFiles = createAppAsyncThunk(
   },
 );
 
+// How long the server gets to give its part of the list of files before the
+// manager is shown without it, in milliseconds
+const FILE_LIST_WAIT = 5_000;
+
+export const loadAllFilesInTime = createAppAsyncThunk(
+  `${sliceName}/loadAllFilesInTime`,
+  async (_, { dispatch }) => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const hasFileList = await Promise.race([
+      dispatch(loadAllFiles()).then(() => true),
+      new Promise<boolean>(resolve => {
+        timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
+      }),
+    ]);
+    clearTimeout(timeoutId);
+    if (!hasFileList) {
+      // What is on this device is listed meanwhile. The server's part
+      // joins it when it comes
+      await dispatch(loadBudgets());
+    }
+  },
+);
+
 type LoadBudgetPayload = {
   id: string;
   // TODO: Is this still needed?
@@ -873,6 +896,7 @@ export const actions = {
   loadBudgets,
   loadRemoteFiles,
   loadAllFiles,
+  loadAllFilesInTime,
   loadBudget,
   closeBudget,
   closeBudgetUI,

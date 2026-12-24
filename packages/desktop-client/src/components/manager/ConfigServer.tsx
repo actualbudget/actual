@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -13,7 +13,10 @@ import { send } from '@actual-app/core/platform/client/connection';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
-import { loadAllFiles } from '#budgetfiles/budgetfilesSlice';
+import {
+  loadAllFiles,
+  loadAllFilesInTime,
+} from '#budgetfiles/budgetfilesSlice';
 import { Link } from '#components/common/Link';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
@@ -30,7 +33,7 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
-import { normalizeServerUrl } from '#util/serverUrl';
+import { isSameServerUrl, normalizeServerUrl } from '#util/serverUrl';
 
 import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
@@ -318,6 +321,13 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   // Set when the app itself refused the server's certificate, so the user can
   // choose to trust it.
   const [untrustedCertificate, setUntrustedCertificate] = useState<{
@@ -379,19 +389,23 @@ export function ConfigServer() {
     } else {
       // Signing out removes the saved encryption keys, so the session on the
       // same server is kept unless the server says it has ended.
-      const isSameServer = httpUrl.replace(/\/+$/, '') === currentUrl;
-      const user = isSameServer
+      const user = isSameServerUrl(httpUrl, currentUrl)
         ? await send('subscribe-get-user', { timeout: SESSION_CHECK_WAIT })
         : null;
       if (!user || user.tokenExpired) {
         await dispatch(signOut());
-      } else {
+      } else if (isMountedRef.current) {
         // The server may have been down when these were last loaded
         dispatch(loadUserData({ data: user }));
-        const files = dispatch(loadAllFiles());
-        if (!user.offline) {
-          await files;
+        if (user.offline) {
+          void dispatch(loadAllFiles());
+        } else {
+          await dispatch(loadAllFilesInTime());
         }
+      }
+      if (user && !isMountedRef.current) {
+        // The user has gone to another page meanwhile
+        return;
       }
       setLoading(false);
       void navigate('/');
