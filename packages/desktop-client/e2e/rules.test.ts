@@ -186,17 +186,23 @@ test.describe('Rules', () => {
     }
 
     const amount = range.getByLabel('amount', { exact: true });
+    await amount.click();
     await amount.fill('37.42');
     await amount.blur();
+    await expect(amount).toHaveValue('37.42');
     await expectMatchingPreview(editor);
 
     await editor.selectOp(range, 'is between');
     const from = range.getByLabel('From', { exact: true });
     const to = range.getByLabel('To', { exact: true });
+    await from.click();
     await from.fill('80.25');
     await from.blur();
+    await expect(from).toHaveValue('80.25');
+    await to.click();
     await to.fill('10.15');
     await to.blur();
+    await expect(to).toHaveValue('10.15');
     await expectMatchingPreview(editor);
     await editor.save();
     await expect(editor.locator).toBeHidden();
