@@ -1063,6 +1063,83 @@ describe('CategoryTemplateContext', () => {
       const result = CategoryTemplateContext.runBy(instance);
       expect(result.toBudget).toBe(66500); // (1000 + 2000 - 5) / 3
     });
+
+    it('does not produce negative need when a repeating target is further out than its period', () => {
+      const nearTemplate: ByTemplate = {
+        type: 'by',
+        amount: 400,
+        month: '2025-12',
+        repeat: 5,
+        annual: true,
+        directive: 'template',
+        priority: 1,
+      };
+      const farTemplate: ByTemplate = {
+        type: 'by',
+        amount: 800,
+        month: '2033-01',
+        repeat: 7,
+        annual: true,
+        directive: 'template',
+        priority: 1,
+      };
+
+      const stacked = new TestCategoryTemplateContext(
+        [nearTemplate, farTemplate],
+        instance.category,
+        '2025-10',
+        0,
+        0,
+      );
+      const nearOnly = new TestCategoryTemplateContext(
+        [nearTemplate],
+        instance.category,
+        '2025-10',
+        0,
+        0,
+      );
+
+      const stackedResult = CategoryTemplateContext.runBy(stacked);
+      const nearOnlyResult = CategoryTemplateContext.runBy(nearOnly);
+
+      // numMonths = 87 >= period = 84 -> linear share: Math.round((80000 / 88) * 3) = 2727
+      expect(stackedResult.perTemplateNeed.get(farTemplate)).toBe(2727);
+      // Removing the far-future template must decrease, never increase, the budget
+      expect(stackedResult.toBudget).toBe(14242);
+      expect(nearOnlyResult.toBudget).toBe(13333);
+      expect(stackedResult.toBudget).toBeGreaterThan(nearOnlyResult.toBudget);
+    });
+
+    it('spreads repeating target evenly when numMonths equals period', () => {
+      const nearTemplate: ByTemplate = {
+        type: 'by',
+        amount: 100,
+        month: '2025-03',
+        directive: 'template',
+        priority: 1,
+      };
+      const boundaryTemplate: ByTemplate = {
+        type: 'by',
+        amount: 1300,
+        month: '2026-01',
+        repeat: 12,
+        directive: 'template',
+        priority: 1,
+      };
+
+      const ctx = new TestCategoryTemplateContext(
+        [nearTemplate, boundaryTemplate],
+        instance.category,
+        '2025-01',
+        0,
+        0,
+      );
+
+      const result = CategoryTemplateContext.runBy(ctx);
+      // numMonths = 12 === period = 12 -> Math.round((130000 / 13) * 3) = 30000
+      expect(result.perTemplateNeed.get(boundaryTemplate)).toBe(30000);
+      expect(result.toBudget).toBe(13333);
+    });
   });
 
   describe('template priorities', () => {
