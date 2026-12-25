@@ -1,6 +1,7 @@
 // @ts-strict-ignore
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
+import { ErrorBoundary } from 'react-error-boundary';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -429,14 +430,18 @@ function ConditionEditor({
         }}
       >
         {texarynKind ? (
-          <Suspense fallback={valueEditor}>
-            <TexarynConditionValue
-              key={`${inputKey}:${texarynKind}`}
-              kind={texarynKind}
-              value={value}
-              onChange={next => onChange('value', next)}
-            />
-          </Suspense>
+          <ErrorBoundary
+            key={`${inputKey}:${texarynKind}`}
+            fallback={valueEditor}
+          >
+            <Suspense fallback={valueEditor}>
+              <TexarynConditionValue
+                kind={texarynKind}
+                value={value}
+                onChange={next => onChange('value', next)}
+              />
+            </Suspense>
+          </ErrorBoundary>
         ) : (
           valueEditor
         )}

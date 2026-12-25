@@ -243,6 +243,48 @@ test.describe('Rules', () => {
     ).toBeVisible();
   });
 
+  test('keeps unsaved rule edits when the Texaryn editor fails to load', async () => {
+    const texarynModule =
+      /\/TexarynConditionValue\.(?:tsx|[^/]+\.chunk\.js)(?:\?.*)?$/;
+    await page.route(texarynModule, route => route.abort());
+
+    const editor = await rulesPage.createNewRule();
+    await editor.fill({
+      conditions: [{ field: 'notes', op: 'contains', value: 'Tea supplies' }],
+      actions: [{ field: 'notes', value: 'Household purchase' }],
+    });
+
+    const notesRow = await editor.getRow(editor.conditionList, 0);
+    await notesRow.getByRole('button', { name: 'Add entry' }).click();
+    const amountRow = await editor.getRow(editor.conditionList, 1);
+    const failedLoad = page.waitForEvent('requestfailed', request =>
+      texarynModule.test(request.url()),
+    );
+    await editor.selectField(amountRow, 'amount');
+    await failedLoad;
+
+    await expect(notesRow.getByRole('textbox')).toHaveValue('Tea supplies');
+    await expect(editor.actionList.getByRole('textbox')).toHaveValue(
+      'Household purchase',
+    );
+
+    const amount = amountRow.getByRole('textbox');
+    await amount.click();
+    await amount.fill('37.42');
+    await amount.blur();
+    await expect(amount).toHaveValue('37.42');
+    await editor.save();
+
+    await expect(editor.locator).toBeHidden();
+    await rulesPage.searchFor('Tea supplies');
+    const rule = rulesPage.getNthRule(0);
+    await expect(rule.conditions).toContainText([
+      'notes contains Tea supplies',
+      /amount is .*37\.42/,
+    ]);
+    await expect(rule.actions).toHaveText(['set notes to Household purchase']);
+  });
+
   test('creates a split transaction rule and makes sure it is applied when creating a transaction', async () => {
     const editRuleModal = await rulesPage.createNewRule();
     await editRuleModal.fill({
