@@ -217,32 +217,6 @@ export function titleFirst(str: string | null | undefined) {
   return str[0].toUpperCase() + str.slice(1);
 }
 
-export function reapplyThousandSeparators(amountText: string) {
-  if (!amountText || typeof amountText !== 'string') {
-    return amountText;
-  }
-
-  const { decimalSeparator, thousandsSeparator, value } = getNumberFormat();
-  const [integerPartRaw, decimalPart = ''] = amountText.split(decimalSeparator);
-
-  // Apostrophe-dot: accept both U+2019 and keyboard U+0027 on input (see getNumberFormat formatter)
-  const stripThousands =
-    value === 'apostrophe-dot'
-      ? (s: string) => s.replaceAll(/[\u2019\u0027]/g, '')
-      : (s: string) => s.replaceAll(thousandsSeparator, '');
-  const numericValue = Number(stripThousands(integerPartRaw));
-  if (isNaN(numericValue)) {
-    return amountText; // Return original if parsing fails
-  }
-
-  const integerPart = numericValue
-    .toLocaleString('en-US')
-    .replaceAll(',', thousandsSeparator);
-  return decimalPart
-    ? integerPart + decimalSeparator + decimalPart
-    : integerPart;
-}
-
 export function appendDecimals(
   amountText: string,
   hideDecimals = false,
