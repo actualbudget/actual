@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { ComponentProps } from 'react';
 
@@ -22,16 +21,17 @@ import { RenderMonths } from './RenderMonths';
 import { SidebarCategory } from './SidebarCategory';
 
 import { useBudgetComponents } from '.';
+import type { CategoryMonthProps } from '.';
 
 type ExpenseCategoryProps = {
   cat: CategoryEntity;
   categoryGroup?: CategoryGroupEntity;
   editingCell: { id: string; cell: string } | null;
   dragState: DragState<CategoryEntity> | DragState<CategoryGroupEntity> | null;
-  onEditName?: ComponentProps<typeof SidebarCategory>['onEditName'];
-  onEditMonth?: (id: CategoryEntity['id'], month: string) => void;
-  onSave?: ComponentProps<typeof SidebarCategory>['onSave'];
-  onDelete?: ComponentProps<typeof SidebarCategory>['onDelete'];
+  onEditName: ComponentProps<typeof SidebarCategory>['onEditName'];
+  onEditMonth: CategoryMonthProps['onEdit'];
+  onSave: ComponentProps<typeof SidebarCategory>['onSave'];
+  onDelete: (id: CategoryEntity['id']) => void;
   onDragChange: OnDragChangeCallback<CategoryEntity>;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
@@ -52,11 +52,9 @@ export function ExpenseCategory({
   onDragChange,
   onReorder,
 }: ExpenseCategoryProps) {
-  let dragging = dragState && dragState.item === cat;
-
-  if (dragState && dragState.item.id === cat.group) {
-    dragging = true;
-  }
+  const dragging =
+    dragState != null &&
+    (dragState.item === cat || dragState.item?.id === cat.group);
 
   const { dragRef } = useDraggable({
     type: 'category',
@@ -92,11 +90,7 @@ export function ExpenseCategory({
           categoryGroup={categoryGroup}
           dragPreview={dragging && dragState.preview}
           dragging={dragging && !dragState.preview}
-          editing={
-            editingCell &&
-            editingCell.cell === 'name' &&
-            editingCell.id === cat.id
-          }
+          editing={editingCell?.cell === 'name' && editingCell.id === cat.id}
           onEditName={onEditName}
           onSave={onSave}
           onDelete={onDelete}
@@ -106,11 +100,7 @@ export function ExpenseCategory({
           {({ month }) => (
             <MonthComponent
               month={month}
-              editing={
-                editingCell &&
-                editingCell.id === cat.id &&
-                editingCell.cell === month
-              }
+              editing={editingCell?.id === cat.id && editingCell.cell === month}
               category={cat}
               onEdit={onEditMonth}
               onBudgetAction={onBudgetAction}
