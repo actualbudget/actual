@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { v4 as uuidv4 } from 'uuid';
 
 import type { TransactionEntity } from '#types/models';
@@ -23,12 +22,15 @@ function makeTransaction(data: Partial<TransactionEntity>): TransactionEntity {
   };
 }
 
-function makeSplitTransaction(data, children) {
+function makeSplitTransaction(
+  data: Partial<TransactionEntity>,
+  children: Array<Partial<TransactionEntity>>,
+) {
   const parent = makeTransaction({ ...data, is_parent: true });
   return [parent, ...children.map(t => makeChild(parent, t))];
 }
 
-function splitError(amount: number) {
+function splitError(amount: number): NonNullable<TransactionEntity['error']> {
   return { difference: amount, type: 'SplitTransactionError', version: 1 };
 }
 
