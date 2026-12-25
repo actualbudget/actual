@@ -115,7 +115,7 @@ export function TransferModal({
               />
             </View>
 
-            <FieldLabel title="To:" />
+            <FieldLabel title={t('To:')} />
             <TapField value={toCategory?.name} onPress={openCategoryModal} />
 
             <View
