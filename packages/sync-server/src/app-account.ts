@@ -97,7 +97,7 @@ app.post('/login', authRateLimiter, async (req, res) => {
   }
 
   console.log('Logging in via ' + loginMethod);
-  let tokenRes = null;
+  let tokenRes: Awaited<ReturnType<typeof loginWithPassword>>;
   switch (loginMethod) {
     case 'header': {
       const headerVal = req.get('x-actual-password') || '';
@@ -223,7 +223,7 @@ app.post('/server-prefs', (req, res) => {
 
 app.get('/validate', (req, res) => {
   const session = validateBudgetSession(req, res);
-  if (session?.apiKeyFileIds) {
+  if (session && 'apiKeyFileIds' in session) {
     res.send({
       status: 'ok',
       data: { validated: true, loginMethod: 'api-key' },
