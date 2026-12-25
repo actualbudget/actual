@@ -32,7 +32,6 @@ import { SimpleTransactionsTable } from '#components/transactions/SimpleTransact
 import { AmountInput, BetweenAmountInput } from '#components/util/AmountInput';
 import { GenericInput } from '#components/util/GenericInput';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useLocale } from '#hooks/useLocale';
 import { SelectedProvider } from '#hooks/useSelected';
 import type { Actions } from '#hooks/useSelected';
@@ -123,7 +122,6 @@ export function ScheduleEditForm({
   const { t } = useTranslation();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { isNarrowWidth } = useResponsive();
-  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
 
   return (
     <>
@@ -218,7 +216,7 @@ export function ScheduleEditForm({
                 }
               />
             </SpaceBetween>
-            {isNarrowWidth && mobileCalculatorEnabled ? (
+            {isNarrowWidth ? (
               <ScheduleCalculatorAmountInput
                 id="amount-field"
                 amount={fields.amount}

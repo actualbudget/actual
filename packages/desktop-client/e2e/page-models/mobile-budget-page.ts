@@ -222,6 +222,10 @@ export class MobileBudgetPage {
     return await this.#getButtonForCell('Spent', categoryName);
   }
 
+  async scrollToTop() {
+    await this.budgetTable.evaluate(element => element.scrollIntoView());
+  }
+
   async openBudgetMenu(categoryName: string) {
     const budgetedButton = await this.getButtonForBudgeted(categoryName);
     await budgetedButton.click();
