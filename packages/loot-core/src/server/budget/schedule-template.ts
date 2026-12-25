@@ -3,12 +3,8 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { fromDateRepr } from '#server/models';
-import { collectFormulasFromActions } from '#server/rules/balanceOfFormula';
 import { getRuleForSchedule } from '#server/schedules/app';
-import {
-  prefetchBalanceOfForTransaction,
-  prefetchDatedBalances,
-} from '#server/transactions/transaction-rules';
+import { prefetchBalances } from '#server/transactions/transaction-rules';
 import type { TransactionForRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
@@ -131,11 +127,9 @@ export async function createScheduleList(
     );
 
     // Schedule templates call rule.execActions() on the rule attached to each
-    // schedule, so we prefetch balances and pass _balanceOfPrefetched here too.
-    // Without that, BALANCE_OF would behave wrong or always look empty for
-    // schedule rules.
-    const formulaStrings = collectFormulasFromActions(rule.actions);
-
+    // schedule, so we prefetch balances and pass _balancesPrefetched here too.
+    // Without that, BALANCE_OF and BALANCE_ON would fail in schedule rules.
+    //
     // Use the schedule's next occurrence date so "balance as of this moment"
     // matches the scheduled date; id/sort_order are unset so we don't exclude a
     // non-existent transaction from the balance query.
@@ -152,13 +146,7 @@ export async function createScheduleList(
       sort_order: null,
     } as TransactionForRules;
 
-    scheduleRuleContext._balanceOfPrefetched =
-      await prefetchBalanceOfForTransaction(
-        scheduleRuleContext,
-        accountsMap,
-        formulaStrings,
-      );
-    scheduleRuleContext._datedBalancePrefetched = await prefetchDatedBalances(
+    scheduleRuleContext._balancesPrefetched = await prefetchBalances(
       scheduleRuleContext,
       accountsMap,
       rule.actions,

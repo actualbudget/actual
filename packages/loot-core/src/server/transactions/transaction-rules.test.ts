@@ -2390,7 +2390,7 @@ describe('Running balance for rules', () => {
   });
 });
 
-describe('Dated balances in rule formulas', () => {
+describe('Balances in rule formulas', () => {
   async function setupAccounts() {
     await loadRules();
     const checking = await db.insertAccount({ name: 'Checking' });
@@ -2481,7 +2481,7 @@ describe('Dated balances in rule formulas', () => {
       checking,
     );
     expect(transaction.notes).toBe('125|100|1124');
-    expect(transaction).not.toHaveProperty('_datedBalancePrefetched');
+    expect(transaction).not.toHaveProperty('_balancesPrefetched');
   });
 
   test('BALANCE_ON uses the current account and sums split children once', async () => {
@@ -2524,6 +2524,15 @@ describe('Dated balances in rule formulas', () => {
     expect(transaction.notes).toBe('125');
   });
 
+  test('one-arg BALANCE_OF keeps the original cutoff when rules change the date', async () => {
+    const { checking } = await setupAccounts();
+    const setDate = { op: 'set' as const, field: 'date', value: '2026-01-12' };
+    await insertActions([setDate], { stage: 'pre' });
+    await insertActions([setDate, setNotes('=BALANCE_OF("Savings")')]);
+    const transaction = await runKroger(checking);
+    expect(transaction.notes).toBe('1124');
+  });
+
   test('reports an error when the same rule changes the date first', async () => {
     const { checking } = await setupAccounts();
     await insertActions([
@@ -2537,10 +2546,10 @@ describe('Dated balances in rule formulas', () => {
     ]);
   });
 
-  test('lets another balance choose the date', async () => {
+  test('lets other balances choose the account and date', async () => {
     const { checking } = await setupAccounts();
     const transaction = await runNotesFormula(
-      '=BALANCE_OF("Savings", IF(AND(balance > 0, BALANCE_OF("Savings") > 0), "2026-01-15", "2026-01-10"))',
+      '=BALANCE_OF(IF(balance > 0, "Savings", "Nope"), IF(BALANCE_OF("Savings", "2026-01-10") > 0, "2026-01-15", "2026-01-10"))',
       checking,
     );
     expect(transaction.notes).toBe('125');
@@ -2552,21 +2561,8 @@ describe('Dated balances in rule formulas', () => {
     const transaction = await runKroger(checking);
     expect(transaction.subtransactions?.[0].notes).toBe('470');
     expect(transaction.subtransactions?.[0]).not.toHaveProperty(
-      '_datedBalancePrefetched',
+      '_balancesPrefetched',
     );
-  });
-
-  test('an earlier rule does not affect which balances are found', async () => {
-    const { checking } = await setupAccounts();
-    const formula =
-      '=BALANCE_OF("Savings", IF(BALANCE_OF("Savings", "2026-01-10") > 0, "2026-01-15", "2026-01-10"))';
-    await insertActions([setNotes('=BALANCE_OF("Savings", "2026-01-10")')], {
-      stage: 'pre',
-    });
-    const transaction = await runNotesFormula(formula, checking);
-    expect(transaction._ruleErrors).toEqual([
-      expect.stringContaining('could not be looked up'),
-    ]);
   });
 
   test('evaluates only the formulas of matching rules', async () => {

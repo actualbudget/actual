@@ -62,10 +62,8 @@ function execSplitActions(actions: Action[], transaction) {
       getParentVariables(transaction),
     );
     newTransactions[splitTransactionIndex].balance = transaction.balance;
-    newTransactions[splitTransactionIndex]._balanceOfPrefetched =
-      transaction._balanceOfPrefetched;
-    newTransactions[splitTransactionIndex]._datedBalancePrefetched =
-      transaction._datedBalancePrefetched;
+    newTransactions[splitTransactionIndex]._balancesPrefetched =
+      transaction._balancesPrefetched;
     action.exec(newTransactions[splitTransactionIndex]);
   });
 

@@ -3,8 +3,8 @@ import enUS from 'hyperformula/i18n/languages/enUS';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  createBalanceKey,
   createBudgetQueryPrefetchKey,
-  createDatedBalanceKey,
   CustomFunctionsPlugin,
   customFunctionsTranslations,
 } from '#shared/formulas/customFunctions';
@@ -17,16 +17,14 @@ function createFormulaQueryContext(): Required<FormulaQueryContext> {
     queryExtractCategoryNames: new Set(),
     queryExtractTimeframeStartNames: new Set(),
     queryExtractTimeframeEndNames: new Set(),
-    balanceOfNames: new Set(),
-    datedBalanceRequests: new Map(),
+    balanceRequests: new Map(),
     budgetQueryRequests: new Map(),
     querySumPrefetch: new Map(),
     queryCountPrefetch: new Map(),
     queryExtractCategoriesPrefetch: new Map(),
     queryExtractTimeframeStartPrefetch: new Map(),
     queryExtractTimeframeEndPrefetch: new Map(),
-    balanceOfPrefetch: new Map(),
-    datedBalancePrefetch: new Map(),
+    balancePrefetch: new Map(),
     budgetQueryPrefetch: new Map(),
     budgetQueryErrors: new Map(),
   };
@@ -232,11 +230,12 @@ describe('CustomFunctionsPlugin formula query functions', () => {
     expect(context.budgetQueryRequests.get(budgetKey)).toEqual(request);
   });
 
-  it('records dated BALANCE_OF requests and returns prefetched balances', () => {
+  it('records BALANCE_OF requests and returns prefetched balances', () => {
     const context = createFormulaQueryContext();
-    const request = { account: 'Checking', date: '2026-01-15' };
-    context.balanceOfPrefetch.set('Checking', 500);
-    context.datedBalancePrefetch.set(createDatedBalanceKey(request), 123.45);
+    const current = { account: 'Checking' };
+    const dated = { account: 'Checking', date: '2026-01-15' };
+    context.balancePrefetch.set(createBalanceKey(current), 500);
+    context.balancePrefetch.set(createBalanceKey(dated), 123.45);
 
     const result = evaluateFormula(
       '=BALANCE_OF("Checking") - BALANCE_OF("Checking", DATE(2026,1,15))',
@@ -244,8 +243,7 @@ describe('CustomFunctionsPlugin formula query functions', () => {
     );
 
     expect(result).toBeCloseTo(376.55);
-    expect(context.balanceOfNames).toEqual(new Set(['Checking']));
-    expect([...context.datedBalanceRequests.values()]).toEqual([request]);
+    expect([...context.balanceRequests.values()]).toEqual([current, dated]);
   });
 
   it('keeps BALANCE_ON out of report formulas', () => {
@@ -254,6 +252,6 @@ describe('CustomFunctionsPlugin formula query functions', () => {
     const result = evaluateFormula('=BALANCE_ON(DATE(2026,1,15))', context);
 
     expect(result).toEqual(expect.objectContaining({ type: 'NAME' }));
-    expect(context.datedBalanceRequests.size).toBe(0);
+    expect(context.balanceRequests.size).toBe(0);
   });
 });

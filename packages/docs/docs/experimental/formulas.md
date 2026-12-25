@@ -417,8 +417,9 @@ formulas as likely you no longer need to use these functions.
 - If the account is not found, the value is **0**. If `dateExpr` is not a valid date, the formula fails with a
   `#VALUE!` error.
 - Balances are looked up just before a rule's actions run. If an earlier action **in the same rule** changes the account or
-  date the formula uses, the formula fails with a `#VALUE!` error. Make that change in an earlier rule instead. The
-  same error appears if the date depends on another dated balance.
+  date the formula uses, the formula fails with a `#VALUE!` error. Make that change in an earlier rule instead.
+- The account or date can depend on another balance, but only one level deep. Beyond that, the formula fails with the same
+  error.
 - You can use one-argument `BALANCE_OF`, two-argument `BALANCE_OF` and `BALANCE_ON` together in one formula.
 
 #### Dates for balances

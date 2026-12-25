@@ -11,7 +11,7 @@ import {
   customFunctionsTranslations,
 } from '#shared/formulas/customFunctions';
 import type {
-  DatedBalanceRequest,
+  BalanceRequest,
   RuleFormulaContext,
 } from '#shared/formulas/customFunctions';
 import { currentDay, format, parseDate } from '#shared/months';
@@ -309,13 +309,13 @@ export class Action {
    * in the app rather than the integers the transaction stores. Callers writing
    * the result back to an amount field convert it with `amountToInteger`.
    *
-   * Passing `datedBalanceRequests` makes this a discovery run: it collects the
-   * dated balances the formula reads, so they can be prefetched.
+   * Passing `balanceRequests` makes this a discovery run: it collects the
+   * balances the formula reads, so they can be prefetched.
    */
   executeFormulaSync(
     formula: string,
     transaction: Partial<TransactionForRules>,
-    datedBalanceRequests?: Map<string, DatedBalanceRequest>,
+    balanceRequests?: Map<string, BalanceRequest>,
   ): unknown {
     let hfInstance: ReturnType<typeof HyperFormula.buildEmpty> | null = null;
 
@@ -326,9 +326,14 @@ export class Action {
     try {
       const ruleContext: RuleFormulaContext = {
         account: transaction.account,
-        balanceOfPrefetch: toAmounts(transaction._balanceOfPrefetched),
-        datedBalanceRequests,
-        datedBalancePrefetch: toAmounts(transaction._datedBalancePrefetched),
+        balanceRequests,
+        // The prefetched balances are integers; formulas work in amounts.
+        balancePrefetch: new Map(
+          Array.from(transaction._balancesPrefetched ?? [], ([key, amount]) => [
+            key,
+            integerToAmount(amount),
+          ]),
+        ),
       };
 
       hfInstance = HyperFormula.buildEmpty({
@@ -357,10 +362,7 @@ export class Action {
       };
 
       for (const key of Object.keys(fieldValues)) {
-        if (
-          key === '_balanceOfPrefetched' ||
-          key === '_datedBalancePrefetched'
-        ) {
+        if (key === '_balancesPrefetched') {
           continue;
         }
         const rawValue = fieldValues[key];
@@ -401,7 +403,7 @@ export class Action {
       return cellValue;
     } catch (err) {
       // A formula that fails discovery is reported when its action runs.
-      if (!datedBalanceRequests) {
+      if (!balanceRequests) {
         logger.error('Formula execution error:', err);
       }
       throw err;
@@ -423,14 +425,4 @@ export class Action {
       ...(this.options ? { options: this.options } : {}),
     };
   }
-}
-
-// The prefetched balances are integers; formulas work in amounts.
-function toAmounts(integerBalances?: Map<string, number>) {
-  return new Map(
-    Array.from(integerBalances ?? [], ([key, amount]) => [
-      key,
-      integerToAmount(amount),
-    ]),
-  );
 }
