@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { SVGAttributes } from 'react';
 
@@ -17,7 +16,12 @@ export const renderCustomLabel = (
   showLabelThreshold?: number,
   fill: SVGAttributes<SVGTextElement>['fill'] = theme.pageText,
 ) => {
-  return !showLabel || Math.abs(showLabel) > showLabelThreshold ? (
+  const shouldShowLabel =
+    !showLabel ||
+    (showLabelThreshold !== undefined &&
+      Math.abs(showLabel) > showLabelThreshold);
+
+  return shouldShowLabel ? (
     <FinancialText
       as="text"
       key={fill + display}
