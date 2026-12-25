@@ -328,8 +328,10 @@ test.describe('Rule editor loading failure', () => {
   }) => {
     const texarynModule =
       /\/TexarynConditionValue\.(?:tsx|[^/]+\.chunk\.js)(?:\?.*)?$/;
+    const failDownload = Promise.withResolvers<void>();
     let downloadBlocked = false;
     await page.route(texarynModule, async route => {
+      await failDownload.promise;
       await route.abort();
       downloadBlocked = true;
     });
@@ -348,14 +350,22 @@ test.describe('Rule editor loading failure', () => {
     await notesRow.getByRole('button', { name: 'Add entry' }).click();
     const amountRow = await editor.getRow(editor.conditionList, 1);
     await editor.selectField(amountRow, 'amount');
-    await expect.poll(() => downloadBlocked).toBe(true);
+    const amount = amountRow.getByRole('textbox');
+    let loadingInput;
+    try {
+      await expect(amount).toHaveValue('0.00');
+      loadingInput = await amount.elementHandle();
+    } finally {
+      failDownload.resolve();
+    }
 
+    await expect.poll(() => downloadBlocked).toBe(true);
+    await loadingInput.waitForElementState('hidden');
     await expect(notesRow.getByRole('textbox')).toHaveValue('Tea supplies');
     await expect(editor.actionList.getByRole('textbox')).toHaveValue(
       'Household purchase',
     );
 
-    const amount = amountRow.getByRole('textbox');
     await amount.click();
     await amount.fill('37.42');
     await amount.blur();
