@@ -1,7 +1,7 @@
 import { getAccountDb } from '../src/account-db';
 
 export const up = async function () {
-  await getAccountDb().exec(
+  getAccountDb().exec(
     `
     BEGIN TRANSACTION;
      CREATE TABLE auth_new
@@ -24,7 +24,7 @@ export const up = async function () {
 };
 
 export const down = async function () {
-  await getAccountDb().exec(
+  getAccountDb().exec(
     `
     BEGIN TRANSACTION;
     ALTER TABLE auth RENAME TO auth_temp;

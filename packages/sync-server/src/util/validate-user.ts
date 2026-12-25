@@ -27,9 +27,9 @@ export function validateSession(req: Request, res: Response) {
   }
 
   if (
-    session.expires_at != null &&
     session.expires_at !== TOKEN_EXPIRATION_NEVER &&
-    session.expires_at * MS_PER_SECOND <= Date.now()
+    (session.expires_at == null ||
+      session.expires_at * MS_PER_SECOND <= Date.now())
   ) {
     res.status(401);
     res.send({

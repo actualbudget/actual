@@ -12,6 +12,7 @@ import {
   isValidRedirectUrl,
   loginWithOpenIdFinalize,
   loginWithOpenIdSetup,
+  normalizeOpenIdIdentity,
 } from './openid';
 import { hashPassword } from './password';
 
@@ -268,4 +269,26 @@ it('rejects a login state reused with a different code', async () => {
   expect(
     await loginWithOpenIdFinalize({ code: 'different-code', state }),
   ).toEqual({ error: 'invalid-or-expired-state' });
+});
+
+describe('normalizeOpenIdIdentity', () => {
+  it('keeps string identities unchanged', () => {
+    expect(normalizeOpenIdIdentity('alice')).toBe('alice');
+  });
+
+  it('preserves the stored form of numeric identities', () => {
+    // SQLite stored a numeric identity in the TEXT user_name column as
+    // "123.0", so existing accounts must still match that form.
+    expect(normalizeOpenIdIdentity(123)).toBe('123.0');
+    expect(normalizeOpenIdIdentity(123.5)).toBe('123.5');
+  });
+
+  it('rejects unsupported identity types instead of coercing them', () => {
+    expect(normalizeOpenIdIdentity(true)).toBeNull();
+    expect(normalizeOpenIdIdentity({ toString: () => 'alice' })).toBeNull();
+    expect(normalizeOpenIdIdentity(['alice'])).toBeNull();
+    expect(normalizeOpenIdIdentity(null)).toBeNull();
+    expect(normalizeOpenIdIdentity(undefined)).toBeNull();
+    expect(normalizeOpenIdIdentity(Number.NaN)).toBeNull();
+  });
 });

@@ -5,10 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { clearExpiredSessions, getAccountDb } from '#account-db';
 import { config } from '#load-config';
-import {
-  getUserByUsername,
-  transferAllFilesFromUser,
-} from '#services/user-service';
+import { transferAllFilesFromUser } from '#services/user-service';
 import { TOKEN_EXPIRATION_NEVER } from '#util/validate-user';
 
 import { checkPassword } from './password';
@@ -28,6 +25,23 @@ export type ConfigParameter = {
   server_hostname?: string;
   authMethod?: string;
 };
+
+// Provider identities were previously passed to SQLite as-is, so a numeric
+// identity was stored in the TEXT user_name column in SQLite's real-number
+// text form (123 became "123.0"). Preserve that representation so existing
+// accounts still match, and reject identity types SQLite would have refused
+// instead of coercing them into a username that could match an account.
+export function normalizeOpenIdIdentity(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Number.isInteger(value) && Math.abs(value) < 1e15
+      ? `${value}.0`
+      : String(value);
+  }
+  return null;
+}
 
 const debugSensitive = createDebug('actual-sensitive:openid');
 
@@ -306,10 +320,10 @@ async function finalizeOpenIdLogin(body) {
       userInfo.id ??
       userInfo.sub;
 
-    if (identityValue == null) {
+    const identity = normalizeOpenIdIdentity(identityValue);
+    if (identity == null) {
       return { error: 'openid-grant-failed: no identification was found' };
     }
-    const identity = String(identityValue);
 
     let userId = null;
     try {
@@ -349,9 +363,13 @@ async function finalizeOpenIdLogin(body) {
           );
 
           if (countUsersWithUserName === 0) {
-            const userFromPasswordMethod = getUserByUsername('');
+            // getUserByUsername('') always returns null, so query the
+            // empty-name password user directly.
+            const userFromPasswordMethod = accountDb.first<{ id: string }>(
+              "SELECT id FROM users WHERE user_name = ''",
+            );
             if (userFromPasswordMethod) {
-              transferAllFilesFromUser(userId, userFromPasswordMethod);
+              transferAllFilesFromUser(userId, userFromPasswordMethod.id);
             }
           }
         } else {
@@ -389,7 +407,15 @@ async function finalizeOpenIdLogin(body) {
 
     let expiration;
     if (config.get('token_expiration') === 'openid-provider') {
-      expiration = tokenSet.expires_at ?? TOKEN_EXPIRATION_NEVER;
+      // A missing or unusable provider expiry must not become an unlimited
+      // session when the operator selected provider-controlled expiry.
+      if (
+        typeof tokenSet.expires_at !== 'number' ||
+        !Number.isFinite(tokenSet.expires_at)
+      ) {
+        return { error: 'openid-grant-failed: invalid token expiration' };
+      }
+      expiration = tokenSet.expires_at;
     } else if (config.get('token_expiration') === 'never') {
       expiration = TOKEN_EXPIRATION_NEVER;
     } else if (typeof config.get('token_expiration') === 'number') {
