@@ -41,7 +41,7 @@ const validateSessionMiddleware = async (
   res: Response,
   next: NextFunction,
 ) => {
-  const session = await validateSession(req, res);
+  const session = validateSession(req, res);
   if (!session) {
     return;
   }
