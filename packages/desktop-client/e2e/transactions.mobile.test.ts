@@ -159,7 +159,7 @@ test.describe('Mobile Transactions', () => {
     await transactionEntryPage.createTransaction();
 
     await expect(accountPage.transactions.nth(0)).toHaveText(
-      '(No payee)Split-12.34',
+      'Split (no payee)Split-12.34',
     );
   });
 
