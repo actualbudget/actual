@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -70,6 +70,10 @@ import { disableUndo, enableUndo } from '#undo';
 import { friendlyOp, getAllocationMethods, mapField } from '#util/rule';
 
 import { FormulaActionEditor } from './FormulaActionEditor';
+
+const TexarynConditionValue = lazy(async () => ({
+  default: (await import('./TexarynConditionValue')).TexarynConditionValue,
+}));
 
 // On narrow screens the value editor drops to its own full-width line and the
 // -/+ buttons stay on the first line, pushed to the right.
@@ -397,6 +401,17 @@ function ConditionEditor({
     );
   }
 
+  let texarynKind: 'merchant' | 'amount' | 'range' | undefined;
+  if (
+    originalField === 'imported_payee' &&
+    op !== 'oneOf' &&
+    op !== 'notOneOf'
+  ) {
+    texarynKind = 'merchant';
+  } else if (originalField === 'amount') {
+    texarynKind = op === 'isbetween' ? 'range' : 'amount';
+  }
+
   return (
     <Editor style={editorStyle} error={error}>
       <FieldSelect
@@ -413,7 +428,18 @@ function ConditionEditor({
           ...(isNarrowWidth && narrowValueStyle),
         }}
       >
-        {valueEditor}
+        {texarynKind ? (
+          <Suspense fallback={valueEditor}>
+            <TexarynConditionValue
+              key={`${inputKey}:${texarynKind}`}
+              kind={texarynKind}
+              value={value}
+              onChange={next => onChange('value', next)}
+            />
+          </Suspense>
+        ) : (
+          valueEditor
+        )}
       </View>
 
       <SpaceBetween

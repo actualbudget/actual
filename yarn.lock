@@ -258,6 +258,9 @@ __metadata:
     "@testing-library/jest-dom": "npm:^7.0.1"
     "@testing-library/react": "npm:16.3.3"
     "@testing-library/user-event": "npm:14.6.8"
+    "@texaryn/core": "npm:1.1.2"
+    "@texaryn/react": "npm:1.0.3"
+    "@texaryn/schema-json": "npm:1.0.7"
     "@types/react": "npm:^19.3.0"
     "@types/react-dom": "npm:^19.3.0"
     "@typescript/native-preview": "npm:beta"
@@ -4518,6 +4521,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@hyperjump/json-schema-formats@npm:^1.0.2":
+  version: 1.2.0
+  resolution: "@hyperjump/json-schema-formats@npm:1.2.0"
+  dependencies:
+    "@hyperjump/uri": "npm:^2.0.2"
+    idn-hostname: "npm:^16.0.4"
+  checksum: 10/5105eaf4df26f86513948815c70308f7129c1b336c16b9f96785399b6260608a0027485979f87733a73e31b859f5383442e9ae7662a6a05008828f85d883a9cc
+  languageName: node
+  linkType: hard
+
+"@hyperjump/uri@npm:^2.0.2":
+  version: 2.0.3
+  resolution: "@hyperjump/uri@npm:2.0.3"
+  checksum: 10/feecf5240095135cf43f0a2a9f95562b2122b6c99ddd955a64c6d7cb448ef3fe7f8bb42a05f4c4e55cca52018fbfed0196614b6e048222033475538e1be51940
+  languageName: node
+  linkType: hard
+
 "@iconify/types@npm:^2.0.0":
   version: 2.0.0
   resolution: "@iconify/types@npm:2.0.0"
@@ -7834,6 +7854,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@sagold/json-pointer@npm:^7.2.1":
+  version: 7.2.1
+  resolution: "@sagold/json-pointer@npm:7.2.1"
+  checksum: 10/f4f47209a787cc1deb2f68757bae1f02864072c0d92ee5c2cd565f610d2d10ac7df17ea62a985edd518daf34adc916812506adfef2ccdfc054537a5d534ad608
+  languageName: node
+  linkType: hard
+
 "@sideway/address@npm:^4.1.5":
   version: 4.1.5
   resolution: "@sideway/address@npm:4.1.5"
@@ -8520,6 +8547,52 @@ __metadata:
   peerDependencies:
     "@testing-library/dom": ">=7.21.4"
   checksum: 10/674190e5d592d5f1478af26c08c13ee197dbbc03885da3b99312c9cd810e4dc9c0ffbd4df91c51f39d467c1866a0c28f451df56d3fd535a5260d7660c24d9f42
+  languageName: node
+  linkType: hard
+
+"@texaryn/core@npm:1.1.2, @texaryn/core@npm:^1.1.1, @texaryn/core@npm:^1.1.2":
+  version: 1.1.2
+  resolution: "@texaryn/core@npm:1.1.2"
+  checksum: 10/46d8f83ce9dfa25065b627b4ca685c874f4cda66157b2955312d7ab78e788b44d576488ade87e41be77e27a067b56b0ebad50bda9ef2a3887d1dd75b5e40d70a
+  languageName: node
+  linkType: hard
+
+"@texaryn/json-schema-library@npm:^11.6.6":
+  version: 11.6.6
+  resolution: "@texaryn/json-schema-library@npm:11.6.6"
+  dependencies:
+    "@hyperjump/json-schema-formats": "npm:^1.0.2"
+    "@sagold/json-pointer": "npm:^7.2.1"
+    fast-copy: "npm:^4.0.4"
+    fast-deep-equal: "npm:^3.1.3"
+    fast-uri: "npm:^4.2.1"
+    valid-url: "npm:^1.0.9"
+  checksum: 10/260cabcf0374f001114e0a7a79606d96db8c48c554fc3c09692a1b9df6fe585ad1d2c508de860adb8b2e206c86075d002a23a4ff8ec2f86d6acb92c484fdd05f
+  languageName: node
+  linkType: hard
+
+"@texaryn/react@npm:1.0.3":
+  version: 1.0.3
+  resolution: "@texaryn/react@npm:1.0.3"
+  dependencies:
+    "@texaryn/core": "npm:^1.1.1"
+  peerDependencies:
+    react: ^18.3.0 || ^19.0.0
+  checksum: 10/09baa2f0be34392ed5ee62d4ea24d2f7eeb8a670b7d57dd7ae91ab5f3bc59aa22530ce5cf62b666efca5af17fb8371d7e207fa9d49583b1cb16dfcc30b7189d6
+  languageName: node
+  linkType: hard
+
+"@texaryn/schema-json@npm:1.0.7":
+  version: 1.0.7
+  resolution: "@texaryn/schema-json@npm:1.0.7"
+  dependencies:
+    "@sagold/json-pointer": "npm:^7.2.1"
+    "@texaryn/core": "npm:^1.1.2"
+    "@texaryn/json-schema-library": "npm:^11.6.6"
+    fast-copy: "npm:^4.1.0"
+    fast-deep-equal: "npm:^3.1.3"
+    valid-url: "npm:^1.0.9"
+  checksum: 10/70b1ec05f3d38a8e1a879addbffeba3c468e1e5f688058395b8f360602329387f5267746a7d8b561f9d9d49faad67752885b93e90c5d2057fbfa4594f4c4fa04
   languageName: node
   linkType: hard
 
@@ -15298,6 +15371,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"fast-copy@npm:^4.0.4, fast-copy@npm:^4.1.0":
+  version: 4.3.6
+  resolution: "fast-copy@npm:4.3.6"
+  checksum: 10/0f7712fd5e615a5b8e522fda9af1e0f965d504b021696f754fad7058f722a1f582ee03c86a398c9b4c4c33570dd72bf19391c14200163c50156106b3061ca38f
+  languageName: node
+  linkType: hard
+
 "fast-deep-equal@npm:^3.1.1, fast-deep-equal@npm:^3.1.3":
   version: 3.1.3
   resolution: "fast-deep-equal@npm:3.1.3"
@@ -15373,6 +15453,13 @@ __metadata:
   version: 3.1.9
   resolution: "fast-uri@npm:3.1.9"
   checksum: 10/4276cf58661e68b4fefcbc3308a2c8429e5664d2a77b393a79c1cdbe9e5ba80617d27c7ce6685194ae40e4816df73dbd72a0324e5012d94a7e9cf85ee711f658
+  languageName: node
+  linkType: hard
+
+"fast-uri@npm:^4.2.1":
+  version: 4.2.4
+  resolution: "fast-uri@npm:4.2.4"
+  checksum: 10/0d3d2d467509083e1028f3007c46b9466adc2d8caa5d0dc345d9d41e5555b272a5c4d4794e43a2905ba50701f1cb1e4a1bf354ca495653f09f50b9684311f685
   languageName: node
   linkType: hard
 
@@ -17152,6 +17239,15 @@ __metadata:
   version: 7.1.1
   resolution: "idb@npm:7.1.1"
   checksum: 10/8e33eaebf21055129864acb89932e0739b8c96788e559df24c253ce114d8c6deb977a3b30ea47a9bb8a2ae8a55964861c3df65f360d95745e341cee40d5c17f4
+  languageName: node
+  linkType: hard
+
+"idn-hostname@npm:^16.0.4":
+  version: 16.0.4
+  resolution: "idn-hostname@npm:16.0.4"
+  dependencies:
+    punycode: "npm:^2.3.1"
+  checksum: 10/5c5e00a931d69fc3910340c30cfc4216d74d637acc9c2f793806a8484b0f9dc3aaacf9562637faed84358badc9f1641c0e98bf6d7a1fb58f7e9776390143dfab
   languageName: node
   linkType: hard
 
@@ -27408,6 +27504,13 @@ __metadata:
   bin:
     uuid: dist-node/bin/uuid
   checksum: 10/a6ab4e6ef84ff77b574846215c425c915de035395710e09f083f3bc1d4744df63db78598da0d04619a0a60a15a9cce2bc7c1ef10bf302349e761838816d798a7
+  languageName: node
+  linkType: hard
+
+"valid-url@npm:^1.0.9":
+  version: 1.0.9
+  resolution: "valid-url@npm:1.0.9"
+  checksum: 10/343dfaf85eb3691dc8eb93f7bc007be1ee6091e6c6d1a68bf633cb85e4bf2930e34ca9214fb2c3330de5b652510b257a8ee1ff0a0a37df0925e9dabf93ee512d
   languageName: node
   linkType: hard
 

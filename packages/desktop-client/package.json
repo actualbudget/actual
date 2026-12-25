@@ -160,6 +160,11 @@
     "playwright": "playwright",
     "typecheck": "tsgo -b && tsc-strict --tsBuildInfoFile build/ts/.tsbuildinfo-strict"
   },
+  "dependencies": {
+    "@texaryn/core": "1.1.2",
+    "@texaryn/react": "1.0.3",
+    "@texaryn/schema-json": "1.0.7"
+  },
   "devDependencies": {
     "@actual-app/components": "workspace:*",
     "@actual-app/core": "workspace:*",

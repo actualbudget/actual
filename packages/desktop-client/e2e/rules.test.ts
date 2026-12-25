@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
+import { EditRuleModal } from './page-models/edit-rule-modal';
 import { Navigation } from './page-models/navigation';
 import type { RulesPage } from './page-models/rules-page';
 
@@ -124,6 +125,116 @@ test.describe('Rules', () => {
       'date is between 01/01/2020 and 01/31/2020',
     ]);
     await expect(rule.actions).toHaveText(['set category to General']);
+  });
+
+  test('previews and reopens a rule with imported merchant and amount conditions', async () => {
+    const account = await navigation.createAccount({
+      name: 'Merchant rule test',
+      offBudget: false,
+      balance: 0,
+    });
+    await account.waitFor();
+    const fileChooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await (
+      await fileChooser
+    ).setFiles({
+      name: 'merchant-rule.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Date,Payee,Notes,Category,Amount',
+          '2024-06-11,Riverbend Market,,,-37.42',
+          '2024-06-12,Riverbend Bulk,,,-120.00',
+          '2024-06-13,Northpoint Pantry,,,-39.00',
+        ].join('\n'),
+      ),
+    });
+    await page.getByRole('button', { name: 'Import 3 transactions' }).click();
+    await expect(
+      account.transactionTableRow.filter({ hasText: 'Riverbend Market' }),
+    ).toBeVisible();
+
+    rulesPage = await navigation.goToRulesPage();
+    const editor = await rulesPage.createNewRule();
+    await editor.fill({
+      conditions: [
+        { field: 'imported payee', op: 'contains', value: 'Riverbend' },
+      ],
+      actions: [{ field: 'category', value: 'General' }],
+    });
+    const merchant = editor.conditionList.getByLabel('imported payee', {
+      exact: true,
+    });
+    await expect(merchant).toHaveValue('Riverbend');
+    const merchantRow = await editor.getRow(editor.conditionList, 0);
+    await merchantRow.getByRole('button', { name: 'Add entry' }).click();
+    const range = await editor.getRow(editor.conditionList, 1);
+    await editor.selectField(range, 'amount');
+
+    async function expectMatchingPreview(modal: EditRuleModal) {
+      const preview = modal.locator.getByTestId('table');
+      await expect(
+        preview.getByText('Riverbend Market', { exact: true }).first(),
+      ).toBeVisible();
+      await expect(
+        preview.getByText('Riverbend Bulk', { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        preview.getByText('Northpoint Pantry', { exact: true }),
+      ).toHaveCount(0);
+    }
+
+    const amount = range.getByLabel('amount', { exact: true });
+    await amount.fill('37.42');
+    await amount.blur();
+    await expectMatchingPreview(editor);
+
+    await editor.selectOp(range, 'is between');
+    const from = range.getByLabel('From', { exact: true });
+    const to = range.getByLabel('To', { exact: true });
+    await from.fill('80.25');
+    await from.blur();
+    await to.fill('10.15');
+    await to.blur();
+    await expectMatchingPreview(editor);
+    await editor.save();
+    await expect(editor.locator).toBeHidden();
+    await page.reload();
+
+    await rulesPage.searchFor('Riverbend');
+    await expect(rulesPage.getNthRule(0).conditions).toContainText([
+      'imported payee contains Riverbend',
+      'amount is between',
+    ]);
+    await rulesPage.rightClickNthRule(0);
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Edit', exact: true })
+      .click();
+    const reopened = new EditRuleModal(page.getByTestId('edit-rule-modal'));
+    await expect(
+      reopened.conditionList.getByLabel('imported payee', { exact: true }),
+    ).toHaveValue('Riverbend');
+    await expect(
+      reopened.conditionList.getByLabel('From', { exact: true }),
+    ).toHaveValue('80.25');
+    await expect(
+      reopened.conditionList.getByLabel('To', { exact: true }),
+    ).toHaveValue('10.15');
+    await expectMatchingPreview(reopened);
+
+    const matchingTransaction = reopened.locator
+      .getByTestId('table')
+      .getByTestId('row')
+      .filter({ hasText: 'Riverbend Market' });
+    await matchingTransaction.getByTestId('select').click();
+    await reopened.locator
+      .getByRole('button', { name: 'Apply actions (1)', exact: true })
+      .click();
+    await expect(
+      matchingTransaction.getByText('General', { exact: true }),
+    ).toBeVisible();
   });
 
   test('creates a split transaction rule and makes sure it is applied when creating a transaction', async () => {
