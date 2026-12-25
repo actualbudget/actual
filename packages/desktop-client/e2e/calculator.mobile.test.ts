@@ -15,8 +15,6 @@ test('calculator backspace supports tap, hold and touch cancellation', async ({
     await page.goto('/');
     await new ConfigurationPage(page).createDemoFile();
     const navigation = new MobileNavigation(page);
-    const settings = await navigation.goToSettingsPage();
-    await settings.enableExperimentalFeature('Mobile calculator');
     const transaction = await navigation.goToTransactionEntryPage();
     await transaction.amountField.click();
     await transaction.amountField.fill('123456789');

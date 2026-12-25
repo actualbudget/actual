@@ -620,9 +620,11 @@ describe('Transactions', () => {
   });
 
   test('transactions table shows the correct data', () => {
-    const { container, getTransactions } = renderTransactions();
+    const transactions = generateTransactions(5, [6]);
+    transactions[0].amount = 0;
+    const { container } = renderTransactions({ transactions });
 
-    getTransactions().forEach((transaction, idx) => {
+    transactions.forEach((transaction, idx) => {
       expect(queryField(container, 'date', 'div', idx).textContent).toBe(
         prettyDate(transaction.date),
       );
@@ -641,9 +643,9 @@ describe('Transactions', () => {
               ?.name
           : 'Categorize',
       );
-      if (transaction.amount < 0) {
+      if (transaction.amount <= 0) {
         expect(queryField(container, 'debit', 'div', idx).textContent).toBe(
-          integerToCurrency(-transaction.amount),
+          integerToCurrency(Math.abs(transaction.amount)),
         );
         expect(queryField(container, 'credit', 'div', idx).textContent).toBe(
           '',

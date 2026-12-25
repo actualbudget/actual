@@ -260,6 +260,24 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
           } catch {
             return false;
           }
+        case '$notregexp':
+          // A missing value passes, as it does in the database query.
+          if (normalizedActualValue == null) {
+            return true;
+          }
+          if (
+            typeof normalizedActualValue !== 'string' ||
+            typeof expectedValue !== 'string'
+          ) {
+            return false;
+          }
+
+          try {
+            return !new RegExp(expectedValue).test(normalizedActualValue);
+          } catch {
+            // An invalid pattern matches nothing, so every value passes.
+            return true;
+          }
         default:
           return false;
       }

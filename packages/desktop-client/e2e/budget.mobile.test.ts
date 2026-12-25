@@ -131,6 +131,21 @@ async function setBudgetAverage(
   return averageSpent;
 }
 
+test('keeps both month arrows in view on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 280, height: 712 });
+  await page.goto('/');
+  await new ConfigurationPage(page).createTestFile();
+  const budget = await new MobileNavigation(page).goToBudgetPage();
+  const month = await budget.getSelectedMonth();
+
+  await expect(budget.previousMonthButton).toBeInViewport({ ratio: 1 });
+  await expect(budget.nextMonthButton).toBeInViewport({ ratio: 1 });
+  await expect(budget.goToNextMonth()).resolves.toBe(
+    monthUtils.nextMonth(month),
+  );
+  await expect(budget.goToPreviousMonth()).resolves.toBe(month);
+});
+
 const budgetTypes = ['Envelope', 'Tracking'] as const;
 
 budgetTypes.forEach(budgetType => {
@@ -239,7 +254,9 @@ budgetTypes.forEach(budgetType => {
         budgetPage.MONTH_HEADER_DATE_FORMAT,
       );
 
-      await expect(budgetPage.heading).toHaveText(displayMonth);
+      await expect(budgetPage.heading).toHaveText(displayMonth, {
+        useInnerText: true,
+      });
 
       const previousMonth = await budgetPage.goToPreviousMonth();
       const previousDisplayMonth = monthUtils.format(
@@ -247,7 +264,9 @@ budgetTypes.forEach(budgetType => {
         budgetPage.MONTH_HEADER_DATE_FORMAT,
       );
 
-      await expect(budgetPage.heading).toHaveText(previousDisplayMonth);
+      await expect(budgetPage.heading).toHaveText(previousDisplayMonth, {
+        useInnerText: true,
+      });
       await expect(page).toMatchThemeScreenshots();
     });
 
@@ -278,7 +297,9 @@ budgetTypes.forEach(budgetType => {
         budgetPage.MONTH_HEADER_DATE_FORMAT,
       );
 
-      await expect(budgetPage.heading).toHaveText(displayMonth);
+      await expect(budgetPage.heading).toHaveText(displayMonth, {
+        useInnerText: true,
+      });
 
       const nextMonth = await budgetPage.goToNextMonth();
       const nextDisplayMonth = monthUtils.format(
@@ -286,7 +307,9 @@ budgetTypes.forEach(budgetType => {
         budgetPage.MONTH_HEADER_DATE_FORMAT,
       );
 
-      await expect(budgetPage.heading).toHaveText(nextDisplayMonth);
+      await expect(budgetPage.heading).toHaveText(nextDisplayMonth, {
+        useInnerText: true,
+      });
       await expect(page).toMatchThemeScreenshots();
     });
 
@@ -397,6 +420,9 @@ budgetTypes.forEach(budgetType => {
         await budgetPage.getButtonForBudgeted(categoryName);
 
       await expect(budgetedButton).toHaveText(amountToCurrency(budgetAmount));
+      // Closing the menu scrolls to the refocused row, which only sometimes
+      // hides the navbar; scrolling back up always shows it.
+      await budgetPage.scrollToTop();
       await expect(page).toMatchThemeScreenshots();
     });
 
@@ -468,7 +494,9 @@ budgetTypes.forEach(budgetType => {
         .getByRole('button', { name: 'Add an automation' })
         .click();
       const amountField = automationsModal.locator('#amount-field');
-      await amountField.fill(String(amountToTemplate));
+      // Tapping first keeps the caret move on focus from undoing fill's selection
+      await amountField.click();
+      await amountField.fill(`${amountToTemplate}00`);
       await amountField.press('Enter');
       await automationsModal
         .getByRole('spinbutton', { name: 'Priority' })

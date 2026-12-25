@@ -20,7 +20,7 @@ authors: [YourGitHubUsername]
 Add payee autocomplete to the transaction entry form
 ```
 
-- **`category`**: exactly one of `Features` (new feature), `Enhancements` (improvement to an existing feature), `Bugfix` (bug fix), or `Maintenance` (internal change with no user-visible effect).
+- **`category`**: exactly one of `Features` (new feature), `Enhancements` (improvement to an existing feature), `Bugfixes` or `Bugfix` (bug fix; both spellings are accepted), or `Maintenance` (internal change with no user-visible effect).
 - **`authors`**: array of the GitHub username(s) who did the work.
 
 ## Writing the entry

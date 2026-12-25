@@ -1,31 +1,48 @@
-// @ts-strict-ignore
 import { v4 as uuidv4 } from 'uuid';
 
 import * as undo from '#platform/client/undo';
+import type { HandlerRequest } from '#platform/server/connection/index-types';
 
 import type * as T from './index-types';
 
-const replyHandlers = new Map();
-const listeners = new Map();
-let messageQueue = [];
-let socketClient = null;
+// The client the preload script passes to `ipcConnect`
+type IpcClient = Parameters<Parameters<typeof global.Actual.ipcConnect>[0]>[0];
+
+const replyHandlers = new Map<string, T.ReplyHandler>();
+const listeners = new Map<string, T.PushListener[]>();
+let messageQueue: HandlerRequest[] = [];
+let socketClient: IpcClient | null = null;
 
 // Set once the backend process reports it could not start. From then on every
 // pending and future request is rejected with the failure payload so the app
 // surfaces it (via the FatalError modal) instead of waiting forever.
-let appInitFailure = null;
+let appInitFailure: T.BackendMessage | null = null;
 
-function rejectAllPendingRequests(failure) {
+function rejectAllPendingRequests(failure: T.BackendMessage) {
   for (const handler of replyHandlers.values()) {
     handler.reject(failure);
   }
   replyHandlers.clear();
 }
 
-function connectSocket(onOpen) {
+// A Node Buffer that went through IPC arrives as `{ type: 'Buffer', data }`
+function isSerializedBuffer(
+  value: unknown,
+): value is { type: 'Buffer'; data: number[] } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    value.type === 'Buffer' &&
+    'data' in value &&
+    Array.isArray(value.data)
+  );
+}
+
+function connectSocket(onOpen: (value?: unknown) => void) {
   global.Actual.ipcConnect(function (client) {
     client.on('message', data => {
-      const msg = data;
+      const msg: T.BackendMessage = data;
 
       if (msg.type === 'app-init-failure') {
         appInitFailure = msg;
@@ -48,7 +65,7 @@ function connectSocket(onOpen) {
         // convert it to a Uint8Array. This is only needed when working
         // with node; the web version connection layer automatically
         // supports buffers
-        if (result && result.type === 'Buffer' && Array.isArray(result.data)) {
+        if (isSerializedBuffer(result)) {
           result = new Uint8Array(result.data);
         }
 
@@ -56,7 +73,7 @@ function connectSocket(onOpen) {
         if (handler) {
           replyHandlers.delete(id);
 
-          if (!mutated) {
+          if (!mutated && undoTag !== undefined) {
             undo.gc(undoTag);
           }
 
@@ -138,17 +155,20 @@ export const sendCatch: T.SendCatch = function (name, args) {
 };
 
 export const listen: T.Listen = function (name, cb) {
-  if (!listeners.get(name)) {
-    listeners.set(name, []);
+  const listener = cb as T.PushListener;
+  let listens = listeners.get(name);
+  if (!listens) {
+    listens = [];
+    listeners.set(name, listens);
   }
-  listeners.get(name).push(cb);
+  listens.push(listener);
 
   return () => {
     const arr = listeners.get(name);
     if (arr) {
       listeners.set(
         name,
-        arr.filter(cb_ => cb_ !== cb),
+        arr.filter(cb_ => cb_ !== listener),
       );
     }
   };
@@ -158,19 +178,9 @@ export const unlisten: T.Unlisten = function (name) {
   listeners.set(name, []);
 };
 
-async function closeSocket(onClose) {
-  socketClient.onclose = () => {
-    socketClient = null;
-    onClose();
-  };
-
-  await socketClient.close();
-}
-
 export const clearServer: T.ClearServer = async function () {
-  if (socketClient != null) {
-    return new Promise(closeSocket);
-  }
+  // clearServer is used in tests to mock the server. The IPC client from the
+  // preload script cannot be closed.
 };
 export const initServer: T.InitServer = async function () {
   // initServer is used in tests to mock the server

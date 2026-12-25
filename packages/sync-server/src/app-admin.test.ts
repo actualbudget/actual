@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getAccountDb } from './account-db';
 import { handlers as app } from './app-admin';
@@ -8,30 +9,38 @@ const ADMIN_ROLE = 'ADMIN';
 const BASIC_ROLE = 'BASIC';
 
 // Create user helper function
-const createUser = (userId, userName, role, owner = 0, enabled = 1) => {
+const createUser = (
+  userId: string,
+  userName: string,
+  role: string,
+  owner = 0,
+  enabled = 1,
+) => {
   getAccountDb().mutate(
     'INSERT INTO users (id, user_name, display_name, enabled, owner, role) VALUES (?, ?, ?, ?, ?, ?)',
     [userId, userName, `${userName} display`, enabled, owner, role],
   );
 };
 
-const deleteUser = userId => {
+const deleteUser = (userId: string) => {
   getAccountDb().mutate('DELETE FROM user_access WHERE user_id = ?', [userId]);
   getAccountDb().mutate('DELETE FROM users WHERE id = ?', [userId]);
 };
 
-const createSession = (userId, sessionToken) => {
+const createSession = (userId: string, sessionToken: string) => {
   getAccountDb().mutate(
     'INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)',
     [sessionToken, userId, Date.now() + 1000 * 60 * 60], // Expire in 1 hour
   );
 };
 
-const generateSessionToken = () => `token-${uuidv4()}`;
+const generateSessionToken = (): string => `token-${uuidv4()}`;
 
 describe('disabled-user session revocation', () => {
-  let adminUserId, adminSessionToken;
-  let targetUserId, targetSessionToken;
+  let adminUserId: string;
+  let adminSessionToken: string;
+  let targetUserId: string;
+  let targetSessionToken: string;
 
   beforeEach(() => {
     adminUserId = uuidv4();
@@ -120,7 +129,9 @@ describe('/admin', () => {
 
   describe('/users', () => {
     describe('GET /users', () => {
-      let sessionUserId, testUserId, sessionToken;
+      let sessionUserId: string;
+      let testUserId: string;
+      let sessionToken: string;
 
       beforeEach(() => {
         sessionUserId = uuidv4();
@@ -148,9 +159,10 @@ describe('/admin', () => {
     });
 
     describe('POST /users', () => {
-      let sessionUserId, sessionToken;
-      let createdUserId;
-      let duplicateUserId;
+      let sessionUserId: string;
+      let sessionToken: string;
+      let createdUserId: string | null = null;
+      let duplicateUserId: string | null = null;
 
       beforeEach(() => {
         sessionUserId = uuidv4();
@@ -207,13 +219,14 @@ describe('/admin', () => {
             .set('x-actual-token', sessionToken);
 
           expect(res.statusCode).toEqual(200);
-          createdUserId = res.body.data.id;
+          const newUserId: string = res.body.data.id;
+          createdUserId = newUserId;
 
-          const user = getAccountDb().first(
+          const user: { role: string } | null = getAccountDb().first(
             'SELECT role FROM users WHERE id = ?',
-            [createdUserId],
+            [newUserId],
           );
-          expect(user.role).toBe(role);
+          expect(user?.role).toBe(role);
         },
       );
 
@@ -245,7 +258,9 @@ describe('/admin', () => {
     });
 
     describe('PATCH /users', () => {
-      let sessionUserId, testUserId, sessionToken;
+      let sessionUserId: string;
+      let testUserId: string;
+      let sessionToken: string;
 
       beforeEach(() => {
         sessionUserId = uuidv4();
@@ -302,7 +317,9 @@ describe('/admin', () => {
     });
 
     describe('POST /users/delete-all', () => {
-      let sessionUserId, testUserId, sessionToken;
+      let sessionUserId: string;
+      let testUserId: string;
+      let sessionToken: string;
 
       beforeEach(() => {
         sessionUserId = uuidv4();
@@ -334,6 +351,34 @@ describe('/admin', () => {
         expect(res.body.data.someDeletionsFailed).toBe(false);
       });
 
+      it("should give the deleted user's files to the OpenID owner", async () => {
+        const fileId = uuidv4();
+        getAccountDb().mutate('INSERT INTO files (id, owner) VALUES (?, ?)', [
+          fileId,
+          testUserId,
+        ]);
+
+        const res = await request(app)
+          .delete('/users')
+          .send({ ids: [testUserId] })
+          .set('x-actual-token', sessionToken);
+
+        const newOwner: {
+          user_name: string;
+          owner: number;
+        } | null = getAccountDb().first(
+          `SELECT users.user_name, users.owner
+           FROM files JOIN users ON users.id = files.owner
+           WHERE files.id = ?`,
+          [fileId],
+        );
+        getAccountDb().mutate('DELETE FROM files WHERE id = ?', [fileId]);
+
+        expect(res.statusCode).toEqual(200);
+        expect(newOwner?.owner).toBe(1);
+        expect(newOwner?.user_name).not.toBe('');
+      });
+
       it('should return 400 if not all users are deleted', async () => {
         const userToDelete = {
           ids: ['non-existing-id'],
@@ -349,11 +394,84 @@ describe('/admin', () => {
         expect(res.body.reason).toBe('not-all-deleted');
       });
     });
+
+    describe('DELETE /users before anyone has logged in through OpenID', () => {
+      let namedOwnerIds: string[];
+      let sessionUserId: string;
+      let testUserId: string;
+      let fileId: string;
+      let sessionToken: string;
+
+      beforeEach(() => {
+        // Until the first OpenID login, the only owner is the password user
+        // that the multi-user migration created (it has an empty user name).
+        const namedOwners: { id: string }[] = getAccountDb().all(
+          "SELECT id FROM users WHERE user_name <> '' AND owner = 1",
+        );
+        namedOwnerIds = namedOwners.map(row => row.id);
+        getAccountDb().mutate(
+          "UPDATE users SET owner = 0 WHERE user_name <> '' AND owner = 1",
+        );
+
+        sessionUserId = uuidv4();
+        testUserId = uuidv4();
+        fileId = uuidv4();
+        sessionToken = generateSessionToken();
+
+        createUser(sessionUserId, 'sessionUser', ADMIN_ROLE);
+        createSession(sessionUserId, sessionToken);
+        createUser(testUserId, 'testUser', BASIC_ROLE);
+        getAccountDb().mutate('INSERT INTO files (id, owner) VALUES (?, ?)', [
+          fileId,
+          testUserId,
+        ]);
+      });
+
+      afterEach(() => {
+        deleteUser(sessionUserId);
+        deleteUser(testUserId);
+        getAccountDb().mutate('DELETE FROM files WHERE id = ?', [fileId]);
+        namedOwnerIds.forEach(id => {
+          getAccountDb().mutate('UPDATE users SET owner = 1 WHERE id = ?', [
+            id,
+          ]);
+        });
+      });
+
+      it('should delete the user and give their files to the original owner', async () => {
+        const originalOwner: { id: string } | null = getAccountDb().first(
+          "SELECT id FROM users WHERE user_name = '' AND owner = 1",
+        );
+        expect(originalOwner).not.toBeNull();
+        const originalOwnerId = originalOwner?.id;
+
+        const res = await request(app)
+          .delete('/users')
+          .send({ ids: [testUserId] })
+          .set('x-actual-token', sessionToken);
+
+        expect(res.statusCode).toEqual(200);
+        expect(res.body.data.someDeletionsFailed).toBe(false);
+        expect(
+          getAccountDb().first('SELECT id FROM users WHERE id = ?', [
+            testUserId,
+          ]),
+        ).toBeNull();
+        expect(
+          getAccountDb().first('SELECT owner FROM files WHERE id = ?', [
+            fileId,
+          ]),
+        ).toEqual({ owner: originalOwnerId });
+      });
+    });
   });
 
   describe('/access', () => {
     describe('POST /access', () => {
-      let sessionUserId, testUserId, fileId, sessionToken;
+      let sessionUserId: string;
+      let testUserId: string;
+      let fileId: string;
+      let sessionToken: string;
 
       beforeEach(() => {
         sessionUserId = uuidv4();
@@ -414,7 +532,10 @@ describe('/admin', () => {
     });
 
     describe('DELETE /access', () => {
-      let sessionUserId, testUserId, fileId, sessionToken;
+      let sessionUserId: string;
+      let testUserId: string;
+      let fileId: string;
+      let sessionToken: string;
 
       beforeEach(() => {
         sessionUserId = uuidv4();

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import {
   create,
   fromBinary,
@@ -17,7 +16,13 @@ import type { Message } from '#server/sync';
 
 import { basic as defaultMockData } from './mockData.json';
 
-const handlers = {};
+type MockData = typeof defaultMockData;
+
+// Method syntax keeps the parameter bivariant, so each handler can declare the
+// body it expects: binary for /sync/sync, JSON for the rest.
+type MockHandler = { handle(data: unknown): unknown }['handle'];
+
+const handlers: Record<string, MockHandler> = {};
 let currentMockData = defaultMockData;
 let currentClock = makeClock(new Timestamp(0, 0, '0000000000000000'));
 let currentMessages: {
@@ -27,7 +32,7 @@ let currentMessages: {
 }[] = [];
 
 // Ugh, this is duplicated...
-function deserializeValue(value) {
+function deserializeValue(value: string): string | number | null {
   const type = value[0];
   switch (type) {
     case '0':
@@ -40,6 +45,14 @@ function deserializeValue(value) {
   }
 
   throw new Error('Invalid type key for value: ' + value);
+}
+
+function parseTimestamp(timestamp: string): Timestamp {
+  const parsed = Timestamp.parse(timestamp);
+  if (parsed === null) {
+    throw new Timestamp.InvalidError(timestamp);
+  }
+  return parsed;
 }
 
 handlers['/'] = () => {
@@ -63,7 +76,7 @@ handlers['/sync/sync'] = async (data: Uint8Array): Promise<Uint8Array> => {
 
       currentClock.merkle = merkle.insert(
         currentClock.merkle,
-        Timestamp.parse(msg.timestamp),
+        parseTimestamp(msg.timestamp),
       );
     }
   });
@@ -89,8 +102,8 @@ handlers['/gocardless/accounts'] = () => {
   return { accounts: currentMockData.accounts };
 };
 
-export const filterMockData = func => {
-  const copied = JSON.parse(JSON.stringify(defaultMockData));
+export const filterMockData = (func: (data: MockData) => MockData) => {
+  const copied: MockData = JSON.parse(JSON.stringify(defaultMockData));
   currentMockData = func(copied);
 };
 
@@ -110,7 +123,7 @@ export const getMessages = (): Message[] => {
     const fields = fromBinary(MessageSchema, content);
 
     return {
-      timestamp: Timestamp.parse(timestamp),
+      timestamp: parseTimestamp(timestamp),
       dataset: fields.dataset,
       row: fields.row,
       column: fields.column,
@@ -119,7 +132,7 @@ export const getMessages = (): Message[] => {
   });
 };
 
-export const handleRequest = (url, data) => {
+export const handleRequest = (url: string, data: unknown) => {
   url = url.replace(/http(s)?:\/\/[^/]*/, '');
   if (!handlers[url]) {
     throw new Error('No url handler for ' + url);

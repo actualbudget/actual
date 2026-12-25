@@ -190,7 +190,8 @@ function ConfigureField<T extends RuleConditionEntity>({
   // For account ops that do not use an input value but should preserve the current value in state
   const isNoValueAccountOp = (op: T['op']) =>
     ['onBudget', 'offBudget'].includes(op);
-  const isTagOp = (op: T['op']) => ['hasAnyTag', 'hasTags'].includes(op);
+  const isTagOp = (op: T['op']) =>
+    ['hasAnyTag', 'hasTags', 'hasNoneOfTags'].includes(op);
 
   // Convert stored ID value into text
   const resolveIdToText = (field: string, subfield: string, value: unknown) => {

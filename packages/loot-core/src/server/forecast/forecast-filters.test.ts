@@ -72,6 +72,20 @@ describe('forecast filters', () => {
     ).toBe(false);
   });
 
+  it('keeps items with none of the tags, including blank notes', () => {
+    const { filterInfo } = buildFilterInfo(
+      [{ field: 'notes', op: 'hasNoneOfTags', value: '#work' }],
+      'and',
+    );
+    const notes = ['rent', '', null, 'lunch #work', '#workshop'];
+
+    expect(
+      notes.filter(n =>
+        matchesAQLFilter({ notes: n, is_parent: false }, filterInfo.filters[0]),
+      ),
+    ).toEqual(['rent', '', null, '#workshop']);
+  });
+
   it.each(['$Netflix', ':Netflix', '\\$Netflix', 'plain'])(
     'matches notes %s the same way the query does',
     note => {

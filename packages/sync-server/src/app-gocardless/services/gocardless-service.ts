@@ -473,11 +473,22 @@ export const goCardlessService = {
       .catch(handleGoCardlessError);
 
     const bank: IBank = BankFactory(institutionId);
+    // Banks can return a booked transaction twice in one response. Dropping
+    // the repeat here keeps the returned transactions and the starting balance
+    // derived from them in agreement, whichever client version imports them.
+    const seenBooked = new Set<string>();
     response.transactions.booked = removeEpochDatedCopies(
       response.transactions.booked,
     )
       .map(transaction => bank.normalizeTransaction(transaction, true))
-      .filter(t => t != null);
+      .filter(t => t != null)
+      .filter(t => {
+        if (!t.transactionId) return true;
+        const key = `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
+        if (seenBooked.has(key)) return false;
+        seenBooked.add(key);
+        return true;
+      });
     response.transactions.pending = removeEpochDatedCopies(
       response.transactions.pending,
     )
