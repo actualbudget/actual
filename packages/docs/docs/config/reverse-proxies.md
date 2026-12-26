@@ -13,6 +13,54 @@ In our examples, the Actual Server should be published under the domain **budget
 The **basic configurations** provided here are only suggestions for implementing a reverse proxy configuration. Additional security mechanisms should then be activated/implemented for the tool selected in each case.
 :::
 
+## Login Pages in Front of Actual
+
+Some reverse proxy setups show a login page before anything behind them can be reached. This is often called _forward auth_, and is offered by tools such as [Authentik](https://goauthentik.io/), [Authelia](https://www.authelia.com/) and Cloudflare Access.
+
+This works when you open Actual in a web browser, because the browser shows the login page and remembers that you signed in.
+
+### In the Mobile Apps
+
+The mobile apps can sign in to the login page too:
+
+1. Enter your server's address on the **Connect to a server** screen and select **Connect**. The app shows a screen telling you that your server is behind a login page.
+2. Select **Sign in**. Your login page opens inside the app.
+3. Sign in as you would in a browser. The login page closes by itself once the app can reach your server.
+
+When the sign-in runs out, the login page opens again the next time the app needs your server.
+
+:::note
+A few setups do not work this way:
+
+- A login page that uses a self-signed certificate.
+- Sign-in services that refuse to run inside an app, which some "sign in with ..." buttons do.
+
+Use one of the alternatives below for these.
+:::
+
+### Alternatives
+
+A login page also blocks anything else that talks to the server directly, such as the [API](../api/index.md). If that affects you, or the mobile apps cannot sign in to your login page, there are two other ways to set things up:
+
+- **Let Actual handle the sign-in.** Remove the login page from in front of Actual, and set up your sign-in tool as an [OpenID provider](oauth-auth.md) for Actual instead. The apps then open your web browser to sign in. If you are already signed in there, you are logged in right away.
+- **Keep the login page for the website only.** Configure your reverse proxy or sign-in tool so that the addresses the apps use skip the login page. These are all addresses that start with one of the following:
+  - `/sync`
+  - `/account`
+  - `/api-keys`
+  - `/admin`
+  - `/openid`
+  - `/secret`
+  - `/info`
+  - `/mode`
+  - `/gocardless`, `/simplefin`, `/pluggyai`, `/akahu` and `/enablebanking` (only needed for bank sync)
+  - `/cors-proxy` (only needed if you enabled it)
+
+  Actual still checks your password or OpenID sign-in before it gives access to your budget on these addresses. How to skip the login page depends on the tool. In Authentik, for example, it is the _Unauthenticated Paths_ setting of the proxy provider.
+
+  :::caution
+  Set your server password in Actual before you let these addresses skip the login page. On a new server, the first person to open it chooses the password, and without the login page that could be anyone who can reach the server.
+  :::
+
 ## CADDY
 
 Below is an example `Caddyfile` that you can use to configure Caddy and Actual Server using Docker. Caddy is an easy reverse proxy to use since it automatically obtains and renews SSL certificates for you.

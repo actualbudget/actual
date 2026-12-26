@@ -1,6 +1,11 @@
 // @ts-strict-ignore
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
+import {
+  setRelayedOrigin,
+  settleRelayedFetch,
+  tryRelayedOrigin,
+} from '#platform/server/fetch/relay';
 import * as fs from '#platform/server/fs';
 import { logger, setVerboseMode } from '#platform/server/log';
 import * as sqlite from '#platform/server/sqlite';
@@ -97,27 +102,46 @@ handlers['get-server-url'] = async function () {
   return getServer() && getServer().BASE_SERVER;
 };
 
-handlers['set-server-url'] = async function ({ url, validate = true }) {
-  if (url == null) {
-    await asyncStorage.removeItem('user-token');
-  } else {
-    url = url.replace(/\/+$/, '');
+handlers['set-server-url'] = async function ({
+  url,
+  validate = true,
+  isBehindLoginPage = false,
+}) {
+  const relay = tryRelayedOrigin(url, isBehindLoginPage);
+  let isSaved = false;
+  try {
+    if (url == null) {
+      await asyncStorage.removeItem('user-token');
+    } else {
+      url = url.replace(/\/+$/, '');
 
-    if (validate) {
-      // Validate the server is running
-      const result = await runHandler(handlers['subscribe-needs-bootstrap'], {
-        url,
-      });
-      if ('error' in result) {
-        return { error: result.error };
+      if (validate) {
+        // Validate the server is running
+        const result = await runHandler(handlers['subscribe-needs-bootstrap'], {
+          url,
+        });
+        if ('error' in result) {
+          return { error: result.error };
+        }
       }
     }
-  }
 
-  await asyncStorage.setItem('server-url', url);
-  await asyncStorage.setItem('did-bootstrap', true);
-  setServer(url);
-  return {};
+    // In one go: a server saved without its relay could not be reached again.
+    await asyncStorage.multiSet([
+      ['server-url', url],
+      ['server-fetch-relay-origin', relay.origin ?? undefined],
+      ['did-bootstrap', true],
+    ]);
+    setServer(url);
+    isSaved = true;
+    return {};
+  } finally {
+    relay.end(isSaved);
+  }
+};
+
+handlers['settle-server-fetch-relay'] = async function ({ id, response }) {
+  settleRelayedFetch(id, response);
 };
 
 handlers['app-focused'] = async function () {
@@ -257,12 +281,17 @@ export async function initApp(
     }
   }
 
-  const url = await asyncStorage.getItem('server-url');
+  const { 'server-url': url, 'server-fetch-relay-origin': relayedOrigin } =
+    await asyncStorage.multiGet([
+      'server-url',
+      'server-fetch-relay-origin',
+    ] as const);
 
   if (!url) {
     await asyncStorage.removeItem('user-token');
   }
   setServer(url);
+  setRelayedOrigin(relayedOrigin ?? null);
 
   connection.init(socketName, app.handlers);
 

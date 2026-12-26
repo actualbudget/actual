@@ -36,6 +36,24 @@ describe('web async storage', () => {
     });
   });
 
+  test('saves several items in one go, and clears one that is undefined', async () => {
+    await setItem('server-fetch-relay-origin', 'https://old.example.org');
+
+    await multiSet([
+      ['server-url', 'https://budget.example.org'],
+      ['server-fetch-relay-origin', undefined],
+      ['did-bootstrap', true],
+    ]);
+
+    expect(
+      await multiGet(['server-url', 'server-fetch-relay-origin'] as const),
+    ).toEqual({
+      'server-url': 'https://budget.example.org',
+      'server-fetch-relay-origin': undefined,
+    });
+    expect(await getItem('did-bootstrap')).toBe(true);
+  });
+
   test('reopens the database after it was closed', async () => {
     await setItem('lastBudget', 'budget-3');
     await closeDatabase();
