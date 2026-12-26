@@ -37,8 +37,13 @@ describe('AmountInput', () => {
   it.each([
     ['50+25', -7500],
     ['=50+25', -7500],
-    ['-(10+5)', 1500],
-  ])('applies the minus sign to all of %s', (typed, expected) => {
+    ['10-15', 500],
+    ['-50', -5000],
+    ['=-50', -5000],
+    ['\u221250', -5000],
+    ['-(10+5)', -1500],
+    ['+50', 5000],
+  ])('reads %s in a negative field as %d', (typed, expected) => {
     const onUpdate = vi.fn();
     render(<AmountInput value={0} onUpdate={onUpdate} />);
     const input = screen.getByRole('textbox');
