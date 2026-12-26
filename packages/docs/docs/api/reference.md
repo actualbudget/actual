@@ -195,7 +195,7 @@ These are types.
 
 <Method name="applyCategoryTemplate" args={[{ name: 'month', type: 'month' }, { name: 'categoryId', type: 'id' }]} returns="Promise<null>" />
 
-Budgets the category for the month from its [budget templates](../experimental/goal-templates.md), replacing the amount already budgeted. It fails when the category has no template or one of its templates has an error.
+Budgets the category for the month from its [budget templates](../experimental/goal-templates.md), replacing the amount already budgeted. A category that is [snoozed](../experimental/budget-automation.md#snooze-automations) for the month is left unchanged. It fails when the category has no template or one of its templates has an error.
 
 #### `getCategoryTemplateAmount`
 

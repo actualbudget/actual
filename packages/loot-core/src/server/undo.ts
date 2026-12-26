@@ -190,7 +190,7 @@ function undoMessage(message, oldData) {
       ) {
         // Only these fields are reversable
         if (
-          ['buffered', 'amount', 'carryover', 'snoozed'].includes(
+          ['amount', 'buffered', 'carryover', 'snoozed'].includes(
             message.column,
           )
         ) {

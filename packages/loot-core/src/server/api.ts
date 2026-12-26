@@ -49,7 +49,7 @@ import {
 } from './api-models';
 import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
-import { isTrackingBudget } from './budget/actions';
+import { getSheetBoolean, isTrackingBudget } from './budget/actions';
 import { CategoryTemplateContext } from './budget/category-template-context';
 import { getNoteTemplates } from './budget/text-templates';
 import * as cloudStorage from './cloud-storage';
@@ -624,6 +624,14 @@ handlers['api/budget-apply-category-template'] = withMutation(async function ({
   await validateMonth(month);
   await validateExpenseCategory('budget-apply-category-template', categoryId);
   await getCategoryTemplates('budget-apply-category-template', categoryId);
+  if (
+    await getSheetBoolean(
+      monthUtils.sheetForMonth(month),
+      `snoozed-${categoryId}`,
+    )
+  ) {
+    return;
+  }
   const result = await handlers['budget/apply-single-template']({
     month,
     category: categoryId,

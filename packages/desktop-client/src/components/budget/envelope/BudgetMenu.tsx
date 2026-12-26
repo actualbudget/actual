@@ -5,36 +5,26 @@ import { useTranslation } from 'react-i18next';
 import { Menu } from '@actual-app/components/menu';
 import type { MenuItemObject } from '@actual-app/components/menu';
 
-import { useCategory } from '#hooks/useCategory';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
-import { envelopeBudget } from '#spreadsheet/bindings';
-
-import { useEnvelopeSheetValue } from './EnvelopeBudgetComponents';
 
 export type BudgetMenuActions = {
-  /** Left out for a category group, which can't be snoozed */
-  categoryId?: string;
+  isSnoozed?: boolean;
   onCopyLastMonthAverage: () => void;
   onSetMonthsAverage: (numberOfMonths: number) => void;
   onApplyBudgetTemplate: () => void;
-  onSnooze?: (flag: boolean) => void;
+  /** Left out for a category group, which can't be snoozed */
+  onSetSnoozed?: (isSnoozed: boolean) => void;
 };
 
 export function useBudgetMenu({
-  categoryId,
+  isSnoozed,
   onCopyLastMonthAverage,
   onSetMonthsAverage,
   onApplyBudgetTemplate,
-  onSnooze,
+  onSetSnoozed,
 }: BudgetMenuActions) {
   const { t } = useTranslation();
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const { data: category } = useCategory(categoryId);
-  const isSnoozed = Boolean(
-    useEnvelopeSheetValue(envelopeBudget.catSnoozed(categoryId)),
-  );
-  const hasAutomations =
-    !!category?.goal_def?.length || !!category?.cleanup_def?.length;
 
   const onMenuSelect = (name: string) => {
     switch (name) {
@@ -54,7 +44,7 @@ export function useBudgetMenu({
         onApplyBudgetTemplate?.();
         break;
       case 'snooze':
-        onSnooze?.(!isSnoozed);
+        onSetSnoozed?.(!isSnoozed);
         break;
       default:
         throw new Error(`Unrecognized menu item: ${name}`);
@@ -86,7 +76,7 @@ export function useBudgetMenu({
           },
         ]
       : []),
-    ...(isGoalTemplatesEnabled && (hasAutomations || isSnoozed)
+    ...(isGoalTemplatesEnabled && onSetSnoozed
       ? [
           {
             name: 'snooze',
@@ -108,19 +98,19 @@ type BudgetMenuProps = Omit<
   BudgetMenuActions;
 
 export function BudgetMenu({
-  categoryId,
+  isSnoozed,
   onCopyLastMonthAverage,
   onSetMonthsAverage,
   onApplyBudgetTemplate,
-  onSnooze,
+  onSetSnoozed,
   ...props
 }: BudgetMenuProps) {
   const { items, onMenuSelect } = useBudgetMenu({
-    categoryId,
+    isSnoozed,
     onCopyLastMonthAverage,
     onSetMonthsAverage,
     onApplyBudgetTemplate,
-    onSnooze,
+    onSetSnoozed,
   });
 
   return <Menu {...props} onMenuSelect={onMenuSelect} items={items} />;

@@ -26,8 +26,8 @@ import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
 import { getColumnWidth, PILL_STYLE } from './BudgetTable';
 
-// Room for the ring or snoozed mark, its gap and the pill padding
-const INDICATOR_RESERVE = 30;
+// Room for the ring or snoozed mark, its gap, and the pill padding
+const INDICATOR_RESERVE = 28;
 
 type BalanceCellProps = {
   binding: Binding<

@@ -13,8 +13,8 @@ export function SnoozedIndicator({ style }: SnoozedIndicatorProps) {
 
   return (
     <svg
-      width={12}
-      height={12}
+      width={10}
+      height={10}
       viewBox="0 0 12 12"
       role="img"
       aria-label={label}

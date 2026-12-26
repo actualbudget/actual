@@ -390,11 +390,11 @@ Snooze a category when you want to use its money elsewhere for a month without t
 
 While a category is snoozed:
 
-- A small "Zz" appears beside its balance, and the balance no longer uses the green and yellow [indicator colors](#budget-indicator).
+- A small "Zz" appears beside its balance, and the balance no longer uses the green and yellow [indicator colors](#budget-indicator). An overspent balance is still red.
 - Applying or overwriting with budget templates skips it, so its budgeted amount stays as it is.
 - [End of month cleanup](#month-end-cleanup) skips it. Cleanup does not take its leftover funds, give it funds, or cover its overspending.
 
-You can still change the budgeted amount yourself. The automations are kept, and they run again the next month. To resume them sooner, open the same menu and select **Resume automations**. Snoozing is only offered for categories with automations.
+You can still change the budgeted amount yourself. The automations are kept, and they run again the next month. To resume them sooner, open the same menu and select **Resume automations**.
 
 ---
 

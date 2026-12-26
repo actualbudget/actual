@@ -464,7 +464,7 @@ export const CategoryMonth = memo(function CategoryMonth({
                 {...budgetPosition}
               >
                 <BudgetMenu
-                  categoryId={category.id}
+                  isSnoozed={isSnoozed}
                   onCopyLastMonthAverage={() => {
                     onMenuAction(month, 'copy-single-last', {
                       category: category.id,
@@ -508,7 +508,7 @@ export const CategoryMonth = memo(function CategoryMonth({
                       message: t(`Budget copied until year end.`),
                     });
                   }}
-                  onSnooze={flag => {
+                  onSetSnoozed={flag => {
                     onMenuAction(month, 'set-snoozed', {
                       category: category.id,
                       flag,

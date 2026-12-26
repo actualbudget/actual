@@ -126,7 +126,7 @@ export function BudgetCell<
           pre: categoryNotes ?? undefined,
         });
       },
-      onSnooze: (flag: boolean) => {
+      onSetSnoozed: (flag: boolean) => {
         onBudgetAction(month, 'set-snoozed', { category: category.id, flag });
         showUndoNotification({
           message: flag
