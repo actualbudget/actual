@@ -1845,6 +1845,13 @@ function TransactionEditUnconnected({
         }
         const merged = { ...latestTransaction };
         for (const field of changedFields) {
+          if (
+            field === 'schedule' &&
+            latestTransaction.schedule !== transaction.schedule
+          ) {
+            // Another update changed the link while these rules were running.
+            continue;
+          }
           (merged as Record<string, unknown>)[field] = newTransaction[field];
         }
 
