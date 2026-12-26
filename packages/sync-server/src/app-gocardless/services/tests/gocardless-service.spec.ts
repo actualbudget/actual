@@ -598,6 +598,61 @@ describe('goCardlessService', () => {
       `);
       expect(getTransactionsSpy).toBeCalledTimes(1);
     });
+
+    it('drops 1970-01-01 copies of booked transactions and dates the rest by value date', async () => {
+      const amount = { amount: '-20.00', currency: 'EUR' };
+      getTransactionsSpy.mockResolvedValue({
+        transactions: {
+          booked: [
+            {
+              entryReference: '8539862299459',
+              internalTransactionId: 'real-copy',
+              bookingDate: '2026-12-09',
+              valueDate: '2026-12-09',
+              transactionAmount: amount,
+            },
+            // Crédit Agricole also sends the same entry with a placeholder
+            // booking date and its own internalTransactionId.
+            {
+              entryReference: '8539862299459',
+              internalTransactionId: 'epoch-copy',
+              bookingDate: '1970-01-01',
+              valueDate: '2026-12-09',
+              transactionAmount: amount,
+            },
+            {
+              entryReference: '8562040814278',
+              internalTransactionId: 'epoch-only',
+              bookingDate: '1970-01-01',
+              valueDate: '2026-12-11',
+              transactionAmount: amount,
+            },
+            // Without an entryReference there is no twin to match it to.
+            {
+              internalTransactionId: 'no-reference',
+              bookingDate: '1970-01-01',
+              valueDate: '2026-12-09',
+              transactionAmount: amount,
+            },
+          ],
+          pending: [],
+        },
+      });
+
+      const { transactions } = await goCardlessService.getTransactions({
+        institutionId:
+          'CA_NORD_DE_FRANCE_AGRIFRPP867' as GoCardlessInstitutionId,
+        accountId,
+        startDate: '',
+        endDate: '',
+      });
+
+      expect(transactions.booked).toMatchObject([
+        { internalTransactionId: 'real-copy', date: '2026-12-09' },
+        { internalTransactionId: 'epoch-only', date: '2026-12-11' },
+        { internalTransactionId: 'no-reference', date: '2026-12-09' },
+      ]);
+    });
   });
 
   describe('#getBalances', () => {

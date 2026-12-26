@@ -2,12 +2,17 @@ import * as d from 'date-fns';
 
 import {
   amountToInteger,
+  isEpochPlaceholderDate,
   printIban,
   sortByBookingDateOrValueDate,
 } from '#app-gocardless/utils';
 import { formatPayeeName } from '#util/payee-name';
 
 import type { IBank } from './bank.interface';
+
+// A placeholder date is no date: fall through to the next field.
+const usableDate = (date?: string): string | undefined =>
+  date && !isEpochPlaceholderDate(date) ? date : undefined;
 
 const SORTED_BALANCE_TYPE_LIST = [
   'closingBooked',
@@ -44,11 +49,11 @@ export default {
     const trans = editedTransaction ?? transaction;
 
     const date =
-      trans.date ||
-      transaction.bookingDate ||
-      transaction.bookingDateTime ||
-      transaction.valueDate ||
-      transaction.valueDateTime;
+      usableDate(trans.date) ||
+      usableDate(transaction.bookingDate) ||
+      usableDate(transaction.bookingDateTime) ||
+      usableDate(transaction.valueDate) ||
+      usableDate(transaction.valueDateTime);
 
     // If we couldn't find a valid date field we filter out this transaction
     // and hope that we will import it again once the bank has processed the
@@ -68,10 +73,17 @@ export default {
     transaction.remittanceInformationStructuredArrayString =
       transaction.remittanceInformationStructuredArray?.join(',');
 
+    const normalizedDate = d.format(d.parseISO(date), 'yyyy-MM-dd');
+
     return {
       ...transaction,
+      // The date field can be mapped to bookingDate, so don't pass the
+      // placeholder on.
+      ...(isEpochPlaceholderDate(transaction.bookingDate) && {
+        bookingDate: normalizedDate,
+      }),
       payeeName: trans.payeeName ?? formatPayeeName(trans),
-      date: d.format(d.parseISO(date), 'yyyy-MM-dd'),
+      date: normalizedDate,
       notes,
     };
   },

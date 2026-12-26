@@ -37,6 +37,7 @@ import type {
   NormalizedAccountDetails,
   TransactionWithBookedStatus,
 } from '#app-gocardless/gocardless.types';
+import { removeEpochDatedCopies } from '#app-gocardless/utils';
 import { SecretName, secretsService } from '#services/secrets-service';
 
 import { GoCardlessApi, GoCardlessApiError } from './gocardless-api';
@@ -476,7 +477,9 @@ export const goCardlessService = {
     // the repeat here keeps the returned transactions and the starting balance
     // derived from them in agreement, whichever client version imports them.
     const seenBooked = new Set<string>();
-    response.transactions.booked = response.transactions.booked
+    response.transactions.booked = removeEpochDatedCopies(
+      response.transactions.booked,
+    )
       .map(transaction => bank.normalizeTransaction(transaction, true))
       .filter(t => t != null)
       .filter(t => {
@@ -486,7 +489,9 @@ export const goCardlessService = {
         seenBooked.add(key);
         return true;
       });
-    response.transactions.pending = response.transactions.pending
+    response.transactions.pending = removeEpochDatedCopies(
+      response.transactions.pending,
+    )
       .map(transaction => bank.normalizeTransaction(transaction, false))
       .filter(t => t != null);
 
