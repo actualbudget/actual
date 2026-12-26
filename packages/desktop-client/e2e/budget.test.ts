@@ -1,3 +1,4 @@
+import * as monthUtils from '@actual-app/core/shared/months';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
@@ -79,6 +80,29 @@ test.describe('Budget', () => {
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
     await expect(menu.getByRole('button', { name: 'Rename' })).toBeVisible();
+  });
+
+  test('shift and arrow keys move by the number of months shown', async () => {
+    await budgetPage.showMonths(3);
+    const [first, second, third] = await budgetPage.getSelectedMonths();
+
+    await page.keyboard.press('ArrowRight');
+    await expect
+      .poll(() => budgetPage.getSelectedMonths())
+      .toEqual([second, third, monthUtils.addMonths(first, 3)]);
+    await page.keyboard.press('ArrowLeft');
+    await expect
+      .poll(() => budgetPage.getSelectedMonths())
+      .toEqual([first, second, third]);
+
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect
+      .poll(() => budgetPage.getSelectedMonths())
+      .toEqual([3, 2, 1].map(n => monthUtils.subMonths(first, n)));
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect
+      .poll(() => budgetPage.getSelectedMonths())
+      .toEqual([first, second, third]);
   });
 
   for (const budgetType of ['Tracking', 'Envelope'] as const) {
