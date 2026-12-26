@@ -76,7 +76,7 @@ describe('ExpenseCategoryListItem', () => {
 
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'Open balance menu for Groceries category',
+        name: 'Balance 0.00, Open balance menu for Groceries category',
       }),
     );
 
