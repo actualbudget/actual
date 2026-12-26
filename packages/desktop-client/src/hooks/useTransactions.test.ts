@@ -133,6 +133,30 @@ describe('useTransactions refreshing after a sync event', () => {
     expect(getIds(result)).toEqual(['new', 'old']);
   });
 
+  it('loads the next page after the refresh when requested during it', async () => {
+    setRows('a', 'b', 'c');
+    const { result } = renderTransactions();
+    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b']));
+
+    setRows('new', 'a', 'b', 'c', 'd', 'e');
+    isHoldingReplies = true;
+    pushTransactionsChanged();
+    await waitFor(() => expect(result.current.isFetching).toBe(true));
+
+    // Scrolling asks for more several times, but only one page should load.
+    await act(async () => {
+      const requests = [
+        result.current.fetchNextPage(),
+        result.current.fetchNextPage(),
+      ];
+      releaseReplies();
+      await Promise.all(requests);
+    });
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(getIds(result)).toEqual(['new', 'a', 'b', 'c']);
+  });
+
   it('still loads the next page when nothing is refreshing', async () => {
     setRows('a', 'b', 'c');
     const { result } = renderTransactions();
