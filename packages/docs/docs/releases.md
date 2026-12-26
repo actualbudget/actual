@@ -4,7 +4,18 @@
 
 Release date: 2027-01-01
 
-- TODO: Add release highlights
+This release makes the redesigned sidebar with account groups the default, adds a setup page for new budgets, and moves the Sankey report, Monte Carlo report and mobile calculator out of experimental, as well as numerous other fixes.
+
+- The redesigned sidebar is now the default. Organize your accounts into [account groups](./experimental/redesigned-sidebar.md#organizing-accounts-into-groups) on desktop and mobile, then [filter](./transactions/filters.md) transactions and reports by group
+- Creating a budget now starts with a setup page, where you choose its name, budget type, number and date formats, and sync options
+- The [Sankey](./reports/sankey-report.md) and [Monte Carlo](./reports/monte-carlo-analysis.md) reports are now available to everyone, with no experimental feature to turn on
+- The calculator keypad is now the standard way to enter amounts on mobile. Type 1234 to get 12.34
+- The web app is faster thanks to [new browser storage](./troubleshooting/browser-storage.md). Your budgets are moved over automatically the first time you open them
+- [Import transactions](./transactions/importing.md) from Excel (.xlsx) files
+- Leave tagged transactions out of reports, lists and rules with a new "has none of tags" [filter](./transactions/filters.md)
+- Native mobile apps (beta): open bank files and budget exports straight from Files or Mail
+- Experimental: lock the iOS and Android apps with Face ID, a fingerprint or your device passcode
+- Experimental: goal templates now use [budget automations](./experimental/budget-automation.md) by default. Templates written in category notes are [moved over automatically](./experimental/budget-automation.md#automatic-migration) when you open your budget
 
 **Docker Tag: 27.1.0**
 
