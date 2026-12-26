@@ -92,12 +92,12 @@ describe('Button size', () => {
     // Steps down at the small and medium breakpoints.
     expectMediaDeclaration(
       button,
-      '@media (min-width: 512px)',
+      '@media (min-width: 600px)',
       'min-height:36px',
     );
     expectMediaDeclaration(
       button,
-      '@media (min-width: 730px)',
+      '@media (min-width: 840px)',
       'font-size:16px',
     );
   });
@@ -113,7 +113,7 @@ describe('Button size', () => {
     const computed = getComputedStyle(button);
 
     expect(computed.padding).toBe('8px');
-    expectMediaDeclaration(button, '@media (min-width: 512px)', 'padding:6px');
+    expectMediaDeclaration(button, '@media (min-width: 600px)', 'padding:6px');
   });
 });
 
@@ -139,7 +139,7 @@ describe('Text size', () => {
     // Base (narrow) value; steps down to 15px from the small breakpoint.
     expect(computed.fontSize).toBe('16px');
     expect(computed.lineHeight).toBe('22px');
-    expectMediaDeclaration(text, '@media (min-width: 512px)', 'font-size:15px');
+    expectMediaDeclaration(text, '@media (min-width: 600px)', 'font-size:15px');
   });
 });
 
@@ -162,7 +162,7 @@ describe('Input size', () => {
 
     expect(computed.padding).toBe('8px');
     expect(computed.fontSize).toBe('16px');
-    expectMediaDeclaration(input, '@media (min-width: 512px)', 'padding:6px');
+    expectMediaDeclaration(input, '@media (min-width: 600px)', 'padding:6px');
   });
 
   it('keeps the legacy BigInput look when size is omitted', () => {
@@ -185,6 +185,6 @@ describe('Input size', () => {
     expect(computed.padding).toBe('10px');
     expect(computed.fontSize).toBe('17px');
     expect(computed.borderStyle).toBe('none');
-    expectMediaDeclaration(input, '@media (min-width: 730px)', 'padding:8px');
+    expectMediaDeclaration(input, '@media (min-width: 840px)', 'padding:8px');
   });
 });
