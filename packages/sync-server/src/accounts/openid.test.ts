@@ -311,6 +311,7 @@ it.each([
   ],
   ['the provider lists only none', ['none'], 'RS256'],
   ['the provider lists none and ES256', ['none', 'ES256'], 'ES256'],
+  ['the provider lists empty entries first', [null, '', 'ES256'], 'ES256'],
 ])(
   'signs ID tokens with the right algorithm when %s',
   async (_name, algs, expected) => {
@@ -396,3 +397,25 @@ it.each([
     );
   },
 );
+
+it('refuses to set up with an ID token algorithm it cannot verify', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  getAccountDb().mutate(
+    "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+    [
+      JSON.stringify({
+        issuer: 'https://identity.example',
+        client_id: 'client',
+        client_secret: 'secret',
+        server_hostname: 'https://actual.example',
+        id_token_signed_response_alg: 'es256',
+      }),
+    ],
+  );
+
+  const result = await loginWithOpenIdSetup('https://actual.example');
+
+  expect(result).toEqual({ error: 'openid-setup-failed' });
+  expect(log).toHaveBeenCalledWith(expect.stringContaining('"es256"'));
+  log.mockRestore();
+});

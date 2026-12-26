@@ -151,7 +151,7 @@ The first user to log in with OpenID/OAuth2 will be granted admin permissions an
 
 #### `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG`
 
-- **Purpose:** Optional. The algorithm your provider signs ID tokens with. When it is empty, Actual reads the algorithm from the provider's discovery document and keeps RS256 whenever the provider lists it. Set it when the provider lists several algorithms, or does not list any (Actual then assumes RS256), but signs with one that is not RS256. This variable takes precedence over the value saved with settings entered in the UI.
+- **Purpose:** Optional. The algorithm your provider signs ID tokens with. When it is empty, Actual reads the algorithm from the provider's discovery document and keeps RS256 whenever the provider lists it. Set it when the provider lists several algorithms, or does not list any (Actual then assumes RS256), but signs with one that is not RS256. A provider configured without discovery also defaults to RS256, so set it if yours signs with another algorithm. The value is saved with the other settings when OpenID is enabled, and this variable takes precedence over the saved value. To return to automatic selection, disable OpenID and enable it again without this variable.
   **Example Value:** `ES256`
 
 #### `ACTUAL_OPENID_AUTHORIZATION_ENDPOINT`

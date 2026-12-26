@@ -79,6 +79,24 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
 
 const PROVIDER_UNREACHABLE = 'openid-provider-unreachable';
 
+// What openid-client can verify. Names are case-sensitive.
+const ID_TOKEN_SIGNING_ALGS = [
+  'RS256',
+  'RS384',
+  'RS512',
+  'PS256',
+  'PS384',
+  'PS512',
+  'ES256',
+  'ES256K',
+  'ES384',
+  'ES512',
+  'EdDSA',
+  'HS256',
+  'HS384',
+  'HS512',
+];
+
 // openid-client expects RS256 unless the client says otherwise, so a provider
 // that signs ID tokens with another algorithm (ES256, EdDSA, ...) is rejected.
 // Keep RS256 whenever the provider offers it, so existing setups do not change,
@@ -88,7 +106,9 @@ export function pickIdTokenSignedResponseAlg(issuer: Issuer): string {
   if (!Array.isArray(supported)) {
     return 'RS256';
   }
-  const signed = supported.filter(alg => alg !== 'none');
+  const signed = supported.filter(
+    alg => typeof alg === 'string' && alg !== '' && alg !== 'none',
+  );
   if (signed.length === 0 || signed.includes('RS256')) {
     return 'RS256';
   }
@@ -116,6 +136,12 @@ async function setupOpenIdClient(configParameter) {
     config.get('openId.id_token_signed_response_alg'),
     configParameter.id_token_signed_response_alg,
   ].find(alg => alg && alg !== 'none');
+  if (pinnedAlg && !ID_TOKEN_SIGNING_ALGS.includes(pinnedAlg)) {
+    console.error(
+      `Unsupported OpenID ID token signing algorithm "${pinnedAlg}". Use one of: ${ID_TOKEN_SIGNING_ALGS.join(', ')}`,
+    );
+    throw new Error('openid-unsupported-id-token-alg');
+  }
 
   const client = new issuer.Client({
     client_id: configParameter.client_id,
