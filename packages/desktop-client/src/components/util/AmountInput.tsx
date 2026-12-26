@@ -107,8 +107,12 @@ export function AmountInput({
       const absValue = Math.abs(exactAmount.current);
       return symbol === '-' ? -absValue : absValue;
     }
-    const amount = format.fromEdit(value, 0) ?? 0;
-    return symbol === '-' ? -amount : amount;
+    // Text that starts with a sign is the signed amount itself. Otherwise the
+    // chosen sign applies to the whole sum
+    const typedSign = value.match(/^[\s=]*([-+\u2212])/)?.[1];
+    const text = typedSign === '+' ? value.replace('+', '') : value;
+    const amount = format.fromEdit(text, 0) ?? 0;
+    return symbol === '-' && !typedSign ? -amount : amount;
   }, [symbol, value, format]);
 
   useEffect(() => {
@@ -135,13 +139,7 @@ export function AmountInput({
 
   function onInputTextChange(val) {
     exactAmount.current = null;
-    // The sign is not part of the text, so a leading - or + picks the sign
-    // instead of negating an amount that is already negative
-    const typedSign = sign ? null : val?.match(/^[\s=]*([-+\u2212])/);
-    if (typedSign) {
-      setSymbol(typedSign[1] === '+' ? '+' : '-');
-    }
-    setValue(val?.slice(typedSign?.[0].length ?? 0) || '');
+    setValue(val || '');
     onChangeValue?.(val);
   }
 
