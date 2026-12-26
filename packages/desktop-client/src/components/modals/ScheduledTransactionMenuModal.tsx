@@ -10,13 +10,18 @@ import { format } from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import {
   extractScheduleConds,
+  findFirstUnpaidOccurrence,
+  getHasTransactionsQuery,
+  makeIsOccurrencePaid,
   scheduleIsRecurring,
 } from '@actual-app/core/shared/schedules';
+import type { PostedScheduleTransaction } from '@actual-app/core/shared/schedules';
 
 import { MobileSheet } from '#components/mobile/MobileSheet';
 import { MobileSheetRow } from '#components/mobile/MobileSheetRow';
 import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { useLocale } from '#hooks/useLocale';
+import { useQuery } from '#hooks/useQuery';
 import { useSchedules } from '#hooks/useSchedules';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 
@@ -41,12 +46,17 @@ export function ScheduledTransactionMenuModal({
   const { isLoading: isSchedulesLoading, schedules } = useSchedules({
     query: schedulesQuery,
   });
+  const schedule = schedules?.[0];
+  const { isLoading: isPostedLoading, data: postedTransactions } =
+    useQuery<PostedScheduleTransaction>(
+      () => (schedule ? getHasTransactionsQuery([schedule]) : null),
+      [schedule],
+    );
 
-  if (isSchedulesLoading) {
+  if (isSchedulesLoading || isPostedLoading) {
     return null;
   }
 
-  const schedule = schedules?.[0];
   if (!schedule) {
     return null;
   }
@@ -54,6 +64,15 @@ export function ScheduledTransactionMenuModal({
   const { date: dateCond } = extractScheduleConds(schedule._conditions);
 
   const canBeSkipped = scheduleIsRecurring(dateCond);
+  // Posting pays the first unpaid date, not the date of the tapped row.
+  const postDate =
+    (dateCond &&
+      findFirstUnpaidOccurrence(
+        dateCond,
+        schedule.next_date,
+        makeIsOccurrencePaid(schedule, postedTransactions ?? []),
+      ).date) ||
+    schedule.next_date;
   const canBeCompleted = !scheduleIsRecurring(dateCond);
 
   return (
@@ -77,7 +96,7 @@ export function ScheduledTransactionMenuModal({
           <Trans>Scheduled date</Trans>
         </Text>
         <Text style={{ ...styles.mediumText, fontWeight: 600 }}>
-          {format(schedule.next_date || '', 'MMMM dd, yyyy', locale)}
+          {format(postDate || '', 'MMMM dd, yyyy', locale)}
         </Text>
       </View>
 
