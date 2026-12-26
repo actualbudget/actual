@@ -27,9 +27,9 @@ vi.mock('openid-client', async importOriginal => {
   const actual = await importOriginal<typeof OpenIdClient>();
   class Client {
     redirect_uris = ['https://actual.example/openid/callback'];
-    id_token_signed_response_alg: unknown;
+    metadata: Record<string, unknown>;
     constructor(options: Record<string, unknown>) {
-      this.id_token_signed_response_alg = options.id_token_signed_response_alg;
+      this.metadata = options;
       provider.clientCreated(options);
     }
     callback = provider.callback;

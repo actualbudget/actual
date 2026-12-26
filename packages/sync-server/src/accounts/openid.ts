@@ -416,7 +416,7 @@ async function finalizeOpenIdLogin(body) {
     // A provider signing with another algorithm fails here, and the details
     // are in the sensitive namespace only.
     console.error(
-      `OpenID grant failed (expected ID token algorithm: ${client.id_token_signed_response_alg})`,
+      `OpenID grant failed (expected ID token algorithm: ${client.metadata.id_token_signed_response_alg})`,
     );
     debugSensitive('OpenID grant failed: %O', error);
     return { error: 'openid-grant-failed' };
