@@ -1,11 +1,12 @@
-// @ts-strict-ignore
 import { once, sequential } from './async';
 
-function timeout(n) {
+type TestFn = (n: number, options?: { throwError?: boolean }) => Promise<void>;
+
+function timeout(n: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, n));
 }
 
-function makeFunction(data) {
+function makeFunction(data: number[]): TestFn {
   return async function fn(n, { throwError = false } = {}) {
     data.push(n);
     await timeout(10);
@@ -22,17 +23,17 @@ function makeFunction(data) {
 
 describe('async', () => {
   test('sequential fn should force concurrent calls to be in order', async () => {
-    const test = async fn => {
-      fn(1);
-      fn(2);
+    const test = async (fn: TestFn) => {
+      void fn(1);
+      void fn(2);
       await fn(3);
     };
 
-    const data = [];
+    const data: number[] = [];
     await test(makeFunction(data));
     expect(data).toEqual([1, 2, 3, 1, 2, 3, 1, 2, 3]);
 
-    const seqData = [];
+    const seqData: number[] = [];
     await test(sequential(makeFunction(seqData)));
     expect(seqData).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
 
@@ -40,17 +41,17 @@ describe('async', () => {
   });
 
   test('sequential fn should always call function when queue is empty', async () => {
-    const test = async fn => {
+    const test = async (fn: TestFn) => {
       await fn(1);
       await fn(2);
       await fn(3);
     };
 
-    const data = [];
+    const data: number[] = [];
     await test(makeFunction(data));
     expect(data).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
 
-    const seqData = [];
+    const seqData: number[] = [];
     await test(sequential(makeFunction(seqData)));
     expect(seqData).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3]);
 
@@ -58,19 +59,19 @@ describe('async', () => {
   });
 
   test('sequential fn should still flush queue when error is thrown', async () => {
-    const test = async fn => {
-      fn(1);
+    const test = async (fn: TestFn) => {
+      void fn(1);
       fn(2, { throwError: true }).catch(() => {
         // Ignore errors
       });
       await fn(3);
     };
 
-    const data = [];
+    const data: number[] = [];
     await test(makeFunction(data));
     expect(data).toEqual([1, 2, 3, 1, 3, 1, 3]);
 
-    const seqData = [];
+    const seqData: number[] = [];
     await test(sequential(makeFunction(seqData)));
     expect(seqData).toEqual([1, 1, 1, 2, 3, 3, 3]);
 
@@ -78,7 +79,7 @@ describe('async', () => {
   });
 
   test('sequential fn should ignore promise chains in the future', async () => {
-    const data = [];
+    const data: number[] = [];
     const fn = sequential(makeFunction(data));
 
     const first = fn(1).then(() => {
