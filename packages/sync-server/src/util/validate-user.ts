@@ -43,8 +43,13 @@ export function validateSession(req: Request, res: Response) {
 
 export function validateAuthHeader(req: Request) {
   // fallback to trustedProxies when trustedAuthProxies not set
+  const configuredTrustedAuthProxies: string[] =
+    config.get('trustedAuthProxies');
+
   const trustedAuthProxies: string[] =
-    config.get('trustedAuthProxies') ?? config.get('trustedProxies');
+    configuredTrustedAuthProxies.length > 0
+      ? configuredTrustedAuthProxies
+      : config.get('trustedProxies');
   // ensure the first hop from our server is trusted
   const peer = req.socket.remoteAddress;
   if (peer === undefined) {
