@@ -79,6 +79,42 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
 
 const PROVIDER_UNREACHABLE = 'openid-provider-unreachable';
 
+// What openid-client can verify. Names are case-sensitive.
+const ID_TOKEN_SIGNING_ALGS = [
+  'RS256',
+  'RS384',
+  'RS512',
+  'PS256',
+  'PS384',
+  'PS512',
+  'ES256',
+  'ES256K',
+  'ES384',
+  'ES512',
+  'EdDSA',
+  'HS256',
+  'HS384',
+  'HS512',
+];
+
+// openid-client expects RS256 unless the client says otherwise, so a provider
+// that signs ID tokens with another algorithm (ES256, EdDSA, ...) is rejected.
+// Keep RS256 whenever the provider offers it, so existing setups do not change,
+// and otherwise use the first algorithm it advertises.
+export function pickIdTokenSignedResponseAlg(issuer: Issuer): string {
+  const supported = issuer.metadata.id_token_signing_alg_values_supported;
+  if (!Array.isArray(supported)) {
+    return 'RS256';
+  }
+  const signed = supported.filter(
+    alg => typeof alg === 'string' && alg !== '' && alg !== 'none',
+  );
+  if (signed.length === 0 || signed.includes('RS256')) {
+    return 'RS256';
+  }
+  return signed[0];
+}
+
 async function setupOpenIdClient(configParameter) {
   const issuer =
     typeof configParameter.issuer === 'string'
@@ -93,6 +129,20 @@ async function setupOpenIdClient(configParameter) {
           userinfo_endpoint: configParameter.issuer.userinfo_endpoint,
         });
 
+  // A configured value wins over the saved one, as for the server hostname,
+  // so it applies to settings saved from the UI without them being re-entered.
+  // "none" would turn off signature verification, so it is never taken.
+  const pinnedAlg = [
+    config.get('openId.id_token_signed_response_alg'),
+    configParameter.id_token_signed_response_alg,
+  ].find(alg => alg && alg !== 'none');
+  if (pinnedAlg && !ID_TOKEN_SIGNING_ALGS.includes(pinnedAlg)) {
+    console.error(
+      `Unsupported OpenID ID token signing algorithm "${pinnedAlg}". Use one of: ${ID_TOKEN_SIGNING_ALGS.join(', ')}`,
+    );
+    throw new Error('openid-unsupported-id-token-alg');
+  }
+
   const client = new issuer.Client({
     client_id: configParameter.client_id,
     client_secret: configParameter.client_secret,
@@ -101,6 +151,8 @@ async function setupOpenIdClient(configParameter) {
       resolveServerHostname(configParameter.server_hostname),
     ).toString(),
     validate_id_token: true,
+    id_token_signed_response_alg:
+      pinnedAlg || pickIdTokenSignedResponseAlg(issuer),
   });
 
   return client;
@@ -387,7 +439,11 @@ async function finalizeOpenIdLogin(body) {
 
     return { url: `${return_url}/openid-cb?token=${token}` };
   } catch (error) {
-    console.error('OpenID grant failed');
+    // A provider signing with another algorithm fails here, and the details
+    // are in the sensitive namespace only.
+    console.error(
+      `OpenID grant failed (expected ID token algorithm: ${client.metadata.id_token_signed_response_alg})`,
+    );
     debugSensitive('OpenID grant failed: %O', error);
     return { error: 'openid-grant-failed' };
   }

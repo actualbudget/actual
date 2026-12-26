@@ -53,6 +53,7 @@ If your OpenID provider supports discovery, use the following variables:
 - `ACTUAL_OPENID_CLIENT_ID`: client_id given by the provider
 - `ACTUAL_OPENID_CLIENT_SECRET`: client_secret given by the provider
 - `ACTUAL_OPENID_SERVER_HOSTNAME`: Your Actual Server URL (so the provider redirects you to this)
+- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `ES256`. Only needed when the provider advertises several algorithms, or none, but signs with one that is not RS256
 
 If your OpenId provider does not supports discovery, use the following variables:
 
@@ -62,6 +63,7 @@ If your OpenId provider does not supports discovery, use the following variables
 - `ACTUAL_OPENID_CLIENT_ID`: client_id given by the provider
 - `ACTUAL_OPENID_CLIENT_SECRET`: client_secret given by the provider
 - `ACTUAL_OPENID_SERVER_HOSTNAME`: Your Actual Server URL (so the provider redirects you to this)
+- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `ES256`. Without discovery the default is RS256, so set this whenever your provider signs ID tokens with another algorithm
 
 :::tip
 To keep the client secret out of your environment, set `ACTUAL_OPENID_CLIENT_SECRET_FILE` to the path of a file containing it instead. See [Configuring the Server](index.md).
@@ -146,6 +148,11 @@ The first user to log in with OpenID/OAuth2 will be granted admin permissions an
   **Example Value:** `https://<actual.myserver.com>`
 
   If you set up OpenID from the UI, the URL you used at the time is saved with the settings. This variable takes precedence over the saved URL, so you can use it to change the URL later, for example after moving from `http://localhost:5006` to your own domain. It must start with `https://` or `http://`.
+
+#### `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG`
+
+- **Purpose:** Optional. The algorithm your provider signs ID tokens with. When it is empty, Actual reads the algorithm from the provider's discovery document and keeps RS256 whenever the provider lists it. Set it when the provider lists several algorithms, or does not list any (Actual then assumes RS256), but signs with one that is not RS256. A provider configured without discovery also defaults to RS256, so set it if yours signs with another algorithm. The value is saved with the other settings when OpenID is enabled, and this variable takes precedence over the saved value. To return to automatic selection, remove this variable (and the `id_token_signed_response_alg` setting, if you use a configuration file) and restart the server while the discovery URL or authorization endpoint is still configured there: the settings are saved again without it. Do not disable OpenID to reset it, because that deletes users and their access to budgets.
+  **Example Value:** `ES256`
 
 #### `ACTUAL_OPENID_AUTHORIZATION_ENDPOINT`
 
