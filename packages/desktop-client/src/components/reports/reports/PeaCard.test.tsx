@@ -10,6 +10,7 @@ import { PeaCard } from './PeaCard';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
+  prefs: {} as Record<string, string | undefined>,
 }));
 
 vi.mock('@actual-app/core/platform/client/connection', () => ({
@@ -19,6 +20,10 @@ vi.mock('@actual-app/core/platform/client/connection', () => ({
 // The card frame is covered elsewhere; render it as a plain wrapper.
 vi.mock('#components/reports/ReportCard', () => ({
   ReportCard: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('#hooks/useSyncedPref', () => ({
+  useSyncedPref: (name: string) => [mocks.prefs[name], vi.fn()],
 }));
 
 vi.mock('#hooks/usePayees', () => ({
@@ -54,6 +59,8 @@ function renderCard() {
 describe('PeaCard', () => {
   afterEach(() => {
     mocks.send.mockReset();
+    mocks.prefs = {};
+    vi.unstubAllGlobals();
   });
 
   it('invites to configure the PEA when no account is configured', async () => {
@@ -121,5 +128,98 @@ describe('PeaCard', () => {
     expect(screen.getByText(/Quote unavailable/)).toBeInTheDocument();
     // Current value must not be presented without quotes.
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0);
+  });
+
+  it('fetches quotes from the configured proxy and passes them to the handler', async () => {
+    mocks.prefs = {
+      'pea-account-id': 'account-1',
+      'pea-securities':
+        '{"version":1,"securities":[{"payeeId":"payee-a","ticker":"AAA.PA"}]}',
+      'pea-quotes-url': 'https://example.com/quotes',
+    };
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        chart: {
+          result: [
+            {
+              meta: {
+                currency: 'EUR',
+                exchangeTimezoneName: 'Europe/Paris',
+                regularMarketPrice: 65,
+                regularMarketTime: Date.UTC(2026, 0, 7, 16) / 1000,
+              },
+              timestamp: [
+                Date.UTC(2026, 0, 6, 8) / 1000,
+                Date.UTC(2026, 0, 7, 8) / 1000,
+              ],
+              indicators: { quote: [{ close: [64, 65] }] },
+            },
+          ],
+          error: null,
+        },
+      }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.send.mockImplementation(
+      async (_method: string, input: { quotes?: Record<string, unknown> }) =>
+        makeResponse({
+          configured: true,
+          account: {
+            id: 'account-1',
+            name: 'PEA',
+            offbudget: true,
+            closed: false,
+          },
+          config: {
+            accountId: 'account-1',
+            securities: [{ payeeId: 'payee-a', ticker: 'AAA.PA', isin: null }],
+            quotesUrl: 'https://example.com/quotes',
+          },
+          summary: {
+            invested: 1_000_000,
+            cash: 507_500,
+            positions: [
+              {
+                payeeId: 'payee-a',
+                quantity: 100,
+                costBasis: 500_000,
+                averageCost: 50,
+                quote: input.quotes?.['payee-a']
+                  ? {
+                      price: 65,
+                      previousClose: 64,
+                      source: 'Yahoo Finance',
+                      timestamp: '2026-01-07T16:00:00.000Z',
+                    }
+                  : null,
+                value: input.quotes?.['payee-a'] ? 650_000 : null,
+                unrealizedGain: input.quotes?.['payee-a'] ? 150_000 : null,
+                dayContribution: input.quotes?.['payee-a'] ? 10_000 : null,
+                allocation: input.quotes?.['payee-a'] ? 0.56 : null,
+              },
+            ],
+            securityResults: [],
+            realizedGain: 0,
+            dividends: 0,
+            unrealizedGain: 150_000,
+            totalValue: 1_157_500,
+            dayContribution: 10_000,
+            quotesComplete: !!input.quotes?.['payee-a'],
+            malformed: [],
+          },
+        }),
+    );
+    renderCard();
+
+    expect(
+      await screen.findByText(/Quotes: Yahoo Finance via the quotes proxy/),
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.com/quotes/chart/AAA.PA?range=5d&interval=1d',
+      expect.anything(),
+    );
+    expect(screen.getByLabelText('Refresh quotes')).toBeInTheDocument();
   });
 });

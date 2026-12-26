@@ -3,11 +3,18 @@ import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Block } from '@actual-app/components/block';
+import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { PeaSummaryResponse } from '@actual-app/core/server/pea/app';
+import {
+  parsePeaConfig,
+  peaAccountIdPref,
+  peaQuotesUrlPref,
+  peaSecuritiesPref,
+} from '@actual-app/core/shared/pea/config';
 import type { PeaConfigErrorCode } from '@actual-app/core/shared/pea/config';
 import type {
   PeaParseErrorCode,
@@ -15,14 +22,17 @@ import type {
   PeaSummary,
 } from '@actual-app/core/shared/pea/types';
 import type { PeaWidget } from '@actual-app/core/types/models';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 
+import { AnimatedRefresh } from '#components/AnimatedRefresh';
 import { FinancialText } from '#components/FinancialText';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
 import { useFormat } from '#hooks/useFormat';
 import { usePayeesById } from '#hooks/usePayees';
+import { useSyncedPref } from '#hooks/useSyncedPref';
 
 import {
   peaAllocationRows,
@@ -32,17 +42,22 @@ import {
   peaSecuritiesValue,
   peaSign,
 } from './peaDisplay';
+import { fetchPeaQuotes } from './peaQuotes';
+import type { PeaQuoteFailure, PeaQuoteFailureReason } from './peaQuotes';
 
 // PEA tracking card (fork). One widget showing the whole PEA summary,
 // mirroring the Grist "Suivi du PEA" dashboard: headline figures,
 // control equation, allocation, open positions, realized results,
 // cash, dividends and malformed transactions.
 //
-// Quotes are not fetched yet (next PR): the handler is called without
-// quotes, so positions show "Quote unavailable" and totals that need
-// quotes are shown as unavailable rather than valued at average cost.
-// The query already accepts quotes so wiring the quotes proxy later
-// only means passing them in.
+// Quotes come from the user-configured quotes proxy (see peaQuotes.ts):
+// only tickers are sent, failures flag the affected line, and totals
+// that need quotes are shown as unavailable rather than valued at
+// average cost. Quotes refresh on open, from the header button and
+// every five minutes while the dashboard is visible; the previous
+// quotes stay on screen while a refetch is in flight.
+
+const QUOTES_REFETCH_INTERVAL_MS = 5 * 60 * 1000;
 
 export function usePeaSummary(quotes?: Record<string, PeaQuote>) {
   return useQuery({
@@ -50,7 +65,43 @@ export function usePeaSummary(quotes?: Record<string, PeaQuote>) {
     queryFn: async (): Promise<PeaSummaryResponse> => {
       return await send('pea-get-summary', { quotes });
     },
+    placeholderData: keepPreviousData,
   });
+}
+
+export function usePeaQuotes() {
+  const [accountIdPref] = useSyncedPref(peaAccountIdPref);
+  const [securitiesPref] = useSyncedPref(peaSecuritiesPref);
+  const [quotesUrlPref] = useSyncedPref(peaQuotesUrlPref);
+  const config = parsePeaConfig({
+    accountId: accountIdPref,
+    securities: securitiesPref,
+    quotesUrl: quotesUrlPref,
+  }).config;
+  const { securities, quotesUrl } = config;
+
+  const query = useQuery({
+    queryKey: [
+      'pea',
+      'quotes',
+      quotesUrl,
+      securities.map(security => `${security.payeeId}:${security.ticker}`),
+    ],
+    queryFn: async () => {
+      if (!quotesUrl) {
+        throw new Error('Quotes proxy URL is not configured');
+      }
+      return await fetchPeaQuotes(securities, quotesUrl);
+    },
+    enabled: quotesUrl != null && securities.length > 0,
+    refetchInterval: QUOTES_REFETCH_INTERVAL_MS,
+    refetchIntervalInBackground: false,
+    staleTime: 60 * 1000,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+
+  return { query, config };
 }
 
 type PeaCardProps = {
@@ -68,8 +119,19 @@ export function PeaCard({
 }: PeaCardProps) {
   const { t } = useTranslation();
   const [nameMenuOpen, setNameMenuOpen] = useState(false);
-  const summaryQuery = usePeaSummary();
+  const { query: quotesQuery, config } = usePeaQuotes();
+  const summaryQuery = usePeaSummary(quotesQuery.data?.quotesByPayeeId);
   const { data: payeesById = {} } = usePayeesById();
+
+  const quotesEnabled =
+    config.quotesUrl != null && config.securities.length > 0;
+  const isRefreshing = quotesQuery.isFetching || summaryQuery.isFetching;
+  const refresh = () => {
+    if (quotesEnabled) {
+      void quotesQuery.refetch();
+    }
+    void summaryQuery.refetch();
+  };
 
   const payeeName = (payeeId: string) =>
     payeesById[payeeId]?.name ?? t('Unknown payee');
@@ -89,15 +151,34 @@ export function PeaCard({
           height: '100%',
         }}
       >
-        <ReportCardName
-          name={meta?.name || t('PEA tracking')}
-          isEditing={nameMenuOpen}
-          onChange={newName => {
-            onMetaChange({ ...meta, name: newName });
-            setNameMenuOpen(false);
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
           }}
-          onClose={() => setNameMenuOpen(false)}
-        />
+        >
+          <ReportCardName
+            name={meta?.name || t('PEA tracking')}
+            isEditing={nameMenuOpen}
+            onChange={newName => {
+              onMetaChange({ ...meta, name: newName });
+              setNameMenuOpen(false);
+            }}
+            onClose={() => setNameMenuOpen(false)}
+          />
+          <Button
+            variant="bare"
+            aria-label={t('Refresh quotes')}
+            isDisabled={isRefreshing}
+            onPress={refresh}
+          >
+            <AnimatedRefresh
+              animating={isRefreshing}
+              iconStyle={{ color: theme.pageTextSubdued }}
+            />
+          </Button>
+        </View>
         {summaryQuery.isPending ? (
           <LoadingIndicator />
         ) : summaryQuery.isError ? (
@@ -105,7 +186,11 @@ export function PeaCard({
             <Trans>The PEA summary could not be loaded.</Trans>
           </Block>
         ) : (
-          <PeaCardContent data={summaryQuery.data} payeeName={payeeName} />
+          <PeaCardContent
+            data={summaryQuery.data}
+            payeeName={payeeName}
+            quoteFailures={quotesQuery.data?.failures ?? []}
+          />
         )}
       </View>
     </ReportCard>
@@ -115,9 +200,11 @@ export function PeaCard({
 function PeaCardContent({
   data,
   payeeName,
+  quoteFailures,
 }: {
   data: PeaSummaryResponse;
   payeeName: (payeeId: string) => string;
+  quoteFailures: PeaQuoteFailure[];
 }) {
   const { t } = useTranslation();
 
@@ -158,18 +245,27 @@ function PeaCardContent({
               )}
         </Block>
       ) : (
-        <PeaSummaryContent summary={data.summary} payeeName={payeeName} />
+        <PeaSummaryContent
+          data={data}
+          summary={data.summary}
+          payeeName={payeeName}
+          quoteFailures={quoteFailures}
+        />
       )}
     </View>
   );
 }
 
 function PeaSummaryContent({
+  data,
   summary,
   payeeName,
+  quoteFailures,
 }: {
+  data: PeaSummaryResponse;
   summary: PeaSummary;
   payeeName: (payeeId: string) => string;
+  quoteFailures: PeaQuoteFailure[];
 }) {
   const { t, i18n } = useTranslation();
   const format = useFormat();
@@ -179,6 +275,23 @@ function PeaSummaryContent({
   const allocationRows = peaAllocationRows(summary);
   const realizedResults = peaRealizedResults(summary);
   const malformedReasons = peaMalformedReasonCounts(summary);
+  const failureByPayeeId = new Map(
+    quoteFailures.map(failure => [failure.payeeId, failure]),
+  );
+  const mappedPayeeIds = new Set(
+    data.config.securities.map(security => security.payeeId),
+  );
+  const latestQuoteTimestamp = summary.positions.reduce<string | null>(
+    (latest, position) =>
+      position.quote && (latest == null || position.quote.timestamp > latest)
+        ? position.quote.timestamp
+        : latest,
+    null,
+  );
+  const allQuotesFailed =
+    quoteFailures.length > 0 &&
+    summary.positions.length > 0 &&
+    summary.positions.every(position => position.quote == null);
 
   const money = (cents: number | null, signed = false) =>
     cents == null
@@ -198,6 +311,49 @@ function PeaSummaryContent({
 
   return (
     <View style={{ gap: 16 }}>
+      {latestQuoteTimestamp && (
+        <Block style={{ fontSize: 12, color: theme.pageTextSubdued }}>
+          {t(
+            'Quotes: Yahoo Finance via the quotes proxy, possibly delayed · {{time}}',
+            {
+              time: new Intl.DateTimeFormat(i18n.language, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              }).format(new Date(latestQuoteTimestamp)),
+            },
+          )}
+        </Block>
+      )}
+      {quoteFailures.length > 0 && (
+        <Block style={{ color: theme.warningText, fontSize: 12 }}>
+          {allQuotesFailed
+            ? t(
+                'Quotes could not be fetched ({{tickers}}). The summary is shown without valuation.',
+                {
+                  tickers: quoteFailures
+                    .map(failure => failure.ticker)
+                    .join(', '),
+                },
+              )
+            : t('Quotes could not be fetched for {{tickers}}.', {
+                tickers: quoteFailures
+                  .map(failure => failure.ticker)
+                  .join(', '),
+              })}
+        </Block>
+      )}
+      {data.config.quotesUrl == null && data.config.securities.length > 0 && (
+        <Block style={{ color: theme.pageTextSubdued, fontSize: 12 }}>
+          <Trans>
+            Set the quotes proxy URL in the settings to fetch quotes.
+          </Trans>
+        </Block>
+      )}
+      {data.config.quotesUrl != null && data.config.securities.length === 0 && (
+        <Block style={{ color: theme.pageTextSubdued, fontSize: 12 }}>
+          <Trans>Map payees to tickers in the settings to fetch quotes.</Trans>
+        </Block>
+      )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
         <HeadlineFigure
           label={t('Total invested')}
@@ -322,7 +478,11 @@ function PeaSummaryContent({
                           quote: decimal(position.quote.price, 2),
                           source: position.quote.source,
                         })
-                      : t('Quote unavailable'),
+                      : quoteUnavailableLabel(
+                          failureByPayeeId.get(position.payeeId),
+                          mappedPayeeIds.has(position.payeeId),
+                          t,
+                        ),
                   },
                 )}
               </Block>
@@ -351,7 +511,7 @@ function PeaSummaryContent({
                     : money(position.unrealizedGain, true)}
                 </FinancialText>
               </View>
-              {position.dayContribution != null && (
+              {position.dayContribution != null ? (
                 <Block
                   style={{
                     fontSize: 12,
@@ -362,6 +522,12 @@ function PeaSummaryContent({
                     amount: money(position.dayContribution, true),
                   })}
                 </Block>
+              ) : (
+                position.quote && (
+                  <Block style={{ fontSize: 12, color: theme.pageTextSubdued }}>
+                    <Trans>Day contribution unavailable</Trans>
+                  </Block>
+                )
               )}
             </View>
           ))
@@ -571,5 +737,51 @@ function parseErrorLabel(
       return t('Sale larger than the quantity held');
     default:
       return code;
+  }
+}
+
+function quoteUnavailableLabel(
+  failure: PeaQuoteFailure | undefined,
+  isMapped: boolean,
+  t: TFunction,
+): string {
+  if (failure) {
+    return t('Quote unavailable ({{ticker}}: {{reason}})', {
+      ticker: failure.ticker,
+      reason: quoteFailureReasonLabel(failure.reason, failure.detail, t),
+    });
+  }
+  if (!isMapped) {
+    return t('Quote unavailable (no ticker mapped)');
+  }
+  return t('Quote unavailable');
+}
+
+function quoteFailureReasonLabel(
+  reason: PeaQuoteFailureReason,
+  detail: string | null,
+  t: TFunction,
+): string {
+  switch (reason) {
+    case 'http-error':
+      return t('HTTP {{status}}', { status: detail ?? '' });
+    case 'network-error':
+      return t('network error');
+    case 'timeout':
+      return t('timeout');
+    case 'invalid-response':
+      return t('invalid response');
+    case 'yahoo-error':
+      return detail
+        ? t('Yahoo error {{code}}', { code: detail })
+        : t('Yahoo error');
+    case 'no-price':
+      return t('no price in response');
+    case 'unsupported-currency':
+      return t('currency {{currency}} is not EUR', {
+        currency: detail ?? '',
+      });
+    default:
+      return reason;
   }
 }
