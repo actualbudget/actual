@@ -1,5 +1,7 @@
 import type { NumberFormats } from './util';
 
+export type CurrencySymbolPosition = 'before' | 'after';
+
 export type Currency = {
   code: string;
   symbol: string;
@@ -83,4 +85,42 @@ export function getCurrency(code: string): Currency {
 
 export function getDecimalPlaces(currencyCode: string): number {
   return getCurrency(currencyCode)?.decimalPlaces ?? 2;
+}
+
+export function isCurrencySymbolPosition(
+  value: unknown,
+): value is CurrencySymbolPosition {
+  return value === 'before' || value === 'after';
+}
+
+export function getCurrencySymbolPosition(
+  currency: Currency,
+  preference?: string | null,
+): CurrencySymbolPosition {
+  if (isCurrencySymbolPosition(preference)) {
+    return preference;
+  }
+  return currency.symbolFirst ? 'before' : 'after';
+}
+
+export function formatCurrencyValue({
+  amount,
+  currencySymbol,
+  currencySymbolPosition,
+  currencySpaceBetweenAmountAndSymbol,
+}: {
+  amount: string;
+  currencySymbol: string;
+  currencySymbolPosition: CurrencySymbolPosition;
+  currencySpaceBetweenAmountAndSymbol: boolean;
+}): string {
+  const isNegative = amount.startsWith('-');
+  const formattedAmount = isNegative ? amount.slice(1) : amount;
+  const space = currencySpaceBetweenAmountAndSymbol ? '\u202F' : '';
+  const formattedCurrency =
+    currencySymbolPosition === 'after'
+      ? `${formattedAmount}${space}${currencySymbol}`
+      : `${currencySymbol}${space}${formattedAmount}`;
+
+  return isNegative ? `-${formattedCurrency}` : formattedCurrency;
 }

@@ -1,14 +1,70 @@
 import {
   currencyToAmount,
+  detectNumberFormat,
   getNumberFormat,
   integerToCurrencyWithDecimal,
   looselyParseAmount,
+  numberFormats,
+  parseNumberFormat,
   setNumberFormat,
   stringToInteger,
   titleFirst,
 } from './util';
 
+describe('detectNumberFormat', () => {
+  it.each([
+    ['en-US', 'comma-dot'],
+    ['en-GB', 'comma-dot'],
+    ['de-DE', 'dot-comma'],
+    ['fr-FR', 'space-comma'],
+    ['sv-SE', 'space-comma'],
+    ['de-CH', 'apostrophe-dot'],
+    ['en-IN', 'comma-dot-in'],
+  ])('uses the separators of %s', (locale, expected) => {
+    expect(detectNumberFormat(locale)).toBe(expected);
+  });
+
+  it.each([
+    ['de-CH', "'", '.'],
+    ['de-CH', '\u2019', '.'],
+    ['fr-CH', "'", ','],
+  ])(
+    'recognizes Swiss grouping for %s with %s and %s',
+    (locale, groupSeparator, decimalSeparator) => {
+      const formatToParts = vi
+        .spyOn(Intl.NumberFormat.prototype, 'formatToParts')
+        .mockReturnValue([
+          { type: 'integer', value: '1' },
+          { type: 'group', value: groupSeparator },
+          { type: 'integer', value: '234' },
+          { type: 'group', value: groupSeparator },
+          { type: 'integer', value: '567' },
+          { type: 'decimal', value: decimalSeparator },
+          { type: 'fraction', value: '89' },
+        ]);
+      try {
+        expect(detectNumberFormat(locale)).toBe('apostrophe-dot');
+      } finally {
+        formatToParts.mockRestore();
+      }
+    },
+  );
+
+  it('falls back to the default for a locale it cannot read', () => {
+    expect(detectNumberFormat('not a locale')).toBe('comma-dot');
+  });
+});
+
 describe('utility functions', () => {
+  test('accepts each number format once and falls back for unknown values', () => {
+    const values = numberFormats.map(({ value }) => value);
+    expect(new Set(values).size).toBe(values.length);
+    for (const format of values) {
+      expect(parseNumberFormat({ format }).format).toBe(format);
+    }
+    expect(parseNumberFormat({ format: 'unknown' }).format).toBe('comma-dot');
+  });
+
   test('looseParseAmount works with basic numbers', () => {
     // Parsing is currently limited to 1,2 decimal places or 5-9.
     // Ignoring 3 places removes the possibility of improper parse
@@ -147,6 +203,19 @@ describe('utility functions', () => {
     formatter = getNumberFormat().formatter;
     expect(formatter.format(Number('1234.56'))).toBe(`1\u2019235`);
   });
+
+  test.each(numberFormats)(
+    'omits the minus sign only when $value rounds to zero',
+    ({ value, decimalSeparator }) => {
+      const { formatter } = getNumberFormat({
+        format: value,
+        decimalPlaces: 2,
+      });
+      expect(formatter.format(-0)).toBe(formatter.format(0));
+      expect(formatter.format(-0.0049)).toBe(formatter.format(0));
+      expect(formatter.format(-0.005)).toBe('-0' + decimalSeparator + '01');
+    },
+  );
 
   test('number formatting works with small negative numbers with 0 decimal places', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: true });
