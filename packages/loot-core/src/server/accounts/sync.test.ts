@@ -1616,9 +1616,9 @@ describe('SimpleFin batch sync', () => {
     test('downloads the same history as for an empty account', async () => {
       await prepareAccounts();
       await transferToSavings('2017-10-12', 10000);
-      let startDates;
+      let startDates: string[] | undefined;
       vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
-      handlers['/simplefin/transactions'] = body => {
+      handlers['/simplefin/transactions'] = (body: { startDate: string[] }) => {
         startDates = body.startDate;
         return { 'sf-savings': simpleFinAccount(10000), errors: {} };
       };
