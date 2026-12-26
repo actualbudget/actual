@@ -1,0 +1,144 @@
+name: PEA Upstream Sync
+
+# Synchronisation mensuelle avec les releases upstream d'Actual.
+# Ouvre une PR, jamais de merge automatique. En cas de conflit,
+# ouvre une issue avec la liste des fichiers en conflit.
+
+on:
+  schedule:
+    # Le 2 de chaque mois à 07:00 UTC, après la release mensuelle upstream
+    - cron: '0 7 2 * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag upstream à synchroniser (vide = dernière release)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: pea-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Synchroniser upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Résoudre le tag upstream
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            tag="$INPUT_VERSION"
+          else
+            tag="$(gh api repos/actualbudget/actual/releases/latest --jq .tag_name)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Tag upstream : $tag"
+
+      - name: Récupérer upstream
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          git remote add upstream https://github.com/actualbudget/actual.git
+          git fetch upstream tag "$TAG" --no-tags
+          git fetch upstream master
+
+      - name: Vérifier si déjà synchronisé
+        id: check
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if git merge-base --is-ancestor "$TAG" HEAD; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "$TAG est déjà dans master, rien à faire."
+          else
+            echo "already=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fusionner dans une branche de synchronisation
+        if: steps.check.outputs.already == 'false'
+        id: merge
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          branch="sync/upstream-$TAG"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          if git merge --no-edit "$TAG"; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only --diff-filter=U > /tmp/conflicts.txt
+            git merge --abort
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "Conflits :"
+            cat /tmp/conflicts.txt
+          fi
+
+      - name: Pousser la branche et ouvrir la PR
+        if: >-
+          steps.check.outputs.already == 'false' &&
+          steps.merge.outputs.conflict == 'false'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          BRANCH: ${{ steps.merge.outputs.branch }}
+        run: |
+          git push origin "$BRANCH"
+          cat > /tmp/pr-body.md <<EOF
+          Synchronisation automatique avec la release upstream $TAG.
+
+          Checklist avant merge :
+          - [ ] Nouveaux workflows upstream éventuels désactivés dans l'onglet Actions
+          - [ ] Migrations ajoutées par upstream relues
+          - [ ] Changements sur les points d'accroche PEA vérifiés (dashboard, settings, handlers)
+          - [ ] Fichiers de locale : clés PEA françaises toujours présentes
+          - [ ] Budget de diff du fork revérifié
+          - [ ] CI PEA et scans sécurité verts
+          EOF
+          gh pr create \
+            --title "Sync upstream $TAG" \
+            --body-file /tmp/pr-body.md \
+            --base master \
+            --head "$BRANCH"
+          # Une PR créée avec GITHUB_TOKEN ne déclenche pas les workflows
+          # pull_request : on lance la CI explicitement sur la branche.
+          gh workflow run pea-ci.yml --ref "$BRANCH"
+          gh workflow run pea-security.yml --ref "$BRANCH"
+
+      - name: Ouvrir une issue en cas de conflit
+        if: >-
+          steps.check.outputs.already == 'false' &&
+          steps.merge.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          {
+            echo "La synchronisation automatique avec la release upstream $TAG a échoué : conflits de fusion."
+            echo
+            echo "Fichiers en conflit :"
+            echo
+            sed 's/^/- `/' /tmp/conflicts.txt | sed 's/$/`/'
+            echo
+            echo "Fusion manuelle requise : créer une branche \`sync/upstream-$TAG\`, fusionner le tag \`$TAG\` d'\`actualbudget/actual\`, résoudre, puis ouvrir la PR."
+          } > /tmp/issue-body.md
+          gh issue create \
+            --title "Sync upstream $TAG : conflits de fusion" \
+            --body-file /tmp/issue-body.md

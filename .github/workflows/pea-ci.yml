@@ -1,0 +1,84 @@
+name: PEA CI
+
+# CI du fork PEA. Les workflows upstream tournent sur des runners Depot
+# indisponibles sur ce compte ; celui-ci tourne sur les runners GitHub
+# standard et ne couvre que les packages touchés par le fork.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pea-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      - name: Lint
+        run: yarn lint
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      - name: Typecheck loot-core
+        run: yarn workspace @actual-app/core typecheck
+      - name: Typecheck desktop-client
+        run: yarn workspace @actual-app/web typecheck
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          download-translations: 'false'
+      - name: Tests loot-core
+        run: yarn workspace @actual-app/core test
+      - name: Tests desktop-client
+        run: yarn workspace @actual-app/web test
+
+  build-browser:
+    name: Build navigateur
+    # Sur master et sur les branches de synchronisation upstream uniquement,
+    # pour garder les PR courantes rapides.
+    if: >-
+      github.ref == 'refs/heads/master' ||
+      startsWith(github.head_ref, 'sync/') ||
+      startsWith(github.ref_name, 'sync/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build navigateur
+        run: yarn build:browser
