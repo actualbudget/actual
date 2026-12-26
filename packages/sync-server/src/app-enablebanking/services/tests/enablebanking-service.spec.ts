@@ -10,6 +10,7 @@ import {
 
 import { enableBankingService } from '#app-enablebanking/services/enablebanking-service';
 import { EnableBankingError } from '#app-enablebanking/utils/errors';
+import { config } from '#load-config';
 import { secretsService } from '#services/secrets-service';
 
 import {
@@ -272,6 +273,33 @@ describe('enableBankingService', () => {
       expect(diffDays).toBeGreaterThanOrEqual(89);
       expect(diffDays).toBeLessThanOrEqual(91);
     });
+
+    it.each([true, false])(
+      'sets access.transactions_extended_history to %s',
+      async enabled => {
+        const originalValue = config.get(
+          'enableBankingTransactionsExtendedHistory',
+        );
+
+        try {
+          config.set('enableBankingTransactionsExtendedHistory', enabled);
+
+          mockFetchResponse(mockAuthResponse);
+
+          await enableBankingService.startAuth(
+            { name: 'Nordea', country: 'FI' },
+            'https://app.example.com/callback',
+            'test-state-uuid',
+          );
+
+          const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+
+          expect(body.access.transactions_extended_history).toBe(enabled);
+        } finally {
+          config.set('enableBankingTransactionsExtendedHistory', originalValue);
+        }
+      },
+    );
   });
 
   describe('#createSession', () => {
