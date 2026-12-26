@@ -490,6 +490,7 @@ function SingleAutocomplete<T extends AutocompleteItem>({
       {({
         getInputProps,
         getItemProps,
+        getMenuProps,
         isOpen,
         inputValue,
         highlightedIndex,
@@ -669,7 +670,18 @@ function SingleAutocomplete<T extends AutocompleteItem>({
                   }}
                   data-testid="autocomplete"
                 >
-                  <View ref={itemsViewRef}>
+                  <View
+                    // The popover is drawn in a portal, outside of Downshift's
+                    // root element. Without this, Downshift takes a tap on an
+                    // item for a tap outside of the menu and resets, which
+                    // scrolls the list before the click lands on it. Leave out
+                    // the `listbox` role it adds, as not every item is an
+                    // `option`.
+                    {...getMenuProps(
+                      { ref: itemsViewRef, role: undefined },
+                      { suppressRefError: true },
+                    )}
+                  >
                     {renderItems(
                       filtered,
                       wrappedGetItemProps,
