@@ -134,8 +134,10 @@ function normalizeExpression(expression: string): string {
       .replace(/\u2212/g, '-')
       .replace(/\u00D7/g, '*')
       .replace(/\u00F7/g, '/')
-      // A spreadsheet-style "=", which some fields put a minus in front of
-      .replace(/^(-?)=/, '$1')
+      // Some fields put a minus in front of what was typed. Before a
+      // spreadsheet-style "=", it applies to the whole expression
+      .replace(/^-=(.+)$/, '-($1)')
+      .replace(/^=/, '')
   );
 }
 

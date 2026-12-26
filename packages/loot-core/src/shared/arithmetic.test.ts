@@ -70,6 +70,9 @@ describe('arithmetic', () => {
     expect(evalArithmetic(' = 50 + 25')).toBe(75);
     // Some fields add the sign in front of what was typed
     expect(evalArithmetic('-=50')).toBe(-50);
+    expect(evalArithmetic('-=50+25')).toBe(-75);
+    expect(evalArithmetic('-=0+25')).toBe(-25);
+    expect(evalArithmetic('-=')).toBeNull();
     expect(evalArithmetic('=')).toBeNull();
   });
 
