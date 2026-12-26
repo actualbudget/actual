@@ -1,6 +1,7 @@
+import { isIP } from 'node:net';
+
 import type { Request, Response } from 'express';
 import proxyaddr from 'proxy-addr';
-import { isIP } from 'node:net';
 
 import { getSession } from '#account-db';
 import { config } from '#load-config';
