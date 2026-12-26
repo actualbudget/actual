@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 
 import { generateCategoryGroup } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import {
   configureTestAppStore,
@@ -32,13 +33,8 @@ describe('SidebarGroup context menu', () => {
     store = configureTestAppStore({ queryClient: createTestQueryClient() });
   });
 
-  async function renderRow(children: ReactNode) {
-    const result = render(
-      <TestProviders store={store}>{children}</TestProviders>,
-    );
-    // Flush the async notes query kicked off on mount
-    await act(() => Promise.resolve());
-    return result;
+  function renderRow(children: ReactNode) {
+    return render(<TestProviders store={store}>{children}</TestProviders>);
   }
 
   function contextMenuItemNames() {
@@ -52,7 +48,7 @@ describe('SidebarGroup context menu', () => {
   it('opens after the group has been renamed', async () => {
     const onSave = vi.fn();
 
-    const { rerender } = await renderRow(
+    const { rerender } = renderRow(
       <SidebarGroup
         group={group}
         editing={false}
@@ -64,7 +60,10 @@ describe('SidebarGroup context menu', () => {
       />,
     );
 
-    fireEvent.contextMenu(screen.getByText('Usual Expenses'));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText('Usual Expenses'),
+    });
 
     expect(store.getState().contextMenu.isOpen).toBe(true);
     expect(contextMenuItemNames()).toEqual([
@@ -92,8 +91,9 @@ describe('SidebarGroup context menu', () => {
     );
 
     const input = screen.getByRole('textbox');
-    fireEvent.change(input, { target: { value: 'Renamed Group' } });
-    fireEvent.blur(input);
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Renamed Group');
+    await userEvent.tab();
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Renamed Group' }),
@@ -113,9 +113,11 @@ describe('SidebarGroup context menu', () => {
         />
       </TestProviders>,
     );
-    await act(() => Promise.resolve());
 
-    fireEvent.contextMenu(screen.getByText('Renamed Group'));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText('Renamed Group'),
+    });
 
     expect(store.getState().contextMenu.isOpen).toBe(true);
     expect(contextMenuItemNames()).toEqual([

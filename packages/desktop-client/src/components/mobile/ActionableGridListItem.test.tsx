@@ -1,6 +1,6 @@
 import { GridList } from 'react-aria-components';
 
-import { act, cleanup, render } from '@testing-library/react';
+import { cleanup, render } from '@testing-library/react';
 import { useDrag } from '@use-gesture/react';
 
 import {
@@ -35,14 +35,12 @@ it('gives feedback once per crossing in either direction, but not on release', (
   );
   const onDrag = vi.mocked(useDrag).mock.calls[0][0];
   function drag(mx: number, first = false, active = true) {
-    void act(() =>
-      onDrag({
-        active,
-        first,
-        movement: [mx, 0],
-        velocity: [0, 0],
-      } as Parameters<typeof onDrag>[0]),
-    );
+    void onDrag({
+      active,
+      first,
+      movement: [mx, 0],
+      velocity: [0, 0],
+    } as Parameters<typeof onDrag>[0]);
   }
   drag(0, true);
   drag(-51);

@@ -6,7 +6,8 @@
   "jsPlugins": [
     "./packages/eslint-plugin-actual/lib/index.js",
     "eslint-plugin-typescript-paths",
-    "eslint-plugin-perfectionist"
+    "eslint-plugin-perfectionist",
+    "eslint-plugin-testing-library"
   ],
   "env": {
     "browser": true,
@@ -379,6 +380,16 @@
             "name": "react-redux",
             "importNames": ["useStore"],
             "message": "Please import Actual's useStore() hook from `src/redux` instead."
+          },
+          {
+            "name": "@testing-library/react",
+            "importNames": ["fireEvent", "createEvent"],
+            "message": "Please use `userEvent` from `@testing-library/user-event` instead."
+          },
+          {
+            "name": "@testing-library/dom",
+            "importNames": ["fireEvent", "createEvent"],
+            "message": "Please use `userEvent` from `@testing-library/user-event` instead."
           }
         ],
         "patterns": [
@@ -444,6 +455,19 @@
         "actual/no-untranslated-strings": "off",
         "actual/prefer-logger-over-console": "off",
         "typescript/unbound-method": "off"
+      }
+    },
+    {
+      // Only React Testing Library tests; Playwright's queries look the same
+      "files": [
+        "packages/{component-library,desktop-client}/src/**/*.test.{ts,tsx}"
+      ],
+      "rules": {
+        "testing-library/no-debugging-utils": "error",
+        "testing-library/no-unnecessary-act": "error",
+        "testing-library/no-wait-for-side-effects": "error",
+        "testing-library/prefer-find-by": "error",
+        "testing-library/prefer-presence-queries": "error"
       }
     },
     {

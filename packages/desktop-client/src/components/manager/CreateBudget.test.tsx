@@ -463,13 +463,10 @@ describe('CreateBudget', () => {
       );
       expect(store.getState().app.loadingText).toBeNull();
       // The page is there to be used again, its button no longer busy
-      await waitFor(() =>
-        expect(
-          screen
-            .getByRole('button', { name: 'Create budget' })
-            .querySelector('svg'),
-        ).toBeNull(),
-      );
+      await waitFor(() => {
+        const button = screen.getByRole('button', { name: 'Create budget' });
+        expect(button.querySelector('svg')).toBeNull();
+      });
     } finally {
       errorSpy.mockRestore();
     }
@@ -599,13 +596,10 @@ describe('CreateBudget', () => {
     expect(
       await screen.findByText('Budget name cannot be blank'),
     ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole('button', { name: 'Create budget' })
-          .querySelector('svg'),
-      ).toBeNull(),
-    );
+    await waitFor(() => {
+      const button = screen.getByRole('button', { name: 'Create budget' });
+      expect(button.querySelector('svg')).toBeNull();
+    });
     expect(sendMock).not.toHaveBeenCalledWith(
       'subscribe-get-user',
       expect.anything(),

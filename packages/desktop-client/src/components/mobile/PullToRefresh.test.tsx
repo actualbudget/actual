@@ -1,6 +1,7 @@
 import {
-  act,
   cleanup,
+  // user-event doesn't dispatch the touch events that a pull listens to
+  // oxlint-disable-next-line eslint/no-restricted-imports
   fireEvent,
   render,
   screen,
@@ -17,6 +18,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+// The haptics are triggered by a MutationObserver, which runs as a microtask
+function flushMutationObserver() {
+  return Promise.resolve();
+}
+
 it('gives feedback once when refresh becomes armed, even after retreat', async () => {
   const onRefresh = vi.fn(() => Promise.resolve());
   render(
@@ -26,9 +32,8 @@ it('gives feedback once when refresh becomes armed, even after retreat', async (
   );
   const content = screen.getByText('Content');
   async function move(pageY: number) {
-    await act(async () => {
-      fireEvent.touchMove(content, { touches: [{ pageY }] });
-    });
+    fireEvent.touchMove(content, { touches: [{ pageY }] });
+    await flushMutationObserver();
   }
   fireEvent.touchStart(content, { touches: [{ pageY: 0 }] });
   await move(100);
@@ -41,9 +46,8 @@ it('gives feedback once when refresh becomes armed, even after retreat', async (
   await move(170);
   expect(hapticThresholdCrossed).toHaveBeenCalledTimes(1);
   await move(100);
-  await act(async () => {
-    fireEvent.touchEnd(content);
-  });
+  fireEvent.touchEnd(content);
+  await flushMutationObserver();
   expect(onRefresh).toHaveBeenCalledTimes(1);
   expect(hapticThresholdCrossed).toHaveBeenCalledTimes(1);
 });
@@ -56,9 +60,8 @@ it('does not give feedback when pulling is disabled', async () => {
   );
   const content = screen.getByText('Content');
   fireEvent.touchStart(content, { touches: [{ pageY: 0 }] });
-  await act(async () => {
-    fireEvent.touchMove(content, { touches: [{ pageY: 200 }] });
-    fireEvent.touchEnd(content);
-  });
+  fireEvent.touchMove(content, { touches: [{ pageY: 200 }] });
+  fireEvent.touchEnd(content);
+  await flushMutationObserver();
   expect(hapticThresholdCrossed).not.toHaveBeenCalled();
 });

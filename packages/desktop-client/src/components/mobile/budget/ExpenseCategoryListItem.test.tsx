@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router';
 
 import { initServer } from '@actual-app/core/platform/client/connection';
 import type { CategoryEntity } from '@actual-app/core/types/models';
-import { act, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { SheetNameProvider } from '#hooks/useSheetName';
@@ -87,7 +87,7 @@ describe('ExpenseCategoryListItem', () => {
     const { options } = modal;
     expect(options.month).toBe('2024-01');
 
-    act(() => options.onFundGoal?.(25000));
+    options.onFundGoal?.(25000);
 
     expect(onBudgetAction).toHaveBeenCalledExactlyOnceWith(
       '2024-01',

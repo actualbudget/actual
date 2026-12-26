@@ -1,6 +1,6 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import type { ParseFileOptions } from '@actual-app/core/server/transactions/import/parse-file';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -105,7 +105,10 @@ describe('ImportTransactionsModal', () => {
 
     // Changing skipStartLines re-parses the new file, NOT initial.csv
     const skipStartInput = await screen.findByLabelText(/skip start lines/i);
-    fireEvent.change(skipStartInput, { target: { value: '2' } });
+    await userEvent.type(skipStartInput, '2', {
+      initialSelectionStart: 0,
+      initialSelectionEnd: 1,
+    });
 
     await waitFor(() => {
       expect(send).toHaveBeenLastCalledWith(
@@ -120,7 +123,10 @@ describe('ImportTransactionsModal', () => {
 
     // Changing skipEndLines re-parses the new file, NOT initial.csv
     const skipEndInput = screen.getByLabelText(/skip end lines/i);
-    fireEvent.change(skipEndInput, { target: { value: '1' } });
+    await userEvent.type(skipEndInput, '1', {
+      initialSelectionStart: 0,
+      initialSelectionEnd: 1,
+    });
 
     await waitFor(() => {
       expect(send).toHaveBeenLastCalledWith(
@@ -135,7 +141,7 @@ describe('ImportTransactionsModal', () => {
 
     // Toggling header row re-parses the new file as well
     const headerRowToggle = screen.getByLabelText(/file has header row/i);
-    fireEvent.click(headerRowToggle);
+    await userEvent.click(headerRowToggle);
 
     await waitFor(() => {
       expect(send).toHaveBeenLastCalledWith(
@@ -179,7 +185,7 @@ describe('ImportTransactionsModal', () => {
     });
 
     mockOpenFileDialog.mockResolvedValueOnce(['initial.csv']);
-    fireEvent.click(selectNewButton);
+    await userEvent.click(selectNewButton);
 
     await waitFor(() => {
       expect(send).toHaveBeenCalledTimes(2);
@@ -226,7 +232,7 @@ describe('ImportTransactionsModal', () => {
     });
 
     mockOpenFileDialog.mockResolvedValueOnce(['initial.qif']);
-    fireEvent.click(selectNewButton);
+    await userEvent.click(selectNewButton);
 
     await waitFor(() => {
       expect(send).toHaveBeenCalledTimes(2);

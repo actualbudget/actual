@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 
 import { generateCategory } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import {
   configureTestAppStore,
@@ -32,13 +33,8 @@ describe('SidebarCategory context menu', () => {
     store = configureTestAppStore({ queryClient: createTestQueryClient() });
   });
 
-  async function renderRow(children: ReactNode) {
-    const result = render(
-      <TestProviders store={store}>{children}</TestProviders>,
-    );
-    // Flush the async notes query kicked off on mount
-    await act(() => Promise.resolve());
-    return result;
+  function renderRow(children: ReactNode) {
+    return render(<TestProviders store={store}>{children}</TestProviders>);
   }
 
   function contextMenuItemNames() {
@@ -52,7 +48,7 @@ describe('SidebarCategory context menu', () => {
   it('opens after the category has been renamed', async () => {
     const onSave = vi.fn();
 
-    const { rerender } = await renderRow(
+    const { rerender } = renderRow(
       <SidebarCategory
         innerRef={null}
         category={category}
@@ -63,7 +59,10 @@ describe('SidebarCategory context menu', () => {
       />,
     );
 
-    fireEvent.contextMenu(screen.getByText('Groceries'));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText('Groceries'),
+    });
 
     expect(store.getState().contextMenu.isOpen).toBe(true);
     expect(contextMenuItemNames()).toEqual([
@@ -89,8 +88,9 @@ describe('SidebarCategory context menu', () => {
     );
 
     const input = screen.getByRole('textbox');
-    fireEvent.change(input, { target: { value: 'Food' } });
-    fireEvent.blur(input);
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Food');
+    await userEvent.tab();
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Food' }),
@@ -109,9 +109,11 @@ describe('SidebarCategory context menu', () => {
         />
       </TestProviders>,
     );
-    await act(() => Promise.resolve());
 
-    fireEvent.contextMenu(screen.getByText('Food'));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText('Food'),
+    });
 
     expect(store.getState().contextMenu.isOpen).toBe(true);
     expect(contextMenuItemNames()).toEqual([
