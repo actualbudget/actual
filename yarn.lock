@@ -183,6 +183,7 @@ __metadata:
     "@types/express": "npm:^5.0.6"
     "@types/jws": "npm:^3.2.11"
     "@types/node": "npm:^22.20.5"
+    "@types/proxy-addr": "npm:^2"
     "@types/supertest": "npm:^7.2.1"
     "@typescript/native-preview": "npm:beta"
     akahu: "npm:^2.6.0"
@@ -204,6 +205,7 @@ __metadata:
     nodemon: "npm:^3.1.14"
     openid-client: "npm:^5.7.1"
     pluggy-sdk: "npm:^0.92.0"
+    proxy-addr: "npm:^2.0.8"
     supertest: "npm:^7.3.1"
     typescript-strict-plugin: "npm:^2.4.4"
     undici: "npm:^8.14.1"
@@ -9389,6 +9391,15 @@ __metadata:
   dependencies:
     "@types/retry": "npm:*"
   checksum: 10/b0d1b8e84a563b2c5f869f7ff7542b1d83dec03d1c9d980847cbb189865f44b4a854673cdde59767e41bcb8c31932e613ac43822d358a6f8eede6b79ccfceb1d
+  languageName: node
+  linkType: hard
+
+"@types/proxy-addr@npm:^2":
+  version: 2.0.3
+  resolution: "@types/proxy-addr@npm:2.0.3"
+  dependencies:
+    "@types/node": "npm:*"
+  checksum: 10/eb5e917b216befc5ebadcdd613eac09ee4d6af46200a3d064396dc20c04e2ad63b71480dd8e363ed09686970754a1b4f3a947cecd2ca3475a799612a97543d0e
   languageName: node
   linkType: hard
 

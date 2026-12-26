@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import ipaddr from 'ipaddr.js';
+import proxyaddr from 'proxy-addr';
 
 import { getSession } from '#account-db';
 import { config } from '#load-config';
@@ -56,23 +56,10 @@ export function validateAuthHeader(req: Request) {
     console.error(`Header Auth Login attempted but there was no defined peer.`);
     return false;
   }
-  const peerIp = ipaddr.process(peer);
-  const rangeList = {
-    allowed_ips: trustedAuthProxies.map(q => {
-      if (q.includes('/')) {
-        return ipaddr.parseCIDR(q);
-      }
+  const isTrusted = proxyaddr.compile(trustedAuthProxies);
+  const matched = isTrusted(peer, 0);
 
-      const address = ipaddr.parse(q);
-      const prefix = address.kind() === 'ipv4' ? 32 : 128;
-
-      return [address, prefix] as [typeof address, number];
-    }),
-  };
-
-  const matched = ipaddr.subnetMatch(peerIp, rangeList, 'fail');
-
-  if (matched === 'allowed_ips') {
+  if (matched) {
     console.info(`Header Auth Login permitted from ${peer}`);
     return true;
   } else {

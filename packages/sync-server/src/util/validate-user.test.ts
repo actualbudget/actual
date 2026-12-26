@@ -45,6 +45,21 @@ describe('validateAuthHeader', () => {
     expect(validateAuthHeader(createRequest('fd00::1'))).toBe(true);
   });
 
+  it('supports the loopback subnet', () => {
+    configureTrustedProxies(['loopback'], []);
+    expect(validateAuthHeader(createRequest('127.0.0.1'))).toBe(true);
+  });
+
+  it('supports the linklocal subnet', () => {
+    configureTrustedProxies(['linklocal'], []);
+    expect(validateAuthHeader(createRequest('169.254.1.1'))).toBe(true);
+  });
+
+  it('supports the uniquelocal subnet', () => {
+    configureTrustedProxies(['uniquelocal'], []);
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
+  });
+
   it('prefers trustedAuthProxies when explicitly configured', () => {
     configureTrustedProxies(['192.168.1.10/32'], ['10.0.0.1/32']);
 
