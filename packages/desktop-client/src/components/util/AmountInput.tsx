@@ -137,7 +137,7 @@ export function AmountInput({
     exactAmount.current = null;
     // The sign is not part of the text, so a leading - or + picks the sign
     // instead of negating an amount that is already negative
-    const typedSign = sign ? null : val?.match(/^\s*=?\s*([-+\u2212])/);
+    const typedSign = sign ? null : val?.match(/^[\s=]*([-+\u2212])/);
     if (typedSign) {
       setSymbol(typedSign[1] === '+' ? '+' : '-');
     }
