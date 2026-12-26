@@ -43,6 +43,7 @@ import { SplitsExpandedProvider } from '#hooks/useSplitsExpanded';
 import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
 import { createTestQueryClient, TestProviders } from '#mocks';
 import * as modalsSlice from '#modals/modalsSlice';
+import * as notificationsSlice from '#notifications/notificationsSlice';
 import { payeeQueries } from '#payees';
 import { tagQueries } from '#tags/queries';
 
@@ -1483,6 +1484,70 @@ describe('Transactions', () => {
       updateProps({ isAdding: true });
 
       expect(container.querySelector(scheduleButtonSelector)).toBeNull();
+    });
+
+    test('drops a provisional schedule match after the amount changes', async () => {
+      let matched = false;
+      const { container, updateProps } = renderTransactions({
+        onApplyRules: async transaction => {
+          // Linked transactions retain their schedule on subsequent rule runs.
+          if (transaction.schedule || transaction.amount === -80000) {
+            return transaction;
+          }
+          matched = true;
+          return { ...transaction, schedule: 'schedule-1' };
+        },
+      });
+      updateProps({ isAdding: true });
+      const date = queryNewField(container, 'date', 'input');
+      await userEvent.clear(date);
+      await userEvent.type(date, '01/02/2017[Tab]');
+      expect(matched).toBe(true);
+
+      const debit = await editNewField(container, 'debit');
+      await userEvent.clear(debit);
+      await userEvent.type(debit, '800[Tab]');
+      await userEvent.click(container.querySelector(scheduleButtonSelector)!);
+
+      await waitFor(() => expect(createScheduleMock).toHaveBeenCalledTimes(1));
+      expect(createScheduleMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conditions: expect.arrayContaining([
+            { field: 'amount', op: 'is', value: -80000 },
+          ]),
+        }),
+      );
+    });
+
+    test('explains when a rule already linked the draft to a schedule', async () => {
+      const notify = vi.spyOn(notificationsSlice, 'addNotification');
+      try {
+        const { container, getTransactions, updateProps } = renderTransactions({
+          onApplyRules: async transaction => ({
+            ...transaction,
+            schedule: 'schedule-1',
+          }),
+        });
+        updateProps({ isAdding: true });
+        const dateInput = queryNewField(container, 'date', 'input');
+        await userEvent.clear(dateInput);
+        await userEvent.type(dateInput, '01/02/2017[Tab]');
+        await userEvent.click(container.querySelector(scheduleButtonSelector)!);
+
+        await waitFor(() => {
+          expect(notify).toHaveBeenCalledWith({
+            notification: {
+              type: 'message',
+              message: expect.stringContaining('already linked'),
+            },
+          });
+        });
+        expect(createScheduleMock).not.toHaveBeenCalled();
+        expect(getTransactions()).toHaveLength(5);
+        expect(container.querySelector(scheduleButtonSelector)).toBeTruthy();
+      } finally {
+        notify.mockRestore();
+      }
     });
 
     test('creates a schedule directly when the date is within the upcoming window', async () => {

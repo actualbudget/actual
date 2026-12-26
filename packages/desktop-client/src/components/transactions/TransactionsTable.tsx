@@ -3390,6 +3390,7 @@ export const TransactionTable = forwardRef(
       getFieldsTableTransaction,
     );
     const shouldSchedule = useRef(false);
+    const notifyAlreadyLinked = useRef(false);
     const shouldAdd = useRef(false);
     const shouldAddAndClose = useRef(false);
     const pendingConvertToSchedule = useRef<null | {
@@ -3488,7 +3489,7 @@ export const TransactionTable = forwardRef(
         );
         newNavigator.onEdit('temp', 'account');
       } else if (transactions[0].schedule != null) {
-        // Already linked to a schedule; keep it as a transaction.
+        notifyAlreadyLinked.current = true;
         shouldSchedule.current = false;
       } else {
         const tx = transactions[0];
@@ -3548,6 +3549,19 @@ export const TransactionTable = forwardRef(
     }
 
     useEffect(() => {
+      if (notifyAlreadyLinked.current) {
+        notifyAlreadyLinked.current = false;
+        dispatch(
+          addNotification({
+            notification: {
+              type: 'message',
+              message: t(
+                'This transaction is already linked to a schedule. Use Add to save the transaction.',
+              ),
+            },
+          }),
+        );
+      }
       if (pendingConvertToSchedule.current) {
         const options = pendingConvertToSchedule.current;
         pendingConvertToSchedule.current = null;
@@ -3796,6 +3810,15 @@ export const TransactionTable = forwardRef(
                 transaction,
                 updatedFieldName,
               );
+            }
+
+            // A draft can match while the payee or amount is still empty.
+            // Passing that link back would bypass the schedule's conditions.
+            if (groupedTransaction.schedule != null) {
+              groupedTransaction = {
+                ...groupedTransaction,
+                schedule: undefined,
+              };
             }
 
             groupedTransaction = await onApplyRulesProp(
