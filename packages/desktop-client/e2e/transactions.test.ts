@@ -154,6 +154,9 @@ test.describe('Transactions', () => {
           'Clothing',
         );
       }
+      // Move the pointer off the table so no tag tooltip is open in the
+      // screenshot (Apply leaves it over a tag in the notes column).
+      await page.mouse.move(0, 0);
       await expect(page).toMatchThemeScreenshots();
     });
 
@@ -190,6 +193,9 @@ test.describe('Transactions', () => {
           /^(Savings|Medical|Gift|General|Clothing|Entertainment|Restaurants|Food)$/,
         );
       }
+      // Move the pointer off the table so no tag tooltip is open in the
+      // screenshot (Apply leaves it over a tag in the notes column).
+      await page.mouse.move(0, 0);
       await expect(page).toMatchThemeScreenshots();
     });
 
