@@ -2,7 +2,10 @@ import createDebug from 'debug';
 import { v4 as uuidv4 } from 'uuid';
 
 import { BankFactory } from '#app-gocardless/bank-factory';
-import type { IBank } from '#app-gocardless/banks/bank.interface';
+import type {
+  IBank,
+  NormalizedTransaction,
+} from '#app-gocardless/banks/bank.interface';
 import {
   AccessDeniedError,
   AccountNotLinkedToRequisition,
@@ -107,6 +110,53 @@ export const handleGoCardlessError = (error: unknown): never => {
       throw new GenericGoCardlessError(error);
   }
 };
+
+/**
+ * Drops booked transactions the bank returned twice, so the starting balance
+ * matches the returned list. Without a transaction id, only copies whose raw
+ * timestamps differ are repeats (nth pairs with nth); identical ones may be
+ * genuine purchases. Midnight means "no time", so its offset is ignored. `date`
+ * is avoided as it can depend on the server time zone.
+ */
+function dropRepeatedTransactions(
+  transactions: NormalizedTransaction[],
+): NormalizedTransaction[] {
+  const seen = new Set<string>();
+  const copies = new Map<string, number>();
+
+  const normalizeOffset = (timestamp?: string) =>
+    timestamp
+      ?.replace(/\+00:00$/, 'Z')
+      .replace(/(T00:00:00(\.0+)?)[+-]\d{2}:?\d{2}$/, '$1Z');
+
+  function getKey(t: NormalizedTransaction) {
+    const { amount, currency } = t.transactionAmount;
+    if (t.transactionId) return `${t.transactionId}|${t.date}|${amount}`;
+
+    const content = JSON.stringify([
+      t.bookingDate,
+      t.valueDate,
+      normalizeOffset(t.bookingDateTime),
+      normalizeOffset(t.valueDateTime),
+      amount,
+      currency,
+      t.payeeName,
+      t.notes,
+      t.endToEndId,
+    ]);
+    const copyKey = `${t.bookingDateTime}|${t.valueDateTime}|${content}`;
+    const copy = (copies.get(copyKey) ?? 0) + 1;
+    copies.set(copyKey, copy);
+    return `${copy}|${content}`;
+  }
+
+  return transactions.filter(t => {
+    const key = getKey(t);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 export const goCardlessService = {
   isConfigured: (): boolean => {
@@ -472,20 +522,11 @@ export const goCardlessService = {
       .catch(handleGoCardlessError);
 
     const bank: IBank = BankFactory(institutionId);
-    // Banks can return a booked transaction twice in one response. Dropping
-    // the repeat here keeps the returned transactions and the starting balance
-    // derived from them in agreement, whichever client version imports them.
-    const seenBooked = new Set<string>();
-    response.transactions.booked = response.transactions.booked
-      .map(transaction => bank.normalizeTransaction(transaction, true))
-      .filter(t => t != null)
-      .filter(t => {
-        if (!t.transactionId) return true;
-        const key = `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
-        if (seenBooked.has(key)) return false;
-        seenBooked.add(key);
-        return true;
-      });
+    response.transactions.booked = dropRepeatedTransactions(
+      response.transactions.booked
+        .map(transaction => bank.normalizeTransaction(transaction, true))
+        .filter(t => t != null),
+    );
     response.transactions.pending = response.transactions.pending
       .map(transaction => bank.normalizeTransaction(transaction, false))
       .filter(t => t != null);
