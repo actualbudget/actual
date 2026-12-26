@@ -54,6 +54,7 @@ export type Spreadsheets = {
     carryover: number;
     goal: number;
     'long-goal': number;
+    snoozed: number;
   };
   'tracking-budget': {
     // Common fields
@@ -77,6 +78,7 @@ export type Spreadsheets = {
     carryover: number;
     goal: number;
     'long-goal': number;
+    snoozed: number;
   };
   [`balance`]: {
     // Common fields

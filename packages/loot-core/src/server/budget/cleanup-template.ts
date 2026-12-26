@@ -4,6 +4,7 @@ import * as monthUtils from '#shared/months';
 import type { CleanupTemplate } from '#types/models/cleanup-templates';
 
 import { getSheetValue, setBudget, setGoal } from './actions';
+import { withoutSnoozed } from './snooze';
 import type { TemplateNotification } from './template-notification';
 
 export async function cleanupTemplate({ month }: { month: string }) {
@@ -193,8 +194,11 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
   const sinkCategory: SinkCategoryRow[] = [];
   const db_month = parseInt(month.replace('-', ''));
 
-  const categories = await db.all<db.DbViewCategory>(
-    'SELECT * FROM v_categories WHERE tombstone = 0',
+  const categories = await withoutSnoozed(
+    month,
+    await db.all<db.DbViewCategory>(
+      'SELECT * FROM v_categories WHERE tombstone = 0',
+    ),
   );
   const sheetName = monthUtils.sheetForMonth(month);
   const groupSource: GroupSourceRow[] = [];

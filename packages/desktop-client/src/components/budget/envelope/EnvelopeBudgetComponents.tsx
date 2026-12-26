@@ -466,6 +466,7 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
                 {...budgetPosition}
               >
                 <BudgetMenu
+                  categoryId={category.id}
                   onCopyLastMonthAverage={() => {
                     onMenuAction(month, 'copy-single-last', {
                       category: category.id,
@@ -499,6 +500,17 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
                     });
                     showUndoNotification({
                       message: t(`Budget template applied.`),
+                    });
+                  }}
+                  onSnooze={flag => {
+                    onMenuAction(month, 'set-snoozed', {
+                      category: category.id,
+                      flag,
+                    });
+                    showUndoNotification({
+                      message: flag
+                        ? t('Automations snoozed for this month.')
+                        : t('Automations resumed for this month.'),
                     });
                   }}
                 />
@@ -637,6 +649,7 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
             goal={envelopeBudget.catGoal(category.id)}
             budgeted={envelopeBudget.catBudgeted(category.id)}
             longGoal={envelopeBudget.catLongGoal(category.id)}
+            snoozed={envelopeBudget.catSnoozed(category.id)}
           />
         </Button>
 
@@ -770,6 +783,7 @@ export function IncomeCategoryMonth({
               goal={envelopeBudget.catGoal(category.id)}
               budgeted={envelopeBudget.catBudgeted(category.id)}
               longGoal={envelopeBudget.catLongGoal(category.id)}
+              snoozed={envelopeBudget.catSnoozed(category.id)}
             />
           </Button>
           <Popover

@@ -52,6 +52,7 @@ export function BalanceMovementMenu({
               goal={envelopeBudget.catGoal(categoryId)}
               budgeted={envelopeBudget.catBudgeted(categoryId)}
               longGoal={envelopeBudget.catLongGoal(categoryId)}
+              snoozed={envelopeBudget.catSnoozed(categoryId)}
               style={{
                 padding: 10,
                 borderBottom: '1px solid ' + theme.menuBorder,

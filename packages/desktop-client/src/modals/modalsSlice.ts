@@ -445,6 +445,7 @@ export type Modal =
       options: {
         categoryId: CategoryEntity['id'];
         month: string;
+        onSnooze: (flag: boolean) => void;
         onUpdateBudget: (amount: number) => void;
         onCopyLastMonthAverage: () => void;
         onSetMonthsAverage: (numberOfMonths: number) => void;
@@ -457,6 +458,7 @@ export type Modal =
       options: {
         categoryId: CategoryEntity['id'];
         month: string;
+        onSnooze: (flag: boolean) => void;
         onUpdateBudget: (amount: number) => void;
         onCopyLastMonthAverage: () => void;
         onSetMonthsAverage: (numberOfMonths: number) => void;

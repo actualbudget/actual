@@ -222,6 +222,7 @@ export type DbReflectBudget = {
   carryover: number;
   goal: number;
   long_goal: number;
+  snoozed: 1 | 0;
 };
 
 export type DbZeroBudgetMonth = {
@@ -237,6 +238,7 @@ export type DbZeroBudget = {
   carryover: number;
   goal: number;
   long_goal: number;
+  snoozed: 1 | 0;
 };
 
 export type DbTransactionFilter = {

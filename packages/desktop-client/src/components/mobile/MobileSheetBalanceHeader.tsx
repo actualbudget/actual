@@ -15,7 +15,13 @@ type MobileSheetBalanceHeaderProps = {
   label: ReactNode;
 } & Pick<
   ComponentPropsWithoutRef<typeof BalanceWithCarryover>,
-  'carryover' | 'balance' | 'goal' | 'budgeted' | 'longGoal' | 'isIncome'
+  | 'carryover'
+  | 'balance'
+  | 'goal'
+  | 'budgeted'
+  | 'longGoal'
+  | 'snoozed'
+  | 'isIncome'
 >;
 
 export function MobileSheetBalanceHeader({

@@ -19,6 +19,7 @@ import type { Binding } from '#spreadsheet';
 
 import { GoalProgressRing } from './GoalProgressRing';
 import { GoalStatus } from './GoalStatus';
+import { SnoozedIndicator } from './SnoozedIndicator';
 import { getGoalRingProgress, makeBalanceAmountStyle } from './util';
 
 type CarryoverIndicatorProps = {
@@ -60,6 +61,7 @@ type ChildrenWithClassName = (
    * already funded.
    */
   ringProgress: number | null,
+  isSnoozed: boolean,
 ) => ReturnType<CellValueChildren>;
 
 type BalanceWithCarryoverProps = Omit<
@@ -79,6 +81,7 @@ type BalanceWithCarryoverProps = Omit<
   goal: Binding<'envelope-budget' | 'tracking-budget', 'goal'>;
   budgeted: Binding<'envelope-budget' | 'tracking-budget', 'budget'>;
   longGoal: Binding<'envelope-budget' | 'tracking-budget', 'long-goal'>;
+  snoozed: Binding<'envelope-budget' | 'tracking-budget', 'snoozed'>;
   isDisabled?: boolean;
   /**
    * Only tracking budgets use goals on income categories, so envelope budgets
@@ -95,6 +98,7 @@ export function BalanceWithCarryover({
   goal,
   budgeted,
   longGoal,
+  snoozed,
   isDisabled,
   isIncome,
   shouldInlineGoalStatus,
@@ -106,30 +110,31 @@ export function BalanceWithCarryover({
   const goalValue = useSheetValue(goal);
   const budgetedValue = useSheetValue(budgeted);
   const longGoalValue = useSheetValue(longGoal);
+  const snoozedValue = useSheetValue(snoozed);
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
   const { decimalPlaces } = useFormat().currency;
 
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const canShowGoal =
     isGoalTemplatesEnabled && !(isIncome && budgetType !== 'tracking');
+  const isSnoozed = canShowGoal && Boolean(snoozedValue);
+  const activeGoal = canShowGoal && !isSnoozed ? goalValue : null;
   // Long goals count the balance towards the goal, others the budgeted amount
   const getHave = (balanceValue: number) =>
     longGoalValue === 1 ? balanceValue : budgetedValue;
 
   const getRingProgress = (balanceValue: number) =>
-    canShowGoal
-      ? getGoalRingProgress(
-          balanceValue,
-          goalValue,
-          getHave(balanceValue),
-          decimalPlaces,
-        )
-      : null;
+    getGoalRingProgress(
+      balanceValue,
+      activeGoal,
+      getHave(balanceValue),
+      decimalPlaces,
+    );
 
   const getBalanceAmountStyle = (balanceValue: number) =>
     makeBalanceAmountStyle(
       balanceValue,
-      canShowGoal ? goalValue : null,
+      activeGoal,
       getHave(balanceValue),
       decimalPlaces,
     );
@@ -156,9 +161,9 @@ export function BalanceWithCarryover({
               style={{
                 minHeight: 'auto',
                 maxWidth: '100%',
-                // Let a long amount give way to the ring rather than push it
+                // Let a long amount give way to its mark rather than push it
                 // out of the column
-                ...(ringProgress != null && !children
+                ...((ringProgress != null || isSnoozed) && !children
                   ? { flexShrink: 1, minWidth: 0 }
                   : { flexShrink: 0 }),
               }}
@@ -172,6 +177,7 @@ export function BalanceWithCarryover({
                     className: getDefaultClassName(balanceValue),
                   },
                   ringProgress,
+                  isSnoozed,
                 )
               ) : (
                 <CellValueText
@@ -190,13 +196,16 @@ export function BalanceWithCarryover({
                 style={{ order: -1, marginRight: 4 }}
               />
             )}
+            {!children && isSnoozed && (
+              <SnoozedIndicator style={{ order: -1, marginRight: 4 }} />
+            )}
 
             {carryoverValue && (
               <CarryoverIndicatorComponent
                 style={getBalanceAmountStyle(balanceValue)}
               />
             )}
-            {shouldInlineGoalStatus && canShowGoal && goalValue != null && (
+            {shouldInlineGoalStatus && (activeGoal != null || isSnoozed) && (
               <>
                 <View
                   style={{
@@ -210,6 +219,7 @@ export function BalanceWithCarryover({
                   goal={goal}
                   budgeted={budgeted}
                   longGoal={longGoal}
+                  snoozed={snoozed}
                 />
               </>
             )}

@@ -5,23 +5,38 @@ import { useTranslation } from 'react-i18next';
 import { Menu } from '@actual-app/components/menu';
 import type { MenuItemObject } from '@actual-app/components/menu';
 
+import { useCategory } from '#hooks/useCategory';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
+import { trackingBudget } from '#spreadsheet/bindings';
+
+import { useTrackingSheetValue } from './TrackingBudgetComponents';
 
 export type BudgetMenuActions = {
+  /** Left out for a category group, which can't be snoozed */
+  categoryId?: string;
   onCopyLastMonthAverage: () => void;
   onSetMonthsAverage: (numberOfMonths: number) => void;
   onApplyBudgetTemplate: () => void;
   onCopyUntilYearEnd: () => void;
+  onSnooze?: (flag: boolean) => void;
 };
 
 export function useBudgetMenu({
+  categoryId,
   onCopyLastMonthAverage,
   onSetMonthsAverage,
   onApplyBudgetTemplate,
   onCopyUntilYearEnd,
+  onSnooze,
 }: BudgetMenuActions) {
   const { t } = useTranslation();
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
+  const { data: category } = useCategory(categoryId);
+  const isSnoozed = Boolean(
+    useTrackingSheetValue(trackingBudget.catSnoozed(categoryId)),
+  );
+  const hasAutomations =
+    !!category?.goal_def?.length || !!category?.cleanup_def?.length;
 
   const onMenuSelect = (name: string) => {
     switch (name) {
@@ -42,6 +57,9 @@ export function useBudgetMenu({
         break;
       case 'copy-until-year-end':
         onCopyUntilYearEnd?.();
+        break;
+      case 'snooze':
+        onSnooze?.(!isSnoozed);
         break;
       default:
         throw new Error(`Unrecognized menu item: ${name}`);
@@ -69,11 +87,21 @@ export function useBudgetMenu({
       name: 'copy-until-year-end',
       text: t('Copy until year end'),
     },
-    ...(isGoalTemplatesEnabled
+    ...(isGoalTemplatesEnabled && !isSnoozed
       ? [
           {
             name: 'apply-single-category-template',
             text: t('Overwrite with template'),
+          },
+        ]
+      : []),
+    ...(isGoalTemplatesEnabled && (hasAutomations || isSnoozed)
+      ? [
+          {
+            name: 'snooze',
+            text: isSnoozed
+              ? t('Resume automations')
+              : t('Snooze for this month'),
           },
         ]
       : []),
@@ -89,17 +117,21 @@ type BudgetMenuProps = Omit<
   BudgetMenuActions;
 
 export function BudgetMenu({
+  categoryId,
   onCopyLastMonthAverage,
   onSetMonthsAverage,
   onApplyBudgetTemplate,
   onCopyUntilYearEnd,
+  onSnooze,
   ...props
 }: BudgetMenuProps) {
   const { items, onMenuSelect } = useBudgetMenu({
+    categoryId,
     onCopyLastMonthAverage,
     onSetMonthsAverage,
     onApplyBudgetTemplate,
     onCopyUntilYearEnd,
+    onSnooze,
   });
 
   return <Menu {...props} onMenuSelect={onMenuSelect} items={items} />;

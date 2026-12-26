@@ -363,9 +363,12 @@ export const CategoryMonth = memo(function CategoryMonth({
 
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
   const goal = useTrackingSheetValue(trackingBudget.catGoal(category.id));
+  const isSnoozed = Boolean(
+    useTrackingSheetValue(trackingBudget.catSnoozed(category.id)),
+  );
   // Income rows without a goal keep their plain received amount
   const showsIncomeGoal =
-    category.is_income && isGoalTemplatesEnabled && goal != null;
+    category.is_income && isGoalTemplatesEnabled && (goal != null || isSnoozed);
 
   return (
     <View
@@ -461,6 +464,7 @@ export const CategoryMonth = memo(function CategoryMonth({
                 {...budgetPosition}
               >
                 <BudgetMenu
+                  categoryId={category.id}
                   onCopyLastMonthAverage={() => {
                     onMenuAction(month, 'copy-single-last', {
                       category: category.id,
@@ -502,6 +506,17 @@ export const CategoryMonth = memo(function CategoryMonth({
                     });
                     showUndoNotification({
                       message: t(`Budget copied until year end.`),
+                    });
+                  }}
+                  onSnooze={flag => {
+                    onMenuAction(month, 'set-snoozed', {
+                      category: category.id,
+                      flag,
+                    });
+                    showUndoNotification({
+                      message: flag
+                        ? t('Automations snoozed for this month.')
+                        : t('Automations resumed for this month.'),
                     });
                   }}
                 />
@@ -600,6 +615,7 @@ export const CategoryMonth = memo(function CategoryMonth({
                 goal={trackingBudget.catGoal(category.id)}
                 budgeted={trackingBudget.catBudgeted(category.id)}
                 longGoal={trackingBudget.catLongGoal(category.id)}
+                snoozed={trackingBudget.catSnoozed(category.id)}
               />
             </View>
           ) : (
@@ -661,6 +677,7 @@ export const CategoryMonth = memo(function CategoryMonth({
               goal={trackingBudget.catGoal(category.id)}
               budgeted={trackingBudget.catBudgeted(category.id)}
               longGoal={trackingBudget.catLongGoal(category.id)}
+              snoozed={trackingBudget.catSnoozed(category.id)}
             />
           </Button>
 
@@ -681,6 +698,7 @@ export const CategoryMonth = memo(function CategoryMonth({
                   goal={trackingBudget.catGoal(category.id)}
                   budgeted={trackingBudget.catBudgeted(category.id)}
                   longGoal={trackingBudget.catLongGoal(category.id)}
+                  snoozed={trackingBudget.catSnoozed(category.id)}
                   style={{
                     padding: 10,
                     borderBottom: '1px solid ' + theme.menuBorder,

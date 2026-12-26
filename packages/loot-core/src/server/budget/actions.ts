@@ -194,8 +194,9 @@ export function setBuffer(month: string, amount: unknown): Promise<void> {
   return db.insert('zero_budget_months', { id: month, buffered: amount });
 }
 
-function setCarryover(
+function setBudgetFlag(
   table: string,
+  column: 'carryover' | 'snoozed',
   category: string,
   month: string,
   flag: boolean,
@@ -207,13 +208,13 @@ function setCarryover(
     category,
   ]);
   if (existing) {
-    return db.update(table, { id: existing.id, carryover: flag ? 1 : 0 });
+    return db.update(table, { id: existing.id, [column]: flag ? 1 : 0 });
   }
   return db.insert(table, {
     id: `${month}-${category}`,
     month,
     category,
-    carryover: flag ? 1 : 0,
+    [column]: flag ? 1 : 0,
   });
 }
 
@@ -840,9 +841,33 @@ export async function setCategoryCarryover({
 
   await batchMessages(async () => {
     for (const month of months) {
-      void setCarryover(table, category, dbMonth(month).toString(), flag);
+      void setBudgetFlag(
+        table,
+        'carryover',
+        category,
+        dbMonth(month).toString(),
+        flag,
+      );
     }
   });
+}
+
+export function setCategorySnoozed({
+  month,
+  category,
+  flag,
+}: {
+  month: string;
+  category: CategoryEntity['id'];
+  flag: boolean;
+}): Promise<void> {
+  return setBudgetFlag(
+    getBudgetTable(),
+    'snoozed',
+    category,
+    dbMonth(month).toString(),
+    flag,
+  );
 }
 
 function addNewLine(notes?: string) {
@@ -914,7 +939,13 @@ export async function resetIncomeCarryover({
 
   await batchMessages(async () => {
     for (const category of categories) {
-      await setCarryover(table, category.id, dbMonth(month).toString(), false);
+      await setBudgetFlag(
+        table,
+        'carryover',
+        category.id,
+        dbMonth(month).toString(),
+        false,
+      );
     }
   });
 }

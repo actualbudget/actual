@@ -23,6 +23,7 @@ type GoalStatusProps = {
   goal: Binding<'envelope-budget' | 'tracking-budget', 'goal'>;
   budgeted: Binding<'envelope-budget' | 'tracking-budget', 'budget'>;
   longGoal: Binding<'envelope-budget' | 'tracking-budget', 'long-goal'>;
+  snoozed: Binding<'envelope-budget' | 'tracking-budget', 'snoozed'>;
   style?: CSSProperties;
 };
 
@@ -31,6 +32,7 @@ export function GoalStatus({
   goal,
   budgeted,
   longGoal,
+  snoozed,
   style,
 }: GoalStatusProps) {
   const { t } = useTranslation();
@@ -40,8 +42,21 @@ export function GoalStatus({
   const goalValue = useSheetValue(goal);
   const budgetedValue = useSheetValue(budgeted) ?? 0;
   const longGoalValue = useSheetValue(longGoal);
+  const isSnoozed = Boolean(useSheetValue(snoozed));
 
-  if (!isGoalTemplatesEnabled || goalValue == null) {
+  if (!isGoalTemplatesEnabled) {
+    return null;
+  }
+
+  if (isSnoozed) {
+    return (
+      <View style={{ minWidth: 160, fontWeight: 'bold', ...style }}>
+        <Trans>Snoozed for this month</Trans>
+      </View>
+    );
+  }
+
+  if (goalValue == null) {
     return null;
   }
 

@@ -111,6 +111,7 @@ export type BudgetHandlers = {
   'budget/copy-group-until-year-end': typeof actions.copyGroupUntilYearEnd;
   'budget/set-carryover': typeof actions.setCategoryCarryover;
   'budget/reset-income-carryover': typeof actions.resetIncomeCarryover;
+  'budget/set-snoozed': typeof actions.setCategorySnoozed;
   'get-categories': typeof getCategories;
   'get-budget-bounds': typeof getBudgetBounds;
   'envelope-budget-month': typeof envelopeBudgetMonth;
@@ -210,6 +211,7 @@ app.method(
   'budget/reset-income-carryover',
   mutator(undoable(actions.resetIncomeCarryover)),
 );
+app.method('budget/set-snoozed', mutator(undoable(actions.setCategorySnoozed)));
 app.method('get-categories', getCategories);
 app.method('get-budget-bounds', getBudgetBounds);
 app.method('envelope-budget-month', envelopeBudgetMonth);
@@ -331,6 +333,7 @@ async function envelopeBudgetMonth({ month }: { month: string }) {
           value(`carryover-${cat.id}`),
           value(`goal-${cat.id}`),
           value(`long-goal-${cat.id}`),
+          value(`snoozed-${cat.id}`),
         ]);
       }
     }
@@ -374,6 +377,7 @@ async function trackingBudgetMonth({ month }: { month: string }) {
         value(`leftover-${cat.id}`),
         value(`goal-${cat.id}`),
         value(`long-goal-${cat.id}`),
+        value(`snoozed-${cat.id}`),
       ]);
 
       if (!group.is_income) {

@@ -204,6 +204,7 @@ export const envelopeBudget = {
   catCarryover: envelopeParametrizedField('carryover'),
   catGoal: envelopeParametrizedField('goal'),
   catLongGoal: envelopeParametrizedField('long-goal'),
+  catSnoozed: envelopeParametrizedField('snoozed'),
 } satisfies BudgetType<'envelope-budget'>;
 
 export const trackingBudget = {
@@ -228,4 +229,5 @@ export const trackingBudget = {
   catCarryover: trackingParametrizedField('carryover'),
   catGoal: trackingParametrizedField('goal'),
   catLongGoal: trackingParametrizedField('long-goal'),
+  catSnoozed: trackingParametrizedField('snoozed'),
 } satisfies BudgetType<'tracking-budget'>;

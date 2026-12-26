@@ -126,6 +126,18 @@ export function BudgetCell<
           pre: categoryNotes ?? undefined,
         });
       },
+      onSnooze: (flag: boolean) => {
+        onBudgetAction(month, 'set-snoozed', { category: category.id, flag });
+        showUndoNotification({
+          message: flag
+            ? t('{{categoryName}} automations snoozed for this month.', {
+                categoryName: category.name,
+              })
+            : t('{{categoryName}} automations resumed for this month.', {
+                categoryName: category.name,
+              }),
+        });
+      },
     };
 
     if (budgetType === 'envelope') {

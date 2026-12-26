@@ -381,6 +381,21 @@ In the budget header menu you will see the following options:
 
 - **Fund a single goal from To Budget** (envelope budgeting only): If a category is underfunded and you have money left in To Budget, click the category balance and choose "Fund goal from To Budget". This adds the missing amount to the category's budget, but never more than what is left in To Budget for that month. Unlike "Overwrite with template", it never lowers the budgeted amount. It is not offered for long-term goals. This normally also reduces To Budget in the following months. If the category is overspent and does not use rollover, the added budget can offset the overspending carry-forward, so the following month's To Budget can remain unchanged for that amount.
 
+### Snoozing Automations for a Month {#snooze-automations}
+
+Snooze a category when you want to use its money elsewhere for a month without the category showing as underfunded.
+
+1. In the month you want to change, open the category's budget field drop-down menu.
+2. Select **Snooze for this month**.
+
+While a category is snoozed:
+
+- A small "Zz" appears beside its balance, and the balance no longer uses the green and yellow [indicator colors](#budget-indicator).
+- Applying or overwriting with budget templates skips it, so its budgeted amount stays as it is.
+- [End of month cleanup](#month-end-cleanup) skips it. Cleanup does not take its leftover funds, give it funds, or cover its overspending.
+
+You can still change the budgeted amount yourself. The automations are kept, and they run again the next month. To resume them sooner, open the same menu and select **Resume automations**. Snoozing is only offered for categories with automations.
+
 ---
 
 ## End of Month Cleanup {#month-end-cleanup}

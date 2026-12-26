@@ -7,6 +7,7 @@ import * as actions from './actions';
 import { cleanupTemplate } from './cleanup-template';
 
 vi.mock('./actions', () => ({
+  getSheetBoolean: vi.fn(async () => false),
   getSheetValue: vi.fn(),
   setBudget: vi.fn(),
   setGoal: vi.fn(),

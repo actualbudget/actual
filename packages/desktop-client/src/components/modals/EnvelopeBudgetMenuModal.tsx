@@ -17,14 +17,17 @@ export function EnvelopeBudgetMenuModal({
   onSetMonthsAverage,
   onApplyBudgetTemplate,
   onEditNotes,
+  onSnooze,
 }: EnvelopeBudgetMenuModalProps) {
   const budgeted = useEnvelopeSheetValue(
     envelopeBudget.catBudgeted(categoryId),
   );
   const { items, onMenuSelect } = useBudgetMenu({
+    categoryId,
     onCopyLastMonthAverage,
     onSetMonthsAverage,
     onApplyBudgetTemplate,
+    onSnooze,
   });
 
   return (
