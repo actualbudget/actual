@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { getClock, Timestamp } from '@actual-app/crdt';
 
 import * as db from '#server/db';
@@ -9,6 +8,7 @@ import * as prefs from '#server/prefs';
 import * as sheet from '#server/sheet';
 import * as mockSyncServer from '#server/tests/mockSyncServer';
 import { q } from '#shared/query';
+import type { ServerEvents } from '#types/server-events';
 
 import * as encoder from './encoder';
 import { isError } from './utils';
@@ -22,6 +22,26 @@ import {
   setSyncingMode,
   SYNC_BATCH_MAX_BYTES,
 } from './index';
+import type { Message } from './index';
+
+function sendTimestamp(): Timestamp {
+  const timestamp = Timestamp.send();
+  if (timestamp === null) {
+    throw new Error('Timestamp.send() returned null');
+  }
+  return timestamp;
+}
+
+function amountMessageAfterStep(value: number, time?: number): Message {
+  global.stepForwardInTime(time);
+  return {
+    dataset: 'transactions',
+    row: 'foo',
+    column: 'amount',
+    value,
+    timestamp: sendTimestamp(),
+  };
+}
 
 beforeEach(() => {
   mockSyncServer.reset();
@@ -38,7 +58,7 @@ describe('Sync', () => {
   it('emits a local applied event before the mutation completes', async () => {
     const order: string[] = [];
 
-    const onSync = event => {
+    const onSync = (event: ServerEvents['sync-event']) => {
       if (
         event.type === 'applied' &&
         event.requestId === 'origin-order-check'
@@ -58,7 +78,7 @@ describe('Sync', () => {
               row: 'origin-order-transaction',
               column: 'amount',
               value: 3200,
-              timestamp: Timestamp.send(),
+              timestamp: sendTimestamp(),
             },
           ]);
 
@@ -85,7 +105,7 @@ describe('Sync', () => {
 
     const postBinary = vi.spyOn(requests, 'postBinary');
     const errorEvents: unknown[] = [];
-    const onSync = event => {
+    const onSync = (event: ServerEvents['sync-event']) => {
       if (event.type === 'error') {
         errorEvents.push(event);
       }
@@ -110,7 +130,7 @@ describe('Sync', () => {
     void prefs.loadPrefs();
     void prefs.savePrefs({ cloudFileId: 'file', groupId: 'group' });
 
-    let timestamp = Timestamp.send();
+    let timestamp = sendTimestamp();
     await sendMessages([
       {
         dataset: 'transactions',
@@ -123,7 +143,7 @@ describe('Sync', () => {
 
     global.stepForwardInTime();
 
-    timestamp = Timestamp.send();
+    timestamp = sendTimestamp();
     await sendMessages([
       {
         dataset: 'transactions',
@@ -152,20 +172,8 @@ describe('Sync', () => {
     global.stepForwardInTime(Date.parse('2018-11-13T13:20:00.000Z'));
 
     await applyMessages([
-      global.stepForwardInTime() || {
-        dataset: 'transactions',
-        row: 'foo',
-        column: 'amount',
-        value: 3200,
-        timestamp: Timestamp.send(),
-      },
-      global.stepForwardInTime() || {
-        dataset: 'transactions',
-        row: 'foo',
-        column: 'amount',
-        value: 3200,
-        timestamp: Timestamp.send(),
-      },
+      amountMessageAfterStep(3200),
+      amountMessageAfterStep(3200),
     ]);
 
     // Move the clock forward so that the above 2 messages are not
@@ -195,7 +203,7 @@ describe('Sync', () => {
           row: 'other',
           column: 'amount',
           value: 'N:100',
-          timestamp: Timestamp.parse(
+          timestamp: mockSyncServer.parseTimestamp(
             '2018-11-13T13:00:00.000Z-0000-0000testinguuid2',
           ),
         },
@@ -206,7 +214,7 @@ describe('Sync', () => {
 
     // Each message is ~1.5MB, so together they exceed a single request
     const bigValue = 'x'.repeat(1.5 * 1024 * 1024);
-    const local = [];
+    const local: Message[] = [];
     for (let i = 0; i < 6; i++) {
       global.stepForwardInTime();
       local.push({
@@ -214,7 +222,7 @@ describe('Sync', () => {
         row: `note-${i}`,
         column: 'note',
         value: bigValue,
-        timestamp: Timestamp.send(),
+        timestamp: sendTimestamp(),
       });
     }
     await applyMessages(local);
@@ -227,12 +235,12 @@ describe('Sync', () => {
 
     // Another client syncs while the batches are being sent; only a
     // later batch's response can return this message
-    const later = {
+    const later: Message = {
       dataset: 'transactions',
       row: 'later',
       column: 'amount',
       value: 'N:200',
-      timestamp: Timestamp.parse(
+      timestamp: mockSyncServer.parseTimestamp(
         '2018-11-13T13:21:00.000Z-0000-0000testinguuid3',
       ),
     };
@@ -279,14 +287,16 @@ describe('Sync', () => {
       await encoder.encode(
         'group',
         'client',
-        Timestamp.parse('1970-01-01T01:17:37.000Z-0000-0000testinguuid2'),
+        mockSyncServer.parseTimestamp(
+          '1970-01-01T01:17:37.000Z-0000-0000testinguuid2',
+        ),
         [
           {
             dataset: 'transactions',
             row: 'foo',
             column: 'amount',
             value: 'N:3200',
-            timestamp: Timestamp.parse(
+            timestamp: mockSyncServer.parseTimestamp(
               '1970-01-02T05:17:36.789Z-0000-0000testinguuid2',
             ),
           },
@@ -295,7 +305,7 @@ describe('Sync', () => {
             row: 'foo',
             column: 'amount',
             value: 'N:4200',
-            timestamp: Timestamp.parse(
+            timestamp: mockSyncServer.parseTimestamp(
               '1970-01-02T10:17:36.999Z-0000-0000testinguuid2',
             ),
           },
@@ -304,13 +314,7 @@ describe('Sync', () => {
     );
 
     await applyMessages([
-      global.stepForwardInTime(Date.parse('1970-01-03T10:17:37.000Z')) || {
-        dataset: 'transactions',
-        row: 'foo',
-        column: 'amount',
-        value: 5000,
-        timestamp: Timestamp.send(),
-      },
+      amountMessageAfterStep(5000, Date.parse('1970-01-03T10:17:37.000Z')),
     ]);
 
     const result = await fullSync();
@@ -327,14 +331,14 @@ describe('Sync', () => {
     const node = '0000testinguuid2';
     const base = Date.parse('1970-01-02T00:00:00.000Z');
 
-    const messages = [];
+    const messages: Message[] = [];
     for (let i = 0; i < 100; i++) {
       messages.push({
         dataset: 'transactions',
         row: 'foo',
         column: 'amount',
         value: 'N:1',
-        timestamp: Timestamp.parse(
+        timestamp: mockSyncServer.parseTimestamp(
           `${new Date(base + i).toISOString()}-0000-${node}`,
         ),
       });
@@ -353,12 +357,12 @@ describe('Sync', () => {
     // `toISOString` writes years above 9999 as `+010000-…`, which sorts below
     // every normal timestamp. The batch maximum must not rank it last, which
     // would let it skip the clock drift check.
-    const message = (millis: number) => ({
+    const message = (millis: number): Message => ({
       dataset: 'transactions',
       row: 'foo',
       column: 'amount',
       value: 'N:1',
-      timestamp: Timestamp.parse(
+      timestamp: mockSyncServer.parseTimestamp(
         `${new Date(millis).toISOString()}-0000-0000testinguuid2`,
       ),
     });
@@ -403,10 +407,10 @@ describe('receiveMessages', () => {
 
   it('does not reuse timestamps issued while a failed receive is pending', async () => {
     const failedBatch = receiveMessages(conflictingMessages());
-    const issued = Timestamp.send();
+    const issued = sendTimestamp();
 
     await expect(failedBatch).rejects.toThrow(/UNIQUE constraint failed/);
-    expect(Timestamp.send().toString() > issued.toString()).toBe(true);
+    expect(sendTimestamp().toString() > issued.toString()).toBe(true);
   });
 
   it('keeps the received clock when a step after the commit fails', async () => {
@@ -426,15 +430,15 @@ describe('receiveMessages', () => {
   });
 });
 
-function registerBudgetMonths(months) {
-  const createdMonths = new Set();
+function registerBudgetMonths(months: string[]) {
+  const createdMonths = new Set<string>();
   for (const month of months) {
     createdMonths.add(month);
   }
-  sheet.get().meta().createdMonths = months;
+  sheet.get().meta().createdMonths = createdMonths;
 }
 
-async function asSecondClient(func) {
+async function asSecondClient(func: () => Promise<void>) {
   void prefs.loadPrefs();
   void prefs.savePrefs({
     cloudFileId: 'file',
@@ -452,12 +456,16 @@ async function asSecondClient(func) {
   });
 }
 
-function expectCellToExist(sheetName, name) {
+function expectCellToExist(sheetName: string, name: string) {
   const value = sheet.get().getCellValueLoose(sheetName, name);
   expect(value).not.toBe(null);
 }
 
-function expectCellNotToExist(sheetName, name, voided?: boolean) {
+function expectCellNotToExist(
+  sheetName: string,
+  name: string,
+  voided?: boolean,
+) {
   const value = sheet.get().getCellValueLoose(sheetName, name);
   expect(value).toBe(voided ? 0 : null);
 }
@@ -655,15 +663,7 @@ describe('Sync account balance cells', () => {
     await sheet.waitOnSpreadsheet();
 
     const recompute = vi.spyOn(spreadsheet, 'recompute');
-    await applyMessages([
-      global.stepForwardInTime() || {
-        dataset: 'transactions',
-        row: 'foo',
-        column: 'amount',
-        value: 3200,
-        timestamp: Timestamp.send(),
-      },
-    ]);
+    await applyMessages([amountMessageAfterStep(3200)]);
 
     const recomputed = recompute.mock.calls.map(([name]) => name);
     expect(recomputed).toContain('__global!onbudget-accounts-balance');

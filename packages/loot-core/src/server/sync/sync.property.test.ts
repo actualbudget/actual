@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { getClock, merkle, Timestamp } from '@actual-app/crdt';
 import fc from 'fast-check';
 import type { Arbitrary } from 'fast-check';
@@ -13,6 +12,7 @@ import { serializeValue } from './serialization';
 import { isError } from './utils';
 
 import * as sync from './index';
+import type { Message } from './index';
 
 const uuidGenerator = fc
   .integer({ min: 97, max: 122 })
@@ -29,7 +29,7 @@ afterEach(() => {
   global.resetTime();
 });
 
-const schema = {
+const schema: Record<string, Record<string, string>> = {
   spreadsheet_cells: {
     expr: 'text',
   },
@@ -173,10 +173,10 @@ Object.keys(schema).forEach(table => {
   }, {});
 });
 
-function shuffle(arr) {
+function shuffle<T>(arr: T[]): T[] {
   const src = [...arr];
-  const shuffled = new Array(src.length);
-  let item;
+  const shuffled = new Array<T>(src.length);
+  let item: T | undefined;
   while ((item = src.pop())) {
     const idx = Math.floor(Math.random() * shuffled.length);
     if (shuffled[idx]) {
@@ -188,20 +188,23 @@ function shuffle(arr) {
   return shuffled;
 }
 
-function divide(arr) {
-  const res = [];
+function divide<T>(arr: T[]): T[][] {
+  const res: T[][] = [];
   for (let i = 0; i < arr.length; i += 10) {
     res.push(arr.slice(i, i + 10));
   }
   return res;
 }
 
-async function run(msgs) {
+async function run(msgs: Message[]) {
   mockSyncServer.reset();
 
   // Do some post-processing of the data
-  const knownTimestamps = new Set();
-  const res = msgs.reduce(
+  const knownTimestamps = new Set<string>();
+  const res = msgs.reduce<{
+    firstMessages: Message[];
+    secondMessages: Message[];
+  }>(
     (acc, msg) => {
       // Filter out duplicate timestamps
       const ts = msg.timestamp.toString();
@@ -257,7 +260,6 @@ async function run(msgs) {
       res.secondMessages.map(x => ({
         ...x,
         value: serializeValue(x.value),
-        timestamp: x.timestamp.toString(),
       })),
     ),
   );
@@ -276,7 +278,6 @@ async function run(msgs) {
       res.secondMessages.map(x => ({
         ...x,
         value: serializeValue(x.value),
-        timestamp: x.timestamp.toString(),
       })),
     ),
   );
@@ -335,10 +336,12 @@ describe('sync property test', () => {
   }, 50000);
 
   it.skip('should run a counterexample that needs to be fixed', async () => {
-    function convert(data) {
+    function convert(
+      data: Array<Omit<Message, 'timestamp'> & { timestamp: string }>,
+    ): Message[] {
       return data.map(x => ({
         ...x,
-        timestamp: Timestamp.parse(x.timestamp),
+        timestamp: mockSyncServer.parseTimestamp(x.timestamp),
       }));
     }
 
