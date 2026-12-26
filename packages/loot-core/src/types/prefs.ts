@@ -64,7 +64,12 @@ export type SyncedPrefs = Partial<
     | `flip-amount-${string}-${'csv' | 'qif'}`
     | `flags.${FeatureFlag}`
     | `learn-categories`
-    | `show-hidden-tags`,
+    | `show-hidden-tags`
+    // PEA tracking (fork): account id, payee/ticker mapping as JSON and
+    // quotes proxy URL; see src/shared/pea/config.ts.
+    | 'pea-account-id'
+    | 'pea-securities'
+    | 'pea-quotes-url',
     string
   >
 >;
