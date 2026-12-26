@@ -35,6 +35,7 @@ Tracking Budget files can also use **Tracking budget** as the forecast source. T
 - **Granularity**: switch between monthly and daily views.
 - **Forecast source**: choose scheduled transactions, or choose Tracking Budget in Tracking Budget files.
 - **Filters**: use the Filter button to narrow the transactions and schedules included in scheduled transaction forecasts. Filters are ignored when the forecast source is Tracking Budget.
+- **Inflation**: enter an annual rate and an anchor date, then select **Show purchasing power** to see the forecast in money valued at that date. The lowest balance and the breakdown of what drives the forecast stay in nominal amounts.
 - **Save widget**: save the current report settings back to the dashboard widget.
 
 ## Quick troubleshooting
