@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as nativeFs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -52,6 +51,9 @@ describe('Migrations', () => {
         try {
           await migrate(db.getDatabase());
         } catch (e) {
+          if (!(e instanceof Error)) {
+            throw e;
+          }
           expect(e.message).toBe('out-of-sync-migrations');
           return;
         }
@@ -172,6 +174,9 @@ describe('Migrations', () => {
           "SELECT * FROM sqlite_master WHERE name = 'poop'",
         );
         expect(desc).toBeDefined();
+        if (!desc) {
+          throw new Error('Expected migrated table definition');
+        }
         expect(desc.sql.indexOf('is_income')).toBe(-1);
         expect(desc.sql.indexOf('is_expense')).not.toBe(-1);
       },
