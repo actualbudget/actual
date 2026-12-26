@@ -124,8 +124,10 @@ function dropRepeatedTransactions(
   const seen = new Set<string>();
   const copies = new Map<string, number>();
 
-  const toDateOrInstant = (timestamp = '') =>
-    timestamp.match(/^(.+)T00:00:00(\.0+)?[Z+-]/)?.[1] ?? Date.parse(timestamp);
+  const normalizeOffset = (timestamp?: string) =>
+    timestamp
+      ?.replace(/\+00:00$/, 'Z')
+      .replace(/(T00:00:00(\.0+)?)[+-]\d{2}:?\d{2}$/, '$1Z');
 
   function getKey(t: NormalizedTransaction) {
     const { amount, currency } = t.transactionAmount;
@@ -134,12 +136,13 @@ function dropRepeatedTransactions(
     const content = JSON.stringify([
       t.bookingDate,
       t.valueDate,
-      toDateOrInstant(t.bookingDateTime),
-      toDateOrInstant(t.valueDateTime),
+      normalizeOffset(t.bookingDateTime),
+      normalizeOffset(t.valueDateTime),
       amount,
       currency,
       t.payeeName,
       t.notes,
+      t.endToEndId,
     ]);
     const copyKey = `${t.bookingDateTime}|${t.valueDateTime}|${content}`;
     const copy = (copies.get(copyKey) ?? 0) + 1;

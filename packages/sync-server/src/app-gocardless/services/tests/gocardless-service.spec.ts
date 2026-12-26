@@ -583,6 +583,46 @@ describe('goCardlessService', () => {
         ],
         expected: ['internal-0', 'internal-1'],
       },
+      {
+        name: 'drops a repeat with a time when only the UTC format differs',
+        booked: [
+          { bookingDateTime: '2000-01-02T10:00:00.123Z' },
+          { bookingDateTime: '2000-01-02T10:00:00.123+00:00' },
+        ],
+        expected: ['internal-0'],
+      },
+      {
+        name: 'keeps purchases made within the same millisecond',
+        booked: [
+          { bookingDateTime: '2000-01-02T12:00:00.1001Z' },
+          { bookingDateTime: '2000-01-02T12:00:00.1002Z' },
+        ],
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'keeps purchases when one timestamp has no offset',
+        booked: [
+          { bookingDateTime: '2000-01-02T12:00:00Z' },
+          { bookingDateTime: '2000-01-02T12:00:00' },
+        ],
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'keeps purchases with different unreadable timestamps',
+        booked: [
+          { bookingDate: '2000-01-02', bookingDateTime: 'invalid-a' },
+          { bookingDate: '2000-01-02', bookingDateTime: 'invalid-b' },
+        ],
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'keeps purchases with different payment references',
+        booked: [
+          { ...atMidnight('Z'), endToEndId: 'reference-1' },
+          { ...atMidnight('+00:00'), endToEndId: 'reference-2' },
+        ],
+        expected: ['internal-0', 'internal-1'],
+      },
     ])('without a bank id, $name', async ({ booked, expected }) => {
       vi.stubEnv('TZ', 'UTC');
       const ids = await getBookedIds(
