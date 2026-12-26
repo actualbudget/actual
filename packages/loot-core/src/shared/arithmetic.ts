@@ -76,6 +76,12 @@ function parsePrimary(state: ParserState): number {
 }
 
 function parseParens(state: ParserState): AstNode {
+  // `parsePrimary` reads the sign of a plain number, so only "-(" is left
+  if (state.str.startsWith('-(', state.index)) {
+    next(state);
+    return { op: '-', left: 0, right: parseParens(state) };
+  }
+
   if (char(state) === '(') {
     next(state);
     const expr = parseOperator(state);
@@ -120,8 +126,21 @@ function parseAdditive(state: ParserState): AstNode {
 // These operators go from high to low order of precedence
 const parseOperator = parseAdditive;
 
+// Rewrites what people type or paste into the syntax the parser reads
+function normalizeExpression(expression: string): string {
+  return (
+    expression
+      .replace(/\s/g, '')
+      .replace(/\u2212/g, '-')
+      .replace(/\u00D7/g, '*')
+      .replace(/\u00F7/g, '/')
+      // A spreadsheet-style "=", which some fields put a minus in front of
+      .replace(/^(-?)=/, '$1')
+  );
+}
+
 function parse(expression: string): AstNode {
-  const state = { str: expression.replace(/\s/g, ''), index: 0 };
+  const state = { str: normalizeExpression(expression), index: 0 };
   return parseOperator(state);
 }
 
