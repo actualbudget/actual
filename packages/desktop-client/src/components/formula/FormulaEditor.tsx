@@ -441,6 +441,7 @@ export function FormulaEditor({
       {timeframePicker && (
         <div
           ref={badgePickerPopoverRef}
+          role="presentation"
           style={{
             ...styles.popover,
             position: 'fixed',
@@ -497,6 +498,7 @@ function BadgeMenuPopover({
   return (
     <div
       ref={popoverRef}
+      role="presentation"
       style={{
         ...styles.popover,
         position: 'fixed',

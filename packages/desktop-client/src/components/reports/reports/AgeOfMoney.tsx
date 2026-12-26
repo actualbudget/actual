@@ -191,7 +191,7 @@ function AgeOfMoneyInner({ widget }: AgeOfMoneyInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           conditions,
           conditionsOp,
           timeFrame: {
@@ -239,7 +239,7 @@ function AgeOfMoneyInner({ widget }: AgeOfMoneyInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             name,
           },
         },

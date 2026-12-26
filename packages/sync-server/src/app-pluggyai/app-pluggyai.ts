@@ -40,7 +40,7 @@ bankSync.post(
   '/status',
   handleError(async (req, res) => {
     const fileId = req.get('X-Actual-File-Id');
-    if (!!fileId) {
+    if (fileId) {
       if (!isValidFileId(fileId)) {
         res.status(400).send({
           status: 'error',
@@ -79,7 +79,7 @@ budgetAccounts.post(
   '/accounts',
   handleError(async (req, res) => {
     const fileId = req.get('X-Actual-File-Id');
-    if (!!fileId) {
+    if (fileId) {
       if (!isValidFileId(fileId)) {
         res.status(400).send({
           status: 'error',
@@ -154,7 +154,7 @@ bankSync.post(
   handleError(async (req, res) => {
     const { accountId, startDate } = req.body || {};
     const fileId = req.get('X-Actual-File-Id');
-    if (!!fileId) {
+    if (fileId) {
       if (!isValidFileId(fileId)) {
         res.status(400).send({
           status: 'error',
