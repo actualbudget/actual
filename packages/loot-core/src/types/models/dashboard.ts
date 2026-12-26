@@ -398,6 +398,15 @@ export type AgeOfMoneyWidget = AbstractWidget<
   } | null
 >;
 
+// PEA tracking card (fork). The PEA account comes from the synced
+// preferences; meta only carries the optional card name for now.
+export type PeaWidget = AbstractWidget<
+  'pea-card',
+  {
+    name?: string;
+  } | null
+>;
+
 type SpecializedWidget =
   | NetWorthWidget
   | CashFlowWidget
@@ -411,7 +420,8 @@ type SpecializedWidget =
   | FormulaWidget
   | SankeyWidget
   | AgeOfMoneyWidget
-  | BalanceForecastWidget;
+  | BalanceForecastWidget
+  | PeaWidget;
 export type DashboardWidgetEntity = SpecializedWidget | CustomReportWidget;
 export type NewDashboardWidgetEntity = Omit<
   DashboardWidgetEntity,

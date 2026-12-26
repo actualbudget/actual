@@ -67,6 +67,7 @@ import { MarkdownCard } from './reports/MarkdownCard';
 import { MissingReportCard } from './reports/MissingReportCard';
 import { MonteCarloCard } from './reports/monte-carlo/MonteCarloCard';
 import { NetWorthCard } from './reports/NetWorthCard';
+import { PeaCard } from './reports/PeaCard';
 import { SankeyCard } from './reports/SankeyCard';
 import { SpendingCard } from './reports/SpendingCard';
 import { SummaryCard } from './reports/SummaryCard';
@@ -682,6 +683,10 @@ export function Overview({ dashboard }: OverviewProps) {
                               text: t('Sankey card'),
                             },
                             {
+                              name: 'pea-card' as const,
+                              text: t('PEA tracking'),
+                            },
+                            {
                               name: 'custom-report' as const,
                               text: t('New custom report'),
                             },
@@ -967,6 +972,15 @@ export function Overview({ dashboard }: OverviewProps) {
                           />
                         ) : widget.type === 'monte-carlo-card' ? (
                           <MonteCarloCard
+                            widgetId={item.i}
+                            isEditing={isEditing}
+                            meta={widget.meta}
+                            onMetaChange={newMeta =>
+                              onMetaChange(item, newMeta)
+                            }
+                          />
+                        ) : widget.type === 'pea-card' ? (
+                          <PeaCard
                             widgetId={item.i}
                             isEditing={isEditing}
                             meta={widget.meta}
