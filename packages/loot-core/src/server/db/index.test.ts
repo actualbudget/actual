@@ -1,16 +1,19 @@
-// @ts-strict-ignore
+import type { TransactionEntity } from '#types/models';
+
 import * as db from './index';
 
 beforeEach(global.emptyDatabase());
 
-async function insertTransactions(transactions) {
+async function insertTransactions(
+  transactions: Array<Partial<TransactionEntity>>,
+) {
   await db.insertAccount({ id: 'foo', name: 'bar' });
   return Promise.all(
     transactions.map(transaction => db.insertTransaction(transaction)),
   );
 }
 
-async function getTransactions(latestDate) {
+async function getTransactions(latestDate: string) {
   const rows = await db.getTransactions('foo');
   return rows
     .filter(t => t.date <= latestDate)
@@ -91,7 +94,7 @@ describe('Database', () => {
         date: '2018-01-03',
         account: 'foo',
         amount: 12,
-        starting_balance_flag: 1,
+        starting_balance_flag: true,
       },
       { date: '2018-01-03', account: 'foo', amount: -25 },
       { date: '2018-01-03', account: 'foo', amount: -5 },
@@ -359,8 +362,7 @@ describe('Database', () => {
         'SELECT * FROM category_groups WHERE id = ?',
         [id],
       );
-      expect(group.hidden).toBe(1);
-      expect(group.name).toBe('Bills');
+      expect(group).toMatchObject({ hidden: 1, name: 'Bills' });
     });
 
     test('still rejects a rename onto an existing group', async () => {

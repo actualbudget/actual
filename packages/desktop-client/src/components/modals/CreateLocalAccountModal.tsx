@@ -40,7 +40,6 @@ import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/Calc
 import { validateAccountName } from '#components/util/accountValidation';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
@@ -69,8 +68,6 @@ export function CreateLocalAccountModal({
   const [balance, setBalance] = useState('0');
   const balanceId = useId();
   const { isNarrowWidth } = useResponsive();
-  const isCalculatorEnabled =
-    useFeatureFlag('mobileCalculator') && isNarrowWidth;
   const [accountGroupId, setAccountGroupId] = useState(
     initialAccountGroupId ?? null,
   );
@@ -137,7 +134,7 @@ export function CreateLocalAccountModal({
       name="add-local-account"
       wrapperProps={{
         // Keeps the whole form, down to its buttons, above the open keypad
-        style: isCalculatorEnabled
+        style: isNarrowWidth
           ? { paddingBottom: CALCULATOR_KEYBOARD_HEIGHT }
           : undefined,
       }}
@@ -297,7 +294,7 @@ export function CreateLocalAccountModal({
                 width="100%"
                 htmlFor={balanceId}
               >
-                {isCalculatorEnabled ? (
+                {isNarrowWidth ? (
                   <CalculatorAmountInput
                     id={balanceId}
                     variant="signed"

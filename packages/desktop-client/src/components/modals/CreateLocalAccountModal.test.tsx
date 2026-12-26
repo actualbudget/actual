@@ -9,7 +9,6 @@ import {
   createTestQueryClient,
   TestProviders,
 } from '#mocks';
-import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
 import { CreateLocalAccountModal } from './CreateLocalAccountModal';
 
@@ -29,7 +28,6 @@ function renderModal() {
 
   const queryClient = createTestQueryClient();
   const store = configureTestAppStore({ queryClient });
-  store.dispatch(mergeSyncedPrefs({ 'flags.mobileCalculator': 'true' }));
 
   render(
     <MemoryRouter>

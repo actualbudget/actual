@@ -6,7 +6,6 @@ import { theme } from '@actual-app/components/theme';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 
 import { AmountInput } from './AmountInput';
 
@@ -23,18 +22,16 @@ export function scrollAboveKeypad(event: FocusEvent<HTMLInputElement>) {
 }
 
 /**
- * The regular amount input, swapped for the calculator on mobile when the
- * experimental mobile calculator is enabled.
+ * The regular amount input, swapped for the calculator on mobile.
  */
 export function AmountInputWithMobileCalculator({
   onUpdate,
   ...props
 }: AmountInputWithMobileCalculatorProps) {
   const { isNarrowWidth } = useResponsive();
-  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const [resetKey, setResetKey] = useState(0);
 
-  if (!isNarrowWidth || !mobileCalculatorEnabled) {
+  if (!isNarrowWidth) {
     return <AmountInput {...props} onUpdate={onUpdate} />;
   }
 
