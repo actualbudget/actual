@@ -344,12 +344,15 @@ test.describe('Reports', () => {
         .toBe(beforeSave);
       await expect(page.locator('.recharts-line-curve')).toHaveCount(3);
       await expect(page.getByRole('main')).toMatchThemeScreenshots();
+      // Three line cards don't fit below the report header at the default height
+      await page.setViewportSize({ width: 1280, height: 1000 });
       await page
         .getByRole('button', { name: 'Edit lines', exact: true })
         .click();
       await expect(
         page.locator('#forecast-series-editor'),
       ).toMatchThemeScreenshots();
+      await page.setViewportSize({ width: 1280, height: 720 });
       await page
         .getByRole('button', { name: 'Hide line editor', exact: true })
         .click();

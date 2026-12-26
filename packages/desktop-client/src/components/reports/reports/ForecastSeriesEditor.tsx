@@ -2,24 +2,42 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { Input } from '@actual-app/components/input';
+import { SpaceBetween } from '@actual-app/components/space-between';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { RuleConditionEntity } from '@actual-app/core/types/models';
-import type { ForecastSeries } from '@actual-app/core/types/models/forecast';
+import type {
+  ForecastSeries,
+  ResolvedForecastUnscheduledEstimate,
+} from '@actual-app/core/types/models/forecast';
 import { v4 as uuidv4 } from 'uuid';
 
 import { AppliedFilters } from '#components/filters/AppliedFilters';
-import { FilterButton } from '#components/filters/FiltersMenu';
+import { SectionLabel } from '#components/forms';
 import { useAccounts } from '#hooks/useAccounts';
 
 import { MAX_FORECAST_SERIES } from './balanceForecastSeries';
+import { ForecastFilterButton } from './ForecastFilterButton';
+import {
+  applyFilterUpdate,
+  INLINE_APPLIED_FILTERS_STYLE,
+} from './forecastFilterUpdate';
 import { ForecastSeriesKey } from './ForecastSeriesKey';
+import { ForecastUnscheduledEstimateEditor } from './ForecastUnscheduledEstimateEditor';
+import type { EstimateDateRangeBounds } from './ForecastUnscheduledEstimateEditor';
 
 export function ForecastSeriesEditor({
   series,
+  resolvedEstimates,
+  estimateDateRangeBounds,
   onChange,
 }: {
   series: ForecastSeries[];
+  /** Estimates as last resolved by each line's forecast, keyed by line ID. */
+  resolvedEstimates?: Record<
+    string,
+    ResolvedForecastUnscheduledEstimate | undefined
+  >;
+  estimateDateRangeBounds: EstimateDateRangeBounds;
   onChange: (series: ForecastSeries[]) => void;
 }) {
   const { t } = useTranslation();
@@ -42,19 +60,15 @@ export function ForecastSeriesEditor({
           role="group"
           aria-label={t('Forecast line {{number}}', { number: index + 1 })}
           style={{
-            gap: 8,
-            paddingBottom: 12,
-            borderBottom: `1px solid ${theme.tableBorder}`,
+            gap: 12,
+            padding: 12,
+            // tableBorder is nearly invisible on tableBackground in light mode
+            border: `1px solid ${theme.tableBorderSeparator}`,
+            borderRadius: 6,
+            backgroundColor: theme.tableBackground,
           }}
         >
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 8,
-            }}
-          >
+          <SpaceBetween gap={8}>
             <ForecastSeriesKey
               index={index}
               name={t('Line {{number}}', { number: index + 1 })}
@@ -68,32 +82,6 @@ export function ForecastSeriesEditor({
               }
               style={{ width: 200, maxWidth: '100%' }}
             />
-            <FilterButton
-              compact={false}
-              hover={false}
-              onApply={(
-                filter:
-                  | RuleConditionEntity
-                  | {
-                      conditions: RuleConditionEntity[];
-                      conditionsOp: 'and' | 'or';
-                    }
-                  | null,
-              ) => {
-                if (filter === null) {
-                  updateLine(line.id, { conditions: [] });
-                } else if ('conditions' in filter) {
-                  updateLine(line.id, {
-                    conditions: filter.conditions,
-                    conditionsOp: filter.conditionsOp,
-                  });
-                } else {
-                  updateLine(line.id, {
-                    conditions: [...line.conditions, filter],
-                  });
-                }
-              }}
-            />
             <Button
               variant="bare"
               isDisabled={series.length === 1}
@@ -101,71 +89,92 @@ export function ForecastSeriesEditor({
               onPress={() =>
                 onChange(series.filter(item => item.id !== line.id))
               }
+              style={{ marginLeft: 'auto' }}
             >
               <Trans>Remove</Trans>
             </Button>
-          </View>
-          {line.accounts !== undefined && (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 8,
-              }}
-            >
-              <span>
-                <Trans>Saved account selection</Trans>:{' '}
-                {accounts
-                  .filter(account => line.accounts?.includes(account.id))
-                  .map(account => account.name)
-                  .join(', ') || t('No accounts')}
-              </span>
-              <Button
-                variant="bare"
-                onPress={() => updateLine(line.id, { accounts: undefined })}
-              >
-                <Trans>Clear account limit</Trans>
-              </Button>
-            </View>
-          )}
-          {line.conditions.length ? (
-            <AppliedFilters
-              conditions={line.conditions}
-              conditionsOp={line.conditionsOp}
-              onUpdate={(oldFilter, newFilter) =>
-                updateLine(line.id, {
-                  conditions: line.conditions.map(filter =>
-                    filter === oldFilter ? newFilter : filter,
-                  ),
-                })
-              }
-              onDelete={deleted =>
-                updateLine(line.id, {
-                  conditions: line.conditions.filter(
-                    filter => filter !== deleted,
-                  ),
-                })
-              }
-              onConditionsOpChange={conditionsOp =>
-                updateLine(line.id, { conditionsOp })
-              }
+          </SpaceBetween>
+          <View style={{ gap: 8 }}>
+            <SectionLabel
+              title={t('Transactions')}
+              style={{ marginBottom: 0 }}
             />
-          ) : (
-            <span style={{ color: theme.pageTextLight }}>
-              <Trans>No transaction filters</Trans>
-            </span>
-          )}
+            <SpaceBetween gap={8}>
+              <ForecastFilterButton
+                onApply={filter =>
+                  updateLine(
+                    line.id,
+                    applyFilterUpdate(
+                      line.conditions,
+                      line.conditionsOp,
+                      filter,
+                    ),
+                  )
+                }
+              />
+              {line.conditions.length ? (
+                <AppliedFilters
+                  style={INLINE_APPLIED_FILTERS_STYLE}
+                  conditions={line.conditions}
+                  conditionsOp={line.conditionsOp}
+                  onUpdate={(oldFilter, newFilter) =>
+                    updateLine(line.id, {
+                      conditions: line.conditions.map(filter =>
+                        filter === oldFilter ? newFilter : filter,
+                      ),
+                    })
+                  }
+                  onDelete={deleted =>
+                    updateLine(line.id, {
+                      conditions: line.conditions.filter(
+                        filter => filter !== deleted,
+                      ),
+                    })
+                  }
+                  onConditionsOpChange={conditionsOp =>
+                    updateLine(line.id, { conditionsOp })
+                  }
+                />
+              ) : (
+                <span style={{ color: theme.pageTextLight }}>
+                  <Trans>No filters, includes all transactions</Trans>
+                </span>
+              )}
+            </SpaceBetween>
+            {line.accounts !== undefined && (
+              <SpaceBetween gap={8}>
+                <span>
+                  <Trans>Saved account selection</Trans>:{' '}
+                  {accounts
+                    .filter(account => line.accounts?.includes(account.id))
+                    .map(account => account.name)
+                    .join(', ') || t('No accounts')}
+                </span>
+                <Button
+                  variant="bare"
+                  onPress={() => updateLine(line.id, { accounts: undefined })}
+                >
+                  <Trans>Clear account limit</Trans>
+                </Button>
+              </SpaceBetween>
+            )}
+          </View>
+          <View style={{ borderTop: `1px solid ${theme.tableBorder}` }} />
+          <ForecastUnscheduledEstimateEditor
+            lineId={line.id}
+            lineName={
+              line.name.trim() || t('Line {{number}}', { number: index + 1 })
+            }
+            estimate={line.unscheduledEstimate}
+            resolved={resolvedEstimates?.[line.id]}
+            dateRangeBounds={estimateDateRangeBounds}
+            onChange={unscheduledEstimate =>
+              updateLine(line.id, { unscheduledEstimate })
+            }
+          />
         </View>
       ))}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
-        }}
-      >
+      <SpaceBetween gap={12}>
         <Button
           isDisabled={series.length >= MAX_FORECAST_SERIES}
           onPress={() =>
@@ -188,7 +197,7 @@ export function ForecastSeriesEditor({
             line's filters.
           </Trans>
         </span>
-      </View>
+      </SpaceBetween>
     </View>
   );
 }

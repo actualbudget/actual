@@ -99,6 +99,49 @@ export async function getTransactions(
   return data;
 }
 
+/**
+ * Transactions in a date range that match both the line's filters and the
+ * estimate's own filters. Each group keeps its own and/or.
+ */
+export async function getEstimateHistoryTransactions({
+  accountIds,
+  lineFilterInfo,
+  estimateFilterInfo,
+  startDate,
+  endDate,
+}: {
+  accountIds: string[];
+  lineFilterInfo: ForecastFilterInfo;
+  estimateFilterInfo: ForecastFilterInfo;
+  startDate: string;
+  endDate: string;
+}): Promise<TransactionEntity[]> {
+  if (accountIds.length === 0) {
+    return [];
+  }
+
+  let query = q('transactions')
+    .filter({
+      tombstone: false,
+      'account.id': { $oneof: accountIds },
+      date: { $gte: startDate, $lte: endDate },
+    })
+    .select('*')
+    .options({ splits: 'inline' });
+
+  for (const { filters, conditionsOpKey } of [
+    lineFilterInfo,
+    estimateFilterInfo,
+  ]) {
+    if (filters.length > 0) {
+      query = query.filter({ [conditionsOpKey]: filters });
+    }
+  }
+
+  const { data } = await aqlQuery(query);
+  return data;
+}
+
 function getValueByPath(
   object: Record<string, unknown> | null | undefined,
   path: string,

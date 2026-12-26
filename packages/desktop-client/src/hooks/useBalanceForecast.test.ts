@@ -2,6 +2,7 @@ import {
   clearServer,
   initServer,
 } from '@actual-app/core/platform/client/connection';
+import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   ForecastResult,
   ForecastSeries,
@@ -14,6 +15,7 @@ import { TestProviders } from '#mocks';
 import {
   buildBalanceForecastRequest,
   buildBalanceForecastSeriesRequests,
+  buildUnscheduledEstimateRequest,
   useBalanceForecastSeries,
 } from './useBalanceForecast';
 
@@ -135,6 +137,77 @@ describe('buildBalanceForecastSeriesRequests', () => {
       conditionsOp: 'or',
       includeAccountlessSchedules: true,
     });
+  });
+
+  it('sends each line its own unscheduled estimate', () => {
+    const result = buildBalanceForecastSeriesRequests(
+      [
+        {
+          id: 'manual',
+          name: 'Manual',
+          conditions: [],
+          conditionsOp: 'and',
+          unscheduledEstimate: { mode: 'manual', monthlyAmount: -50_000 },
+        },
+        {
+          id: 'average',
+          name: 'Average',
+          conditions: [],
+          conditionsOp: 'and',
+          unscheduledEstimate: {
+            mode: 'average',
+            timeFrame: { start: '2026-01', end: '2026-06', mode: 'static' },
+            conditions: [{ field: 'payee', op: 'isNot', value: 'employer' }],
+            conditionsOp: 'and',
+          },
+        },
+        { id: 'none', name: 'None', conditions: [], conditionsOp: 'and' },
+      ],
+      params,
+    );
+    expect(result.map(({ request }) => request.unscheduledEstimate)).toEqual([
+      { mode: 'manual', monthlyAmount: -50_000 },
+      {
+        mode: 'average',
+        startDate: '2026-01-01',
+        endDate: '2026-06-30',
+        conditions: [{ field: 'payee', op: 'isNot', value: 'employer' }],
+        conditionsOp: 'and',
+      },
+      undefined,
+    ]);
+    expect(result[2].request).not.toHaveProperty('unscheduledEstimate');
+  });
+
+  it('resolves a live average range to days ending in the current month', () => {
+    const currentMonth = monthUtils.currentMonth();
+    expect(
+      buildUnscheduledEstimateRequest({
+        mode: 'average',
+        timeFrame: {
+          start: monthUtils.subMonths(currentMonth, 5),
+          end: currentMonth,
+          mode: 'sliding-window',
+        },
+      }),
+    ).toEqual({
+      mode: 'average',
+      startDate: monthUtils.firstDayOfMonth(
+        monthUtils.subMonths(currentMonth, 5),
+      ),
+      endDate: monthUtils.lastDayOfMonth(currentMonth),
+      conditions: undefined,
+      conditionsOp: undefined,
+    });
+  });
+
+  it('passes day ranges through unchanged', () => {
+    expect(
+      buildUnscheduledEstimateRequest({
+        mode: 'average',
+        timeFrame: { start: '2026-02-10', end: '2026-03-05', mode: 'static' },
+      }),
+    ).toMatchObject({ startDate: '2026-02-10', endDate: '2026-03-05' });
   });
 
   it('leaves tracking forecasts as one whole-budget forecast', () => {
@@ -282,8 +355,6 @@ describe('useBalanceForecastSeries while refetching', () => {
         { ...series[0], id: 'combined', accounts: ['checking', 'card'] },
       ],
     },
-    { change: 'removing a line', nextSeries: series.slice(0, 1) },
-    { change: 'reordering lines', nextSeries: [...series].reverse() },
     {
       change: 'replacing a line',
       nextSeries: series.map(line => ({ ...line, id: `${line.id}-new` })),
@@ -311,7 +382,70 @@ describe('useBalanceForecastSeries while refetching', () => {
     completeForecast(updatedForecast);
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(
-      nextSeries.map(({ id }) => ({ id, forecast: updatedForecast })),
+      nextSeries.map(({ id }) => ({
+        id,
+        forecast: series.some(line => line.id === id)
+          ? forecast
+          : updatedForecast,
+      })),
     );
+  });
+
+  it.each([
+    { change: 'removing a line', nextSeries: series.slice(0, 1) },
+    { change: 'reordering lines', nextSeries: [...series].reverse() },
+  ])(
+    'keeps each remaining line without recomputing when $change',
+    async ({ nextSeries }) => {
+      const { result, rerender } = renderHook(
+        (lines: ForecastSeries[]) =>
+          useBalanceForecastSeries({ ...params, series: lines }),
+        { initialProps: series, wrapper: TestProviders },
+      );
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+      const generate = vi.fn(async () => updatedForecast);
+      initServer({ 'forecast/generate': generate });
+      rerender(nextSeries);
+
+      expect(result.current.isFetching).toBe(false);
+      expect(result.current.data).toEqual(
+        nextSeries.map(({ id }) => ({ id, forecast })),
+      );
+      expect(generate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('recomputes only the line that changed', async () => {
+    const { result, rerender } = renderHook(
+      (lines: ForecastSeries[]) =>
+        useBalanceForecastSeries({ ...params, series: lines }),
+      { initialProps: series, wrapper: TestProviders },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    const generate = vi.fn(async () => updatedForecast);
+    initServer({ 'forecast/generate': generate });
+    rerender([
+      series[0],
+      {
+        ...series[1],
+        unscheduledEstimate: { mode: 'manual', monthlyAmount: -5000 },
+      },
+    ]);
+
+    expect(result.current.isPlaceholderData).toBe(true);
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountIds: ['card'],
+        unscheduledEstimate: { mode: 'manual', monthlyAmount: -5000 },
+      }),
+    );
+    expect(result.current.data).toEqual([
+      { id: 'checking', forecast },
+      { id: 'card', forecast: updatedForecast },
+    ]);
   });
 });

@@ -1,13 +1,20 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
 import { listen, send } from '@actual-app/core/platform/client/connection';
+import * as monthUtils from '@actual-app/core/shared/months';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
 import type {
+  ForecastResult,
   ForecastSeries,
   ForecastSource,
+  ForecastUnscheduledEstimate,
+  ForecastUnscheduledEstimateRequest,
 } from '@actual-app/core/types/models/forecast';
 import type { ServerEvents } from '@actual-app/core/types/server-events';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
+
+import { calculateTimeRange } from '#components/reports/reportRanges';
 
 type UseBalanceForecastParams = {
   accountIds?: string[];
@@ -17,6 +24,7 @@ type UseBalanceForecastParams = {
   endDate: string;
   includeAccountlessSchedules?: boolean;
   source?: ForecastSource;
+  unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
   enabled?: boolean;
 };
 
@@ -28,6 +36,7 @@ export function buildBalanceForecastRequest({
   endDate,
   includeAccountlessSchedules,
   source = 'schedules',
+  unscheduledEstimate,
 }: UseBalanceForecastParams) {
   return Object.fromEntries(
     Object.entries({
@@ -38,6 +47,7 @@ export function buildBalanceForecastRequest({
       endDate,
       includeAccountlessSchedules,
       source,
+      unscheduledEstimate,
     }).filter(([, value]) => value !== undefined),
   );
 }
@@ -48,30 +58,31 @@ export function useBalanceForecastSeries({
   ...params
 }: UseBalanceForecastParams & { series?: ForecastSeries[] }) {
   const requests = buildBalanceForecastSeriesRequests(series, params);
+  // useQueries starts a new observer when a line's key changes, so it has
+  // no previous data of its own to keep showing.
+  const previousLines = useRef(new Map<string, ForecastLineResult>());
 
-  const result = useQuery({
-    queryKey: ['balance-forecast-series', requests],
-    queryFn: () =>
-      Promise.all(
-        requests.map(async ({ id, request }) => ({
-          id,
-          forecast: await send('forecast/generate', request),
-        })),
-      ),
-    // Keep the whole comparison visible while its dates or filters change.
-    // Drop previous results when line IDs or their order change.
-    placeholderData: (previous, previousQuery) => {
-      const previousRequests = previousQuery?.queryKey[1];
-      if (!Array.isArray(previousRequests)) {
-        return undefined;
-      }
-      return requests.length === previousRequests.length &&
-        requests.every(({ id }, index) => id === previousRequests[index].id)
-        ? previous
-        : undefined;
-    },
-    enabled,
+  // One query per line, so editing a line recomputes only that line.
+  const result = useQueries({
+    queries: requests.map(({ id, request }) => ({
+      queryKey: ['balance-forecast-series', id, request],
+      queryFn: async () => ({
+        id,
+        forecast: await send('forecast/generate', request),
+      }),
+      // Keep a line visible while its dates or filters change. A new line
+      // ID starts empty, so a result is never shown under the wrong line.
+      placeholderData: () => previousLines.current.get(id),
+      enabled,
+    })),
+    combine: combineLineResults,
   });
+  const lines = result.data;
+  useEffect(() => {
+    if (lines) {
+      previousLines.current = new Map(lines.map(line => [line.id, line]));
+    }
+  }, [lines, previousLines]);
   const onSyncEvent = useEffectEvent((event: ServerEvents['sync-event']) => {
     if (
       enabled &&
@@ -99,6 +110,33 @@ export function useBalanceForecastSeries({
   return result;
 }
 
+type ForecastLineResult = { id: string; forecast: ForecastResult };
+
+/**
+ * Present the per-line queries as one result. The comparison has data only
+ * once every line has a result, current or kept from before an edit.
+ */
+function combineLineResults(
+  results: Array<UseQueryResult<ForecastLineResult>>,
+) {
+  const data: ForecastLineResult[] = [];
+  for (const line of results) {
+    if (line.data === undefined) {
+      break;
+    }
+    data.push(line.data);
+  }
+  return {
+    data: data.length === results.length ? data : undefined,
+    error: results.find(line => line.error)?.error ?? null,
+    isFetching: results.some(line => line.isFetching),
+    isPending: results.some(line => line.isPending),
+    isPlaceholderData: results.some(line => line.isPlaceholderData),
+    isSuccess: results.every(line => line.isSuccess),
+    refetch: () => Promise.all(results.map(line => line.refetch())),
+  };
+}
+
 export function buildBalanceForecastSeriesRequests(
   series: ForecastSeries[] | undefined,
   params: UseBalanceForecastParams,
@@ -115,6 +153,34 @@ export function buildBalanceForecastSeriesRequests(
       conditions: line.conditions,
       conditionsOp: line.conditionsOp,
       includeAccountlessSchedules: line.accounts === undefined,
+      unscheduledEstimate: buildUnscheduledEstimateRequest(
+        line.unscheduledEstimate,
+      ),
     }),
   }));
+}
+
+/** Resolve a stored estimate's range, which may be live, to concrete days. */
+export function buildUnscheduledEstimateRequest(
+  estimate: ForecastUnscheduledEstimate | undefined,
+): ForecastUnscheduledEstimateRequest | undefined {
+  if (estimate?.mode !== 'average') {
+    return estimate;
+  }
+  if (!estimate.timeFrame) {
+    return undefined;
+  }
+
+  const [start, end] = calculateTimeRange(estimate.timeFrame);
+  return {
+    mode: 'average',
+    startDate: monthUtils.isValidYearMonth(start)
+      ? monthUtils.firstDayOfMonth(start)
+      : start,
+    endDate: monthUtils.isValidYearMonth(end)
+      ? monthUtils.lastDayOfMonth(end)
+      : end,
+    conditions: estimate.conditions,
+    conditionsOp: estimate.conditionsOp,
+  };
 }
