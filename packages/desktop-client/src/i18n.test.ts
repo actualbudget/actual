@@ -7,6 +7,8 @@ vi.mock('i18next', () => {
     use: vi.fn().mockReturnThis(),
     init: vi.fn().mockResolvedValue(undefined),
     changeLanguage: vi.fn(),
+    addResourceBundle: vi.fn(),
+    on: vi.fn(),
   };
   return {
     default: i18nMock,

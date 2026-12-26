@@ -5,6 +5,7 @@ import i18n from 'i18next';
 import resourcesToBackend from 'i18next-resources-to-backend';
 
 import { languages } from './languages';
+import { registerPeaFrenchTranslations } from './pea/fr';
 
 export const availableLanguages = Platform.isPlaywright
   ? []
@@ -25,6 +26,8 @@ void i18n
   .use(resourcesToBackend(loadLanguage))
   .init({
     lng: 'en',
+    // The PEA French overlay is bundled; the rest still loads from the backend.
+    partialBundledLanguages: true,
 
     // allow keys to be phrases having `:`, `.`
     nsSeparator: false,
@@ -38,6 +41,8 @@ void i18n
       transSupportBasicHtmlNodes: false,
     },
   });
+
+registerPeaFrenchTranslations(i18n);
 
 const resolveLanguage = (language: string) => {
   // English is always available since we use natural-language keys.
