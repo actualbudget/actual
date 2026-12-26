@@ -27,7 +27,9 @@ vi.mock('openid-client', async importOriginal => {
   const actual = await importOriginal<typeof OpenIdClient>();
   class Client {
     redirect_uris = ['https://actual.example/openid/callback'];
+    id_token_signed_response_alg: unknown;
     constructor(options: Record<string, unknown>) {
+      this.id_token_signed_response_alg = options.id_token_signed_response_alg;
       provider.clientCreated(options);
     }
     callback = provider.callback;
@@ -117,6 +119,21 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
     }
   },
 );
+
+it('names the expected ID token algorithm when the grant fails', async () => {
+  provider.metadata = { id_token_signing_alg_values_supported: ['ES256'] };
+  const start = await loginWithOpenIdSetup('https://actual.example');
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  provider.callback.mockRejectedValue(new Error('unexpected JWT alg received'));
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  onTestFinished(() => log.mockRestore());
+
+  await loginWithOpenIdFinalize({ code: 'code', state });
+
+  expect(log).toHaveBeenCalledWith(
+    'OpenID grant failed (expected ID token algorithm: ES256)',
+  );
+});
 
 it('answers a repeated callback with the first result', async () => {
   const start = await loginWithOpenIdSetup('https://actual.example');

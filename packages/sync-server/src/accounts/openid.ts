@@ -413,7 +413,11 @@ async function finalizeOpenIdLogin(body) {
 
     return { url: `${return_url}/openid-cb?token=${token}` };
   } catch (error) {
-    console.error('OpenID grant failed');
+    // A provider signing with another algorithm fails here, and the details
+    // are in the sensitive namespace only.
+    console.error(
+      `OpenID grant failed (expected ID token algorithm: ${client.id_token_signed_response_alg})`,
+    );
     debugSensitive('OpenID grant failed: %O', error);
     return { error: 'openid-grant-failed' };
   }
