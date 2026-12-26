@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import proxyaddr from 'proxy-addr';
+import { isIP } from 'node:net';
 
 import { getSession } from '#account-db';
 import { config } from '#load-config';
@@ -58,11 +59,14 @@ export function validateAuthHeader(req: Request) {
   }
   const normalizedTrustedAuthProxies = trustedAuthProxies.flatMap(proxy => {
     if (proxy.endsWith('/0')) {
-      if (proxy.includes(':')) {
+      const address = proxy.slice(0, -2);
+      const family = isIP(address);
+
+      if (family === 6) {
         return ['::/1', '8000::/1'];
       }
 
-      if (proxy.includes('.')) {
+      if (family === 4) {
         return ['0.0.0.0/1', '128.0.0.0/1'];
       }
     }
