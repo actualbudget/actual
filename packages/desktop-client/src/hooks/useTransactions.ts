@@ -111,7 +111,10 @@ export function useTransactions({
   // finish first, because cancelling it leaves outdated rows in the list.
   const fetchNextPage: typeof queryResult.fetchNextPage = async options => {
     if (queryResult.isFetching && !queryResult.isFetchingNextPage) {
-      await queryResult.refetch({ cancelRefetch: false });
+      const { isError } = await queryResult.refetch({ cancelRefetch: false });
+      if (isError) {
+        return queryResult;
+      }
     }
     return queryResult.fetchNextPage({ ...options, cancelRefetch: false });
   };

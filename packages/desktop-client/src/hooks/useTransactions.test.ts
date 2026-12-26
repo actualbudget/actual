@@ -63,6 +63,7 @@ describe('useTransactions refreshing after a sync event', () => {
 
   let rows: TransactionEntity[];
   let isHoldingReplies: boolean;
+  let isFailing: boolean;
   let heldReplies: Array<() => void>;
 
   function setRows(...ids: string[]) {
@@ -74,8 +75,12 @@ describe('useTransactions refreshing after a sync event', () => {
   async function runQuery({ offset, limit }: QueryState) {
     const start = offset ?? 0;
     const data = rows.slice(start, start + (limit ?? rows.length));
+    const shouldFail = isFailing;
     if (isHoldingReplies) {
       await new Promise<void>(resolve => heldReplies.push(resolve));
+    }
+    if (shouldFail) {
+      throw new Error('Query failed');
     }
     return { data, dependencies: ['transactions'] };
   }
@@ -106,6 +111,7 @@ describe('useTransactions refreshing after a sync event', () => {
   beforeEach(() => {
     resetTestProviders();
     isHoldingReplies = false;
+    isFailing = false;
     heldReplies = [];
     initServer({ query: runQuery });
   });
@@ -155,6 +161,29 @@ describe('useTransactions refreshing after a sync event', () => {
 
     await waitFor(() => expect(result.current.isFetching).toBe(false));
     expect(getIds(result)).toEqual(['new', 'a', 'b', 'c']);
+  });
+
+  it('does not add a page to outdated rows when the refresh fails', async () => {
+    setRows('a', 'b');
+    const { result } = renderTransactions();
+    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b']));
+
+    setRows('new', 'a', 'b');
+    isHoldingReplies = true;
+    isFailing = true;
+    pushTransactionsChanged();
+    await waitFor(() => expect(result.current.isFetching).toBe(true));
+    await waitFor(() => expect(heldReplies).toHaveLength(1));
+    isFailing = false;
+
+    await act(async () => {
+      const request = result.current.fetchNextPage();
+      releaseReplies();
+      await request;
+    });
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(getIds(result)).toEqual(['a', 'b']);
   });
 
   it('still loads the next page when nothing is refreshing', async () => {
