@@ -58,7 +58,16 @@ export function validateAuthHeader(req: Request) {
   }
   const peerIp = ipaddr.process(peer);
   const rangeList = {
-    allowed_ips: trustedAuthProxies.map(q => ipaddr.parseCIDR(q)),
+    allowed_ips: trustedAuthProxies.map(q => {
+      if (q.includes('/')) {
+        return ipaddr.parseCIDR(q);
+      }
+
+      const address = ipaddr.parse(q);
+      const prefix = address.kind() === 'ipv4' ? 32 : 128;
+
+      return [address, prefix] as [typeof address, number];
+    }),
   };
 
   const matched = ipaddr.subnetMatch(peerIp, rangeList, 'fail');
