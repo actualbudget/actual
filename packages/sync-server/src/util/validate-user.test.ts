@@ -1,0 +1,52 @@
+import type { Request } from 'express';
+
+import { config } from '#load-config';
+
+import { validateAuthHeader } from './validate-user';
+
+function configureTrustedProxies(
+  trustedProxies: string[],
+  trustedAuthProxies: string[],
+) {
+  const previousTrustedProxies = config.get('trustedProxies');
+  const previousTrustedAuthProxies = config.get('trustedAuthProxies');
+
+  config.set('trustedProxies', trustedProxies);
+  config.set('trustedAuthProxies', trustedAuthProxies);
+
+  onTestFinished(() => {
+    config.set('trustedProxies', previousTrustedProxies);
+    config.set('trustedAuthProxies', previousTrustedAuthProxies);
+  });
+}
+
+function createRequest(remoteAddress: string) {
+  return {
+    socket: { remoteAddress },
+  } as Request;
+}
+
+describe('validateAuthHeader', () => {
+  it('falls back to trustedProxies when trustedAuthProxies is empty', () => {
+    configureTrustedProxies(['192.168.1.10/32'], []);
+
+    expect(
+      validateAuthHeader(createRequest('192.168.1.10')),
+    ).toBe(true);
+  });
+
+  it('prefers trustedAuthProxies when explicitly configured', () => {
+    configureTrustedProxies(
+      ['192.168.1.10/32'],
+      ['10.0.0.1/32'],
+    );
+
+    expect(
+      validateAuthHeader(createRequest('10.0.0.1')),
+    ).toBe(true);
+
+    expect(
+      validateAuthHeader(createRequest('192.168.1.10')),
+    ).toBe(false);
+  });
+});
