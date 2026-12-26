@@ -68,11 +68,6 @@ describe('arithmetic', () => {
   test('accepts a leading equals sign like a spreadsheet', () => {
     expect(evalArithmetic('=50+25')).toBe(75);
     expect(evalArithmetic(' = 50 + 25')).toBe(75);
-    // Some fields add the sign in front of what was typed
-    expect(evalArithmetic('-=50')).toBe(-50);
-    expect(evalArithmetic('-=50+25')).toBe(-75);
-    expect(evalArithmetic('-=0+25')).toBe(-25);
-    expect(evalArithmetic('-=')).toBeNull();
     expect(evalArithmetic('=')).toBeNull();
   });
 
@@ -85,10 +80,8 @@ describe('arithmetic', () => {
   });
 
   test('accepts a minus in front of another minus', () => {
-    // Some fields add the sign in front of what was typed
     expect(evalArithmetic('--50')).toBe(50);
     expect(evalArithmetic('--(10+5)')).toBe(15);
-    expect(evalArithmetic('-=-(10+5)')).toBe(15);
     expect(evalArithmetic('--')).toBeNull();
   });
 

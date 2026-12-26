@@ -33,4 +33,20 @@ describe('AmountInput', () => {
       [-150100],
     ]);
   });
+
+  it.each([
+    ['50+25', -7500],
+    ['=50+25', -7500],
+    ['-(10+5)', 1500],
+  ])('applies the minus sign to all of %s', (typed, expected) => {
+    const onUpdate = vi.fn();
+    render(<AmountInput value={0} onUpdate={onUpdate} />);
+    const input = screen.getByRole('textbox');
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: typed } });
+    fireEvent.blur(input);
+
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith(expected);
+  });
 });

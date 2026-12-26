@@ -107,8 +107,8 @@ export function AmountInput({
       const absValue = Math.abs(exactAmount.current);
       return symbol === '-' ? -absValue : absValue;
     }
-    const signedValued = symbol === '-' ? symbol + value : value;
-    return format.fromEdit(signedValued, 0);
+    const amount = format.fromEdit(value, 0) ?? 0;
+    return symbol === '-' ? -amount : amount;
   }, [symbol, value, format]);
 
   useEffect(() => {
