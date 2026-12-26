@@ -331,9 +331,21 @@ export async function getCompletedScheduleRuleIds(): Promise<Set<string>> {
 // Runner
 const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 
+export type PayeeNameResolver = (name: string) => Promise<string | null>;
+
+export type RunRulesOptions = {
+  /**
+   * Resolves a `payee_name` action to a payee id. Defaults to looking the
+   * payee up and creating it when it does not exist. A preview passes a
+   * resolver that never writes to the database.
+   */
+  resolvePayeeName?: PayeeNameResolver;
+};
+
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
+  { resolvePayeeName = resolveOrCreatePayee }: RunRulesOptions = {},
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -422,7 +434,7 @@ export async function runRules(
         await ensureBalanceFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
         finalTrans = Object.assign({}, finalTrans, changes);
-        await resolvePayeeNameForRules(finalTrans);
+        await resolvePayeeNameForRules(finalTrans, resolvePayeeName);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
@@ -445,7 +457,7 @@ export async function runRules(
             rules[i].execActions(finalTrans),
           );
         }
-        await resolvePayeeNameForRules(finalTrans);
+        await resolvePayeeNameForRules(finalTrans, resolvePayeeName);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
@@ -469,7 +481,7 @@ export async function runRules(
           rules[i].execActions(finalTrans),
         );
       }
-      await resolvePayeeNameForRules(finalTrans);
+      await resolvePayeeNameForRules(finalTrans, resolvePayeeName);
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
         finalTrans,
         lastCategoryIdForGroup,
@@ -482,7 +494,9 @@ export async function runRules(
     }
   }
 
-  const result = await finalizeTransactionForRules(finalTrans);
+  const result = await finalizeTransactionForRules(finalTrans, {
+    resolvePayeeName,
+  });
   for (const field of missingNullableFields) {
     if (result[field] === null) {
       delete result[field];
@@ -1418,20 +1432,24 @@ export async function prepareTransactionForRules(
   return r;
 }
 
+async function resolveOrCreatePayee(name: string): Promise<string> {
+  let payee_id = (await getPayeeByName(name))?.id;
+  payee_id ??= await insertPayee({
+    name,
+  });
+  return payee_id;
+}
+
 async function resolvePayeeNameForRules(
   trans: TransactionEntity | TransactionForRules,
+  resolvePayeeName: PayeeNameResolver = resolveOrCreatePayee,
 ): Promise<void> {
   if (!('payee_name' in trans) || trans.payee !== 'new') {
     return;
   }
 
   if (trans.payee_name) {
-    let payee_id = (await getPayeeByName(trans.payee_name))?.id;
-    payee_id ??= await insertPayee({
-      name: trans.payee_name,
-    });
-
-    trans.payee = payee_id;
+    trans.payee = await resolvePayeeName(trans.payee_name);
   } else {
     trans.payee = null;
   }
@@ -1488,9 +1506,10 @@ async function refreshAccountGroupIfChanged(
 
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
+  { resolvePayeeName = resolveOrCreatePayee }: RunRulesOptions = {},
 ): Promise<TransactionEntity> {
   if ('payee_name' in trans) {
-    await resolvePayeeNameForRules(trans);
+    await resolvePayeeNameForRules(trans, resolvePayeeName);
     delete trans.payee_name;
   }
 

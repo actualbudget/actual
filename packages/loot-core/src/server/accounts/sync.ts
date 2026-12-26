@@ -429,6 +429,30 @@ async function resolvePayee(trans, payeeName, payeesToCreate) {
   return trans.payee;
 }
 
+/**
+ * Resolves a payee name for a preview without writing to the database.
+ * Existing payees are reused; a new one only gets an in-memory id in the same
+ * registry the import uses, so the rule engine can keep evaluating as if it
+ * existed while the budget stays untouched.
+ */
+async function resolvePayeeForPreview(
+  name: string,
+  payeesToCreate: Map<string, { id: string; name: string }>,
+): Promise<string> {
+  const existing = await db.getPayeeByName(name);
+  if (existing) {
+    return existing.id;
+  }
+
+  const key = name.toLowerCase();
+  let payee = payeesToCreate.get(key);
+  if (payee == null) {
+    payee = { id: uuidv4(), name };
+    payeesToCreate.set(key, payee);
+  }
+  return payee.id;
+}
+
 export const PAYEE_NAME_NORMALIZATIONS = ['original', 'title-case'] as const;
 export type PayeeNameNormalization = (typeof PAYEE_NAME_NORMALIZATIONS)[number];
 
@@ -625,6 +649,7 @@ export type MatchTransactionsOptions = {
   strictIdChecking?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  isPreview?: boolean;
 };
 
 export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
@@ -674,6 +699,7 @@ export async function reconcileTransactions(
     strictIdChecking,
     reimportDeleted,
     payeeNameNormalization,
+    isPreview,
   });
 
   // Finally, generate & commit the changes
@@ -848,6 +874,7 @@ export async function matchTransactions(
     strictIdChecking = true,
     reimportDeleted: reimportDeletedOverride,
     payeeNameNormalization,
+    isPreview = false,
   }: MatchTransactionsOptions = {},
 ) {
   logger.log('Performing transaction reconciliation matching');
@@ -881,7 +908,11 @@ export async function matchTransactions(
     subtransactions,
   } of normalized) {
     // Run the rules
-    const trans = await runRules(originalTrans, accountsMap);
+    const trans = await runRules(originalTrans, accountsMap, {
+      resolvePayeeName: isPreview
+        ? name => resolvePayeeForPreview(name, payeesToCreate)
+        : undefined,
+    });
 
     let match: db.DbViewTransaction | null = null;
     let fuzzyDataset:
