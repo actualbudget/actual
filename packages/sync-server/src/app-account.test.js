@@ -603,3 +603,47 @@ describe('logout', () => {
     }
   });
 });
+
+describe('/bootstrap with OpenID enforced', () => {
+  const setConfig = (key, value) => {
+    const previous = config.get(key);
+    config.set(key, value);
+    onTestFinished(() => config.set(key, previous));
+  };
+
+  beforeEach(() => {
+    clearAuth();
+  });
+
+  afterEach(() => {
+    clearAuth();
+  });
+
+  it('should refuse a first password when the configured OpenID is not set up', async () => {
+    setConfig('enforceOpenId', true);
+    setConfig('openId.discoveryURL', 'https://openid.example.com');
+
+    const res = await request(app)
+      .post('/bootstrap')
+      .send({ password: 'testpassword' });
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.body).toEqual({ status: 'error', reason: 'openid-enforced' });
+
+    const state = await request(app).get('/needs-bootstrap');
+    expect(state.body.data.bootstrapped).toBe(false);
+  });
+
+  it('should accept a first password when OpenID is not configured', async () => {
+    setConfig('enforceOpenId', true);
+    setConfig('openId.discoveryURL', '');
+    setConfig('openId.issuer.authorization_endpoint', '');
+
+    const res = await request(app)
+      .post('/bootstrap')
+      .send({ password: 'testpassword' });
+
+    expect(res.statusCode).toEqual(200);
+    expect(res.body.data).toHaveProperty('token');
+  });
+});
