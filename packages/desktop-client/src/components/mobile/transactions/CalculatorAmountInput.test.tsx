@@ -143,6 +143,45 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('12.50');
   });
 
+  it.each([
+    { value: -5, pasted: '-12.50', saved: -12.5 },
+    { value: -5, pasted: '12.50', saved: -12.5 },
+    { value: 5, pasted: '-12.50', saved: -12.5 },
+    { value: 5, pasted: '12.50', saved: 12.5 },
+    { value: -5, pasted: '20-7.50', saved: -12.5 },
+  ])(
+    'saves $saved when $pasted is pasted over $value',
+    async ({ value, pasted, saved }) => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const { input } = setup({}, { value, negate: true, onChange });
+      input.select();
+      await user.paste(pasted);
+      fireEvent.click(screen.getByText('Apply'));
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(saved);
+    },
+  );
+
+  it('moves the sign of a pasted amount in front of the input', async () => {
+    const user = userEvent.setup();
+    const { input } = setup({}, { value: 5, negate: true });
+    input.select();
+    await user.paste('-12.50');
+    expect(input).toHaveValue('12.50');
+    expect(screen.getByTestId('amount-sign')).toBeInTheDocument();
+  });
+
+  it('keeps a pasted minus in an amount without a separate sign', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { input } = setup({}, { value: 5, onChange });
+    input.select();
+    await user.paste('-12.50');
+    expect(input).toHaveValue('-12.50');
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(-12.5);
+  });
+
   it('replaces a selected operand with zero', () => {
     const { input, press } = setup();
     press('123+45');
