@@ -30,23 +30,14 @@ describe('validateAuthHeader', () => {
   it('falls back to trustedProxies when trustedAuthProxies is empty', () => {
     configureTrustedProxies(['192.168.1.10/32'], []);
 
-    expect(
-      validateAuthHeader(createRequest('192.168.1.10')),
-    ).toBe(true);
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
   });
 
   it('prefers trustedAuthProxies when explicitly configured', () => {
-    configureTrustedProxies(
-      ['192.168.1.10/32'],
-      ['10.0.0.1/32'],
-    );
+    configureTrustedProxies(['192.168.1.10/32'], ['10.0.0.1/32']);
 
-    expect(
-      validateAuthHeader(createRequest('10.0.0.1')),
-    ).toBe(true);
+    expect(validateAuthHeader(createRequest('10.0.0.1'))).toBe(true);
 
-    expect(
-      validateAuthHeader(createRequest('192.168.1.10')),
-    ).toBe(false);
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(false);
   });
 });
