@@ -1755,6 +1755,12 @@ function TransactionEditUnconnected({
       const newTransaction = { ...transaction };
       const changedFields = new Set<keyof TransactionEntity>([updatedField]);
       if (isTemporary(newTransaction)) {
+        // Only rules link a new transaction to a schedule, and they don't
+        // recheck a link that is already there. Drop it so that it is only
+        // set again if the transaction still matches after this edit.
+        newTransaction.schedule = undefined;
+        changedFields.add('schedule');
+
         trackClearedField(clearedFields.current, newTransaction, updatedField);
         const clearedOnThisRow = getClearedFieldNames(
           clearedFields.current,
