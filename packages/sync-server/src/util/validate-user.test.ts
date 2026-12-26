@@ -55,6 +55,18 @@ describe('validateAuthHeader', () => {
     expect(validateAuthHeader(createRequest('169.254.1.1'))).toBe(true);
   });
 
+  it('supports IPv4 /0 in trustedAuthProxies', () => {
+    configureTrustedProxies([], ['0.0.0.0/0']);
+
+    expect(validateAuthHeader(createRequest('203.0.113.10'))).toBe(true);
+  });
+
+  it('supports IPv6 /0 in trustedAuthProxies', () => {
+    configureTrustedProxies([], ['::/0']);
+
+    expect(validateAuthHeader(createRequest('2001:db8::1'))).toBe(true);
+  });
+
   it('supports the uniquelocal subnet', () => {
     configureTrustedProxies(['uniquelocal'], []);
     expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);

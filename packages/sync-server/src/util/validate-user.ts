@@ -56,7 +56,21 @@ export function validateAuthHeader(req: Request) {
     console.error(`Header Auth Login attempted but there was no defined peer.`);
     return false;
   }
-  const isTrusted = proxyaddr.compile(trustedAuthProxies);
+  const normalizedTrustedAuthProxies = trustedAuthProxies.flatMap(proxy => {
+    if (proxy.endsWith('/0')) {
+      if (proxy.includes(':')) {
+        return ['::/1', '8000::/1'];
+      }
+
+      if (proxy.includes('.')) {
+        return ['0.0.0.0/1', '128.0.0.0/1'];
+      }
+    }
+
+    return [proxy];
+  });
+
+  const isTrusted = proxyaddr.compile(normalizedTrustedAuthProxies);
   const matched = isTrusted(peer, 0);
 
   if (matched) {
