@@ -33,6 +33,12 @@ describe('validateAuthHeader', () => {
     expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
   });
 
+  it('supports individual IP addresses in trustedProxies fallback', () => {
+    configureTrustedProxies(['192.168.1.10'], []);
+
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
+  });
+
   it('prefers trustedAuthProxies when explicitly configured', () => {
     configureTrustedProxies(['192.168.1.10/32'], ['10.0.0.1/32']);
 
