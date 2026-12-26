@@ -548,10 +548,14 @@ describe('API CRUD operations', () => {
     });
     await api.setBudgetAmount(month, categoryId, 100);
     await api.applyCategoryTemplate(month, categoryId);
-    const { data: snoozed } = (await api.aqlQuery(
-      api.q('zero_budgets').filter({ category: categoryId }).select(['amount']),
-    )) as { data: Array<{ amount: number }> };
-    expect(snoozed).toEqual([expect.objectContaining({ amount: 100 })]);
+    expect(
+      await api.aqlQuery(
+        api
+          .q('zero_budgets')
+          .filter({ category: categoryId })
+          .select(['amount']),
+      ),
+    ).toMatchObject({ data: [{ amount: 100 }] });
     await api.internal?.send('budget/set-snoozed', {
       month,
       category: categoryId,
