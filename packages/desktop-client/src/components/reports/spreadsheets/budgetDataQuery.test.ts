@@ -102,6 +102,27 @@ describe('filterCategoriesByConditions', () => {
     expect(result.map(category => category.id)).toEqual(['cat-rent']);
   });
 
+  it.each(['category', 'category_group'] as const)(
+    'ignores case in a "matches" condition on %s',
+    field => {
+      const names = categories.map(category =>
+        field === 'category'
+          ? category.name
+          : categoryGroups.find(group => group.id === category.group)?.name,
+      );
+      const result = filterCategoriesByConditions(
+        categories,
+        categoryGroups,
+        [{ field, op: 'matches', value: `^${names[0]?.toUpperCase()}$` }],
+        'and',
+      );
+
+      expect(result).toEqual(
+        categories.filter((_, index) => names[index] === names[0]),
+      );
+    },
+  );
+
   it('matches text operators against category group names', () => {
     const result = filterCategoriesByConditions(
       categories,

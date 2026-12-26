@@ -614,7 +614,12 @@ export function conditionsToAQL(
       } else if (type === 'string') {
         return {
           [field]: {
-            $transform: !['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)
+            $transform: ![
+              'matches',
+              'hasTags',
+              'hasAnyTag',
+              'hasNoneOfTags',
+            ].includes(op)
               ? '$lower'
               : undefined,
             [aqlOp]: value,
@@ -686,8 +691,8 @@ export function conditionsToAQL(
         case 'matches':
           return {
             $or: [
-              onSelf('$lower', '$regexp', value),
-              onParent('$lower', '$regexp', value),
+              onSelf(undefined, '$iregexp', value),
+              onParent(undefined, '$iregexp', value),
             ],
           };
         case 'doesNotContain':
@@ -868,7 +873,11 @@ export function conditionsToAQL(
       case 'matches':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a regex match
-        return apply(type === 'id' ? field + '.name' : field, '$regexp', value);
+        return apply(
+          type === 'id' ? field + '.name' : field,
+          '$iregexp',
+          value,
+        );
       case 'doesNotContain':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a string match

@@ -927,6 +927,16 @@ describe('Transaction rules', () => {
       );
     });
 
+    test('"matches" keeps an uppercase escape like \\W', async () => {
+      await insertNotes();
+      const transactions = await getMatchingTransactions([
+        { field: 'notes', op: 'matches', value: '^\\W' },
+      ]);
+      expect(transactions.map(t => t.notes).sort()).toEqual(
+        notes.filter(n => n !== 'plain').sort(),
+      );
+    });
+
     test('"contains" and "doesNotContain" with text starting with $', async () => {
       await insertNotes();
       const containing = await getMatchingTransactions([
@@ -1036,6 +1046,71 @@ describe('Transaction rules', () => {
         expect(transactions.map(t => t.notes).sort()).toEqual(
           notes.filter(n => !n.includes(value)).sort(),
         );
+      },
+    );
+
+    test.each([
+      '^Kroger$',
+      '^KROGER$',
+      'kroger',
+      '^\\K\\Broger$',
+      '^\\S+$',
+      '^(?<A>K)(?<a>r)oger$',
+      '^\\x4Broger$',
+      '^\\u004Broger$',
+    ])('"matches" on a payee ignores case for %s', async value => {
+      const account = await db.insertAccount({ name: 'bank' });
+      for (const name of ['Kroger', 'Corner Shop']) {
+        const payee = await db.insertPayee({ name });
+        await db.insertTransaction({
+          id: name,
+          date: '2026-01-01',
+          account,
+          payee,
+          amount: 100,
+        });
+      }
+
+      const transactions = await getMatchingTransactions([
+        { field: 'payee', op: 'matches', value },
+      ]);
+      expect(transactions.map(t => t.id)).toEqual(['Kroger']);
+    });
+
+    test('"matches" on an imported payee compares the name as written', async () => {
+      const account = await db.insertAccount({ name: 'bank' });
+      await db.insertTransaction({
+        id: '1',
+        date: '2026-01-01',
+        account,
+        imported_payee: 'İSTANBUL',
+        amount: 100,
+      });
+
+      const transactions = await getMatchingTransactions([
+        { field: 'imported_payee', op: 'matches', value: '^İstanbul$' },
+      ]);
+      expect(transactions.map(t => t.id)).toEqual(['1']);
+    });
+
+    test.each(['account', 'category'])(
+      '"matches" on %s ignores case',
+      async field => {
+        const group = await db.insertCategoryGroup({ name: 'group' });
+        for (const name of ['Kroger', 'Corner Shop']) {
+          await db.insertTransaction({
+            id: name,
+            date: '2026-01-01',
+            account: await db.insertAccount({ name }),
+            category: await db.insertCategory({ name, cat_group: group }),
+            amount: 100,
+          });
+        }
+
+        const transactions = await getMatchingTransactions([
+          { field, op: 'matches', value: '^KROGER$' },
+        ]);
+        expect(transactions.map(t => t.id)).toEqual(['Kroger']);
       },
     );
 

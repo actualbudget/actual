@@ -171,7 +171,7 @@ export function filterCategoriesByConditions<
         return true;
       }
       try {
-        return new RegExp(condition.value).test(textValue ?? '');
+        return new RegExp(condition.value, 'i').test(textValue ?? '');
       } catch {
         return false;
       }

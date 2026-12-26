@@ -6,7 +6,7 @@ import { getDataDir, readFile, removeFile } from '#platform/server/fs';
 import { logger } from '#platform/server/log';
 
 import { normalise } from './normalise';
-import { regexp } from './regexp';
+import { iregexp, regexp } from './regexp';
 import type { FileStoreKind } from './storage/types';
 import type {
   Database,
@@ -205,6 +205,7 @@ export function openDatabase(pathOrBuffer: string | Buffer): Database {
   );
   db.function('UNICODE_LIKE', { deterministic: true }, unicodeLike);
   db.function('REGEXP', { deterministic: true }, regexp);
+  db.function('IREGEXP', { deterministic: true }, iregexp);
   db.function('NORMALISE', { deterministic: true }, normalise);
   return db as unknown as Database;
 }

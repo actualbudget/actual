@@ -155,7 +155,12 @@ export const CONDITION_TYPES = {
         );
       }
 
-      if (op === 'hasTags' || op === 'hasAnyTag' || op === 'hasNoneOfTags') {
+      if (
+        op === 'matches' ||
+        op === 'hasTags' ||
+        op === 'hasAnyTag' ||
+        op === 'hasNoneOfTags'
+      ) {
         return value;
       }
 
@@ -269,7 +274,7 @@ export class Condition {
       return false;
     }
 
-    if (typeof fieldValue === 'string') {
+    if (typeof fieldValue === 'string' && this.op !== 'matches') {
       fieldValue = fieldValue.toLowerCase();
     }
 
@@ -437,7 +442,7 @@ export class Condition {
           return false;
         }
         try {
-          return new RegExp(this.value).test(fieldValue);
+          return new RegExp(this.value, 'i').test(fieldValue);
         } catch (e) {
           logger.log('invalid regexp in matches condition', e);
           return false;
