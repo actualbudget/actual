@@ -17,6 +17,16 @@ This release makes the redesigned sidebar with account groups the default, adds 
 - Experimental: lock the iOS and Android apps with Face ID, a fingerprint or your device passcode
 - Experimental: goal templates now use [budget automations](./experimental/budget-automation.md) by default. Templates written in category notes are [moved over automatically](./experimental/budget-automation.md#automatic-migration) when you open your budget
 
+:::warning Update all your devices before changing your encryption key
+
+This only affects budgets that use [end-to-end encryption](./getting-started/sync.md#end-to-end-encryption).
+
+Encryption keys generated in this release protect your password more strongly, but Actual 26.12.0 and older can't open a budget that uses one. Before you turn on encryption or generate a new key, update Actual on all your devices, along with any scripts that use the API or CLI. Your other devices will need to download the budget again after the key changes.
+
+Existing keys keep working, so you don't need to do anything right away. Starting with 27.2.0, Actual will show a warning asking you to generate a new key if yours is an old one.
+
+:::
+
 **Docker Tag: 27.1.0**
 
 <!-- release-notes:auto-generated -->
