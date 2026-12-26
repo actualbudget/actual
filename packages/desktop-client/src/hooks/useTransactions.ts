@@ -107,6 +107,11 @@ export function useTransactions({
     transactionQueries.aql({ query, pageSize }),
   );
 
+  // Lists call this while scrolling, even during a refresh. Don't let it cancel
+  // the refresh, or the list keeps the outdated rows.
+  const fetchNextPage: typeof queryResult.fetchNextPage = options =>
+    queryResult.fetchNextPage({ ...options, cancelRefetch: false });
+
   const onSyncEvent = useEffectEvent((event: ServerEvents['sync-event']) => {
     if (event.type === 'applied') {
       const tables = event.tables;
@@ -163,6 +168,7 @@ export function useTransactions({
 
   return {
     ...queryResult,
+    fetchNextPage,
     transactions: flattenPages(queryResult.data),
     runningBalances,
   };

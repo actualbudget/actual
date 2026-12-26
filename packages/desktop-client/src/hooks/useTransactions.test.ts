@@ -1,6 +1,24 @@
+import {
+  clearServer,
+  initServer,
+  serverPush,
+} from '@actual-app/core/platform/client/connection';
+import { q } from '@actual-app/core/shared/query';
+import type { QueryState } from '@actual-app/core/shared/query';
 import type { TransactionEntity } from '@actual-app/core/types/models';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
-import { calculateRunningBalancesTopDown } from './useTransactions';
+import { resetTestProviders, TestProviders } from '#mocks';
+
+import {
+  calculateRunningBalancesTopDown,
+  useTransactions,
+} from './useTransactions';
+
+vi.mock(
+  '@actual-app/core/platform/client/connection',
+  () => import('#mocks/connection'),
+);
 
 function tx(id: string, amount: number, parent_id?: string) {
   return { id, amount, parent_id } as TransactionEntity;
@@ -36,5 +54,94 @@ describe('calculateRunningBalancesTopDown', () => {
     );
 
     expect(Object.fromEntries(balances)).toEqual({ p: 70, o: 100 });
+  });
+});
+
+describe('useTransactions refreshing after a sync event', () => {
+  const query = q('transactions').select('*');
+  const PAGE_SIZE = 2;
+
+  let rows: TransactionEntity[];
+  let isHoldingReplies: boolean;
+  let heldReplies: Array<() => void>;
+
+  function setRows(...ids: string[]) {
+    rows = ids.map(id => tx(id, 100));
+  }
+
+  // Replies carry the rows as they were when the query ran, like the real
+  // backend, even when they are delivered after a later write.
+  async function runQuery({ offset, limit }: QueryState) {
+    const start = offset ?? 0;
+    const data = rows.slice(start, start + (limit ?? rows.length));
+    if (isHoldingReplies) {
+      await new Promise<void>(resolve => heldReplies.push(resolve));
+    }
+    return { data, dependencies: ['transactions'] };
+  }
+
+  function releaseReplies() {
+    isHoldingReplies = false;
+    heldReplies.forEach(release => release());
+    heldReplies = [];
+  }
+
+  function pushTransactionsChanged() {
+    serverPush('sync-event', { type: 'applied', tables: ['transactions'] });
+  }
+
+  function renderTransactions() {
+    return renderHook(
+      () => useTransactions({ query, options: { pageSize: PAGE_SIZE } }),
+      { wrapper: TestProviders },
+    );
+  }
+
+  type Rendered = ReturnType<typeof renderTransactions>['result'];
+
+  function getIds(result: Rendered) {
+    return result.current.transactions.map(t => t.id);
+  }
+
+  beforeEach(() => {
+    resetTestProviders();
+    isHoldingReplies = false;
+    heldReplies = [];
+    initServer({ query: runQuery });
+  });
+
+  afterEach(async () => {
+    await clearServer();
+  });
+
+  it('shows a new transaction when more are requested during the refresh', async () => {
+    setRows('old');
+    const { result } = renderTransactions();
+    await waitFor(() => expect(getIds(result)).toEqual(['old']));
+
+    setRows('new', 'old');
+    isHoldingReplies = true;
+    pushTransactionsChanged();
+    await waitFor(() => expect(heldReplies).toHaveLength(1));
+
+    await act(async () => {
+      void result.current.fetchNextPage();
+      releaseReplies();
+    });
+
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(getIds(result)).toEqual(['new', 'old']);
+  });
+
+  it('still loads the next page when nothing is refreshing', async () => {
+    setRows('a', 'b', 'c');
+    const { result } = renderTransactions();
+    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b']));
+
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+
+    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b', 'c']));
   });
 });
