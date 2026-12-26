@@ -298,7 +298,7 @@ describe('login methods with header authentication configured', () => {
     ]);
   });
 
-  it('should list header first when OpenID is the stored active method', async () => {
+  it('should not list header when OpenID is the stored active method', async () => {
     configureHeader();
     await bootstrapPassword('testpassword');
     insertAuthRow('openid', 1);
@@ -309,9 +309,8 @@ describe('login methods with header authentication configured', () => {
     const res = await request(app).get('/login-methods');
 
     expect(res.body.methods.map(m => [m.method, m.active])).toEqual([
-      ['header', 1],
       ['password', 0],
-      ['openid', 0],
+      ['openid', 1],
     ]);
   });
 

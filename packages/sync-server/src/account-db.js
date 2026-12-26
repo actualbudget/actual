@@ -45,7 +45,13 @@ export function listLoginMethods() {
   // uses it regardless of the stored rows. List it as the active method so the
   // login page tries it first instead of showing the password form. The stored
   // rows stay listed, inactive, so the password fallback keeps working.
-  if (methods.length > 0 && !isEnforced && isHeaderLoginConfigured()) {
+  // A server whose active method is OpenID is left as it is: the client reads
+  // multiuser mode from OpenID being the active method.
+  if (
+    methods.length > 0 &&
+    getActiveLoginMethod() !== 'openid' &&
+    isHeaderLoginConfigured()
+  ) {
     return [
       { method: 'header', active: 1, displayName: 'Header' },
       ...methods
