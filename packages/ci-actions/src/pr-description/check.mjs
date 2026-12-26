@@ -3,6 +3,7 @@
 // (scripts/agent-hooks/pr-description.sh), so it must stay dependency-free.
 
 export const MAX_WORDS = 150;
+export const TEMPLATE_INTRODUCED = '2026-11-25T08:23:40Z';
 
 export const BOT_BOUNDARY_MARKER = '<!--- actual-bot-sections --->';
 const REQUIRED_SECTIONS = [
@@ -11,7 +12,6 @@ const REQUIRED_SECTIONS = [
   'Related issue(s)',
   'Testing',
   'Proof',
-  'Checklist',
 ];
 // App code is any source file under packages/ that isn't in a tooling package,
 // a test or build config. Changes to it must come with proof. The package list
@@ -41,16 +41,21 @@ function countWords(text) {
 
 /**
  * @param {string} body PR description
- * @param {{ isAgent?: boolean, changedFiles?: string[] }} [options]
+ * @param {{ isAgent?: boolean, changedFiles?: string[], createdAt?: string }} [options]
  *   `isAgent` checks a description an AI agent is about to submit: the
  *   human-only parts must still be blank. Otherwise it is the description on
- *   the PR itself.
+ *   the PR itself. `createdAt` is when the PR was opened: one opened before
+ *   the current template is not checked.
  * @returns {string[]} problems found; empty when the description is valid
  */
 export function checkPrDescription(
   body,
-  { isAgent = false, changedFiles = [] } = {},
+  { isAgent = false, changedFiles = [], createdAt } = {},
 ) {
+  if (createdAt && Date.parse(createdAt) < Date.parse(TEMPLATE_INTRODUCED)) {
+    return [];
+  }
+
   // Drop bot-appended sections and template placeholder comments, including
   // an unterminated one: GitHub hides everything after it as well.
   const text = body
@@ -105,11 +110,6 @@ export function checkPrDescription(
     if (humanSummary) {
       errors.push(
         'Leave the "Human Summary" section empty: the human author writes it in their own words.',
-      );
-    }
-    if (/\[x\]/i.test(section('Checklist'))) {
-      errors.push(
-        'Leave every "Checklist" box unchecked: the human author ticks them.',
       );
     }
   } else if (!humanSummary || humanSummary.length < 10) {

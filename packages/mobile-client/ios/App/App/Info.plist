@@ -6,6 +6,26 @@
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>Actual Budget</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<!-- Files offered to "Open in Actual" (Files, Mail, etc.). They reach
+		     the web app as a file URL; see useMobileAppUrlOpen. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Bank files and budget exports</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.actualbudget.ofx</string>
+				<string>org.actualbudget.qfx</string>
+				<string>public.comma-separated-values-text</string>
+				<string>public.zip-archive</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -35,8 +55,101 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Without this, iOS refuses a server certificate the user chose to
+	     trust in the app (see ServerCertificatePlugin) whenever the server
+	     is reached by a domain name. It applies to the web view only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
+	<!-- Opened files are copied into the app instead of being read where they
+	     are, so the web app can read them without asking for access. -->
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID is used to unlock the app when you turn on the app lock.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Your location is used to suggest nearby payees when you add a transaction.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is used to suggest nearby payees when you add a transaction.</string>
+	<!-- Without this key iOS never asks for local network access, so a sync
+	     server on the local network cannot be reached at all. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Actual connects to a sync server on your local network to sync your budget.</string>
+	<!-- iOS has no types of its own for OFX and QFX files. -->
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.actualbudget.ofx</string>
+			<key>UTTypeDescription</key>
+			<string>Open Financial Exchange file</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ofx</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-ofx</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.actualbudget.qfx</string>
+			<key>UTTypeDescription</key>
+			<string>Quicken Financial Exchange file</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>qfx</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.intu.qfx</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>actualbudget://shortcut/transactions/new</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Add Transaction</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>plus</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>actualbudget://shortcut/accounts</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Accounts</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>creditcard</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>actualbudget://shortcut/reports</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Reports</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>chart.bar</string>
+		</dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

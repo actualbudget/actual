@@ -382,6 +382,10 @@ export default defineConfig(async ({ mode, command }) => {
         ? undefined
         : VitePWA({
             registerType: 'prompt',
+            // The manifest lives in public/site.webmanifest and index.html
+            // links it. Without this the plugin emits a placeholder
+            // manifest.webmanifest and links that instead.
+            manifest: false,
             // TODO:  The plugin worker build is currently disabled due to issues with offline support. Fix this
             // strategies: 'injectManifest',
             // srcDir: 'service-worker',
@@ -413,6 +417,9 @@ export default defineConfig(async ({ mode, command }) => {
               navigateFallback: '/index.html',
               maximumFileSizeToCacheInBytes: 10 * 1024 * 1024, // 10MB
               navigateFallbackDenylist: [
+                // Lets the app load itself from the server instead of the
+                // cache. See src/util/reloadFromServer.ts.
+                /^\/\?reload-from-server$/,
                 /^\/account\/.*$/,
                 /^\/admin\/.*$/,
                 /^\/secret\/.*$/,

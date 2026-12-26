@@ -15,15 +15,18 @@ import { View } from '@actual-app/components/view';
 import type { AccountGroupEntity } from '@actual-app/core/types/models';
 import { css, cx } from '@emotion/css';
 
+import { useAccountGroups } from '#hooks/useAccountGroups';
+
 import { Autocomplete } from './Autocomplete';
 
 export const NEW_ACCOUNT_GROUP_ID = 'new';
 
 type AccountGroupAutocompleteItem = Pick<AccountGroupEntity, 'id' | 'name'>;
 
-function filterGroupSuggestions(
+export function filterGroupSuggestions(
   suggestions: AccountGroupAutocompleteItem[],
   value: string,
+  allowCreate: boolean,
 ): AccountGroupAutocompleteItem[] {
   const trimmed = value.trim().toLowerCase();
   const matches = suggestions.filter(suggestion =>
@@ -32,7 +35,7 @@ function filterGroupSuggestions(
   const hasExactMatch = matches.some(
     suggestion => suggestion.name.toLowerCase() === trimmed,
   );
-  if (trimmed === '' || hasExactMatch) {
+  if (!allowCreate || trimmed === '' || hasExactMatch) {
     return matches;
   }
   return [...matches, { id: NEW_ACCOUNT_GROUP_ID, name: value.trim() }];
@@ -82,14 +85,11 @@ function AccountGroupList({
   );
 }
 
-type AccountGroupAutocompleteProps = Omit<
-  Extract<
-    ComponentProps<typeof Autocomplete<AccountGroupAutocompleteItem>>,
-    { type?: 'single' | never }
-  >,
-  'suggestions' | 'renderItems'
+type AccountGroupAutocompleteProps = ComponentProps<
+  typeof Autocomplete<AccountGroupAutocompleteItem>
 > & {
-  groups: AccountGroupAutocompleteItem[];
+  groups?: AccountGroupAutocompleteItem[];
+  allowCreate?: boolean;
   renderAccountGroupItem?: (
     props: ComponentPropsWithoutRef<typeof AccountGroupItem>,
   ) => ReactElement<typeof AccountGroupItem>;
@@ -97,17 +97,23 @@ type AccountGroupAutocompleteProps = Omit<
 
 export function AccountGroupAutocomplete({
   groups,
+  allowCreate = true,
   embedded,
   renderAccountGroupItem,
   ...props
 }: AccountGroupAutocompleteProps) {
+  const { data: defaultGroups = [] } = useAccountGroups();
+
   return (
     <Autocomplete
       strict
       highlightFirst
       embedded={embedded}
-      suggestions={groups}
-      filterSuggestions={filterGroupSuggestions}
+      {...props}
+      suggestions={groups ?? defaultGroups}
+      filterSuggestions={(suggestions, value) =>
+        filterGroupSuggestions(suggestions, value, allowCreate)
+      }
       renderItems={(items, getItemProps, highlightedIndex) => (
         <AccountGroupList
           items={items}
@@ -117,7 +123,6 @@ export function AccountGroupAutocomplete({
           renderAccountGroupItem={renderAccountGroupItem}
         />
       )}
-      {...props}
     />
   );
 }

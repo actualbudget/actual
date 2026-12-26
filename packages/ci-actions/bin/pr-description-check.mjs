@@ -12,6 +12,7 @@ const errors = checkPrDescription(
   {
     isAgent,
     changedFiles: (process.env.CHANGED_FILES ?? '').split('\n').filter(Boolean),
+    createdAt: process.env.PR_CREATED_AT,
   },
 );
 

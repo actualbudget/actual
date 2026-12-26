@@ -2,6 +2,7 @@
 import React, {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { Card } from '@actual-app/components/card';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import { SvgLogo } from '@actual-app/components/icons/logo';
 import {
@@ -86,7 +88,6 @@ export function BudgetPage() {
   const [budgetTypePref] = useSyncedPref('budgetType');
   const budgetType = isBudgetType(budgetTypePref) ? budgetTypePref : 'envelope';
   const goalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const goalTemplatesUIEnabled = useFeatureFlag('goalTemplatesUIEnabled');
   const spreadsheet = useSpreadsheet();
 
   const currMonth = monthUtils.currentMonth();
@@ -133,8 +134,8 @@ export function BudgetPage() {
   }, [budgetType, startMonth, spreadsheet, loadedBounds, setStartMonthPref]);
 
   const onBudgetAction = useCallback(
-    async (month, type, args) => {
-      applyBudgetAction.mutate({ month, type, args });
+    async (month, type, args, undoMessage?: string) => {
+      applyBudgetAction.mutate({ month, type, args, undoMessage });
     },
     [applyBudgetAction],
   );
@@ -409,7 +410,6 @@ export function BudgetPage() {
       const category = categories.find(c => c.id === id);
       const canEditAutomations =
         goalTemplatesEnabled &&
-        goalTemplatesUIEnabled &&
         !(category.is_income && budgetType !== 'tracking');
       dispatch(
         pushModal({
@@ -443,7 +443,6 @@ export function BudgetPage() {
       categories,
       dispatch,
       goalTemplatesEnabled,
-      goalTemplatesUIEnabled,
       onDeleteCategory,
       onOpenCategoryNotesModal,
       onSaveCategory,
@@ -540,6 +539,11 @@ export function BudgetPage() {
       padding={0}
       header={
         <MobilePageHeader
+          style={{
+            // Reserve equal space for the menu and Today so the month stays centred.
+            display: 'grid',
+            gridTemplateColumns: '56px minmax(0, 1fr) 56px',
+          }}
           title={
             <MonthSelector
               month={startMonth}
@@ -968,6 +972,8 @@ function MonthSelector({
 }) {
   const locale = useLocale();
   const { t } = useTranslation();
+  const { width } = useResponsive();
+  const monthDescriptionId = useId();
   const prevEnabled = month > monthBounds.start;
   const nextEnabled = month < monthBounds.end;
 
@@ -996,7 +1002,9 @@ function MonthSelector({
       </Button>
       <Button
         variant="bare"
+        aria-describedby={monthDescriptionId}
         style={{
+          flexShrink: 1,
           textAlign: 'center',
           fontSize: 16,
           fontWeight: 500,
@@ -1007,9 +1015,16 @@ function MonthSelector({
         data-month={month}
       >
         <Text style={styles.underlinedText}>
-          {monthUtils.format(month, "MMMM ''yy", locale)}
+          {monthUtils.format(
+            month,
+            width < 340 ? "MMM ''yy" : "MMMM ''yy",
+            locale,
+          )}
         </Text>
       </Button>
+      <span hidden id={monthDescriptionId}>
+        {monthUtils.format(month, 'MMMM yyyy', locale)}
+      </span>
       <Button
         aria-label={t('Next month')}
         variant="bare"

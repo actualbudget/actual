@@ -11,10 +11,12 @@ import { View } from '@actual-app/components/view';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
 
 import { Value } from '#components/rules/Value';
+import { isInsideAutocompleteModal } from '#util/popoverSelectors';
 import { friendlyOp, mapField } from '#util/rule';
 
 import { FilterEditor } from './FiltersMenu';
 import { subfieldFromFilter } from './subfieldFromFilter';
+import { useCloseOnClickOutsidePopovers } from './useCloseOnClickOutsidePopovers';
 
 let isDatepickerClick = false;
 
@@ -44,6 +46,8 @@ export function FilterExpression<T extends RuleConditionEntity>({
   const triggerRef = useRef(null);
 
   const field = subfieldFromFilter({ field: originalField, value });
+
+  useCloseOnClickOutsidePopovers(editing, () => setEditing(false), triggerRef);
 
   return (
     <View
@@ -133,9 +137,7 @@ export function FilterExpression<T extends RuleConditionEntity>({
 
           if (
             element instanceof HTMLElement &&
-            (element.closest('[data-testid="account-autocomplete-modal"]') ||
-              element.closest('[data-testid="payee-autocomplete-modal"]') ||
-              element.closest('[data-testid="category-autocomplete-modal"]'))
+            isInsideAutocompleteModal(element)
           ) {
             return false;
           }

@@ -2,11 +2,12 @@ import { converter, formatHex, parse, wcagContrast } from './color';
 import {
   accentSurfaceTokens,
   deriveAccent,
+  deriveStatus,
   nearestWithContrast,
   pickContrast,
   textContrast,
 } from './derive';
-import type { DerivedAccentToken } from './derive';
+import type { DerivedAccentToken, StatusPart } from './derive';
 import type { ThemeName, TokenDefinition, TokenValue } from './types';
 
 type Palette = Record<string, string>;
@@ -19,7 +20,10 @@ type Context = {
   colors: Colors;
   palette: Palette;
   path: string[];
+  override?: TokenOverride;
 };
+
+export type TokenOverride = (name: string) => ResolvedColor | null | undefined;
 
 const toRgb = converter('rgb');
 
@@ -129,6 +133,20 @@ function resolveDerived(
   return resolveCss(accentSet[token], context);
 }
 
+function resolveStatus(
+  statusName: string,
+  part: StatusPart,
+  context: Context,
+): ResolvedColor {
+  const input = (name: string) => toHex(resolveName(name, context));
+  const statusSet = deriveStatus(input(statusName), {
+    surface: input(accentSurfaceTokens.surface),
+    page: input(accentSurfaceTokens.page),
+    mobilePage: input(accentSurfaceTokens.mobilePage),
+  });
+  return resolveCss(statusSet[part], context);
+}
+
 function resolveAccentTextOn(
   surfaceName: string,
   contrast: number,
@@ -158,7 +176,10 @@ function resolveContrastOn(
 export function isComputedValue(value: TokenValue) {
   return (
     typeof value === 'object' &&
-    ('derive' in value || 'accentTextOn' in value || 'contrastOn' in value)
+    ('derive' in value ||
+      'accentTextOn' in value ||
+      'contrastOn' in value ||
+      'statusOf' in value)
   );
 }
 
@@ -179,6 +200,9 @@ function resolveValue(value: TokenValue, context: Context): ResolvedColor {
   if ('contrastOn' in value) {
     return resolveContrastOn(value.contrastOn, value.over, context);
   }
+  if ('statusOf' in value) {
+    return resolveStatus(value.statusOf, value.part, context);
+  }
   if ('ref' in value) {
     return resolveName(value.ref, context);
   }
@@ -186,13 +210,17 @@ function resolveValue(value: TokenValue, context: Context): ResolvedColor {
 }
 
 function resolveName(name: string, context: Context): ResolvedColor {
-  if (!(name in context.colors)) {
+  if (!Object.hasOwn(context.colors, name)) {
     throw new Error(`unknown token "${name}"`);
   }
   if (context.path.includes(name)) {
     throw new Error(
       `circular reference: ${[...context.path, name].join(' -> ')}`,
     );
+  }
+  const overridden = context.override?.(name);
+  if (overridden != null) {
+    return overridden;
   }
   const definition = context.colors[name];
   const value =
@@ -209,8 +237,9 @@ export function resolveToken(
   theme: ThemeName,
   colors: Colors,
   palette: Palette,
+  override?: TokenOverride,
 ) {
-  return resolveName(name, { theme, colors, palette, path: [] });
+  return resolveName(name, { theme, colors, palette, path: [], override });
 }
 
 export function composite(

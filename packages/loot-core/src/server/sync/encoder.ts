@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import {
   create,
   EncryptedDataSchema,
@@ -18,7 +17,7 @@ import * as prefs from '#server/prefs';
 
 import type { Message } from './index';
 
-function coerceBuffer(value) {
+function coerceBuffer(value: Uint8Array) {
   // The web encryption APIs give us back raw Uint8Array... but our
   // encryption code assumes we can work with it as a buffer. This is
   // a leaky abstraction and ideally the our abstraction over the web
@@ -62,7 +61,7 @@ export async function encode(
         result = await encryption.encrypt(binaryMsg, encryptKeyId);
       } catch (e) {
         throw new SyncError('encrypt-failure', {
-          isMissingKey: e.message === 'missing-key',
+          isMissingKey: e instanceof Error && e.message === 'missing-key',
         });
       }
 
@@ -99,7 +98,7 @@ export async function decode(
 
   const responsePb = fromBinary(SyncResponseSchema, data);
   const merkle = JSON.parse(responsePb.merkle);
-  const messages = [];
+  const messages: Message[] = [];
 
   for (const envelopePb of responsePb.messages) {
     let msg;
@@ -112,13 +111,13 @@ export async function decode(
         decrypted = await encryption.decrypt(coerceBuffer(binary.data), {
           keyId: encryptKeyId,
           algorithm: 'aes-256-gcm',
-          iv: coerceBuffer(binary.iv),
-          authTag: coerceBuffer(binary.authTag),
+          iv: coerceBuffer(binary.iv).toString('base64'),
+          authTag: coerceBuffer(binary.authTag).toString('base64'),
         });
       } catch (e) {
         logger.log(e);
         throw new SyncError('decrypt-failure', {
-          isMissingKey: e.message === 'missing-key',
+          isMissingKey: e instanceof Error && e.message === 'missing-key',
         });
       }
 
@@ -127,8 +126,13 @@ export async function decode(
       msg = fromBinary(MessageSchema, envelopePb.content);
     }
 
+    const timestamp = Timestamp.parse(envelopePb.timestamp);
+    if (!timestamp) {
+      throw new Timestamp.InvalidError(envelopePb.timestamp);
+    }
+
     messages.push({
-      timestamp: Timestamp.parse(envelopePb.timestamp),
+      timestamp,
       dataset: msg.dataset,
       row: msg.row,
       column: msg.column,

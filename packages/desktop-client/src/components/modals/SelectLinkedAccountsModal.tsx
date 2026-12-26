@@ -12,7 +12,11 @@ import { spacing } from '@actual-app/components/tokens';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import { currentDay, subDays } from '@actual-app/core/shared/months';
-import { amountToInteger, MAX_SAFE_NUMBER } from '@actual-app/core/shared/util';
+import {
+  amountToInteger,
+  integerToAmount,
+  MAX_SAFE_NUMBER,
+} from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
@@ -36,6 +40,7 @@ import { Autocomplete } from '#components/autocomplete/Autocomplete';
 import type { AutocompleteItem } from '#components/autocomplete/Autocomplete';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
@@ -97,6 +102,38 @@ export function getSelectableAccountOptions({
 
   options.push(addOnBudgetAccountOption, addOffBudgetAccountOption);
   return options;
+}
+
+/**
+ * Whether a row would only link a SimpleFIN account to the external account it
+ * is already linked to. That changes nothing, but linking still syncs the
+ * account, one request per account, so adding one SimpleFIN account used to
+ * sync every linked account (#4779). Rows with custom starting settings are
+ * still linked, and so are accounts whose last sync did not succeed: the
+ * server clears the status whenever it sets a SimpleFIN link and records the
+ * error if that link's sync fails, so a failed link (including after
+ * unlinking or moving the account) can be retried. Other providers are always linked again: re-linking a
+ * GoCardless account, for example, moves it to the new requisition.
+ */
+export function isUnchangedSimpleFinLink({
+  syncSource,
+  localAccount,
+  externalAccountId,
+  hasCustomStartingSettings,
+}: {
+  syncSource: SelectLinkedAccountsModalProps['syncSource'];
+  localAccount: AccountEntity | undefined;
+  externalAccountId: string;
+  hasCustomStartingSettings: boolean;
+}): boolean {
+  return (
+    syncSource === 'simpleFin' &&
+    !hasCustomStartingSettings &&
+    localAccount != null &&
+    localAccount.account_sync_source === 'simpleFin' &&
+    localAccount.account_id === externalAccountId &&
+    localAccount.bank_sync_status === 'ok'
+  );
 }
 
 /**
@@ -307,6 +344,21 @@ export function SelectLinkedAccountsModal({
         // Skip linking accounts that were previously linked with
         // a different bank.
         if (externalAccountIndex === -1) {
+          return;
+        }
+
+        // Skip SimpleFIN accounts that are already linked to this account
+        if (
+          isUnchangedSimpleFinLink({
+            syncSource: propsWithSortedExternalAccounts.syncSource,
+            localAccount: localAccounts.find(
+              acc => acc.id === chosenLocalAccountId,
+            ),
+            externalAccountId: chosenExternalAccountId,
+            hasCustomStartingSettings:
+              customStartingDates[chosenExternalAccountId] != null,
+          })
+        ) {
           return;
         }
 
@@ -956,6 +1008,10 @@ function StartingOptionsFields({
   layout,
 }: StartingOptionsFieldsProps) {
   const zeroSign = externalBalance != null && externalBalance < 0 ? '-' : '+';
+  const setAmount = (amount: IntegerAmount) =>
+    onSetCustomStartingDate(accountId, { ...customStartingDate, amount });
+  const setCalculatorAmount = (amount: number) =>
+    setAmount(amountToInteger(amount));
 
   if (layout === 'inline') {
     return (
@@ -979,12 +1035,7 @@ function StartingOptionsFields({
           <AmountInput
             value={customStartingDate.amount ?? 0}
             zeroSign={zeroSign}
-            onUpdate={amount =>
-              onSetCustomStartingDate(accountId, {
-                ...customStartingDate,
-                amount,
-              })
-            }
+            onUpdate={setAmount}
             style={{ width: '100%' }}
           />
         </Field>
@@ -1034,15 +1085,13 @@ function StartingOptionsFields({
           >
             <Trans>Balance on that date:</Trans>
           </Text>
-          <AmountInput
-            value={customStartingDate.amount ?? 0}
-            zeroSign={zeroSign}
-            onUpdate={amount =>
-              onSetCustomStartingDate(accountId, {
-                ...customStartingDate,
-                amount,
-              })
-            }
+          <CalculatorAmountInput
+            variant="signed"
+            negate={zeroSign === '-'}
+            value={integerToAmount(customStartingDate.amount ?? 0)}
+            onChange={setCalculatorAmount}
+            // Applying an unchanged 0 is still a chosen starting balance
+            onEnter={setCalculatorAmount}
             style={{ width: '100%' }}
           />
         </View>

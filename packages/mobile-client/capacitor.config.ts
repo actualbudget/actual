@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const baseConfig: CapacitorConfig = {
   appId: 'org.actualbudget',
-  appName: 'Actual Budget',
+  appName: 'Actual',
   // Staged from the web build by `bin/stage-www.mjs` (run by the sync
   // scripts), which leaves out files the native apps do not need.
   webDir: 'www',

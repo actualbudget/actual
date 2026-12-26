@@ -1,5 +1,4 @@
-// @ts-strict-ignore
-import React, { createContext } from 'react';
+import React, { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 
 import * as monthUtils from '@actual-app/core/shared/months';
@@ -11,7 +10,7 @@ export type MonthBounds = {
 
 export function getValidMonthBounds(
   bounds: MonthBounds,
-  startMonth: undefined | string,
+  startMonth: string,
   endMonth: string,
 ) {
   return {
@@ -35,10 +34,18 @@ type MonthsContextProps = {
   type: string;
 };
 
-export const MonthsContext = createContext<MonthsContextProps>(null);
+export const MonthsContext = createContext<MonthsContextProps | null>(null);
+
+export function useMonths() {
+  const context = useContext(MonthsContext);
+  if (!context) {
+    throw new Error('useMonths must be used within a MonthsProvider');
+  }
+  return context;
+}
 
 type MonthsProviderProps = {
-  startMonth: string | undefined;
+  startMonth: string;
   numMonths: number;
   monthBounds: MonthBounds;
   type: string;

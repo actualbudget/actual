@@ -50,7 +50,7 @@ export { resetSync } from './reset';
 export { repairSync } from './repair';
 
 const FULL_SYNC_DELAY = 1000;
-let SYNCING_MODE = 'enabled';
+let SYNCING_MODE: SyncingMode = 'enabled';
 type SyncingMode = 'enabled' | 'offline' | 'disabled' | 'import';
 
 export function setSyncingMode(mode: SyncingMode) {
@@ -70,6 +70,10 @@ export function setSyncingMode(mode: SyncingMode) {
       break;
     default:
       throw new Error('setSyncingMode: invalid mode: ' + mode);
+  }
+  if (mode !== 'enabled') {
+    // Changes made from here on do not reach the server
+    inSyncGroupId = null;
   }
   return prevMode;
 }
@@ -229,8 +233,12 @@ function fetchAll(table: string, ids: string[]) {
   return results;
 }
 
-// TODO make this type stricter.
-type DataMap = Map<string, unknown>;
+// A database row that messages were applied to. The columns depend on the
+// table, so they have to be checked before they are used.
+export type DataRow = { id: string; [column: string]: unknown };
+
+// The affected rows by table name, and then by row id
+export type DataMap = Map<string, Map<string, DataRow>>;
 
 function fetchData(idsPerTable: Record<string, string[]>): DataMap {
   const data: DataMap = new Map();
@@ -875,6 +883,24 @@ type FullSyncResult =
 
 let runningFullSync: Promise<FullSyncResult> | null = null;
 let isFullSyncStopped = false;
+
+// The sync group that the latest full sync of the open budget matched on the
+// server, if it did. Other code emits `sync` success events after local work,
+// so those say nothing about the server. Keeping the group, not just a flag,
+// makes a sync reset (which changes the group) invalidate it by itself.
+let inSyncGroupId: string | null = null;
+export function getIsInSyncWithServer(): boolean {
+  return (
+    // A sync still running when the mode changed could set the group again
+    SYNCING_MODE === 'enabled' &&
+    inSyncGroupId !== null &&
+    inSyncGroupId === prefs.getPrefs()?.groupId
+  );
+}
+// The group the running full sync matched on the server. It stays empty when
+// the sync ends early: syncing is off or offline, or the file was closed or
+// its sync reset while waiting for the server.
+let syncedUpGroupId: string | null = null;
 export function fullSync(): Promise<FullSyncResult> {
   if (isFullSyncStopped) {
     return Promise.resolve({ messages: [] });
@@ -889,8 +915,11 @@ export function fullSync(): Promise<FullSyncResult> {
 // the budget can be closed.
 export async function stopFullSync(): Promise<void> {
   isFullSyncStopped = true;
+  inSyncGroupId = null;
   clearFullSyncTimeout();
   await Promise.allSettled([runningFullSync]);
+  // The running sync can set the flag after the stop began
+  inSyncGroupId = null;
   await flushRunningMutators();
 }
 
@@ -900,11 +929,13 @@ export function resumeFullSync(): void {
 
 async function runFullSync(): Promise<FullSyncResult> {
   app.events.emit('sync', { type: 'start' });
+  syncedUpGroupId = null;
   let messages;
 
   try {
     messages = await _fullSync(null, 0, null);
   } catch (e) {
+    inSyncGroupId = null;
     logger.log(e);
 
     if (e instanceof SyncError) {
@@ -937,6 +968,8 @@ async function runFullSync(): Promise<FullSyncResult> {
           subtype: 'clock-drift',
           meta: e.meta,
         });
+      } else if (e.reason === 'file-not-found') {
+        app.events.emit('sync', { type: 'error', subtype: 'file-not-found' });
       } else {
         app.events.emit('sync', { type: 'error', meta: e.meta });
       }
@@ -962,6 +995,8 @@ async function runFullSync(): Promise<FullSyncResult> {
   }
 
   const tables = getTablesFromMessages(messages);
+
+  inSyncGroupId = syncedUpGroupId;
 
   app.events.emit('sync', {
     type: 'success',
@@ -991,6 +1026,13 @@ async function _fullSync(
     !currentId
   ) {
     return [];
+  }
+
+  // A budget that was never uploaded has no file on the server to sync
+  // with. Stopping here gives the same result on every server version, so
+  // the user is always offered to register the budget.
+  if (!cloudFileId) {
+    throw new SyncError('file-not-found');
   }
 
   // Snapshot the point at which we are currently syncing
@@ -1149,6 +1191,8 @@ async function _fullSync(
       ),
     );
   } else {
+    syncedUpGroupId = groupId ?? null;
+
     // All synced up, store the current time as a simple optimization for the next sync
     const requiresUpdate =
       getClock().timestamp.toString() !== lastSyncedTimestamp;

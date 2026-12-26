@@ -119,6 +119,112 @@ test.describe('Accounts', () => {
     await expect(transaction.balance).toHaveText('25.00');
   });
 
+  for (const { method, entries, expected } of [
+    {
+      method: 'Enter on a balanced split',
+      entries: ['35.00', '65.00'],
+      expected: ['100.00', '35.00', '65.00'],
+    },
+    {
+      method: 'Enter with a remainder',
+      entries: ['35.00', '40.00', '25.00'],
+      expected: ['100.00', '35.00', '40.00', '25.00'],
+    },
+    {
+      method: 'Distribute across empty splits',
+      entries: [],
+      expected: ['100.00', '50.00', '50.00'],
+    },
+    {
+      method: 'Distribute into an empty split',
+      entries: ['35.00'],
+      expected: ['100.00', '35.00', '65.00'],
+    },
+    {
+      method: 'Distribute across filled splits',
+      entries: ['10.00', '30.00'],
+      expected: ['100.00', '25.00', '75.00'],
+    },
+  ]) {
+    test(`saves an existing transaction split using ${method}`, async () => {
+      accountPage = await navigation.createAccount({
+        name: 'Split purchases',
+        offBudget: false,
+        balance: 0,
+      });
+      await accountPage.createSingleTransaction({ debit: '100.00' });
+
+      const { category } = accountPage.getNthTransaction(0);
+      await category.click();
+      await page.getByTestId('split-transaction-button').click();
+
+      const amounts = accountPage.transactionTableRow.getByTestId('debit');
+      for (const [index, amount] of entries.entries()) {
+        const cell = amounts.nth(index + 1);
+        await cell.click();
+        const input = cell.getByRole('textbox');
+        await input.fill(amount);
+        await input.press(method.startsWith('Distribute') ? 'Tab' : 'Enter');
+      }
+      if (method.startsWith('Distribute')) {
+        await page.getByTestId('distribute-split-button').click();
+      }
+      await expect
+        .poll(() =>
+          amounts.evaluateAll(cells =>
+            cells.map(cell => cell.getAttribute('title')),
+          ),
+        )
+        .toEqual(expected);
+
+      await waitForTransactionSaves(page);
+      await page.reload();
+      await expect(amounts).toHaveText(expected);
+    });
+  }
+
+  for (const action of ['Add Split', 'Distribute']) {
+    test(`preserves newer split edits after a delayed save reply with ${action}`, async () => {
+      accountPage = await navigation.createAccount({
+        name: 'Split purchases',
+        offBudget: false,
+        balance: 0,
+      });
+      await accountPage.createSingleTransaction({ debit: '100.00' });
+
+      const delayedSave = await delayNextTransactionSaveReply(page);
+      await accountPage.getNthTransaction(0).category.click();
+      await page.getByTestId('split-transaction-button').click();
+      const updates = await delayedSave.evaluate(gate => gate.updates);
+      expect(updates).toEqual([expect.objectContaining({ transfer_id: null })]);
+
+      const amounts = accountPage.transactionTableRow.getByTestId('debit');
+      if (action === 'Add Split') {
+        const firstSplitAmount = amounts.nth(1);
+        await firstSplitAmount.click();
+        const input = firstSplitAmount.getByRole('textbox');
+        await input.fill('35.00');
+        await input.press('Enter');
+        await expect(amounts).toHaveCount(3);
+      }
+      await page.getByRole('button', { name: action, exact: true }).click();
+
+      const expectedCount = action === 'Add Split' ? 4 : 3;
+      const expectedAmount = action === 'Add Split' ? '35.00' : '50.00';
+      await expect(amounts).toHaveCount(expectedCount);
+      await expect(amounts.nth(1)).toHaveAttribute('title', expectedAmount);
+
+      await waitForTransactionSaves(page);
+      await delayedSave.evaluate(gate => gate.release());
+
+      expect(await amounts.count()).toBe(expectedCount);
+      expect(await amounts.nth(1).getAttribute('title')).toBe(expectedAmount);
+      if (action === 'Distribute') {
+        expect(await amounts.nth(2).getAttribute('title')).toBe('50.00');
+      }
+    });
+  }
+
   test('shows the running balance when sorted by date oldest first', async () => {
     accountPage = await navigation.createAccount({
       name: 'Running balance',
@@ -225,7 +331,7 @@ test.describe('Accounts', () => {
       .getByTestId('cleared')
       .click();
 
-    await page.getByRole('button', { name: 'Reconcile' }).click();
+    await page.getByRole('button', { name: 'Reconcile', exact: true }).click();
     // The reconciliation amount is pre-filled with the cleared balance,
     // so submitting right away results in a zero difference.
     const reconcilePopover = page.locator('[data-popover]');
@@ -339,7 +445,7 @@ test.describe('Accounts', () => {
 
     async function importRows(rows: string[]) {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: 'Import' }).click();
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles({
         name: 'transactions.csv',
@@ -366,7 +472,7 @@ test.describe('Accounts', () => {
       ),
     );
 
-    await page.getByRole('button', { name: 'Reconcile' }).click();
+    await page.getByRole('button', { name: 'Reconcile', exact: true }).click();
     const reconcilePopover = page.locator('[data-popover]');
     await reconcilePopover.getByRole('textbox').waitFor();
     await reconcilePopover.getByRole('button', { name: 'Reconcile' }).click();
@@ -548,7 +654,9 @@ test.describe('Accounts', () => {
 
     async function importCsv(screenshot = false) {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/test.csv'));
@@ -572,7 +680,9 @@ test.describe('Accounts', () => {
 
     test('preserves QIF categories in preview and imported transactions', async () => {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/qif-categories.qif'));
@@ -599,7 +709,9 @@ test.describe('Accounts', () => {
       await importCsv(false);
 
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/test.csv'));
@@ -623,7 +735,9 @@ test.describe('Accounts', () => {
     test('imports a new transaction when an unchecked match has the same amount', async () => {
       async function openCsv(content: string) {
         const fileChooserPromise = page.waitForEvent('filechooser');
-        await accountPage.page.getByRole('button', { name: 'Import' }).click();
+        await accountPage.page
+          .getByRole('button', { name: 'Import', exact: true })
+          .click();
         const fileChooser = await fileChooserPromise;
         await fileChooser.setFiles({
           name: 'same-amount.csv',
@@ -671,7 +785,9 @@ test.describe('Accounts', () => {
 
     test('import notes checkbox is not shown for CSV files', async () => {
       const fileChooserPromise = page.waitForEvent('filechooser');
-      await accountPage.page.getByRole('button', { name: 'Import' }).click();
+      await accountPage.page
+        .getByRole('button', { name: 'Import', exact: true })
+        .click();
 
       const fileChooser = await fileChooserPromise;
       await fileChooser.setFiles(join(__dirname, 'data/test.csv'));
@@ -693,3 +809,52 @@ test.describe('Accounts', () => {
     });
   });
 });
+
+async function waitForTransactionSaves(page: Page) {
+  // Rows update optimistically. A no-op write waits behind the queued saves.
+  await page.evaluate(() =>
+    window.$send('transactions-batch-update', { updated: [] }),
+  );
+}
+
+async function delayNextTransactionSaveReply(page: Page) {
+  return page.evaluateHandle(async () => {
+    const worker = await window.Actual.getServerSocket();
+    if (!worker) {
+      throw new Error('The transaction register has no backend worker');
+    }
+
+    const { promise: replyReceived, resolve: holdReply } =
+      Promise.withResolvers<MessageEvent>();
+    const postMessage = worker.postMessage.bind(worker);
+    const onMessage = worker.onmessage?.bind(worker);
+
+    worker.postMessage = (...args: Parameters<Worker['postMessage']>) => {
+      const [request] = args;
+      if (request.name === 'transactions-batch-update') {
+        worker.postMessage = postMessage;
+        worker.onmessage = (event: MessageEvent) => {
+          if (event.data.type === 'reply' && event.data.id === request.id) {
+            holdReply(event);
+          } else {
+            onMessage?.(event);
+          }
+        };
+      }
+      postMessage(...args);
+    };
+
+    return {
+      updates: replyReceived.then(event => event.data.result.updated),
+      async release() {
+        const event = await replyReceived;
+        worker.onmessage = onMessage ?? null;
+        onMessage?.(event);
+        // Let the register's transition render before checking its rows.
+        await new Promise<void>(resolve =>
+          requestAnimationFrame(() => requestIdleCallback(() => resolve())),
+        );
+      },
+    };
+  });
+}

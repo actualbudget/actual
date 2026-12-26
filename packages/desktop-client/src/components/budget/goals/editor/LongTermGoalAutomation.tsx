@@ -7,7 +7,7 @@ import type { GoalTemplate } from '@actual-app/core/types/models/templates';
 import { updateTemplate } from '#components/budget/goals/actions';
 import type { Action } from '#components/budget/goals/actions';
 import { FormField, FormLabel } from '#components/forms';
-import { AmountInput } from '#components/util/AmountInput';
+import { AmountInputWithMobileCalculator } from '#components/util/AmountInputWithMobileCalculator';
 
 type LongTermGoalAutomationProps = {
   template: GoalTemplate;
@@ -25,7 +25,7 @@ export function LongTermGoalAutomation({
     <SpaceBetween align="center" gap={10} style={{ marginTop: 10 }}>
       <FormField style={{ flex: 1 }}>
         <FormLabel title={t('Target amount')} htmlFor="goal-amount-field" />
-        <AmountInput
+        <AmountInputWithMobileCalculator
           id="goal-amount-field"
           value={amount}
           sign="+"

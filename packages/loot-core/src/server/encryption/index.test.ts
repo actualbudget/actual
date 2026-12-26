@@ -1,3 +1,5 @@
+import { DEFAULT_KEY_DERIVATION } from './kdf';
+
 import * as encryption from '.';
 
 afterEach(() => encryption.unloadAllKeys());
@@ -8,10 +10,11 @@ describe('Encryption', () => {
       id: 'foo',
       password: 'mypassword',
       salt: 'salt',
+      kdf: DEFAULT_KEY_DERIVATION,
     });
     await encryption.loadKey(key);
 
-    const data = await encryption.encrypt('hello', 'foo');
+    const data = await encryption.encrypt(Buffer.from('hello'), 'foo');
 
     const output = await encryption.decrypt(data.value, data.meta);
     expect(output.toString()).toBe('hello');

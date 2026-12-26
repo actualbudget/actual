@@ -10,7 +10,9 @@ import { logger } from '#platform/server/log';
 import {
   BudgetInUseError,
   flushSqliteStorage,
+  forgetUnreachableSqliteFiles,
   hasMigratedSqliteFiles,
+  OpfsUnavailableError,
   StorageLostError,
   StorageMigrationError,
   StorageUnavailableError,
@@ -24,7 +26,7 @@ import { resetFormulaPreferencesCache } from '#server/formulas/bootstrap';
 import { handleBudgetImport } from '#server/importers';
 import type { ImportableBudgetType } from '#server/importers';
 import { app as mainApp } from '#server/main-app';
-import { mutator } from '#server/mutators';
+import { mutator, runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 import { getServer } from '#server/server-config';
 import * as sheet from '#server/sheet';
@@ -47,6 +49,7 @@ import {
 } from '#server/util/budget-name';
 import * as Platform from '#shared/platform';
 import type { Budget } from '#types/budget';
+import type { SyncedPrefs } from '#types/prefs';
 
 import {
   loadBackup as _loadBackup,
@@ -59,6 +62,21 @@ import {
 const DEMO_BUDGET_ID = '_demo-budget';
 const TEST_BUDGET_ID = '_test-budget';
 
+// The synced preferences a budget can be given as it is created. Any other
+// is set from inside the budget
+const INITIAL_SYNCED_PREFS = [
+  'budgetType',
+  'numberFormat',
+  'hideFraction',
+  'dateFormat',
+  'firstDayOfWeekIdx',
+] as const satisfies ReadonlyArray<keyof SyncedPrefs>;
+
+export type InitialSyncedPrefs = Pick<
+  SyncedPrefs,
+  (typeof INITIAL_SYNCED_PREFS)[number]
+>;
+
 export type BudgetFileHandlers = {
   'validate-budget-name': typeof handleValidateBudgetName;
   'unique-budget-name': typeof handleUniqueBudgetName;
@@ -66,6 +84,7 @@ export type BudgetFileHandlers = {
   'get-remote-files': typeof getRemoteFiles;
   'reset-budget-cache': typeof resetBudgetCache;
   'upload-budget': typeof uploadBudget;
+  'start-syncing-budget': typeof startSyncingBudget;
   'download-budget': typeof downloadBudget;
   'sync-budget': typeof syncBudget;
   'load-budget': typeof loadBudget;
@@ -90,6 +109,7 @@ app.method('get-budgets', getBudgets);
 app.method('get-remote-files', getRemoteFiles);
 app.method('reset-budget-cache', mutator(resetBudgetCache));
 app.method('upload-budget', uploadBudget);
+app.method('start-syncing-budget', startSyncingBudget);
 app.method('download-budget', downloadBudget);
 app.method('sync-budget', syncBudget);
 app.method('load-budget', loadBudget);
@@ -224,6 +244,39 @@ async function uploadBudget({ id }: { id?: Budget['id'] } = {}): Promise<{
     }
   }
 
+  return {};
+}
+
+// Puts the open budget, kept on this device until now, on the server and
+// starts syncing it
+async function startSyncingBudget(): Promise<{
+  error?: { reason: string; meta?: unknown };
+}> {
+  // What changes while the upload runs is not in the file that is uploaded.
+  // It is recorded from here on, and sent nowhere, for the first sync to send
+  const previousMode = setSyncingMode('offline');
+  try {
+    await cloudStorage.upload({ isStartingToSync: true });
+  } catch (e) {
+    // Still a budget of this device only, to be tried again: its choice to
+    // stay is lifted only once it has its place on the server
+    setSyncingMode(previousMode);
+    logger.log(e);
+    if (e.type === 'FileUploadError') {
+      return { error: e };
+    }
+    captureException(e);
+    return { error: { reason: 'internal' } };
+  }
+
+  // On the server the budget syncs whatever it was chosen to do before.
+  // The choice goes all the same, so as not to come back for a budget that
+  // loses its place there. Where that cannot be written, it is gone until
+  // the budget is opened again
+  await prefs.savePrefs({ isLocalOnly: false }).catch(captureException);
+
+  // Turns syncing on. A first sync that fails is tried again like any other
+  await syncBudget();
   return {};
 }
 
@@ -372,10 +425,37 @@ async function unloadBudget() {
 async function deleteBudget({
   id,
   cloudFileId,
+  shouldAbandonUnreachable = false,
 }: {
   id?: Budget['id'];
   cloudFileId?: Budget['cloudFileId'];
-}) {
+  // Go ahead although the browser keeps the local copy out of reach: it
+  // leaves this device's list, and its data stays where it cannot be seen
+  shouldAbandonUnreachable?: boolean;
+}): Promise<'ok' | 'fail' | 'opfs-unavailable'> {
+  // The local copy is looked at before anything goes. Where the browser
+  // keeps it out of reach nothing is deleted, on the server either, until
+  // the caller has agreed to give that copy up
+  let openError: unknown = null;
+  if (id) {
+    // opening and then closing the database is a hack to be able to delete
+    // the budget file if it hasn't been opened yet.  This needs a better
+    // way, but works for now.
+    try {
+      await db.openDatabase(id);
+      db.closeDatabase();
+    } catch (error) {
+      openError = error;
+    }
+  }
+  const isUnreachable = openError instanceof OpfsUnavailableError;
+  if (isUnreachable && !shouldAbandonUnreachable) {
+    return 'opfs-unavailable';
+  }
+  // A copy the browser lost cannot be opened either, and has nothing left
+  // to lose: its records go like any other's
+  const isLost = openError instanceof StorageLostError;
+
   // If it's a cloud file, you can delete it from the server by
   // passing its cloud id
   if (cloudFileId) {
@@ -386,13 +466,14 @@ async function deleteBudget({
 
   // If a local file exists, you can delete it by passing its local id
   if (id) {
-    // opening and then closing the database is a hack to be able to delete
-    // the budget file if it hasn't been opened yet.  This needs a better
-    // way, but works for now.
+    if (openError != null && !isUnreachable && !isLost) {
+      return 'fail';
+    }
     try {
-      await db.openDatabase(id);
-      db.closeDatabase();
       const budgetDir = fs.getBudgetDir(id);
+      if (isUnreachable) {
+        await forgetUnreachableSqliteFiles([fs.join(budgetDir, 'db.sqlite')]);
+      }
       await fs.removeDirRecursively(budgetDir);
     } catch {
       return 'fail';
@@ -435,6 +516,12 @@ async function duplicateBudget({
   ].forEach(item => {
     if (metadata[item]) delete metadata[item];
   });
+  // A copy that is asked to be synced is not kept on this device, whatever
+  // was chosen for the budget it is made from. One that is not asked to be
+  // stays as its original was
+  if (cloudSync) {
+    delete metadata.isLocalOnly;
+  }
 
   try {
     const newBudgetDir = fs.getBudgetDir(newId);
@@ -458,6 +545,13 @@ async function duplicateBudget({
         await fs.removeDirRecursively(newBudgetDir);
       }
     } catch {} // Ignore cleanup errors
+    // Passed on as it is, for the client to explain: the copy only wraps it
+    const unreachable = [error, error.cause].find(
+      candidate => candidate instanceof OpfsUnavailableError,
+    );
+    if (unreachable) {
+      throw unreachable;
+    }
     throw new Error(`Failed to duplicate budget file: ${error.message}`);
   }
 
@@ -485,17 +579,82 @@ async function duplicateBudget({
   return newId;
 }
 
+async function applyInitialSyncedPrefs(syncedPrefs: InitialSyncedPrefs = {}) {
+  const entries = INITIAL_SYNCED_PREFS.flatMap(id => {
+    const value = syncedPrefs[id];
+    if (typeof value !== 'string' || value === '') {
+      return [];
+    }
+    if (
+      id === 'budgetType' &&
+      !prefs.BUDGET_TYPES.some(budgetType => budgetType === value)
+    ) {
+      return [];
+    }
+    return [{ id, value }];
+  });
+
+  if (entries.length === 0) {
+    return;
+  }
+
+  // Written the way an import writes: they are part of the new file, with
+  // nothing queued for a server the file has not reached yet
+  const previousMode = setSyncingMode('import');
+  try {
+    await runMutator(async () => {
+      for (const entry of entries) {
+        await db.update('preferences', entry);
+      }
+    });
+  } finally {
+    setSyncingMode(previousMode);
+  }
+
+  resetFormulaPreferencesCache();
+
+  // The spreadsheet was loaded as the default type
+  const budgetType = entries.find(entry => entry.id === 'budgetType')?.value;
+  if (budgetType) {
+    await budget.setType(budgetType);
+  }
+}
+
 async function createBudget({
   budgetName,
   avoidUpload,
   testMode,
   testBudgetId,
+  syncedPrefs,
+  isLocalOnly,
+  isUploadRequired,
 }: {
   budgetName?: Budget['name'];
   avoidUpload?: boolean;
   testMode?: boolean;
   testBudgetId?: Budget['name'];
-} = {}) {
+  /** Preferences the budget starts with, in place of the defaults. */
+  syncedPrefs?: InitialSyncedPrefs;
+  /** Keep the budget on this device: it is not uploaded, nor synced later. */
+  isLocalOnly?: boolean;
+  /**
+   * The budget is wanted only if it reaches the server, as one is that is
+   * to be encrypted there. Where its upload fails it is not kept.
+   */
+  isUploadRequired?: boolean;
+} = {}): Promise<{
+  error?:
+    | Awaited<ReturnType<typeof _loadBudget>>['error']
+    // The budget had to reach the server, did not, and is gone again
+    | 'upload-failed'
+    // The same, with what was made of the budget still on this device
+    | 'upload-failed-budget-left';
+  id?: Budget['id'];
+  // Set when the budget reached the server
+  cloudFileId?: Budget['cloudFileId'];
+}> {
+  budgetName = budgetName?.trim();
+
   let id;
   if (testMode) {
     budgetName = budgetName || 'Test Budget';
@@ -527,7 +686,10 @@ async function createBudget({
   // Create the initial prefs file
   await fs.writeFile(
     fs.join(budgetDir, 'metadata.json'),
-    JSON.stringify(prefs.getDefaultPrefs(id, budgetName)),
+    JSON.stringify({
+      ...prefs.getDefaultPrefs(id, budgetName),
+      ...(isLocalOnly ? { isLocalOnly: true } : {}),
+    }),
   );
 
   // Load it in
@@ -537,12 +699,31 @@ async function createBudget({
     return { error };
   }
 
-  if (!avoidUpload && !testMode) {
+  // Before the upload, so that the file reaches the server with them
+  await applyInitialSyncedPrefs(syncedPrefs);
+
+  if (!avoidUpload && !testMode && !isLocalOnly) {
     try {
       await cloudStorage.upload();
     } catch {
       // Ignore any errors uploading. If they are offline they should
       // still be able to create files.
+    }
+
+    if (isUploadRequired && !prefs.getPrefs()?.cloudFileId) {
+      // Kept on this device, it would be offered for upload later as it
+      // is by then: with all that was entered since, and unencrypted. It
+      // is taken back instead, for the caller to ask again
+      await closeBudget();
+      try {
+        await fs.removeDirRecursively(budgetDir);
+      } catch (e) {
+        // What is left of it is on this device only, and listed there.
+        // The caller is told, for it holds on to the name of the budget
+        captureException(e);
+        return { error: 'upload-failed-budget-left' };
+      }
+      return { error: 'upload-failed' };
     }
   }
 
@@ -550,7 +731,7 @@ async function createBudget({
     await createTestBudget(mainApp.handlers);
   }
 
-  return {};
+  return { id, cloudFileId: prefs.getPrefs()?.cloudFileId };
 }
 
 async function importBudget({
@@ -632,6 +813,7 @@ async function _loadBudget(id: Budget['id']): Promise<{
     | 'budget-in-use'
     | 'storage-migration-failed'
     | 'storage-unavailable'
+    | 'opfs-unavailable'
     | 'storage-lost';
   // What the user calls the budget, where it got as far as its
   // preferences, for the client to say which one this is about
@@ -694,7 +876,13 @@ async function _loadBudget(id: Budget['id']): Promise<{
     }
     if (e instanceof StorageUnavailableError) {
       logger.error('Storage unavailable', e);
-      return { error: 'storage-unavailable', budgetName };
+      return {
+        error:
+          e instanceof OpfsUnavailableError
+            ? 'opfs-unavailable'
+            : 'storage-unavailable',
+        budgetName,
+      };
     }
     if (e instanceof StorageLostError) {
       logger.error('Storage lost', e);
@@ -797,7 +985,9 @@ async function _loadBudget(id: Budget['id']): Promise<{
     if (id === DEMO_BUDGET_ID) {
       setSyncingMode('disabled');
     } else {
-      if (getServer()) {
+      // A budget chosen to stay on this device is left off the server
+      // until it is uploaded, which gives it its `cloudFileId`
+      if (getServer() && !cloudStorage.isKeptOnDevice()) {
         setSyncingMode('enabled');
       } else {
         setSyncingMode('disabled');

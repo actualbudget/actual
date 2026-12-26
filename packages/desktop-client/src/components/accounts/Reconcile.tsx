@@ -11,7 +11,6 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { Query } from '@actual-app/core/shared/query';
 import { tsToRelativeTime } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
@@ -26,27 +25,29 @@ import { useSheetValue } from '#hooks/useSheetValue';
 import * as bindings from '#spreadsheet/bindings';
 
 type ReconcilingMessageProps = {
-  balanceQuery: { name: `balance-query-${string}`; query: Query };
+  accountId: AccountEntity['id'];
   targetBalance: number;
   onDone: () => void;
+  onExit: () => void;
   onCreateTransaction: (targetDiff: number) => void;
 };
 
 export function ReconcilingMessage({
-  balanceQuery,
+  accountId,
   targetBalance,
   onDone,
+  onExit,
   onCreateTransaction,
 }: ReconcilingMessageProps) {
   const cleared =
-    useSheetValue<'balance', `balance-query-${string}-cleared`>({
-      name: (balanceQuery.name +
-        '-cleared') as `balance-query-${string}-cleared`,
-      value: 0,
-      query: balanceQuery.query.filter({ cleared: true }),
-    }) ?? 0;
+    useSheetValue<'account', 'balanceCleared'>(
+      bindings.accountBalanceCleared(accountId),
+    ) ?? 0;
   const format = useFormat();
   const targetDiff = targetBalance - cleared;
+  const transactionsToLock = useSheetValue<'account', 'transactionsToLock'>(
+    bindings.accountTransactionsToLock(accountId),
+  );
 
   const clearedBalance = format(cleared, 'financial');
   const bankBalance = format(targetBalance, 'financial');
@@ -104,10 +105,15 @@ export function ReconcilingMessage({
           </View>
         )}
         <View style={{ marginLeft: 15 }}>
-          <Button variant="primary" onPress={onDone}>
-            {targetDiff === 0
-              ? t('Lock transactions')
-              : t('Exit reconciliation')}
+          <Button
+            variant="primary"
+            onPress={targetDiff === 0 ? onDone : onExit}
+          >
+            {targetDiff !== 0
+              ? t('Exit reconciliation')
+              : transactionsToLock === 0
+                ? t('Done')
+                : t('Lock transactions')}
           </Button>
         </View>
         {targetDiff !== 0 && (

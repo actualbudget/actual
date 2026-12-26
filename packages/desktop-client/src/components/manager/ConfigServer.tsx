@@ -9,19 +9,29 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { isElectron } from '@actual-app/core/shared/environment';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { Link } from '#components/common/Link';
-import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn, signOut } from '#users/usersSlice';
+import {
+  canReloadFromServer,
+  isAppOrigin,
+  reloadFromServer,
+} from '#util/reloadFromServer';
+import {
+  getRejectedServerCertificate,
+  trustServerCertificate,
+} from '#util/serverCertificate';
+import { normalizeServerUrl } from '#util/serverUrl';
 
+import { ManagerBackButton } from './ManagerBackButton';
+import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
 export function ElectronServerConfig({
@@ -47,6 +57,10 @@ export function ElectronServerConfig({
 
   const canShowExternalServerConfig = !syncServerConfig?.port && !currentUrl;
   const hasInternalServerConfig = syncServerConfig?.port;
+  // Already on this device only with no server set up, there is nothing to
+  // stop using: the back button leads out
+  const userData = useSelector(state => state.user.data);
+  const canStopUsingServer = Boolean(hasInternalServerConfig) || !userData;
 
   const [startingSyncServer, setStartingSyncServer] = useState(false);
 
@@ -260,13 +274,15 @@ export function ElectronServerConfig({
             <Trans>Cancel</Trans>
           </Button>
         )}
-        <Button
-          variant="bare"
-          style={{ color: theme.pageTextLight, margin: 5 }}
-          onPress={dontUseSyncServer}
-        >
-          <Trans>Don't use a server</Trans>
-        </Button>
+        {canStopUsingServer && (
+          <Button
+            variant="bare"
+            style={{ color: theme.pageTextLight, margin: 5 }}
+            onPress={dontUseSyncServer}
+          >
+            <Trans>Don't use a server</Trans>
+          </Button>
+        )}
         {canShowExternalServerConfig && (
           <Button
             variant="bare"
@@ -297,6 +313,12 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set when the app itself refused the server's certificate, so the user can
+  // choose to trust it.
+  const [untrustedCertificate, setUntrustedCertificate] = useState<{
+    url: string;
+    fingerprint: string;
+  } | null>(null);
 
   const restartElectronServer = useCallback(() => {
     globalThis.window.Actual.restartElectronServer();
@@ -312,7 +334,7 @@ export function ConfigServer() {
     switch (error) {
       case 'network-failure':
         return t(
-          'Connection failed. If you use a self-signed certificate or were recently offline, try refreshing the page. Otherwise ensure you have HTTPS set up properly.',
+          'Connection failed. If you use a self-signed certificate or were recently offline, try reloading from the server. Otherwise ensure you have HTTPS set up properly.',
         );
       default:
         return t(
@@ -322,22 +344,31 @@ export function ConfigServer() {
   }
 
   async function onSubmit() {
-    if (url === null || url === '' || loading) {
+    if (url === null || loading) {
+      return;
+    }
+
+    // iOS capitalises the first letter of the field, so a typed scheme may be
+    // `Https://`; normalize it instead of prefixing a second scheme.
+    const httpUrl = normalizeServerUrl(url);
+    if (!httpUrl) {
       return;
     }
 
     setError(null);
+    setUntrustedCertificate(null);
     setLoading(true);
-
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
-    }
 
     const { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
 
     if (error) {
+      if (error === 'network-failure') {
+        const fingerprint = await getRejectedServerCertificate(httpUrl);
+        if (fingerprint) {
+          setUntrustedCertificate({ url: httpUrl, fingerprint });
+        }
+      }
       setLoading(false);
       setError(error);
     } else {
@@ -367,6 +398,21 @@ export function ConfigServer() {
     }
   }
 
+  async function onTrustCertificate() {
+    if (!untrustedCertificate) {
+      return;
+    }
+    try {
+      await trustServerCertificate(
+        untrustedCertificate.url,
+        untrustedCertificate.fingerprint,
+      );
+    } catch {
+      // The connection is tried again either way, and reports what is wrong.
+    }
+    await onSubmit();
+  }
+
   async function onSkip() {
     await setServerUrl(null);
     await dispatch(loggedIn());
@@ -380,7 +426,7 @@ export function ConfigServer() {
   const [serverConfigView, onSetServerConfigView] = useState<
     'internal' | 'external'
   >(() => {
-    if (isElectron() && !hasExternalServerConfig) {
+    if (Platform.isElectron && !hasExternalServerConfig) {
       return 'internal';
     }
 
@@ -388,19 +434,26 @@ export function ConfigServer() {
   });
 
   return (
-    <View style={{ maxWidth: 500, marginTop: -30 }}>
+    <View
+      style={{
+        // Anchor the Back button to the manager, below the preview banner.
+        position: 'static',
+        width: '100%',
+        maxWidth: 500,
+        marginTop: -30,
+        '@media (max-width: 359px)': {
+          // Keep the form below the Back button when the keyboard opens.
+          marginTop: 'calc(30px + env(safe-area-inset-top))',
+          overflowY: 'auto',
+          '& > *': { flexShrink: 0 },
+        },
+      }}
+    >
       {(userData || currentUrl) && (
-        <MobileBackButton
+        <ManagerBackButton
           onPress={() =>
             location.key !== 'default' ? navigate(-1) : navigate('/')
           }
-          style={{
-            position: 'fixed',
-            top: 'calc(10px + env(safe-area-inset-top))',
-            left: 10,
-            margin: 0,
-            zIndex: 4000,
-          }}
         />
       )}
       {serverConfigView === 'internal' && (
@@ -412,62 +465,88 @@ export function ConfigServer() {
       {serverConfigView === 'external' && (
         <>
           <Title text={t('Connect to a server')} />
-          <Text
-            style={{
-              fontSize: 16,
-              color: theme.tableRowHeaderText,
-              lineHeight: 1.5,
-            }}
-          >
-            {currentUrl ? (
-              <Trans>
-                Existing sessions will be logged out and you will log in to this
-                server. We will validate that Actual is running at this URL.
-              </Trans>
-            ) : (
-              <Trans>
-                A sync server keeps your budget up to date across all your
-                devices and unlocks features like bank syncing. It is completely
-                optional: Actual works great on just this device too.
-              </Trans>
-            )}
-          </Text>
-          {!currentUrl && !Platform.isNativeMobileApp && (
+          {!untrustedCertificate && (
             <Text
               style={{
                 fontSize: 16,
-                color: theme.pageTextLight,
+                color: theme.tableRowHeaderText,
                 lineHeight: 1.5,
-                marginTop: 10,
               }}
             >
-              <Trans>
-                If you already run a server, enter its URL below. Otherwise you
-                can{' '}
-                <Link
-                  variant="external"
-                  to="https://actualbudget.org/docs/install/"
-                  linkColor="purple"
-                >
-                  learn how to set one up
-                </Link>{' '}
-                and connect it whenever you are ready.
-              </Trans>
+              {currentUrl ? (
+                <Trans>
+                  Existing sessions will be logged out and you will log in to
+                  this server. We will validate that Actual is running at this
+                  URL.
+                </Trans>
+              ) : (
+                <Trans>
+                  A sync server keeps your budget up to date across all your
+                  devices and unlocks features like bank syncing. It is
+                  completely optional: Actual works great on just this device
+                  too.
+                </Trans>
+              )}
             </Text>
           )}
-          {error && (
-            <>
+          {!currentUrl &&
+            !Platform.isNativeMobileApp &&
+            !untrustedCertificate && (
               <Text
-                size="large"
                 style={{
-                  marginTop: 20,
-                  color: theme.errorText,
-                  borderRadius: 4,
+                  fontSize: 16,
+                  color: theme.pageTextLight,
+                  lineHeight: 1.5,
+                  marginTop: 10,
                 }}
               >
-                {getErrorMessage(error)}
+                <Trans>
+                  If you already run a server, enter its URL below. Otherwise
+                  you can{' '}
+                  <Link
+                    variant="external"
+                    to="https://actualbudget.org/docs/install/"
+                    linkColor="purple"
+                  >
+                    learn how to set one up
+                  </Link>{' '}
+                  and connect it whenever you are ready.
+                </Trans>
               </Text>
-              {isElectron() && (
+            )}
+          {error && (
+            <>
+              {!untrustedCertificate && (
+                <Text
+                  size="large"
+                  style={{
+                    marginTop: 20,
+                    color: theme.errorText,
+                    borderRadius: 4,
+                  }}
+                >
+                  {getErrorMessage(error)}
+                </Text>
+              )}
+              {error === 'network-failure' &&
+                isAppOrigin(url) &&
+                canReloadFromServer() && (
+                  <Button
+                    onPress={reloadFromServer}
+                    style={{ marginTop: 20, alignSelf: 'flex-start' }}
+                  >
+                    <Trans>Reload from server</Trans>
+                  </Button>
+                )}
+              {untrustedCertificate && (
+                <ServerCertificatePrompt
+                  url={untrustedCertificate.url}
+                  fingerprint={untrustedCertificate.fingerprint}
+                  isLoading={loading}
+                  onTrust={onTrustCertificate}
+                />
+              )}
+              {Platform.isElectron && (
                 <View
                   style={{
                     display: 'flex',
@@ -499,14 +578,24 @@ export function ConfigServer() {
             </>
           )}
           <View
-            style={{ display: 'flex', flexDirection: 'row', marginTop: 30 }}
+            style={{
+              flexDirection: 'row',
+              gap: 10,
+              marginTop: 30,
+              '@media (max-width: 359px)': { flexDirection: 'column' },
+            }}
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
-              style={{ flex: 1, marginRight: 10 }}
+              style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
               onEnter={onSubmit}
             />
             <ButtonWithLoading
@@ -535,7 +624,7 @@ export function ConfigServer() {
               </Button>
             ) : (
               <>
-                {!isElectron() && !Platform.isNativeMobileApp && (
+                {!Platform.isElectron && !Platform.isNativeMobileApp && (
                   <Button
                     variant="bare"
                     style={{ color: theme.pageTextLink }}

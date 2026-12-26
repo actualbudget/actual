@@ -1,6 +1,6 @@
-// @ts-strict-ignore
 import * as db from '#server/db';
 
+import type { ViewFieldsMaker } from './compiler';
 import { makeViews } from './views';
 
 beforeEach(global.emptyDatabase());
@@ -20,7 +20,7 @@ const schemaConfig = {
         amount: 'a_mo_unt',
       },
 
-      v_transactions1: internalFields => {
+      v_transactions1: (internalFields: ViewFieldsMaker) => {
         const fields = internalFields({
           transfer_id: 'CASE WHEN amount < 4 THEN null ELSE transfer_id END',
         });
@@ -28,7 +28,7 @@ const schemaConfig = {
         return `SELECT ${fields} FROM transactions`;
       },
 
-      v_transactions2: (_, publicFields) => {
+      v_transactions2: (_: ViewFieldsMaker, publicFields: ViewFieldsMaker) => {
         const fields = publicFields({
           transfer_id: 'COERCE(transfer_id, "foo")',
         });

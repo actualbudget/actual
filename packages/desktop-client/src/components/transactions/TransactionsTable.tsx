@@ -5,7 +5,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -129,7 +128,6 @@ import { useLocalPref } from '#hooks/useLocalPref';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { usePrevious } from '#hooks/usePrevious';
 import { useProperFocus } from '#hooks/useProperFocus';
-import { useResizeObserver } from '#hooks/useResizeObserver';
 import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import { SheetNameProvider } from '#hooks/useSheetName';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
@@ -992,6 +990,7 @@ function PayeeIcons({
 }
 
 type TransactionProps = {
+  onDatePicked?: () => void;
   allTransactions?: TransactionEntity[];
   transaction: TransactionEntity;
   subtransactions: TransactionEntity[] | null;
@@ -1063,6 +1062,7 @@ type TransactionProps = {
 };
 
 const Transaction = memo(function Transaction({
+  onDatePicked,
   allTransactions,
   transaction: originalTransaction,
   subtransactions,
@@ -1452,6 +1452,7 @@ const Transaction = memo(function Transaction({
     canDrag &&
     !isSelectingBalance &&
     !isOnlyTransactionOnDate &&
+    !(isPreview && isChildTransaction) &&
     (!editing || focusedField === 'select' || focusedField === 'cleared');
   const { dragRef, dragProps } = useDrag<TransactionEntity>({
     item: originalTransaction,
@@ -1467,7 +1468,11 @@ const Transaction = memo(function Transaction({
   const draggedIsPreview = draggedId != null && isPreviewId(draggedId);
   const isSiblingDrag = isChildTransaction && draggedParentId === parentId;
   const isSiblingPreviewDrag =
-    isPreview && draggedIsPreview && draggedDate === transaction.date;
+    isPreview &&
+    !isChildTransaction &&
+    draggedIsPreview &&
+    !draggedParentId &&
+    draggedDate === transaction.date;
   const safeOnDrop: OnDropCallback | undefined = isPreview
     ? isSiblingPreviewDrag
       ? onDrop
@@ -1495,7 +1500,12 @@ const Transaction = memo(function Transaction({
     // same date. Never mix preview and real transactions.
     if (isPreview !== draggedIsPreview) return false;
     if (isPreview) {
-      return draggedDate === transaction.date && dropPos != null;
+      return (
+        !isChildTransaction &&
+        !draggedParentId &&
+        draggedDate === transaction.date &&
+        dropPos != null
+      );
     }
 
     // When dragging a child transaction, only siblings are valid targets
@@ -1678,6 +1688,7 @@ const Transaction = memo(function Transaction({
                 clearOnBlur
                 onUpdate={onUpdate}
                 onSelect={onSave}
+                onCalendarSelect={onDatePicked}
                 transferDateSyncChecked={syncTransferDate}
                 onTransferDateSyncChange={
                   transaction.transfer_id ||
@@ -2307,19 +2318,10 @@ function NotesCell({
   }
 
   const textRef = useRef<HTMLSpanElement | null>(null);
-  const [isTruncated, setIsTruncated] = useState(false);
-  const checkTruncated = useCallback(() => {
+  const isTruncated = useCallback(() => {
     const el = textRef.current;
-    setIsTruncated(el != null && el.scrollWidth > el.clientWidth);
+    return el != null && el.scrollWidth > el.clientWidth;
   }, []);
-  const resizeRef = useResizeObserver<HTMLSpanElement>(checkTruncated);
-  const setTextRef = useCallback(
-    (el: HTMLSpanElement | null) => {
-      textRef.current = el;
-      resizeRef(el as HTMLSpanElement);
-    },
-    [resizeRef],
-  );
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === 'Enter' || e.key === 'Tab') {
@@ -2333,10 +2335,6 @@ function NotesCell({
   // Tags can only be removed from the transaction's own note (not the
   // schedule name shown as a fallback), and only where the cell is editable.
   const onNotesChange = !isReadOnly && note ? onUpdate : undefined;
-
-  useLayoutEffect(() => {
-    checkTruncated();
-  }, [displayedNote, checkTruncated]);
 
   return (
     <CustomCell
@@ -2371,9 +2369,10 @@ function NotesCell({
           }
           style={{ ...styles.tooltip }}
           placement="bottom start"
-          triggerProps={{ delay: 500, isDisabled: !isTruncated }}
+          shouldOpen={isTruncated}
+          triggerProps={{ delay: 500, isDisabled: !displayedNote }}
         >
-          <UnexposedCellContent {...props} ref={setTextRef} />
+          <UnexposedCellContent {...props} ref={textRef} />
         </Tooltip>
       )}
     >
@@ -2891,6 +2890,7 @@ function TransactionTableInner({
     return (
       <Transaction
         allTransactions={props.transactions}
+        onDatePicked={() => tableNavigator.onEdit(null)}
         editing={editing}
         transaction={trans}
         transferAccountsByTransaction={props.transferAccountsByTransaction}
@@ -3105,7 +3105,10 @@ export type TransactionTableProps = {
     clearedFields?: ClearedFieldsByTransaction,
   ) => Promise<TransactionEntity>;
   onSplit: (id: TransactionEntity['id']) => TransactionEntity['id'];
-  onAddSplit: (id: TransactionEntity['id']) => TransactionEntity['id'];
+  onAddSplit: (
+    id: TransactionEntity['id'],
+    onlyIfLastChildWithRemainder?: boolean,
+  ) => TransactionEntity['id'] | undefined;
   onCloseAddTransaction: () => void;
   onAdd: (transactions: TransactionEntity[]) => void;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
@@ -3719,24 +3722,16 @@ export const TransactionTable = forwardRef(
     function onCheckEnter(e: KeyboardEvent) {
       if (e.key === 'Enter' && !e.shiftKey) {
         const { editingId: id, focusedField } = tableNavigator;
+        const { transactions } = latestState.current;
+        const index = transactions.findIndex(t => t.id === id);
 
-        afterSave(() => {
-          const transactions = latestState.current.transactions;
-          const idx = transactions.findIndex(t => t.id === id);
-          const parent = transactions.find(
-            t => t.id === transactions[idx]?.parent_id,
-          );
-
-          if (
-            isLastChild(transactions, idx) &&
-            parent &&
-            parent.error &&
-            focusedField !== 'select'
-          ) {
-            e.stopPropagation();
-            onAddSplit(id);
-          }
-        });
+        if (
+          focusedField !== 'select' &&
+          isLastChild(transactions, index) &&
+          onAddSplit(id, true)
+        ) {
+          e.stopPropagation();
+        }
       }
     }
 
@@ -3810,19 +3805,21 @@ export const TransactionTable = forwardRef(
             );
           }
 
-          const newTrans = latestState.current.newTransactions;
           // Future refactor: we shouldn't need to iterate through the entire
           // transaction list to ungroup, just the new transactions.
-          setNewTransactions(
-            ungroupTransactions(
-              updateTransaction(newTrans, groupedTransaction).data,
-            ),
+          setNewTransactions(newTrans =>
+            // The form may have been cancelled while rules were running
+            newTrans.some(t => t.id === groupedTransaction.id)
+              ? ungroupTransactions(
+                  updateTransaction(newTrans, groupedTransaction).data,
+                )
+              : newTrans,
           );
         } else {
           onSaveProp(groupedTransaction);
         }
       },
-      [latestState, onSaveProp, onApplyRulesProp],
+      [onSaveProp, onApplyRulesProp],
     );
 
     const onDelete = useCallback(
@@ -3939,7 +3936,7 @@ export const TransactionTable = forwardRef(
     const { onAddSplit: onAddSplitProp } = props;
 
     const onAddSplit = useCallback(
-      (id: TransactionEntity['id']) => {
+      (id: TransactionEntity['id'], onlyIfLastChildWithRemainder = false) => {
         const {
           tableNavigator,
           newNavigator,
@@ -3954,11 +3951,14 @@ export const TransactionTable = forwardRef(
             latestState.current.newNavigator.focusedField,
           );
         } else {
-          const newId = onAddSplitProp(id);
-          tableNavigator.onEdit(
-            newId,
-            latestState.current.tableNavigator.focusedField,
-          );
+          const newId = onAddSplitProp(id, onlyIfLastChildWithRemainder);
+          if (newId) {
+            tableNavigator.onEdit(
+              newId,
+              latestState.current.tableNavigator.focusedField,
+            );
+          }
+          return newId;
         }
       },
       [latestState, onAddSplitProp],
@@ -3998,19 +3998,28 @@ export const TransactionTable = forwardRef(
           return;
         }
 
-        const remainingAmount =
-          parentTransaction.amount -
-          siblingTransactions.reduce((acc, t) => acc + t.amount, 0);
+        const siblingTotal = siblingTransactions.reduce(
+          (acc, t) => acc + t.amount,
+          0,
+        );
+        const remainingAmount = parentTransaction.amount - siblingTotal;
+
+        // Children that cancel out can't be scaled proportionally, so spread
+        // the remainder evenly across all of them instead.
+        const evenTransactions =
+          emptyTransactions.length === 0 && siblingTotal === 0
+            ? siblingTransactions
+            : emptyTransactions;
 
         let amounts: number[] = [];
-        if (emptyTransactions.length > 0) {
+        if (evenTransactions.length > 0) {
           const amountPerTransaction = Math.floor(
-            remainingAmount / emptyTransactions.length,
+            remainingAmount / evenTransactions.length,
           );
           let remainingCents =
-            remainingAmount - amountPerTransaction * emptyTransactions.length;
+            remainingAmount - amountPerTransaction * evenTransactions.length;
 
-          amounts = new Array(emptyTransactions.length).fill(
+          amounts = new Array(evenTransactions.length).fill(
             amountPerTransaction,
           );
 
@@ -4030,20 +4039,13 @@ export const TransactionTable = forwardRef(
           for (const [
             transactionIndex,
             transaction,
-          ] of emptyTransactions.entries()) {
+          ] of evenTransactions.entries()) {
             await onSave({
               ...transaction,
-              amount: amounts[transactionIndex],
+              amount: transaction.amount + amounts[transactionIndex],
             });
           }
-        } else if (
-          emptyTransactions.length === 0 &&
-          siblingTransactions.length > 0
-        ) {
-          const siblingTotal = siblingTransactions.reduce(
-            (acc, t) => acc + t.amount,
-            0,
-          );
+        } else if (siblingTransactions.length > 0) {
           const siblingProportions = siblingTransactions.map(
             t => t.amount / siblingTotal,
           );

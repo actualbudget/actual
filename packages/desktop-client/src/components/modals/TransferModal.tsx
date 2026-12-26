@@ -2,9 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
-import { InitialFocus } from '@actual-app/components/initial-focus';
 import { styles } from '@actual-app/components/styles';
 import { View } from '@actual-app/components/view';
+import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 
 import {
@@ -13,9 +13,8 @@ import {
 } from '#components/budget/util';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FieldLabel, TapField } from '#components/mobile/MobileForms';
-import { AmountInput } from '#components/util/AmountInput';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { useCategories } from '#hooks/useCategories';
-import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -31,7 +30,6 @@ export function TransferModal({
   onSubmit,
 }: TransferModalProps) {
   const { t } = useTranslation();
-  const [hideFraction] = useSyncedPref('hideFraction');
 
   const { data: { grouped: originalCategoryGroups } = { grouped: [] } } =
     useCategories();
@@ -80,8 +78,23 @@ export function TransferModal({
 
   const toCategory = categories.find(c => c.id === toCategoryId);
 
+  const amountStyle = {
+    marginLeft: styles.mobileEditingPadding,
+    marginRight: styles.mobileEditingPadding,
+  };
+  const onAmountEnter = () => {
+    if (!toCategoryId) {
+      openCategoryModal();
+    }
+  };
+
   return (
-    <Modal name="transfer">
+    <Modal
+      name="transfer"
+      wrapperProps={{
+        style: { paddingBottom: '30vh' },
+      }}
+    >
       {({ state }) => (
         <>
           <ModalHeader
@@ -91,25 +104,15 @@ export function TransferModal({
           <View>
             <View>
               <FieldLabel title={t('Transfer this amount:')} />
-              <InitialFocus>
-                <AmountInput
-                  value={amount}
-                  autoDecimals={String(hideFraction) !== 'true'}
-                  style={{
-                    marginLeft: styles.mobileEditingPadding,
-                    marginRight: styles.mobileEditingPadding,
-                  }}
-                  inputStyle={{
-                    height: styles.mobileMinHeight,
-                  }}
-                  onUpdate={setAmount}
-                  onEnter={() => {
-                    if (!toCategoryId) {
-                      openCategoryModal();
-                    }
-                  }}
-                />
-              </InitialFocus>
+              <CalculatorAmountInput
+                variant="signed"
+                value={integerToAmount(amount)}
+                autoFocus
+                autoFocusDelay={150}
+                style={{ ...amountStyle, height: styles.mobileMinHeight }}
+                onChange={newAmount => setAmount(amountToInteger(newAmount))}
+                onEnter={onAmountEnter}
+              />
             </View>
 
             <FieldLabel title="To:" />

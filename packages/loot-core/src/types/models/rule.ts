@@ -18,6 +18,7 @@ export type RuleConditionOp = RuleConditionEntity['op'];
 
 export type FieldValueTypes = {
   account: string;
+  account_group: string;
   amount: number;
   category: string;
   category_group: string;
@@ -92,6 +93,16 @@ export type RuleConditionEntity =
       | 'matches'
     >
   | BaseConditionEntity<
+      'account_group',
+      | 'is'
+      | 'isNot'
+      | 'oneOf'
+      | 'notOneOf'
+      | 'contains'
+      | 'doesNotContain'
+      | 'matches'
+    >
+  | BaseConditionEntity<
       'amount',
       'is' | 'isapprox' | 'isbetween' | 'gt' | 'gte' | 'lt' | 'lte'
     >
@@ -108,6 +119,7 @@ export type RuleConditionEntity =
       | 'matches'
       | 'hasTags'
       | 'hasAnyTag'
+      | 'hasNoneOfTags'
     >
   | BaseConditionEntity<
       'payee',

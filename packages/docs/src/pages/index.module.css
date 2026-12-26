@@ -32,26 +32,6 @@
   }
 }
 
-.heroBg,
-.featuresBg {
-  position: absolute;
-  left: 0;
-  right: 0;
-  width: 100%;
-}
-.heroBg {
-  z-index: -1;
-  top: 0;
-  height: 900px;
-}
-[data-theme='dark'] .heroBg {
-  filter: invert();
-}
-.featuresBg {
-  bottom: 0;
-  height: 350px;
-}
-
 .heroHeading {
   font-size: 3rem;
 }
@@ -62,12 +42,10 @@
 }
 .heroImage,
 .bigFeatureMedia {
-  border-radius: 5px;
+  border: 1px solid var(--site-border);
+  border-radius: 4px;
   overflow: hidden;
   line-height: 0;
-  box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.1),
-    0 4px 6px -2px rgba(0, 0, 0, 0.05);
 }
 
 .demoButton {
@@ -91,12 +69,12 @@
   padding: 0.5em;
   border-radius: 1em;
   transition: inherit;
-  background: var(--ifm-link-color);
-  color: white;
+  background: var(--site-button);
+  color: var(--site-on-button);
 }
 
 .demoButton:is(:hover, :focus) .demoButtonContent {
-  filter: brightness(0.9);
+  background: var(--site-button-hover);
 }
 
 .heroText {
@@ -184,18 +162,19 @@
 }
 
 .featuresSection {
-  background: linear-gradient(180deg, #242b6b 0%, #1b2152 100%);
-  color: white;
+  --ifm-heading-color: var(--site-on-band);
+
+  background: var(--site-band);
+  color: var(--site-on-band);
   fill: currentColor;
   margin-top: 6rem;
   padding-top: 8rem;
-  padding-bottom: 12rem;
-  position: relative;
+  padding-bottom: 5rem;
 }
 
-.featuresSection > :not(:first-child) {
-  /* fix bg overlapping */
-  position: relative;
+/* The accent colour is too close to the band to show keyboard focus. */
+.featuresSection :focus-visible {
+  outline-color: var(--site-on-band);
 }
 
 .featuresSectionHeader {

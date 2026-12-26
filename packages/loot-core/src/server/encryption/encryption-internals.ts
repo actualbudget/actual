@@ -1,7 +1,29 @@
-// @ts-strict-ignore
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
 
-function browserAlgorithmName(name) {
+// A key in the form the platform's crypto API takes (`raw`: a CryptoKey in
+// the browser, a Buffer on Electron and in the API) and as it is stored
+// (`base64`).
+export type KeyValue = {
+  raw: CryptoKey | Buffer;
+  base64: string;
+};
+
+// The parts of an encryption key (`Key` in `index.ts`) used here.
+export type MasterKey = {
+  getId(): string;
+  getValue(): KeyValue;
+};
+
+// Everything besides the key that is needed to decrypt a value. `iv` and
+// `authTag` are base64.
+export type EncryptionMeta = {
+  keyId: string;
+  algorithm: string;
+  iv: string;
+  authTag: string;
+};
+
+function browserAlgorithmName(name: string) {
   switch (name) {
     case 'aes-256-gcm':
       return 'AES-GCM';
@@ -10,11 +32,22 @@ function browserAlgorithmName(name) {
   }
 }
 
-export function randomBytes(n) {
+function getCryptoKey(masterKey: MasterKey) {
+  const { raw } = masterKey.getValue();
+  if (Buffer.isBuffer(raw)) {
+    throw new Error('Expected a CryptoKey, got a Buffer');
+  }
+  return raw;
+}
+
+export function randomBytes(n: number) {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(n)));
 }
 
-export async function encrypt(masterKey, value) {
+export async function encrypt(
+  masterKey: MasterKey,
+  value: Uint8Array<ArrayBuffer>,
+): Promise<{ value: Buffer<ArrayBuffer>; meta: EncryptionMeta }> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
 
   const encryptedArrayBuffer = await crypto.subtle.encrypt(
@@ -23,7 +56,7 @@ export async function encrypt(masterKey, value) {
       iv,
       tagLength: 128,
     },
-    masterKey.getValue().raw,
+    getCryptoKey(masterKey),
     value,
   );
 
@@ -44,7 +77,11 @@ export async function encrypt(masterKey, value) {
   };
 }
 
-export async function decrypt(masterKey, encrypted, meta) {
+export async function decrypt(
+  masterKey: MasterKey,
+  encrypted: Buffer,
+  meta: Omit<EncryptionMeta, 'keyId'>,
+): Promise<Buffer<ArrayBuffer>> {
   const { algorithm, iv, authTag } = meta;
 
   const decrypted = await crypto.subtle.decrypt(
@@ -53,14 +90,22 @@ export async function decrypt(masterKey, encrypted, meta) {
       iv: Buffer.from(iv, 'base64'),
       tagLength: 128,
     },
-    masterKey.getValue().raw,
+    getCryptoKey(masterKey),
     Buffer.concat([encrypted, Buffer.from(authTag, 'base64')]),
   );
 
   return Buffer.from(decrypted);
 }
 
-export async function createKey({ secret, salt }) {
+export async function createKey({
+  secret,
+  salt,
+  iterations,
+}: {
+  secret: string;
+  salt: string;
+  iterations: number;
+}): Promise<KeyValue> {
   const passwordBuffer = Buffer.from(secret);
   const saltBuffer = Buffer.from(salt);
 
@@ -77,7 +122,7 @@ export async function createKey({ secret, salt }) {
       name: 'PBKDF2',
       hash: 'SHA-512',
       salt: saltBuffer,
-      iterations: 10000,
+      iterations,
     },
     passwordKey,
     { name: 'AES-GCM', length: 256 },
@@ -93,7 +138,7 @@ export async function createKey({ secret, salt }) {
   };
 }
 
-export async function importKey(str) {
+export async function importKey(str: string): Promise<KeyValue> {
   const key = await crypto.subtle.importKey(
     'raw',
     Buffer.from(str, 'base64'),

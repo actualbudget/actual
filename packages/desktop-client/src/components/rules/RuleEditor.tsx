@@ -36,6 +36,7 @@ import {
 } from '@actual-app/core/shared/rules';
 import type { ScheduleStatusType } from '@actual-app/core/shared/schedules';
 import type {
+  FieldValueTypes,
   NewRuleEntity,
   RuleActionEntity,
   RuleEntity,
@@ -45,6 +46,8 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { TagMultiAutocomplete } from '#components/autocomplete/TagMultiAutocomplete';
 import { FinancialText } from '#components/FinancialText';
+import { calculatorScrollRoomClassName } from '#components/mobile/transactions/CalculatorKeyboard';
+import { ScheduleCalculatorAmountInput } from '#components/schedules/ScheduleCalculatorAmountInput';
 import { StatusBadge } from '#components/schedules/StatusBadge';
 import { SimpleTransactionsTable } from '#components/transactions/SimpleTransactionsTable';
 import { BetweenAmountInput } from '#components/util/AmountInput';
@@ -289,7 +292,10 @@ function FieldError({ type }) {
 
 function Editor({ error, style, children }) {
   return (
-    <View style={style} data-testid="editor-row">
+    <View
+      style={{ boxShadow: `inset 0 0 0 1px ${theme.tableBorder}`, ...style }}
+      data-testid="editor-row"
+    >
       <SpaceBetween gap={5} style={{ alignItems: 'center' }}>
         {children}
       </SpaceBetween>
@@ -342,7 +348,13 @@ function ConditionEditor({
 
   let valueEditor;
   if (type === 'number' && op === 'isbetween') {
-    valueEditor = (
+    valueEditor = isNarrowWidth ? (
+      <ScheduleCalculatorAmountInput
+        key={inputKey}
+        amount={value}
+        onChange={v => onChange('value', v)}
+      />
+    ) : (
       <BetweenAmountInput
         key={inputKey}
         defaultValue={value}
@@ -359,7 +371,10 @@ function ConditionEditor({
         onChange={v => onChange('value', v)}
       />
     );
-  } else if (type === 'string' && (op === 'hasTags' || op === 'hasAnyTag')) {
+  } else if (
+    type === 'string' &&
+    (op === 'hasTags' || op === 'hasAnyTag' || op === 'hasNoneOfTags')
+  ) {
     valueEditor = (
       <TagMultiAutocomplete
         key={inputKey}
@@ -385,7 +400,6 @@ function ConditionEditor({
   return (
     <Editor style={editorStyle} error={error}>
       <FieldSelect
-        // @ts-expect-error fix this
         fields={translatedConditions}
         value={field}
         onChange={value => onChange('field', value)}
@@ -500,16 +514,18 @@ function ScheduleDescription({ id }) {
 }
 
 function getActionFields() {
-  return [
-    'category',
-    'payee',
-    'payee_name',
-    'notes',
-    'cleared',
-    'account',
-    'date',
-    'amount',
-  ].map(field => [field, mapField(field)]);
+  return (
+    [
+      'category',
+      'payee',
+      'payee_name',
+      'notes',
+      'cleared',
+      'account',
+      'date',
+      'amount',
+    ] satisfies Array<keyof FieldValueTypes>
+  ).map((field): [keyof FieldValueTypes, string] => [field, mapField(field)]);
 }
 const parentOnlyFields = ['amount', 'cleared', 'account', 'date'];
 function getSplitActionFields() {
@@ -584,7 +600,6 @@ function ActionEditor({
           />
 
           <FieldSelect
-            // @ts-expect-error fix this
             fields={fields}
             value={field}
             onChange={value => onChange('field', value)}
@@ -1069,17 +1084,25 @@ const getUnparsedActions = splits => getActions(splits).map(unparse);
 // TODO:
 // * Dont touch child transactions?
 
-const conditionFields = [
-  'imported_payee',
-  'account',
-  'category',
-  'category_group',
-  'date',
-  'payee',
-  'notes',
-  'amount',
-]
-  .map(field => [field, mapField(field)])
+type ConditionField =
+  | keyof FieldValueTypes
+  | 'amount-inflow'
+  | 'amount-outflow';
+
+const conditionFields = (
+  [
+    'imported_payee',
+    'account',
+    'account_group',
+    'category',
+    'category_group',
+    'date',
+    'payee',
+    'notes',
+    'amount',
+  ] satisfies Array<keyof FieldValueTypes>
+)
+  .map((field): [ConditionField, string] => [field, mapField(field)])
   .concat([
     ['amount-inflow', mapField('amount', { inflow: true })],
     ['amount-outflow', mapField('amount', { outflow: true })],
@@ -1456,7 +1479,10 @@ export function RuleEditor({
           zIndex: 2,
         }}
       >
-        <View style={{ flexShrink: 0 }}>
+        <View
+          className={calculatorScrollRoomClassName}
+          style={{ flexShrink: 0 }}
+        >
           <View style={{ marginBottom: 30 }}>
             <Text style={{ marginBottom: 15 }}>
               <Trans>

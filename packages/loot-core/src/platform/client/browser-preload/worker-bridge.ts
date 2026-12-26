@@ -10,6 +10,8 @@ type BridgeMessage = { type?: string; [key: string]: unknown };
 const STORAGE_RELEASE_TIMEOUT_MS = 3000;
 const STORAGE_RELEASE_REQUEST_ID = '__storage-release';
 const RESTORE_REQUEST_ID = '__restore-budget';
+// The one request a backend that failed to start still has to hear
+const INIT_FAILURE_ACKNOWLEDGED = '__app-init-failure-acknowledged';
 
 /** The part of a Worker the release step needs; fakes stand in for tests. */
 export type TerminatableWorker = {
@@ -20,6 +22,16 @@ export type TerminatableWorker = {
     handler: (event: MessageEvent) => void,
   ) => void;
   terminate: () => void;
+};
+
+/** The part of a SharedWorker port the bridge needs; fakes stand in for tests. */
+export type SharedPort = {
+  postMessage: (message: unknown) => void;
+  start: () => void;
+  addEventListener: (
+    type: 'message',
+    handler: (event: MessageEvent) => void,
+  ) => void;
 };
 
 /**
@@ -68,6 +80,13 @@ export function requestStorageRelease(
   });
 }
 
+function isRestoreSuccess(reply: BridgeMessage) {
+  const result = reply.result as
+    | { error?: unknown; data?: { error?: unknown } | null }
+    | undefined;
+  return !result?.error && !result?.data?.error;
+}
+
 /** The Worker-like surface the connection layer interacts with. */
 export type WorkerLike = {
   onmessage: ((e: MessageEvent) => void) | null;
@@ -88,7 +107,7 @@ export type WorkerLike = {
  * Multiple budgets can be open simultaneously — each has its own leader.
  */
 export class WorkerBridge {
-  _sharedPort: MessagePort;
+  _sharedPort: SharedPort;
   _onmessage: ((e: MessageEvent) => void) | null;
   _listeners: Array<{ type: string; handler: (e: MessageEvent) => void }>;
   _started: boolean;
@@ -96,13 +115,15 @@ export class WorkerBridge {
   _currentBudgetId: string | null;
   _wasHidden: boolean;
   _onVisibilityChange: () => void;
-  // Requests forwarded while a new leader is still restoring its budget;
-  // they would otherwise run against a backend with no database open
+  // Requests forwarded while a new leader's backend is still starting, or
+  // still restoring its budget. A backend only listens once it has started,
+  // so a request sent sooner is lost and the tab that made it waits forever;
+  // one sent before the restore runs against a backend with no database open
   _heldRequests: unknown[] | null;
   localBackendWorker: Worker | null;
   backendWorkerUrl: URL;
 
-  constructor(sharedPort: MessagePort, backendWorkerUrl: URL) {
+  constructor(sharedPort: SharedPort, backendWorkerUrl: URL) {
     this._sharedPort = sharedPort;
     this._onmessage = null;
     this._listeners = [];
@@ -190,7 +211,8 @@ export class WorkerBridge {
 
     // Forward requests from SharedWorker to our local Worker
     if (msg && msg.type === '__to-worker') {
-      if (this._heldRequests) {
+      const request = msg.msg as BridgeMessage | null;
+      if (this._heldRequests && request?.name !== INIT_FAILURE_ACKNOWLEDGED) {
         this._heldRequests.push(msg.msg);
       } else if (this.localBackendWorker) {
         this.localBackendWorker.postMessage(msg.msg);
@@ -297,9 +319,27 @@ export class WorkerBridge {
     const localWorker = new Worker(this.backendWorkerUrl);
     this.localBackendWorker = localWorker;
     initSQLBackend(localWorker);
-    // Followers keep sending requests during a takeover; hold them until
-    // the restored budget is open (the restore reply releases them)
-    this._heldRequests = budgetToRestore ? [] : null;
+    // Other tabs send requests while this backend starts; hold them until
+    // it has connected, or, during a takeover, until the restored budget is
+    // open (the restore reply releases them)
+    this._heldRequests = [];
+    const restoredBudgetId = budgetToRestore;
+    const restoresBudget = restoredBudgetId !== null;
+    const releaseHeldRequests = () => {
+      if (this.localBackendWorker !== localWorker || !this._heldRequests) {
+        return;
+      }
+      const held = this._heldRequests;
+      this._heldRequests = null;
+      if (held.length > 0) {
+        logger.log(
+          `[WorkerBridge] Backend ready, sending ${held.length} held request(s)`,
+        );
+      }
+      for (const request of held) {
+        localWorker.postMessage(request);
+      }
+    };
 
     const sharedPort = this._sharedPort;
     localWorker.onmessage = workerEvent => {
@@ -335,24 +375,33 @@ export class WorkerBridge {
             requestId: RESTORE_REQUEST_ID,
             budgetId: id,
           });
-        } else if (pendingMsg) {
-          const toSend = pendingMsg;
-          pendingMsg = null;
-          localWorker.postMessage(toSend);
-        }
-      }
-      if (
-        workerMsg.id === RESTORE_REQUEST_ID &&
-        this._heldRequests &&
-        this.localBackendWorker === localWorker
-      ) {
-        const held = this._heldRequests;
-        this._heldRequests = null;
-        for (const request of held) {
-          localWorker.postMessage(request);
+        } else {
+          if (pendingMsg) {
+            const toSend = pendingMsg;
+            pendingMsg = null;
+            localWorker.postMessage(toSend);
+          }
+          // The backend repeats its connect message while a restore runs,
+          // which must not let requests in ahead of the restored budget
+          if (!restoresBudget) {
+            releaseHeldRequests();
+          }
         }
       }
       sharedPort.postMessage({ type: '__from-worker', msg: workerMsg });
+      if (workerMsg.id === RESTORE_REQUEST_ID) {
+        releaseHeldRequests();
+        if (isRestoreSuccess(workerMsg)) {
+          sharedPort.postMessage({
+            type: '__from-worker',
+            msg: {
+              type: 'push',
+              name: 'backend-reconnected',
+              args: { budgetId: restoredBudgetId },
+            },
+          });
+        }
+      }
     };
 
     localWorker.postMessage(initMsg);

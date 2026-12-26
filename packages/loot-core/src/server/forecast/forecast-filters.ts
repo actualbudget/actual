@@ -1,6 +1,7 @@
 import { aqlQuery } from '#server/aql';
 import { conditionsToAQL } from '#server/transactions/transaction-rules';
-import { q } from '#shared/query';
+import { q, unescapeAqlString } from '#shared/query';
+import { unicodeLike } from '#shared/unicodeLike';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
 
 import { getAccountRestrictionMode } from './forecast-accounts';
@@ -98,10 +99,6 @@ export async function getTransactions(
   return data;
 }
 
-function escapeRegex(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function getValueByPath(
   object: Record<string, unknown> | null | undefined,
   path: string,
@@ -124,6 +121,16 @@ function normalizeComparisonValue(value: unknown) {
     return (value as Record<string, unknown>).id;
   }
 
+  return value;
+}
+
+function literalFilterValue(value: unknown): unknown {
+  if (typeof value === 'string') {
+    return unescapeAqlString(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(literalFilterValue);
+  }
   return value;
 }
 
@@ -153,18 +160,13 @@ function applyTransform(value: unknown, transform: unknown) {
   return value;
 }
 
-function likeToRegex(pattern: string) {
-  const regex = '^' + escapeRegex(pattern).replace(/%/g, '.*') + '$';
-  return new RegExp(regex, 'i');
-}
-
 function evaluateClause(actualValue: unknown, clause: unknown): boolean {
   if (Array.isArray(clause)) {
     return clause.every(item => evaluateClause(actualValue, item));
   }
 
   if (clause == null || typeof clause !== 'object') {
-    return equalComparableFilterValues(actualValue, clause);
+    return equalComparableFilterValues(actualValue, literalFilterValue(clause));
   }
 
   const typedClause = clause as Record<string, unknown>;
@@ -173,7 +175,8 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
 
   return Object.entries(typedClause)
     .filter(([key]) => key !== '$transform')
-    .every(([operator, expectedValue]) => {
+    .every(([operator, rawExpectedValue]) => {
+      const expectedValue = literalFilterValue(rawExpectedValue);
       const normalizedActualValue = normalizeComparisonValue(
         transformedActualValue,
       );
@@ -236,13 +239,13 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
           return (
             typeof normalizedActualValue === 'string' &&
             typeof expectedValue === 'string' &&
-            likeToRegex(expectedValue).test(normalizedActualValue)
+            unicodeLike(expectedValue, normalizedActualValue) === 1
           );
         case '$notlike':
           return (
             typeof normalizedActualValue === 'string' &&
             typeof expectedValue === 'string' &&
-            !likeToRegex(expectedValue).test(normalizedActualValue)
+            unicodeLike(expectedValue, normalizedActualValue) === 0
           );
         case '$regexp':
           if (
@@ -256,6 +259,24 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
             return new RegExp(expectedValue).test(normalizedActualValue);
           } catch {
             return false;
+          }
+        case '$notregexp':
+          // A missing value passes, as it does in the database query.
+          if (normalizedActualValue == null) {
+            return true;
+          }
+          if (
+            typeof normalizedActualValue !== 'string' ||
+            typeof expectedValue !== 'string'
+          ) {
+            return false;
+          }
+
+          try {
+            return !new RegExp(expectedValue).test(normalizedActualValue);
+          } catch {
+            // An invalid pattern matches nothing, so every value passes.
+            return true;
           }
         default:
           return false;
@@ -296,7 +317,7 @@ export function matchesAQLFilter(
       return evaluateClause(fieldValue, value);
     }
 
-    return equalComparableFilterValues(fieldValue, value);
+    return equalComparableFilterValues(fieldValue, literalFilterValue(value));
   });
 }
 

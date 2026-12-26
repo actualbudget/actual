@@ -1,6 +1,6 @@
 {
   "name": "@actual-app/api",
-  "version": "26.12.0",
+  "version": "27.1.0",
   "description": "An API for Actual",
   "license": "MIT",
   "repository": {
@@ -52,7 +52,7 @@
     "build": "vite build && tsgo --emitDeclarationOnly && vite build --config vite.browser.config.mts",
     "test": "vitest --run",
     "e2e": "playwright test",
-    "typecheck": "tsgo -b && tsc-strict"
+    "typecheck": "tsgo -b && tsc-strict --tsBuildInfoFile dist/.tsbuildinfo-strict"
   },
   "dependencies": {
     "@actual-app/core": "workspace:*",
@@ -67,7 +67,7 @@
     "@typescript/native-preview": "beta",
     "rollup-plugin-visualizer": "^7.1.1",
     "typescript-strict-plugin": "^2.4.4",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-plugin-node-polyfills": "patch:vite-plugin-node-polyfills@npm%3A0.28.0#~/.yarn/patches/vite-plugin-node-polyfills-npm-0.28.0-bac39616ee.patch",
     "vitest": "^5.0.4"
   },

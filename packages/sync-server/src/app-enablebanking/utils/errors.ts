@@ -65,6 +65,14 @@ export function handleEnableBankingError(
     if (statusCode === 404) {
       return new EnableBankingError(message, 'NOT_FOUND', message);
     }
+    // The bank will not serve the requested dates.
+    if (errorType === 'WRONG_TRANSACTIONS_PERIOD') {
+      return new EnableBankingError(
+        message,
+        'WRONG_TRANSACTIONS_PERIOD',
+        message,
+      );
+    }
     return new EnableBankingError(message, 'INVALID_INPUT', message);
   }
 

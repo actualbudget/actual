@@ -48,12 +48,10 @@ export function BudgetAutomationsModal({
   );
 
   const { data: currentCategory } = useCategory(categoryId);
-  // default to 'ui' while the category is still resolving so we don't fire a
-  // notes-mode migration on a category that may turn out to be ui-managed
-  const needsMigration =
+  const runsFromNotes =
     currentCategory != null &&
     currentCategory.template_settings?.source !== 'ui';
-  const source = needsMigration ? 'notes' : 'ui';
+  const source = runsFromNotes ? 'notes' : 'ui';
 
   const { loading: templatesLoading } = useBudgetAutomations({
     categoryId,
@@ -67,31 +65,33 @@ export function BudgetAutomationsModal({
 
   const categories = useBudgetAutomationCategories();
 
-  const { loading: cleanupLoading } = useCategoryCleanup({
-    categoryId,
-    source,
-    onLoaded: setParsedCleanup,
-  });
+  const { loading: cleanupLoading, unreadableLines: unreadableCleanupLines } =
+    useCategoryCleanup({
+      categoryId,
+      source,
+      onLoaded: setParsedCleanup,
+    });
   const loading = templatesLoading || cleanupLoading || schedulesLoading;
 
-  const hasErrorTemplate =
-    parsedTemplates?.some(t => t.type === 'error') ?? false;
-  const hasUnsupportedDirective = hasErrorTemplate;
+  const unreadableTemplateLines = (parsedTemplates ?? []).flatMap(template =>
+    template.type === 'error' ? [template.line.trim()] : [],
+  );
+  const unreadableLines = [
+    ...unreadableTemplateLines,
+    ...unreadableCleanupLines,
+  ];
+  const hasUnsupportedDirective = unreadableLines.length > 0;
 
-  const incomeNameToId = new Map<string, string>();
-  for (const group of categories) {
-    for (const cat of group.categories ?? []) {
-      if (cat.name) incomeNameToId.set(cat.name.toLowerCase(), cat.id);
-    }
-  }
-  const resolved = parsedTemplates?.map(t => {
-    if (t.type !== 'percentage' || !t.category) return t;
-    const id = incomeNameToId.get(t.category.toLowerCase());
-    return id ? { ...t, category: id } : t;
-  });
+  const incomeCategories = categories.flatMap(group =>
+    group.is_income ? (group.categories ?? []) : [],
+  );
   const initialEntries =
-    resolved && !hasUnsupportedDirective
-      ? migrateTemplatesToAutomations(resolved, schedules)
+    parsedTemplates && !hasUnsupportedDirective
+      ? migrateTemplatesToAutomations(
+          parsedTemplates,
+          schedules,
+          incomeCategories,
+        )
       : null;
 
   return (
@@ -134,12 +134,15 @@ export function BudgetAutomationsModal({
               <AnimatedLoading style={{ width: 20, height: 20 }} />
             </View>
           ) : hasUnsupportedDirective ? (
-            <UnsupportedDirectivesNotice onClose={() => state.close()} />
+            <UnsupportedDirectivesNotice
+              lines={unreadableLines}
+              onClose={() => state.close()}
+            />
           ) : isNarrowWidth ? (
             <BudgetAutomationsBodyMobile
               categoryId={categoryId}
               categoryName={currentCategory?.name ?? ''}
-              needsMigration={needsMigration}
+              runsFromNotes={runsFromNotes}
               initialEntries={initialEntries ?? []}
               initialCleanup={parsedCleanup}
               schedules={schedules}
@@ -151,7 +154,7 @@ export function BudgetAutomationsModal({
             <BudgetAutomationsBody
               categoryId={categoryId}
               categoryName={currentCategory?.name ?? ''}
-              needsMigration={needsMigration}
+              runsFromNotes={runsFromNotes}
               initialEntries={initialEntries ?? []}
               initialCleanup={parsedCleanup}
               schedules={schedules}

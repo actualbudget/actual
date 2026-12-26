@@ -43,6 +43,7 @@
       "entry": [
         "bin/*.mjs",
         "globals.ts",
+        "i18next.config.ts",
         "src/globals.ts",
         "src/build-shims.js",
       ],
@@ -92,6 +93,7 @@
       "ignoreDependencies": [
         "@capacitor/app",
         "@capacitor/filesystem",
+        "@capacitor/geolocation",
         "@capacitor/haptics",
         "@capacitor/share",
         "@capacitor/splash-screen",

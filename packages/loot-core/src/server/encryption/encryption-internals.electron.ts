@@ -1,16 +1,23 @@
-// @ts-strict-ignore
 import crypto from 'crypto';
 
 import type * as T from './encryption-internals';
 
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm' as const;
 
+function getKeyBuffer(masterKey: T.MasterKey) {
+  const { raw } = masterKey.getValue();
+  if (!Buffer.isBuffer(raw)) {
+    throw new Error('Expected a Buffer key, got a CryptoKey');
+  }
+  return raw;
+}
+
 export const randomBytes: typeof T.randomBytes = n => {
   return crypto.randomBytes(n);
 };
 
 export const encrypt: typeof T.encrypt = async (masterKey, value) => {
-  const masterKeyBuffer = masterKey.getValue().raw;
+  const masterKeyBuffer = getKeyBuffer(masterKey);
   // let iv = createKeyBuffer({ numBytes: 12, secret: masterKeyBuffer });
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv(
@@ -35,8 +42,11 @@ export const encrypt: typeof T.encrypt = async (masterKey, value) => {
 };
 
 export const decrypt: typeof T.decrypt = async (masterKey, encrypted, meta) => {
-  const masterKeyBuffer = masterKey.getValue().raw;
+  const masterKeyBuffer = getKeyBuffer(masterKey);
   const { algorithm, iv: originalIv, authTag: originalAuthTag } = meta;
+  if (algorithm !== ENCRYPTION_ALGORITHM) {
+    throw new Error('unsupported crypto algorithm: ' + algorithm);
+  }
   const iv = Buffer.from(originalIv, 'base64');
   const authTag = Buffer.from(originalAuthTag, 'base64');
 
@@ -48,17 +58,19 @@ export const decrypt: typeof T.decrypt = async (masterKey, encrypted, meta) => {
   return decrypted;
 };
 
-// @ts-expect-error fix me
-export const createKey: typeof T.createKey = async ({ secret, salt }) => {
-  const buffer = createKeyBuffer({ secret, salt });
+export const createKey: typeof T.createKey = async ({
+  secret,
+  salt,
+  iterations,
+}) => {
+  const buffer = createKeyBuffer({ secret, salt, iterations });
   return {
     raw: buffer,
     base64: buffer.toString('base64'),
   };
 };
 
-// @ts-expect-error fix me
-export const importKey: typeof T.importKey = str => {
+export const importKey: typeof T.importKey = async str => {
   return {
     raw: Buffer.from(str, 'base64'),
     base64: str,
@@ -74,15 +86,17 @@ function createKeyBuffer({
   numBytes,
   secret,
   salt,
+  iterations,
 }: {
   numBytes?: number;
   secret?: string;
   salt?: string;
+  iterations: number;
 }) {
   return crypto.pbkdf2Sync(
     secret || crypto.randomBytes(128).toString('base64'),
     salt || crypto.randomBytes(32).toString('base64'),
-    10000,
+    iterations,
     numBytes || 32,
     'sha512',
   );

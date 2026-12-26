@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -27,12 +26,14 @@ export function DisplayId({
   );
 }
 
-function AccountDisplayId({ id, noneColor }) {
+type EntityDisplayIdProps = Pick<DisplayIdProps, 'id' | 'noneColor'>;
+
+function AccountDisplayId({ id, noneColor }: EntityDisplayIdProps) {
   const { t } = useTranslation();
   const account = useAccount(id);
   return (
     <Text
-      style={account == null ? { color: noneColor } : null}
+      style={account == null ? { color: noneColor } : undefined}
       title={account ? account.name : t('None')}
     >
       {account ? account.name : t('None')}
@@ -40,12 +41,12 @@ function AccountDisplayId({ id, noneColor }) {
   );
 }
 
-function PayeeDisplayId({ id, noneColor }) {
+function PayeeDisplayId({ id, noneColor }: EntityDisplayIdProps) {
   const { t } = useTranslation();
   const { data: payee } = usePayee(id);
   return (
     <TextOneLine
-      style={payee == null ? { color: noneColor } : null}
+      style={payee == null ? { color: noneColor } : undefined}
       title={payee ? payee.name : t('None')}
     >
       {payee ? payee.name : t('None')}

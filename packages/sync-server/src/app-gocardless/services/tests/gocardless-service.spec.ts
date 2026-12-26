@@ -1,3 +1,5 @@
+import { fetch, Response } from 'undici';
+import type * as Undici from 'undici';
 import type { MockInstance } from 'vitest';
 
 import {
@@ -41,6 +43,11 @@ import {
   mockRequisitionWithExampleAccounts,
   mockTransactions,
 } from './fixtures';
+
+vi.mock('undici', async importOriginal => ({
+  ...(await importOriginal<typeof Undici>()),
+  fetch: vi.fn(),
+}));
 
 describe('goCardlessService', () => {
   const accountId = mockAccountMetaData.id;
@@ -292,6 +299,24 @@ describe('goCardlessService', () => {
         expect.objectContaining({ maxHistoricalDays: 90 }),
       );
     });
+
+    it('skips the end-user agreement for ING Italy without retrying', async () => {
+      setTokenSpy.mockResolvedValue(undefined);
+      getInstitutionSpy.mockResolvedValue(mockInstitution);
+      vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 500 }));
+
+      await expect(
+        goCardlessService.createRequisition({
+          ...params,
+          institutionId: 'ING_INGBITMM' as GoCardlessInstitutionId,
+        }),
+      ).rejects.toThrow(UnknownError);
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const [url, init] = vi.mocked(fetch).mock.calls[0];
+      expect(String(url)).toMatch(/\/requisitions\/$/);
+      expect(JSON.parse(String(init?.body))).not.toHaveProperty('agreement');
+    });
   });
 
   describe('#deleteRequisition', () => {
@@ -471,6 +496,40 @@ describe('goCardlessService', () => {
   });
 
   describe('#getTransactions', () => {
+    it('drops a booked transaction returned twice, unless the copies fall on different days', async () => {
+      const transaction = {
+        transactionId: 'duplicate-id',
+        transactionAmount: { amount: '-5.00', currency: 'EUR' },
+        bookingDateTime: '2000-01-01T00:00:00Z',
+      };
+      getTransactionsSpy.mockResolvedValue({
+        transactions: {
+          booked: [
+            { ...transaction, internalTransactionId: 'internal-1' },
+            { ...transaction, internalTransactionId: 'internal-2' },
+            {
+              ...transaction,
+              internalTransactionId: 'internal-3',
+              bookingDateTime: '2000-01-02T00:00:00Z',
+            },
+          ],
+          pending: [],
+        },
+      });
+
+      const { transactions } = await goCardlessService.getTransactions({
+        institutionId: 'SANDBOXFINANCE_SFIN0000' as GoCardlessInstitutionId,
+        accountId,
+        startDate: '',
+        endDate: '',
+      });
+
+      expect(transactions.booked.map(t => t.internalTransactionId)).toEqual([
+        'internal-1',
+        'internal-3',
+      ]);
+    });
+
     it('calls goCardlessClient and fetch transactions for provided accountId', async () => {
       getTransactionsSpy.mockResolvedValue(mockTransactions);
 

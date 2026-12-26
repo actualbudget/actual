@@ -1,8 +1,47 @@
-// @ts-strict-ignore
 import { stringify as csvStringify } from 'csv-stringify/sync';
 
 import { aqlQuery } from '#server/aql';
+import type { Query } from '#shared/query';
 import { integerToAmount } from '#shared/util';
+import type { IntegerAmount } from '#shared/util';
+import type {
+  AccountEntity,
+  CategoryEntity,
+  CategoryGroupEntity,
+  PayeeEntity,
+  TransactionEntity,
+} from '#types/models';
+
+type ExportTransaction = Pick<
+  TransactionEntity,
+  | 'account'
+  | 'date'
+  | 'payee'
+  | 'notes'
+  | 'category'
+  | 'amount'
+  | 'cleared'
+  | 'reconciled'
+>;
+
+type ExportCategoryGroup = Pick<CategoryGroupEntity, 'name'> & {
+  categories?: Array<Pick<CategoryEntity, 'id' | 'name'>>;
+};
+
+type QueriedTransaction = {
+  Id: string;
+  Account: string | null;
+  Date: string;
+  Payee: string | null;
+  SortOrder: number | null;
+  Notes: string | null;
+  CategoryGroup: string | null;
+  Category: string | null;
+  Amount: IntegerAmount;
+  Cleared: boolean;
+  Reconciled: boolean;
+  IsParent: boolean;
+} & ({ IsChild: true; ParentId: string } | { IsChild: false; ParentId: null });
 
 const FORMULA_TRIGGERS = /^[=+\-@\t\r]/;
 
@@ -15,19 +54,22 @@ const csvStringifyOptions = {
 };
 
 export async function exportToCSV(
-  transactions,
-  accounts,
-  categoryGroups,
-  payees,
+  transactions: ExportTransaction[],
+  accounts: Array<Pick<AccountEntity, 'id' | 'name'>>,
+  categoryGroups: ExportCategoryGroup[],
+  payees: Array<Pick<PayeeEntity, 'id' | 'name'>>,
 ) {
-  const accountNamesById = accounts.reduce((reduced, { id, name }) => {
-    reduced[id] = name;
-    return reduced;
-  }, {});
+  const accountNamesById = accounts.reduce<Record<string, string>>(
+    (reduced, { id, name }) => {
+      reduced[id] = name;
+      return reduced;
+    },
+    {},
+  );
 
-  const categoryNamesById = categoryGroups.reduce(
+  const categoryNamesById = categoryGroups.reduce<Record<string, string>>(
     (reduced, { name, categories: subCategories }) => {
-      subCategories.forEach(
+      subCategories?.forEach(
         subCategory =>
           (reduced[subCategory.id] = `${name}: ${subCategory.name}`),
       );
@@ -36,10 +78,13 @@ export async function exportToCSV(
     {},
   );
 
-  const payeeNamesById = payees.reduce((reduced, { id, name }) => {
-    reduced[id] = name;
-    return reduced;
-  }, {});
+  const payeeNamesById = payees.reduce<Record<string, string>>(
+    (reduced, { id, name }) => {
+      reduced[id] = name;
+      return reduced;
+    },
+    {},
+  );
 
   const transactionsForExport = transactions.map(
     ({
@@ -54,9 +99,9 @@ export async function exportToCSV(
     }) => ({
       Account: accountNamesById[account],
       Date: date,
-      Payee: payeeNamesById[payee],
+      Payee: payee ? payeeNamesById[payee] : undefined,
       Notes: notes,
-      Category: categoryNamesById[category],
+      Category: category ? categoryNamesById[category] : undefined,
       Amount: amount == null ? 0 : integerToAmount(amount),
       Cleared: cleared,
       Reconciled: reconciled,
@@ -66,8 +111,8 @@ export async function exportToCSV(
   return csvStringify(transactionsForExport, csvStringifyOptions);
 }
 
-export async function exportQueryToCSV(query) {
-  const { data: transactions } = await aqlQuery(
+export async function exportQueryToCSV(query: Query) {
+  const { data: transactions }: { data: QueriedTransaction[] } = await aqlQuery(
     query
       .select([
         { Id: 'id' },
@@ -89,8 +134,8 @@ export async function exportQueryToCSV(query) {
   );
 
   // initialize a map to allow splits to have correct number of split from
-  const parentsChildCount: Map<number, number> = new Map();
-  const childSplitOrder: Map<number, number> = new Map();
+  const parentsChildCount: Map<string, number> = new Map();
+  const childSplitOrder: Map<string, number> = new Map();
 
   // find children, their order, and total # siblings
   for (const trans of transactions) {

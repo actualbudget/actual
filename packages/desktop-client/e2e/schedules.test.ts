@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { format, getDaysInMonth, parse } from 'date-fns';
 
 import { expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
@@ -91,6 +92,238 @@ test.describe('Schedules', () => {
       'Show completed schedules',
     );
     await expect(page).toMatchThemeScreenshots();
+  });
+
+  test('sorts schedules by date above posted transactions', async () => {
+    await navigation.goToBudgetPage();
+    await navigation.createAccount({
+      name: 'Schedule sort',
+      offBudget: false,
+      balance: 100,
+    });
+    await page.evaluate(async () => {
+      const accounts = await window.$send('accounts-get');
+      const account = accounts.find(({ name }) => name === 'Schedule sort');
+      if (!account) {
+        throw new Error('Schedule sort account was not created');
+      }
+      await window.$send('transactions-batch-update', {
+        added: [
+          {
+            id: crypto.randomUUID(),
+            account: account.id,
+            date: '2016-12-31',
+            amount: -100,
+            notes: 'Before the schedules',
+          },
+          {
+            id: crypto.randomUUID(),
+            account: account.id,
+            date: '2017-01-03',
+            amount: -200,
+            notes: 'After the schedules',
+          },
+        ],
+      });
+      for (const [date, amount] of [
+        ['2017-01-01', -2500],
+        ['2017-01-02', -5000],
+      ] as const) {
+        await window.$send('schedule/create', {
+          schedule: { posts_transaction: false, custom_upcoming_length: 7 },
+          conditions: [
+            { field: 'account', op: 'is', value: account.id },
+            { field: 'date', op: 'is', value: date },
+            { field: 'amount', op: 'is', value: amount },
+          ],
+        });
+      }
+    });
+
+    const accountPage = await navigation.goToAccountPage('Schedule sort');
+    await accountPage.setTransactionColumnVisibility('balance', true);
+    const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
+    await expect(accountPage.transactionTableRow).toHaveCount(5);
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('50.00');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('25.00');
+    await dateHeader.click();
+    await dateHeader.click();
+
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('25.00');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('50.00');
+    await expect(accountPage.getNthTransaction(2).notes).toHaveText(
+      'Before the schedules',
+    );
+    await expect(accountPage.getNthTransaction(3).payee).toHaveText(
+      'Starting Balance',
+    );
+    await expect(accountPage.getNthTransaction(4).notes).toHaveText(
+      'After the schedules',
+    );
+    await expect(accountPage.getNthTransaction(0).balance).toHaveText('72.00');
+    await expect(accountPage.getNthTransaction(1).balance).toHaveText('22.00');
+
+    await dateHeader.click();
+    await expect(accountPage.getNthTransaction(0).debit).toHaveText('50.00');
+    await expect(accountPage.getNthTransaction(1).debit).toHaveText('25.00');
+  });
+
+  test('reverses same-date schedules while keeping them above posted rows', async () => {
+    await navigation.goToBudgetPage();
+    await navigation.createAccount({
+      name: 'Same-date schedules',
+      offBudget: false,
+      balance: 100,
+    });
+    await page.evaluate(async () => {
+      const accounts = await window.$send('accounts-get');
+      const account = accounts.find(
+        ({ name }) => name === 'Same-date schedules',
+      );
+      if (!account) {
+        throw new Error('Same-date schedules account was not created');
+      }
+      for (const amount of [-1000, -2000, -3000]) {
+        await window.$send('schedule/create', {
+          schedule: { posts_transaction: false, custom_upcoming_length: 7 },
+          conditions: [
+            { field: 'account', op: 'is', value: account.id },
+            { field: 'date', op: 'is', value: '2017-01-01' },
+            { field: 'amount', op: 'is', value: amount },
+          ],
+        });
+      }
+    });
+
+    const accountPage = await navigation.goToAccountPage('Same-date schedules');
+    const previewDebits = async () =>
+      Promise.all(
+        [0, 1, 2].map(index =>
+          accountPage.getNthTransaction(index).debit.innerText(),
+        ),
+      );
+    await expect(accountPage.transactionTableRow).toHaveCount(4);
+    const descending = await previewDebits();
+    expect([...descending].sort()).toEqual(['10.00', '20.00', '30.00']);
+    await expect(accountPage.getNthTransaction(3).payee).toHaveText(
+      'Starting Balance',
+    );
+
+    const dateHeader = page.getByRole('button', { name: 'Date', exact: true });
+    await dateHeader.click();
+    await dateHeader.click();
+    await expect.poll(previewDebits).toEqual([...descending].reverse());
+    await expect(accountPage.getNthTransaction(3).payee).toHaveText(
+      'Starting Balance',
+    );
+
+    await dateHeader.click();
+    await expect.poll(previewDebits).toEqual(descending);
+  });
+
+  test('clamps day 31 to the last day of shorter months', async () => {
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'HSBC',
+      amount: 25,
+    });
+
+    const popover = await scheduleEditModal.openRecurringPicker();
+    await scheduleEditModal.addSpecificDays(popover);
+
+    const daySelect = popover.getByRole('button', { name: '1', exact: true });
+    await daySelect.click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: '31', exact: true })
+      .click();
+
+    await expect(
+      popover.getByText(
+        'Months without this day will use the last day of that month.',
+      ),
+    ).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        const previewDates =
+          (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g) ?? [];
+
+        return (
+          previewDates.length === 4 &&
+          previewDates.every(value => {
+            const date = parse(value, 'M/d/yyyy', new Date());
+
+            return date.getDate() === getDaysInMonth(date);
+          })
+        );
+      })
+      .toBe(true);
+
+    await expect(popover).toMatchThemeScreenshots();
+  });
+
+  test('clamps day 30 to the last day of February in a count-limited schedule', async () => {
+    const now = new Date();
+    let start = new Date(now.getFullYear(), 11, 1);
+    if (start < now) {
+      start = new Date(now.getFullYear() + 1, 11, 1);
+    }
+    const startYear = start.getFullYear();
+    const februaryDays = getDaysInMonth(new Date(startYear + 1, 1, 1));
+    const expectedDates = [
+      `12/30/${startYear}`,
+      `1/30/${startYear + 1}`,
+      `2/${februaryDays}/${startYear + 1}`,
+      `3/30/${startYear + 1}`,
+    ];
+
+    const scheduleEditModal = await schedulesPage.addNewSchedule();
+    await scheduleEditModal.fill({
+      payee: 'Home Depot',
+      account: 'HSBC',
+      amount: 25,
+    });
+
+    const popover = await scheduleEditModal.openRecurringPicker();
+    await scheduleEditModal.addSpecificDays(popover);
+
+    const daySelect = popover.getByRole('button', { name: '1', exact: true });
+    await daySelect.click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: '30', exact: true })
+      .click();
+
+    await popover
+      .getByRole('button', { name: 'indefinitely', exact: true })
+      .click();
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'for', exact: true })
+      .click();
+    await popover.locator('#end_occurrences').fill('4');
+
+    const fromInput = popover.locator('#start');
+    await fromInput.fill(format(start, 'M/d/yyyy'));
+    await fromInput.press('Enter');
+
+    await expect(
+      popover.getByText(
+        'Months without this day will use the last day of that month.',
+      ),
+    ).toBeVisible();
+
+    await expect
+      .poll(async () => {
+        return (await popover.innerText()).match(/\d{1,2}\/\d{1,2}\/\d{4}/g);
+      })
+      .toEqual(expectedDates);
+
+    await expect(popover).toMatchThemeScreenshots({
+      mask: [popover.locator('#start')],
+    });
   });
 
   test('shows a scheduled split transfer in its destination account', async () => {

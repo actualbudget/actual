@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { isElectron } from '@actual-app/core/shared/environment';
+import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { addNotification } from '#notifications/notificationsSlice';
@@ -34,7 +34,7 @@ export function MobileLinkedNotes({
 
   const handleClick = async () => {
     if (isFilePath) {
-      if (isElectron()) {
+      if (Platform.isElectron) {
         // Open file in file manager
         window.Actual?.openInFileManager(url);
       } else {

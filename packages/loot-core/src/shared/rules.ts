@@ -37,6 +37,7 @@ const TYPE_INFO = {
       'notOneOf',
       'hasTags',
       'hasAnyTag',
+      'hasNoneOfTags',
     ],
     nullable: true,
   },
@@ -62,7 +63,7 @@ type FieldInfoConstraint = Record<
 const FIELD_INFO = {
   imported_payee: {
     type: 'string',
-    disallowedOps: new Set(['hasTags', 'hasAnyTag']),
+    disallowedOps: new Set(['hasTags', 'hasAnyTag', 'hasNoneOfTags']),
   },
   payee: { type: 'id', disallowedOps: new Set(['onBudget', 'offBudget']) },
   payee_name: { type: 'string' },
@@ -80,6 +81,10 @@ const FIELD_INFO = {
     internalOps: new Set(['and']),
   },
   account: { type: 'id' },
+  account_group: {
+    type: 'id',
+    disallowedOps: new Set(['onBudget', 'offBudget']),
+  },
   cleared: { type: 'boolean' },
   reconciled: { type: 'boolean' },
   saved: { type: 'saved' },

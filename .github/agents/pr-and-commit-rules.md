@@ -15,9 +15,8 @@ Use the PR template (`.github/PULL_REQUEST_TEMPLATE.md`) as the body and keep
 every heading. A hook checks the body when you create the PR through the
 GitHub MCP tool, and CI checks it on the PR itself however it was created.
 
-- **Leave the "Human Summary" section empty and every box in the "Checklist"
-  section unchecked.** The human author writes the summary in their own words and ticks
-  the checklist; CI fails the PR until the summary is filled in.
+- **Leave the "Human Summary" section empty.** The human author writes it in
+  their own words; CI fails the PR until it is filled in.
 - **You may write the "Description" and "Testing" sections**, but keep them to
   150 words in total. "Description" says what changed. "Testing" is numbered
   steps a maintainer can follow to see the change for themselves — where to go,
@@ -39,6 +38,14 @@ nor the `gh` CLI (`gh issue create`) may be used to open one; agent hooks
 block both. If you believe an issue should exist, share the proposed title
 and body with the user and let them file it. Updating existing issues (and
 commenting on them) remains allowed.
+
+## Don't ask to work on an issue — just send a PR
+
+We do not assign issues to anyone. **Never comment on an issue asking to be
+assigned, or asking whether you may work on it.** If you want to work on
+something, open a PR for it. If there is an issue for it, link it: use
+`Fixes #1234` if the PR resolves it, or `Relates to #1234` if it only covers
+part of it. This applies to larger changes too: just send the PR.
 
 ## GitHub comment, review and issue prefix
 

@@ -382,6 +382,62 @@ describe('File import', () => {
     });
   });
 
+  test('xlsx import reads the first sheet like a csv file', async () => {
+    const { errors, transactions } = await parseFile(
+      __dirname + '/../../../mocks/files/data.xlsx',
+      { hasHeaderRow: true, delimiter: ';' },
+    );
+
+    expect(errors.length).toBe(0);
+    expect(transactions).toEqual([
+      {
+        Date: '2026-01-05',
+        Payee: 'Fast Internet',
+        Notes: 'Monthly bill',
+        Amount: '-29.99',
+      },
+      {
+        Date: '2026-01-07',
+        Payee: 'Kovács, Éva',
+        Notes: 'Lunch',
+        Amount: '-12.5',
+      },
+      {
+        Date: '2026-01-12',
+        Payee: 'Employer Inc',
+        Notes: 'Salary',
+        Amount: '2500',
+      },
+      { Date: '2026-01-15', Payee: 'Coffee Shop', Notes: '', Amount: '-0.3' },
+    ]);
+  });
+
+  test('xlsx import skips worksheet rows, not lines of text', async () => {
+    const filepath = __dirname + '/../../../mocks/files/multi-line-cells.xlsx';
+    const options = { hasHeaderRow: true, skipStartLines: 1, skipEndLines: 1 };
+
+    const { errors, transactions } = await parseFile(filepath, options);
+    expect(errors).toEqual([]);
+    expect(transactions).toEqual([
+      { Date: '2026-01-05', Payee: 'Coffee Shop', Amount: '-3.5' },
+    ]);
+
+    const tooMany = await parseFile(filepath, { ...options, skipEndLines: 3 });
+    expect(tooMany.transactions).toEqual([]);
+    expect(tooMany.errors[0].message).toContain('Cannot skip more lines');
+  });
+
+  test('xlsx import rejects a file that is not a workbook', async () => {
+    const { errors, transactions } = await parseFile(
+      __dirname + '/../../../mocks/files/not-a-workbook.xlsx',
+      {},
+    );
+
+    expect(errors.length).toBe(1);
+    expect(transactions).toHaveLength(0);
+    expect(errors[0].message).toContain('Failed parsing');
+  });
+
   test('csv import rejects an invalid encoding', async () => {
     const { errors, transactions } = await parseFile(
       __dirname + '/../../../mocks/files/utf-8-bom.csv',
