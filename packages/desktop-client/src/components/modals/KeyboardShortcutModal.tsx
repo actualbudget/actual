@@ -184,7 +184,7 @@ export function KeyboardShortcutModal() {
           },
           {
             id: 'toggle-privacy-filter',
-            shortcut: 'P',
+            shortcut: 'X',
             description: t('Toggle the privacy filter'),
             meta: ctrl,
             shift: true,

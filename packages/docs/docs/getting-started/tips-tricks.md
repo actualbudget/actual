@@ -31,7 +31,7 @@ through the list of available commands. You can also quickly move to any of the 
 
 - <Key k="?" /> will open the help menu. The Help Menu contains links to the Documentation, Community support (Discord) and the Keyboard shortcuts.
 - <Key mod="ctrl" k="O" /> (the letter O, not zero) this will close the budget and list other available budgets to open.
-- <Key mod="shift" mod="ctrl" k="P" /> [Toggle the privacy filter.](#scramble-hide)
+- <Key mod="ctrl shift" k="X" /> [Toggle the privacy filter.](#scramble-hide)
 - <Key mod="ctrl" fixed k="k" /> Open Command Palette.
 - <Key mod="ctrl" k="z" /> Undo.
 - <Key mod="ctrl shift" k="z" /> Redo.
@@ -111,7 +111,7 @@ The privacy filter is visual only: it does not encrypt, delete, or alter your sa
 Be advised that when you hover over scrambled items, the amounts will be shown. This is a feature to help you see the actual amounts when you need them, but it may not be suitable for sharing screenshots or screen recordings.
 :::
 
-**Turn it on**: Click the _eye icon_ in the top-right corner of the app or use the shortcut <Key mod="shift" mod="ctrl" k="P" />.
+**Turn it on**: Click the _eye icon_ in the top-right corner of the app or use the shortcut <Key mod="ctrl shift" k="X" />.
 
 <img width="286" alt="The top right corner of the app, with the eye icon labeled A" src="/img/elements/top-bar/top-right@2x.webp" />
 
@@ -124,7 +124,7 @@ What changes when the filter is on:
 - Hidden/Scrambled: account balances, budgeted/available amounts, transaction amounts, totals in reports and widgets.
 - Remain Visible: account names, category group and category names, payee names, transaction dates, notes/memos, flags, cleared status, and the presence of individual transactions (only the amounts are scrambled).
 
-**Turn it off**: Click the _eye icon_ or <Key mod="shift" mod="ctrl" k="P" /> again to restore normal viewing. This will show the data in its original form.
+**Turn it off**: Click the _eye icon_ or <Key mod="ctrl shift" k="X" /> again to restore normal viewing. This will show the data in its original form.
 
 ## Show The Running Balance
 
