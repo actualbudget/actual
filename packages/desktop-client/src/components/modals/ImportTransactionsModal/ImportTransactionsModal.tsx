@@ -49,6 +49,7 @@ import {
   applyFieldMappings,
   dateFormats,
   filterByStartDate,
+  getDeselectedOwnerImportedIds,
   isDateFormat,
   parseAmountFields,
   parseCategoryFields,
@@ -658,6 +659,27 @@ export function ImportTransactionsModal({
     const finalTransactions = [];
     let errorMessage;
 
+    // Imported identities whose owning observation is deselected below
+    // and therefore not part of the payload. A repeated observation of
+    // one of these identities is classified as ignored by the preview
+    // (it would only merge into the owning observation's entry), but it
+    // is still sent so the merge can happen when the owner is imported.
+    // If the owner is not sent, the repeat must not be sent either:
+    // reconciliation would treat it as the first observation of the
+    // identity and import it, even though the user deselected it.
+    const deselectedOwnerImportedIds =
+      getDeselectedOwnerImportedIds(transactions);
+
+    // Deselected identities for which a repeated observation was
+    // explicitly selected below. Such a repeat is force-added and
+    // becomes the identity's new target on the server, so repeats that
+    // come after it in the payload must stay: they merge into the
+    // replacement entry, exactly as they would have merged into the
+    // original owning observation. Repeats before it stay skipped —
+    // sent ahead of the replacement, the server would claim the
+    // identity for them and insert them as their own entry.
+    const replacedImportedIds = new Set<string>();
+
     for (let trans of transactions) {
       if (
         trans.isMatchedTransaction ||
@@ -667,6 +689,33 @@ export function ImportTransactionsModal({
         // - matched transaction (existing transaction added to show update changes)
         // - unselected transactions that are not ignored or merged by the reconcilation algorithm (only when reconcilation is enabled)
         continue;
+      }
+
+      if (
+        reconcile &&
+        trans.ignored &&
+        !trans.existing &&
+        !trans.selected &&
+        typeof trans.imported_id === 'string' &&
+        deselectedOwnerImportedIds.has(trans.imported_id) &&
+        !replacedImportedIds.has(trans.imported_id)
+      ) {
+        // skip repeated observations of an imported identity whose
+        // owning observation was deselected (see above)
+        continue;
+      }
+
+      if (
+        reconcile &&
+        trans.ignored &&
+        trans.selected &&
+        typeof trans.imported_id === 'string' &&
+        deselectedOwnerImportedIds.has(trans.imported_id)
+      ) {
+        // this explicitly selected repeat is sent with
+        // `forceAddTransaction` below and replaces the deselected
+        // owning observation as the identity's target
+        replacedImportedIds.add(trans.imported_id);
       }
 
       trans = fieldMappings ? applyFieldMappings(trans, fieldMappings) : trans;

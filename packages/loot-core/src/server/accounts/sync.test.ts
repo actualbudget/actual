@@ -1474,3 +1474,524 @@ describe('Enable Banking sync', () => {
     },
   );
 });
+
+describe('First sync with repeated imported identities', () => {
+  afterEach(() => {
+    delete handlers['/simplefin/transactions'];
+    delete handlers['/pluggyai/transactions'];
+    delete handlers['/akahu/transactions'];
+    delete handlers['/enablebanking/transactions'];
+  });
+
+  function repeatedObservations(amount: unknown) {
+    const observation = {
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount },
+      transactionId: 'provider-tx-1',
+    };
+    return [observation, observation];
+  }
+
+  // The download reports a current balance of 10000 and contains two
+  // observations of the same -10.00 transaction. Reconciliation imports
+  // only the first observation, so the opening balance must be derived
+  // from that one observation as well: 10000 - (-1000) = 11000, and the
+  // resulting ledger must add up to the reported balance.
+  async function expectLedgerToMatchReportedBalance() {
+    const transactions = await getAllTransactions();
+    const opening = transactions.find(t => t.starting_balance_flag);
+    const imported = transactions.filter(t => !t.starting_balance_flag);
+    expect(imported.map(t => t.amount)).toEqual([-1000]);
+    expect(opening?.amount).toBe(11000);
+    expect(transactions.reduce((total, t) => total + t.amount, 0)).toBe(10000);
+  }
+
+  test('simpleFin derives the opening balance from the first observation only', async () => {
+    const providerAccountId = 'sf-account-repeat';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-repeat',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    const transactions = repeatedObservations('-10.00');
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: transactions, pending: [] },
+        balances: [],
+        startingBalance: 10000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('pluggyai derives the opening balance from the first observation only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-pluggy-repeat', 'pluggy-repeat', 'Pluggy Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-pluggy-repeat',
+      account_id: 'pluggy-repeat',
+      name: 'Checking',
+      bank: 'bank-pluggy-repeat',
+      account_sync_source: 'pluggyai',
+    });
+
+    const transactions = repeatedObservations(-10);
+    handlers['/pluggyai/transactions'] = () => ({
+      transactions: { all: transactions, booked: transactions, pending: [] },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('akahu derives the opening balance from the first observation only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-akahu-repeat', 'akahu-repeat', 'Akahu Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-akahu-repeat',
+      account_id: 'akahu-repeat',
+      name: 'Checking',
+      bank: 'bank-akahu-repeat',
+      account_sync_source: 'akahu',
+    });
+
+    const transactions = repeatedObservations('-10.00');
+    handlers['/akahu/transactions'] = () => ({
+      transactions: { all: transactions, booked: transactions, pending: [] },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('simpleFin does not fuzzy-match a repeated observation onto the opening entry', async () => {
+    const providerAccountId = 'sf-account-collision';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-collision',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    // The reported balance is -20000 and the download holds two
+    // observations of one -100.00 transaction. Deriving the opening
+    // balance from the first observation gives -10000 — the same
+    // amount as the downloaded transaction, dated the same day. The
+    // opening entry must not absorb the bank transaction through
+    // fuzzy matching: the ledger needs both entries to total -20000.
+    const observation = {
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount: '-100.00' },
+      transactionId: 'BANK-001',
+    };
+    const transactions = [observation, observation];
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: transactions, pending: [] },
+        balances: [],
+        startingBalance: -20000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+
+    const all = await getAllTransactions();
+    const opening = all.find(t => t.starting_balance_flag);
+    const imported = all.filter(t => !t.starting_balance_flag);
+    expect(opening?.amount).toBe(-10000);
+    expect(opening?.imported_id).toBeNull();
+    expect(imported.map(t => t.amount)).toEqual([-10000]);
+    expect(imported[0]?.imported_id).toBe('BANK-001');
+    expect(all.reduce((total, t) => total + t.amount, 0)).toBe(-20000);
+  });
+
+  test('simpleFin does not fuzzy-match a single observation onto the opening entry', async () => {
+    const providerAccountId = 'sf-account-single-collision';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-single-collision',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    // A single -100.00 transaction against a reported balance of
+    // -20000 also derives an opening entry of -100.00's amount on the
+    // same date. No repetition is involved: the opening entry must
+    // never be a fuzzy-match candidate.
+    const observation = {
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount: '-100.00' },
+      transactionId: 'BANK-001',
+    };
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: {
+          all: [observation],
+          booked: [observation],
+          pending: [],
+        },
+        balances: [],
+        startingBalance: -20000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+
+    const all = await getAllTransactions();
+    const opening = all.find(t => t.starting_balance_flag);
+    const imported = all.filter(t => !t.starting_balance_flag);
+    expect(opening?.amount).toBe(-10000);
+    expect(opening?.imported_id).toBeNull();
+    expect(imported.map(t => t.amount)).toEqual([-10000]);
+    expect(imported[0]?.imported_id).toBe('BANK-001');
+    expect(all.reduce((total, t) => total + t.amount, 0)).toBe(-20000);
+  });
+
+  test('a transaction with a NULL starting_balance_flag remains fuzzy-matchable', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'null-flag',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+    });
+    // The column is nullable and every read path treats a NULL flag as
+    // an ordinary transaction, so such a row must stay eligible for
+    // fuzzy matching; only flag = 1 marks the opening entry.
+    db.runQuery(
+      'UPDATE transactions SET starting_balance_flag = NULL WHERE id = ?',
+      ['null-flag'],
+    );
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'OBS-NULL-FLAG',
+          transactionAmount: { amount: '-10.00' },
+          date: '2024-04-05',
+          payeeName: 'Merchant',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'null-flag')?.imported_id).toBe(
+      'OBS-NULL-FLAG',
+    );
+  });
+
+  test('a transaction with a NULL starting_balance_flag remains fuzzy-matchable with strict ID checking', async () => {
+    const { id } = await prepareDatabase();
+
+    await db.insertTransaction({
+      id: 'null-flag',
+      account: id,
+      amount: -1000,
+      date: '2024-04-05',
+    });
+    db.runQuery(
+      'UPDATE transactions SET starting_balance_flag = NULL WHERE id = ?',
+      ['null-flag'],
+    );
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'OBS-NULL-FLAG',
+          transactionAmount: { amount: '-10.00' },
+          date: '2024-04-05',
+          payeeName: 'Merchant',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: true },
+    );
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'null-flag')?.imported_id).toBe(
+      'OBS-NULL-FLAG',
+    );
+  });
+
+  test('enableBanking derives the opening balance from the first observation only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-eb-repeat', 'eb-repeat', 'Enable Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-eb-repeat',
+      account_id: 'eb-repeat',
+      name: 'Checking',
+      bank: 'bank-eb-repeat',
+      account_sync_source: 'enableBanking',
+    });
+    await db.insertPayee({
+      id: 'transfer-' + acctId,
+      name: '',
+      transfer_acct: acctId,
+    });
+
+    const observation = {
+      booked: true,
+      date: '2017-10-02',
+      payeeName: 'Coffee Shop',
+      transactionAmount: { amount: '-10.00', currency: 'EUR' },
+      transactionId: 'provider-tx-1',
+    };
+    handlers['/enablebanking/transactions'] = () => ({
+      transactions: {
+        all: [observation, observation],
+        booked: [observation, observation],
+        pending: [],
+      },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+});
+
+describe('First sync with pending observations and pending import off', () => {
+  afterEach(() => {
+    delete handlers['/simplefin/transactions'];
+    delete handlers['/pluggyai/transactions'];
+    delete handlers['/akahu/transactions'];
+  });
+
+  function setImportPendingOff(acctId: string) {
+    db.runQuery('INSERT INTO preferences (id, value) VALUES (?, ?)', [
+      `sync-import-pending-${acctId}`,
+      'false',
+    ]);
+  }
+
+  // With pending import off, reconciliation skips pending rows, so
+  // the opening balance must be derived from the booked rows only —
+  // the same treatment the Enable Banking branch already applies.
+  // Each scenario reports a balance of 10000 and imports one booked
+  // -10.00 transaction, so the ledger must total 10000 with an
+  // opening entry of 11000.
+  async function expectLedgerToMatchReportedBalance() {
+    const transactions = await getAllTransactions();
+    const opening = transactions.find(t => t.starting_balance_flag);
+    const imported = transactions.filter(t => !t.starting_balance_flag);
+    expect(imported.map(t => t.amount)).toEqual([-1000]);
+    expect(opening?.amount).toBe(11000);
+    expect(transactions.reduce((total, t) => total + t.amount, 0)).toBe(10000);
+  }
+
+  const bookedObservation = {
+    booked: true,
+    date: '2017-10-02',
+    payeeName: 'Coffee Shop',
+    transactionAmount: { amount: '-10.00' },
+    transactionId: 'tx-booked',
+  };
+  const pendingObservation = {
+    booked: false,
+    date: '2017-10-02',
+    payeeName: 'Coffee Shop',
+    transactionAmount: { amount: '-5.00' },
+    transactionId: 'tx-pending',
+  };
+
+  test('simpleFin derives the opening balance from booked rows only', async () => {
+    const providerAccountId = 'sf-account-pending';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-pending',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+    setImportPendingOff(acctId);
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    const transactions = [bookedObservation, pendingObservation];
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: [], pending: [] },
+        balances: [],
+        startingBalance: 10000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('simpleFin derives the opening balance from the booked twin of a pending pair', async () => {
+    const providerAccountId = 'sf-account-pending-pair';
+    const acctId = await db.insertAccount({
+      id: 'acct-sf-pending-pair',
+      account_id: providerAccountId,
+      name: 'Checking',
+      account_sync_source: 'simpleFin',
+    });
+    setImportPendingOff(acctId);
+
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    // The pending row comes first and shares the booked row's
+    // transactionId. Deduplication must not keep the pending row in
+    // place of the booked one reconciliation will import.
+    const transactions = [
+      { ...pendingObservation, transactionId: 'tx-pair' },
+      { ...bookedObservation, transactionId: 'tx-pair' },
+    ];
+    handlers['/simplefin/transactions'] = () => ({
+      [providerAccountId]: {
+        transactions: { all: transactions, booked: [], pending: [] },
+        balances: [],
+        startingBalance: 10000,
+      },
+      errors: {},
+    });
+
+    const result = await accountsApp.handlers['simplefin-batch-sync']({
+      ids: [acctId],
+    });
+    expect(result[0].res.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('pluggyai derives the opening balance from booked rows only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-pluggy-pending', 'pluggy-pending', 'Pluggy Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-pluggy-pending',
+      account_id: 'pluggy-pending',
+      name: 'Checking',
+      bank: 'bank-pluggy-pending',
+      account_sync_source: 'pluggyai',
+    });
+    setImportPendingOff(acctId);
+
+    const transactions = [
+      { ...bookedObservation, transactionAmount: { amount: -10 } },
+      { ...pendingObservation, transactionAmount: { amount: -5 } },
+    ];
+    handlers['/pluggyai/transactions'] = () => ({
+      transactions: { all: transactions, booked: [], pending: [] },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+
+  test('akahu derives the opening balance from booked rows only', async () => {
+    vi.mocked(asyncStorage.getItem).mockResolvedValue('test-token');
+    vi.mocked(asyncStorage.multiGet).mockResolvedValue({
+      'user-id': 'user-1',
+      'user-key': 'key-1',
+    });
+    db.runQuery(
+      'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
+      ['bank-akahu-pending', 'akahu-pending', 'Akahu Bank'],
+    );
+    const acctId = await db.insertAccount({
+      id: 'acct-akahu-pending',
+      account_id: 'akahu-pending',
+      name: 'Checking',
+      bank: 'bank-akahu-pending',
+      account_sync_source: 'akahu',
+    });
+    setImportPendingOff(acctId);
+
+    // The Akahu server gives pending rows no transactionId; they
+    // still reach the download and must not enter the derivation.
+    const { transactionId: _dropped, ...pendingWithoutId } = pendingObservation;
+    const transactions = [bookedObservation, pendingWithoutId];
+    handlers['/akahu/transactions'] = () => ({
+      transactions: { all: transactions, booked: [], pending: [] },
+      balances: [],
+      startingBalance: 10000,
+    });
+
+    const result = await accountsApp.handlers['accounts-bank-sync']({
+      ids: [acctId],
+    });
+    expect(result.errors).toHaveLength(0);
+    await expectLedgerToMatchReportedBalance();
+  });
+});
