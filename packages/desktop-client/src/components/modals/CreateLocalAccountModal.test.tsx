@@ -47,15 +47,22 @@ describe('CreateLocalAccountModal', () => {
     ).toHaveAttribute('data-testid', 'amount-input');
   });
 
-  it('focuses the balance textbox when its label is clicked', async () => {
+  it('focuses the balance textbox and keeps the amount when its label is clicked', async () => {
     const user = userEvent.setup();
     renderModal();
 
     const input = await screen.findByTestId('amount-input');
     await user.type(input, '1250');
     await user.tab();
+    expect(input).toHaveValue('12.50');
+
     await user.click(screen.getByText(/^Balance:?$/));
 
     expect(input).toHaveFocus();
+    expect(input).toHaveValue('12.50');
+    // The sign is separate from the textbox, which shows the absolute amount
+    expect(
+      screen.getByRole('button', { name: 'Make negative' }),
+    ).toBeInTheDocument();
   });
 });
