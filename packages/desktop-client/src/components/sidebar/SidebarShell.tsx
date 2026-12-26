@@ -9,6 +9,7 @@ import { View } from '@actual-app/components/view';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css, cx } from '@emotion/css';
 import { Resizable } from 're-resizable';
+import type { ResizeCallback } from 're-resizable';
 
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import { useGlobalPref } from '#hooks/useGlobalPref';
@@ -47,8 +48,8 @@ export function SidebarShell({
     ),
   );
 
-  const onResizeStop = () => {
-    setSidebarWidthLocalPref(sidebarWidth);
+  const onResizeStop: ResizeCallback = (_event, _direction, element) => {
+    setSidebarWidthLocalPref(element.offsetWidth);
   };
 
   const containerRef = useResizeObserver<HTMLDivElement>(rect => {
