@@ -21,6 +21,7 @@ import {
   BudgetInUseError,
   OpfsUnavailableError,
   StorageMigrationError,
+  StorageWriteError,
 } from './errors';
 import {
   deleteSqliteFileRow,
@@ -85,7 +86,8 @@ export function createMemoryIdbStore({
   const entries = new Map<string, Entry>();
   const byDb = new Map<WasmDatabase, Entry>();
   // Writes still in flight for closed databases, keyed by path
-  const pendingWrites = new Map<string, Promise<void>>();
+  const pendingWrites = new Map<string, Promise<Entry>>();
+  const closedConflicts = new Set<string>();
   // Snapshots whose write on close failed, kept so the next open of the
   // path continues from them instead of the stale row, and writes again
   const unsaved = new Map<string, { bytes: Uint8Array; rev: number }>();
@@ -319,6 +321,7 @@ export function createMemoryIdbStore({
       }
       entries.set(path, entry);
       byDb.set(db, entry);
+      closedConflicts.delete(path);
       return db;
     } catch (error) {
       releaseLock();
@@ -374,11 +377,17 @@ export function createMemoryIdbStore({
             connection.send('storage-write-failed', { path });
           }
         })
-        .finally(() => entry.releaseLock());
+        .finally(() => {
+          if (entry.conflicted) {
+            closedConflicts.add(path);
+          }
+          entry.releaseLock();
+        });
       // Keep the write reachable for readFile/removeFile until it lands
-      pendingWrites.set(path, entry.pending);
-      void entry.pending.finally(() => {
-        if (pendingWrites.get(path) === entry.pending) {
+      const closing = entry.pending.then(() => entry);
+      pendingWrites.set(path, closing);
+      void closing.finally(() => {
+        if (pendingWrites.get(path) === closing) {
           pendingWrites.delete(path);
         }
       });
@@ -437,6 +446,7 @@ export function createMemoryIdbStore({
           rev: (row?.rev ?? 0) + 1,
         });
         unsaved.delete(path);
+        closedConflicts.delete(path);
       } finally {
         releaseLock();
       }
@@ -476,6 +486,7 @@ export function createMemoryIdbStore({
         for (const path of paths) {
           await deleteSqliteFileRow(path);
           unsaved.delete(path);
+          closedConflicts.delete(path);
         }
       } finally {
         for (const release of releases) {
@@ -500,6 +511,7 @@ export function createMemoryIdbStore({
         // Another worker moved it back while this one waited for the lock,
         // or it is gone: the legacy marker is not this store's to touch
         if (row?.storage == null) {
+          closedConflicts.delete(path);
           return;
         }
         assertNotInOpfs(path, row);
@@ -510,11 +522,13 @@ export function createMemoryIdbStore({
         if (bytes == null) {
           // Recorded but never saved: nothing to copy, the row just goes
           await deleteSqliteFileRow(path);
+          closedConflicts.delete(path);
           return;
         }
         await writeLegacyDatabaseBytes(legacyDatabaseName(path), bytes);
         await putSqliteFileRow({ filepath: path, contents: '' });
         unsaved.delete(path);
+        closedConflicts.delete(path);
       } finally {
         releaseLock();
       }
@@ -544,19 +558,46 @@ export function createMemoryIdbStore({
 
     // Rejects when a file could not be written, so callers never take a
     // flush for durability it did not deliver
-    async flush() {
-      await Promise.all([
-        ...[...entries.values()].map(flushEntry),
-        ...pendingWrites.values(),
-      ]);
-      const notWritten = [...entries.values()]
-        .filter(entry => entry.failed || entry.conflicted)
-        .map(entry => entry.path)
-        .concat([...unsaved.keys()]);
-      if (notWritten.length > 0) {
+    async flush(path) {
+      const matches = (entryPath: string) => path == null || entryPath === path;
+      const selectedEntries = () =>
+        [...entries.values()].filter(entry => matches(entry.path));
+      const closingWrites = () =>
+        [...pendingWrites]
+          .filter(([entryPath]) => matches(entryPath))
+          .map(([, pending]) => pending);
+      const openEntries = selectedEntries();
+      const inProgress = openEntries
+        .filter(entry => entry.dirty && inTransaction(entry.db))
+        .map(entry => entry.path);
+      if (inProgress.length > 0) {
         throw new Error(
-          'sqlite storage: not written: ' + notWritten.join(', '),
+          'sqlite storage: transaction still open: ' + inProgress.join(', '),
         );
+      }
+      const flushedEntries = await Promise.all([
+        ...openEntries.map(entry => flushEntry(entry).then(() => entry)),
+        ...closingWrites(),
+      ]);
+      // A close can queue a final snapshot while the entry's write is pending.
+      // Wait for those writes before inspecting the remaining entries and snapshots.
+      for (
+        let writes = closingWrites();
+        writes.length;
+        writes = closingWrites()
+      ) {
+        flushedEntries.push(...(await Promise.all(writes)));
+      }
+      const notWritten = new Set(
+        [...unsaved.keys(), ...closedConflicts].filter(matches),
+      );
+      for (const entry of [...flushedEntries, ...selectedEntries()]) {
+        if (entry.failed || entry.conflicted) {
+          notWritten.add(entry.path);
+        }
+      }
+      if (notWritten.size > 0) {
+        throw new StorageWriteError([...notWritten]);
       }
     },
 

@@ -3,6 +3,7 @@ import { getClock } from '@actual-app/crdt';
 
 import * as connection from '#platform/server/connection';
 import { logger } from '#platform/server/log';
+import { flushSqliteStorage, getStorageBackend } from '#platform/server/sqlite';
 import {
   getBankSyncError,
   getDownloadError,
@@ -71,8 +72,12 @@ let IMPORT_MODE = false;
 function withMutation<Params extends Array<unknown>, ReturnType>(
   handler: (...args: Params) => Promise<ReturnType>,
 ) {
-  return (...args: Params) => {
-    return runMutator(
+  return async (...args: Params) => {
+    while (batchPromise?.ending) {
+      await Promise.allSettled([batchPromise.ending]);
+    }
+    const batch = batchPromise;
+    const mutation = runMutator(
       async () => {
         const latestTimestamp = getClock().timestamp.toString();
         const result = await handler(...args);
@@ -92,8 +97,17 @@ function withMutation<Params extends Array<unknown>, ReturnType>(
 
         return result;
       },
-      { undoDisabled: true },
+      {
+        undoDisabled: true,
+        deferPersistence: IMPORT_MODE || batch != null,
+      },
     );
+    if (batch) {
+      batch.mutations.add(mutation);
+      const remove = () => batch.mutations.delete(mutation);
+      void mutation.then(remove, remove);
+    }
+    return mutation;
   };
 }
 
@@ -203,7 +217,12 @@ function checkFileOpen() {
   }
 }
 
-let batchPromise = null;
+let batchPromise: {
+  resolve: () => void;
+  completion: Promise<void>;
+  mutations: Set<Promise<unknown>>;
+  ending?: Promise<void>;
+} | null = null;
 
 handlers['api/batch-budget-start'] = async function () {
   if (batchPromise) {
@@ -213,19 +232,23 @@ handlers['api/batch-budget-start'] = async function () {
   // If we are importing, all we need to do is start a raw database
   // transaction. Updating spreadsheet cells doesn't go through the
   // syncing layer in that case.
-  if (IMPORT_MODE) {
-    void db.asyncTransaction(() => {
-      return new Promise((resolve, reject) => {
-        batchPromise = { resolve, reject };
-      });
-    });
-  } else {
-    void batchMessages(() => {
-      return new Promise((resolve, reject) => {
-        batchPromise = { resolve, reject };
-      });
-    });
-  }
+  let resolveBatch!: () => void;
+  const waitForEnd = new Promise<void>(resolve => {
+    resolveBatch = resolve;
+  });
+  const importing = IMPORT_MODE;
+  const started = runMutator(
+    async () => ({
+      completion: importing
+        ? db.asyncTransaction(() => waitForEnd)
+        : batchMessages(() => waitForEnd),
+    }),
+    { deferPersistence: true },
+  );
+  const completion = started.then(result => result.completion);
+  void completion.catch(() => undefined);
+  batchPromise = { resolve: resolveBatch, completion, mutations: new Set() };
+  await started;
 };
 
 handlers['api/batch-budget-end'] = async function () {
@@ -233,8 +256,24 @@ handlers['api/batch-budget-end'] = async function () {
     throw APIError('Cannot end a batch process: no batch started');
   }
 
-  batchPromise.resolve();
-  batchPromise = null;
+  const batch = batchPromise;
+  if (batch.ending) {
+    await batch.ending;
+    return;
+  }
+  batch.ending = (async () => {
+    await Promise.allSettled(batch.mutations);
+    batch.resolve();
+    await batch.completion;
+    if (!IMPORT_MODE && getStorageBackend() === 'memory-idb') {
+      await flushSqliteStorage(db.getDatabasePath() ?? undefined);
+    }
+  })();
+  try {
+    await batch.ending;
+  } finally {
+    batchPromise = null;
+  }
 };
 
 handlers['api/load-budget'] = async function ({ id }) {
@@ -444,8 +483,16 @@ handlers['api/start-import'] = async function ({ budgetName }) {
 
 handlers['api/finish-import'] = async function () {
   checkFileOpen();
-
   sheet.get().markCacheDirty();
+  if (getStorageBackend() === 'memory-idb') {
+    try {
+      await flushSqliteStorage(db.getDatabasePath() ?? undefined);
+    } catch (error) {
+      IMPORT_MODE = false;
+      setSyncingMode('disabled');
+      throw error;
+    }
+  }
 
   // We always need to fully reload the app. Importing doesn't touch
   // the spreadsheet, but we can't just recreate the spreadsheet

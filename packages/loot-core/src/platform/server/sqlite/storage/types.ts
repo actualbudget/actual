@@ -33,7 +33,7 @@ export type SqliteFileStore = {
   forgetUnreachableFiles?(paths: string[]): Promise<void>;
   exists(path: string): Promise<boolean>;
   // Persist anything pending (the fallback store writes lazily)
-  flush(): Promise<void>;
+  flush(path?: string): Promise<void>;
   // Let go of every handle and lock so another worker can take over
   releaseAll(): Promise<void>;
   // Called by the engine after a statement that may have written

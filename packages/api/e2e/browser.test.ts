@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -8,8 +11,11 @@ type Api = {
   shutdown(): Promise<void>;
   getBudgets(): Promise<Array<{ id: string }>>;
   loadBudget(id: string): Promise<unknown>;
+  exportBudget(): Promise<Uint8Array>;
+  importBudget(input: Uint8Array): Promise<{ id: string }>;
   getAccounts(): Promise<Array<{ id: string; name: string }>>;
   runImport(budgetName: string, func: () => Promise<void>): Promise<void>;
+  batchBudgetUpdates(func: () => Promise<void>): Promise<void>;
   createAccount(account: { name: string }, balance?: number): Promise<string>;
   addTransactions(
     accountId: string,
@@ -181,16 +187,14 @@ test('supports a custom dataDir and persists it', async ({ page }) => {
 // Left alone, the fallback saves this long after the last change
 const FALLBACK_DEBOUNCE_MS = 1000;
 
-// The fallback saves a budget whole to IndexedDB; its row revision moves on
-// every save
-async function readFallbackRevision(page: Page) {
-  return page.evaluate(async () => {
+async function readFallbackRows(page: Page, includeContents = false) {
+  return page.evaluate(async includeContents => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('actual');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    type FileRow = { storage?: string; rev?: number };
+    type FileRow = { storage?: string; rev?: number; contents?: Uint8Array };
     const rows = await new Promise<FileRow[]>((resolve, reject) => {
       const request = db
         .transaction(['files'], 'readonly')
@@ -202,9 +206,66 @@ async function readFallbackRevision(page: Page) {
     db.close();
     return rows
       .filter(row => row.storage === 'memory-idb')
-      .reduce((sum, row) => sum + (row.rev ?? 0), 0);
-  });
+      .map(row => ({
+        rev: row.rev ?? 0,
+        contents:
+          includeContents && row.contents ? Array.from(row.contents) : [],
+      }));
+  }, includeContents);
 }
+
+// The fallback saves a budget whole to IndexedDB; its row revision moves on
+// every save
+async function readFallbackRevision(page: Page) {
+  return (await readFallbackRows(page)).reduce((sum, row) => sum + row.rev, 0);
+}
+
+test('persists earlier API writes before opening a batch on IndexedDB', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/e2e/harness.html');
+  await page.evaluate(async () => {
+    const api = await window.apiReady;
+    await api.init({ dataDir: '/documents', storageBackend: 'memory-idb' });
+    await api.runImport('Batch ordering', async () => {
+      await api.createAccount({ name: 'Checking' }, 0);
+    });
+  });
+  await page.exposeFunction('readSavedAccounts', async () => {
+    const rows = await readFallbackRows(page, true);
+    expect(rows).toHaveLength(1);
+    const snapshotPath = testInfo.outputPath('batch-start.sqlite');
+    await writeFile(snapshotPath, Uint8Array.from(rows[0].contents));
+    const database = new DatabaseSync(snapshotPath, { readOnly: true });
+    try {
+      return database
+        .prepare('SELECT name FROM accounts ORDER BY name')
+        .all()
+        .map(row => row.name);
+    } finally {
+      database.close();
+    }
+  });
+
+  const names = ['Prior write A', 'Prior write B', 'Prior write C'];
+  const accounts = await page.evaluate(async names => {
+    const api = await window.apiReady;
+    const writes = Promise.all(names.map(name => api.createAccount({ name })));
+    let savedAccounts: string[] = [];
+    await Promise.all([
+      writes,
+      api.batchBudgetUpdates(async () => {
+        savedAccounts = await (
+          window as typeof window & { readSavedAccounts(): Promise<string[]> }
+        ).readSavedAccounts();
+      }),
+    ]);
+    await api.shutdown();
+    return savedAccounts.filter(name => names.includes(name));
+  }, names);
+
+  expect(accounts).toEqual(names);
+});
 
 test('saves fallback changes when the page is hidden, so a reload without shutdown keeps them', async ({
   page,
@@ -288,6 +349,85 @@ async function setBackendWritesFailing(page: Page, isFailing: boolean) {
   }, isFailing);
 }
 
+test('keeps a failed fallback import available for export and retry', async ({
+  page,
+}) => {
+  await page.goto('/e2e/harness.html');
+  await page.evaluate(async () => {
+    const api = await window.apiReady;
+    await api.init({ dataDir: '/documents', storageBackend: 'memory-idb' });
+  });
+
+  await page.exposeFunction('failImportWrites', () =>
+    setBackendWritesFailing(page, true),
+  );
+  const { exported, ...result } = await page.evaluate(async () => {
+    const api = await window.apiReady;
+    let completedImport = false;
+    const error = await api
+      .runImport('Recovery budget', async () => {
+        await api.createAccount({ name: 'Before failure' });
+        await (
+          window as typeof window & {
+            failImportWrites(): Promise<void>;
+          }
+        ).failImportWrites();
+        await api.batchBudgetUpdates(async () => {
+          await api.createAccount({ name: 'After failure' });
+        });
+        completedImport = true;
+      })
+      .then(
+        () => null,
+        (failure: { code?: string }) => failure.code,
+      );
+    const mutationError = await api
+      .createAccount({ name: 'After import' })
+      .then(
+        () => null,
+        (failure: { code?: string }) => failure.code,
+      );
+    const exported = await api.exportBudget();
+    return {
+      completedImport,
+      error,
+      mutationError,
+      accounts: (await api.getAccounts()).map(account => account.name).sort(),
+      exported: Array.from(exported),
+    };
+  });
+  const accounts = ['After failure', 'After import', 'Before failure'];
+  expect(result).toEqual({
+    completedImport: true,
+    error: 'storage-write-failed',
+    mutationError: 'storage-write-failed',
+    accounts,
+  });
+
+  await setBackendWritesFailing(page, false);
+  await page.evaluate(async () => {
+    const api = await window.apiReady;
+    await api.shutdown();
+  });
+  await page.reload();
+  expect(
+    await page.evaluate(async exported => {
+      const api = await window.apiReady;
+      await api.init({ dataDir: '/documents', storageBackend: 'memory-idb' });
+      const [budget] = await api.getBudgets();
+      await api.loadBudget(budget.id);
+      const recovered = (await api.getAccounts())
+        .map(account => account.name)
+        .sort();
+      await api.importBudget(Uint8Array.from(exported));
+      const fromExport = (await api.getAccounts())
+        .map(account => account.name)
+        .sort();
+      return { recovered, fromExport };
+    }, exported),
+  ).toEqual({ recovered: accounts, fromExport: accounts });
+});
+
 test('keeps the worker and the budget when the last changes cannot be saved, and shuts down once they can', async ({
   page,
 }) => {
@@ -301,18 +441,25 @@ test('keeps the worker and the budget when the last changes cannot be saved, and
   });
 
   await setBackendWritesFailing(page, true);
-  const failure = await page.evaluate(async () => {
+  const failures = await page.evaluate(async () => {
     const api = await window.apiReady;
     const [account] = await api.getAccounts();
-    await api.addTransactions(account.id, [
-      { date: '2024-04-01', amount: -900, notes: 'not saved yet' },
-    ]);
-    return api.shutdown().then(
+    const save = await api
+      .addTransactions(account.id, [
+        { date: '2024-04-01', amount: -900, notes: 'not saved yet' },
+      ])
+      .then(
+        () => null,
+        (error: { code?: string }) => error.code,
+      );
+    const shutdown = await api.shutdown().then(
       () => null,
       (error: Error) => error.message,
     );
+    return { save, shutdown };
   });
-  expect(failure).toContain('Could not save the last changes');
+  expect(failures.save).toBe('storage-write-failed');
+  expect(failures.shutdown).toContain('Could not save the last changes');
 
   // Nothing was shut down: the worker is there, with the budget open and
   // the change in it

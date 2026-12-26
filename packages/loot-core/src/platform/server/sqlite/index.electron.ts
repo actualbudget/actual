@@ -61,7 +61,7 @@ export function getStorageBackend(): StorageBackend {
   return 'legacy';
 }
 
-export async function flushSqliteStorage(): Promise<void> {
+export async function flushSqliteStorage(_path?: string): Promise<void> {
   // Native sqlite writes through to disk
 }
 

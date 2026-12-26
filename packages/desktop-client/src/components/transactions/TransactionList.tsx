@@ -5,7 +5,7 @@ import type { RefObject } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 
 import { theme } from '@actual-app/components/theme';
-import { send } from '@actual-app/core/platform/client/connection';
+import { send, sendCatch } from '@actual-app/core/platform/client/connection';
 import {
   addSplitTransaction,
   applyTransactionDiff,
@@ -33,7 +33,11 @@ import type { DropPosition } from '#hooks/useDragDrop';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
-import { addNotification } from '#notifications/notificationsSlice';
+import {
+  addGenericErrorNotification,
+  addNotification,
+  addStorageWriteFailedNotification,
+} from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
 import { applyRulesToTransaction } from './applyRulesToTransaction';
@@ -195,11 +199,22 @@ export function TransactionList({
 
   const onAdd = useCallback(
     async (newTransactions: TransactionEntity[]) => {
-      newTransactions = realizeTempTransactions(newTransactions);
-      await saveDiff({ added: newTransactions }, isLearnCategoriesEnabled);
+      const { error } = await sendCatch('transactions-batch-update', {
+        added: realizeTempTransactions(newTransactions),
+        learnCategories: isLearnCategoriesEnabled,
+      });
+      if (error) {
+        if (error.code !== 'storage-write-failed') {
+          dispatch(addGenericErrorNotification());
+          return;
+        }
+        dispatch(addStorageWriteFailedNotification());
+      }
+
+      // A failed flush leaves the added transactions in the open budget.
       onRefetch();
     },
-    [isLearnCategoriesEnabled, onRefetch],
+    [dispatch, isLearnCategoriesEnabled, onRefetch],
   );
 
   const onSave = useCallback(

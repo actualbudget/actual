@@ -1,7 +1,9 @@
+import * as sqlite from '#platform/server/sqlite';
 import type { SyncResponseWithErrors } from '#server/accounts/app';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import * as sheet from '#server/sheet';
+import { setSyncingMode } from '#server/sync';
 import { getBankSyncError } from '#shared/errors';
 import type { ServerHandlers } from '#types/server-handlers';
 
@@ -21,6 +23,179 @@ vi.mock('#shared/errors', () => ({
 
 describe('API handlers', () => {
   const handlers = installAPI({} as unknown as ServerHandlers);
+
+  describe('batched API updates', () => {
+    beforeEach(global.emptyDatabase());
+
+    it('reports a failed import transaction at batch end and allows another batch', async () => {
+      await prefs.loadPrefs();
+      const closeBudget = handlers['close-budget'];
+      const createBudget = handlers['create-budget'];
+      const deleteBudget = handlers['delete-budget'];
+      handlers['close-budget'] = vi.fn().mockResolvedValue(undefined);
+      handlers['create-budget'] = vi.fn().mockResolvedValue({ id: 'test' });
+      handlers['delete-budget'] = vi.fn().mockResolvedValue('ok');
+      const beginError = new Error('Could not begin transaction');
+      const transaction = vi
+        .spyOn(db, 'asyncTransaction')
+        .mockRejectedValueOnce(beginError);
+      const unhandledRejection = vi.fn();
+      process.on('unhandledRejection', unhandledRejection);
+
+      try {
+        await handlers['api/start-import']({ budgetName: 'Batch import' });
+        await handlers['api/batch-budget-start']();
+        await new Promise<void>(resolve => setImmediate(resolve));
+        await expect(handlers['api/batch-budget-end']()).rejects.toBe(
+          beginError,
+        );
+        expect(unhandledRejection).not.toHaveBeenCalledWith(
+          beginError,
+          expect.any(Promise),
+        );
+
+        await handlers['api/batch-budget-start']();
+        await expect(
+          handlers['api/batch-budget-end'](),
+        ).resolves.toBeUndefined();
+      } finally {
+        process.off('unhandledRejection', unhandledRejection);
+        transaction.mockRestore();
+        await handlers['api/abort-import']();
+        handlers['close-budget'] = closeBudget;
+        handlers['create-budget'] = createBudget;
+        handlers['delete-budget'] = deleteBudget;
+        setSyncingMode('disabled');
+      }
+    });
+
+    it('applies a mutation admitted before the batch starts', async () => {
+      await prefs.loadPrefs();
+      setSyncingMode('disabled');
+      let releaseWrite!: () => void;
+      const writeGate = new Promise<void>(resolve => {
+        releaseWrite = resolve;
+      });
+      const previousAccountHandler = handlers['account-create'];
+      handlers['account-create'] = vi.fn(async ({ name }) => {
+        await writeGate;
+        return db.insertWithUUID('accounts', { name });
+      });
+      const backend = vi
+        .spyOn(sqlite, 'getStorageBackend')
+        .mockReturnValue('memory-idb');
+      const flush = vi.spyOn(sqlite, 'flushSqliteStorage');
+      const write = handlers['api/account-create']({
+        account: { name: 'Before batch' },
+      });
+      const starting = handlers['api/batch-budget-start']();
+
+      try {
+        releaseWrite();
+        const id = await write;
+        await starting;
+        expect(flush).toHaveBeenCalledOnce();
+        expect(
+          await db.first('SELECT name FROM accounts WHERE id = ?', [id]),
+        ).toEqual({ name: 'Before batch' });
+      } finally {
+        await starting;
+        await handlers['api/batch-budget-end']();
+        backend.mockRestore();
+        flush.mockRestore();
+        handlers['account-create'] = previousAccountHandler;
+      }
+    });
+
+    it('waits for accepted mutations before flushing the batch', async () => {
+      await prefs.loadPrefs();
+      let finishWrite!: () => void;
+      const writeGate = new Promise<void>(resolve => {
+        finishWrite = resolve;
+      });
+      const previousAccountHandler = handlers['account-create'];
+      handlers['account-create'] = vi
+        .fn()
+        .mockImplementation(async ({ name }) => {
+          if (name === 'Batch') {
+            await writeGate;
+          }
+          const id = name.toLowerCase();
+          db.runQuery('INSERT INTO accounts (id, name) VALUES (?, ?)', [
+            id,
+            name,
+          ]);
+          return { id };
+        });
+      const backend = vi
+        .spyOn(sqlite, 'getStorageBackend')
+        .mockReturnValue('memory-idb');
+      let finishFlush!: () => void;
+      const flushGate = new Promise<void>(resolve => {
+        finishFlush = resolve;
+      });
+      const flush = vi
+        .spyOn(sqlite, 'flushSqliteStorage')
+        .mockImplementation(async () => {
+          expect(
+            await db.first('SELECT name FROM accounts WHERE id = ?', ['batch']),
+          ).toEqual({ name: 'Batch' });
+          await flushGate;
+        });
+
+      try {
+        setSyncingMode('disabled');
+        await handlers['api/batch-budget-start']();
+        const write = handlers['api/account-create']({
+          account: { name: 'Batch' },
+        });
+        await vi.waitFor(() =>
+          expect(handlers['account-create']).toHaveBeenCalledOnce(),
+        );
+        expect(flush).not.toHaveBeenCalled();
+
+        const ending = handlers['api/batch-budget-end']();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(flush).not.toHaveBeenCalled();
+        finishWrite();
+        await write;
+        await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
+        const endingAgain = handlers['api/batch-budget-end']();
+        const next = handlers['api/account-create']({
+          account: { name: 'Next' },
+        });
+        await Promise.resolve();
+        expect(handlers['account-create']).toHaveBeenCalledOnce();
+        finishFlush();
+        await Promise.all([ending, endingAgain]);
+        await next;
+        expect(flush).toHaveBeenCalledTimes(2);
+        expect(
+          await db.first('SELECT name FROM accounts WHERE id = ?', ['batch']),
+        ).toEqual({ name: 'Batch' });
+
+        await handlers['api/batch-budget-start']();
+        await handlers['api/account-create']({ account: { name: 'Third' } });
+        flush.mockRejectedValueOnce(new Error('storage unavailable'));
+        const failedBatch = handlers['api/batch-budget-end']();
+        const nextWrite = handlers['api/account-create']({
+          account: { name: 'Fourth' },
+        });
+        await Promise.all([
+          expect(failedBatch).rejects.toThrow('storage unavailable'),
+          expect(nextWrite).resolves.toEqual({ id: 'fourth' }),
+        ]);
+        expect(flush).toHaveBeenCalledTimes(4);
+      } finally {
+        finishFlush();
+        finishWrite();
+        finishFlush();
+        backend.mockRestore();
+        flush.mockRestore();
+        handlers['account-create'] = previousAccountHandler;
+      }
+    });
+  });
 
   describe('api/get-server-version', () => {
     beforeEach(() => {

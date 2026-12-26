@@ -10,6 +10,7 @@ import {
   runQuery,
   transaction,
 } from '#platform/server/sqlite';
+import { runMutator } from '#server/mutators';
 
 import * as absurdMigration from './absurd-migration';
 import {
@@ -17,7 +18,9 @@ import {
   OpfsUnavailableError,
   StorageMigrationError,
   StorageUnavailableError,
+  StorageWriteError,
 } from './errors';
+import * as filesStore from './files-store';
 import {
   getSqliteFileRow,
   putSqliteFileRow,
@@ -65,12 +68,76 @@ async function strandSnapshot(value: string) {
   const setSpy = vi
     .spyOn(idb, 'set')
     .mockRejectedValueOnce(new Error('quota exceeded'));
-  closeDatabase(db);
-  await sleep(10);
-  setSpy.mockRestore();
+  try {
+    closeDatabase(db);
+    await getSqliteStore().readFile(PATH);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    setSpy.mockRestore();
+  }
 }
 
 describe('IndexedDB in-memory store', () => {
+  it('persists a mutation before reporting it as complete', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+
+    await runMutator(async () => {
+      runQuery(db, "INSERT INTO t (v) VALUES ('saved mutation')");
+    });
+
+    const saved = await openDatabase((await rowBytes(PATH)) as Uint8Array);
+    expect(runQuery(saved, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'saved mutation' },
+    ]);
+    closeDatabase(saved);
+    closeDatabase(db);
+  });
+
+  it('reports a failed mutation flush and lets the next mutation persist', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockRejectedValueOnce(new Error('quota exceeded'));
+
+    try {
+      await expect(
+        runMutator(async () => {
+          runQuery(db, "INSERT INTO t (v) VALUES ('first')");
+        }),
+      ).rejects.toThrow(/not written/);
+    } finally {
+      setSpy.mockRestore();
+    }
+
+    await runMutator(async () => {
+      runQuery(db, "INSERT INTO t (v) VALUES ('second')");
+    });
+    const saved = await openDatabase((await rowBytes(PATH)) as Uint8Array);
+    expect(runQuery(saved, 'SELECT v FROM t ORDER BY id', [], true)).toEqual([
+      { v: 'first' },
+      { v: 'second' },
+    ]);
+    closeDatabase(saved);
+    closeDatabase(db);
+  });
+
+  it('does not report a flush as successful while a transaction is open', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+    execQuery(db, 'BEGIN');
+    runQuery(db, "INSERT INTO t (v) VALUES ('pending transaction')");
+
+    await expect(getSqliteStore().flush()).rejects.toThrow();
+    execQuery(db, 'COMMIT');
+    await getSqliteStore().flush();
+    closeDatabase(db);
+  });
+
   it('creates a database, persists after the debounce and reloads it', async () => {
     const db = await openDatabase(PATH);
     execQuery(db, SCHEMA);
@@ -160,6 +227,39 @@ describe('IndexedDB in-memory store', () => {
     expect(await store.exists(copyPath)).toBe(false);
   });
 
+  it('flushes the requested file without reporting an unsaved closed file', async () => {
+    const store = getSqliteStore();
+    const first = await openDatabase(PATH);
+    execQuery(first, SCHEMA);
+    await store.flush();
+
+    const secondPath = '/documents/Actual/budget-two/db.sqlite';
+    const second = await openDatabase(secondPath);
+    execQuery(second, SCHEMA);
+    await store.flush();
+
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockRejectedValue(new Error('quota exceeded'));
+    try {
+      runQuery(first, "INSERT INTO t (v) VALUES ('unsaved')");
+      closeDatabase(first);
+      await expect(store.flush()).rejects.toThrow(/not written/);
+    } finally {
+      setSpy.mockRestore();
+    }
+
+    runQuery(second, "INSERT INTO t (v) VALUES ('saved')");
+    await store.flush(secondPath);
+    await expect(store.flush()).rejects.toThrow(/not written/);
+    const persisted = await openDatabase((await rowBytes(secondPath))!);
+    expect(runQuery(persisted, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'saved' },
+    ]);
+    closeDatabase(persisted);
+    closeDatabase(second);
+  });
+
   it('stops persisting and reports when another tab wrote the file', async () => {
     const db = await openDatabase(PATH);
     execQuery(db, SCHEMA);
@@ -181,6 +281,51 @@ describe('IndexedDB in-memory store', () => {
     ).toEqual([{ n: 0 }]);
     closeDatabase(persisted);
     closeDatabase(db);
+  });
+
+  it('reports a revision conflict when a database closes during a flush', async () => {
+    const store = getSqliteStore();
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await store.flush(PATH);
+    const row = (await getSqliteFileRow(PATH))!;
+    const competingRow = { ...row, rev: (row.rev ?? 0) + 1 };
+    let releaseWrite!: () => void;
+    const writeGate = new Promise<void>(resolve => {
+      releaseWrite = resolve;
+    });
+    const persist = filesStore.putSqliteFileRowIfRev;
+    const writeSpy = vi.spyOn(filesStore, 'putSqliteFileRowIfRev');
+    writeSpy.mockImplementationOnce(async (...args) => {
+      await writeGate;
+      return persist(...args);
+    });
+
+    try {
+      runQuery(db, "INSERT INTO t (v) VALUES ('conflict')");
+      const flushing = store.flush(PATH);
+      closeDatabase(db);
+      const flushingAfterClose = store.flush(PATH);
+      const results = Promise.allSettled([flushing, flushingAfterClose]);
+      await putSqliteFileRow(competingRow);
+      releaseWrite();
+      expect(await results).toEqual([
+        { status: 'rejected', reason: expect.any(StorageWriteError) },
+        { status: 'rejected', reason: expect.any(StorageWriteError) },
+      ]);
+      await expect(store.flush(PATH)).rejects.toThrow(StorageWriteError);
+      await expect(store.flush()).rejects.toThrow(StorageWriteError);
+      expect(await getSqliteFileRow(PATH)).toEqual(competingRow);
+
+      const reopened = await openDatabase(PATH);
+      expect(runQuery(reopened, 'SELECT v FROM t', [], true)).toEqual([]);
+      await expect(store.flush(PATH)).resolves.toBeUndefined();
+      closeDatabase(reopened);
+    } finally {
+      releaseWrite();
+      await store.releaseAll();
+      writeSpy.mockRestore();
+    }
   });
 
   it('migrates an absurd-sql database on first open and removes it', async () => {
@@ -311,11 +456,15 @@ describe('IndexedDB in-memory store', () => {
     const setSpy = vi
       .spyOn(idb, 'set')
       .mockRejectedValueOnce(new Error('quota exceeded'));
-    // Start the write, then close before it lands
-    void getSqliteStore().flush();
-    closeDatabase(db);
-    await vi.waitFor(async () => expect(await rowBytes(PATH)).not.toBeNull());
-    setSpy.mockRestore();
+    try {
+      // Start the write, then close before it lands
+      const flushing = getSqliteStore().flush();
+      closeDatabase(db);
+      await flushing;
+      expect(await rowBytes(PATH)).not.toBeNull();
+    } finally {
+      setSpy.mockRestore();
+    }
 
     const reopened = await openDatabase(PATH);
     expect(runQuery(reopened, 'SELECT v FROM t', [], true)).toEqual([
@@ -536,6 +685,56 @@ describe('IndexedDB in-memory store', () => {
     closeDatabase(db);
     await getSqliteStore().flush();
     expect(await rowBytes(PATH)).not.toBeNull();
+  });
+
+  it.each([
+    { scope: 'one file', path: PATH },
+    { scope: 'all files', path: undefined },
+  ])('waits for a close retry during a flush of $scope', async ({ path }) => {
+    const store = getSqliteStore();
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+
+    let finishInitialWrite!: () => void;
+    const initialWrite = new Promise<void>(resolve => {
+      finishInitialWrite = resolve;
+    });
+    let finishCloseWrite!: () => void;
+    const closeWrite = new Promise<void>(resolve => {
+      finishCloseWrite = resolve;
+    });
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockImplementationOnce(async () => {
+        await initialWrite;
+        throw new Error('initial write failed');
+      })
+      .mockImplementationOnce(async () => {
+        await closeWrite;
+        throw new Error('close write failed');
+      });
+    const settled = vi.fn();
+    const flushing = store.flush(path);
+    void flushing.then(settled, settled);
+
+    try {
+      await vi.waitFor(() => expect(setSpy).toHaveBeenCalledTimes(1));
+      closeDatabase(db);
+      finishInitialWrite();
+      await vi.waitFor(() => expect(setSpy).toHaveBeenCalledTimes(2));
+      // Let the flush's promise handlers run while the retry is still blocked.
+      await sleep(0);
+      expect(settled).not.toHaveBeenCalled();
+
+      finishCloseWrite();
+      await expect(flushing).rejects.toThrow(StorageWriteError);
+      expect(await rowBytes(PATH)).toBeNull();
+    } finally {
+      finishInitialWrite();
+      finishCloseWrite();
+      await Promise.allSettled([flushing, store.releaseAll()]);
+      setSpy.mockRestore();
+    }
   });
 
   it('coordinates reads, writes and removals with an open in flight', async () => {

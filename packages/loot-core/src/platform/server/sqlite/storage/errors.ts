@@ -52,3 +52,13 @@ export class StorageLostError extends Error {
     this.name = 'StorageLostError';
   }
 }
+
+// A flush can fail after SQLite has applied the changes in memory.
+export class StorageWriteError extends Error {
+  readonly code = 'storage-write-failed';
+
+  constructor(paths: string[]) {
+    super('sqlite storage: not written: ' + paths.join(', '));
+    this.name = 'StorageWriteError';
+  }
+}

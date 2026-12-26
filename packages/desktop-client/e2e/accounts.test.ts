@@ -775,6 +775,7 @@ test.describe('Accounts', () => {
         .click();
       await expect(dialog).not.toBeVisible();
 
+      await page.reload();
       await expect(
         accountPage.transactionTableRow.filter({ hasText: 'Corner Coffee' }),
       ).toBeVisible();
