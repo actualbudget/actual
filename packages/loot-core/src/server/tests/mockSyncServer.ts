@@ -47,7 +47,7 @@ function deserializeValue(value: string): string | number | null {
   throw new Error('Invalid type key for value: ' + value);
 }
 
-function parseTimestamp(timestamp: string): Timestamp {
+export function parseTimestamp(timestamp: string): Timestamp {
   const parsed = Timestamp.parse(timestamp);
   if (parsed === null) {
     throw new Timestamp.InvalidError(timestamp);
