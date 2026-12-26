@@ -30,7 +30,7 @@ test.describe('Command bar', () => {
     await page?.close();
   });
 
-  test('Check the command bar visuals', async () => {
+  test('Check the command bar visuals', { tag: '@vrt' }, async () => {
     // Open the command bar
     await page.keyboard.press('ControlOrMeta+k');
     const commandBar = page.getByRole('combobox', {
@@ -67,7 +67,6 @@ test.describe('Command bar', () => {
     await page.keyboard.press('ControlOrMeta+k');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown'); // Select second suggestion - Schedules
-    await expect(page).toMatchThemeScreenshots();
 
     await page.keyboard.press('Enter');
     await expect(
