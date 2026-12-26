@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  accountReference,
   budgetQueryDimensions,
   getBudgetCategoryCompletionSection,
   getBudgetDimensionCompletionSection,
@@ -152,10 +153,39 @@ describe('formulaCatalog', () => {
 
   it('sorts named variables above function completions', () => {
     const sorted = sortFormulaCompletions([
-      ...getFunctionCompletions('query'),
+      ...getFunctionCompletions(getFormulaFunctionsForMode('query')),
       ...getNamedVariableCompletions({ RESULT: 42 }),
     ]);
 
     expect(sorted[0].label).toBe('RESULT');
   });
+});
+
+it('limits offsets and balances to supported playground groupings', () => {
+  const namesBefore = () => [];
+  const monthly = getFormulaFunctionsForMode('query', {
+    monthly: true,
+    namesBefore,
+  });
+  const categories = getFormulaFunctionsForMode('query', {
+    monthly: false,
+    namesBefore,
+  });
+  const card = getFormulaFunctionsForMode('query');
+  for (const name of ['QUERY', 'QUERY_COUNT', 'BALANCE_OF']) {
+    expect(monthly[name].parameters).toHaveLength(2);
+    expect(card[name].parameters).toHaveLength(1);
+  }
+  expect(categories.BALANCE_OF).toBeUndefined();
+  expect(categories.QUERY.parameters).toHaveLength(1);
+});
+it('uses stable account IDs when a name could resolve to another account', () => {
+  const account = { name: 'Savings', id: 'a' };
+  expect(accountReference(account, [account])).toBe('Savings');
+  expect(
+    accountReference(account, [account, { name: 'Other', id: 'Savings' }]),
+  ).toBe('a');
+  expect(
+    accountReference(account, [account, { name: 'Savings', id: 'b' }]),
+  ).toBe('a');
 });

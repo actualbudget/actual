@@ -5,7 +5,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { MonthPickerPanel } from '@actual-app/components/month-picker';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
-import { EditorView } from '@codemirror/view';
+import { Decoration, EditorView } from '@codemirror/view';
 import CodeMirror, { EditorState } from '@uiw/react-codemirror';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
 
@@ -23,6 +23,7 @@ import type {
   MonthYearFormat,
 } from './codeMirror-excelLanguage';
 import { budgetQueryDimensions } from './formulaCatalog';
+import type { PlaygroundEditorOptions } from './formulaCatalog';
 
 type FormulaMode = 'transaction' | 'query';
 
@@ -33,10 +34,13 @@ type FormulaEditorProps = {
   height?: string;
   disabled?: boolean;
   queries?: Record<string, unknown>;
+  accounts?: Array<{ id: string; name: string }>;
   variables?: Record<string, number | string>;
   categoryBadges?: Record<string, string>;
   singleLine?: boolean;
   showLineNumbers?: boolean;
+  playground?: PlaygroundEditorOptions;
+  errorLine?: number;
 };
 
 type BadgePickerState = {
@@ -67,10 +71,13 @@ export function FormulaEditor({
   height = '100%',
   disabled = false,
   queries,
+  accounts,
   variables,
   categoryBadges,
   singleLine = false,
   showLineNumbers = true,
+  playground,
+  errorLine,
 }: FormulaEditorProps) {
   const [activeTheme] = useTheme();
   const { t } = useTranslation();
@@ -306,7 +313,27 @@ export function FormulaEditor({
         variables,
         openBadgePicker,
         categoryBadges,
+        accounts,
+        playground,
       ),
+      ...(errorLine
+        ? [
+            EditorView.decorations.compute(['doc'], ({ doc }) => {
+              if (errorLine > doc.lines) return Decoration.none;
+              return Decoration.set([
+                Decoration.line({
+                  attributes: {
+                    style:
+                      'box-shadow: inset 3px 0 ' +
+                      theme.errorText +
+                      '; text-decoration: underline wavy ' +
+                      theme.errorText,
+                  },
+                }).range(doc.line(errorLine).from),
+              ]);
+            }),
+          ]
+        : []),
       EditorView.lineWrapping,
       EditorView.editable.of(!disabled),
       // Must come late + highest precedence so Tab accepts completion when the popup is open
@@ -315,9 +342,12 @@ export function FormulaEditor({
     [
       mode,
       queries,
+      accounts,
       isDarkTheme,
       disabled,
       singleLine,
+      playground,
+      errorLine,
       variables,
       categoryBadges,
       openBadgePicker,

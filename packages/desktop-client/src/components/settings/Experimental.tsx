@@ -8,6 +8,7 @@ import type { FeatureFlag, ServerPrefs } from '@actual-app/core/types/prefs';
 
 import { useAuth } from '#auth/AuthProvider';
 import { Permissions } from '#auth/types';
+import { Link } from '#components/common/Link';
 import { Checkbox } from '#components/forms';
 import { useLoginMethod, useMultiuserEnabled } from '#components/ServerContext';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
@@ -148,6 +149,8 @@ function ServerFeatureToggle({
 export function ExperimentalFeatures() {
   const { t } = useTranslation();
 
+  const formulaMode = useFeatureFlag('formulaMode');
+  const formulaReports = useFeatureFlag('formulaReports');
   const showServerPrefs =
     localStorage.getItem('devEnableServerPrefs') === 'true';
 
@@ -182,6 +185,22 @@ export function ExperimentalFeatures() {
       >
         <Trans>Excel formula mode (Formula cards & Rule formulas)</Trans>
       </FeatureToggle>
+      {formulaMode && (
+        <div style={{ paddingInlineStart: 24 }}>
+          <FeatureToggle
+            flag="formulaReports"
+            note={
+              formulaReports && (
+                <Link variant="internal" to="/reports/formula-playground">
+                  <Trans>Open formula playground</Trans>
+                </Link>
+              )
+            }
+          >
+            <Trans>Formula report playground</Trans>
+          </FeatureToggle>
+        </div>
+      )}
       <FeatureToggle
         flag="currency"
         feedbackLink="https://github.com/actualbudget/actual/issues/5191"

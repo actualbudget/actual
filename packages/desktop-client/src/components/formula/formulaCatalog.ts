@@ -1,6 +1,27 @@
 import type { Completion } from '@codemirror/autocomplete';
 import { t } from 'i18next';
 
+import type { SimpleAccount } from '#hooks/useFormulaExecution';
+
+export function accountReference(
+  account: SimpleAccount,
+  accounts: SimpleAccount[],
+) {
+  const { name, id } = account;
+  const unique =
+    name &&
+    !/["\\\r\n]/.test(name) &&
+    accounts.filter(item => item.name === name || item.id === name).length ===
+      1 &&
+    accounts.some(item => item.id === id);
+  return unique ? name : id;
+}
+
+export type PlaygroundEditorOptions = {
+  monthly: boolean;
+  namesBefore: (prefix: string) => string[];
+};
+
 export type FormulaMode = 'query' | 'transaction';
 
 export type FormulaFunctionCategory =
@@ -77,7 +98,7 @@ export function getFormulaFunctionCategoryConfig(): Record<
   };
 }
 
-function getVariableCompletionSection(): string {
+export function getVariableCompletionSection(): string {
   return `🔢 ${t('Variables')}`;
 }
 
@@ -1208,7 +1229,7 @@ export function getFormulaFunctionCatalog(): Record<
       category: 'other',
       modes: ['query', 'transaction'],
       description: t(
-        "Balance for an account. In rule formulas, this is the running balance at this transaction, same cutoff as balance (use the balance variable instead for the current account). In report/query formulas, this is the account's current balance. Use a quoted account id for a deterministic match, or a quoted account name.",
+        'Balance for an account. In rule formulas, this is the running balance at this transaction, same cutoff as balance (use the balance variable instead for the current account). Formula cards use the current balance. The formula playground uses the closing balance for each month and accepts an optional integer month offset. Use a quoted account id for a deterministic match, or a quoted account name.',
       ),
       parameters: [
         {
@@ -1351,26 +1372,28 @@ export function getFormulaFunctionsByMode(): Record<FormulaMode, string[]> {
 
 export function getFormulaFunctionsForMode(
   mode: FormulaMode,
+  playground?: PlaygroundEditorOptions,
 ): Record<string, FormulaFunctionDef> {
   const catalog = getFormulaFunctionCatalog();
+  if (playground?.monthly) {
+    for (const name of ['QUERY', 'QUERY_COUNT', 'BALANCE_OF']) {
+      catalog[name].parameters.push({
+        name: '[monthOffset]',
+        description: t(
+          'Optional integer month offset. Use -1 for the previous month.',
+        ),
+      });
+    }
+    catalog.BALANCE_OF.description = t(
+      'Closing balance for the month. Quote the account name or ID.',
+    );
+  } else if (playground) {
+    delete catalog.BALANCE_OF;
+  }
 
   return Object.fromEntries(
     Object.entries(catalog).filter(([, func]) => func.modes.includes(mode)),
   );
-}
-
-export function getFormulaFunctionByName(
-  name: string,
-  mode?: FormulaMode,
-): FormulaFunctionDef | undefined {
-  const upperName = name.toUpperCase();
-  const func = getFormulaFunctionCatalog()[upperName];
-
-  if (!func || (mode && !func.modes.includes(mode))) {
-    return undefined;
-  }
-
-  return func;
 }
 
 export function getFormulaCategoryForName(
@@ -1379,25 +1402,25 @@ export function getFormulaCategoryForName(
   return getFormulaFunctionCategoryByName()[name.toUpperCase()];
 }
 
-export function getFunctionCompletions(mode: FormulaMode): Completion[] {
+export function getFunctionCompletions(
+  functions: Record<string, FormulaFunctionDef>,
+): Completion[] {
   const categoryConfig = getFormulaFunctionCategoryConfig();
 
-  return Object.entries(getFormulaFunctionsForMode(mode)).map(
-    ([name, func]) => ({
-      label: name,
-      type: 'function',
-      section: categoryConfig[func.category].section,
-      info: [
-        func.description,
-        '',
-        `${t('Parameters:')} ${func.parameters.map(p => p.name).join(', ')}`,
-        '',
-        func.parameters.map(p => `- ${p.name}: ${p.description}`).join('\n'),
-      ].join('\n'),
-      apply: `${name}()`,
-      boost: 10,
-    }),
-  );
+  return Object.entries(functions).map(([name, func]) => ({
+    label: name,
+    type: 'function',
+    section: categoryConfig[func.category].section,
+    info: [
+      func.description,
+      '',
+      `${t('Parameters:')} ${func.parameters.map(p => p.name).join(', ')}`,
+      '',
+      func.parameters.map(p => `- ${p.name}: ${p.description}`).join('\n'),
+    ].join('\n'),
+    apply: `${name}()`,
+    boost: 10,
+  }));
 }
 
 export function getRuleFieldCompletions(): Completion[] {
