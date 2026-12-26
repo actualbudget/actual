@@ -4,20 +4,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Worker } from 'node:worker_threads';
 
-import { post, postBinary } from './post';
-
-vi.hoisted(() => {
-  vi.resetModules();
-});
-vi.unmock('#server/post');
-// The test runner resolves #shared/platform to Electron by default.
-// oxlint-disable-next-line no-restricted-imports
-vi.mock('#shared/platform', () => import('../shared/platform.api'));
-vi.mock(
-  '#platform/server/fetch',
-  // oxlint-disable-next-line no-restricted-imports
-  () => import('../platform/server/fetch/index.api'),
-);
+import { post, postBinary } from '@actual-app/core/server/post';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 it('closes the Node API sync socket before it can go stale between batches', async () => {
   const closed = vi.fn();
