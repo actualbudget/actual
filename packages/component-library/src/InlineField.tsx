@@ -10,6 +10,11 @@ type InlineFieldProps = {
   children?: ReactNode;
   width: number | string;
   style?: CSSProperties;
+  /**
+   * The id of the control the label names. Set it when the children hold more
+   * than one control, such as a button next to an input.
+   */
+  htmlFor?: string;
 };
 
 export function InlineField({
@@ -18,9 +23,14 @@ export function InlineField({
   children,
   width,
   style,
+  htmlFor,
 }: InlineFieldProps) {
+  // A wrapping label would name its first control, so with `htmlFor` only the
+  // text is the label
+  const Container = htmlFor ? 'div' : 'label';
+
   return (
-    <label
+    <Container
       className={css([
         {
           display: 'flex',
@@ -39,9 +49,9 @@ export function InlineField({
           paddingRight: 10,
         }}
       >
-        {label}:
+        {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : label}:
       </div>
       {children}
-    </label>
+    </Container>
   );
 }
