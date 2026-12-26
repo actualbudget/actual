@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgCheveronRight } from '@actual-app/components/icons/v1';
+import { SvgCustomNotesPaper } from '@actual-app/components/icons/v2';
 import { styles } from '@actual-app/components/styles';
 import type { CSSProperties } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
@@ -15,6 +16,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
 import { useCategoriesById } from '#hooks/useCategories';
 import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
@@ -32,12 +34,14 @@ import { SpentCell } from './SpentCell';
 
 type ExpenseCategoryNameProps = {
   category: CategoryEntity;
+  isHidden: boolean;
   onEditCategory: (id: CategoryEntity['id']) => void;
   show3Columns: boolean;
 };
 
 function ExpenseCategoryName({
   category,
+  isHidden,
   onEditCategory,
   show3Columns,
 }: ExpenseCategoryNameProps) {
@@ -45,11 +49,15 @@ function ExpenseCategoryName({
     show3Columns,
     isSidebar: true,
   });
+  const categoryNotes = useBudgetNote(category.id);
+  const hasCategoryNotes = Boolean(categoryNotes?.trim());
+  const { t } = useTranslation();
 
   return (
     <View
       style={{
         flex: 1,
+        minWidth: 0,
         justifyContent: 'center',
         alignItems: 'flex-start',
       }}
@@ -68,9 +76,15 @@ function ExpenseCategoryName({
       <Button
         variant="bare"
         style={{
-          maxWidth: sidebarColumnWidth,
+          width: sidebarColumnWidth,
+          justifyContent: 'flex-start',
         }}
         onPress={() => onEditCategory?.(category.id)}
+        aria-label={
+          hasCategoryNotes
+            ? t('{{categoryName}} (has notes)', { categoryName: category.name })
+            : category.name
+        }
       >
         <View
           style={{
@@ -83,6 +97,8 @@ function ExpenseCategoryName({
             style={{
               ...styles.lineClamp(2),
               width: sidebarColumnWidth,
+              minWidth: 0,
+              flexShrink: 1,
               textAlign: 'left',
               ...styles.smallText,
             }}
@@ -90,6 +106,18 @@ function ExpenseCategoryName({
           >
             {category.name}
           </Text>
+          {hasCategoryNotes && (
+            <SvgCustomNotesPaper
+              aria-hidden="true"
+              style={{
+                width: 12,
+                height: 12,
+                flexShrink: 0,
+                marginLeft: 3,
+                color: isHidden ? theme.tableText : theme.tableTextSubdued,
+              }}
+            />
+          )}
           <SvgCheveronRight
             style={{ flexShrink: 0, color: theme.tableTextSubdued }}
             width={14}
@@ -104,6 +132,7 @@ function ExpenseCategoryName({
 type ExpenseCategoryCellsProps = {
   category: CategoryEntity;
   month: string;
+  isHidden: boolean;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
   show3Columns: boolean;
   showBudgetedColumn: boolean;
@@ -114,6 +143,7 @@ type ExpenseCategoryCellsProps = {
 function ExpenseCategoryCells({
   category,
   month,
+  isHidden,
   onBudgetAction,
   show3Columns,
   showBudgetedColumn,
@@ -163,6 +193,7 @@ function ExpenseCategoryCells({
           type="financial"
           category={category}
           month={month}
+          isHidden={isHidden}
           onBudgetAction={onBudgetAction}
         />
       </View>
@@ -471,6 +502,7 @@ export function ExpenseCategoryListItem({
       >
         <ExpenseCategoryName
           category={category}
+          isHidden={isHidden}
           onEditCategory={onEditCategory}
           show3Columns={show3Columns}
         />
@@ -478,6 +510,7 @@ export function ExpenseCategoryListItem({
           key={`${category.id}-${show3Columns}-${showBudgetedColumn}`}
           category={category}
           month={month}
+          isHidden={isHidden}
           onBudgetAction={onBudgetAction}
           show3Columns={show3Columns}
           showBudgetedColumn={showBudgetedColumn}

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgCheveronRight } from '@actual-app/components/icons/v1';
+import { SvgCustomNotesPaper } from '@actual-app/components/icons/v2';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -12,6 +13,7 @@ import { View } from '@actual-app/components/view';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
@@ -28,6 +30,9 @@ type IncomeCategoryNameProps = {
 };
 
 function IncomeCategoryName({ category, onEdit }: IncomeCategoryNameProps) {
+  const { t } = useTranslation();
+  const categoryNotes = useBudgetNote(category.id);
+  const hasCategoryNotes = Boolean(categoryNotes?.trim());
   const sidebarColumnWidth = getColumnWidth({
     isSidebar: true,
     offset: -10,
@@ -36,6 +41,7 @@ function IncomeCategoryName({ category, onEdit }: IncomeCategoryNameProps) {
     <View
       style={{
         flex: 1,
+        minWidth: 0,
         justifyContent: 'center',
         alignItems: 'flex-start',
         width: sidebarColumnWidth,
@@ -55,9 +61,15 @@ function IncomeCategoryName({ category, onEdit }: IncomeCategoryNameProps) {
       <Button
         variant="bare"
         style={{
-          maxWidth: sidebarColumnWidth,
+          width: sidebarColumnWidth,
+          justifyContent: 'flex-start',
         }}
         onPress={() => onEdit?.(category.id)}
+        aria-label={
+          hasCategoryNotes
+            ? t('{{categoryName}} (has notes)', { categoryName: category.name })
+            : category.name
+        }
       >
         <View
           style={{
@@ -70,6 +82,8 @@ function IncomeCategoryName({ category, onEdit }: IncomeCategoryNameProps) {
             style={{
               ...styles.lineClamp(2),
               width: sidebarColumnWidth,
+              minWidth: 0,
+              flexShrink: 1,
               textAlign: 'left',
               ...styles.smallText,
             }}
@@ -77,6 +91,20 @@ function IncomeCategoryName({ category, onEdit }: IncomeCategoryNameProps) {
           >
             {category.name}
           </Text>
+          {hasCategoryNotes && (
+            <SvgCustomNotesPaper
+              aria-hidden="true"
+              style={{
+                width: 12,
+                height: 12,
+                flexShrink: 0,
+                marginLeft: 3,
+                color: category.hidden
+                  ? theme.tableText
+                  : theme.tableTextSubdued,
+              }}
+            />
+          )}
           <SvgCheveronRight
             style={{ flexShrink: 0, color: theme.tableTextSubdued }}
             width={14}
@@ -136,6 +164,7 @@ function IncomeCategoryCells({
             type="financial"
             category={category}
             month={month}
+            isHidden={!!category.hidden}
             onBudgetAction={onBudgetAction}
           />
         </View>

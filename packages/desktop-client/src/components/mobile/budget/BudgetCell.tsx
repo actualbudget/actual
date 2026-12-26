@@ -3,26 +3,28 @@ import type { ComponentPropsWithoutRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { SvgCustomNotesPaper } from '@actual-app/components/icons/v2';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
+import { theme } from '@actual-app/components/theme';
+import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 import { AutoTextSize } from 'auto-text-size';
 
 import { makeAmountGrey } from '#components/budget/util';
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
+import { PILL_STYLE } from '#components/mobile/budget/BudgetTable';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
-import { useNotes } from '#hooks/useNotes';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useUndo } from '#hooks/useUndo';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import type { SheetFields } from '#spreadsheet';
-
-import { getColumnWidth, PILL_STYLE } from './BudgetTable';
 
 type BudgetCellProps<
   SheetFieldName extends SheetFields<'envelope-budget' | 'tracking-budget'>,
@@ -31,6 +33,7 @@ type BudgetCellProps<
 > & {
   category: CategoryEntity;
   month: string;
+  isHidden: boolean;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
 };
 
@@ -40,18 +43,20 @@ export function BudgetCell<
   binding,
   category,
   month,
+  isHidden,
   onBudgetAction,
   children,
   ...props
 }: BudgetCellProps<SheetFieldName>) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const columnWidth = getColumnWidth();
   const dispatch = useDispatch();
   const format = useFormat();
   const { showUndoNotification } = useUndo();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
-  const categoryNotes = useNotes(category.id);
+  const categoryNotes = useBudgetNote(category.id);
+  const monthlyNotes = useBudgetNote(`${category.id}-${month}`);
+  const hasMonthlyNotes = Boolean(monthlyNotes?.trim());
 
   const onSaveNotes = useCallback(async (id: string, notes: string) => {
     await send('notes-save', { id, note: notes });
@@ -190,31 +195,62 @@ export function BudgetCell<
             variant="bare"
             style={{
               ...PILL_STYLE,
-              maxWidth: columnWidth,
+              maxWidth: '100%',
               ...makeAmountGrey(value),
             }}
             onPress={onOpenCategoryBudgetMenu}
-            aria-label={t('Open budget menu for {{categoryName}} category', {
-              categoryName: category.name,
-            })}
+            aria-label={
+              hasMonthlyNotes
+                ? t(
+                    'Open budget menu for {{categoryName}} category (has notes)',
+                    {
+                      categoryName: category.name,
+                    },
+                  )
+                : t('Open budget menu for {{categoryName}} category', {
+                    categoryName: category.name,
+                  })
+            }
           >
-            <PrivacyFilter>
-              <AutoTextSize
-                key={value}
-                as={Text}
-                minFontSizePx={6}
-                maxFontSizePx={12}
-                mode="oneline"
-                style={{
-                  ...styles.tnum,
-                  maxWidth: columnWidth,
-                  textAlign: 'right',
-                  fontSize: 12,
-                }}
-              >
-                {format(value, type)}
-              </AutoTextSize>
-            </PrivacyFilter>
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                minWidth: 0,
+              }}
+            >
+              {hasMonthlyNotes && (
+                <SvgCustomNotesPaper
+                  aria-hidden="true"
+                  style={{
+                    width: 12,
+                    height: 12,
+                    flexShrink: 0,
+                    color: isHidden ? theme.tableText : theme.tableTextSubdued,
+                  }}
+                />
+              )}
+              <View style={{ minWidth: 0 }}>
+                <PrivacyFilter>
+                  <AutoTextSize
+                    key={value}
+                    as={Text}
+                    minFontSizePx={6}
+                    maxFontSizePx={12}
+                    mode="oneline"
+                    style={{
+                      ...styles.tnum,
+                      maxWidth: '100%',
+                      textAlign: 'right',
+                      fontSize: 12,
+                    }}
+                  >
+                    {format(value, type)}
+                  </AutoTextSize>
+                </PrivacyFilter>
+              </View>
+            </View>
           </Button>
         )
       }
