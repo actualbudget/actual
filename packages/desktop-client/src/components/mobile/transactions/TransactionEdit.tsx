@@ -240,12 +240,11 @@ type FooterProps = {
   isAdding: boolean;
   onAdd: () => void;
   onSave: () => void;
-  onSchedule: () => void;
+  onSchedule?: () => void;
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onEmptySplitFound: (id: TransactionEntity['id']) => void;
   editingField?: string;
-  canSchedule: boolean;
   onEditField: (
     id: TransactionEntity['id'],
     field: 'category' | 'payee' | 'account' | 'date' | 'amount' | 'notes',
@@ -263,7 +262,6 @@ function Footer({
   onEmptySplitFound,
   editingField,
   onEditField,
-  canSchedule,
 }: FooterProps) {
   const [transaction, ...childTransactions] = transactions;
   const emptySplitTransaction = childTransactions.find(t => t.amount === 0);
@@ -293,7 +291,7 @@ function Footer({
         gap: 8,
       }}
     >
-      {canSchedule && (
+      {onSchedule && (
         <Button
           variant="normal"
           style={{ height: styles.mobileMinHeight }}
@@ -631,7 +629,7 @@ type TransactionEditInnerProps = {
   nearestPayee?: PayeeEntity | null;
 };
 
-export const TransactionEditInner = memo<TransactionEditInnerProps>(
+const TransactionEditInner = memo<TransactionEditInnerProps>(
   function TransactionEditInner({
     isAdding,
     accounts,
@@ -1223,12 +1221,11 @@ export const TransactionEditInner = memo<TransactionEditInnerProps>(
             isAdding={isAdding}
             onAdd={onSaveInner}
             onSave={onSaveInner}
-            onSchedule={onSchedule}
+            onSchedule={canSchedule ? onSchedule : undefined}
             onSplit={onSplit}
             onAddSplit={onAddSplit}
             onEmptySplitFound={onEmptySplitFound}
             editingField={editingField}
-            canSchedule={canSchedule}
             onEditField={onEditFieldInner}
           />
         }

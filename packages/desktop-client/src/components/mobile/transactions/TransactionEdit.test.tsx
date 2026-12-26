@@ -1,15 +1,21 @@
 import React from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 
-import { generateAccount } from '@actual-app/core/mocks';
+import {
+  generateAccount,
+  generateCategory,
+  generateCategoryGroup,
+} from '@actual-app/core/mocks';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 import { render, screen } from '@testing-library/react';
 
-import { SingleActiveEditFormProvider } from '#hooks/useSingleActiveEditForm';
-import { TestProviders } from '#mocks';
+import { accountQueries } from '#accounts';
+import { createTestQueryClient, TestProviders } from '#mocks';
+import { initServer } from '#mocks/connection';
+import { payeeQueries } from '#payees';
 
-import { TransactionEditInner } from './TransactionEdit';
+import { TransactionEdit } from './TransactionEdit';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -20,55 +26,59 @@ vi.mock('#hooks/useSyncedPref', () => ({
 }));
 
 const account = generateAccount('Checking');
+const categoryGroup = generateCategoryGroup('Usual Expenses');
+const category = generateCategory('Food', categoryGroup.id);
 
-function renderNewTransaction(overrides: Partial<TransactionEntity>) {
+function renderFutureTransaction(overrides: Partial<TransactionEntity> = {}) {
   const transaction: TransactionEntity = {
-    id: 'temp',
+    id: 'transaction',
     account: account.id,
     date: monthUtils.addDays(monthUtils.currentDay(), 8),
     amount: -2500,
-    cleared: false,
     ...overrides,
   };
 
+  initServer({
+    query: async () => ({ data: [transaction], dependencies: [] }),
+    'get-categories': async () => ({
+      grouped: [{ ...categoryGroup, categories: [category] }],
+      list: [category],
+    }),
+  });
+
+  const queryClient = createTestQueryClient();
+  queryClient.setQueryData(accountQueries.list().queryKey, [account]);
+  queryClient.setQueryData(payeeQueries.list().queryKey, []);
+
   render(
-    <TestProviders>
-      <MemoryRouter initialEntries={['/transactions/new']}>
-        <SingleActiveEditFormProvider formName="mobile-transaction">
-          <TransactionEditInner
-            isAdding
-            accounts={[account]}
-            categories={[]}
-            payees={[]}
-            dateFormat="MM/dd/yyyy"
-            transactions={[transaction]}
-            onSave={vi.fn()}
-            onUpdate={vi.fn()}
-            onDelete={vi.fn()}
-            onSplit={vi.fn()}
-            onAddSplit={vi.fn()}
+    <TestProviders queryClient={queryClient}>
+      <MemoryRouter initialEntries={[`/transactions/${transaction.id}`]}>
+        <Routes>
+          <Route
+            path="/transactions/:transactionId"
+            element={<TransactionEdit />}
           />
-        </SingleActiveEditFormProvider>
+        </Routes>
       </MemoryRouter>
     </TestProviders>,
   );
 }
 
 describe('Mobile TransactionEdit Schedule button', () => {
-  test('shows the Schedule button for a future transaction', () => {
-    renderNewTransaction({});
+  test('shows the Schedule button for a future transaction', async () => {
+    renderFutureTransaction();
 
     expect(
-      screen.getByRole('button', { name: 'Schedule' }),
+      await screen.findByRole('button', { name: 'Schedule' }),
     ).toBeInTheDocument();
   });
 
-  test('hides the Schedule button when a rule already linked the transaction to a schedule', () => {
-    renderNewTransaction({ schedule: 'existing-schedule' });
+  test('hides the Schedule button for a transaction linked to a schedule', async () => {
+    renderFutureTransaction({ schedule: 'existing-schedule' });
 
     expect(
-      screen.getByRole('button', { name: /Add transaction/ }),
-    ).toBeVisible();
+      await screen.findByRole('button', { name: /Save changes|Add split/ }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Schedule' }),
     ).not.toBeInTheDocument();
