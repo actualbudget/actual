@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { ComponentProps } from 'react';
 
@@ -13,15 +12,16 @@ import { RenderMonths } from './RenderMonths';
 import { SidebarCategory } from './SidebarCategory';
 
 import { useBudgetComponents } from '.';
+import type { CategoryMonthProps } from '.';
 
 type IncomeCategoryProps = {
   cat: CategoryEntity;
   isLast?: boolean;
   editingCell: { id: CategoryEntity['id']; cell: string } | null;
   onEditName: ComponentProps<typeof SidebarCategory>['onEditName'];
-  onEditMonth?: (id: CategoryEntity['id'], month: string) => void;
+  onEditMonth: CategoryMonthProps['onEdit'];
   onSave: ComponentProps<typeof SidebarCategory>['onSave'];
-  onDelete: ComponentProps<typeof SidebarCategory>['onDelete'];
+  onDelete: (id: CategoryEntity['id']) => void;
   onDragChange: OnDragChangeCallback<CategoryEntity>;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onReorder: OnDropCallback;
@@ -71,11 +71,7 @@ export function IncomeCategory({
         innerRef={handleDragRef}
         category={cat}
         isLast={isLast}
-        editing={
-          editingCell &&
-          editingCell.cell === 'name' &&
-          editingCell.id === cat.id
-        }
+        editing={editingCell?.cell === 'name' && editingCell.id === cat.id}
         onEditName={onEditName}
         onSave={onSave}
         onDelete={onDelete}
@@ -84,11 +80,7 @@ export function IncomeCategory({
         {({ month }) => (
           <MonthComponent
             month={month}
-            editing={
-              editingCell &&
-              editingCell.id === cat.id &&
-              editingCell.cell === month
-            }
+            editing={editingCell?.id === cat.id && editingCell.cell === month}
             category={cat}
             isLast={isLast}
             onEdit={onEditMonth}

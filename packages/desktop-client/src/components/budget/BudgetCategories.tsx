@@ -22,6 +22,8 @@ import { SidebarCategory } from './SidebarCategory';
 import { SidebarGroup } from './SidebarGroup';
 import { separateGroups } from './util';
 
+import type { CategoryMonthProps } from '.';
+
 type BudgetItem =
   | { type: 'new-group' }
   | { type: 'new-category' }
@@ -46,7 +48,7 @@ type BudgetCategoriesProps = {
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month?: string) => void;
   onEditName: (id: CategoryEntity['id']) => void;
-  onEditMonth: (id: CategoryEntity['id'], month: string) => void;
+  onEditMonth: CategoryMonthProps['onEdit'];
   onSaveCategory: (category: CategoryEntity) => void;
   onSaveGroup: (group: CategoryGroupEntity) => void;
   onDeleteCategory: (id: CategoryEntity['id']) => void;
