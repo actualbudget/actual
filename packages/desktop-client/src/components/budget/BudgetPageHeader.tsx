@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { memo } from 'react';
 import type { ComponentProps } from 'react';
 

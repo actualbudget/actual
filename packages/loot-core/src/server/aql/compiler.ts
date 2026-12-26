@@ -1048,6 +1048,9 @@ export function isAggregateQuery(queryState) {
 // TODO: Type this based on schema/index
 export type Schema = unknown;
 
+// Returns the `SELECT` fields of a view, with the given ones overridden
+export type ViewFieldsMaker = (overrides: Record<string, string>) => string;
+
 export type SchemaConfig = {
   tableViews?:
     | Record<string, string>
@@ -1058,7 +1061,12 @@ export type SchemaConfig = {
     string,
     {
       fields?: Record<string, string>;
-      [key: `v_${string}`]: string | ((internalFields, publicFields) => string);
+      [key: `v_${string}`]:
+        | string
+        | ((
+            internalFields: ViewFieldsMaker,
+            publicFields: ViewFieldsMaker,
+          ) => string);
     }
   >;
 };

@@ -118,8 +118,7 @@ import {
   isFutureTransaction,
 } from '#util/schedule-actions';
 
-import { AmountInput } from './AmountInput';
-import { SplitAmountInput } from './SplitAmountInput';
+import { CalculatorAmountInput } from './CalculatorAmountInput';
 
 function getFieldName(transactionId: TransactionEntity['id'], field: string) {
   return `${field}-${transactionId}`;
@@ -504,7 +503,7 @@ const ChildTransactionEdit = forwardRef<
             }}
           >
             <FieldLabel title={t('Amount')} style={{ padding: 0 }} />
-            <SplitAmountInput
+            <CalculatorAmountInput
               keyboardHeader={keyboardHeader}
               disabled={
                 !!editingField &&
@@ -522,6 +521,12 @@ const ChildTransactionEdit = forwardRef<
               onBlur={() => onClearActiveEdit()}
               onChange={amount => {
                 onUpdate(transaction, 'amount', amount);
+              }}
+              style={{
+                ...styles.smallText,
+                marginRight: 8,
+                textAlign: 'right',
+                minWidth: 0,
               }}
             />
           </View>
@@ -1244,7 +1249,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             }}
           >
             <FieldLabel title={t('Amount')} flush style={{ marginBottom: 0 }} />
-            <AmountInput
+            <CalculatorAmountInput
               value={transaction.amount}
               negate
               disabled={
@@ -1252,7 +1257,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                 editingField !== getFieldName(transaction.id, 'amount')
               }
               autoFocus={isAdding}
-              disableNativeAutoFocusOnIOS
+              autoFocusIndirect
               onFocus={() => {
                 onRequestActiveEdit(getFieldName(transaction.id, 'amount'));
               }}

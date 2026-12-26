@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
-import { InitialFocus } from '@actual-app/components/initial-focus';
 import { styles } from '@actual-app/components/styles';
 import { View } from '@actual-app/components/view';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
@@ -15,11 +14,8 @@ import {
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FieldLabel, TapField } from '#components/mobile/MobileForms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
-import { AmountInput } from '#components/util/AmountInput';
 import { useCategories } from '#hooks/useCategories';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useInitialMount } from '#hooks/useInitialMount';
-import { useSyncedPref } from '#hooks/useSyncedPref';
 import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -35,8 +31,6 @@ export function CoverModal({
   onSubmit,
 }: CoverModalProps) {
   const { t } = useTranslation();
-  const [hideFraction] = useSyncedPref('hideFraction');
-  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
 
   const { data: { grouped: originalCategoryGroups } = { grouped: [] } } =
     useCategories();
@@ -106,7 +100,7 @@ export function CoverModal({
     <Modal
       name="cover"
       wrapperProps={{
-        style: mobileCalculatorEnabled ? { paddingBottom: '30vh' } : undefined,
+        style: { paddingBottom: '30vh' },
       }}
     >
       {({ state }) => (
@@ -117,30 +111,15 @@ export function CoverModal({
           />
           <View>
             <FieldLabel title={t('Cover this amount:')} />
-            {mobileCalculatorEnabled ? (
-              <CalculatorAmountInput
-                variant="signed"
-                value={integerToAmount(amount)}
-                autoFocus
-                autoFocusDelay={150}
-                style={{ ...amountStyle, height: styles.mobileMinHeight }}
-                onChange={newAmount => setAmount(amountToInteger(newAmount))}
-                onEnter={onAmountEnter}
-              />
-            ) : (
-              <InitialFocus>
-                <AmountInput
-                  value={amount}
-                  autoDecimals={String(hideFraction) !== 'true'}
-                  style={amountStyle}
-                  inputStyle={{
-                    height: styles.mobileMinHeight,
-                  }}
-                  onUpdate={setAmount}
-                  onEnter={onAmountEnter}
-                />
-              </InitialFocus>
-            )}
+            <CalculatorAmountInput
+              variant="signed"
+              value={integerToAmount(amount)}
+              autoFocus
+              autoFocusDelay={150}
+              style={{ ...amountStyle, height: styles.mobileMinHeight }}
+              onChange={newAmount => setAmount(amountToInteger(newAmount))}
+              onEnter={onAmountEnter}
+            />
           </View>
 
           <View>

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as fs from 'fs';
 import { join } from 'path';
 
@@ -8,7 +7,13 @@ import type { GlobalPrefsJson } from '#types/prefs';
 
 import type * as T from './index-types';
 
-const getStorePath = () => join(lootFs.getDataDir(), 'global-store.json');
+const getStorePath = () => {
+  const dataDir = lootFs.getDataDir();
+  if (!dataDir) {
+    throw new Error('ACTUAL_DATA_DIR env variable is required');
+  }
+  return join(dataDir, 'global-store.json');
+};
 let store: GlobalPrefsJson;
 let persisted = true;
 
@@ -44,6 +49,13 @@ export const init: T.Init = function ({ persist = true } = {}) {
 // the atomic path, which never leaves a torn file behind.
 const getRecoveryPath = (storePath: string) => `${storePath}.bak`;
 
+// Node's file system errors carry a `code` such as 'ENOENT' or 'EXDEV'.
+function getErrorCode(err: unknown): unknown {
+  return err !== null && typeof err === 'object' && 'code' in err
+    ? err.code
+    : undefined;
+}
+
 function parseStore(contents: string): GlobalPrefsJson {
   const parsed = JSON.parse(contents);
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -74,7 +86,7 @@ function loadStore(storePath: string): LoadedStore {
   } catch (err) {
     // No store yet (first run) - start fresh. Anything other than a missing
     // file is unexpected, so surface it but still fall back to defaults.
-    if (err?.code !== 'ENOENT') {
+    if (getErrorCode(err) !== 'ENOENT') {
       logger.error('Could not read global preferences, using defaults', err);
     }
     return { store: {}, recovered: false };
@@ -156,7 +168,7 @@ async function writeStore(): Promise<void> {
       await fs.promises.rm(tmpPath, { force: true });
     } catch {}
 
-    if (err?.code === 'EXDEV') {
+    if (getErrorCode(err) === 'EXDEV') {
       // Some sandboxed installs (e.g. the Microsoft Store / MSIX package on
       // Windows) virtualise the app data folder so that renaming into it
       // counts as crossing filesystems. Fall back to writing the file in
@@ -210,9 +222,12 @@ export const removeItem: T.RemoveItem = function (key) {
 export async function multiGet<K extends readonly (keyof GlobalPrefsJson)[]>(
   keys: K,
 ): Promise<{ [P in K[number]]: GlobalPrefsJson[P] }> {
-  const results = keys.map(key => [key, store[key]]) as {
-    [P in keyof K]: [K[P], GlobalPrefsJson[K[P]]];
-  };
+  const results = keys.map(
+    (key: K[number]): [K[number], GlobalPrefsJson[K[number]]] => [
+      key,
+      store[key],
+    ],
+  );
 
   // Convert the array of tuples to an object with properly typed properties
   return results.reduce(

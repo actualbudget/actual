@@ -9,11 +9,15 @@ import {
   getServerPrefs,
   getUserInfo,
   isAdmin,
+  isOpenIdEnforced,
   listLoginMethods,
   needsBootstrap,
   setServerPrefs,
 } from './account-db';
-import { isValidRedirectUrl, loginWithOpenIdSetup } from './accounts/openid';
+import {
+  firstOpenIdLoginNeedsPassword,
+  loginWithOpenIdSetup,
+} from './accounts/openid';
 import {
   changePassword,
   isValidPassword,
@@ -58,6 +62,7 @@ app.get('/needs-bootstrap', (req, res) => {
           ? availableLoginMethods[0].method
           : getLoginMethod(),
       availableLoginMethods,
+      firstOpenIdLoginNeedsPassword: firstOpenIdLoginNeedsPassword(),
       multiuser: getActiveLoginMethod() === 'openid',
     },
   });
@@ -80,8 +85,19 @@ app.get('/login-methods', (req, res) => {
 
 app.post('/login', authRateLimiter, async (req, res) => {
   const loginMethod = getLoginMethod(req);
+
+  // ACTUAL_OPENID_ENFORCE: once OpenID is active, refuse every login that
+  // checks the server password, which the header method does as well.
+  if (
+    (req.body?.loginMethod === 'password' || loginMethod !== 'openid') &&
+    isOpenIdEnforced()
+  ) {
+    res.status(400).send({ status: 'error', reason: 'openid-enforced' });
+    return;
+  }
+
   console.log('Logging in via ' + loginMethod);
-  let tokenRes = null;
+  let tokenRes: Awaited<ReturnType<typeof loginWithPassword>>;
   switch (loginMethod) {
     case 'header': {
       const headerVal = req.get('x-actual-password') || '';
@@ -102,13 +118,6 @@ app.post('/login', authRateLimiter, async (req, res) => {
       break;
     }
     case 'openid': {
-      if (!isValidRedirectUrl(req.body.returnUrl)) {
-        res
-          .status(400)
-          .send({ status: 'error', reason: 'Invalid redirect URL' });
-        return;
-      }
-
       const { error, url } = await loginWithOpenIdSetup(
         req.body.returnUrl,
         req.body.password,
@@ -214,7 +223,7 @@ app.post('/server-prefs', (req, res) => {
 
 app.get('/validate', (req, res) => {
   const session = validateBudgetSession(req, res);
-  if (session?.apiKeyFileIds) {
+  if (session && 'apiKeyFileIds' in session) {
     res.send({
       status: 'ok',
       data: { validated: true, loginMethod: 'api-key' },

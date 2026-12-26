@@ -671,6 +671,26 @@ describe('Account sync', () => {
     ).toBe(-1239);
   });
 
+  test('an import without a bank ID preserves the identity of a matched purchase', async () => {
+    const { id } = await prepareDatabase();
+    const purchase = {
+      date: '2024-04-05',
+      amount: -1234,
+      payee_name: 'Grocer',
+    };
+    await reconcileTransactions(id, [{ ...purchase, imported_id: 'bank-A' }]);
+    await reconcileTransactions(id, [purchase]);
+
+    // A second purchase at the same shop can have the same date and amount.
+    await reconcileTransactions(id, [{ ...purchase, imported_id: 'bank-B' }]);
+
+    const transactions = await getAllTransactions();
+    expect(transactions.map(t => t.imported_id).sort()).toEqual([
+      'bank-A',
+      'bank-B',
+    ]);
+  });
+
   describe('compareFuzzyMatchCandidates', () => {
     const transDate = '2024-04-05';
     const alreadyImported = {
