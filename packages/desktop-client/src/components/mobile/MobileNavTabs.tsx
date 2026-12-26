@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { ComponentProps, ComponentType, CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useLocation } from 'react-router';
-import { animated, config, useSpring } from 'react-spring';
+import { config, useSpring } from 'react-spring';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import {
@@ -23,6 +23,8 @@ import { useScrollListener } from '#hooks/useScrollListener';
 import { setNotificationInset } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
+import { MobileBottomDrawer } from './MobileBottomDrawer';
+
 const COLUMN_COUNT = 3;
 const ROW_COUNT = 2;
 const PILL_HEIGHT = 15;
@@ -33,7 +35,8 @@ const OPEN_DEFAULT_Y = TOTAL_HEIGHT - ROW_HEIGHT;
 const HIDDEN_Y = TOTAL_HEIGHT;
 const NOTIFICATION_GAP = 15;
 
-export const MOBILE_NAV_HEIGHT = ROW_HEIGHT + PILL_HEIGHT;
+const DEFAULT_HEIGHT = ROW_HEIGHT + PILL_HEIGHT;
+export const MOBILE_NAV_HEIGHT = `calc(${DEFAULT_HEIGHT}px + env(safe-area-inset-bottom))`;
 
 export function MobileNavTabs() {
   const { t } = useTranslation();
@@ -109,11 +112,11 @@ export function MobileNavTabs() {
         ? TOTAL_HEIGHT + PILL_HEIGHT
         : navbarState === 'hidden'
           ? PILL_HEIGHT
-          : MOBILE_NAV_HEIGHT;
+          : DEFAULT_HEIGHT;
 
     dispatch(
       setNotificationInset({
-        inset: { bottom: navHeight + NOTIFICATION_GAP },
+        inset: { bottom: navHeight + NOTIFICATION_GAP, aboveSafeArea: true },
       }),
     );
 
@@ -214,23 +217,15 @@ export function MobileNavTabs() {
     },
   );
 
+  if (!isNarrowWidth) {
+    return null;
+  }
+
   return (
-    <animated.div
+    <MobileBottomDrawer
       role="navigation"
       {...bind()}
-      style={{
-        y,
-        touchAction: 'pan-x',
-        backgroundColor: theme.mobileNavBackground,
-        borderTop: `1px solid ${theme.menuBorder}`,
-        ...styles.shadow,
-        height: TOTAL_HEIGHT + PILL_HEIGHT,
-        width: '100%',
-        position: 'fixed',
-        zIndex: 100,
-        bottom: 0,
-        ...(!isNarrowWidth && { display: 'none' }),
-      }}
+      style={{ y, height: TOTAL_HEIGHT + PILL_HEIGHT }}
       data-navbar-state={navbarState}
     >
       <View>
@@ -256,7 +251,7 @@ export function MobileNavTabs() {
           {navTabs}
         </View>
       </View>
-    </animated.div>
+    </MobileBottomDrawer>
   );
 }
 

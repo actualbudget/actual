@@ -146,6 +146,40 @@ test('keeps both month arrows in view on narrow screens', async ({ page }) => {
   await expect(budget.goToPreviousMonth()).resolves.toBe(month);
 });
 
+test('the collapsed navigation can be dragged from above the home indicator', async ({
+  page,
+}) => {
+  const height = 844;
+  const bottom = 34;
+  await page.setViewportSize({ width: 390, height });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { bottom },
+  });
+  await page.goto('/');
+  await new ConfigurationPage(page).createTestFile();
+  const navigation = new MobileNavigation(page);
+  await page.mouse.move(195, 500);
+  // The scroll listener compares successive scroll positions.
+  await expect(async () => {
+    await page.mouse.wheel(0, 60);
+    await expect(navigation.navbar).toHaveAttribute(
+      'data-navbar-state',
+      'hidden',
+      { timeout: 500 },
+    );
+  }).toPass({ timeout: 5000 });
+
+  // Start on the visible handle, outside the system gesture area.
+  await page.mouse.move(195, height - bottom - 8);
+  await page.mouse.down();
+  await page.mouse.move(195, height - bottom - 150, { steps: 10 });
+  await page.mouse.up();
+  await expect(navigation.navbar).toHaveAttribute('data-navbar-state', 'open');
+  await navigation.navbar.getByRole('link', { name: 'Accounts' }).click();
+  await expect(page).toHaveURL(/\/accounts$/);
+});
+
 const budgetTypes = ['Envelope', 'Tracking'] as const;
 
 budgetTypes.forEach(budgetType => {

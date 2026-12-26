@@ -30,6 +30,28 @@ describe('Notifications', () => {
     });
   });
 
+  it('keeps notifications above the navigation drawer and its safe area', () => {
+    const store = createTestAppStore();
+    store.dispatch(
+      setNotificationInset({ inset: { bottom: 100, aboveSafeArea: true } }),
+    );
+    store.dispatch(
+      addNotification({
+        notification: { id: 'nav', message: 'Saved' },
+      }),
+    );
+
+    const { container } = render(
+      <TestProviders store={store}>
+        <Notifications />
+      </TestProviders>,
+    );
+
+    expect(container.firstElementChild).toHaveStyle({
+      bottom: 'calc(100px + env(safe-area-inset-bottom))',
+    });
+  });
+
   it('does not add the safe area on top of a custom bottom inset', () => {
     const store = createTestAppStore();
     store.dispatch(setNotificationInset({ inset: { bottom: 100 } }));
