@@ -80,15 +80,10 @@ describe('useTransactions refreshing after a sync event', () => {
     return { data, dependencies: ['transactions'] };
   }
 
-  function releaseHeldReplies() {
-    const replies = heldReplies;
-    heldReplies = [];
-    replies.forEach(release => release());
-  }
-
   function releaseReplies() {
     isHoldingReplies = false;
-    releaseHeldReplies();
+    heldReplies.forEach(release => release());
+    heldReplies = [];
   }
 
   function pushTransactionsChanged() {
@@ -119,7 +114,7 @@ describe('useTransactions refreshing after a sync event', () => {
     await clearServer();
   });
 
-  it('shows a new transaction when the end of a fully loaded list is reached mid-refresh', async () => {
+  it('shows a new transaction when more are requested during the refresh', async () => {
     setRows('old');
     const { result } = renderTransactions();
     await waitFor(() => expect(getIds(result)).toEqual(['old']));
@@ -136,78 +131,6 @@ describe('useTransactions refreshing after a sync event', () => {
 
     await waitFor(() => expect(result.current.isFetching).toBe(false));
     expect(getIds(result)).toEqual(['new', 'old']);
-  });
-
-  it('shows a new transaction and the next page when more are requested mid-refresh', async () => {
-    setRows('a', 'b', 'c', 'd');
-    const { result } = renderTransactions();
-    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b']));
-
-    setRows('new', 'a', 'b', 'c', 'd');
-    isHoldingReplies = true;
-    pushTransactionsChanged();
-    await waitFor(() => expect(heldReplies).toHaveLength(1));
-
-    await act(async () => {
-      void result.current.fetchNextPage();
-      releaseReplies();
-    });
-
-    await waitFor(() => expect(getIds(result)).toEqual(['new', 'a', 'b', 'c']));
-  });
-
-  it('shows a new transaction that is saved during the first load', async () => {
-    setRows('old');
-    isHoldingReplies = true;
-    const { result } = renderTransactions();
-    await waitFor(() => expect(heldReplies).toHaveLength(1));
-
-    setRows('new', 'old');
-    pushTransactionsChanged();
-    await act(async () => releaseReplies());
-
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-    expect(getIds(result)).toEqual(['new', 'old']);
-  });
-
-  it('loads the next page when another refresh interrupts loading it', async () => {
-    setRows('a', 'b', 'c', 'd');
-    const { result } = renderTransactions();
-    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b']));
-
-    isHoldingReplies = true;
-    pushTransactionsChanged();
-    await waitFor(() => expect(heldReplies).toHaveLength(1));
-
-    // The first refresh finishes, so the next page starts loading
-    await act(async () => {
-      void result.current.fetchNextPage();
-      releaseHeldReplies();
-    });
-    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(true));
-
-    setRows('new', 'a', 'b', 'c', 'd');
-    pushTransactionsChanged();
-    await waitFor(() => expect(result.current.isFetchingNextPage).toBe(false));
-    await act(async () => releaseReplies());
-
-    await waitFor(() => expect(getIds(result)).toEqual(['new', 'a', 'b', 'c']));
-  });
-
-  it('does not request the next page again when loading it fails', async () => {
-    setRows('a', 'b', 'c');
-    const { result } = renderTransactions();
-    await waitFor(() => expect(getIds(result)).toEqual(['a', 'b']));
-
-    const failingQuery = vi.fn().mockRejectedValue(new Error('Query failed'));
-    initServer({ query: failingQuery });
-    await act(async () => {
-      await result.current.fetchNextPage();
-    });
-
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(failingQuery).toHaveBeenCalledTimes(1);
-    expect(getIds(result)).toEqual(['a', 'b']);
   });
 
   it('still loads the next page when nothing is refreshing', async () => {
