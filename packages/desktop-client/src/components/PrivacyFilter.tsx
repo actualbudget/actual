@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { Children, useLayoutEffect, useRef } from 'react';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 
@@ -18,9 +17,10 @@ export function ConditionalPrivacyFilter({
   privacyFilter,
   defaultPrivacyFilterProps,
 }: ConditionalPrivacyFilterProps) {
-  const renderPrivacyFilter = (children, mergedProps) => (
-    <PrivacyFilter {...mergedProps}>{children}</PrivacyFilter>
-  );
+  const renderPrivacyFilter = (
+    children: ReactNode,
+    mergedProps: PrivacyFilterProps,
+  ) => <PrivacyFilter {...mergedProps}>{children}</PrivacyFilter>;
   return privacyFilter ? (
     typeof privacyFilter === 'boolean' ? (
       <PrivacyFilter {...defaultPrivacyFilterProps}>{children}</PrivacyFilter>
@@ -94,7 +94,10 @@ function RedactedContent({ children }: RedactedContentProps) {
   return <div ref={containerRef}>{children}</div>;
 }
 
-function PrivacyOverlay({ children, ...props }) {
+function PrivacyOverlay({
+  children,
+  ...props
+}: ComponentPropsWithRef<typeof View>) {
   const { style, ...restProps } = props;
 
   return (
@@ -155,6 +158,16 @@ function PrivacyOverlay({ children, ...props }) {
   );
 }
 export function mergeConditionalPrivacyFilterProps(
+  defaultPrivacyFilterProps: PrivacyFilterProps | undefined,
+  privacyFilter: PrivacyFilterProps,
+): PrivacyFilterProps;
+
+export function mergeConditionalPrivacyFilterProps(
+  defaultPrivacyFilterProps: PrivacyFilterProps | undefined,
+  privacyFilter: ConditionalPrivacyFilterProps['privacyFilter'],
+): ConditionalPrivacyFilterProps['privacyFilter'];
+
+export function mergeConditionalPrivacyFilterProps(
   defaultPrivacyFilterProps: PrivacyFilterProps = {},
   privacyFilter: ConditionalPrivacyFilterProps['privacyFilter'],
 ): ConditionalPrivacyFilterProps['privacyFilter'] {
@@ -169,24 +182,27 @@ export function mergeConditionalPrivacyFilterProps(
   return merge(defaultPrivacyFilterProps, privacyFilter);
 }
 
-function merge(initialValue, ...objects) {
-  return objects.reduce((prev, current) => {
+function merge<T extends object>(initialValue: T, ...objects: T[]): T {
+  return objects.reduce<T>((prev, current) => {
     Object.keys(current).forEach(key => {
-      const pValue = prev[key];
-      const cValue = current[key];
+      const pValue: unknown = Reflect.get(prev, key);
+      const cValue: unknown = Reflect.get(current, key);
+
+      let value: unknown = cValue;
 
       if (Array.isArray(pValue) && Array.isArray(cValue)) {
-        prev[key] = pValue.concat(...cValue);
+        value = pValue.concat(...cValue);
       } else if (isObject(pValue) && isObject(cValue)) {
-        prev[key] = merge(pValue, cValue);
-      } else {
-        prev[key] = cValue;
+        value = merge(pValue, cValue);
       }
+
+      Object.assign(prev, { [key]: value });
     });
+
     return prev;
   }, initialValue);
 }
 
-function isObject(obj) {
-  return obj && typeof obj === 'object';
+function isObject(obj: unknown): obj is Record<string, unknown> {
+  return obj !== null && typeof obj === 'object';
 }
