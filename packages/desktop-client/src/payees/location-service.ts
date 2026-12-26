@@ -13,6 +13,8 @@ import type {
 export class LocationService {
   private currentPosition: LocationCoordinates | null = null;
   private lastLocationTime: number = 0;
+  private pendingPosition: Promise<LocationCoordinates> | null = null;
+  private generation = 0;
   private readonly CACHE_DURATION = 60000; // 1 minute cache
 
   constructor(
@@ -29,14 +31,35 @@ export class LocationService {
       return this.currentPosition;
     }
 
-    try {
-      this.currentPosition = await this.geolocation.getCurrentPosition();
-      this.lastLocationTime = Date.now();
-      return this.currentPosition;
-    } catch (error) {
-      console.warn('Geolocation error:', error);
-      throw error;
+    // The native geolocation plugin keeps a single request running and a
+    // timeout rejects every pending callback. Callers (nearby payees, the
+    // save-location chip) therefore share one request instead of each
+    // starting their own and losing the position together.
+    if (this.pendingPosition) {
+      return this.pendingPosition;
     }
+
+    // A caller that joins the request after reset() still receives its
+    // result, but the cache write is skipped so the reset is not undone.
+    const generation = this.generation;
+    this.pendingPosition = this.geolocation
+      .getCurrentPosition()
+      .then(position => {
+        if (generation === this.generation) {
+          this.currentPosition = position;
+          this.lastLocationTime = Date.now();
+        }
+        return position;
+      })
+      .catch(error => {
+        console.warn('Geolocation error:', error);
+        throw error;
+      })
+      .finally(() => {
+        this.pendingPosition = null;
+      });
+
+    return this.pendingPosition;
   }
 
   async savePayeeLocation(
@@ -77,7 +100,9 @@ export class LocationService {
       return await this.apiClient.getNearbyPayees(coordinates, maxDistance);
     } catch (error) {
       console.error('Failed to get nearby payees:', error);
-      return [];
+      // A failed lookup must not look like "no payees nearby": the empty
+      // answer would be cached for the rest of the session.
+      throw error;
     }
   }
 
@@ -86,6 +111,7 @@ export class LocationService {
    * Useful for testing or when you want to force a fresh location request
    */
   reset(): void {
+    this.generation++;
     this.currentPosition = null;
     this.lastLocationTime = 0;
   }
