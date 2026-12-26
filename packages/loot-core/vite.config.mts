@@ -84,6 +84,8 @@ export default defineConfig(({ mode }) => {
           warn(warning);
         },
         output: {
+          // Keep the license notices of bundled code and data
+          comments: { legal: true },
           // Users debug from raw stack traces, so compress and strip
           // whitespace but never mangle identifiers (overrides the
           // mangle: true that `minify: 'oxc'` implies).

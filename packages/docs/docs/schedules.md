@@ -75,12 +75,20 @@ Since a mortgage payment is a recurring transaction, the **Repeats** checkbox sh
 You can also enter more than one date by hitting the **+** button next to the date field.
 This is useful for transactions that occur on multiple days of the month, such as a bi-weekly payments.
 
-<img width="380" alt="The recurrence editor set to the 10th of every month, moved after weekends" src="/img/schedules/schedules-add-repeat@2x.webp" />
+<img width="390" alt="The recurrence editor set to the 10th of every month, moved after weekends and bank holidays in Denmark" src="/img/schedules/schedules-add-repeat@2x.webp" />
 
-The **Move schedule** checkbox allows you to move the schedule either before or after a weekend, if the selected date falls on a weekend.
+Use **Move schedule** to move dates off **weekends**, **bank holidays** or both. Choose whether they move before or after.
+
+The first time you select **bank holidays**, Actual suggests your locale's country, if available. After that, it starts with your last choice for this budget on this device. Search by name or code, such as `AT-9` for Vienna or `US-TX` for Texas. You can choose more than one, and a holiday in any of them moves the schedule.
+
+Choosing a state or region replaces the country or state it belongs to, because it usually includes the same national holidays. If it leaves out one that your bank observes, add the country again.
+
+With bank holidays selected, Actual matches transactions against the moved date. If several payments on the same schedule move to one day, Actual posts and budgets for only one.
 
 :::note
-Schedules do not account for holidays.
+Actual uses the public and bank holidays from the [date-holidays](https://github.com/commenthol/date-holidays) library. Most countries list only public holidays, and your bank may not observe all of them. If it stays open on state or regional holidays, choose only the country. Holidays that start partway through a day do not move a schedule. Each version of Actual includes holidays for about the next ten years; payments after that move only off weekends. If a date is missing or wrong, [report it to date-holidays](https://github.com/commenthol/date-holidays/issues).
+
+Actual's holiday data is a modified version of the date-holidays data. Both are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 :::
 
 The **Amount** field allows you to enter the amount of the transaction.

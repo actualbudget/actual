@@ -111,6 +111,8 @@ export type LocalPrefs = Partial<{
    * (e.g. 'name:asc'); unset means next date, ascending.
    */
   'schedules.sort': string;
+  /** The bank holiday regions last applied to a schedule */
+  'schedules.holidayRegions': string[];
   reportsViewLegend: boolean;
   reportsViewSummary: boolean;
   reportsViewLabel: boolean;

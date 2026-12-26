@@ -803,6 +803,30 @@ describe('Transaction rules', () => {
     // todo: isapprox
   });
 
+  test('transactions match a schedule date moved off a bank holiday', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+    // Dec 24 to 26 are holidays in Texas and the 27th is a Sunday
+    await db.insertTransaction({ id: '1', date: '2026-12-28', account });
+    await db.insertTransaction({ id: '2', date: '2026-12-31', account });
+    await db.insertTransaction({ id: '3', date: '2026-12-24', account });
+
+    const transactions = await getMatchingTransactions([
+      {
+        field: 'date',
+        op: 'isapprox',
+        value: {
+          start: '2026-01-24',
+          frequency: 'monthly',
+          skipWeekend: true,
+          weekendSolveMode: 'after',
+          holidayRegions: ['US-TX'],
+        },
+      },
+    ]);
+    expect(transactions.map(t => t.id)).toEqual(['1']);
+  });
+
   test('transactions can be queried by account group', async () => {
     await loadRules();
     const savingsGroupId = await db.insertAccountGroup({ name: 'Savings' });

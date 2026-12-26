@@ -314,21 +314,28 @@ describe('getRecurringDescription', () => {
     ).toBe('Every 2 months on the 17th, until 2021-06-01');
   });
 
-  it('separates the weekend annotation when there is no end mode', () => {
-    expect(
-      getRecurringDescription(
-        {
-          start: '2021-05-17',
-          frequency: 'weekly',
-          interval: 1,
-          skipWeekend: true,
-          weekendSolveMode: 'after',
-        },
-        'MM/dd/yyyy',
-        enUS,
-      ),
-    ).toBe('Every week on Monday (after weekend)');
-  });
+  it.each([
+    [false, [], 'Every week on Monday'],
+    [true, undefined, 'Every week on Monday (before weekend)'],
+    [false, ['US-TX'], 'Every week on Monday (before bank holiday)'],
+    [true, ['US-TX'], 'Every week on Monday (before weekend or bank holiday)'],
+  ])(
+    'describes skipWeekend=%s and holidayRegions=%j',
+    (skipWeekend, holidayRegions, expected) => {
+      expect(
+        getRecurringDescription(
+          {
+            start: '2021-05-17',
+            frequency: 'weekly',
+            skipWeekend,
+            holidayRegions,
+          },
+          'MM/dd/yyyy',
+          enUS,
+        ),
+      ).toBe(expected);
+    },
+  );
 
   it('combines the end mode and weekend annotations', () => {
     expect(
