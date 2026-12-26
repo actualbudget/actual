@@ -24,6 +24,7 @@ import {
   filterGraphByLayers,
   getLayer,
   getNodeValue,
+  getSpentNetting,
   GraphLayers,
   hasChild,
   hasParent,
@@ -3014,6 +3015,224 @@ describe('sankey-spreadsheet', () => {
       expect(drilldown?.categoryIds).toEqual(
         expect.arrayContaining(['c_power', 'c_salary']),
       );
+    });
+  });
+
+  describe('netting refunds when payees are hidden', () => {
+    const spend = {
+      categoryGroup: 'Food',
+      categoryGroupId: 'g_food',
+      category: 'Groceries',
+      categoryId: 'c_groceries',
+      isIncome: false,
+      accountName: 'Card',
+      accountId: 'a_card',
+    };
+    const purchase = {
+      ...spend,
+      value: 540,
+      isNegative: true,
+      payeeName: 'Supermarket',
+      payeeId: 'p_supermarket',
+    };
+    const discount = {
+      ...spend,
+      value: 27,
+      isNegative: false,
+      payeeName: 'Gift card discount',
+      payeeId: 'p_discount',
+    };
+    const salary = {
+      categoryGroup: 'Income',
+      categoryGroupId: 'g_income',
+      category: 'Salary',
+      categoryId: 'c_salary',
+      value: 5000,
+      isIncome: true,
+      isNegative: false,
+      accountName: 'Checking',
+      accountId: 'a_checking',
+      payeeName: 'Employer',
+      payeeId: 'p_employer',
+    };
+
+    function linkValueInto(
+      data: ReturnType<typeof buildSankeyData>,
+      key: string,
+    ) {
+      const index = data.nodes.findIndex(node => node.key === key);
+      return data.links
+        .filter(link => link.target === index)
+        .reduce((sum, link) => sum + link.value, 0);
+    }
+
+    it.each([
+      [IncomePayee, 'none'],
+      [IncomeCategory, 'payees'],
+      [Account, 'payees'],
+      [CategoryGroup, 'payees-and-accounts'],
+      [Category, 'payees-and-accounts'],
+    ] as const)('nets at the level hidden before %s: %s', (from, netting) => {
+      expect(getSpentNetting(from)).toBe(netting);
+    });
+
+    it('nets expense payees per account when accounts are not grouped', () => {
+      const refundOnOtherAccount = {
+        ...discount,
+        value: 20,
+        accountName: 'Checking',
+        accountId: 'a_checking',
+        payeeName: 'Marketplace',
+        payeeId: 'p_marketplace',
+      };
+
+      const result = aggregateCategoryData(
+        [purchase, discount, refundOnOtherAccount],
+        false,
+        true,
+      );
+
+      // Card: -540 + 27 = -513 (spending). Checking: +20 stays a refund,
+      // since nothing was spent in Groceries from that account.
+      expect(result).toEqual([
+        expect.objectContaining({
+          accountId: 'a_card',
+          value: 513,
+          isNegative: true,
+          payeeId: '',
+          transactionScopes: [
+            {
+              accountId: 'a_card',
+              categoryId: 'c_groceries',
+              payeeId: 'p_supermarket',
+            },
+            {
+              accountId: 'a_card',
+              categoryId: 'c_groceries',
+              payeeId: 'p_discount',
+            },
+          ],
+        }),
+        expect.objectContaining({
+          accountId: 'a_checking',
+          value: 20,
+          isNegative: false,
+          payeeId: '',
+        }),
+      ]);
+    });
+
+    it('nets expense payees per category when accounts are grouped', () => {
+      const refundOnOtherAccount = {
+        ...discount,
+        value: 20,
+        accountName: 'Checking',
+        accountId: 'a_checking',
+        payeeName: 'Marketplace',
+        payeeId: 'p_marketplace',
+      };
+
+      const result = aggregateCategoryData(
+        [purchase, discount, refundOnOtherAccount],
+        true,
+        true,
+      );
+
+      // -540 + 27 + 20 = -493 across all accounts.
+      expect(result).toEqual([
+        expect.objectContaining({
+          accountId: 'all_income',
+          value: 493,
+          isNegative: true,
+          payeeId: '',
+        }),
+      ]);
+      expect(result[0].transactionScopes).toHaveLength(3);
+      expect(
+        result[0].transactionScopes?.every(scope => scope.accountId === null),
+      ).toBe(true);
+    });
+
+    it('keeps rows without a payee in the netted drilldown', () => {
+      const noPayeeRefund = { ...discount, payeeName: '', payeeId: '' };
+
+      const [result] = aggregateCategoryData(
+        [purchase, noPayeeRefund],
+        false,
+        true,
+      );
+
+      // -540 + 27 = -513; a null payee in a scope matches transactions
+      // that have no payee.
+      expect(result).toMatchObject({ value: 513, isNegative: true });
+      expect(result.transactionScopes).toContainEqual({
+        accountId: 'a_card',
+        categoryId: 'c_groceries',
+        payeeId: null,
+      });
+    });
+
+    it('keeps payees of income categories', () => {
+      const bonus = {
+        ...salary,
+        value: 300,
+        payeeName: 'Bonus',
+        payeeId: 'p_bonus',
+      };
+
+      expect(aggregateCategoryData([salary, bonus], false, true)).toEqual([
+        salary,
+        bonus,
+      ]);
+    });
+
+    it('removes the discount from the income side of the graph', () => {
+      const netted = aggregateCategoryData(
+        [salary, purchase, discount],
+        false,
+        true,
+      );
+      const data = buildGlobal(
+        createTransactionsGraph(netted),
+        100,
+        IncomeCategory,
+        Category,
+      );
+
+      expect(data.nodes.map(node => node.key)).not.toContain(
+        'c_groceries__NEGATIVE',
+      );
+      // 540 spent - 27 discount
+      expect(linkValueInto(data, 'c_groceries')).toBe(513);
+      expect(
+        data.nodes.find(node => node.key === 'c_groceries')?.drilldown
+          ?.transactionScopes,
+      ).toEqual([
+        {
+          accountId: 'a_card',
+          categoryId: 'c_groceries',
+          payeeId: 'p_supermarket',
+        },
+        {
+          accountId: 'a_card',
+          categoryId: 'c_groceries',
+          payeeId: 'p_discount',
+        },
+      ]);
+    });
+
+    it('keeps the discount as income while payees are shown', () => {
+      const data = buildGlobal(
+        createTransactionsGraph(
+          aggregateCategoryData([salary, purchase, discount], false),
+        ),
+        100,
+        IncomePayee,
+        Category,
+      );
+
+      expect(linkValueInto(data, 'c_groceries__NEGATIVE')).toBe(27);
+      expect(linkValueInto(data, 'c_groceries')).toBe(540);
     });
   });
 
