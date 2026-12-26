@@ -1,7 +1,7 @@
 import { getAccountDb } from '../src/account-db';
 
 export const up = async function () {
-  await getAccountDb().exec(`
+  getAccountDb().exec(`
     CREATE TABLE IF NOT EXISTS auth
       (password TEXT PRIMARY KEY);
 
@@ -22,7 +22,7 @@ export const up = async function () {
 };
 
 export const down = async function () {
-  await getAccountDb().exec(`
+  getAccountDb().exec(`
     DROP TABLE auth;
     DROP TABLE sessions;
     DROP TABLE files;
