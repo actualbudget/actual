@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -9,16 +9,21 @@ import { Label } from '@actual-app/components/label';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { send } from '@actual-app/core/platform/client/connection';
 import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
+import {
+  loadAllFiles,
+  loadAllFilesInTime,
+} from '#budgetfiles/budgetfilesSlice';
 import { Link } from '#components/common/Link';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
-import { loggedIn, signOut } from '#users/usersSlice';
+import { loadUserData, loggedIn, signOut } from '#users/usersSlice';
 import {
   canReloadFromServer,
   isAppOrigin,
@@ -28,11 +33,14 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
-import { normalizeServerUrl } from '#util/serverUrl';
+import { isSameServerUrl, normalizeServerUrl } from '#util/serverUrl';
 
 import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
+
+// How long the server is given to say who is signed in, in milliseconds
+const SESSION_CHECK_WAIT = 10_000;
 
 export function ElectronServerConfig({
   onDoNotUseServer,
@@ -313,6 +321,13 @@ export function ConfigServer() {
   }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   // Set when the app itself refused the server's certificate, so the user can
   // choose to trust it.
   const [untrustedCertificate, setUntrustedCertificate] = useState<{
@@ -372,8 +387,27 @@ export function ConfigServer() {
       setLoading(false);
       setError(error);
     } else {
+      // Signing out removes the saved encryption keys, so the session on the
+      // same server is kept unless the server says it has ended.
+      const user = isSameServerUrl(httpUrl, currentUrl)
+        ? await send('subscribe-get-user', { timeout: SESSION_CHECK_WAIT })
+        : null;
+      if (!user || user.tokenExpired) {
+        await dispatch(signOut());
+      } else if (isMountedRef.current) {
+        // The server may have been down when these were last loaded
+        dispatch(loadUserData({ data: user }));
+        if (user.offline) {
+          void dispatch(loadAllFiles());
+        } else {
+          await dispatch(loadAllFilesInTime());
+        }
+      }
+      if (user && !isMountedRef.current) {
+        // The user has gone to another page meanwhile
+        return;
+      }
       setLoading(false);
-      await dispatch(signOut());
       void navigate('/');
     }
   }
@@ -475,9 +509,8 @@ export function ConfigServer() {
             >
               {currentUrl ? (
                 <Trans>
-                  Existing sessions will be logged out and you will log in to
-                  this server. We will validate that Actual is running at this
-                  URL.
+                  Connecting to a different server will log you out. We will
+                  validate that Actual is running at this URL.
                 </Trans>
               ) : (
                 <Trans>

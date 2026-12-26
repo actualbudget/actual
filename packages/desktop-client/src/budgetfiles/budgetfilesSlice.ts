@@ -57,15 +57,52 @@ export const loadRemoteFiles = createAppAsyncThunk(
 export const loadAllFiles = createAppAsyncThunk(
   `${sliceName}/loadAllFiles`,
   async (_, { dispatch, getState }) => {
+    const request = getState().budgetfiles.lastRequest;
+    const serverUrl = await send('get-server-url');
     // The server's part first: it can be long in coming, and a budget may
     // be made or deleted on this device meanwhile. Read after it, the
     // device's part is as it stands when the two are put together
     const files = await send('get-remote-files');
     const budgets = await send('get-budgets');
 
-    dispatch(setAllFiles({ budgets, remoteFiles: files }));
+    // The server may have been changed, or given up, while it was answering.
+    // Its files do not belong in the list then
+    if ((await send('get-server-url')) === serverUrl) {
+      dispatch(setAllFiles({ budgets, remoteFiles: files, request }));
+    }
 
     return getState().budgetfiles.allFiles;
+  },
+);
+
+// How long the server gets to give its part of the list of files before the
+// manager is shown without it, in milliseconds
+const FILE_LIST_WAIT = 5_000;
+
+export const loadAllFilesInTime = createAppAsyncThunk(
+  `${sliceName}/loadAllFilesInTime`,
+  async (_, { dispatch, getState }) => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const loading = dispatch(loadAllFiles());
+    const request = getState().budgetfiles.lastRequest;
+    const hasFileList = await Promise.race([
+      loading.unwrap().then(
+        () => true,
+        () => false,
+      ),
+      new Promise<boolean>(resolve => {
+        timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
+      }),
+    ]);
+    clearTimeout(timeoutId);
+    if (!hasFileList) {
+      // What is on this device is listed meanwhile. The server's part
+      // joins it when it comes
+      const budgets = await send('get-budgets');
+      if (request > getState().budgetfiles.lastUsedRequest) {
+        dispatch(setBudgets({ budgets }));
+      }
+    }
   },
 );
 
@@ -810,12 +847,18 @@ type BudgetsState = {
   budgets: Budget[];
   remoteFiles: RemoteFile[] | null;
   allFiles: File[] | null;
+  // The requests for all files are numbered, as their answers may come in
+  // another order. Those up to the last one used are out of date
+  lastRequest: number;
+  lastUsedRequest: number;
 };
 
 const initialState: BudgetsState = {
   budgets: [],
   remoteFiles: null,
   allFiles: null,
+  lastRequest: 0,
+  lastUsedRequest: 0,
 };
 
 type SetBudgetsPayload = {
@@ -828,7 +871,8 @@ type SetRemoteFilesPayload = {
 
 type SetAllFilesPayload = {
   budgets: Budget[];
-  remoteFiles: RemoteFile[];
+  remoteFiles: RemoteFile[] | null;
+  request: number;
 };
 
 const budgetfilesSlice = createSlice({
@@ -850,6 +894,14 @@ const budgetfilesSlice = createSlice({
       );
     },
     setAllFiles(state, action: PayloadAction<SetAllFilesPayload>) {
+      if (action.payload.request <= state.lastUsedRequest) {
+        return;
+      }
+      if (action.payload.remoteFiles) {
+        // Not for one that failed, so that the list of an earlier one that is
+        // still on its way is used when it comes
+        state.lastUsedRequest = action.payload.request;
+      }
       state.budgets = action.payload.budgets;
       state.remoteFiles = action.payload.remoteFiles;
       state.allFiles = reconcileFiles(
@@ -859,8 +911,14 @@ const budgetfilesSlice = createSlice({
     },
   },
   extraReducers: builder => {
+    builder.addCase(loadAllFiles.pending, state => {
+      state.lastRequest += 1;
+    });
     builder.addCase(signOut.fulfilled, state => {
       state.allFiles = null;
+      state.remoteFiles = null;
+      // What was asked for before is not for whoever signs in next
+      state.lastUsedRequest = state.lastRequest;
     });
     builder.addCase(resetApp, state => state || initialState);
   },
@@ -873,6 +931,7 @@ export const actions = {
   loadBudgets,
   loadRemoteFiles,
   loadAllFiles,
+  loadAllFilesInTime,
   loadBudget,
   closeBudget,
   closeBudgetUI,

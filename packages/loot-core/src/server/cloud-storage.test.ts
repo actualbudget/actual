@@ -74,4 +74,22 @@ describe('listRemoteFiles', () => {
 
     expect(mockedRemoveItem).toHaveBeenCalledWith('user-token');
   });
+
+  it('keeps the token of a user who has signed in again meanwhile', async () => {
+    mockedFetch.mockImplementation(async () => {
+      mockedGetItem.mockResolvedValue('new-token');
+      return new Response(
+        JSON.stringify({ status: 'error', reason: 'token-expired' }),
+        { status: 401 },
+      );
+    });
+
+    const { setServer } = await import('./server-config');
+    setServer('https://test.env');
+    const { listRemoteFiles } = await import('./cloud-storage');
+    await listRemoteFiles();
+
+    expect(mockedFetch).toHaveBeenCalledOnce();
+    expect(mockedRemoveItem).not.toHaveBeenCalled();
+  });
 });
