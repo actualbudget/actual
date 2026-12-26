@@ -480,7 +480,7 @@ budgetTypes.forEach(budgetType => {
 
     test(`applies budget template`, async () => {
       const settingsPage = await navigation.goToSettingsPage();
-      await settingsPage.enableExperimentalFeature('Goal templates');
+      await settingsPage.enableExperimentalFeature('Budget automations');
 
       const budgetPage = await navigation.goToBudgetPage();
 

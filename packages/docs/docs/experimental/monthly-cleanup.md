@@ -13,7 +13,7 @@ Create a template by adding a note to a category and adding a line that begins w
 You are welcome to have other lines in your note including goal templates, but the #cleanup line must match the syntax.
 
 :::note
-Enable this feature alongside the **Goals** experimental feature by enabling **Goal templates** in the **Settings** menu.
+Enable this feature by turning on the **Budget automations** experimental feature in the **Settings** menu.
 :::
 
 ## How to Use the End of Month Cleanup Script
