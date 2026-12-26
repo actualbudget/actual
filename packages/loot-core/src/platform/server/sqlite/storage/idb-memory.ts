@@ -561,10 +561,10 @@ export function createMemoryIdbStore({
     },
 
     async releaseAll() {
-      for (const entry of [...entries.values()]) {
+      for (const entry of entries.values()) {
         store.close(entry.path, entry.db);
       }
-      await Promise.all([...pendingWrites.values()]);
+      await Promise.all(pendingWrites.values());
     },
 
     onWrite(db) {

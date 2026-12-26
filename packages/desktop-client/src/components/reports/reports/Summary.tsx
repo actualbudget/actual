@@ -263,7 +263,7 @@ function SummaryInner({ widget }: SummaryInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
           content: JSON.stringify(content),
         },
@@ -301,7 +301,7 @@ function SummaryInner({ widget }: SummaryInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions: dividendFilters.conditions,
             conditionsOp: dividendFilters.conditionsOp,
             timeFrame: {

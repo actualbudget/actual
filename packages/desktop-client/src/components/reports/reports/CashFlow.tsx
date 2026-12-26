@@ -197,7 +197,7 @@ function CashFlowInner({ widget }: CashFlowInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             timeFrame: {
@@ -235,7 +235,7 @@ function CashFlowInner({ widget }: CashFlowInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },

@@ -27,7 +27,7 @@ export function PullToRefresh(props: PullToRefreshProps) {
           '& .ptr__children': {
             overflow: 'hidden auto',
           },
-          ...(props.style || {}),
+          ...props.style,
         })}
         {...props}
         // Force async because the library errors out when a sync onRefresh method is provided.

@@ -1,6 +1,5 @@
 import { defineConfig } from 'i18next-cli';
 
-// oxlint-disable-next-line import/no-default-export
 export default defineConfig({
   locales: ['en'],
   extract: {

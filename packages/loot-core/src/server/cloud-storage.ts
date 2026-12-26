@@ -382,7 +382,6 @@ export async function upload({
           : null),
         ...(groupId ? { 'X-ACTUAL-GROUP-ID': groupId } : null),
         // TODO: fix me
-        // oxlint-disable-next-line typescript/no-explicit-any
       },
       body: uploadContent,
     });

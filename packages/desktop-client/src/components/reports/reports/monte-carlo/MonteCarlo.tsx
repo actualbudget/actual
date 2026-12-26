@@ -125,7 +125,7 @@ export function MonteCarlo() {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             // Persist the resolved config so linked pots' stored balances
             // stay fresh as a fallback while live balances load
             ...resolvedConfig,
@@ -159,7 +159,7 @@ export function MonteCarlo() {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },
