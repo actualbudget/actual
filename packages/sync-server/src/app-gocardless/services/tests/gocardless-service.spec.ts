@@ -80,6 +80,7 @@ describe('goCardlessService', () => {
 
   afterEach(() => {
     vi.resetAllMocks();
+    vi.unstubAllEnvs();
   });
 
   describe('#getLinkedRequisition', () => {
@@ -531,55 +532,37 @@ describe('goCardlessService', () => {
       expect(ids).toEqual(['internal-1', 'internal-3']);
     });
 
-    it.each([
-      {
-        name: 'drops a repeat without a bank id when only the timestamp format differs',
-        suffixes: ['Z', '+01:00'],
-        expected: ['internal-0'],
-      },
-      {
-        name: 'keeps identical purchases without a bank id',
-        suffixes: ['Z', 'Z'],
-        expected: ['internal-0', 'internal-1'],
-      },
-      {
-        name: 'keeps both identical purchases when each is returned twice',
-        suffixes: ['Z', '+00:00', 'Z', '+00:00'],
-        expected: ['internal-0', 'internal-2'],
-      },
-    ])('$name', async ({ suffixes, expected }) => {
-      const ids = await getBookedIds(
-        suffixes.map((suffix, index) => ({
-          internalTransactionId: `internal-${index}`,
-          transactionAmount: { amount: '-700.00', currency: 'EUR' },
-          bookingDate: '2000-01-02',
-          bookingDateTime: `2000-01-02T00:00:00${suffix}`,
-          valueDate: '2000-01-01',
-          valueDateTime: `2000-01-01T00:00:00${suffix}`,
-          remittanceInformationUnstructured: 'EXAMPLE SHOP',
-        })),
-      );
-
-      expect(ids).toEqual(expected);
+    const atMidnight = (suffix: string) => ({
+      bookingDateTime: `2000-01-02T00:00:00${suffix}`,
+      valueDateTime: `2000-01-01T00:00:00${suffix}`,
     });
 
     it.each([
       {
-        name: 'keeps purchases without a bank id made within the same second',
+        name: 'drops a repeat when only the offset of a midnight timestamp differs',
+        booked: ['Z', '+01:00'].map(atMidnight),
+        expected: ['internal-0'],
+      },
+      {
+        name: 'keeps identical purchases',
+        booked: ['Z', 'Z'].map(atMidnight),
+        expected: ['internal-0', 'internal-1'],
+      },
+      {
+        name: 'keeps both identical purchases when each is returned twice',
+        booked: ['Z', '+00:00', 'Z', '+00:00'].map(atMidnight),
+        expected: ['internal-0', 'internal-2'],
+      },
+      {
+        name: 'keeps purchases made within the same second',
         booked: [
-          {
-            bookingDate: '2000-01-02',
-            bookingDateTime: '2000-01-02T12:00:00.100Z',
-          },
-          {
-            bookingDate: '2000-01-02',
-            bookingDateTime: '2000-01-02T12:00:00.200Z',
-          },
+          { bookingDateTime: '2000-01-02T12:00:00.100Z' },
+          { bookingDateTime: '2000-01-02T12:00:00.200Z' },
         ],
         expected: ['internal-0', 'internal-1'],
       },
       {
-        name: 'keeps purchases without a bank id that differ only in value time',
+        name: 'keeps purchases that differ only in value time',
         booked: [
           {
             bookingDateTime: '2000-01-02T12:00:00Z',
@@ -593,14 +576,14 @@ describe('goCardlessService', () => {
         expected: ['internal-0', 'internal-1'],
       },
       {
-        name: 'drops a repeat without a bank id when the offset moves it to another day',
+        name: 'keeps purchases made at the same clock time in different offsets',
         booked: [
-          { bookingDateTime: '2000-01-02T00:30:00Z' },
-          { bookingDateTime: '2000-01-02T00:30:00+01:00' },
+          { bookingDateTime: '2000-01-02T10:00:00Z' },
+          { bookingDateTime: '2000-01-02T10:00:00+01:00' },
         ],
-        expected: ['internal-0'],
+        expected: ['internal-0', 'internal-1'],
       },
-    ])('$name', async ({ booked, expected }) => {
+    ])('without a bank id, $name', async ({ booked, expected }) => {
       vi.stubEnv('TZ', 'UTC');
       const ids = await getBookedIds(
         booked.map((dates, index) => ({
@@ -610,7 +593,6 @@ describe('goCardlessService', () => {
           remittanceInformationUnstructured: 'EXAMPLE SHOP',
         })),
       );
-      vi.unstubAllEnvs();
 
       expect(ids).toEqual(expected);
     });

@@ -113,11 +113,10 @@ export const handleGoCardlessError = (error: unknown): never => {
 
 /**
  * Drops booked transactions the bank returned twice, so the starting balance
- * matches the returned list. Without a transaction id, only copies whose
- * timestamp format differs (`Z`, `+00:00`, `+01:00`) are repeats, pairing nth
- * copy with nth copy; same-format copies may be genuine purchases. Compares
- * the raw dates and local times, as `date` can depend on the server time zone and
- * the clock time stays the same when the offset differs.
+ * matches the returned list. Without a transaction id, only copies whose raw
+ * timestamps differ are repeats (nth pairs with nth); identical ones may be
+ * genuine purchases. Midnight means "no time", so its offset is ignored. `date`
+ * is avoided as it can depend on the server time zone.
  */
 function dropRepeatedTransactions(
   transactions: NormalizedTransaction[],
@@ -125,8 +124,8 @@ function dropRepeatedTransactions(
   const seen = new Set<string>();
   const copies = new Map<string, number>();
 
-  const toLocalTime = (timestamp?: string) =>
-    timestamp?.replace(/(Z|[+-]\d{2}:?\d{2})$/, '');
+  const toDateOrInstant = (timestamp = '') =>
+    timestamp.match(/^(.+)T00:00:00(\.0+)?[Z+-]/)?.[1] ?? Date.parse(timestamp);
 
   function getKey(t: NormalizedTransaction) {
     const { amount, currency } = t.transactionAmount;
@@ -135,8 +134,8 @@ function dropRepeatedTransactions(
     const content = JSON.stringify([
       t.bookingDate,
       t.valueDate,
-      toLocalTime(t.bookingDateTime),
-      toLocalTime(t.valueDateTime),
+      toDateOrInstant(t.bookingDateTime),
+      toDateOrInstant(t.valueDateTime),
       amount,
       currency,
       t.payeeName,
