@@ -8,7 +8,6 @@ export function Video({ src, poster, label }: VideoProps) {
   return (
     <video
       controls
-      muted
       playsInline
       preload="none"
       src={src}
