@@ -3,11 +3,11 @@ import MDXComponents from '@theme-original/MDXComponents';
 
 import { ExperimentalFeatureWarning } from '../components/ExperimentalFeatureWarning';
 import Key from '../components/Key';
-import { Video } from '../components/Video';
+import { YouTubeVideo } from '../components/YouTubeVideo';
 export default {
   ...MDXComponents,
   img: Image,
   ExperimentalFeatureWarning,
   Key,
-  Video,
+  YouTubeVideo,
 };
