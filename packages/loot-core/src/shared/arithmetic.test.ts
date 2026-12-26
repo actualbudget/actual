@@ -84,6 +84,14 @@ describe('arithmetic', () => {
     expect(evalArithmetic('-(10+5')).toBeNull();
   });
 
+  test('accepts a minus in front of another minus', () => {
+    // Some fields add the sign in front of what was typed
+    expect(evalArithmetic('--50')).toBe(50);
+    expect(evalArithmetic('--(10+5)')).toBe(15);
+    expect(evalArithmetic('-=-(10+5)')).toBe(15);
+    expect(evalArithmetic('--')).toBeNull();
+  });
+
   test('accepts typographic operators', () => {
     expect(evalArithmetic('3\u00D715')).toBe(45);
     expect(evalArithmetic('30\u00F72')).toBe(15);

@@ -76,8 +76,9 @@ function parsePrimary(state: ParserState): number {
 }
 
 function parseParens(state: ParserState): AstNode {
-  // `parsePrimary` reads the sign of a plain number, so only "-(" is left
-  if (state.str.startsWith('-(', state.index)) {
+  // `parsePrimary` reads the sign of a plain number, so only a minus in front
+  // of parentheses or another minus is left
+  if (char(state) === '-' && /[-(]/.test(state.str[state.index + 1] ?? '')) {
     next(state);
     return { op: '-', left: 0, right: parseParens(state) };
   }
