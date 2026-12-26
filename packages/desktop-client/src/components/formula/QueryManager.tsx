@@ -22,7 +22,10 @@ import type {
 
 import { AppliedFilters } from '#components/filters/AppliedFilters';
 import { FilterButton } from '#components/filters/FiltersMenu';
-import { buildDateRangePresets } from '#components/reports/dateRangePresets';
+import {
+  buildDateRangePresets,
+  getActivePresetKey,
+} from '#components/reports/dateRangePresets';
 import { clampMonthRangeToBounds } from '#components/reports/monthRange';
 import {
   asMonthSlidingTimeFrame,
@@ -813,6 +816,12 @@ function QueryItem({
                 dateRange: t('Date range'),
               }}
               presets={presets}
+              activePresetKey={getActivePresetKey(
+                presets,
+                pickerStartDate,
+                pickerEndDate,
+                timeRangeMode,
+              )}
               onChangeDates={(newStart, newEnd) => {
                 if (
                   shouldIgnoreMonthPickerNoop(

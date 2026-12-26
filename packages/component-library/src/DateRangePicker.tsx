@@ -45,6 +45,16 @@ type DateRangePickerProps = {
   /** Pass `['month', 'day']` for callers that handle day-shaped values. */
   granularities?: DateRangeGranularity[];
   presets?: DateRangePreset[];
+  /**
+   * Key of the preset that committed the current range, when the caller
+   * knows it. Several presets can cover the same months — e.g. "1 year"
+   * and "Year to date" are both January–December in December — so the
+   * range alone cannot tell which one is active. Omit it to keep deriving
+   * the active preset from the range alone; `null` means no preset is
+   * active. A preset clicked while the picker is open always wins over
+   * this prop until the next manual edit.
+   */
+  activePresetKey?: string | null;
   firstDayOfWeek?: FirstDayOfWeek;
   /** BCP 47 language tag driving all date formatting. */
   locale: string;
@@ -75,6 +85,7 @@ export function DateRangePicker({
   maxDate,
   granularities = ['month'],
   presets,
+  activePresetKey,
   firstDayOfWeek = 'sun',
   locale,
   formatDayLabel,
@@ -98,6 +109,10 @@ export function DateRangePicker({
   // caller keeps the preset's semantics (e.g. a live range) over a plain
   // static range. Cleared by any manual edit.
   const [draftPreset, setDraftPreset] = useState<DateRangePreset | null>(null);
+  // Whether the draft was edited by hand since opening. A manual edit
+  // invalidates the caller's committed preset key: the edited range may
+  // uniquely match a different preset, or ambiguously match several.
+  const [draftManuallyEdited, setDraftManuallyEdited] = useState(false);
   const isDay = allowsDay && valueIsDay(draftStart);
   // Guards against committing twice when the trigger button and the popover's
   // close event both fire.
@@ -126,6 +141,7 @@ export function DateRangePicker({
       setDraftEnd(getMonth(end));
     }
     setDraftPreset(null);
+    setDraftManuallyEdited(false);
     skipCommitRef.current = false;
     setIsOpen(true);
   }
@@ -145,6 +161,7 @@ export function DateRangePicker({
         : getMonth(draftEnd),
     );
     setDraftPreset(null);
+    setDraftManuallyEdited(true);
   }
 
   function closeAndCommit() {
@@ -170,6 +187,7 @@ export function DateRangePicker({
     setDraftStart(nextStart);
     setDraftEnd(nextEnd);
     setDraftPreset(null);
+    setDraftManuallyEdited(true);
   }
 
   const shownStart = isOpen ? draftStart : start;
@@ -269,12 +287,38 @@ export function DateRangePicker({
                     }}
                   >
                     {presets?.map(preset => {
+                      const matchingPresetKeys = presets
+                        .filter(candidate => {
+                          const [candidateStart, candidateEnd] =
+                            candidate.getRange();
+                          return (
+                            candidateStart === draftStart &&
+                            candidateEnd === draftEnd
+                          );
+                        })
+                        .map(candidate => candidate.key);
                       // Derive the active preset from the shown range instead
                       // of storing it, so it survives closing and reopening
-                      // without persisting anything.
+                      // without persisting anything. When several presets
+                      // cover the same range, the one clicked in this
+                      // session wins; otherwise the caller's key (from the
+                      // stored time-frame mode) breaks the tie, and without
+                      // either, no preset is highlighted rather than two.
                       const [presetStart, presetEnd] = preset.getRange();
-                      const isActive =
+                      const rangeMatches =
                         presetStart === draftStart && presetEnd === draftEnd;
+                      const isActive = draftPreset
+                        ? preset.key === draftPreset.key && rangeMatches
+                        : draftManuallyEdited
+                          ? // The committed key no longer describes the
+                            // draft; only a unique match is highlighted.
+                            matchingPresetKeys.length === 1 &&
+                            preset.key === matchingPresetKeys[0]
+                          : activePresetKey === undefined
+                            ? rangeMatches
+                            : activePresetKey !== null &&
+                              preset.key === activePresetKey &&
+                              rangeMatches;
                       return (
                         <Button
                           key={preset.key}
@@ -286,6 +330,7 @@ export function DateRangePicker({
                             setDraftStart(presetStart);
                             setDraftEnd(presetEnd);
                             setDraftPreset(preset);
+                            setDraftManuallyEdited(false);
                           }}
                           style={{
                             justifyContent: 'flex-start',
