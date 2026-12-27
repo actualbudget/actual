@@ -8,6 +8,7 @@ import { app as mainApp } from '#server/main-app';
 import { runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 import {
+  insertRule,
   loadRules,
   runRules,
   updateRule,
@@ -529,6 +530,37 @@ describe('schedule app', () => {
         };
         return { id, transaction };
       }
+
+      it('checks only schedule conditions against the saved payee', async () => {
+        const payee = await db.insertPayee({ name: 'Landlord' });
+        const other = await db.insertPayee({ name: 'Other' });
+        const transaction = { date: '2026-10-01', notes: 'rent', payee };
+        await insertRule({
+          stage: 'pre',
+          conditionsOp: 'and',
+          conditions: [{ op: 'is', field: 'notes', value: 'rent' }],
+          actions: [{ op: 'set', field: 'payee', value: other }],
+        });
+        const id = await createSchedule({
+          conditions: [
+            { op: 'is', field: 'payee', value: payee },
+            { op: 'is', field: 'date', value: transaction.date },
+          ],
+          actions: [{ op: 'set', field: 'notes', value: 'Monthly rent' }],
+        });
+
+        expect((await runRules(transaction)).payee).toBe(other);
+        const match = await runRules(transaction, null, { scheduleOnly: true });
+        expect(match).toEqual({ ...transaction, schedule: id });
+        const linked = await runRules({ ...transaction, schedule: id });
+        expect(linked.notes).toBe('Monthly rent');
+
+        await updateSchedule({ schedule: { id, completed: true } });
+        const completed = await runRules(transaction, null, {
+          scheduleOnly: true,
+        });
+        expect(completed.schedule).toBeUndefined();
+      });
 
       it('links a new transaction to an active schedule', async () => {
         const { id, transaction } = await createMatchingSchedule();

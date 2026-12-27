@@ -261,16 +261,12 @@ test.describe('Mobile Transactions', () => {
         'Ally Savings',
       );
       await transactionEntryPage.createTransaction();
+      await expect(transactionEntryPage.transactionForm).toHaveCount(0);
     }
 
-    // The last save is not awaited and the rules page loads rules only on
-    // mount, so reload the page until the learned rule shows.
     const rulesPage = await navigation.goToRulesPage();
-    await expect(async () => {
-      await page.reload();
-      await rulesPage.searchFor('Learned Payee');
-      await expect(rulesPage.getAllRules()).toHaveCount(1, { timeout: 1000 });
-    }).toPass();
+    await rulesPage.searchFor('Learned Payee');
+    await expect(rulesPage.getAllRules()).toHaveCount(1);
     await expect(rulesPage.getNthRule(0)).toContainText('Clothing');
   });
 });

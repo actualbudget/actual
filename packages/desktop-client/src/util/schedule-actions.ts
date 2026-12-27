@@ -1,6 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
-import { q } from '@actual-app/core/shared/query';
 import { getUpcomingDays } from '@actual-app/core/shared/schedules';
 import type {
   RuleActionEntity,
@@ -127,37 +126,12 @@ export async function createSingleTimeScheduleFromTransaction(
   const timestamp = Date.now();
   const scheduleName = `Auto-created future transaction (${formattedDate}) - ${timestamp}`;
 
-  const scheduleId = await send('schedule/create', {
+  return send('schedule/create', {
     conditions,
+    actions,
     schedule: {
       posts_transaction: true,
       name: scheduleName,
     },
   });
-
-  if (actions.length > 0) {
-    const schedules = await send(
-      'query',
-      q('schedules').filter({ id: scheduleId }).select('rule').serialize(),
-    );
-
-    const ruleId = schedules?.data?.[0]?.rule;
-
-    if (ruleId) {
-      const rule = await send('rule-get', { id: ruleId });
-
-      if (rule) {
-        const linkScheduleActions = rule.actions.filter(
-          (a: RuleActionEntity) => a.op === 'link-schedule',
-        );
-
-        await send('rule-update', {
-          ...rule,
-          actions: [...linkScheduleActions, ...actions],
-        });
-      }
-    }
-  }
-
-  return scheduleId;
 }

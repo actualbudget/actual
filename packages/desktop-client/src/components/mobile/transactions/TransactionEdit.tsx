@@ -243,7 +243,7 @@ type FooterProps = {
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onEmptySplitFound: (id: TransactionEntity['id']) => void;
-  editingField?: string;
+  isDisabled: boolean;
   isFuture: boolean;
   onEditField: (
     id: TransactionEntity['id'],
@@ -260,7 +260,7 @@ function Footer({
   onSplit,
   onAddSplit,
   onEmptySplitFound,
-  editingField,
+  isDisabled,
   onEditField,
   isFuture,
 }: FooterProps) {
@@ -296,7 +296,7 @@ function Footer({
         <Button
           variant="normal"
           style={{ height: styles.mobileMinHeight }}
-          isDisabled={!!editingField}
+          isDisabled={isDisabled}
           onPress={onSchedule}
         >
           <SvgCalendar width={17} height={17} />
@@ -314,7 +314,7 @@ function Footer({
         <Button
           variant="primary"
           style={{ height: styles.mobileMinHeight }}
-          isDisabled={!!editingField}
+          isDisabled={isDisabled}
           onPress={onClickRemainingSplit}
         >
           <SvgSplit width={17} height={17} />
@@ -354,7 +354,7 @@ function Footer({
         <Button
           variant="primary"
           style={{ height: styles.mobileMinHeight }}
-          isDisabled={!!editingField}
+          isDisabled={isDisabled}
           onPress={() => onEditField(transaction.id, 'account')}
         >
           <SvgPiggyBank width={17} height={17} />
@@ -371,7 +371,7 @@ function Footer({
         <Button
           variant="primary"
           style={{ height: styles.mobileMinHeight }}
-          isDisabled={!!editingField}
+          isDisabled={isDisabled}
           onPress={onAdd}
         >
           <SvgAdd width={17} height={17} />
@@ -388,7 +388,7 @@ function Footer({
         <Button
           variant="primary"
           style={{ height: styles.mobileMinHeight }}
-          isDisabled={!!editingField}
+          isDisabled={isDisabled}
           onPress={onSave}
         >
           <SvgPencilWriteAlternate width={16} height={16} />
@@ -627,6 +627,7 @@ async function recheckScheduleLinks(
         return transaction;
       }
       const { schedule } = await send('rules-run', {
+        scheduleOnly: true,
         transaction: transactionForRulesFromList(transactions, {
           ...transaction,
           schedule: undefined,
@@ -644,7 +645,8 @@ type TransactionEditInnerProps = {
   payees: PayeeEntity[];
   dateFormat: string;
   transactions: TransactionEntity[];
-  onSave: (transactions: TransactionEntity[]) => void;
+  hasPendingEdits: boolean;
+  onSave: (transactions: TransactionEntity[]) => Promise<void>;
   onUpdate: <Field extends keyof TransactionEntity>(
     transaction: TransactionEntity,
     field: Field,
@@ -668,6 +670,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     payees,
     dateFormat,
     transactions: unserializedTransactions,
+    hasPendingEdits,
     onSave,
     onUpdate,
     onDelete,
@@ -767,13 +770,22 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
 
     // Adding and scheduling wait for the rules, so ignore further taps until
     // the first one is done.
-    const isSubmitting = useRef(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const submitInFlight = useRef(false);
+    const isMounted = useRef(false);
+    useLayoutEffect(() => {
+      isMounted.current = true;
+      return () => {
+        isMounted.current = false;
+      };
+    }, []);
     const submitOnce = useCallback(
       async (submit: () => Promise<void>, errorMessage: string) => {
-        if (isSubmitting.current) {
+        if (submitInFlight.current || !isMounted.current || hasPendingEdits) {
           return;
         }
-        isSubmitting.current = true;
+        submitInFlight.current = true;
+        setIsSubmitting(true);
         try {
           await submit();
         } catch {
@@ -783,10 +795,11 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             }),
           );
         } finally {
-          isSubmitting.current = false;
+          submitInFlight.current = false;
+          setIsSubmitting(false);
         }
       },
-      [dispatch],
+      [dispatch, hasPendingEdits],
     );
 
     const onSaveInner = useCallback(async () => {
@@ -798,8 +811,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           );
         }
 
-        onSave(transactionsToSave);
-        void navigate(-1);
+        if (!isMounted.current) {
+          return;
+        }
+        await onSave(transactionsToSave);
+        if (isMounted.current) {
+          void navigate(-1);
+        }
       };
       const onConfirmSave = () =>
         submitOnce(saveTransactions, t('Failed to save transaction'));
@@ -868,6 +886,10 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
         unserializedTransactions,
       );
 
+      if (!isMounted.current) {
+        return;
+      }
+
       if (!unserializedTransaction.account) {
         dispatch(
           addNotification({
@@ -930,7 +952,9 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               },
             }),
           );
-          void navigate(-1);
+          if (isMounted.current) {
+            void navigate(-1);
+          }
           return;
         }
 
@@ -942,7 +966,9 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             },
           }),
         );
-        void navigate(-1);
+        if (isMounted.current) {
+          void navigate(-1);
+        }
       };
 
       const { isBeyondWindow, daysUntilTransaction, upcomingDays } =
@@ -1296,7 +1322,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             onSplit={onSplit}
             onAddSplit={onAddSplit}
             onEmptySplitFound={onEmptySplitFound}
-            editingField={editingField}
+            isDisabled={!!editingField || hasPendingEdits || isSubmitting}
             isFuture={isFuture}
             onEditField={onEditFieldInner}
           />
@@ -1305,6 +1331,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       >
         <View
           data-testid="transaction-form"
+          inert={isSubmitting}
           style={{ flexShrink: 0, marginTop: 20, marginBottom: 20 }}
         >
           <View
@@ -1685,6 +1712,7 @@ function TransactionEditUnconnected({
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
   >([]);
+  const [pendingEdits, setPendingEdits] = useState(0);
   const transactionsRef = useRef(transactions);
   useLayoutEffect(() => {
     transactionsRef.current = transactions;
@@ -1834,9 +1862,10 @@ function TransactionEditUnconnected({
           newTransaction,
         );
 
+        setPendingEdits(count => count + 1);
         const afterRules = await send('rules-run', {
           transaction: transactionForRules,
-        });
+        }).finally(() => setPendingEdits(count => count - 1));
         const diff = getChangedValues(transactionForRules, afterRules);
 
         if (diff) {
@@ -2188,6 +2217,7 @@ function TransactionEditUnconnected({
       <TransactionEditInner
         transactions={transactions}
         isAdding={isAdding.current}
+        hasPendingEdits={pendingEdits > 0}
         categories={categories}
         accounts={accounts}
         payees={payees}

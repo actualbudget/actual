@@ -70,6 +70,7 @@ describe('Schedule link of a new mobile transaction', () => {
     failRules = false;
     store = createTestAppStore();
     initServer({
+      'tags-get': async () => [],
       query: async () => ({ data: [], dependencies: [] }),
       // Like the real rules, this keeps an existing link without checking it
       'rules-run': async args => {
@@ -104,6 +105,7 @@ describe('Schedule link of a new mobile transaction', () => {
       <TestProviders store={store}>
         <MemoryRouter
           initialEntries={[
+            '/',
             `/transactions/new?account=Checking&amount=50&date=${date}`,
           ]}
         >
@@ -112,7 +114,7 @@ describe('Schedule link of a new mobile transaction', () => {
               path="/transactions/:transactionId"
               element={<TransactionEdit />}
             />
-            <Route path="*" element={null} />
+            <Route path="*" element={<div>Account list</div>} />
           </Routes>
         </MemoryRouter>
       </TestProviders>,
@@ -210,12 +212,80 @@ describe('Schedule link of a new mobile transaction', () => {
     await enterNotes('gym');
     await enterNotes('lunch');
     const finishRules = holdRules('lunch');
+    let finishCreation: (id: string) => void;
+    const creation = new Promise<string>(resolve => {
+      finishCreation = resolve;
+    });
+    vi.mocked(createSingleTimeScheduleFromTransaction).mockReturnValueOnce(
+      creation,
+    );
     const scheduleButton = screen.getByRole('button', { name: 'Schedule' });
     await userEvent.click(scheduleButton);
     await userEvent.click(scheduleButton);
     await finishRules();
 
     expect(createSingleTimeScheduleFromTransaction).toHaveBeenCalledTimes(1);
+    await userEvent.click(scheduleButton);
+    expect(createSingleTimeScheduleFromTransaction).toHaveBeenCalledTimes(1);
+    await act(async () => finishCreation('schedule'));
+    expect(await screen.findByText('Account list')).toBeInTheDocument();
+  });
+
+  test('waits for a field edit before allowing Add or Schedule', async () => {
+    await renderNewTransaction(addDays(currentDay(), 1));
+    await enterNotes('gym');
+    const finishRules = holdRules('lunch');
+    await enterNotes('lunch');
+
+    const addButton = screen.getByRole('button', { name: /Add transaction/ });
+    expect(addButton).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Schedule' })).toBeDisabled();
+    await finishRules();
+    expect(addButton).toBeEnabled();
+    const saved = await addTransaction();
+    expect(saved.notes).toBe('lunch');
+    expect(saved.schedule).toBeUndefined();
+  });
+
+  test.each([/Add transaction/, /Schedule/])(
+    'prevents edits and cancels %s if the user leaves during the recheck',
+    async name => {
+      await renderNewTransaction(addDays(currentDay(), 1));
+      await enterNotes('gym');
+      await enterNotes('lunch');
+      const finishRules = holdRules('lunch');
+      await userEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByTestId('transaction-form')).toHaveAttribute('inert');
+      await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+      await screen.findByText('Account list');
+      await finishRules();
+
+      expect(saveTransactions).not.toHaveBeenCalled();
+      expect(createSingleTimeScheduleFromTransaction).not.toHaveBeenCalled();
+    },
+  );
+
+  test('reports a failed batch update and keeps the draft for retry', async () => {
+    await renderNewTransaction();
+    await enterNotes('gym');
+    saveTransactions.mockRejectedValueOnce(new Error('save failed'));
+    const addButton = screen.getByRole('button', { name: /Add transaction/ });
+    await userEvent.click(addButton);
+
+    await waitFor(() =>
+      expect(store.getState().notifications.notifications).toMatchObject([
+        { type: 'error', message: 'Failed to save transaction' },
+      ]),
+    );
+    expect(screen.getByPlaceholderText('Add a note (optional)')).toHaveValue(
+      'gym',
+    );
+    await userEvent.click(addButton);
+    await screen.findByText('Account list');
+    expect(saveTransactions).toHaveBeenCalledTimes(2);
+    expect(saveTransactions.mock.calls[1][0].added[0].schedule).toBe(
+      'gym-schedule',
+    );
   });
 
   test('keeps the form open and can be retried when the recheck fails', async () => {
