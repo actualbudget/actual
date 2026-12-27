@@ -27,7 +27,8 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "close", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise)
     ]
 
     // Set while the login page is shown. Only used on the main thread.
@@ -40,6 +41,10 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
         configuration.timeoutIntervalForRequest = 600
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }()
+
+    // The requests under way that "cancel" can stop, by their id.
+    private var tasks: [String: URLSessionTask] = [:]
+    private let tasksLock = NSLock()
 
     // Left once the cookies have been copied at start, which requests wait for.
     private let cookiesCopied = DispatchGroup()
@@ -125,7 +130,9 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
         if let body = call.getString("body") {
             request.httpBody = Data(base64Encoded: body)
         }
+        let id = call.getString("id")
         let task = session.dataTask(with: request) { data, response, error in
+            self.setTask(nil, for: id)
             // A reply that broke off midway comes with both headers and an error.
             guard error == nil, let response = response as? HTTPURLResponse else {
                 call.reject("The request failed", nil, error)
@@ -149,7 +156,28 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
                 "body": (data ?? Data()).base64EncodedString()
             ])
         }
+        setTask(task, for: id)
         cookiesCopied.notify(queue: .global()) { task.resume() }
+    }
+
+    // Stops the request made with this "id", which then fails.
+    @objc func cancel(_ call: CAPPluginCall) {
+        if let id = call.getString("id") {
+            tasksLock.lock()
+            let task = tasks[id]
+            tasksLock.unlock()
+            task?.cancel()
+        }
+        call.resolve()
+    }
+
+    private func setTask(_ task: URLSessionTask?, for id: String?) {
+        guard let id = id else {
+            return
+        }
+        tasksLock.lock()
+        tasks[id] = task
+        tasksLock.unlock()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

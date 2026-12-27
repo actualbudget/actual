@@ -85,10 +85,31 @@ describe('fetch relay', () => {
       signal: controller.signal,
     });
 
-    await nextRelayedRequest();
+    const { id } = await nextRelayedRequest();
     controller.abort();
 
     await expect(response).rejects.toThrow('aborted');
+    expect(connection.send).toHaveBeenLastCalledWith(
+      'server-fetch-relay-abort',
+      { id },
+    );
+  });
+
+  it('does not send a request that is aborted while its body is encoded', async () => {
+    const controller = new AbortController();
+    const response = relayedFetch('https://budget.example.org/sync', {
+      method: 'POST',
+      body: new Blob(['body']),
+      signal: controller.signal,
+    });
+
+    controller.abort();
+
+    await expect(response).rejects.toMatchObject({ name: 'AbortError' });
+    expect(connection.send).not.toHaveBeenCalledWith(
+      'server-fetch-relay',
+      expect.anything(),
+    );
   });
 
   it('does not send a request that was aborted beforehand', async () => {
@@ -143,6 +164,19 @@ describe('fetch relay', () => {
     await expect(tried).rejects.toThrow(TypeError);
 
     other.end(false);
+  });
+
+  it('tells servers at different paths of one origin apart', async () => {
+    setRelayedServer('https://example.org/a');
+    const trial = tryRelayedServer('https://example.org/b', true);
+
+    const response = relayedFetch('https://example.org/a/info', {});
+    const request = await nextRelayedRequest();
+    expect(request.serverUrl).toBe('https://example.org/a');
+    settleRelayedFetch(request.id, null);
+    await expect(response).rejects.toThrow(TypeError);
+
+    trial.end(false);
   });
 
   it('relays to a server saved after a later try for no server ended', () => {

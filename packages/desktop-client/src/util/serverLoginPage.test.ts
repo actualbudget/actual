@@ -1,5 +1,4 @@
 import { listen, send } from '@actual-app/core/platform/client/connection';
-import type { RelayedRequest } from '@actual-app/core/types/server-fetch-relay';
 
 import {
   isServerBehindLoginPage,
@@ -11,6 +10,7 @@ const plugin = vi.hoisted(() => ({
   open: vi.fn(),
   close: vi.fn(),
   request: vi.fn(),
+  cancel: vi.fn(),
   addListener: vi.fn(),
 }));
 
@@ -67,6 +67,8 @@ describe('signing in to a login page', () => {
   const serverB = 'https://b.example.org';
   const serverC = 'https://c.example.org';
   const serverD = 'https://d.example.org';
+  const serverE = 'https://e.example.org';
+  const serverF = 'https://f.example.org';
   const fromActual = {
     status: 200,
     headers: { 'Access-Control-Allow-Origin': '*' },
@@ -84,16 +86,20 @@ describe('signing in to a login page', () => {
     );
   });
 
-  function relay(serverUrl: string) {
+  function startRelay() {
     relayServerFetches();
-    const [, onRequest] = vi.mocked(listen).mock.lastCall!;
-    return (onRequest as (request: RelayedRequest) => Promise<void>)({
-      id: '1',
-      serverUrl,
-      url: serverUrl + '/sync',
-      method: 'GET',
-      headers: {},
-    });
+    const listeners = Object.fromEntries(vi.mocked(listen).mock.calls);
+    return {
+      relay: async (serverUrl: string) =>
+        listeners['server-fetch-relay']({
+          id: '1',
+          serverUrl,
+          url: serverUrl + '/sync',
+          method: 'GET',
+          headers: {},
+        }),
+      abort: () => listeners['server-fetch-relay-abort']({ id: '1' }),
+    };
   }
 
   it('shows the page of a second server only after the first one closed', async () => {
@@ -121,6 +127,7 @@ describe('signing in to a login page', () => {
 
   it('still asks to sign in to a server after another one was declined', async () => {
     plugin.request.mockResolvedValue(fromLoginPage);
+    const { relay } = startRelay();
 
     const declined = relay(serverC);
     await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(1));
@@ -138,5 +145,38 @@ describe('signing in to a login page', () => {
       id: '1',
       response: null,
     });
+  });
+
+  it('neither signs in for nor repeats a request that was aborted', async () => {
+    let reply: (response: typeof fromLoginPage) => void = vi.fn();
+    plugin.request.mockImplementation(
+      () => new Promise(resolve => (reply = resolve)),
+    );
+    const { relay, abort } = startRelay();
+
+    const relayed = relay(serverE);
+    abort();
+    expect(plugin.cancel).toHaveBeenCalledWith({ id: '1' });
+    reply(fromLoginPage);
+    await relayed;
+
+    expect(plugin.open).not.toHaveBeenCalled();
+    expect(plugin.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up on a server that does not answer once its page is closed', async () => {
+    vi.useFakeTimers();
+    try {
+      plugin.request.mockReturnValue(new Promise(vi.fn()));
+
+      const result = signInToServerLoginPage(serverF);
+      await vi.waitFor(() => expect(plugin.open).toHaveBeenCalled());
+      closePage();
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(await result).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

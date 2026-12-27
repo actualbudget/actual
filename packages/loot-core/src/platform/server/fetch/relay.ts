@@ -39,21 +39,26 @@ export function setRelayedServer(url: string | null) {
   savedServer = url;
 }
 
-// The newest try goes first: it may be for another path on the same origin.
-function relayedServerFor(input: RequestInfo | URL) {
-  const origin = originOf(input);
-  if (origin === null) {
-    return null;
-  }
-  return (
-    [savedServer, ...trials.map(trial => trial.relayedServer)]
-      .reverse()
-      .find(server => server !== null && originOf(server) === origin) ?? null
+function relayedServers() {
+  return [savedServer, ...trials.map(trial => trial.relayedServer)].filter(
+    server => server !== null,
   );
 }
 
 export function isRelayed(input: RequestInfo | URL) {
-  return relayedServerFor(input) !== null;
+  const origin = originOf(input);
+  return (
+    origin !== null &&
+    relayedServers().some(server => originOf(server) === origin)
+  );
+}
+
+// Servers can share an origin, each at its own path.
+function serverOf(url: string) {
+  const [server] = relayedServers()
+    .filter(server => url.startsWith(server.replace(/\/+$/, '') + '/'))
+    .sort((a, b) => b.length - a.length);
+  return server ?? new URL(url).origin;
 }
 
 /**
@@ -109,7 +114,7 @@ async function toRelayedRequest(
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   return {
     id,
-    serverUrl: relayedServerFor(request) ?? new URL(request.url).origin,
+    serverUrl: serverOf(request.url),
     url: request.url,
     method: request.method,
     headers: Object.fromEntries(request.headers),
@@ -119,6 +124,24 @@ async function toRelayedRequest(
   };
 }
 
+// Not `throwIfAborted`, which iOS 15 lacks before 15.4.
+function checkNotAborted(signal: AbortSignal) {
+  if (signal.aborted) {
+    throw new DOMException('The request was aborted', 'AbortError');
+  }
+}
+
+// Apart, so that the encoded body is not held on to while waiting for the reply.
+async function sendToClient(
+  id: string,
+  request: Request,
+  body: BodyInit | null | undefined,
+) {
+  const relayedRequest = await toRelayedRequest(id, request, body);
+  checkNotAborted(request.signal);
+  connection.send('server-fetch-relay', relayedRequest);
+}
+
 export async function relayedFetch(
   input: RequestInfo | URL,
   options: RequestInit,
@@ -126,27 +149,23 @@ export async function relayedFetch(
   // Only for its URL, method, headers and signal: the body is encoded from
   // what the caller passed, which saves copying it in and out of the request.
   const request = new Request(input, { ...options, body: undefined });
-  // Not `throwIfAborted`, which iOS 15 lacks before 15.4.
-  if (request.signal.aborted) {
-    throw new DOMException('The request was aborted', 'AbortError');
-  }
+  checkNotAborted(request.signal);
   const id = String(++lastId);
-  const onAbort = () =>
+  const onAbort = () => {
     pending
       .get(id)
       ?.reject(new DOMException('The request was aborted', 'AbortError'));
+    connection.send('server-fetch-relay-abort', { id });
+  };
 
   try {
     const reply = new Promise<RelayedResponse>((resolve, reject) => {
       pending.set(id, { resolve, reject });
     });
-    // The native request is left to finish; only the caller stops waiting.
+    // An abort while the body is still being encoded is reported from there.
+    reply.catch(() => undefined);
     request.signal.addEventListener('abort', onAbort);
-    // The encoded body is not held on to here while waiting for the reply.
-    connection.send(
-      'server-fetch-relay',
-      await toRelayedRequest(id, request, options.body),
-    );
+    await sendToClient(id, request, options.body);
     const { status, headers, body } = await reply;
     return new Response(
       NULL_BODY_STATUSES.includes(status) ? null : Buffer.from(body, 'base64'),

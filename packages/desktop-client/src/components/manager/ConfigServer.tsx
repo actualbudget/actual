@@ -341,9 +341,15 @@ export function ConfigServer() {
   // Set in the mobile apps when a login page sits in front of the server the
   // user is connecting to, which they are then asked to sign in to.
   const [loginPageUrl, setLoginPageUrl] = useState<string | null>(null);
-  // Going back from the sign-in screen moves this on, so that a sign-in
-  // still finishing by then does not connect after all.
+  // Going back from the sign-in screen, or leaving this one, moves this on, so
+  // that a sign-in still finishing by then does not connect after all.
   const signInAttempt = useRef(0);
+  useEffect(() => {
+    const attempt = signInAttempt;
+    return () => {
+      attempt.current++;
+    };
+  }, []);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
   const restartElectronServer = useCallback(() => {

@@ -14,7 +14,9 @@ type ServerLoginPagePlugin = {
   open(options: { url: string }): Promise<void>;
   close(): Promise<void>;
   /** One request with the cookies of the sign-in; redirects not followed. */
-  request(options: NativeRequest): Promise<RelayedResponse>;
+  request(options: NativeRequest & { id?: string }): Promise<RelayedResponse>;
+  /** Stops the request made with this id, if it is still going. */
+  cancel(options: { id: string }): Promise<void>;
   addListener(
     event: 'pageLoaded',
     listener: () => void,
@@ -25,7 +27,7 @@ type ServerLoginPagePlugin = {
 const ServerLoginPage =
   registerPlugin<ServerLoginPagePlugin>('ServerLoginPage');
 
-// How long finding out about a login page may hold up the error it explains.
+// How long finding out whether a login page is in the way may hold things up.
 const DETECTION_TIMEOUT_MS = 10_000;
 
 function withoutTrailingSlash(url: string) {
@@ -52,15 +54,7 @@ export function isServerBehindLoginPage(url: string) {
   // that means the web view's request was turned away, also when the reply is
   // Actual's: that is a login page the user is still signed in to.
   if (Platform.isNativeMobileApp) {
-    return Promise.race([
-      requestNeedsBootstrap(url).then(
-        () => true,
-        () => false,
-      ),
-      new Promise<boolean>(resolve =>
-        setTimeout(() => resolve(false), DETECTION_TIMEOUT_MS),
-      ),
-    ]);
+    return isTrueInTime(requestNeedsBootstrap(url).then(() => true));
   }
   // Not `AbortSignal.timeout`, which iOS 15 lacks.
   const controller = new AbortController();
@@ -88,7 +82,20 @@ function isFromActual(response: RelayedResponse) {
   );
 }
 
-function request(options: NativeRequest) {
+/** False as well when it fails or takes too long. */
+function isTrueInTime(check: Promise<boolean>) {
+  return new Promise<boolean>(resolve => {
+    const timer = setTimeout(() => resolve(false), DETECTION_TIMEOUT_MS);
+    void check
+      .catch(() => false)
+      .then(result => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+  });
+}
+
+function request(options: NativeRequest & { id?: string }) {
   return ServerLoginPage.request({
     ...options,
     // The login page may tie the session to the browser that signed in.
@@ -105,7 +112,7 @@ function requestNeedsBootstrap(serverUrl: string) {
 }
 
 function isPastLoginPage(serverUrl: string) {
-  return requestNeedsBootstrap(serverUrl).then(isFromActual, () => false);
+  return isTrueInTime(requestNeedsBootstrap(serverUrl).then(isFromActual));
 }
 
 let signIn: { serverUrl: string; result: Promise<boolean> } | null = null;
@@ -163,12 +170,17 @@ export async function signInToServerLoginPage(url: string) {
 
 // When the login page answers instead of Actual, the sign-in has run out: the
 // user is asked to sign in again and the request is made once more.
-async function requestPastLoginPage(serverUrl: string, options: NativeRequest) {
+async function requestPastLoginPage(
+  { serverUrl, ...options }: RelayedRequest,
+  signal: AbortSignal,
+) {
   let response = await request(options);
   if (
     !isFromActual(response) &&
+    !signal.aborted &&
     !declinedServers.has(withoutTrailingSlash(serverUrl)) &&
-    (await signInToServerLoginPage(serverUrl))
+    (await signInToServerLoginPage(serverUrl)) &&
+    !signal.aborted
   ) {
     response = await request(options);
   }
@@ -181,10 +193,25 @@ async function requestPastLoginPage(serverUrl: string, options: NativeRequest) {
  * platform/server/fetch/relay.ts).
  */
 export function relayServerFetches() {
-  listen('server-fetch-relay', async ({ id, serverUrl, ...options }) => {
-    const response = await requestPastLoginPage(serverUrl, options).catch(
-      () => null,
-    );
+  const controllers = new Map<string, AbortController>();
+
+  listen('server-fetch-relay', async relayedRequest => {
+    const { id } = relayedRequest;
+    const controller = new AbortController();
+    controllers.set(id, controller);
+    const response = await requestPastLoginPage(
+      relayedRequest,
+      controller.signal,
+    ).catch(() => null);
+    controllers.delete(id);
     void send('settle-server-fetch-relay', { id, response });
+  });
+
+  listen('server-fetch-relay-abort', ({ id }) => {
+    const controller = controllers.get(id);
+    if (controller) {
+      controller.abort();
+      void ServerLoginPage.cancel({ id });
+    }
   });
 }

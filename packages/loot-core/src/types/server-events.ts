@@ -119,6 +119,7 @@ type StartImportEvent = { budgetName: string };
 type StartLoadEvent = undefined;
 type ApiFetchRedirectedEvent = undefined;
 type ServerFetchRelayEvent = RelayedRequest;
+type ServerFetchRelayAbortEvent = { id: string };
 
 export type ServerEvents = {
   'backend-reconnected': BackendReconnectedEvent;
@@ -143,4 +144,5 @@ export type ServerEvents = {
   'undo-event': UndoState;
   'api-fetch-redirected': ApiFetchRedirectedEvent;
   'server-fetch-relay': ServerFetchRelayEvent;
+  'server-fetch-relay-abort': ServerFetchRelayAbortEvent;
 };

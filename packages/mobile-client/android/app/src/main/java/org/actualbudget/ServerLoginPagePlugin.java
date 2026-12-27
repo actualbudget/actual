@@ -16,6 +16,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -23,6 +24,7 @@ import java.net.URL;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -49,6 +51,9 @@ public class ServerLoginPagePlugin extends Plugin {
     // Capacitor runs every plugin call on one thread, which a slow request
     // would hold up.
     private final ExecutorService executor = Executors.newCachedThreadPool();
+
+    // The requests under way that "cancel" can stop, by their id.
+    private final Map<String, CancellableRequest> requests = new ConcurrentHashMap<>();
 
     private Dialog dialog;
 
@@ -132,6 +137,11 @@ public class ServerLoginPagePlugin extends Plugin {
     // are base64 in both directions.
     @PluginMethod
     public void request(PluginCall call) {
+        String id = call.getString("id");
+        CancellableRequest cancellable = new CancellableRequest();
+        if (id != null) {
+            requests.put(id, cancellable);
+        }
         executor.execute(() -> {
             HttpURLConnection connection = null;
             try {
@@ -145,6 +155,7 @@ public class ServerLoginPagePlugin extends Plugin {
                     String name = names.next();
                     connection.setRequestProperty(name, headers.getString(name));
                 }
+                cancellable.start(connection);
                 String body = call.getString("body");
                 if (body != null) {
                     byte[] bytes = Base64.decode(body, Base64.DEFAULT);
@@ -189,10 +200,44 @@ public class ServerLoginPagePlugin extends Plugin {
             } catch (Exception e) {
                 call.reject("The request failed", e);
             } finally {
+                if (id != null) {
+                    requests.remove(id, cancellable);
+                }
                 if (connection != null) {
                     connection.disconnect();
                 }
             }
         });
+    }
+
+    // Stops the request made with this "id", which then fails.
+    @PluginMethod
+    public void cancel(PluginCall call) {
+        String id = call.getString("id");
+        CancellableRequest cancellable = id == null ? null : requests.get(id);
+        if (cancellable != null) {
+            executor.execute(cancellable::cancel);
+        }
+        call.resolve();
+    }
+
+    private static class CancellableRequest {
+
+        private HttpURLConnection connection;
+        private boolean isCancelled = false;
+
+        synchronized void start(HttpURLConnection connection) throws IOException {
+            if (isCancelled) {
+                throw new IOException("The request was cancelled");
+            }
+            this.connection = connection;
+        }
+
+        synchronized void cancel() {
+            isCancelled = true;
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
     }
 }
