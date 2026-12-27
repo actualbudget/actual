@@ -132,7 +132,7 @@ function dropRepeatedTransactions(
 
   const sortFields = (_key: string, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
-      ? Object.entries(value).sort()
+      ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))
       : value;
 
   function getKey(t: NormalizedTransaction) {

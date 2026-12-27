@@ -655,21 +655,26 @@ describe('goCardlessService', () => {
         expected: ['internal-0', 'internal-1'],
       },
       ...[
-        ['endToEndId', '1', '2'],
-        ['checkId', '1', '2'],
-        ['remittanceInformationStructured', '1', '2'],
-        ['remittanceInformationStructuredArray', ['1'], ['2']],
-        ['remittanceInformationUnstructuredArray', ['1'], ['2']],
-        [
-          'creditorAccount',
-          { iban: 'DE00111122223333' },
-          { iban: 'DE00999922223333' },
-        ],
-      ].map(([field, first, second]) => ({
+        { field: 'endToEndId', values: ['1', '2'] },
+        { field: 'checkId', values: ['1', '2'] },
+        { field: 'remittanceInformationStructured', values: ['1', '2'] },
+        {
+          field: 'remittanceInformationStructuredArray',
+          values: [['1'], ['2']],
+        },
+        {
+          field: 'remittanceInformationUnstructuredArray',
+          values: [['1'], ['2']],
+        },
+        {
+          field: 'creditorAccount',
+          values: [{ iban: 'DE00111122223333' }, { iban: 'DE00999922223333' }],
+        },
+      ].map(({ field, values: [first, second] }) => ({
         name: `keeps purchases that differ only in ${field}`,
         booked: [
-          { ...atMidnight('Z'), [String(field)]: first },
-          { ...atMidnight('+00:00'), [String(field)]: second },
+          { ...atMidnight('Z'), [field]: first },
+          { ...atMidnight('+00:00'), [field]: second },
         ],
         expected: ['internal-0', 'internal-1'],
       })),
