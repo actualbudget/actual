@@ -297,7 +297,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   };
 
   const onChangeExpression = useCallback(
-    (text: string, decimalEntry: number | null = null) => {
+    (
+      text: string,
+      decimalEntry: number | null = null,
+      negative: boolean = isNegative,
+    ) => {
       decimalEntryRef.current = decimalEntry;
       setIosInitialInteraction(true);
       setExpression(text);
@@ -305,7 +309,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       if (amount === null) {
         return;
       }
-      setLiveValue(hasSeparateSign && isNegative ? -amount : amount);
+      setLiveValue(hasSeparateSign && negative ? -amount : amount);
     },
     [
       setExpression,
@@ -378,9 +382,27 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
       SINGLE_NUMBER.test(pasted)
         ? currencyToInteger(pasted)
         : null;
-    const inserted = amount === null ? pasted : formatInteger(amount);
+    // A pasted minus picks the separate sign, like a typed one, instead of
+    // negating an amount that is already negative
+    const picksNegative =
+      amount !== null &&
+      hasSeparateSign &&
+      amount < 0 &&
+      from === 0 &&
+      to === text.length;
+    const inserted =
+      amount === null
+        ? pasted
+        : formatInteger(picksNegative ? Math.abs(amount) : amount);
     setCaret(from + inserted.length);
-    onChangeExpression(text.slice(0, from) + inserted + text.slice(to));
+    if (picksNegative) {
+      setIsNegative(true);
+    }
+    onChangeExpression(
+      text.slice(0, from) + inserted + text.slice(to),
+      null,
+      picksNegative ? true : isNegative,
+    );
   };
 
   const valueRef = useRef(value);
