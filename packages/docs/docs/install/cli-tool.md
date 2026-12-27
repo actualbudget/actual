@@ -18,6 +18,18 @@ npm install --location=global @actual-app/sync-server
 
 Once installed, you can execute commands directly from your terminal using `actual-server`.
 
+:::note
+
+npm 12 and higher do not run the install scripts of dependencies by default, and print an `allow-scripts` warning for `argon2` and `bcrypt`. You can ignore this warning on common platforms, because both packages include prebuilt binaries for them.
+
+If `actual-server` fails to start because it cannot find one of these binaries, allow the scripts and install again so that they are built on your machine:
+
+```bash
+npm install --location=global --allow-scripts=argon2,bcrypt @actual-app/sync-server
+```
+
+:::
+
 ### Usage
 
 > Before running the tool, navigate to the directory that you wish your files to be located.

@@ -55,3 +55,28 @@ Once enabled, a little arrow will be shown next to each row's 'Balance' sum in t
 ### Adding the reimbursement transaction
 
 When you are reimbursed, you can use the same technique from the Returns section. Add a new transaction to the account the reimbursement is being deposited into and choose the category you used to track your spending.
+
+## Lending and Borrowing
+
+Money you lend to someone, or borrow from them, works like a reimbursement: it leaves or enters your accounts now, and the opposite happens later. You can track it with a category or with an account.
+
+### Track a loan with a category
+
+Use this for small amounts that are paid back soon.
+
+1. Create a category for the person, for example **Loan - Alex**.
+2. If you are lending money, budget the amount to this category first.
+3. Add the payment to the account the money leaves, or the deposit to the account it arrives in, and choose this category.
+4. When some of the money is paid back, add that transaction with the same category.
+
+If you lend money without budgeting it first, enable "Rollover overspending" on the category so that the negative balance stays there until you are paid back.
+
+### Track a loan with an off budget account
+
+Use this for larger amounts, or when it takes a long time to pay the money back.
+
+1. Create an [off budget account](../accounts/index.md) for the person, with a starting balance of 0.
+2. Record the money you lend as a transfer from your bank account to this account, and choose the category that pays for it. Record money you borrow as a transfer in the other direction.
+3. Record each repayment as a transfer in the opposite direction.
+
+The balance of the account is what is still owed. A positive balance means the person owes you, and a negative balance means you owe them. Off budget accounts are included in your net worth, so the loan is too.
