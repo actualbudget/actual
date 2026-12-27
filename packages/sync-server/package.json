@@ -108,7 +108,6 @@
     "migrate": "^2.1.0",
     "openid-client": "^5.7.1",
     "pluggy-sdk": "^0.92.0",
-    "proxy-addr": "^2.0.8",
     "undici": "^8.14.1",
     "uuid": "^14.0.3",
     "winston": "^3.19.0"
@@ -121,7 +120,6 @@
     "@types/express": "^5.0.6",
     "@types/jws": "^3.2.11",
     "@types/node": "^22.20.5",
-    "@types/proxy-addr": "^2",
     "@types/supertest": "^7.2.1",
     "@typescript/native-preview": "beta",
     "cross-env": "^10.1.0",
