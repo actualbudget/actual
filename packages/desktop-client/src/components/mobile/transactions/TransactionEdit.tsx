@@ -613,6 +613,30 @@ const ChildTransactionEdit = forwardRef<
 
 ChildTransactionEdit.displayName = 'ChildTransactionEdit';
 
+/**
+ * Rules link a new transaction to a schedule while it is being filled in, but
+ * don't recheck that link after later edits. Run them again without the link,
+ * so that it is only kept if the final values still match.
+ */
+async function recheckScheduleLinks(
+  transactions: readonly TransactionEntity[],
+): Promise<TransactionEntity[]> {
+  return Promise.all(
+    transactions.map(async transaction => {
+      if (!transaction.schedule || !isTemporary(transaction)) {
+        return transaction;
+      }
+      const { schedule } = await send('rules-run', {
+        transaction: transactionForRulesFromList(transactions, {
+          ...transaction,
+          schedule: undefined,
+        }),
+      });
+      return { ...transaction, schedule };
+    }),
+  );
+}
+
 type TransactionEditInnerProps = {
   isAdding: boolean;
   accounts: AccountEntity[];
@@ -741,17 +765,27 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       [categories, isBudgetTransfer, t],
     );
 
+    const isSaving = useRef(false);
     const onSaveInner = useCallback(async () => {
-      const onConfirmSave = () => {
-        let transactionsToSave = unserializedTransactions;
-        if (isAdding) {
-          transactionsToSave = realizeTempTransactions(
-            unserializedTransactions,
-          );
+      const onConfirmSave = async () => {
+        if (isSaving.current) {
+          return;
         }
+        isSaving.current = true;
 
-        onSave(transactionsToSave);
-        void navigate(-1);
+        try {
+          let transactionsToSave = unserializedTransactions;
+          if (isAdding) {
+            transactionsToSave = realizeTempTransactions(
+              await recheckScheduleLinks(unserializedTransactions),
+            );
+          }
+
+          onSave(transactionsToSave);
+          void navigate(-1);
+        } finally {
+          isSaving.current = false;
+        }
       };
 
       if (unserializedTransactions.some(t => t.reconciled)) {
@@ -797,16 +831,18 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               }),
             );
           } else {
-            onConfirmSave();
+            await onConfirmSave();
           }
         } else {
-          onConfirmSave();
+          await onConfirmSave();
         }
       }
     }, [isAdding, dispatch, navigate, onSave, unserializedTransactions]);
 
     const onSchedule = useCallback(async () => {
-      const [unserializedTransaction] = unserializedTransactions;
+      const [unserializedTransaction] = await recheckScheduleLinks(
+        unserializedTransactions,
+      );
 
       if (!unserializedTransaction.account) {
         dispatch(
@@ -1738,10 +1774,6 @@ function TransactionEditUnconnected({
   // its siblings. Rules re-run on every field commit, and they may not
   // re-fill these (e.g. a cleared pre-assigned category must stay cleared).
   const clearedFields = useRef(new Map<TransactionEntity['id'], Set<string>>());
-  // The newest update of each field on a new transaction, so that an older one
-  // whose rules finish later can't overwrite it.
-  const updateCount = useRef(0);
-  const newestUpdates = useRef(new Map<string, number>());
 
   const onUpdate = useCallback(
     async (
@@ -1758,17 +1790,7 @@ function TransactionEditUnconnected({
       // this on new transactions because that's how desktop works.
       const newTransaction = { ...transaction };
       const changedFields = new Set<keyof TransactionEntity>([updatedField]);
-      const update = ++updateCount.current;
       if (isTemporary(newTransaction)) {
-        // Only rules link a new transaction to a schedule, and they don't
-        // recheck a link that is already there. Drop it so that it is only
-        // set again if the transaction still matches after this edit.
-        newTransaction.schedule = undefined;
-        changedFields.add('schedule');
-        for (const field of changedFields) {
-          newestUpdates.current.set(`${newTransaction.id}-${field}`, update);
-        }
-
         trackClearedField(clearedFields.current, newTransaction, updatedField);
         const clearedOnThisRow = getClearedFieldNames(
           clearedFields.current,
@@ -1853,12 +1875,6 @@ function TransactionEditUnconnected({
         }
         const merged = { ...latestTransaction };
         for (const field of changedFields) {
-          if (
-            (newestUpdates.current.get(`${merged.id}-${field}`) ?? 0) > update
-          ) {
-            // A newer update set this field while these rules were running.
-            continue;
-          }
           (merged as Record<string, unknown>)[field] = newTransaction[field];
         }
 

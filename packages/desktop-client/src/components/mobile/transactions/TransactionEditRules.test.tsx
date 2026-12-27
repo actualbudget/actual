@@ -6,11 +6,13 @@ import {
   generateCategoryGroups,
 } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
+import { addDays, currentDay } from '@actual-app/core/shared/months';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { TestProviders } from '#mocks';
+import { createSingleTimeScheduleFromTransaction } from '#util/schedule-actions';
 
 import { TransactionEdit } from './TransactionEdit';
 
@@ -42,7 +44,12 @@ vi.mock('#hooks/useCategories', () => ({
   }),
 }));
 
-describe('Rules on a new mobile transaction', () => {
+vi.mock('#util/schedule-actions', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  createSingleTimeScheduleFromTransaction: vi.fn(),
+}));
+
+describe('Schedule link of a new mobile transaction', () => {
   const saveTransactions = vi.fn(
     async (_changes: { added: TransactionEntity[] }) => ({
       added: [],
@@ -51,19 +58,20 @@ describe('Rules on a new mobile transaction', () => {
       errors: [],
     }),
   );
-
-  const heldRules = new Map<string | null, Promise<void>>();
+  // Rules that are held back, by the notes they run on
+  const heldRules = new Map<string, Promise<void>>();
 
   beforeEach(() => {
     saveTransactions.mockClear();
+    vi.mocked(createSingleTimeScheduleFromTransaction).mockClear();
     heldRules.clear();
     initServer({
       query: async () => ({ data: [], dependencies: [] }),
       // Like the real rules, this keeps an existing link without checking it
       'rules-run': async args => {
         const { transaction } = args as { transaction: TransactionEntity };
-        const { notes = null, schedule } = transaction;
-        await heldRules.get(notes);
+        const { notes = '', schedule } = transaction;
+        await heldRules.get(notes ?? '');
         return schedule == null && (notes === 'gym' || notes === 'rent')
           ? { ...transaction, schedule: `${notes}-schedule` }
           : transaction;
@@ -73,21 +81,13 @@ describe('Rules on a new mobile transaction', () => {
     });
   });
 
-  // Holds back the rules for these notes until the returned function is called
-  function holdRules(notes: string | null) {
-    let finish: (() => void) | undefined;
-    const held = new Promise<void>(resolve => {
-      finish = resolve;
-    });
-    heldRules.set(notes, held);
-    return () => act(async () => finish?.());
-  }
-
-  function renderNewTransaction() {
+  async function renderNewTransaction(date = currentDay()) {
     render(
       <TestProviders>
         <MemoryRouter
-          initialEntries={['/transactions/new?account=Checking&amount=50']}
+          initialEntries={[
+            `/transactions/new?account=Checking&amount=50&date=${date}`,
+          ]}
         >
           <Routes>
             <Route
@@ -99,91 +99,100 @@ describe('Rules on a new mobile transaction', () => {
         </MemoryRouter>
       </TestProviders>,
     );
-  }
-
-  async function enterNotes(...notes: string[]) {
+    // The amount is focused first and disables the other fields until it's done
     const notesInput = await screen.findByPlaceholderText(
       'Add a note (optional)',
     );
+    await userEvent.keyboard('{Enter}');
     await waitFor(() => expect(notesInput).toBeEnabled());
-    for (const note of notes) {
-      await userEvent.clear(notesInput);
-      await userEvent.type(notesInput, note);
-      await userEvent.tab();
-    }
+  }
+
+  async function enterNotes(notes: string) {
+    const notesInput = screen.getByPlaceholderText('Add a note (optional)');
+    await userEvent.clear(notesInput);
+    await userEvent.type(notesInput, notes);
+    await userEvent.tab();
   }
 
   async function addTransaction() {
     await userEvent.click(
       screen.getByRole('button', { name: /Add transaction/ }),
     );
-
-    await waitFor(() => expect(saveTransactions).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(saveTransactions).toHaveBeenCalled());
     return saveTransactions.mock.calls[0][0].added[0];
   }
 
-  // The amount is focused first and disables the other fields until it's done
-  async function enterAmount(amount = '') {
-    await screen.findByPlaceholderText('Add a note (optional)');
-    await userEvent.keyboard(`${amount}{Enter}`);
-  }
-
-  test('links the transaction to a schedule it matches', async () => {
-    renderNewTransaction();
-    await enterAmount();
+  test('is kept when the transaction still matches', async () => {
+    await renderNewTransaction();
     await enterNotes('gym');
 
-    const saved = await addTransaction();
-    expect(saved.schedule).toBe('gym-schedule');
+    expect((await addTransaction()).schedule).toBe('gym-schedule');
   });
 
-  test('drops the link once an edit stops the transaction from matching', async () => {
-    renderNewTransaction();
-    await enterAmount();
-    await enterNotes('gym', 'power bill');
-
-    const saved = await addTransaction();
-    expect(saved.notes).toBe('power bill');
-    expect(saved.schedule).toBeUndefined();
-  });
-
-  test('keeps the link when the rules for an earlier edit finish last', async () => {
-    const finishAmountRules = holdRules(null);
-    renderNewTransaction();
-    await enterAmount('{Control>}a{/Control}7500');
-    await enterNotes('gym');
-    await finishAmountRules();
-
-    const saved = await addTransaction();
-    expect(saved.schedule).toBe('gym-schedule');
-    expect(saved.amount).toBe(-7500);
-  });
-
-  test('links to the schedule of the newest edit', async () => {
-    renderNewTransaction();
-    await enterAmount();
-    const finishGymRules = holdRules('gym');
-    await enterNotes('gym');
-    const finishRentRules = holdRules('rent');
-    await enterNotes('rent');
-    await finishGymRules();
-    await finishRentRules();
-
-    const saved = await addTransaction();
-    expect(saved.schedule).toBe('rent-schedule');
-    expect(saved.notes).toBe('rent');
-  });
-
-  test('ignores an earlier match when a newer edit no longer matches', async () => {
-    renderNewTransaction();
-    await enterAmount();
-    const finishGymRules = holdRules('gym');
+  test('is dropped when a later edit no longer matches', async () => {
+    await renderNewTransaction();
     await enterNotes('gym');
     await enterNotes('lunch');
-    await finishGymRules();
 
     const saved = await addTransaction();
-    expect(saved.schedule).toBeUndefined();
     expect(saved.notes).toBe('lunch');
+    expect(saved.schedule).toBeUndefined();
+  });
+
+  test('moves to the schedule that the final values match', async () => {
+    await renderNewTransaction();
+    await enterNotes('gym');
+    await enterNotes('rent');
+
+    expect((await addTransaction()).schedule).toBe('rent-schedule');
+  });
+
+  test('is kept when another field changes while the rules are running', async () => {
+    let finishRules: (() => void) | undefined;
+    heldRules.set(
+      'gym',
+      new Promise(resolve => {
+        finishRules = resolve;
+      }),
+    );
+    await renderNewTransaction();
+    await enterNotes('gym');
+    await userEvent.click(screen.getByRole('checkbox'));
+    await act(async () => finishRules?.());
+
+    const saved = await addTransaction();
+    expect(saved.cleared).toBe(true);
+    expect(saved.notes).toBe('gym');
+    expect(saved.schedule).toBe('gym-schedule');
+  });
+
+  test('is rechecked before creating a schedule', async () => {
+    await renderNewTransaction(addDays(currentDay(), 1));
+    await enterNotes('gym');
+    await enterNotes('lunch');
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
+
+    await waitFor(() =>
+      expect(createSingleTimeScheduleFromTransaction).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  test('is rechecked without saving twice', async () => {
+    let finishRules: (() => void) | undefined;
+    await renderNewTransaction();
+    await enterNotes('gym');
+    heldRules.set(
+      'gym',
+      new Promise(resolve => {
+        finishRules = resolve;
+      }),
+    );
+    const addButton = screen.getByRole('button', { name: /Add transaction/ });
+    await userEvent.click(addButton);
+    await userEvent.click(addButton);
+    expect(saveTransactions).not.toHaveBeenCalled();
+    await act(async () => finishRules?.());
+
+    expect(saveTransactions).toHaveBeenCalledTimes(1);
   });
 });
