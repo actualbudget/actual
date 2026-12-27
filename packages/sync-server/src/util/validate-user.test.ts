@@ -53,17 +53,13 @@ describe('validateAuthHeader', () => {
   it('rejects invalid IPv4 /0 entries in trustedAuthProxies', () => {
     configureTrustedProxies([], ['999.999.999.999/0']);
 
-    expect(() =>
-      validateAuthHeader(createRequest('203.0.113.10')),
-    ).toThrow();
+    expect(() => validateAuthHeader(createRequest('203.0.113.10'))).toThrow();
   });
 
   it('rejects invalid IPv6 /0 entries in trustedAuthProxies', () => {
     configureTrustedProxies([], ['invalid::address/0']);
 
-    expect(() =>
-      validateAuthHeader(createRequest('2001:db8::1')),
-    ).toThrow();
+    expect(() => validateAuthHeader(createRequest('2001:db8::1'))).toThrow();
   });
 
   it('supports the linklocal subnet', () => {
