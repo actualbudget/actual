@@ -33,6 +33,7 @@ type FormulaEditorProps = {
   mode: FormulaMode;
   height?: string;
   minHeight?: string;
+  maxHeight?: string;
   disabled?: boolean;
   queries?: Record<string, unknown>;
   variables?: Record<string, number | string>;
@@ -82,6 +83,7 @@ export function FormulaEditor({
   mode,
   height = '100%',
   minHeight,
+  maxHeight,
   disabled = false,
   queries,
   variables,
@@ -352,6 +354,7 @@ export function FormulaEditor({
         value={value}
         height={height}
         minHeight={minHeight}
+        maxHeight={maxHeight}
         theme={codeMirrorTheme}
         extensions={extensions}
         onChange={onChange}

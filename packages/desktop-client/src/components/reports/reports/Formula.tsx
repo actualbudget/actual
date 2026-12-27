@@ -367,6 +367,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
                   showLineNumbers
                   height="auto"
                   minHeight="80px"
+                  maxHeight="60vh"
                 />
               </Suspense>
             </View>
