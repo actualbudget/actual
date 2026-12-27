@@ -339,24 +339,6 @@ function QueryItem({
   const timeRangeRef = useRef<string>(
     defaultConfig.timeFrame?.mode || 'sliding-window',
   );
-  const conditionsRef = useRef<RuleConditionEntity[]>(
-    defaultConfig.conditions || [],
-  );
-
-  // Accepting null here to detect changes and make rerender work properly:
-  const conditionsOpRef = useRef<'and' | 'or' | null>(
-    defaultConfig.conditionsOp || null,
-  );
-
-  useEffect(() => {
-    if (conditionsRef.current.length === 0) {
-      conditionsRef.current = defaultConfig.conditions || [];
-    }
-
-    if (conditionsOpRef.current === null) {
-      conditionsOpRef.current = defaultConfig.conditionsOp || 'and';
-    }
-  }, [defaultConfig]);
 
   // Fetch transaction bounds for per-query date picker limits and presets.
   useEffect(() => {
@@ -395,20 +377,13 @@ function QueryItem({
   }, []);
 
   const filters = useRuleConditionFilters(
-    conditionsRef.current,
-    conditionsOpRef.current ?? ('and' as 'and' | 'or'),
+    defaultConfig.conditions,
+    defaultConfig.conditionsOp,
   );
 
-  const prevFiltersRef = useRef<{
-    conditions: RuleConditionEntity[];
-    conditionsOp: 'and' | 'or';
-    startDate: string;
-    endDate: string;
-  }>({
+  const prevFiltersRef = useRef({
     conditions: filters.conditions,
     conditionsOp: filters.conditionsOp,
-    startDate,
-    endDate,
   });
 
   const sendUpdate = useCallback(
@@ -420,6 +395,7 @@ function QueryItem({
       mode = timeRangeRef.current as TimeFrame['mode'],
     ) => {
       timeRangeRef.current = mode;
+      prevFiltersRef.current = { conditions, conditionsOp };
       onUpdate({
         conditions,
         conditionsOp,
@@ -447,21 +423,9 @@ function QueryItem({
     const conditionsOpChanged = prev.conditionsOp !== filters.conditionsOp;
 
     if (conditionsChanged || conditionsOpChanged) {
-      prevFiltersRef.current = {
-        conditions: filters.conditions,
-        conditionsOp: filters.conditionsOp,
-        startDate,
-        endDate,
-      };
       sendUpdate();
     }
-  }, [
-    filters.conditions,
-    filters.conditionsOp,
-    startDate,
-    endDate,
-    sendUpdate,
-  ]);
+  }, [filters.conditions, filters.conditionsOp, sendUpdate]);
 
   async function handleExport() {
     const config = {
@@ -500,32 +464,20 @@ function QueryItem({
 
   function handleImport() {
     try {
-      const config = JSON.parse(importJsonText);
-      if (config.conditions && config.conditionsOp && config.timeFrame) {
-        // Update refs
-        conditionsRef.current = config.conditions;
-        conditionsOpRef.current = config.conditionsOp;
-        timeRangeRef.current = config.timeFrame.mode;
+      const { conditions, conditionsOp, timeFrame } =
+        JSON.parse(importJsonText);
+      if (
+        Array.isArray(conditions) &&
+        (conditionsOp === 'and' || conditionsOp === 'or') &&
+        timeFrame
+      ) {
+        const start = normalizeQueryTimeFrameStart(timeFrame.start);
+        const end = normalizeQueryTimeFrameEnd(timeFrame.end);
 
-        setStartDate(
-          config.timeFrame.start
-            ? normalizeQueryTimeFrameStart(config.timeFrame.start)
-            : monthUtils.dayFromDate(monthUtils.currentMonth()),
-        );
-        setEndDate(
-          config.timeFrame.end
-            ? normalizeQueryTimeFrameEnd(config.timeFrame.end)
-            : monthUtils.currentDay(),
-        );
-
-        // Update the query
-        sendUpdate(
-          config.conditions,
-          config.conditionsOp,
-          normalizeQueryTimeFrameStart(config.timeFrame.start),
-          normalizeQueryTimeFrameEnd(config.timeFrame.end),
-          config.timeFrame.mode,
-        );
+        filters.onApply({ conditions, conditionsOp, id: null });
+        setStartDate(start);
+        setEndDate(end);
+        sendUpdate(conditions, conditionsOp, start, end, timeFrame.mode);
         setImportJsonText('');
       } else {
         dispatch(
