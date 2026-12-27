@@ -14,7 +14,6 @@ The core application logic that runs on any platform.
 - **Platform**: Platform-agnostic code that works in both browser and Node.js environments
 - **Exports**: Provides conditional exports for browser and node environments
 - **Key Directories**:
-  - `src/client/` - Client-side core logic
   - `src/server/` - Server-side core logic
   - `src/shared/` - Shared utilities
   - `src/types/` - Type definitions

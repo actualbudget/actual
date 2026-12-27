@@ -1,6 +1,5 @@
-// @ts-strict-ignore
 import mitt from 'mitt';
-import type { Emitter } from 'mitt';
+import type { Emitter, Handler, WildcardHandler } from 'mitt';
 
 import { captureException } from '#platform/exceptions';
 import type { ServerEvents } from '#types/server-events';
@@ -17,6 +16,16 @@ type Events = {
 
 type UnlistenService = () => void;
 type Service = () => UnlistenService;
+
+// Partial<Handlers> alone lets an app with extra handler names through
+// as long as one of its names matches
+type OnlyKnownHandlers<Apps, Handlers> = {
+  [I in keyof Apps]: Apps[I] extends App<infer AppHandlers>
+    ? Exclude<keyof AppHandlers, keyof Handlers> extends never
+      ? Apps[I]
+      : never
+    : never;
+};
 
 class App<Handlers> {
   events: Emitter<Events>;
@@ -47,19 +56,31 @@ class App<Handlers> {
     this.services.push(func);
   }
 
-  combine(...apps) {
-    for (const app of apps) {
-      Object.keys(app.handlers).forEach(name => {
-        this.method(name as string & keyof Handlers, app.handlers[name]);
+  combine<Apps extends Array<App<Partial<Handlers>>>>(
+    ...apps: Apps & OnlyKnownHandlers<Apps, Handlers>
+  ) {
+    const combined: Array<App<Partial<Handlers>>> = apps;
+    for (const app of combined) {
+      const names = Object.keys(app.handlers) as Array<string & keyof Handlers>;
+      names.forEach(name => {
+        const handler = app.handlers[name];
+        if (handler != null) {
+          this.method(name, handler);
+        }
       });
 
       app.services.forEach(service => {
         this.service(service);
       });
 
+      // mitt's listener map doesn't tie each list's type to its event name
       for (const [name, listeners] of app.events.all.entries()) {
         for (const listener of listeners) {
-          this.events.on(name, listener);
+          if (name === '*') {
+            this.events.on(name, listener as WildcardHandler<Events>);
+          } else {
+            this.events.on(name, listener as Handler<Events[typeof name]>);
+          }
         }
       }
     }

@@ -120,6 +120,14 @@ describe('a split child matches its parent note', () => {
     ).toBe(-105000);
   });
 
+  test('hasNoneOfTags() leaves out children whose parent has the tag', async () => {
+    expect(
+      await sumFor([
+        { field: 'notes', op: 'hasNoneOfTags', value: '#test-tag' },
+      ]),
+    ).toBe(-14073);
+  });
+
   test('the same holds for an inline query', async () => {
     expect(
       await sumFor(
@@ -206,4 +214,36 @@ describe('a child that repeats the parent tag', () => {
       await sumFor([{ field: 'notes', op: 'hasTags', value: '#trip' }]),
     ).toBe(-38333);
   });
+});
+
+// Sums leave out split parents, so they can't show whether a parent was
+// wrongly matched. `splits: 'all'` returns every matching row, parents included.
+test('hasNoneOfTags() does not match split parents', async () => {
+  setSyncingMode('import');
+  const row = { date: '2026-03-01', account: 'acc', amount: -1000 };
+  const parent = { ...row, amount: -2000, is_parent: true };
+  const child = { ...row, is_child: true };
+  await insertAll([
+    { ...row, id: 'single' },
+    { ...parent, id: 'all-tagged' },
+    { ...child, id: 'all-tagged-1', parent_id: 'all-tagged', notes: '#work' },
+    { ...child, id: 'all-tagged-2', parent_id: 'all-tagged', notes: '#work' },
+    { ...parent, id: 'mixed' },
+    { ...child, id: 'mixed-1', parent_id: 'mixed', notes: '#work' },
+    { ...child, id: 'mixed-2', parent_id: 'mixed' },
+  ]);
+
+  const { filters } = conditionsToAQL([
+    { field: 'notes', op: 'hasNoneOfTags', value: '#work' },
+  ]);
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({ $and: filters })
+      .select('id')
+      .options({ splits: 'all' }),
+  );
+  expect(data.map((t: { id: string }) => t.id).sort()).toEqual([
+    'mixed-2',
+    'single',
+  ]);
 });

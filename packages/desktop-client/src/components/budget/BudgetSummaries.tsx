@@ -1,6 +1,5 @@
 import React, {
   useCallback,
-  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,12 +13,12 @@ import { css } from '@emotion/css';
 
 import { useResizeObserver } from '#hooks/useResizeObserver';
 
-import { MonthsContext } from './MonthsContext';
+import { useMonths } from './MonthsContext';
 
 import { useBudgetComponents } from '.';
 
 export function BudgetSummaries() {
-  const { months } = useContext(MonthsContext);
+  const { months } = useMonths();
   const [firstMonth] = months;
 
   const [widthState, setWidthState] = useState(0);

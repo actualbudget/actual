@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { memo, useRef } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -132,8 +131,8 @@ export const RuleRow = memo(
                   inline
                   value={cond.value}
                   options={cond.options}
-                  prefix={i > 0 ? friendlyOp(rule.conditionsOp) : null}
-                  style={i !== 0 && { marginTop: 3 }}
+                  prefix={i > 0 ? friendlyOp(rule.conditionsOp) : undefined}
+                  style={i !== 0 ? { marginTop: 3 } : undefined}
                 />
               ))}
             </View>
@@ -177,7 +176,7 @@ export const RuleRow = memo(
                         <ActionExpression
                           key={j}
                           {...action}
-                          style={j !== 0 && { marginTop: 3 }}
+                          style={j !== 0 ? { marginTop: 3 } : undefined}
                         />
                       ))}
                     </View>
@@ -186,7 +185,7 @@ export const RuleRow = memo(
                     <ActionExpression
                       key={i}
                       {...action}
-                      style={i !== 0 && { marginTop: 3 }}
+                      style={i !== 0 ? { marginTop: 3 } : undefined}
                     />
                   ))}
             </View>
@@ -194,7 +193,7 @@ export const RuleRow = memo(
         </Field>
 
         <Cell name="edit" plain style={{ padding: '0 15px', paddingLeft: 5 }}>
-          <Button onPress={() => onEditRule(rule)}>
+          <Button onPress={() => onEditRule?.(rule)}>
             <Trans>Edit</Trans>
           </Button>
         </Cell>
