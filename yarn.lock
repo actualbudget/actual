@@ -302,7 +302,7 @@ __metadata:
     react-simple-pull-to-refresh: "npm:^1.3.4"
     react-spring: "npm:^10.0.4"
     react-swipeable: "npm:^7.0.2"
-    react-virtualized-auto-sizer: "npm:^2.0.3"
+    react-virtualized-auto-sizer: "npm:^2.0.5"
     recharts: "npm:^3.10.1"
     rehype-external-links: "npm:^3.0.0"
     remark-gfm: "npm:^4.0.1"
@@ -23821,13 +23821,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-virtualized-auto-sizer@npm:^2.0.3":
-  version: 2.0.3
-  resolution: "react-virtualized-auto-sizer@npm:2.0.3"
+"react-virtualized-auto-sizer@npm:^2.0.5":
+  version: 2.0.5
+  resolution: "react-virtualized-auto-sizer@npm:2.0.5"
   peerDependencies:
     react: ^18.0.0 || ^19.0.0
     react-dom: ^18.0.0 || ^19.0.0
-  checksum: 10/85054963d8b418915ffbd73c528ca580f63e3a73e8a2946ad761a94b86986ba9fd1b89e84a99f9b08b04d6d24fabba318a42d3622d1228092c0da8647fba81ea
+  checksum: 10/9b5ebd8ca11e57064ff3a7b421eeb6b9350472899b398084e4ff85886df692f8878dbd081cdcc90536c1c3995fe852264f8e95263d49b55a2a9ecd51072adc4f
   languageName: node
   linkType: hard
 
