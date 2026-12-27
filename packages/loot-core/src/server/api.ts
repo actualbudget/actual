@@ -497,25 +497,35 @@ async function bankSyncAccounts({
     results.set(id, entry);
   };
 
+  // Only open, linked accounts are synced, also for a single `accountId`.
+  // Filtering here matters: both sync handlers read an empty `ids` list as
+  // "every account", and a one-account `accounts-bank-sync` call returns the
+  // same empty result for an unlinked account as for a linked one with
+  // nothing new.
+  const wanted =
+    accountId != null
+      ? new Set([accountId])
+      : accountIds != null
+        ? new Set(accountIds)
+        : null;
+  const accounts = (await handlers['accounts-get']()).filter(
+    a =>
+      (wanted == null || wanted.has(a.id)) &&
+      !a.closed &&
+      !a.tombstone &&
+      a.account_id &&
+      a.bankId,
+  );
+
   if (accountId != null) {
-    record(
-      accountId,
-      await handlers['accounts-bank-sync']({ ids: [accountId] }),
-    );
+    // Same handler as a plain single-account sync.
+    if (accounts.length > 0) {
+      record(
+        accountId,
+        await handlers['accounts-bank-sync']({ ids: [accountId] }),
+      );
+    }
   } else {
-    // Only open, linked accounts are synced. Filtering here matters: both
-    // sync handlers read an empty `ids` list as "every account", and a
-    // one-account `accounts-bank-sync` call returns the same empty result for
-    // an unlinked account as for a linked one with nothing new.
-    const wanted = accountIds != null ? new Set(accountIds) : null;
-    const accounts = (await handlers['accounts-get']()).filter(
-      a =>
-        (wanted == null || wanted.has(a.id)) &&
-        !a.closed &&
-        !a.tombstone &&
-        a.account_id &&
-        a.bankId,
-    );
     const simpleFinIds = accounts
       .filter(a => a.account_sync_source === 'simpleFin')
       .map(a => a.id);

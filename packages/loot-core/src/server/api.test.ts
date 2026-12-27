@@ -427,6 +427,60 @@ describe('API handlers', () => {
         expect(res.accounts[0].errors).toHaveLength(1);
       });
 
+      it('perAccount with accountId returns one entry for a linked account', async () => {
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult({ newTransactions: ['t1'] }));
+
+        const res = await handlers['api/bank-sync']({
+          accountId: 'a',
+          perAccount: true,
+        });
+
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledWith({
+          ids: ['a'],
+        });
+        expect(handlers['simplefin-batch-sync']).not.toHaveBeenCalled();
+        expect(res.accounts).toMatchObject([
+          { accountId: 'a', errors: [], newTransactions: ['t1'] },
+        ]);
+      });
+
+      it('perAccount with an unlinked accountId syncs nothing', async () => {
+        const res = await handlers['api/bank-sync']({
+          accountId: 'gone',
+          perAccount: true,
+        });
+
+        expect(handlers['accounts-bank-sync']).not.toHaveBeenCalled();
+        expect(res.accounts).toEqual([]);
+      });
+
+      it('syncs other providers in one call without perAccount', async () => {
+        handlers['simplefin-batch-sync'] = vi
+          .fn()
+          .mockResolvedValue([
+            { accountId: 'a', res: syncResult({ newTransactions: ['sf-t'] }) },
+          ]);
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult({ newTransactions: ['g-t'] }));
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a', 'g1', 'g2'],
+        });
+
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledTimes(1);
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledWith({
+          ids: ['g1', 'g2'],
+        });
+        expect(res).toEqual({
+          newTransactions: ['sf-t', 'g-t'],
+          matchedTransactions: [],
+          updatedAccounts: [],
+        });
+      });
+
       it('perAccount without accountIds covers every linked account', async () => {
         handlers['simplefin-batch-sync'] = vi.fn().mockResolvedValue(
           ['a', 'b', 'c'].map(accountId => ({
