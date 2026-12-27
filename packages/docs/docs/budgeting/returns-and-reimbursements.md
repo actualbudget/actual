@@ -62,7 +62,9 @@ Money you lend to someone, or borrow from them, works like a reimbursement: it l
 
 ### Track a Loan with a Category
 
-Use this for small amounts that are paid back soon. You don't need another account, but no account shows what is owed. Your net worth goes down when you lend money and goes up when you borrow it, until the money is paid back.
+Use this for small amounts that are paid back soon. You don't need another account, but the money has to leave or enter an on budget account, because off budget transactions can't have a category.
+
+Actual doesn't know that this money is owed. The net worth it shows goes down when you lend money and goes up when you borrow it, until the money is paid back, even though you haven't really lost or gained anything.
 
 1. Create a category for the person, for example **Loan - Alex**.
 2. If you are lending money, budget the amount to this category first.
@@ -73,7 +75,7 @@ If you lend money without budgeting it first, enable "Rollover overspending" on 
 
 ### Track a Loan with an Off Budget Account
 
-Use this for larger amounts, or when it takes a long time to pay the money back. You have one more account to manage, but it shows what is still owed, and lending or borrowing doesn't change your net worth.
+Use this for larger amounts, or when it takes a long time to pay the money back. You have one more account to manage, but it shows what is still owed, and lending or borrowing doesn't change the net worth that Actual shows.
 
 1. Create an [off budget account](../accounts/index.md) for the person, with a starting balance of 0.
 2. Record the money you lend as a transfer from your bank account to this account. If you are borrowing, make the transfer in the other direction.
