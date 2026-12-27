@@ -388,11 +388,15 @@ Snooze a category when you want to use its money elsewhere for a month without t
 1. In the month you want to change, open the category's budget field drop-down menu. On mobile, tap the budgeted amount.
 2. Select **Snooze for this month**.
 
+<img width="724" alt="The budget cell menu with Snooze for this month highlighted" src="/img/experimental/budget-automation-snooze-menu@2x.webp" />
+
 While a category is snoozed:
 
 - A small "Zz" appears beside its balance, and the balance no longer uses the green and yellow [indicator colors](#budget-indicator). An overspent balance is still red.
 - Applying or overwriting with budget templates skips it, so its budgeted amount stays as it is. "Overwrite with template" and "Fund goal from To Budget" are hidden for that category.
 - [End of month cleanup](#month-end-cleanup) skips it. Cleanup does not take its leftover funds, give it funds, or cover its overspending. A [named pool](#named-pools) runs as if the category were not part of it, so if every category that receives from the pool is snoozed, funds left in the pool can go to **To Budget**.
+
+<img width="724" alt="A snoozed category with a Zz beside its balance, between an underfunded category and a fully funded one" src="/img/experimental/budget-automation-snoozed@2x.webp" />
 
 You can still change the budgeted amount yourself. The automations are kept, and they apply again from the next month. To resume them sooner, open the same menu and select **Resume automations**.
 
