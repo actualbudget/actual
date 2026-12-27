@@ -37,19 +37,19 @@ describe('web async storage', () => {
   });
 
   test('saves several items in one go, and clears one that is undefined', async () => {
-    await setItem('server-fetch-relay-origin', 'https://old.example.org');
+    await setItem('server-fetch-relay-url', 'https://old.example.org');
 
     await multiSet([
       ['server-url', 'https://budget.example.org'],
-      ['server-fetch-relay-origin', undefined],
+      ['server-fetch-relay-url', undefined],
       ['did-bootstrap', true],
     ]);
 
     expect(
-      await multiGet(['server-url', 'server-fetch-relay-origin'] as const),
+      await multiGet(['server-url', 'server-fetch-relay-url'] as const),
     ).toEqual({
       'server-url': 'https://budget.example.org',
-      'server-fetch-relay-origin': undefined,
+      'server-fetch-relay-url': undefined,
     });
     expect(await getItem('did-bootstrap')).toBe(true);
   });

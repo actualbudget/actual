@@ -3,6 +3,8 @@
 
 export type RelayedRequest = {
   id: string;
+  /** The server the request is for, whose login page may have to be shown. */
+  serverUrl: string;
   url: string;
   method: string;
   headers: Record<string, string>;

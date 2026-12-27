@@ -172,7 +172,7 @@ export type GlobalPrefsJson = Partial<{
   lastBudget?: string;
   readOnly?: string;
   'server-url'?: string;
-  'server-fetch-relay-origin'?: string;
+  'server-fetch-relay-url'?: string;
   'did-bootstrap'?: boolean;
   'user-token'?: string;
   'floating-sidebar'?: string; // "true" or "false"

@@ -7,7 +7,7 @@ import type {
 import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
-type NativeRequest = Omit<RelayedRequest, 'id'>;
+type NativeRequest = Omit<RelayedRequest, 'id' | 'serverUrl'>;
 
 type ServerLoginPagePlugin = {
   /** Shows the page; resolves once it is closed, by the user or `close`. */
@@ -28,8 +28,12 @@ const ServerLoginPage =
 // How long finding out about a login page may hold up the error it explains.
 const DETECTION_TIMEOUT_MS = 10_000;
 
+function withoutTrailingSlash(url: string) {
+  return url.replace(/\/+$/, '');
+}
+
 function needsBootstrapUrl(serverUrl: string) {
-  return serverUrl.replace(/\/+$/, '') + '/account/needs-bootstrap';
+  return withoutTrailingSlash(serverUrl) + '/account/needs-bootstrap';
 }
 
 /**
@@ -104,56 +108,69 @@ function isPastLoginPage(serverUrl: string) {
   return requestNeedsBootstrap(serverUrl).then(isFromActual, () => false);
 }
 
-let signIn: Promise<boolean> | null = null;
-// Set when the user closed the login page without signing in, so that the
-// requests that keep failing do not keep bringing it back up.
-let hasDeclinedSignIn = false;
+let signIn: { serverUrl: string; result: Promise<boolean> } | null = null;
+// The servers whose login page the user closed without signing in, so that
+// the requests that keep failing do not keep bringing it back up.
+const declinedServers = new Set<string>();
+
+async function showLoginPage(serverUrl: string) {
+  let isSignedIn = false;
+  let isOpen = true;
+  const listener = await ServerLoginPage.addListener('pageLoaded', async () => {
+    // A check that ends after its page closed must not close a later one.
+    if ((await isPastLoginPage(serverUrl)) && isOpen) {
+      isSignedIn = true;
+      void ServerLoginPage.close();
+    }
+  });
+  try {
+    await ServerLoginPage.open({ url: serverUrl });
+    isOpen = false;
+    // Closed by the user: the last page may not have been checked yet.
+    isSignedIn ||= await isPastLoginPage(serverUrl);
+    if (isSignedIn) {
+      declinedServers.delete(serverUrl);
+    } else {
+      declinedServers.add(serverUrl);
+    }
+    return isSignedIn;
+  } finally {
+    isOpen = false;
+    void listener.remove();
+  }
+}
 
 /**
  * Shows the login page in front of the server, in the native mobile apps, for
  * the user to sign in to. It closes by itself once the server can be reached.
  * Resolves with whether it can.
  */
-export function signInToServerLoginPage(serverUrl: string) {
-  signIn ??= (async () => {
-    let isSignedIn = false;
-    let isOpen = true;
-    const listener = await ServerLoginPage.addListener(
-      'pageLoaded',
-      async () => {
-        // A check that ends after its page closed must not close a later one.
-        if ((await isPastLoginPage(serverUrl)) && isOpen) {
-          isSignedIn = true;
-          void ServerLoginPage.close();
-        }
-      },
-    );
-    try {
-      await ServerLoginPage.open({ url: serverUrl });
-      isOpen = false;
-      // Closed by the user: the last page may not have been checked yet.
-      isSignedIn ||= await isPastLoginPage(serverUrl);
-      hasDeclinedSignIn = !isSignedIn;
-      return isSignedIn;
-    } finally {
-      void listener.remove();
+export async function signInToServerLoginPage(url: string) {
+  const serverUrl = withoutTrailingSlash(url);
+  // One page shows at a time, and signing in to one server says nothing about
+  // another.
+  while (signIn && signIn.serverUrl !== serverUrl) {
+    await signIn.result.catch(() => false);
+  }
+  signIn ??= {
+    serverUrl,
+    result: showLoginPage(serverUrl).finally(() => {
       signIn = null;
-    }
-  })();
-  return signIn;
+    }),
+  };
+  return signIn.result;
 }
 
 // When the login page answers instead of Actual, the sign-in has run out: the
 // user is asked to sign in again and the request is made once more.
-async function requestPastLoginPage(options: NativeRequest) {
+async function requestPastLoginPage(serverUrl: string, options: NativeRequest) {
   let response = await request(options);
-  if (!isFromActual(response) && !hasDeclinedSignIn) {
-    const serverUrl = await send('get-server-url');
-    if (
-      await signInToServerLoginPage(serverUrl ?? new URL(options.url).origin)
-    ) {
-      response = await request(options);
-    }
+  if (
+    !isFromActual(response) &&
+    !declinedServers.has(withoutTrailingSlash(serverUrl)) &&
+    (await signInToServerLoginPage(serverUrl))
+  ) {
+    response = await request(options);
   }
   return isFromActual(response) ? response : null;
 }
@@ -164,8 +181,10 @@ async function requestPastLoginPage(options: NativeRequest) {
  * platform/server/fetch/relay.ts).
  */
 export function relayServerFetches() {
-  listen('server-fetch-relay', async ({ id, ...options }) => {
-    const response = await requestPastLoginPage(options).catch(() => null);
+  listen('server-fetch-relay', async ({ id, serverUrl, ...options }) => {
+    const response = await requestPastLoginPage(serverUrl, options).catch(
+      () => null,
+    );
     void send('settle-server-fetch-relay', { id, response });
   });
 }

@@ -29,6 +29,8 @@ The mobile apps can sign in to the login page too:
 
 When the sign-in runs out, the login page opens again the next time the app needs your server.
 
+If you also use [OpenID](oauth-auth.md) to sign in to Actual itself, that sign-in opens in your web browser. The browser does not share the app's sign-in, so it may show you the login page once more.
+
 :::note
 A few setups do not work this way:
 

@@ -4,9 +4,9 @@ import type { RelayedRequest } from '#types/server-fetch-relay';
 import {
   isRelayed,
   relayedFetch,
-  setRelayedOrigin,
+  setRelayedServer,
   settleRelayedFetch,
-  tryRelayedOrigin,
+  tryRelayedServer,
 } from './relay';
 
 vi.mock('#platform/server/connection');
@@ -27,14 +27,14 @@ describe('fetch relay', () => {
   });
 
   afterEach(() => {
-    setRelayedOrigin(null);
+    setRelayedServer(null);
     vi.restoreAllMocks();
   });
 
   it('relays only the chosen origin', () => {
     expect(isRelayed('https://budget.example.org/sync')).toBe(false);
 
-    setRelayedOrigin('https://budget.example.org/budget/');
+    setRelayedServer('https://budget.example.org/budget/');
 
     expect(isRelayed('https://budget.example.org/sync')).toBe(true);
     expect(isRelayed(new URL('https://budget.example.org/info'))).toBe(true);
@@ -102,8 +102,8 @@ describe('fetch relay', () => {
 
   it('keeps relaying to a server saved by one of two overlapping tries', () => {
     const url = 'https://budget.example.org';
-    const first = tryRelayedOrigin(url, true);
-    const second = tryRelayedOrigin(url, true);
+    const first = tryRelayedServer(url, true);
+    const second = tryRelayedServer(url, true);
     expect(isRelayed(url)).toBe(true);
 
     second.end(true);
@@ -112,11 +112,43 @@ describe('fetch relay', () => {
     expect(isRelayed(url)).toBe(true);
   });
 
+  it('keeps relaying to the server in use while another is tried out', () => {
+    const url = 'https://budget.example.org';
+    const otherUrl = 'https://other.example.org';
+    setRelayedServer(url);
+
+    const other = tryRelayedServer(otherUrl, false);
+    expect(isRelayed(url)).toBe(true);
+    expect(isRelayed(otherUrl)).toBe(false);
+
+    other.end(true);
+    expect(isRelayed(url)).toBe(false);
+  });
+
+  it('tells the client which server each request is for', async () => {
+    setRelayedServer('https://budget.example.org/actual');
+    const other = tryRelayedServer('https://other.example.org/budget', true);
+
+    const saved = relayedFetch('https://budget.example.org/actual/info', {});
+    const request = await nextRelayedRequest();
+    expect(request.serverUrl).toBe('https://budget.example.org/actual');
+    settleRelayedFetch(request.id, null);
+    await expect(saved).rejects.toThrow(TypeError);
+
+    vi.mocked(connection.send).mockClear();
+    const tried = relayedFetch('https://other.example.org/budget/info', {});
+    const otherRequest = await nextRelayedRequest();
+    expect(otherRequest.serverUrl).toBe('https://other.example.org/budget');
+    settleRelayedFetch(otherRequest.id, null);
+    await expect(tried).rejects.toThrow(TypeError);
+
+    other.end(false);
+  });
+
   it('relays to a server saved after a later try for no server ended', () => {
     const url = 'https://budget.example.org';
-    const server = tryRelayedOrigin(url, true);
-    const noServer = tryRelayedOrigin(null, false);
-    expect(isRelayed(url)).toBe(false);
+    const server = tryRelayedServer(url, true);
+    const noServer = tryRelayedServer(null, false);
 
     noServer.end(true);
     server.end(true);
@@ -126,7 +158,7 @@ describe('fetch relay', () => {
 
   it('stops relaying when a try that did not work out ends', () => {
     const url = 'https://budget.example.org';
-    const server = tryRelayedOrigin(url, true);
+    const server = tryRelayedServer(url, true);
     expect(isRelayed(url)).toBe(true);
 
     server.end(false);

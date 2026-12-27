@@ -1,4 +1,24 @@
-import { isServerBehindLoginPage } from './serverLoginPage';
+import { listen, send } from '@actual-app/core/platform/client/connection';
+import type { RelayedRequest } from '@actual-app/core/types/server-fetch-relay';
+
+import {
+  isServerBehindLoginPage,
+  relayServerFetches,
+  signInToServerLoginPage,
+} from './serverLoginPage';
+
+const plugin = vi.hoisted(() => ({
+  open: vi.fn(),
+  close: vi.fn(),
+  request: vi.fn(),
+  addListener: vi.fn(),
+}));
+
+vi.mock('@capacitor/core', () => ({ registerPlugin: () => plugin }));
+vi.mock('@actual-app/core/platform/client/connection', () => ({
+  listen: vi.fn(),
+  send: vi.fn(),
+}));
 
 describe('isServerBehindLoginPage', () => {
   const globalFetch = vi.fn();
@@ -38,5 +58,83 @@ describe('isServerBehindLoginPage', () => {
     expect(await isServerBehindLoginPage('https://budget.example.org')).toBe(
       false,
     );
+  });
+});
+
+describe('signing in to a login page', () => {
+  // Each test uses its own: a declined sign-in is remembered.
+  const serverA = 'https://a.example.org';
+  const serverB = 'https://b.example.org';
+  const serverC = 'https://c.example.org';
+  const serverD = 'https://d.example.org';
+  const fromActual = {
+    status: 200,
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: '',
+  };
+  const fromLoginPage = { status: 302, headers: {}, body: '' };
+
+  let closePage: () => void;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    plugin.addListener.mockResolvedValue({ remove: vi.fn() });
+    plugin.open.mockImplementation(
+      () => new Promise<void>(resolve => (closePage = resolve)),
+    );
+  });
+
+  function relay(serverUrl: string) {
+    relayServerFetches();
+    const [, onRequest] = vi.mocked(listen).mock.lastCall!;
+    return (onRequest as (request: RelayedRequest) => Promise<void>)({
+      id: '1',
+      serverUrl,
+      url: serverUrl + '/sync',
+      method: 'GET',
+      headers: {},
+    });
+  }
+
+  it('shows the page of a second server only after the first one closed', async () => {
+    plugin.request.mockImplementation(({ url }) =>
+      Promise.resolve(url.startsWith(serverA) ? fromActual : fromLoginPage),
+    );
+
+    const a = signInToServerLoginPage(serverA + '/');
+    const alsoA = signInToServerLoginPage(serverA);
+    const b = signInToServerLoginPage(serverB);
+    await vi.waitFor(() => expect(plugin.open).toHaveBeenCalled());
+    expect(plugin.open.mock.calls).toEqual([[{ url: serverA }]]);
+
+    closePage();
+    expect(await a).toBe(true);
+    expect(await alsoA).toBe(true);
+    await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(2));
+    expect(plugin.open).toHaveBeenLastCalledWith({ url: serverB });
+
+    closePage();
+    expect(await b).toBe(false);
+  });
+
+  it('still asks to sign in to a server after another one was declined', async () => {
+    plugin.request.mockResolvedValue(fromLoginPage);
+
+    const declined = relay(serverC);
+    await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(1));
+    closePage();
+    await declined;
+    await relay(serverC);
+    expect(plugin.open).toHaveBeenCalledTimes(1);
+
+    const other = relay(serverD);
+    await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(2));
+    expect(plugin.open).toHaveBeenLastCalledWith({ url: serverD });
+    closePage();
+    await other;
+    expect(send).toHaveBeenLastCalledWith('settle-server-fetch-relay', {
+      id: '1',
+      response: null,
+    });
   });
 });

@@ -16,10 +16,10 @@ import type {
 
 const NULL_BODY_STATUSES = [101, 204, 205, 304];
 
-// The origin relayed for the server in use, and for each server that is being
-// tried out, oldest first. The newest of those has the say while it lasts.
-let savedOrigin: string | null = null;
-const trials: Array<{ origin: string | null }> = [];
+// The address of the server in use, if it is relayed, and of each server that
+// is being tried out, with null for one that is not relayed.
+let savedServer: string | null = null;
+const trials: Array<{ relayedServer: string | null }> = [];
 let lastId = 0;
 const pending = new Map<
   string,
@@ -34,38 +34,50 @@ function originOf(input: RequestInfo | URL) {
   }
 }
 
-/** Relays requests to the origin of this URL from now on; null relays none. */
-export function setRelayedOrigin(url: string | null) {
-  savedOrigin = url === null ? null : originOf(url);
+/** Relays requests to this server's origin from now on; null relays none. */
+export function setRelayedServer(url: string | null) {
+  savedServer = url;
+}
+
+// The newest try goes first: it may be for another path on the same origin.
+function relayedServerFor(input: RequestInfo | URL) {
+  const origin = originOf(input);
+  if (origin === null) {
+    return null;
+  }
+  return (
+    [savedServer, ...trials.map(trial => trial.relayedServer)]
+      .reverse()
+      .find(server => server !== null && originOf(server) === origin) ?? null
+  );
 }
 
 export function isRelayed(input: RequestInfo | URL) {
-  const trial = trials[trials.length - 1];
-  const relayedOrigin = trial ? trial.origin : savedOrigin;
-  return relayedOrigin !== null && originOf(input) === relayedOrigin;
+  return relayedServerFor(input) !== null;
 }
 
 /**
  * Starts trying out a server, which may come to replace the one in use.
- * Requests to it are relayed meanwhile if it is behind a login page, or is the
- * server in use and relayed already. `end` is to be called when the try is
- * over, with whether the server is the one in use now. Tries may overlap.
+ * Requests to it are relayed meanwhile if it is behind a login page, or if its
+ * origin is relayed already. Those to the server in use go on as before. `end`
+ * is to be called when the try is over, with whether the server is the one in
+ * use now. Tries may overlap.
  */
-export function tryRelayedOrigin(
+export function tryRelayedServer(
   url: string | null,
   isBehindLoginPage: boolean,
 ) {
-  const origin = url === null ? null : originOf(url);
   const trial = {
-    origin: isBehindLoginPage || origin === savedOrigin ? origin : null,
+    relayedServer:
+      url !== null && (isBehindLoginPage || isRelayed(url)) ? url : null,
   };
   trials.push(trial);
   return {
-    origin: trial.origin,
+    relayedServer: trial.relayedServer,
     end(isNowTheServer: boolean) {
       trials.splice(trials.indexOf(trial), 1);
       if (isNowTheServer) {
-        savedOrigin = trial.origin;
+        savedServer = trial.relayedServer;
       }
     },
   };
@@ -97,6 +109,7 @@ async function toRelayedRequest(
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   return {
     id,
+    serverUrl: relayedServerFor(request) ?? new URL(request.url).origin,
     url: request.url,
     method: request.method,
     headers: Object.fromEntries(request.headers),

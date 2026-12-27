@@ -2,9 +2,9 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
 import {
-  setRelayedOrigin,
+  setRelayedServer,
   settleRelayedFetch,
-  tryRelayedOrigin,
+  tryRelayedServer,
 } from '#platform/server/fetch/relay';
 import * as fs from '#platform/server/fs';
 import { logger, setVerboseMode } from '#platform/server/log';
@@ -107,14 +107,13 @@ handlers['set-server-url'] = async function ({
   validate = true,
   isBehindLoginPage = false,
 }) {
-  const relay = tryRelayedOrigin(url, isBehindLoginPage);
+  url = url == null ? null : url.replace(/\/+$/, '');
+  const relay = tryRelayedServer(url, isBehindLoginPage);
   let isSaved = false;
   try {
     if (url == null) {
       await asyncStorage.removeItem('user-token');
     } else {
-      url = url.replace(/\/+$/, '');
-
       if (validate) {
         // Validate the server is running
         const result = await runHandler(handlers['subscribe-needs-bootstrap'], {
@@ -129,7 +128,7 @@ handlers['set-server-url'] = async function ({
     // In one go: a server saved without its relay could not be reached again.
     await asyncStorage.multiSet([
       ['server-url', url],
-      ['server-fetch-relay-origin', relay.origin ?? undefined],
+      ['server-fetch-relay-url', relay.relayedServer ?? undefined],
       ['did-bootstrap', true],
     ]);
     setServer(url);
@@ -281,17 +280,18 @@ export async function initApp(
     }
   }
 
-  const { 'server-url': url, 'server-fetch-relay-origin': relayedOrigin } =
+  const { 'server-url': url, 'server-fetch-relay-url': relayedUrl } =
     await asyncStorage.multiGet([
       'server-url',
-      'server-fetch-relay-origin',
+      'server-fetch-relay-url',
     ] as const);
 
   if (!url) {
     await asyncStorage.removeItem('user-token');
   }
   setServer(url);
-  setRelayedOrigin(relayedOrigin ?? null);
+  // An older version of the app changes the server without clearing the relay.
+  setRelayedServer(url && relayedUrl === url ? url : null);
 
   connection.init(socketName, app.handlers);
 
