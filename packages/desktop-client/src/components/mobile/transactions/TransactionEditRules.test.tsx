@@ -11,7 +11,7 @@ import type { TransactionEntity } from '@actual-app/core/types/models';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { TestProviders } from '#mocks';
+import { createTestAppStore, TestProviders } from '#mocks';
 import { createSingleTimeScheduleFromTransaction } from '#util/schedule-actions';
 
 import { TransactionEdit } from './TransactionEdit';
@@ -60,11 +60,15 @@ describe('Schedule link of a new mobile transaction', () => {
   );
   // Rules that are held back, by the notes they run on
   const heldRules = new Map<string, Promise<void>>();
+  let failRules = false;
+  let store: ReturnType<typeof createTestAppStore>;
 
   beforeEach(() => {
     saveTransactions.mockClear();
     vi.mocked(createSingleTimeScheduleFromTransaction).mockClear();
     heldRules.clear();
+    failRules = false;
+    store = createTestAppStore();
     initServer({
       query: async () => ({ data: [], dependencies: [] }),
       // Like the real rules, this keeps an existing link without checking it
@@ -72,6 +76,9 @@ describe('Schedule link of a new mobile transaction', () => {
         const { transaction } = args as { transaction: TransactionEntity };
         const { notes = '', schedule } = transaction;
         await heldRules.get(notes ?? '');
+        if (failRules) {
+          throw new Error('rules failed');
+        }
         return schedule == null && (notes === 'gym' || notes === 'rent')
           ? { ...transaction, schedule: `${notes}-schedule` }
           : transaction;
@@ -81,9 +88,20 @@ describe('Schedule link of a new mobile transaction', () => {
     });
   });
 
+  function holdRules(notes: string) {
+    let finish: (() => void) | undefined;
+    heldRules.set(
+      notes,
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+    );
+    return () => act(async () => finish?.());
+  }
+
   async function renderNewTransaction(date = currentDay()) {
     render(
-      <TestProviders>
+      <TestProviders store={store}>
         <MemoryRouter
           initialEntries={[
             `/transactions/new?account=Checking&amount=50&date=${date}`,
@@ -148,17 +166,11 @@ describe('Schedule link of a new mobile transaction', () => {
   });
 
   test('is kept when another field changes while the rules are running', async () => {
-    let finishRules: (() => void) | undefined;
-    heldRules.set(
-      'gym',
-      new Promise(resolve => {
-        finishRules = resolve;
-      }),
-    );
+    const finishRules = holdRules('gym');
     await renderNewTransaction();
     await enterNotes('gym');
     await userEvent.click(screen.getByRole('checkbox'));
-    await act(async () => finishRules?.());
+    await finishRules();
 
     const saved = await addTransaction();
     expect(saved.cleared).toBe(true);
@@ -177,22 +189,50 @@ describe('Schedule link of a new mobile transaction', () => {
     );
   });
 
-  test('is rechecked without saving twice', async () => {
-    let finishRules: (() => void) | undefined;
-    await renderNewTransaction();
+  test('is rechecked without saving or scheduling twice', async () => {
+    await renderNewTransaction(addDays(currentDay(), 1));
     await enterNotes('gym');
-    heldRules.set(
-      'gym',
-      new Promise(resolve => {
-        finishRules = resolve;
-      }),
-    );
+    await enterNotes('lunch');
+    const finishRules = holdRules('lunch');
     const addButton = screen.getByRole('button', { name: /Add transaction/ });
     await userEvent.click(addButton);
     await userEvent.click(addButton);
+    await userEvent.click(screen.getByRole('button', { name: 'Schedule' }));
     expect(saveTransactions).not.toHaveBeenCalled();
-    await act(async () => finishRules?.());
+    await finishRules();
 
     expect(saveTransactions).toHaveBeenCalledTimes(1);
+    expect(createSingleTimeScheduleFromTransaction).not.toHaveBeenCalled();
+  });
+
+  test('creates one schedule when Schedule is tapped twice', async () => {
+    await renderNewTransaction(addDays(currentDay(), 1));
+    await enterNotes('gym');
+    await enterNotes('lunch');
+    const finishRules = holdRules('lunch');
+    const scheduleButton = screen.getByRole('button', { name: 'Schedule' });
+    await userEvent.click(scheduleButton);
+    await userEvent.click(scheduleButton);
+    await finishRules();
+
+    expect(createSingleTimeScheduleFromTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps the form open and can be retried when the recheck fails', async () => {
+    await renderNewTransaction();
+    await enterNotes('gym');
+    failRules = true;
+    await userEvent.click(
+      screen.getByRole('button', { name: /Add transaction/ }),
+    );
+    await waitFor(() =>
+      expect(store.getState().notifications.notifications).toMatchObject([
+        { type: 'error', message: 'Failed to save transaction' },
+      ]),
+    );
+    expect(saveTransactions).not.toHaveBeenCalled();
+
+    failRules = false;
+    expect((await addTransaction()).schedule).toBe('gym-schedule');
   });
 });

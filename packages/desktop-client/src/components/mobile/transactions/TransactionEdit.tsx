@@ -765,28 +765,44 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       [categories, isBudgetTransfer, t],
     );
 
-    const isSaving = useRef(false);
-    const onSaveInner = useCallback(async () => {
-      const onConfirmSave = async () => {
-        if (isSaving.current) {
+    // Adding and scheduling wait for the rules, so ignore further taps until
+    // the first one is done.
+    const isSubmitting = useRef(false);
+    const submitOnce = useCallback(
+      async (submit: () => Promise<void>, errorMessage: string) => {
+        if (isSubmitting.current) {
           return;
         }
-        isSaving.current = true;
-
+        isSubmitting.current = true;
         try {
-          let transactionsToSave = unserializedTransactions;
-          if (isAdding) {
-            transactionsToSave = realizeTempTransactions(
-              await recheckScheduleLinks(unserializedTransactions),
-            );
-          }
-
-          onSave(transactionsToSave);
-          void navigate(-1);
+          await submit();
+        } catch {
+          dispatch(
+            addNotification({
+              notification: { type: 'error', message: errorMessage },
+            }),
+          );
         } finally {
-          isSaving.current = false;
+          isSubmitting.current = false;
         }
+      },
+      [dispatch],
+    );
+
+    const onSaveInner = useCallback(async () => {
+      const saveTransactions = async () => {
+        let transactionsToSave = unserializedTransactions;
+        if (isAdding) {
+          transactionsToSave = realizeTempTransactions(
+            await recheckScheduleLinks(unserializedTransactions),
+          );
+        }
+
+        onSave(transactionsToSave);
+        void navigate(-1);
       };
+      const onConfirmSave = () =>
+        submitOnce(saveTransactions, t('Failed to save transaction'));
 
       if (unserializedTransactions.some(t => t.reconciled)) {
         // On mobile any save gives the warning.
@@ -837,9 +853,17 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           await onConfirmSave();
         }
       }
-    }, [isAdding, dispatch, navigate, onSave, unserializedTransactions]);
+    }, [
+      isAdding,
+      dispatch,
+      navigate,
+      onSave,
+      submitOnce,
+      t,
+      unserializedTransactions,
+    ]);
 
-    const onSchedule = useCallback(async () => {
+    const scheduleTransaction = useCallback(async () => {
       const [unserializedTransaction] = await recheckScheduleLinks(
         unserializedTransactions,
       );
@@ -932,7 +956,8 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               options: {
                 daysUntilTransaction,
                 upcomingDays,
-                onConfirm: createSchedule,
+                onConfirm: () =>
+                  submitOnce(createSchedule, t('Failed to create schedule')),
               },
             },
           }),
@@ -944,10 +969,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
       isAdding,
       dispatch,
       navigate,
+      submitOnce,
       unserializedTransactions,
       upcomingLength,
       t,
     ]);
+    const onSchedule = () =>
+      submitOnce(scheduleTransaction, t('Failed to create schedule'));
 
     const onUpdateInner = useCallback(
       async <Field extends keyof TransactionEntity>(
