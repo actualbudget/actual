@@ -45,6 +45,8 @@ import { useServerURL } from './ServerContext';
 import { useSidebar } from './sidebar/SidebarProvider';
 import { ThemeSelector } from './ThemeSelector';
 
+export const TITLEBAR_HEIGHT = 36;
+
 function UncategorizedButton() {
   const count: number | null = useSheetValue(bindings.uncategorizedCount());
   if (count === null || count <= 0) {
@@ -284,7 +286,7 @@ export function Titlebar({ style }: TitlebarProps) {
         flexDirection: 'row',
         alignItems: 'center',
         padding: '0 10px 0 15px',
-        height: 36,
+        height: TITLEBAR_HEIGHT,
         pointerEvents: 'none',
         '& *': {
           pointerEvents: 'auto',
