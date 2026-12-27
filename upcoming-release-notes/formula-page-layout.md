@@ -3,4 +3,4 @@ category: Enhancements
 authors: [aelxxs]
 ---
 
-Formula card page: the formula editor grows with its formula, query definitions fold to a one-line summary, and Save widget sits beside Show title
+Formula card page: the formula editor grows with its formula, query definitions fold to a summary, and the editors follow the theme colors

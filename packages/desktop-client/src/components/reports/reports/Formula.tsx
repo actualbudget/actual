@@ -35,6 +35,19 @@ const FormulaEditor = lazy(() =>
   })),
 );
 
+const labelStyle = {
+  fontSize: 13,
+  color: theme.pageTextSubdued,
+  marginBottom: 5,
+};
+
+const editorFrameStyle = {
+  border: `1px solid ${theme.formInputBorder}`,
+  borderRadius: 4,
+  overflow: 'hidden',
+  backgroundColor: theme.tableBackground,
+};
+
 export function Formula() {
   const params = useParams();
   const { data: widget, isLoading } = useDashboardWidget<FormulaWidget>({
@@ -274,62 +287,43 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           style={{
             flex: 1,
             minWidth: 0,
+            padding: 20,
             display: 'flex',
             flexDirection: 'column',
+            gap: 20,
           }}
         >
           <View
             style={{
-              padding: 20,
-              paddingBottom: 0,
               flexDirection: 'row',
-              alignItems: 'flex-end',
+              alignItems: 'center',
               justifyContent: 'space-between',
+              minHeight: 28,
             }}
           >
-            <View>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: theme.pageTextSubdued,
-                  marginBottom: 5,
-                }}
-              >
-                <label htmlFor="formula-show-title">
-                  <Trans>Show title:</Trans>
-                </label>
-              </div>
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+            >
               <Toggle
                 id="formula-show-title"
                 isOn={showTitle}
                 onToggle={setShowTitle}
               />
+              <label
+                htmlFor="formula-show-title"
+                style={{ fontSize: 13, color: theme.pageText }}
+              >
+                <Trans>Show title</Trans>
+              </label>
             </View>
             {widget && (
-              <Button
-                variant="primary"
-                onPress={onSaveWidget}
-                style={{ width: 100 }}
-              >
+              <Button variant="primary" onPress={onSaveWidget}>
                 <Trans>Save widget</Trans>
               </Button>
             )}
           </View>
-          <View
-            style={{
-              padding: 20,
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              gap: 10,
-              minHeight: 120,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 14,
-                color: theme.pageTextSubdued,
-              }}
-            >
+          <View>
+            <div style={labelStyle}>
               <Trans>Result:</Trans>
             </div>
             <View
@@ -355,47 +349,37 @@ function FormulaInner({ widget }: FormulaInnerProps) {
               />
             </View>
           </View>
-          <View style={{ margin: 20 }}>
-            <div
-              style={{
-                fontSize: 13,
-                color: theme.pageTextSubdued,
-                marginBottom: 5,
-              }}
-            >
+          <View>
+            <div style={labelStyle}>
               <Trans>Formula:</Trans>
             </div>
-            <Suspense fallback={<div style={{ padding: 10 }}>Loading...</div>}>
-              <FormulaEditor
-                value={formula}
-                onChange={setFormula}
-                mode="query"
-                queries={queriesRef.current}
-                categoryBadges={categoryBadges}
-                singleLine={false}
-                showLineNumbers
-                height="auto"
-                minHeight="120px"
-              />
-            </Suspense>
+            <View style={editorFrameStyle}>
+              <Suspense
+                fallback={<div style={{ padding: 10 }}>Loading...</div>}
+              >
+                <FormulaEditor
+                  value={formula}
+                  onChange={setFormula}
+                  mode="query"
+                  queries={queriesRef.current}
+                  categoryBadges={categoryBadges}
+                  singleLine={false}
+                  showLineNumbers
+                  height="auto"
+                  minHeight="80px"
+                />
+              </Suspense>
+            </View>
           </View>
           <View
             style={{
-              padding: '0 20px 20px 20px',
-              display: 'flex',
               flexDirection: 'row',
               gap: 20,
               alignItems: 'flex-end',
             }}
           >
             <View>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: theme.pageTextSubdued,
-                  marginBottom: 5,
-                }}
-              >
+              <div style={labelStyle}>
                 <Trans>Font size:</Trans>
               </div>
               <Select
@@ -412,13 +396,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
 
             {fontSizeMode === 'static' && (
               <View>
-                <div
-                  style={{
-                    fontSize: 13,
-                    color: theme.pageTextSubdued,
-                    marginBottom: 5,
-                  }}
-                >
+                <div style={labelStyle}>
                   <Trans>Font size (px):</Trans>
                 </div>
                 <Input
@@ -431,29 +409,11 @@ function FormulaInner({ widget }: FormulaInnerProps) {
               </View>
             )}
           </View>
-          <View
-            style={{
-              padding: 20,
-              marginBottom: 20,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 13,
-                color: theme.pageTextSubdued,
-                marginBottom: 5,
-              }}
-            >
+          <View>
+            <div style={labelStyle}>
               <Trans>Conditional color (optional):</Trans>
             </div>
-            <View
-              style={{
-                border: `1px solid ${theme.formInputBorder}`,
-                borderRadius: 4,
-                overflow: 'hidden',
-                backgroundColor: theme.tableBackground,
-              }}
-            >
+            <View style={editorFrameStyle}>
               <Suspense fallback={<div style={{ height: 32 }} />}>
                 <FormulaEditor
                   value={colorFormula}

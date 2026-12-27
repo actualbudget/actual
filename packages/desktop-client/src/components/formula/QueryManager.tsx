@@ -219,7 +219,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
           <Trans>Query Definitions</Trans>
         </Text>
         <Button
-          variant="primary"
+          variant="normal"
           onPress={() => setIsAddingQuery(!isAddingQuery)}
         >
           {isAddingQuery ? <Trans>Cancel</Trans> : <Trans>Add Query</Trans>}
@@ -655,9 +655,33 @@ function QueryItem({
             />
           )}
           <Text
-            style={{ fontWeight: 600, fontFamily: 'monospace', flexShrink: 0 }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              minWidth: 0,
+              fontFamily: 'monospace',
+              color: theme.pageTextSubdued,
+            }}
           >
-            {`QUERY("${queryName}")`}
+            QUERY(
+            <span
+              style={{
+                margin: '0 1px',
+                padding: '0 6px',
+                borderRadius: 999,
+                border: `1px solid ${theme.formInputBorder}`,
+                backgroundColor: theme.noticeBackground,
+                color: theme.pageText,
+                fontSize: 12,
+                lineHeight: '18px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {queryName}
+            </span>
+            )
           </Text>
         </Button>
         <View
