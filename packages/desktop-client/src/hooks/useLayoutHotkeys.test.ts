@@ -1,7 +1,7 @@
 import { fireEvent, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { useLayoutHotkeys } from './useLayoutHotkeys';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 
 function press(key: string, code: string) {
   fireEvent.keyDown(document, { key, code });
@@ -37,5 +37,33 @@ describe('useLayoutHotkeys', () => {
     press('\u0430', 'KeyF');
 
     expect(callback).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not go by key position for an accented Latin letter', () => {
+    const callback = vi.fn();
+    renderHook(() => useLayoutHotkeys('t', callback));
+
+    // On the French Bépo layout, è sits on the QWERTY T
+    press('\u00e8', 'KeyT');
+
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['f', 'KeyF'],
+    ['\u0430', 'KeyF'],
+  ])('runs the latest callback for %s without dependencies', (key, code) => {
+    const first = vi.fn();
+    const latest = vi.fn();
+    const { rerender } = renderHook(
+      ({ callback }) => useLayoutHotkeys('f', callback),
+      { initialProps: { callback: first } },
+    );
+    rerender({ callback: latest });
+
+    press(key, code);
+
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledTimes(1);
   });
 });
