@@ -1031,7 +1031,10 @@ export async function applyActions(
     finalized.push(await finalizeTransactionForRules(trans));
   }
 
-  return batchUpdateTransactions({ updated: finalized });
+  return batchUpdateTransactions({
+    updated: finalized,
+    linkExistingTransfers: true,
+  });
 }
 
 export function getRulesForPayee(payeeId) {

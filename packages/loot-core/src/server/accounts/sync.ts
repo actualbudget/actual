@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import * as dateFns from 'date-fns';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { logger } from '#platform/server/log';
@@ -663,6 +663,7 @@ export async function reconcileTransactions(
   const added = [];
   const updatedPreview = [];
   const existingPayeeMap = new Map<string, string>();
+  const usedIds = new Set<string>();
 
   const {
     payeesToCreate,
@@ -771,15 +772,29 @@ export async function reconcileTransactions(
     } else {
       // Insert a new transaction
       const { forceAddTransaction: _forceAddTransaction, ...newTrans } = trans;
+      const id =
+        isBankSyncAccount && trans.imported_id
+          ? await getBankSyncTransactionId(acctId, trans.imported_id, usedIds)
+          : uuidv4();
       const finalTransaction = {
         ...newTrans,
-        id: uuidv4(),
+        id,
         category: trans.category || null,
         cleared: trans.cleared ?? defaultCleared,
       };
 
       if (subtransactions && subtransactions.length > 0) {
-        added.push(...makeSplitTransaction(finalTransaction, subtransactions));
+        added.push(
+          ...makeSplitTransaction(
+            finalTransaction,
+            isBankSyncAccount
+              ? subtransactions.map((sub, index) => ({
+                  ...sub,
+                  id: uuidv5(String(index), id),
+                }))
+              : subtransactions,
+          ),
+        );
       } else {
         added.push(finalTransaction);
       }
@@ -811,6 +826,24 @@ export async function reconcileTransactions(
     updated: updated.map(trans => trans.id),
     updatedPreview,
   };
+}
+
+const BANK_SYNC_ID_NAMESPACE = 'b0f7c1c4-6a0e-4c0b-9d3c-5f1f0f6a2e57';
+
+// Two devices can import the same bank transaction before they sync with each
+// other. Deriving the id lets their rows merge instead of being added twice.
+async function getBankSyncTransactionId(
+  acctId: db.DbAccount['id'],
+  importedId: string,
+  usedIds: Set<string>,
+) {
+  const id = uuidv5(`${acctId}/${importedId}`, BANK_SYNC_ID_NAMESPACE);
+  // A deleted transaction keeps its row, so importing it again needs a new id
+  const isTaken =
+    usedIds.has(id) ||
+    (await db.first('SELECT id FROM transactions WHERE id = ?', [id])) != null;
+  usedIds.add(id);
+  return isTaken ? uuidv4() : id;
 }
 
 // Ranks fuzzy-match candidates by distance from transaction date, nearest first.

@@ -857,6 +857,84 @@ describe('Account sync', () => {
     ).toMatchObject({ amount: -299, parent_id: null });
   });
 
+  describe('bank sync transaction ids', () => {
+    function download(transactionId: string, amount = '-10.00') {
+      return {
+        transactionId,
+        transactionAmount: { amount },
+        date: '2024-04-05',
+        payeeName: 'Merchant',
+        booked: true,
+      };
+    }
+
+    async function importOnNewDevice(
+      transactions: Array<ReturnType<typeof download>>,
+    ) {
+      await global.emptyDatabase()();
+      const { id } = await prepareDatabase();
+      await insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'amount', value: -2000 }],
+        actions: [
+          { op: 'set', field: 'notes', value: 'split', options: null },
+          {
+            op: 'set-split-amount',
+            value: -500,
+            options: { method: 'fixed-amount', splitIndex: 1 },
+          },
+          {
+            op: 'set-split-amount',
+            value: null,
+            options: { method: 'remainder', splitIndex: 2 },
+          },
+        ],
+      });
+      await reconcileTransactions(id, transactions, {
+        isBankSyncAccount: true,
+        strictIdChecking: false,
+      });
+      return (await getAllTransactions()).map(t => t.id).sort();
+    }
+
+    test('are the same on two devices that import before syncing', async () => {
+      const first = await importOnNewDevice([
+        download('a'),
+        download('b', '-20.00'),
+      ]);
+      // A different import order must not matter
+      const second = await importOnNewDevice([
+        download('b', '-20.00'),
+        download('a'),
+      ]);
+
+      // One plain transaction, and a split with two children
+      expect(first).toHaveLength(4);
+      expect(second).toEqual(first);
+    });
+
+    test('do not collide when a download repeats a transaction id', async () => {
+      const ids = await importOnNewDevice([download('a'), download('a')]);
+
+      expect(new Set(ids).size).toBe(2);
+    });
+
+    test('allow a deleted transaction to be imported again', async () => {
+      const [deletedId] = await importOnNewDevice([download('a')]);
+      await db.deleteTransaction({ id: deletedId });
+
+      const { added } = await reconcileTransactions('one', [download('a')], {
+        isBankSyncAccount: true,
+        strictIdChecking: false,
+        reimportDeleted: true,
+      });
+
+      expect(added).toHaveLength(1);
+      expect(added[0]).not.toBe(deletedId);
+    });
+  });
+
   test('bank sync can fuzzy-match children of an unmatched split', async () => {
     const { id } = await prepareDatabase();
 

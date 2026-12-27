@@ -92,6 +92,61 @@ export async function addTransfer(transaction, transferredAccount) {
   };
 }
 
+// Links a transaction that became a transfer to the transaction that already
+// records its other side. Returns `null` unless there is exactly one match, as
+// linking the wrong transaction is worse than adding a new one.
+export async function linkExistingTransfer(
+  transaction,
+  claimedIds: ReadonlySet<string>,
+) {
+  if (transaction.transfer_id || transaction.is_parent) {
+    return null;
+  }
+  const transferredAccount = await getTransferredAccount(transaction);
+  if (!transferredAccount) {
+    return null;
+  }
+
+  const matches = await db.all<Pick<db.DbViewTransaction, 'id'>>(
+    `SELECT t.id FROM v_transactions_internal_alive t
+     LEFT JOIN v_payees p ON p.id = t.payee
+     WHERE t.account = ? AND t.date = ? AND t.amount = ? AND t.id != ?
+       AND t.transfer_id IS NULL
+       AND t.is_parent = 0 AND t.is_child = 0 AND t.reconciled = 0
+       AND (p.transfer_acct IS NULL OR p.transfer_acct = ?)`,
+    [
+      transferredAccount,
+      db.toDateRepr(transaction.date),
+      -transaction.amount,
+      transaction.id,
+      transaction.account,
+    ],
+  );
+  const candidates = matches.filter(({ id }) => !claimedIds.has(id));
+  if (candidates.length !== 1) {
+    return null;
+  }
+
+  const [{ id: transferId }] = candidates;
+  const { id: fromPayee } = await getPayee(transaction.account);
+  await db.updateTransaction({
+    id: transferId,
+    payee: fromPayee,
+    transfer_id: transaction.id,
+  });
+  await db.updateTransaction({ id: transaction.id, transfer_id: transferId });
+  const categoryCleared = await clearCategory(
+    { ...transaction, transfer_id: transferId },
+    transferredAccount,
+  );
+
+  return {
+    id: transaction.id,
+    transfer_id: transferId,
+    ...(categoryCleared ? { category: null } : {}),
+  };
+}
+
 export async function removeTransfer(transaction) {
   const transferTrans = await db.getTransaction(transaction.transfer_id);
 
