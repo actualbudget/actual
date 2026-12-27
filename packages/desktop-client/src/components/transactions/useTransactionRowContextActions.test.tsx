@@ -91,6 +91,14 @@ describe('useTransactionRowContextActions', () => {
     );
   }
 
+  function skipLabels() {
+    return store
+      .getState()
+      .contextMenu.items.flatMap(item =>
+        typeof item === 'object' && item.name === 'skip' ? [item.text] : [],
+      );
+  }
+
   it('closes the open menu only when the schedule moves to another date', () => {
     mockNextDate('2026-12-01');
     const { rerender } = render(rows());
@@ -103,6 +111,28 @@ describe('useTransactionRowContextActions', () => {
     mockNextDate('2026-12-01');
     rerender(rows());
     expect(store.getState().contextMenu.isOpen).toBe(true);
+
+    mockNextDate('2026-12-08');
+    rerender(rows());
+    expect(store.getState().contextMenu.isOpen).toBe(false);
+  });
+
+  it('gives a menu opened early its final label once the schedule loads', () => {
+    vi.mocked(useSchedules).mockReturnValue({
+      isLoading: true,
+      schedules: [],
+      statuses: new Map(),
+      statusLabels: new Map(),
+    });
+    const { rerender } = render(rows());
+
+    fireEvent.contextMenu(screen.getByText(scheduledTransaction.id));
+    expect(skipLabels()).toEqual(['Skip next scheduled date']);
+
+    mockNextDate('2026-12-01');
+    rerender(rows());
+    expect(store.getState().contextMenu.isOpen).toBe(true);
+    expect(skipLabels()).toEqual(['Skip this scheduled date']);
 
     mockNextDate('2026-12-08');
     rerender(rows());

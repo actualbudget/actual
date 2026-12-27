@@ -18,13 +18,27 @@ type UseContextMenuProps = {
   items: Falsy<ContextMenuItem>[];
   /** Closes the menu opened from this trigger when the value changes. */
   closeOnChange?: string;
+  /** Gives the menu opened from this trigger its final items once loaded. */
+  isLoading?: boolean;
 };
+
+// All triggers share one menu, so check which one opened it. Separators are the
+// same symbol in every menu and can't tell them apart.
+function isMenuShowing(
+  menuItems: ContextMenuItem[],
+  openedItems: ContextMenuItem[],
+) {
+  return openedItems.some(
+    item => typeof item === 'object' && menuItems.includes(item),
+  );
+}
 
 export function useContextMenu({
   triggerRef,
   enabled = true,
   items,
   closeOnChange,
+  isLoading = false,
 }: UseContextMenuProps) {
   const dispatch = useDispatch();
   const openedItemsRef = useRef<ContextMenuItem[]>([]);
@@ -32,6 +46,9 @@ export function useContextMenu({
   const processedItems = items.filter(
     item => item && (typeof item === 'symbol' || !item.hidden),
   ) as ContextMenuItem[];
+
+  const latestItemsRef = useRef(processedItems);
+  latestItemsRef.current = processedItems;
 
   useRefEventListener(triggerRef, 'contextmenu', (e: MouseEvent) => {
     if (enabled) {
@@ -48,18 +65,27 @@ export function useContextMenu({
     }
     return () => {
       dispatch((dispatch, getState) => {
-        // All triggers share one menu, so leave it alone if another opened it.
-        // Separators are the same symbol in every menu and can't tell them apart
-        const { items } = getState().contextMenu;
-        const isOwnMenu = openedItemsRef.current.some(
-          item => typeof item === 'object' && items.includes(item),
-        );
-        if (isOwnMenu) {
+        if (
+          isMenuShowing(getState().contextMenu.items, openedItemsRef.current)
+        ) {
           dispatch(closeContextMenu());
         }
       });
     };
   }, [closeOnChange, dispatch]);
+
+  useEffect(() => {
+    if (isLoading || openedItemsRef.current.length === 0) {
+      return;
+    }
+    dispatch((dispatch, getState) => {
+      if (isMenuShowing(getState().contextMenu.items, openedItemsRef.current)) {
+        openedItemsRef.current = latestItemsRef.current;
+        dispatch(closeContextMenu());
+        dispatch(addItems(latestItemsRef.current));
+      }
+    });
+  }, [isLoading, dispatch]);
 
   const handleContextMenu = useCallback(() => {
     if (!triggerRef.current || !enabled) return;
