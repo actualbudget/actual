@@ -259,7 +259,7 @@ describe('Transaction rules', () => {
     expect(transaction.category).toBe('shopping');
   });
 
-  test('runRules resolves payee names through the provided resolver', async () => {
+  test('runRules resolves payee names to a fake id in preview', async () => {
     await loadRules();
 
     await insertRule({
@@ -276,13 +276,15 @@ describe('Transaction rules', () => {
     };
 
     // A preview resolves the name without creating the payee.
-    const resolvePayeeName = vi.fn(async () => 'preview-payee');
-    const previewed = await runRules(trans, null, { resolvePayeeName });
-    expect(resolvePayeeName).toHaveBeenCalledWith('New Payee');
-    expect(previewed.payee).toBe('preview-payee');
+    const previewed = await runRules(trans, null, { isPreview: true });
+    expect(previewed.payee).toBeTruthy();
     expect(await db.getPayeeByName('New Payee')).toBe(null);
 
-    // Without a resolver the payee is created as before.
+    // The same payee name resolves to the same fake id across previews.
+    const previewedAgain = await runRules(trans, null, { isPreview: true });
+    expect(previewedAgain.payee).toBe(previewed.payee);
+
+    // Outside a preview the payee is created as before.
     const imported = await runRules(trans);
     const payee = await db.getPayeeByName('New Payee');
     expect(payee).not.toBe(null);

@@ -331,21 +331,18 @@ export async function getCompletedScheduleRuleIds(): Promise<Set<string>> {
 // Runner
 const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 
-export type PayeeNameResolver = (name: string) => Promise<string | null>;
-
 export type RunRulesOptions = {
   /**
-   * Resolves a `payee_name` action to a payee id. Defaults to looking the
-   * payee up and creating it when it does not exist. A preview passes a
-   * resolver that never writes to the database.
+   * When true, `payee_name` actions resolve to a fake payee id instead of
+   * creating the payee, so previews do not write to the database.
    */
-  resolvePayeeName?: PayeeNameResolver;
+  isPreview?: boolean;
 };
 
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
-  { resolvePayeeName = resolveOrCreatePayee }: RunRulesOptions = {},
+  { isPreview = false }: RunRulesOptions = {},
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -434,7 +431,7 @@ export async function runRules(
         await ensureBalanceFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
         finalTrans = Object.assign({}, finalTrans, changes);
-        await resolvePayeeNameForRules(finalTrans, resolvePayeeName);
+        await resolvePayeeNameForRules(finalTrans, isPreview);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
@@ -457,7 +454,7 @@ export async function runRules(
             rules[i].execActions(finalTrans),
           );
         }
-        await resolvePayeeNameForRules(finalTrans, resolvePayeeName);
+        await resolvePayeeNameForRules(finalTrans, isPreview);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
@@ -481,7 +478,7 @@ export async function runRules(
           rules[i].execActions(finalTrans),
         );
       }
-      await resolvePayeeNameForRules(finalTrans, resolvePayeeName);
+      await resolvePayeeNameForRules(finalTrans, isPreview);
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
         finalTrans,
         lastCategoryIdForGroup,
@@ -494,9 +491,7 @@ export async function runRules(
     }
   }
 
-  const result = await finalizeTransactionForRules(finalTrans, {
-    resolvePayeeName,
-  });
+  const result = await finalizeTransactionForRules(finalTrans, { isPreview });
   for (const field of missingNullableFields) {
     if (result[field] === null) {
       delete result[field];
@@ -1402,24 +1397,27 @@ export async function prepareTransactionForRules(
   return r;
 }
 
-async function resolveOrCreatePayee(name: string): Promise<string> {
-  let payee_id = (await getPayeeByName(name))?.id;
-  payee_id ??= await insertPayee({
-    name,
-  });
-  return payee_id;
+function generateFakePayeeId(name: string): string {
+  return `preview-payee-${name.toLowerCase()}`;
 }
 
 async function resolvePayeeNameForRules(
   trans: TransactionEntity | TransactionForRules,
-  resolvePayeeName: PayeeNameResolver = resolveOrCreatePayee,
+  isPreview = false,
 ): Promise<void> {
   if (!('payee_name' in trans) || trans.payee !== 'new') {
     return;
   }
 
   if (trans.payee_name) {
-    trans.payee = await resolvePayeeName(trans.payee_name);
+    let payee_id = (await getPayeeByName(trans.payee_name))?.id;
+    payee_id ??= isPreview
+      ? generateFakePayeeId(trans.payee_name)
+      : await insertPayee({
+          name: trans.payee_name,
+        });
+
+    trans.payee = payee_id;
   } else {
     trans.payee = null;
   }
@@ -1476,10 +1474,10 @@ async function refreshAccountGroupIfChanged(
 
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
-  { resolvePayeeName = resolveOrCreatePayee }: RunRulesOptions = {},
+  { isPreview = false }: RunRulesOptions = {},
 ): Promise<TransactionEntity> {
   if ('payee_name' in trans) {
-    await resolvePayeeNameForRules(trans, resolvePayeeName);
+    await resolvePayeeNameForRules(trans, isPreview);
     delete trans.payee_name;
   }
 
