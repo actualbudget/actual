@@ -163,7 +163,7 @@ const configSchema = convict({
       '192.168.0.0/16',
       'fc00::/7',
       '::1/128',
-    ] as string[],
+    ],
     env: 'ACTUAL_TRUSTED_PROXIES',
   },
   trustedAuthProxies: {
