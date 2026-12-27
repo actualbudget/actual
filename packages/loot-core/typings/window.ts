@@ -77,5 +77,10 @@ declare global {
 
   var currentMonth: string | null;
 
+  var currentWeek: string | null;
+
   var emptyDatabase: (avoidUpdate?: boolean) => () => Promise<void>;
+  var stepForwardInTime: (time?: number) => void;
+  var resetTime: () => void;
+  var restoreDateNow: () => void;
 }
