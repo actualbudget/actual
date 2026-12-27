@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,7 @@ import {
 import { isPreviewId } from '@actual-app/core/shared/transactions';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 
+import { closeContextMenu } from '#contextmenu/contextMenuSlice';
 import type { ContextMenuItem } from '#contextmenu/types';
 import { useContextMenu } from '#hooks/useContextMenu';
 import { useSchedules } from '#hooks/useSchedules';
@@ -236,6 +237,18 @@ export function useTransactionRowContextActions({
       hidden: !canUnsplitTransactions,
     },
   ];
+
+  // The open menu keeps the label it was opened with, so close it when a sync
+  // moves the schedule on. Otherwise "Skip this" would skip another date.
+  const nextDates = selectedSchedules.map(s => s.next_date).join();
+  useEffect(() => {
+    if (!nextDates) {
+      return;
+    }
+    return () => {
+      dispatch(closeContextMenu());
+    };
+  }, [nextDates, dispatch]);
 
   useContextMenu({
     triggerRef: rowRef,
