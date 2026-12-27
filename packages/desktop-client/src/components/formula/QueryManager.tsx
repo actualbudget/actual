@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Dialog, DialogTrigger } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -179,9 +185,12 @@ function isPresetTimeRangeMode(
   return !['sliding-window', 'static'].includes(mode);
 }
 
+type Queries = Record<string, QueryConfig>;
+export type QueryUpdater = (queries: Queries) => Queries;
+
 type QueryManagerProps = {
-  queries: Record<string, QueryConfig>;
-  onQueriesChange: (queries: Record<string, QueryConfig>) => void;
+  queries: Queries;
+  onQueriesChange: (update: QueryUpdater) => void;
 };
 
 export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
@@ -205,8 +214,8 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
       return;
     }
 
-    onQueriesChange({
-      ...queries,
+    onQueriesChange(current => ({
+      ...current,
       [newQueryName]: {
         conditions: [],
         conditionsOp: 'and',
@@ -216,23 +225,26 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
           mode: 'sliding-window',
         },
       },
-    });
+    }));
 
     setNewQueryName('');
     setIsAddingQuery(false);
   }
 
   function handleRemoveQuery(queryName: string) {
-    const newQueries = { ...queries };
-    delete newQueries[queryName];
-    onQueriesChange(newQueries);
+    onQueriesChange(current => {
+      const next = { ...current };
+      delete next[queryName];
+      return next;
+    });
   }
 
   function handleUpdateQuery(queryName: string, config: QueryConfig) {
-    onQueriesChange({
-      ...queries,
-      [queryName]: config,
-    });
+    onQueriesChange(current =>
+      Object.hasOwn(current, queryName)
+        ? { ...current, [queryName]: config }
+        : current,
+    );
   }
 
   return (
@@ -344,6 +356,16 @@ function QueryItem({
   const { t } = useTranslation();
   const [importJsonText, setImportJsonText] = useState('');
   const dispatch = useDispatch<AppDispatch>();
+  const pendingImport = useRef<{ config: QueryConfig } | null>(null);
+
+  // An import belongs to this query only until it is replaced or removed.
+  useLayoutEffect(() => {
+    return () => {
+      if (pendingImport.current?.config === defaultConfig) {
+        pendingImport.current = null;
+      }
+    };
+  }, [defaultConfig]);
 
   // Time range state
   const [initialStartDate, initialEndDate] = resolveQueryTimeFrameDates(
@@ -421,6 +443,7 @@ function QueryItem({
       newEndDate = endDate,
       mode = timeRangeRef.current as TimeFrame['mode'],
     ) => {
+      pendingImport.current = null;
       timeRangeRef.current = mode;
       prevFiltersRef.current = { conditions, conditionsOp };
       onUpdate({
@@ -501,6 +524,8 @@ function QueryItem({
   }
 
   async function handleImport() {
+    const request = { config: defaultConfig };
+    pendingImport.current = request;
     try {
       const { conditions, conditionsOp, timeFrame } =
         JSON.parse(importJsonText);
@@ -508,7 +533,8 @@ function QueryItem({
         !Array.isArray(conditions) ||
         !conditions.every(hasValidFilterShape) ||
         (conditionsOp !== 'and' && conditionsOp !== 'or') ||
-        !timeFrame
+        typeof timeFrame?.mode !== 'string' ||
+        !Object.hasOwn(timeRangeLabels, timeFrame.mode)
       ) {
         return showImportError();
       }
@@ -517,6 +543,9 @@ function QueryItem({
         conditions,
         actions: [],
       });
+      if (pendingImport.current !== request) {
+        return;
+      }
       if (error) {
         return showImportError();
       }
@@ -529,7 +558,9 @@ function QueryItem({
       sendUpdate(conditions, conditionsOp, start, end, timeFrame.mode);
       setImportJsonText('');
     } catch {
-      showImportError();
+      if (pendingImport.current === request) {
+        showImportError();
+      }
     }
   }
 

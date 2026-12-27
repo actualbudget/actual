@@ -1,9 +1,11 @@
+import type { ComponentProps } from 'react';
+
 import {
   clearServer,
   initServer,
 } from '@actual-app/core/platform/client/connection';
 import { Condition } from '@actual-app/core/server/rules/condition';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { createTestAppStore, TestProviders } from '#mocks';
@@ -33,6 +35,21 @@ beforeEach(() => {
 
 afterEach(clearServer);
 
+function delayValidation() {
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => {
+    finish = resolve;
+  });
+  initServer({
+    'account-groups-get': async () => [],
+    'rule-validate': async () => {
+      await pending;
+      return { error: null };
+    },
+  });
+  return () => act(async () => finish());
+}
+
 const config = {
   conditions: [
     { field: 'notes', op: 'contains', value: 'train' },
@@ -42,30 +59,42 @@ const config = {
   timeFrame: { start: '2016-12-01', end: '2017-01-31', mode: 'static' },
 };
 
-function setup() {
+type Queries = ComponentProps<typeof QueryManager>['queries'];
+
+function setup(initialQueries: Queries = { travel: {} }) {
   const user = userEvent.setup();
   const store = createTestAppStore();
+  let queries = initialQueries;
   const onQueriesChange = vi.fn();
 
-  render(
+  const editor = () => (
     <TestProviders store={store}>
       <QueryManager
-        queries={{ travel: {} }}
-        onQueriesChange={onQueriesChange}
+        queries={queries}
+        onQueriesChange={update => {
+          queries = update(queries);
+          onQueriesChange(queries);
+        }}
       />
-    </TestProviders>,
+    </TestProviders>
   );
+  const { rerender } = render(editor());
+
+  function setQueries(next: Queries) {
+    queries = next;
+    rerender(editor());
+  }
 
   async function importQuery(data: unknown) {
     await user.click(
-      screen.getByRole('button', { name: 'Import query configuration' }),
+      screen.getAllByRole('button', { name: 'Import query configuration' })[0],
     );
     await user.click(screen.getByRole('textbox'));
     await user.paste(JSON.stringify(data));
     await user.click(screen.getByRole('button', { name: 'Import' }));
   }
 
-  return { user, store, onQueriesChange, importQuery };
+  return { user, store, onQueriesChange, importQuery, setQueries };
 }
 
 it('keeps imported filters and their operator when changing the query period', async () => {
@@ -82,6 +111,63 @@ it('keeps imported filters and their operator when changing the query period', a
       timeFrame: expect.objectContaining({ mode: 'sliding-window' }),
     },
   });
+});
+
+it('preserves edits to another query during import validation', async () => {
+  const finish = delayValidation();
+  const travel = {};
+  const { importQuery, setQueries, onQueriesChange } = setup({
+    travel,
+    food: { conditionsOp: 'and' },
+  });
+  await importQuery(config);
+  expect(onQueriesChange).not.toHaveBeenCalled();
+
+  const food = { conditionsOp: 'or' } as const;
+  setQueries({ travel, food });
+  await finish();
+
+  expect(onQueriesChange).toHaveBeenCalledExactlyOnceWith({
+    travel: config,
+    food,
+  });
+});
+
+it('ignores a pending import when its query is removed and recreated', async () => {
+  const finish = delayValidation();
+  const { importQuery, setQueries, onQueriesChange } = setup();
+  await importQuery(config);
+  setQueries({});
+  setQueries({ travel: {} });
+  await finish();
+
+  expect(onQueriesChange).not.toHaveBeenCalled();
+  expect(screen.queryByText('bus')).not.toBeInTheDocument();
+});
+
+it('keeps a later date edit to the query being imported', async () => {
+  const finish = delayValidation();
+  const { user, importQuery, onQueriesChange } = setup();
+  await importQuery(config);
+  await user.click(screen.getByRole('button', { name: 'Live' }));
+  await finish();
+
+  expect(onQueriesChange).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('bus')).not.toBeInTheDocument();
+});
+
+it('rejects an unknown date mode without changing the query', async () => {
+  const { store, importQuery, onQueriesChange } = setup();
+  await importQuery({
+    ...config,
+    timeFrame: { ...config.timeFrame, mode: 'unknown' },
+  });
+
+  expect(onQueriesChange).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Live' })).toBeInTheDocument();
+  expect(store.getState().notifications.notifications).toMatchObject([
+    { type: 'error' },
+  ]);
 });
 
 it.each([
