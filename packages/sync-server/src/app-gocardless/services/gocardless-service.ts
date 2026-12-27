@@ -108,6 +108,24 @@ export const handleGoCardlessError = (error: unknown): never => {
   }
 };
 
+/**
+ * Tells whether a normalized transaction belongs to the requested period, as
+ * some banks ignore `dateFrom` and return older ones. The booking date counts
+ * too, because some bank handlers move `date` back to the purchase date.
+ *
+ * @param transaction the normalized transaction
+ * @param startDate first requested day (`yyyy-MM-dd`), if any
+ * @returns false only when both dates are before `startDate`
+ */
+function isInRequestedPeriod(
+  { date, bookingDate, bookingDateTime }: Transaction & { date: string },
+  startDate: string | undefined,
+): boolean {
+  if (!startDate) return true;
+  const bookedOn = bookingDate ?? bookingDateTime?.slice(0, 10) ?? '';
+  return date >= startDate || bookedOn >= startDate;
+}
+
 export const goCardlessService = {
   isConfigured: (): boolean => {
     return !!(
@@ -479,6 +497,7 @@ export const goCardlessService = {
     response.transactions.booked = response.transactions.booked
       .map(transaction => bank.normalizeTransaction(transaction, true))
       .filter(t => t != null)
+      .filter(t => isInRequestedPeriod(t, startDate))
       .filter(t => {
         if (!t.transactionId) return true;
         const key = `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
@@ -488,7 +507,8 @@ export const goCardlessService = {
       });
     response.transactions.pending = response.transactions.pending
       .map(transaction => bank.normalizeTransaction(transaction, false))
-      .filter(t => t != null);
+      .filter(t => t != null)
+      .filter(t => isInRequestedPeriod(t, startDate));
 
     return response;
   },

@@ -181,6 +181,22 @@ async function applyGroupCleanups(
   return warnings;
 }
 
+function getBudgetedAmounts(
+  sheetName: string,
+  categories: db.DbViewCategory[],
+): Promise<number[]> {
+  return Promise.all(
+    categories.map(({ id }) => getSheetValue(sheetName, `budget-${id}`)),
+  );
+}
+
+function budgetsUpdatedNotification(count: number): TemplateNotification {
+  if (count === 0) {
+    return { type: 'message', message: 'cleanup-up-to-date' };
+  }
+  return { type: 'message', message: 'cleanup-budgets-updated', count };
+}
+
 async function processCleanup(month: string): Promise<TemplateNotification> {
   let num_sources = 0;
   let num_sinks = 0;
@@ -197,6 +213,7 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
     'SELECT * FROM v_categories WHERE tombstone = 0',
   );
   const sheetName = monthUtils.sheetForMonth(month);
+  const initialAmounts = await getBudgetedAmounts(sheetName, categories);
   const groupSource: GroupSourceRow[] = [];
   const groupSink: GroupSinkRow[] = [];
   const groupOverspend: GroupOverspendRow[] = [];
@@ -335,6 +352,11 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
     });
   }
 
+  const finalAmounts = await getBudgetedAmounts(sheetName, categories);
+  const updatedCount = finalAmounts.filter(
+    (amount, index) => amount !== initialAmounts[index],
+  ).length;
+
   if (num_sources === 0) {
     if (errors.length) {
       return {
@@ -350,10 +372,7 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
         pre: warnings.join('\n\n'),
       };
     } else {
-      return {
-        type: 'message',
-        message: 'cleanup-up-to-date',
-      };
+      return budgetsUpdatedNotification(updatedCount);
     }
   } else {
     if (errors.length) {
@@ -372,10 +391,7 @@ async function processCleanup(month: string): Promise<TemplateNotification> {
         pre: warnings.join('\n\n'),
       };
     } else if (budgetAvailable === 0) {
-      return {
-        type: 'message',
-        message: 'cleanup-up-to-date',
-      };
+      return budgetsUpdatedNotification(updatedCount);
     } else {
       return {
         type: 'message',

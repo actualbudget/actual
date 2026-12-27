@@ -33,6 +33,7 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import { isServerBehindLoginPage } from '#util/serverLoginPage';
 import { isSameServerUrl, normalizeServerUrl } from '#util/serverUrl';
 
 import { ManagerBackButton } from './ManagerBackButton';
@@ -351,6 +352,10 @@ export function ConfigServer() {
         return t(
           'Connection failed. If you use a self-signed certificate or were recently offline, try reloading from the server. Otherwise ensure you have HTTPS set up properly.',
         );
+      case 'behind-login-page':
+        return t(
+          'Something answered at this address, but Actual could not read the reply. This usually means a login page (such as Authentik, Authelia or Cloudflare Access) protects the server, and Actual cannot sign in through it.',
+        );
       default:
         return t(
           'Server does not look like an Actual server. Is it set up correctly?',
@@ -374,7 +379,7 @@ export function ConfigServer() {
     setUntrustedCertificate(null);
     setLoading(true);
 
-    const { error } = await setServerUrl(httpUrl);
+    let { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
 
     if (error) {
@@ -382,6 +387,15 @@ export function ConfigServer() {
         const fingerprint = await getRejectedServerCertificate(httpUrl);
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
+        } else if (
+          // The desktop app's requests are not made by a browser, so they
+          // fail for other reasons.
+          !Platform.isElectron &&
+          !globalThis.crossOriginIsolated &&
+          !isAppOrigin(httpUrl) &&
+          (await isServerBehindLoginPage(httpUrl))
+        ) {
+          error = 'behind-login-page';
         }
       }
       setLoading(false);
@@ -559,6 +573,17 @@ export function ConfigServer() {
                   }}
                 >
                   {getErrorMessage(error)}
+                </Text>
+              )}
+              {error === 'behind-login-page' && (
+                <Text style={{ marginTop: 10, fontSize: 15 }}>
+                  <Link
+                    variant="external"
+                    to="https://actualbudget.org/docs/config/reverse-proxies#login-pages-in-front-of-actual"
+                    linkColor="purple"
+                  >
+                    <Trans>Learn how to set this up</Trans>
+                  </Link>
                 </Text>
               )}
               {error === 'network-failure' &&

@@ -55,3 +55,35 @@ Once enabled, a little arrow will be shown next to each row's 'Balance' sum in t
 ### Adding the reimbursement transaction
 
 When you are reimbursed, you can use the same technique from the Returns section. Add a new transaction to the account the reimbursement is being deposited into and choose the category you used to track your spending.
+
+## Lending and Borrowing
+
+Money you lend to someone, or borrow from them, works like a reimbursement: it leaves or enters your accounts now, and the opposite happens later. You can track it with a category or with an account.
+
+### Track a Loan with a Category
+
+Use this for small amounts that are paid back soon. You don't need another account, but the money has to leave or enter an on budget account, because off budget transactions can't have a category.
+
+Actual doesn't know that this money is owed. The net worth it shows goes down when you lend money and goes up when you borrow it, until the money is paid back, even though you haven't really lost or gained anything.
+
+1. Create a category for the person, for example **Loan - Alex**.
+2. If you are lending money, budget the amount to this category first.
+3. Add the payment to the account the money leaves, or the deposit to the account it arrives in, and choose this category.
+4. When some of the money is paid back, add that transaction with the same category.
+
+If you lend money without budgeting it first, enable "Rollover overspending" on the category so that the negative balance stays there until you are paid back.
+
+### Track a Loan with an Off Budget Account
+
+Use this for larger amounts, or when it takes a long time to pay the money back. You have one more account to manage, but it shows what is still owed, and lending or borrowing doesn't change the net worth that Actual shows.
+
+1. Create an [off budget account](../accounts/index.md) for the person, with a starting balance of 0.
+2. Record the money you lend as a transfer from your bank account to this account. If you are borrowing, make the transfer in the other direction.
+3. If your bank account is on budget, choose a category for the transfer there. For money you lend, use the category that pays for it. For money you borrow, use the category you will spend it from, or an income category if you want to budget it yourself.
+4. When some of the money is paid back, add a transfer in the opposite direction. If your bank account is on budget, choose a category again. If you are repaid, use the category that paid for the loan. If you are paying back, use the category you budgeted the repayment in.
+
+If your bank account is on budget, add these transfers from it when you can. If you add one from the off budget account, the matching transaction in your bank account has no category, so open your bank account and choose one there.
+
+If your bank account is also off budget, skip the categories. Transfers between two off budget accounts don't have one.
+
+The balance of the account is what is still owed. A positive balance means the person owes you, and a negative balance means you owe them.

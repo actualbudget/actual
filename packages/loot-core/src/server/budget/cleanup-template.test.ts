@@ -33,6 +33,7 @@ function setup({
   categories: TestCategory[];
   sheetValues: Record<string, number>;
 }) {
+  const sheet = { ...sheetValues };
   vi.mocked(db.all).mockImplementation(async (sql: string) => {
     if (sql.includes('cleanup_groups')) {
       return [{ id: GROUP_ID, name: 'Something' }];
@@ -47,7 +48,16 @@ function setup({
   // No carryover rows, so overspending never rolls over in these tests.
   vi.mocked(db.first).mockResolvedValue(null);
   vi.mocked(actions.getSheetValue).mockImplementation(
-    async (_sheet: string, key: string) => sheetValues[key] ?? 0,
+    async (_sheet: string, key: string) => sheet[key] ?? 0,
+  );
+  vi.mocked(actions.setBudget).mockImplementation(
+    async ({ category, amount }) => {
+      const change = Number(amount) - (sheet[`budget-${category}`] ?? 0);
+      sheet[`budget-${category}`] = Number(amount);
+      sheet[`leftover-${category}`] =
+        (sheet[`leftover-${category}`] ?? 0) + change;
+      sheet['to-budget'] = (sheet['to-budget'] ?? 0) - change;
+    },
   );
 }
 
@@ -326,5 +336,74 @@ describe('cleanupTemplate - negative To Budget', () => {
     expect(budgetedFor('bills')).toEqual([
       expect.objectContaining({ amount: 150000 }),
     ]);
+  });
+});
+
+describe('cleanupTemplate - result message', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test.each<{
+    scenario: string;
+    cleanupDefs: Record<string, CleanupTemplate[]>;
+    sheetValues: Record<string, number>;
+    expected: { message: string; count?: number };
+  }>([
+    {
+      scenario: 'To Budget covers overspending without any cleanup automations',
+      cleanupDefs: { bills: [], food: [], fun: [] },
+      sheetValues: {
+        'leftover-bills': -300,
+        'leftover-food': -200,
+        'leftover-fun': 50,
+        'to-budget': 1000,
+      },
+      expected: { message: 'cleanup-budgets-updated', count: 2 },
+    },
+    {
+      scenario: 'To Budget fills a sink without a source',
+      cleanupDefs: { savings: [{ role: 'sink', groupId: null, weight: 1 }] },
+      sheetValues: { 'to-budget': 1000 },
+      expected: { message: 'cleanup-budgets-updated', count: 1 },
+    },
+    {
+      scenario: 'a named pool moves funds between its categories',
+      cleanupDefs: {
+        bills: [{ role: 'source', groupId: GROUP_ID }],
+        savings: [{ role: 'sink', groupId: GROUP_ID, weight: 1 }],
+      },
+      sheetValues: { 'budget-bills': 500, 'leftover-bills': 500 },
+      expected: { message: 'cleanup-budgets-updated', count: 2 },
+    },
+    {
+      scenario: 'overspending uses up everything a source returned',
+      cleanupDefs: { bills: [{ role: 'source', groupId: null }], food: [] },
+      sheetValues: {
+        'budget-bills': 500,
+        'leftover-bills': 500,
+        'leftover-food': -500,
+      },
+      expected: { message: 'cleanup-budgets-updated', count: 2 },
+    },
+    {
+      scenario: 'no category needs funds',
+      cleanupDefs: { bills: [] },
+      sheetValues: { 'to-budget': 1000 },
+      expected: { message: 'cleanup-up-to-date' },
+    },
+  ])('$scenario', async ({ cleanupDefs, sheetValues, expected }) => {
+    setup({
+      categories: Object.entries(cleanupDefs).map(([id, cleanup_def]) => ({
+        id,
+        name: id,
+        cleanup_def,
+      })),
+      sheetValues,
+    });
+
+    const result = await cleanupTemplate({ month: MONTH });
+
+    expect(result).toEqual({ type: 'message', ...expected });
   });
 });

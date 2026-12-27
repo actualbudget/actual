@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -17,11 +16,11 @@ export function NotesModal({ id, name, onSave }: NotesModalProps) {
   const { t } = useTranslation();
   const originalNotes = useNotes(id);
 
-  const [notes, setNotes] = useState(originalNotes);
+  const [notes, setNotes] = useState<string | null>(originalNotes);
   useEffect(() => setNotes(originalNotes), [originalNotes]);
 
   function _onSave() {
-    if (notes !== originalNotes) {
+    if (notes !== null && notes !== originalNotes) {
       onSave?.(id, notes);
     }
   }
@@ -46,7 +45,7 @@ export function NotesModal({ id, name, onSave }: NotesModalProps) {
             }}
           >
             <Notes
-              notes={notes}
+              notes={notes ?? ''}
               editable
               focused
               getStyle={() => ({

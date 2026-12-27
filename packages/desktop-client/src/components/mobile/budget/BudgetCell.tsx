@@ -16,6 +16,7 @@ import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
 import { useNotes } from '#hooks/useNotes';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useUndo } from '#hooks/useUndo';
 import { pushModal } from '#modals/modalsSlice';
@@ -49,6 +50,7 @@ export function BudgetCell<
   const columnWidth = getColumnWidth();
   const dispatch = useDispatch();
   const format = useFormat();
+  const privacyMode = usePrivacyMode();
   const { showUndoNotification } = useUndo();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
   const categoryNotes = useNotes(category.id);
@@ -194,9 +196,19 @@ export function BudgetCell<
               ...makeAmountGrey(value),
             }}
             onPress={onOpenCategoryBudgetMenu}
-            aria-label={t('Open budget menu for {{categoryName}} category', {
-              categoryName: category.name,
-            })}
+            aria-label={
+              privacyMode
+                ? t('Open budget menu for {{categoryName}} category', {
+                    categoryName: category.name,
+                  })
+                : t(
+                    'Budgeted {{amount}}, open budget menu for {{categoryName}} category',
+                    {
+                      amount: format(value, type),
+                      categoryName: category.name,
+                    },
+                  )
+            }
           >
             <PrivacyFilter>
               <AutoTextSize
