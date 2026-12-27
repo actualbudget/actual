@@ -23,12 +23,12 @@ it.each(['', 'actual:*', 'actual-sensitive:enable-banking'])(
       });
       await request(handlers)
         .get('/auth_callback')
-        .query({ code: secret, state: secret })
+        .query({ code: `${secret}-${namespaces}-1`, state: secret })
         .expect(200);
       provider.mockRejectedValueOnce(new Error(secret));
       await request(handlers)
         .get('/auth_callback')
-        .query({ code: secret, state: secret })
+        .query({ code: `${secret}-${namespaces}-2`, state: secret })
         .expect(500);
       const output = log.mock.calls.map(args => format(...args)).join('\n');
       expect(output.includes(secret)).toBe(

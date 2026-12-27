@@ -7,7 +7,7 @@ import createDebug from 'debug';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 
-import { bootstrap } from './account-db';
+import { bootstrap, isOpenIdConfigured } from './account-db';
 import * as accountApp from './app-account';
 import * as adminApp from './app-admin';
 import * as akahuApp from './app-akahu/app-akahu.js';
@@ -206,10 +206,7 @@ export async function run() {
   const port = typeof portVal === 'string' ? parseInt(portVal) : portVal;
   const hostname = config.get('hostname');
   const openIdConfig = config?.getProperties()?.openId;
-  if (
-    openIdConfig?.discoveryURL ||
-    openIdConfig?.issuer?.authorization_endpoint
-  ) {
+  if (isOpenIdConfigured()) {
     console.log('OpenID configuration found. Preparing server to use it');
     try {
       const result = await bootstrap({ openId: openIdConfig }, true);

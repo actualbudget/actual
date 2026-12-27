@@ -141,6 +141,47 @@ async function buildSessionResult(
 // that can carry this through the bank redirect.
 const APP_STATE_SUFFIX = '-app';
 
+async function completeCallbackAuth(
+  code: string,
+  state: string,
+  psuHeaders: PsuHeaders,
+) {
+  try {
+    const session = await enableBankingService.createSession(code);
+    debug('Callback session created with %d accounts', session.accounts.length);
+    debugSensitive('Callback session created: %s', session.session_id);
+
+    const result = await buildSessionResult(session, psuHeaders);
+
+    // Always cache the result so retries within TTL can read it
+    completedAuths.set(state, result);
+    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+
+    const pending = pendingAuths.get(state);
+    if (pending) {
+      pending.resolve(result);
+      cleanupPendingAuth(state);
+    }
+  } catch (error) {
+    const errorResult = {
+      error: error instanceof Error ? error.message : 'unknown error',
+    };
+
+    completedAuths.set(state, errorResult);
+    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+
+    const pending = pendingAuths.get(state);
+    if (pending) {
+      pending.reject(error);
+      cleanupPendingAuth(state);
+    }
+
+    debug('Callback authentication failed');
+    debugSensitive('Callback authentication failed: %O', error);
+    throw error;
+  }
+}
+
 // The bank redirect callback does not require an Actual session,
 // since the bank redirects here directly (no auth token available)
 app.get('/auth_callback', async (req: Request, res: Response) => {
@@ -166,22 +207,23 @@ app.get('/auth_callback', async (req: Request, res: Response) => {
     return;
   }
 
+  // Browsers and banks can request this URL twice, but the code only works
+  // once. A repeated request shares the outcome of the first one.
+  const callbackKey = JSON.stringify([state, code]);
+  let callback = callbackAuths.get(callbackKey);
+  if (!callback) {
+    callback = completeCallbackAuth(code, state, extractPsuHeaders(req));
+    callbackAuths.set(callbackKey, callback);
+    const forget = () =>
+      setTimeout(
+        () => callbackAuths.delete(callbackKey),
+        COMPLETED_AUTH_TTL_MS,
+      );
+    callback.then(forget, forget);
+  }
+
   try {
-    const session = await enableBankingService.createSession(code);
-    debug('Callback session created with %d accounts', session.accounts.length);
-    debugSensitive('Callback session created: %s', session.session_id);
-
-    const result = await buildSessionResult(session, extractPsuHeaders(req));
-
-    // Always cache the result so retries within TTL can read it
-    completedAuths.set(state, result);
-    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
-
-    const pending = pendingAuths.get(state);
-    if (pending) {
-      pending.resolve(result);
-      cleanupPendingAuth(state);
-    }
+    await callback;
 
     if (state.endsWith(APP_STATE_SUFFIX)) {
       res.send(MOBILE_APP_RETURN_PAGE_HTML);
@@ -192,22 +234,7 @@ app.get('/auth_callback', async (req: Request, res: Response) => {
       '<html><body><p>Authorization successful. This window will close.</p>' +
         '<script>setTimeout(function(){window.close()},1000)</script></body></html>',
     );
-  } catch (error) {
-    const errorResult = {
-      error: error instanceof Error ? error.message : 'unknown error',
-    };
-
-    completedAuths.set(state, errorResult);
-    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
-
-    const pending = pendingAuths.get(state);
-    if (pending) {
-      pending.reject(error);
-      cleanupPendingAuth(state);
-    }
-
-    debug('Callback authentication failed');
-    debugSensitive('Callback authentication failed: %O', error);
+  } catch {
     res
       .status(500)
       .send(
@@ -244,6 +271,7 @@ type PendingAuth = {
 // handles both the callback and client poll for a given state.
 const pendingAuths = new Map<string, PendingAuth>();
 const completedAuths = new Map<string, unknown>();
+const callbackAuths = new Map<string, Promise<void>>();
 let nextWaiterId = 0;
 
 const POLL_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes

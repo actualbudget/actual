@@ -55,6 +55,11 @@ export function isOpenIdEnforced() {
   return config.get('enforceOpenId') && getActiveLoginMethod() === 'openid';
 }
 
+export function isOpenIdConfigured() {
+  const { discoveryURL, issuer } = config.get('openId') || {};
+  return Boolean(discoveryURL || issuer?.authorization_endpoint);
+}
+
 /*
  * Get the Login Method in the following order
  * req (the frontend can say which method in the case it wants to resort to forcing password auth)
@@ -92,6 +97,12 @@ export async function bootstrap(loginSettings, forced = false) {
   }
   const passEnabled = 'password' in loginSettings;
   const openIdEnabled = 'openId' in loginSettings;
+
+  // OpenID setup can fail at startup, e.g. when the provider is unreachable.
+  // That must not open the server up to being claimed with a password.
+  if (passEnabled && config.get('enforceOpenId') && isOpenIdConfigured()) {
+    return { error: 'openid-enforced' };
+  }
 
   const accountDb = getAccountDb();
 

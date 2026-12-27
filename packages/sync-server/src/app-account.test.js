@@ -97,6 +97,41 @@ describe('auth rate limiting', () => {
   });
 });
 
+describe('/bootstrap with ACTUAL_OPENID_ENFORCE', () => {
+  const setPassword = () =>
+    request(app).post('/bootstrap').send({ password: 'testpassword' });
+
+  beforeEach(() => {
+    clearAuth();
+    enforceOpenId();
+  });
+  afterEach(clearAuth);
+
+  it('refuses a password when the OpenID setup failed', async () => {
+    const openId = config.get('openId');
+    config.set('openId', {
+      ...openId,
+      discoveryURL: 'https://unreachable.example.com',
+    });
+    onTestFinished(() => config.set('openId', openId));
+
+    const res = await setPassword();
+
+    expect(res.statusCode).toEqual(400);
+    expect(res.body).toEqual({ status: 'error', reason: 'openid-enforced' });
+    expect(getAccountDb().all('SELECT method FROM auth')).toEqual([]);
+  });
+
+  it('accepts a password when OpenID is not configured', async () => {
+    const res = await setPassword();
+
+    expect(res.statusCode).toEqual(200);
+    expect(getAccountDb().all('SELECT method FROM auth')).toEqual([
+      { method: 'password' },
+    ]);
+  });
+});
+
 describe('/change-password', () => {
   let adminUserId,
     basicUserId,
