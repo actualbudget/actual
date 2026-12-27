@@ -145,3 +145,5 @@ test.describe('Mobile Accounts', () => {
     await expect(accountsPage.accountList).toBeVisible();
   });
 });
+
+// Temporary CI trigger for master baseline comparison.
