@@ -236,9 +236,21 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
             backgroundColor: theme.tableBackground,
           }}
         >
+          <label
+            htmlFor="formula-new-query-name"
+            style={{
+              fontSize: 13,
+              color: theme.pageTextSubdued,
+              marginBottom: 5,
+            }}
+          >
+            <Trans>Query name</Trans>
+          </label>
           <View style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
             <Input
-              placeholder={t("Query name (e.g., 'expenses', 'income')")}
+              id="formula-new-query-name"
+              autoFocus
+              placeholder={t('e.g. expenses')}
               value={newQueryName}
               onChange={e => setNewQueryName(e.target.value)}
               onKeyDown={e => {
