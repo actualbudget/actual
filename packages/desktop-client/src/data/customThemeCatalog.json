@@ -452,5 +452,18 @@
       "#f59e0b"
     ],
     "mode": "dark"
+  },
+  {
+    "name": "Midnight OLED",
+    "repo": "PythonGermany/actual-theme-midnight-oled",
+    "colors": [
+      "#0d0d0d",
+      "#000000",
+      "#121212",
+      "#9446ed",
+      "#bb91ff",
+      "#e8ecf0"
+    ],
+    "mode": "dark"
   }
 ]
