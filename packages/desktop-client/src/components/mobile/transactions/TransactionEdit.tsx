@@ -1738,6 +1738,10 @@ function TransactionEditUnconnected({
   // its siblings. Rules re-run on every field commit, and they may not
   // re-fill these (e.g. a cleared pre-assigned category must stay cleared).
   const clearedFields = useRef(new Map<TransactionEntity['id'], Set<string>>());
+  // The newest update of each field on a new transaction, so that an older one
+  // whose rules finish later can't overwrite it.
+  const updateCount = useRef(0);
+  const newestUpdates = useRef(new Map<string, number>());
 
   const onUpdate = useCallback(
     async (
@@ -1754,12 +1758,16 @@ function TransactionEditUnconnected({
       // this on new transactions because that's how desktop works.
       const newTransaction = { ...transaction };
       const changedFields = new Set<keyof TransactionEntity>([updatedField]);
+      const update = ++updateCount.current;
       if (isTemporary(newTransaction)) {
         // Only rules link a new transaction to a schedule, and they don't
         // recheck a link that is already there. Drop it so that it is only
         // set again if the transaction still matches after this edit.
         newTransaction.schedule = undefined;
         changedFields.add('schedule');
+        for (const field of changedFields) {
+          newestUpdates.current.set(`${newTransaction.id}-${field}`, update);
+        }
 
         trackClearedField(clearedFields.current, newTransaction, updatedField);
         const clearedOnThisRow = getClearedFieldNames(
@@ -1846,10 +1854,9 @@ function TransactionEditUnconnected({
         const merged = { ...latestTransaction };
         for (const field of changedFields) {
           if (
-            field === 'schedule' &&
-            latestTransaction.schedule !== transaction.schedule
+            (newestUpdates.current.get(`${merged.id}-${field}`) ?? 0) > update
           ) {
-            // Another update changed the link while these rules were running.
+            // A newer update set this field while these rules were running.
             continue;
           }
           (merged as Record<string, unknown>)[field] = newTransaction[field];

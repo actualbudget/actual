@@ -52,25 +52,36 @@ describe('Rules on a new mobile transaction', () => {
     }),
   );
 
-  const delayRules = vi.fn<(transaction: TransactionEntity) => Promise<void>>();
+  const heldRules = new Map<string | null, Promise<void>>();
 
   beforeEach(() => {
     saveTransactions.mockClear();
-    delayRules.mockReset();
+    heldRules.clear();
     initServer({
       query: async () => ({ data: [], dependencies: [] }),
       // Like the real rules, this keeps an existing link without checking it
       'rules-run': async args => {
         const { transaction } = args as { transaction: TransactionEntity };
-        await delayRules(transaction);
-        return transaction.schedule == null && transaction.notes === 'gym'
-          ? { ...transaction, schedule: 'gym-schedule' }
+        const { notes = null, schedule } = transaction;
+        await heldRules.get(notes);
+        return schedule == null && (notes === 'gym' || notes === 'rent')
+          ? { ...transaction, schedule: `${notes}-schedule` }
           : transaction;
       },
       'transactions-batch-update': args =>
         saveTransactions(args as { added: TransactionEntity[] }),
     });
   });
+
+  // Holds back the rules for these notes until the returned function is called
+  function holdRules(notes: string | null) {
+    let finish: (() => void) | undefined;
+    const held = new Promise<void>(resolve => {
+      finish = resolve;
+    });
+    heldRules.set(notes, held);
+    return () => act(async () => finish?.());
+  }
 
   function renderNewTransaction() {
     render(
@@ -137,22 +148,42 @@ describe('Rules on a new mobile transaction', () => {
   });
 
   test('keeps the link when the rules for an earlier edit finish last', async () => {
-    let finishAmountRules: (() => void) | undefined;
-    delayRules.mockImplementationOnce(
-      () =>
-        new Promise<void>(resolve => {
-          finishAmountRules = resolve;
-        }),
-    );
-
+    const finishAmountRules = holdRules(null);
     renderNewTransaction();
     await enterAmount('{Control>}a{/Control}7500');
-    await waitFor(() => expect(delayRules).toHaveBeenCalledTimes(1));
     await enterNotes('gym');
-    await act(async () => finishAmountRules?.());
+    await finishAmountRules();
 
     const saved = await addTransaction();
     expect(saved.schedule).toBe('gym-schedule');
     expect(saved.amount).toBe(-7500);
+  });
+
+  test('links to the schedule of the newest edit', async () => {
+    renderNewTransaction();
+    await enterAmount();
+    const finishGymRules = holdRules('gym');
+    await enterNotes('gym');
+    const finishRentRules = holdRules('rent');
+    await enterNotes('rent');
+    await finishGymRules();
+    await finishRentRules();
+
+    const saved = await addTransaction();
+    expect(saved.schedule).toBe('rent-schedule');
+    expect(saved.notes).toBe('rent');
+  });
+
+  test('ignores an earlier match when a newer edit no longer matches', async () => {
+    renderNewTransaction();
+    await enterAmount();
+    const finishGymRules = holdRules('gym');
+    await enterNotes('gym');
+    await enterNotes('lunch');
+    await finishGymRules();
+
+    const saved = await addTransaction();
+    expect(saved.schedule).toBeUndefined();
+    expect(saved.notes).toBe('lunch');
   });
 });
