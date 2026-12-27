@@ -231,6 +231,45 @@ describe('goCardlessService', () => {
       );
     });
 
+    it('derives the starting balance only from transactions since startDate', async () => {
+      vi.spyOn(goCardlessService, 'getLinkedRequisition').mockResolvedValue(
+        mockRequisition,
+      );
+      getBalancesSpy.mockResolvedValue({
+        balances: [
+          {
+            balanceAmount: { amount: '100.00', currency: 'EUR' },
+            balanceType: 'interimAvailable',
+          },
+        ],
+      });
+      getTransactionsSpy.mockResolvedValue({
+        transactions: {
+          booked: [
+            {
+              transactionAmount: { amount: '-5.00', currency: 'EUR' },
+              bookingDate: '2000-01-02',
+            },
+            {
+              transactionAmount: { amount: '-30.00', currency: 'EUR' },
+              bookingDate: '2000-01-01',
+            },
+          ],
+          pending: [],
+        },
+      });
+
+      const { startingBalance } =
+        await goCardlessService.getTransactionsWithBalance(
+          requisitionId,
+          accountId,
+          '2000-01-02',
+          undefined,
+        );
+
+      expect(startingBalance).toBe(10500);
+    });
+
     it('throws AccountNotLinkedToRequisition error if requisition accounts not includes requested account', async () => {
       vi.spyOn(goCardlessService, 'getLinkedRequisition').mockResolvedValue(
         mockRequisition,
@@ -529,6 +568,73 @@ describe('goCardlessService', () => {
         'internal-3',
       ]);
     });
+
+    const transactionOn = (date: string) => ({
+      transactionId: date,
+      transactionAmount: { amount: '-5.00', currency: 'EUR' },
+      bookingDate: date,
+    });
+
+    it.each([
+      ['2000-01-02', ['2000-01-02', '2000-01-03']],
+      [undefined, ['2000-01-01', '2000-01-02', '2000-01-03']],
+    ])(
+      'only returns transactions dated on or after startDate %s',
+      async (startDate, expectedIds) => {
+        const dates = ['2000-01-01', '2000-01-02', '2000-01-03'];
+        getTransactionsSpy.mockResolvedValue({
+          transactions: {
+            booked: dates.map(transactionOn),
+            pending: dates.map(transactionOn),
+          },
+        });
+
+        const { transactions } = await goCardlessService.getTransactions({
+          institutionId: 'REVOLUT_REVOLT21' as GoCardlessInstitutionId,
+          accountId,
+          startDate,
+          endDate: undefined,
+        });
+
+        expect(transactions.booked.map(t => t.transactionId)).toEqual(
+          expectedIds,
+        );
+        expect(transactions.pending.map(t => t.transactionId)).toEqual(
+          expectedIds,
+        );
+      },
+    );
+
+    it.each([
+      { bookingDate: '2000-01-02' },
+      { bookingDateTime: '2000-01-02T12:00:00Z' },
+    ])(
+      'keeps a purchase dated before startDate but booked on it (%o)',
+      async booking => {
+        getTransactionsSpy.mockResolvedValue({
+          transactions: {
+            booked: [
+              {
+                ...booking,
+                transactionAmount: { amount: '-5.00', currency: 'EUR' },
+                remittanceInformationUnstructured:
+                  'PIRKUMS 424242******0000 01.01.2000 SHOP',
+              },
+            ],
+            pending: [],
+          },
+        });
+
+        const { transactions } = await goCardlessService.getTransactions({
+          institutionId: 'SWEDBANK_HABALV22' as GoCardlessInstitutionId,
+          accountId,
+          startDate: '2000-01-02',
+          endDate: undefined,
+        });
+
+        expect(transactions.booked).toMatchObject([{ date: '2000-01-01' }]);
+      },
+    );
 
     it('calls goCardlessClient and fetch transactions for provided accountId', async () => {
       getTransactionsSpy.mockResolvedValue(mockTransactions);
