@@ -54,17 +54,13 @@ describe('validateAuthHeader', () => {
   it('rejects invalid IPv4 /0 entries in trustedAuthProxies', () => {
     configureTrustedProxies([], ['999.999.999.999/0']);
 
-    expect(() =>
-      validateAuthHeader(createRequest('203.0.113.10')),
-    ).toThrow();
+    expect(() => validateAuthHeader(createRequest('203.0.113.10'))).toThrow();
   });
 
   it('rejects invalid IPv6 /0 entries in trustedAuthProxies', () => {
     configureTrustedProxies([], ['invalid::address/0']);
 
-    expect(() =>
-      validateAuthHeader(createRequest('2001:db8::1')),
-    ).toThrow();
+    expect(() => validateAuthHeader(createRequest('2001:db8::1'))).toThrow();
   });
 
   it('supports the linklocal subnet', () => {
@@ -108,9 +104,7 @@ describe('validateAuthHeader', () => {
   it('rejects non-contiguous IPv4 subnet masks', () => {
     configureTrustedProxies([], ['192.168.1.0/255.0.255.0']);
 
-    expect(() =>
-      validateAuthHeader(createRequest('192.168.1.10')),
-    ).toThrow();
+    expect(() => validateAuthHeader(createRequest('192.168.1.10'))).toThrow();
   });
 
   it('matches IPv4-mapped IPv6 candidates against IPv4 proxies', () => {
