@@ -16,58 +16,58 @@ import type {
 
 const NULL_BODY_STATUSES = [101, 204, 205, 304];
 
-// The address of the server in use, if it is relayed, and of each server that
-// is being tried out, with null for one that is not relayed.
-let savedServer: string | null = null;
-const trials: Array<{ relayedServer: string | null }> = [];
+type Server = { url: string; isRelayed: boolean };
+
+// The server in use, and each one that is being tried out. No server is null.
+let savedServer: Server | null = null;
+const trials: Array<{ server: Server | null }> = [];
 let lastId = 0;
 const pending = new Map<
   string,
   { resolve: (response: RelayedResponse) => void; reject: (e: Error) => void }
 >();
 
-function originOf(input: RequestInfo | URL) {
+/** Sets the server in use, and whether requests to it are relayed. */
+export function setRelayedServer(url: string | null, isRelayed = true) {
+  savedServer = url === null ? null : { url, isRelayed };
+}
+
+// Spelled the way every URL is after parsing, and ending in one slash.
+function normalize(url: string) {
   try {
-    return new URL(input instanceof Request ? input.url : String(input)).origin;
+    return new URL(url).href.replace(/\/*$/, '/');
   } catch {
     return null;
   }
 }
 
-/** Relays requests to this server's origin from now on; null relays none. */
-export function setRelayedServer(url: string | null) {
-  savedServer = url;
-}
-
-function relayedServers() {
-  return [savedServer, ...trials.map(trial => trial.relayedServer)].filter(
-    server => server !== null,
-  );
+// Servers can share an origin, each at its own path: the closest one counts.
+function serverOf(input: RequestInfo | URL) {
+  const url = normalize(input instanceof Request ? input.url : String(input));
+  let closest: { server: Server; base: string } | null = null;
+  for (const server of [savedServer, ...trials.map(trial => trial.server)]) {
+    const base = server && normalize(server.url);
+    if (
+      base &&
+      url?.startsWith(base) &&
+      (!closest ||
+        base.length > closest.base.length ||
+        (base === closest.base && server.isRelayed))
+    ) {
+      closest = { server, base };
+    }
+  }
+  return closest?.server;
 }
 
 export function isRelayed(input: RequestInfo | URL) {
-  const origin = originOf(input);
-  return (
-    origin !== null &&
-    relayedServers().some(server => originOf(server) === origin)
-  );
-}
-
-// Servers can share an origin, each at its own path.
-function serverOf(url: string) {
-  const [server] = relayedServers()
-    .filter(server =>
-      // As a URL, so that it is spelled the way the request's is.
-      url.startsWith(new URL(server).href.replace(/\/+$/, '') + '/'),
-    )
-    .sort((a, b) => b.length - a.length);
-  return server ?? new URL(url).origin;
+  return serverOf(input)?.isRelayed ?? false;
 }
 
 /**
  * Starts trying out a server, which may come to replace the one in use.
- * Requests to it are relayed meanwhile if it is behind a login page, or if its
- * origin is relayed already. Those to the server in use go on as before. `end`
+ * Requests to it are relayed meanwhile if it is behind a login page, or if it
+ * is relayed already. Those to the server in use go on as before. `end`
  * is to be called when the try is over, with whether the server is the one in
  * use now. Tries may overlap.
  */
@@ -75,17 +75,22 @@ export function tryRelayedServer(
   url: string | null,
   isBehindLoginPage: boolean,
 ) {
+  const isAlreadyRelayed = [savedServer, ...trials.map(trial => trial.server)]
+    .filter(server => server?.isRelayed)
+    .some(server => server && url && normalize(server.url) === normalize(url));
   const trial = {
-    relayedServer:
-      url !== null && (isBehindLoginPage || isRelayed(url)) ? url : null,
+    server:
+      url === null
+        ? null
+        : { url, isRelayed: isBehindLoginPage || isAlreadyRelayed },
   };
   trials.push(trial);
   return {
-    relayedServer: trial.relayedServer,
+    relayedServer: trial.server?.isRelayed ? trial.server.url : null,
     end(isNowTheServer: boolean) {
       trials.splice(trials.indexOf(trial), 1);
       if (isNowTheServer) {
-        savedServer = trial.relayedServer;
+        savedServer = trial.server;
       }
     },
   };
@@ -117,7 +122,7 @@ async function toRelayedRequest(
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   return {
     id,
-    serverUrl: serverOf(request.url),
+    serverUrl: serverOf(request)?.url ?? new URL(request.url).origin,
     url: request.url,
     method: request.method,
     headers: Object.fromEntries(request.headers),

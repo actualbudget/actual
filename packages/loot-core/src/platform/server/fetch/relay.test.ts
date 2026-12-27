@@ -31,15 +31,39 @@ describe('fetch relay', () => {
     vi.restoreAllMocks();
   });
 
-  it('relays only the chosen origin', () => {
-    expect(isRelayed('https://budget.example.org/sync')).toBe(false);
+  it('relays only the chosen server', () => {
+    expect(isRelayed('https://example.org/budget/sync')).toBe(false);
 
-    setRelayedServer('https://budget.example.org/budget/');
+    setRelayedServer('https://example.org/budget/');
 
-    expect(isRelayed('https://budget.example.org/sync')).toBe(true);
-    expect(isRelayed(new URL('https://budget.example.org/info'))).toBe(true);
-    expect(isRelayed('https://other.example.org/sync')).toBe(false);
+    expect(isRelayed('https://example.org/budget/sync')).toBe(true);
+    expect(isRelayed(new URL('https://example.org/budget/info'))).toBe(true);
+    expect(isRelayed('https://example.org/budget-2/sync')).toBe(false);
+    expect(isRelayed('https://other.example.org/budget/sync')).toBe(false);
     expect(isRelayed('/relative')).toBe(false);
+  });
+
+  it('does not relay to a server because another on its origin is', () => {
+    setRelayedServer('https://example.org:443');
+
+    const trial = tryRelayedServer('https://example.org/open', false);
+    expect(isRelayed('https://example.org/open/info')).toBe(false);
+    expect(isRelayed('https://example.org/info')).toBe(true);
+    expect(trial.relayedServer).toBe(null);
+
+    trial.end(true);
+    expect(isRelayed('https://example.org/open/info')).toBe(false);
+    expect(isRelayed('https://example.org/info')).toBe(false);
+  });
+
+  it('keeps relaying to the server in use when it is set again', () => {
+    setRelayedServer('https://example.org/budget');
+
+    const trial = tryRelayedServer('https://example.org/budget', false);
+    expect(trial.relayedServer).toBe('https://example.org/budget');
+    trial.end(true);
+
+    expect(isRelayed('https://example.org/budget/info')).toBe(true);
   });
 
   it('hands the request to the client and returns its reply', async () => {

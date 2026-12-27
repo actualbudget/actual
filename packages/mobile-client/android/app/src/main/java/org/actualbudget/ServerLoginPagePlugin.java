@@ -161,9 +161,7 @@ public class ServerLoginPagePlugin extends Plugin {
                     connection.setDoOutput(true);
                     connection.setFixedLengthStreamingMode(bytes.length);
                 }
-                // Right before anything is sent: a connection that is not open
-                // yet cannot be stopped.
-                cancellable.start(connection);
+                cancellable.connect(connection);
                 if (bytes != null) {
                     try (OutputStream out = connection.getOutputStream()) {
                         out.write(bytes);
@@ -228,19 +226,26 @@ public class ServerLoginPagePlugin extends Plugin {
     private static class CancellableRequest {
 
         private HttpURLConnection connection;
-        private boolean isCancelled = false;
+        private volatile boolean isCancelled = false;
 
-        synchronized void start(HttpURLConnection connection) throws IOException {
+        // A connection that is not open yet cannot be stopped, so "cancel"
+        // waits for that. The request itself is only sent after.
+        synchronized void connect(HttpURLConnection connection) throws IOException {
+            if (!isCancelled) {
+                connection.connect();
+            }
             if (isCancelled) {
                 throw new IOException("The request was cancelled");
             }
             this.connection = connection;
         }
 
-        synchronized void cancel() {
+        void cancel() {
             isCancelled = true;
-            if (connection != null) {
-                connection.disconnect();
+            synchronized (this) {
+                if (connection != null) {
+                    connection.disconnect();
+                }
             }
         }
     }

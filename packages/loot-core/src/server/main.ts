@@ -291,7 +291,7 @@ export async function initApp(
   }
   setServer(url);
   // An older version of the app changes the server without clearing the relay.
-  setRelayedServer(url && relayedUrl === url ? url : null);
+  setRelayedServer(url ?? null, relayedUrl === url);
 
   connection.init(socketName, app.handlers);
 
