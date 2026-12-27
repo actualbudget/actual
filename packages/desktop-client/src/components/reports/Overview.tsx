@@ -3,7 +3,6 @@ import { Dialog, DialogTrigger } from 'react-aria-components';
 import { ErrorBoundary } from 'react-error-boundary';
 import ReactGridLayout from 'react-grid-layout';
 import type { Layout } from 'react-grid-layout';
-import { useHotkeys } from 'react-hotkeys-hook';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -31,6 +30,7 @@ import {
   useDashboardPageWidgets,
 } from '#hooks/useDashboardPages';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 import { useNavigate } from '#hooks/useNavigate';
 import { useReports } from '#hooks/useReports';
 import { useResizeObserver } from '#hooks/useResizeObserver';
@@ -232,7 +232,7 @@ export function Overview({ dashboard }: OverviewProps) {
   };
 
   // Close import notifications when doing "undo" operation
-  useHotkeys(
+  useLayoutHotkeys(
     'ctrl+z, cmd+z, meta+z',
     closeNotifications,
     {

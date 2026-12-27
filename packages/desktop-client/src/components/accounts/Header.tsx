@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Dialog, DialogTrigger } from 'react-aria-components';
-import { useHotkeys } from 'react-hotkeys-hook';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -44,6 +43,7 @@ import type { SavedFilter } from '#components/filters/SavedFilterMenuButton';
 import { NotesButton } from '#components/NotesButton';
 import { SelectedTransactionsButton } from '#components/transactions/SelectedTransactionsButton';
 import { useDateFormat } from '#hooks/useDateFormat';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 import { useLocale } from '#hooks/useLocale';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
@@ -223,7 +223,7 @@ export function AccountHeader({
 
   const graphRef = useRef<HTMLDivElement>(null);
 
-  useHotkeys(
+  useLayoutHotkeys(
     'ctrl+f, cmd+f, meta+f',
     e => {
       if (searchInput.current) {
@@ -243,17 +243,16 @@ export function AccountHeader({
     },
     [searchInput],
   );
-  useHotkeys(
+  useLayoutHotkeys(
     't',
     () => onAddTransaction(),
     {
       preventDefault: true,
-      useKey: true,
       scopes: ['app'],
     },
     [onAddTransaction],
   );
-  useHotkeys(
+  useLayoutHotkeys(
     'ctrl+i, cmd+i, meta+i',
     () => onImport(),
     {
@@ -261,7 +260,7 @@ export function AccountHeader({
     },
     [onImport],
   );
-  useHotkeys(
+  useLayoutHotkeys(
     'ctrl+b, cmd+b, meta+b',
     () => onSync(),
     {
