@@ -44,6 +44,30 @@ export type ImportTransactionsOpts = {
   payeeNameNormalization?: PayeeNameNormalization;
 };
 
+export type BankSyncArgs = {
+  accountId?: APIAccountEntity['id'];
+  accountIds?: Array<APIAccountEntity['id']>;
+  perAccount?: boolean;
+};
+
+// An error returned in a per-account result. Bank sync errors carry
+// `category` and `code`; other failures carry only a message.
+export type BankSyncAccountError = {
+  accountId: APIAccountEntity['id'];
+  message: string;
+  category?: string;
+  code?: string;
+};
+
+export type BankSyncAccountResult = SyncResponse & {
+  accountId: APIAccountEntity['id'];
+  errors: BankSyncAccountError[];
+};
+
+export type BankSyncPerAccountResponse = SyncResponse & {
+  accounts: BankSyncAccountResult[];
+};
+
 export type ApiHandlers = {
   'api/batch-budget-start': () => Promise<void>;
 
@@ -182,9 +206,12 @@ export type ApiHandlers = {
 
   'api/sync': () => Promise<void>;
 
-  'api/bank-sync': (arg?: {
-    accountId: APIAccountEntity['id'];
-  }) => Promise<SyncResponse>;
+  'api/bank-sync': {
+    (
+      arg: BankSyncArgs & { perAccount: true },
+    ): Promise<BankSyncPerAccountResponse>;
+    (arg?: BankSyncArgs): Promise<SyncResponse>;
+  };
 
   'api/accounts-get': () => Promise<APIAccountEntity[]>;
 

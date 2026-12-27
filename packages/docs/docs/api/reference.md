@@ -1108,11 +1108,11 @@ Synchronizes the locally cached budget files with the server's copy.
 
 #### `runBankSync`
 
-<Method name="runBankSync" args={[{ name: 'args?', properties: [{ name: 'accountId', type: 'string' }] }]} returns="Promise<{ newTransactions: string[]; matchedTransactions: string[]; updatedAccounts: string[] }>" />
+<Method name="runBankSync" args={[{ name: 'args?', properties: [{ name: 'accountId', type: 'string' }, { name: 'accountIds', type: 'string[]' }, { name: 'perAccount', type: 'boolean' }] }]} returns="Promise<{ newTransactions: string[]; matchedTransactions: string[]; updatedAccounts: string[]; accounts?: BankSyncAccountResult[] }>" />
 
 Run the 3rd party (GoCardless, SimpleFIN) bank sync operation. This will download the transactions and insert them into the ledger.
 
-Omit the argument to sync every linked account. If you pass the argument, include `accountId`.
+Omit the argument to sync every linked account. Pass `accountId` to sync one account, or `accountIds` to sync a set of accounts (not both). Ids of closed, deleted or unlinked accounts in `accountIds` are skipped, and an empty list syncs nothing. SimpleFIN accounts in the set are fetched in one request.
 
 Resolves with what the sync reconciled, so a caller can tell an idle sync from one that imported something without querying the ledger:
 
@@ -1125,6 +1125,20 @@ Resolves with what the sync reconciled, so a caller can tell an idle sync from o
 ```
 
 A sync that adds or updates nothing resolves with three empty arrays. Errors still reject, so a resolved promise always means the sync succeeded. When syncing every account, one failing account rejects the whole call, but transactions already imported for the other accounts stay in the ledger and are not reported. After a rejection, check the ledger instead of assuming nothing was imported.
+
+Pass `perAccount: true` to get each account's own result instead. An account error then no longer rejects the call: the result also holds an `accounts` list with one entry for every account synced, in the shape below. It combines with `accountIds`, with `accountId`, or with neither to cover every linked account.
+
+```js
+{
+  accountId: 'id',
+  errors: [{ accountId: 'id', message: '...', category: '...', code: '...' }],
+  newTransactions: ['id', ...],
+  matchedTransactions: ['id', ...],
+  updatedAccounts: ['id', ...]
+}
+```
+
+`category` and `code` are set for errors from the bank sync provider, such as `ACCOUNT_NEEDS_ATTENTION`, and missing for internal errors.
 
 #### `runImport`
 

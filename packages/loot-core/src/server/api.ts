@@ -17,6 +17,13 @@ import {
   updateTransaction,
 } from '#shared/transactions';
 import { integerToAmount } from '#shared/util';
+import type {
+  ApiHandlers,
+  BankSyncAccountError,
+  BankSyncAccountResult,
+  BankSyncArgs,
+  BankSyncPerAccountResponse,
+} from '#types/api-handlers';
 import type { Handlers } from '#types/handlers';
 import type {
   AccountEntity,
@@ -26,7 +33,7 @@ import type {
 } from '#types/models';
 import type { ServerHandlers } from '#types/server-handlers';
 
-import type { SyncResponse } from './accounts/app';
+import type { SyncResponse, SyncResponseWithErrors } from './accounts/app';
 import { addTransactions } from './accounts/sync';
 import {
   automationsToExternal,
@@ -361,7 +368,33 @@ handlers['api/sync'] = async function () {
   }
 };
 
+// Only these fields of a sync error are returned to API callers: the
+// `internal` field some errors carry is a stack trace.
+function toAccountError(error): BankSyncAccountError {
+  return {
+    accountId: error.accountId,
+    message: error.message,
+    ...(error.category != null && { category: error.category }),
+    ...(error.code != null && { code: error.code }),
+  };
+}
+
 handlers['api/bank-sync'] = async function (args) {
+  if (args?.accountId != null && args?.accountIds != null) {
+    throw new Error('Pass accountId or accountIds, not both');
+  }
+  if (
+    args?.accountIds != null &&
+    (!Array.isArray(args.accountIds) ||
+      args.accountIds.some(id => typeof id !== 'string'))
+  ) {
+    throw new Error('accountIds must be an array of account ids');
+  }
+  const perAccount = args?.perAccount === true;
+  if (perAccount || args?.accountIds != null) {
+    return bankSyncAccounts(args);
+  }
+
   const batchSync = args?.accountId == null;
   const allErrors = [];
   // `accounts-bank-sync` and `simplefin-batch-sync` already reconcile each
@@ -422,7 +455,101 @@ handlers['api/bank-sync'] = async function (args) {
   }
 
   return { newTransactions, matchedTransactions, updatedAccounts };
-};
+} as ApiHandlers['api/bank-sync'];
+
+// `api/bank-sync` with `accountIds` or `perAccount`: syncs a chosen set of
+// accounts and, with `perAccount`, resolves with one result per account
+// instead of throwing on the first account error.
+async function bankSyncAccounts({
+  accountId,
+  accountIds,
+  perAccount = false,
+}: BankSyncArgs): Promise<SyncResponse | BankSyncPerAccountResponse> {
+  const totals: SyncResponse = {
+    newTransactions: [],
+    matchedTransactions: [],
+    updatedAccounts: [],
+  };
+  const allErrors = [];
+  const results = new Map<string, BankSyncAccountResult>();
+  // `id` is the account a result belongs to; null for the merged result of a
+  // several-account call, which only counts toward the totals.
+  const record = (id: string | null, res: SyncResponseWithErrors) => {
+    const errors = res.errors.filter(e => e != null);
+    allErrors.push(...errors);
+    for (const t of res.newTransactions) totals.newTransactions.push(t);
+    for (const t of res.matchedTransactions) totals.matchedTransactions.push(t);
+    for (const a of res.updatedAccounts) totals.updatedAccounts.push(a);
+    if (id == null) return;
+    // simplefin-batch-sync can return two entries for one account when the
+    // request fails after that account was imported: merge them.
+    const entry = results.get(id) ?? {
+      accountId: id,
+      errors: [],
+      newTransactions: [],
+      matchedTransactions: [],
+      updatedAccounts: [],
+    };
+    for (const error of errors) entry.errors.push(toAccountError(error));
+    for (const t of res.newTransactions) entry.newTransactions.push(t);
+    for (const t of res.matchedTransactions) entry.matchedTransactions.push(t);
+    for (const a of res.updatedAccounts) entry.updatedAccounts.push(a);
+    results.set(id, entry);
+  };
+
+  if (accountId != null) {
+    record(
+      accountId,
+      await handlers['accounts-bank-sync']({ ids: [accountId] }),
+    );
+  } else {
+    // Only open, linked accounts are synced. Filtering here matters: both
+    // sync handlers read an empty `ids` list as "every account", and a
+    // one-account `accounts-bank-sync` call returns the same empty result for
+    // an unlinked account as for a linked one with nothing new.
+    const wanted = accountIds != null ? new Set(accountIds) : null;
+    const accounts = (await handlers['accounts-get']()).filter(
+      a =>
+        (wanted == null || wanted.has(a.id)) &&
+        !a.closed &&
+        !a.tombstone &&
+        a.account_id &&
+        a.bankId,
+    );
+    const simpleFinIds = accounts
+      .filter(a => a.account_sync_source === 'simpleFin')
+      .map(a => a.id);
+    const otherIds = accounts
+      .filter(a => a.account_sync_source !== 'simpleFin')
+      .map(a => a.id);
+
+    if (simpleFinIds.length > 0) {
+      const res = await handlers['simplefin-batch-sync']({ ids: simpleFinIds });
+      for (const entry of res) record(entry.accountId, entry.res);
+    }
+    if (perAccount) {
+      // accounts-bank-sync merges its results, so attribute them by syncing
+      // each account on its own. These providers already make one request per
+      // account, so this adds no provider requests.
+      for (const id of otherIds) {
+        record(id, await handlers['accounts-bank-sync']({ ids: [id] }));
+      }
+    } else if (otherIds.length > 0) {
+      record(null, await handlers['accounts-bank-sync']({ ids: otherIds }));
+    }
+  }
+
+  if (perAccount) {
+    return { ...totals, accounts: [...results.values()] };
+  }
+  if (allErrors.length > 0) {
+    throw withErrorCode(
+      new Error(getBankSyncError(allErrors[0])),
+      allErrors[0].code,
+    );
+  }
+  return totals;
+}
 
 handlers['api/start-import'] = async function ({ budgetName }) {
   // Notify UI to close budget
