@@ -468,6 +468,11 @@ function QueryItem({
         JSON.parse(importJsonText);
       if (
         Array.isArray(conditions) &&
+        conditions.every(
+          condition =>
+            typeof condition?.field === 'string' &&
+            typeof condition.op === 'string',
+        ) &&
         (conditionsOp === 'and' || conditionsOp === 'or') &&
         timeFrame
       ) {
