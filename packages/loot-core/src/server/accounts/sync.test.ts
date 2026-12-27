@@ -1006,6 +1006,69 @@ describe('Account sync', () => {
     ).toBeNull();
   });
 
+  test.each([
+    ['parent before child', false],
+    ['child before parent', true],
+  ])(
+    'same-batch import excludes children once their manual split parent gets an imported_id (%s)',
+    async (_label, reverse) => {
+      const { id } = await prepareDatabase();
+      await seedSplitTransaction(id);
+
+      const parentRow = {
+        date: '2024-04-05',
+        amount: -1800,
+        payee_name: 'Store',
+        imported_id: 'A',
+      };
+      const childAmountRow = {
+        date: '2024-04-07',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      };
+
+      const result = await reconcileTransactions(
+        id,
+        reverse ? [childAmountRow, parentRow] : [parentRow, childAmountRow],
+      );
+
+      expect(result.added).toHaveLength(1);
+      const transactions = await getAllTransactions();
+      expect(transactions.find(t => t.id === 'split-parent').imported_id).toBe(
+        'A',
+      );
+      expect(
+        transactions.find(t => t.id === 'split-child-1').imported_id,
+      ).toBeNull();
+      expect(transactions.find(t => t.imported_id === 'B')).toMatchObject({
+        amount: -900,
+        parent_id: null,
+      });
+    },
+  );
+
+  test('same-batch import without parent imported_id still allows matching a manual split child', async () => {
+    const { id } = await prepareDatabase();
+    await seedSplitTransaction(id);
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-05', amount: -1800, payee_name: 'Store' },
+      {
+        date: '2024-04-07',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'split-child-1').imported_id).toBe(
+      'B',
+    );
+  });
+
   test(
     'given an imported tx with no imported_id, ' +
       'when using fuzzy search V2, existing transaction has an imported_id, matches amount, and is within 7 days of imported tx, ' +

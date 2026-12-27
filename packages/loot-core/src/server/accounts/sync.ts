@@ -861,7 +861,36 @@ export async function matchTransactions(
             .select('value'),
         ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
 
-  const hasMatched = new Set();
+  type FuzzyCandidate = Pick<
+    db.DbViewTransaction,
+    | 'id'
+    | 'is_parent'
+    | 'parent_id'
+    | 'date'
+    | 'imported_id'
+    | 'payee'
+    | 'imported_payee'
+    | 'category'
+    | 'notes'
+    | 'reconciled'
+    | 'cleared'
+    | 'amount'
+  >;
+
+  const hasMatched = new Set<string>();
+  const matchedImportedParentIds = new Set<string>();
+  const isEligibleCandidate = (row: FuzzyCandidate) =>
+    !hasMatched.has(row.id) &&
+    (!row.parent_id || !matchedImportedParentIds.has(row.parent_id));
+  const recordMatch = (
+    match: Pick<db.DbViewTransaction, 'id' | 'is_parent'>,
+    importedId?: string | null,
+  ) => {
+    hasMatched.add(match.id);
+    if (match.is_parent && importedId) {
+      matchedImportedParentIds.add(match.id);
+    }
+  };
 
   const { normalized, payeesToCreate } = isBankSyncAccount
     ? await normalizeBankSyncTransactions(transactions, acctId)
@@ -883,22 +912,7 @@ export async function matchTransactions(
     const trans = await runRules(originalTrans, accountsMap);
 
     let match: db.DbViewTransaction | null = null;
-    let fuzzyDataset:
-      | Pick<
-          db.DbViewTransaction,
-          | 'id'
-          | 'is_parent'
-          | 'date'
-          | 'imported_id'
-          | 'payee'
-          | 'imported_payee'
-          | 'category'
-          | 'notes'
-          | 'reconciled'
-          | 'cleared'
-          | 'amount'
-        >[]
-      | null = null;
+    let fuzzyDataset: FuzzyCandidate[] | null = null;
 
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
@@ -941,23 +955,8 @@ export async function matchTransactions(
           ]
         : [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId];
 
-      fuzzyDataset = await db.all<
-        Pick<
-          db.DbViewTransaction,
-          | 'id'
-          | 'is_parent'
-          | 'date'
-          | 'imported_id'
-          | 'payee'
-          | 'imported_payee'
-          | 'category'
-          | 'notes'
-          | 'reconciled'
-          | 'cleared'
-          | 'amount'
-        >
-      >(
-        `SELECT t.id, t.is_parent, t.date, t.imported_id, t.payee, t.imported_payee, t.category, t.notes, t.reconciled, t.cleared, t.amount
+      fuzzyDataset = await db.all<FuzzyCandidate>(
+        `SELECT t.id, t.is_parent, t.parent_id, t.date, t.imported_id, t.payee, t.imported_payee, t.category, t.notes, t.reconciled, t.cleared, t.amount
         FROM v_transactions t
         LEFT JOIN transactions p ON p.id = t.parent_id
         WHERE
@@ -995,11 +994,11 @@ export async function matchTransactions(
     if (!data.match && data.fuzzyDataset) {
       // Try to find one where the payees match.
       const match = data.fuzzyDataset.find(
-        row => !hasMatched.has(row.id) && data.trans.payee === row.payee,
+        row => isEligibleCandidate(row) && data.trans.payee === row.payee,
       );
 
       if (match) {
-        hasMatched.add(match.id);
+        recordMatch(match, data.trans.imported_id);
         return { ...data, match };
       }
     }
@@ -1012,14 +1011,62 @@ export async function matchTransactions(
   // around the same date with the same amount.
   const transactionsStep3 = transactionsStep2.map(data => {
     if (!data.match && data.fuzzyDataset) {
-      const match = data.fuzzyDataset.find(row => !hasMatched.has(row.id));
+      const match = data.fuzzyDataset.find(isEligibleCandidate);
       if (match) {
-        hasMatched.add(match.id);
+        recordMatch(match, data.trans.imported_id);
         return { ...data, match };
       }
     }
     return data;
   });
+
+  // If a child row matched before its manual split parent received an
+  // imported_id later in the same batch, release and re-match it.
+  while (matchedImportedParentIds.size > 0) {
+    const invalidatedIndices: number[] = [];
+    for (let i = 0; i < transactionsStep3.length; i++) {
+      const data = transactionsStep3[i];
+      if (
+        data.fuzzyDataset &&
+        data.match?.parent_id &&
+        matchedImportedParentIds.has(data.match.parent_id)
+      ) {
+        hasMatched.delete(data.match.id);
+        transactionsStep3[i] = { ...data, match: null };
+        invalidatedIndices.push(i);
+      }
+    }
+
+    if (invalidatedIndices.length === 0) {
+      break;
+    }
+
+    const prevParentCount = matchedImportedParentIds.size;
+    for (const i of invalidatedIndices) {
+      const data = transactionsStep3[i];
+      const match = data.fuzzyDataset.find(
+        row => isEligibleCandidate(row) && data.trans.payee === row.payee,
+      );
+      if (match) {
+        recordMatch(match, data.trans.imported_id);
+        transactionsStep3[i] = { ...data, match };
+      }
+    }
+    for (const i of invalidatedIndices) {
+      const data = transactionsStep3[i];
+      if (!data.match) {
+        const match = data.fuzzyDataset.find(isEligibleCandidate);
+        if (match) {
+          recordMatch(match, data.trans.imported_id);
+          transactionsStep3[i] = { ...data, match };
+        }
+      }
+    }
+
+    if (matchedImportedParentIds.size === prevParentCount) {
+      break;
+    }
+  }
 
   return {
     payeesToCreate,
