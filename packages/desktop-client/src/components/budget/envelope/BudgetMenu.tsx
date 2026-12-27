@@ -113,5 +113,13 @@ export function BudgetMenu({
     onSetSnoozed,
   });
 
-  return <Menu {...props} onMenuSelect={onMenuSelect} items={items} />;
+  return (
+    <Menu
+      // Menu tracks the keyboard selection by index, which shifts with the items
+      key={String(isSnoozed)}
+      {...props}
+      onMenuSelect={onMenuSelect}
+      items={items}
+    />
+  );
 }
