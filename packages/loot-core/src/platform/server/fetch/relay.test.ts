@@ -179,6 +179,16 @@ describe('fetch relay', () => {
     trial.end(false);
   });
 
+  it('recognizes a server whose address is spelled differently', async () => {
+    setRelayedServer('https://EXAMPLE.org:443/actual');
+
+    const response = relayedFetch('https://EXAMPLE.org:443/actual/info', {});
+    const request = await nextRelayedRequest();
+    expect(request.serverUrl).toBe('https://EXAMPLE.org:443/actual');
+    settleRelayedFetch(request.id, null);
+    await expect(response).rejects.toThrow(TypeError);
+  });
+
   it('relays to a server saved after a later try for no server ended', () => {
     const url = 'https://budget.example.org';
     const server = tryRelayedServer(url, true);

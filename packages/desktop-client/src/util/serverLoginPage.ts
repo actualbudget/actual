@@ -54,7 +54,9 @@ export function isServerBehindLoginPage(url: string) {
   // that means the web view's request was turned away, also when the reply is
   // Actual's: that is a login page the user is still signed in to.
   if (Platform.isNativeMobileApp) {
-    return isTrueInTime(requestNeedsBootstrap(url).then(() => true));
+    return isTrueInTime(
+      requestNeedsBootstrap(url).then(response => !isGatewayError(response)),
+    );
   }
   // Not `AbortSignal.timeout`, which iOS 15 lacks.
   const controller = new AbortController();
@@ -93,6 +95,23 @@ function isTrueInTime(check: Promise<boolean>) {
         resolve(result);
       });
   });
+}
+
+// A proxy that cannot reach Actual says so itself, which is not a login page.
+function isGatewayError({ status }: RelayedResponse) {
+  return status >= 500;
+}
+
+// Whether Actual cannot have acted on a request that got this reply, so that
+// it can be made again. Anything but a clear refusal may have come after.
+function canRepeat({ method }: NativeRequest, { status }: RelayedResponse) {
+  return (
+    method === 'GET' ||
+    method === 'HEAD' ||
+    (status >= 300 && status < 400) ||
+    status === 401 ||
+    status === 403
+  );
 }
 
 function request(options: NativeRequest & { id?: string }) {
@@ -150,14 +169,21 @@ async function showLoginPage(serverUrl: string) {
 /**
  * Shows the login page in front of the server, in the native mobile apps, for
  * the user to sign in to. It closes by itself once the server can be reached.
- * Resolves with whether it can.
+ * Resolves with whether it can. The signal keeps a page that has to wait its
+ * turn from being shown.
  */
-export async function signInToServerLoginPage(url: string) {
+export async function signInToServerLoginPage(
+  url: string,
+  signal?: AbortSignal,
+) {
   const serverUrl = withoutTrailingSlash(url);
   // One page shows at a time, and signing in to one server says nothing about
   // another.
   while (signIn && signIn.serverUrl !== serverUrl) {
     await signIn.result.catch(() => false);
+  }
+  if (signal?.aborted) {
+    return false;
   }
   signIn ??= {
     serverUrl,
@@ -169,7 +195,8 @@ export async function signInToServerLoginPage(url: string) {
 }
 
 // When the login page answers instead of Actual, the sign-in has run out: the
-// user is asked to sign in again and the request is made once more.
+// user is asked to sign in again and the request is made once more, if it is
+// certain that it did not get through the first time.
 async function requestPastLoginPage(
   { serverUrl, ...options }: RelayedRequest,
   signal: AbortSignal,
@@ -177,10 +204,12 @@ async function requestPastLoginPage(
   let response = await request(options);
   if (
     !isFromActual(response) &&
+    !isGatewayError(response) &&
     !signal.aborted &&
     !declinedServers.has(withoutTrailingSlash(serverUrl)) &&
-    (await signInToServerLoginPage(serverUrl)) &&
-    !signal.aborted
+    (await signInToServerLoginPage(serverUrl, signal)) &&
+    !signal.aborted &&
+    canRepeat(options, response)
   ) {
     response = await request(options);
   }

@@ -155,12 +155,16 @@ public class ServerLoginPagePlugin extends Plugin {
                     String name = names.next();
                     connection.setRequestProperty(name, headers.getString(name));
                 }
-                cancellable.start(connection);
                 String body = call.getString("body");
-                if (body != null) {
-                    byte[] bytes = Base64.decode(body, Base64.DEFAULT);
+                byte[] bytes = body == null ? null : Base64.decode(body, Base64.DEFAULT);
+                if (bytes != null) {
                     connection.setDoOutput(true);
                     connection.setFixedLengthStreamingMode(bytes.length);
+                }
+                // Right before anything is sent: a connection that is not open
+                // yet cannot be stopped.
+                cancellable.start(connection);
+                if (bytes != null) {
                     try (OutputStream out = connection.getOutputStream()) {
                         out.write(bytes);
                     }

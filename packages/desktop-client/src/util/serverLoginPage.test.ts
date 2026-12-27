@@ -69,6 +69,8 @@ describe('signing in to a login page', () => {
   const serverD = 'https://d.example.org';
   const serverE = 'https://e.example.org';
   const serverF = 'https://f.example.org';
+  const serverG = 'https://g.example.org';
+  const serverH = 'https://h.example.org';
   const fromActual = {
     status: 200,
     headers: { 'Access-Control-Allow-Origin': '*' },
@@ -90,15 +92,15 @@ describe('signing in to a login page', () => {
     relayServerFetches();
     const listeners = Object.fromEntries(vi.mocked(listen).mock.calls);
     return {
-      relay: async (serverUrl: string) =>
+      relay: async (serverUrl: string, method = 'GET', id = '1') =>
         listeners['server-fetch-relay']({
-          id: '1',
+          id,
           serverUrl,
           url: serverUrl + '/sync',
-          method: 'GET',
+          method,
           headers: {},
         }),
-      abort: () => listeners['server-fetch-relay-abort']({ id: '1' }),
+      abort: (id = '1') => listeners['server-fetch-relay-abort']({ id }),
     };
   }
 
@@ -178,5 +180,61 @@ describe('signing in to a login page', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it.each([
+    { status: 302, method: 'POST', isRepeated: true },
+    { status: 401, method: 'POST', isRepeated: true },
+    { status: 200, method: 'POST', isRepeated: false },
+    { status: 200, method: 'GET', isRepeated: true },
+  ])(
+    'after signing in, repeats a $method answered with $status: $isRepeated',
+    async ({ status, method, isRepeated }) => {
+      let isSignedIn = false;
+      plugin.request.mockImplementation(async () =>
+        isSignedIn ? fromActual : { ...fromLoginPage, status },
+      );
+      const { relay } = startRelay();
+
+      const relayed = relay(serverG, method);
+      await vi.waitFor(() => expect(plugin.open).toHaveBeenCalled());
+      isSignedIn = true;
+      closePage();
+      await relayed;
+
+      const attempts = plugin.request.mock.calls.filter(([{ url }]) =>
+        url.endsWith('/sync'),
+      );
+      expect(attempts).toHaveLength(isRepeated ? 2 : 1);
+      expect(send).toHaveBeenLastCalledWith('settle-server-fetch-relay', {
+        id: '1',
+        response: isRepeated ? fromActual : null,
+      });
+    },
+  );
+
+  it('does not take a proxy that cannot reach the server for a login page', async () => {
+    plugin.request.mockResolvedValue({ ...fromLoginPage, status: 502 });
+    const { relay } = startRelay();
+
+    await relay(serverG);
+
+    expect(plugin.open).not.toHaveBeenCalled();
+  });
+
+  it('does not show a page that was waiting for a request aborted since', async () => {
+    plugin.request.mockResolvedValue(fromLoginPage);
+    const { relay, abort } = startRelay();
+
+    const first = signInToServerLoginPage(serverG);
+    await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(1));
+    const waiting = relay(serverH, 'GET', '2');
+    await vi.waitFor(() => expect(plugin.request).toHaveBeenCalled());
+    abort('2');
+    closePage();
+    await first;
+    await waiting;
+
+    expect(plugin.open).toHaveBeenCalledTimes(1);
   });
 });

@@ -56,7 +56,10 @@ export function isRelayed(input: RequestInfo | URL) {
 // Servers can share an origin, each at its own path.
 function serverOf(url: string) {
   const [server] = relayedServers()
-    .filter(server => url.startsWith(server.replace(/\/+$/, '') + '/'))
+    .filter(server =>
+      // As a URL, so that it is spelled the way the request's is.
+      url.startsWith(new URL(server).href.replace(/\/+$/, '') + '/'),
+    )
     .sort((a, b) => b.length - a.length);
   return server ?? new URL(url).origin;
 }

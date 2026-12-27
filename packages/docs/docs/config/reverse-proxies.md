@@ -29,7 +29,7 @@ The mobile apps can sign in to the login page too:
 
 When the sign-in runs out, the login page opens again the next time the app needs your server.
 
-If you also use [OpenID](oauth-auth.md) to sign in to Actual itself, that sign-in opens in your web browser. The browser does not share the app's sign-in, so it may show you the login page once more.
+If you also use [OpenID](oauth-auth.md) to sign in to Actual itself, that sign-in opens in your web browser. The browser does not share the app's sign-in, so it may show you the login page once more. The same goes for the page your bank sends you back to when you link an account. If your login page does not let you carry on to where you were going, let `/openid` and `/enablebanking` skip it, as described below.
 
 :::note
 A few setups do not work this way:
