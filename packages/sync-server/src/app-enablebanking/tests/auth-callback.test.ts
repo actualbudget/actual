@@ -14,7 +14,7 @@ describe('repeated /auth_callback requests', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('exchanges a code once for concurrent requests', async () => {
-    let finish = () => {};
+    let finish!: () => void;
     const createSession = vi
       .spyOn(enableBankingService, 'createSession')
       .mockImplementationOnce(
