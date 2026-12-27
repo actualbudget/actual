@@ -644,6 +644,58 @@ export type ReconcileTransactionsResult = {
   }>;
 };
 
+/**
+ * Finds the split parents that should be marked as cleared because all of
+ * their children will be cleared once the queued updates are applied.
+ *
+ * @param parentIds Split parents whose children the import marks as cleared
+ * @param queuedUpdates The transaction updates the import will apply, in order
+ * @returns The ids of the parents that aren't cleared yet but should be
+ */
+async function getSplitParentsToClear(
+  parentIds: Set<string>,
+  queuedUpdates: Array<{ id: string; cleared?: boolean }>,
+): Promise<string[]> {
+  if (parentIds.size === 0) {
+    return [];
+  }
+
+  // The cleared value each transaction ends up with once the queued updates
+  // are applied in order
+  const queuedCleared = new Map<string, boolean>();
+  for (const update of queuedUpdates) {
+    if ('cleared' in update) {
+      queuedCleared.set(update.id, Boolean(update.cleared));
+    }
+  }
+  const isCleared = (id: string, savedCleared: unknown) =>
+    queuedCleared.get(id) ?? Boolean(savedCleared);
+
+  const parentsToClear: string[] = [];
+  for (const parentId of parentIds) {
+    const parent = await db.first<Pick<db.DbViewTransaction, 'cleared'>>(
+      'SELECT cleared FROM v_transactions WHERE id = ?',
+      [parentId],
+    );
+    if (!parent || isCleared(parentId, parent.cleared)) {
+      continue;
+    }
+
+    const children = await db.all<Pick<db.DbViewTransaction, 'id' | 'cleared'>>(
+      'SELECT id, cleared FROM v_transactions WHERE parent_id = ?',
+      [parentId],
+    );
+    const allChildrenCleared = children.every(child =>
+      isCleared(child.id, child.cleared),
+    );
+
+    if (children.length > 0 && allChildrenCleared) {
+      parentsToClear.push(parentId);
+    }
+  }
+  return parentsToClear;
+}
+
 export async function reconcileTransactions(
   acctId,
   transactions,
@@ -795,39 +847,11 @@ export async function reconcileTransactions(
   // An import can match the children of a split one by one. Once all of a
   // split's children are cleared, mark the parent as cleared too, so the
   // split doesn't show as uncleared.
-  if (parentsOfClearedChildren.size > 0) {
-    // The cleared value each transaction ends up with once the queued
-    // updates are applied in order
-    const queuedCleared = new Map<string, boolean>();
-    for (const update of updated) {
-      if ('cleared' in update) {
-        queuedCleared.set(update.id, Boolean(update.cleared));
-      }
-    }
-
-    for (const parentId of parentsOfClearedChildren) {
-      const parent = await db.first<Pick<db.DbViewTransaction, 'cleared'>>(
-        'SELECT cleared FROM v_transactions WHERE id = ?',
-        [parentId],
-      );
-      if (!parent || (queuedCleared.get(parentId) ?? Boolean(parent.cleared))) {
-        continue;
-      }
-
-      const children = await db.all<
-        Pick<db.DbViewTransaction, 'id' | 'cleared'>
-      >('SELECT id, cleared FROM v_transactions WHERE parent_id = ?', [
-        parentId,
-      ]);
-      const allChildrenCleared = children.every(
-        child => queuedCleared.get(child.id) ?? Boolean(child.cleared),
-      );
-
-      if (children.length > 0 && allChildrenCleared) {
-        updated.push({ id: parentId, cleared: true });
-        queuedCleared.set(parentId, true);
-      }
-    }
+  for (const parentId of await getSplitParentsToClear(
+    parentsOfClearedChildren,
+    updated,
+  )) {
+    updated.push({ id: parentId, cleared: true });
   }
 
   // Maintain the sort order of the server
