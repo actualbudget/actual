@@ -32,10 +32,11 @@ describe('isServerBehindLoginPage', () => {
     );
   });
 
-  it('is false for the server the app itself was loaded from', async () => {
-    globalFetch.mockResolvedValue({ type: 'opaque' });
+  it('is false for a reply from the same origin', async () => {
+    globalFetch.mockResolvedValue({ type: 'basic' });
 
-    expect(await isServerBehindLoginPage(window.location.origin)).toBe(false);
-    expect(globalFetch).not.toHaveBeenCalled();
+    expect(await isServerBehindLoginPage('https://budget.example.org')).toBe(
+      false,
+    );
   });
 });

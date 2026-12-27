@@ -7,8 +7,6 @@ import type {
 import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
-import { isAppOrigin } from './reloadFromServer';
-
 type NativeRequest = Omit<RelayedRequest, 'id'>;
 
 type ServerLoginPagePlugin = {
@@ -37,15 +35,13 @@ function needsBootstrapUrl(serverUrl: string) {
 /**
  * Whether something other than Actual answers at the server's address, which
  * in practice is a login page put in front of the server (Authentik, Authelia,
- * Cloudflare Access, etc.). To be asked after a request to the server failed.
+ * Cloudflare Access, etc.). Only meaningful for a server on another origin,
+ * after a request to it has failed.
  *
  * Actual's server lets any origin read its replies. A login page does not, so
  * its reply (or the redirect to it) fails the request just like an unreachable
  * server does. A `no-cors` request tells the two apart: it succeeds with an
  * unreadable ("opaque") reply whenever anything answers at all.
- *
- * ponytail: the web app is normally cross-origin isolated, which makes the
- * browser block that reply too, so there this is false.
  */
 export function isServerBehindLoginPage(url: string) {
   // The native apps can make the request outside the web view. Any reply to
@@ -61,11 +57,6 @@ export function isServerBehindLoginPage(url: string) {
         setTimeout(() => resolve(false), DETECTION_TIMEOUT_MS),
       ),
     ]);
-  }
-  // The desktop app's requests are not made by a browser, and a page's own
-  // server is not behind a login page the page got past.
-  if (Platform.isElectron || isAppOrigin(url)) {
-    return Promise.resolve(false);
   }
   // Not `AbortSignal.timeout`, which iOS 15 lacks.
   const controller = new AbortController();

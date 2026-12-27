@@ -302,6 +302,19 @@ export function ElectronServerConfig({
   );
 }
 
+function canDetectLoginPage(serverUrl: string) {
+  if (Platform.isNativeMobileApp) {
+    return true;
+  }
+  // The desktop app's requests are not made by a browser, so they fail for
+  // other reasons.
+  return (
+    !Platform.isElectron &&
+    !globalThis.crossOriginIsolated &&
+    !isAppOrigin(serverUrl)
+  );
+}
+
 export function ConfigServer() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -388,7 +401,10 @@ export function ConfigServer() {
         const fingerprint = await getRejectedServerCertificate(httpUrl);
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
-        } else if (await isServerBehindLoginPage(httpUrl)) {
+        } else if (
+          canDetectLoginPage(httpUrl) &&
+          (await isServerBehindLoginPage(httpUrl))
+        ) {
           if (Platform.isNativeMobileApp) {
             // The mobile apps can get past it: the user signs in first.
             setLoading(false);
