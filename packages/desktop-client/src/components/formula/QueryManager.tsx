@@ -15,6 +15,7 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
+import { FIELD_TYPES, getValidOps } from '@actual-app/core/shared/rules';
 import type {
   RuleConditionEntity,
   TimeFrame,
@@ -45,6 +46,32 @@ type QueryConfig = {
   conditionsOp?: 'and' | 'or';
   timeFrame?: TimeFrame;
 };
+
+// Rule validation accepts arbitrary IDs and doesn't check the labels rendered
+// by AppliedFilters. Check those and the contents of lists before importing.
+function hasValidFilterShape(condition: RuleConditionEntity | null) {
+  if (!condition || !getValidOps(condition.field).includes(condition.op)) {
+    return false;
+  }
+
+  const { field, op, value, customName } = condition;
+  if (customName != null && typeof customName !== 'string') {
+    return false;
+  }
+  if (op === 'oneOf' || op === 'notOneOf') {
+    return (
+      Array.isArray(value) && value.every(item => typeof item === 'string')
+    );
+  }
+  if (FIELD_TYPES.get(field) === 'id') {
+    return (
+      typeof value === 'string' ||
+      (value === null && (op === 'is' || op === 'isNot')) ||
+      (value == null && (op === 'onBudget' || op === 'offBudget'))
+    );
+  }
+  return true;
+}
 
 export function normalizeMonthRangeForPicker(start: string, end: string) {
   return [monthUtils.getMonth(start), monthUtils.getMonth(end)] satisfies [
@@ -462,47 +489,47 @@ function QueryItem({
     }
   }
 
-  function handleImport() {
+  function showImportError() {
+    dispatch(
+      addNotification({
+        notification: {
+          type: 'error',
+          message: t('Invalid JSON. Please check your input.'),
+        },
+      }),
+    );
+  }
+
+  async function handleImport() {
     try {
       const { conditions, conditionsOp, timeFrame } =
         JSON.parse(importJsonText);
       if (
-        Array.isArray(conditions) &&
-        conditions.every(
-          condition =>
-            typeof condition?.field === 'string' &&
-            typeof condition.op === 'string',
-        ) &&
-        (conditionsOp === 'and' || conditionsOp === 'or') &&
-        timeFrame
+        !Array.isArray(conditions) ||
+        !conditions.every(hasValidFilterShape) ||
+        (conditionsOp !== 'and' && conditionsOp !== 'or') ||
+        !timeFrame
       ) {
-        const start = normalizeQueryTimeFrameStart(timeFrame.start);
-        const end = normalizeQueryTimeFrameEnd(timeFrame.end);
-
-        filters.onApply({ conditions, conditionsOp, id: null });
-        setStartDate(start);
-        setEndDate(end);
-        sendUpdate(conditions, conditionsOp, start, end, timeFrame.mode);
-        setImportJsonText('');
-      } else {
-        dispatch(
-          addNotification({
-            notification: {
-              type: 'error',
-              message: t('Invalid JSON. Please check your input.'),
-            },
-          }),
-        );
+        return showImportError();
       }
+
+      const { error } = await send('rule-validate', {
+        conditions,
+        actions: [],
+      });
+      if (error) {
+        return showImportError();
+      }
+
+      const start = normalizeQueryTimeFrameStart(timeFrame.start);
+      const end = normalizeQueryTimeFrameEnd(timeFrame.end);
+      filters.onApply({ conditions, conditionsOp, id: null });
+      setStartDate(start);
+      setEndDate(end);
+      sendUpdate(conditions, conditionsOp, start, end, timeFrame.mode);
+      setImportJsonText('');
     } catch {
-      dispatch(
-        addNotification({
-          notification: {
-            type: 'error',
-            message: t('Invalid JSON. Please check your input.'),
-          },
-        }),
-      );
+      showImportError();
     }
   }
 
