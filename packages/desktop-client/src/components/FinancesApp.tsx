@@ -19,6 +19,7 @@ import { useMetaThemeColor } from '#hooks/useMetaThemeColor';
 import { useNavigate } from '#hooks/useNavigate';
 import { useNewsNotification } from '#hooks/useNewsNotification';
 import { ScrollProvider } from '#hooks/useScrollListener';
+import { useTemplateMigration } from '#hooks/useTemplateMigration';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
 
@@ -120,6 +121,7 @@ export function FinancesApp() {
 
   useAutomaticBankSync();
   useNewsNotification();
+  useTemplateMigration();
 
   const init = useEffectEvent(() => {
     // Wait a little bit to make sure the sync button will get the

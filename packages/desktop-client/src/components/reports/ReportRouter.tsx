@@ -35,7 +35,6 @@ function ReportBoundary({ children }: { children: ReactNode }) {
 export function ReportRouter() {
   const balanceForecastReportEnabled = useFeatureFlag('balanceForecastReport');
   const budgetAnalysisReportEnabled = useFeatureFlag('budgetAnalysisReport');
-  const sankeyReportEnabled = useFeatureFlag('sankeyReport');
 
   return (
     <Routes>
@@ -241,26 +240,22 @@ export function ReportRouter() {
           </ReportBoundary>
         }
       />
-      {sankeyReportEnabled && (
-        <>
-          <Route
-            path="/sankey"
-            element={
-              <ReportBoundary>
-                <Sankey />
-              </ReportBoundary>
-            }
-          />
-          <Route
-            path="/sankey/:id"
-            element={
-              <ReportBoundary>
-                <Sankey />
-              </ReportBoundary>
-            }
-          />
-        </>
-      )}
+      <Route
+        path="/sankey"
+        element={
+          <ReportBoundary>
+            <Sankey />
+          </ReportBoundary>
+        }
+      />
+      <Route
+        path="/sankey/:id"
+        element={
+          <ReportBoundary>
+            <Sankey />
+          </ReportBoundary>
+        }
+      />
     </Routes>
   );
 }

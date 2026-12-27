@@ -734,6 +734,7 @@ type MultiAutocompleteProps<T extends AutocompleteItem> =
     type: 'multi';
     onSelect: (ids: NonNullable<T['id']>[], id?: NonNullable<T['id']>) => void;
     value: null | T[] | NonNullable<T['id']>[];
+    missingItemLabel?: string;
     renderMultiItem?: (props: MultiItemProps) => ReactNode;
   };
 
@@ -743,6 +744,7 @@ function MultiAutocomplete<T extends AutocompleteItem>({
   suggestions,
   strict,
   clearOnBlur = true,
+  missingItemLabel,
   renderMultiItem = MultiItem,
   ...props
 }: MultiAutocompleteProps<T>) {
@@ -806,15 +808,18 @@ function MultiAutocomplete<T extends AutocompleteItem>({
           }}
         >
           {selectedItems.map((item, idx) => {
-            item = findItem(strict, suggestions, item);
+            const match = findItem(strict, suggestions, item);
+            const name = match ? getItemName(match) : missingItemLabel;
+            if (name == null) {
+              return null;
+            }
+            const id = selectedItemIds[idx];
             return (
-              item && (
-                <RenderMultiItem
-                  key={getItemId(item) || idx}
-                  name={getItemName(item)}
-                  onRemove={() => onRemoveItem(getItemId(item))}
-                />
-              )
+              <RenderMultiItem
+                key={id || idx}
+                name={name}
+                onRemove={() => onRemoveItem(id)}
+              />
             );
           })}
           <Input

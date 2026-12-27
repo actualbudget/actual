@@ -277,6 +277,9 @@ async function linkSimpleFinAccount({
       account_id: externalAccount.account_id,
       bank: bank.id,
       account_sync_source: 'simpleFin',
+      // The status belongs to the previous link until this link's first sync
+      // finishes. The link dialog uses 'ok' to skip links that are set up.
+      bank_sync_status: null,
     });
   } else {
     id = uuidv4();
@@ -295,16 +298,24 @@ async function linkSimpleFinAccount({
     });
   }
 
-  const syncRes = await bankSync.syncAccount(
-    undefined,
-    undefined,
-    id,
-    externalAccount.account_id,
-    bank.bank_id,
-    startingDate,
-    startingBalance,
-    getPrefs()?.cloudFileId,
-  );
+  let syncRes;
+  try {
+    syncRes = await bankSync.syncAccount(
+      undefined,
+      undefined,
+      id,
+      externalAccount.account_id,
+      bank.bank_id,
+      startingDate,
+      startingBalance,
+      getPrefs()?.cloudFileId,
+    );
+  } catch (err) {
+    // Record the failure like a regular sync does, so the account shows it
+    // and the link dialog offers the link again.
+    await persistBankSyncError(id, err as Error);
+    throw err;
+  }
 
   await handleSyncResponse(syncRes, id);
 
@@ -1223,6 +1234,9 @@ async function enableBankingCompleteAuth({
 
 const enableBankingPollControllers = new Map<string, AbortController>();
 
+// How long we wait for the bank login in total, as the server did before.
+const ENABLEBANKING_POLL_DEADLINE_MS = 5 * 60 * 1000;
+
 async function enableBankingPollAuth({ state }: { state: string }) {
   const userToken = await asyncStorage.getItem('user-token');
 
@@ -1238,16 +1252,48 @@ async function enableBankingPollAuth({ state }: { state: string }) {
   const controller = new AbortController();
   enableBankingPollControllers.set(state, controller);
 
+  const deadline = Date.now() + ENABLEBANKING_POLL_DEADLINE_MS;
+  let isFirstRequest = true;
+
   try {
-    return await post(
-      serverConfig.ENABLEBANKING_SERVER + '/poll-auth',
-      { state },
-      {
-        'X-ACTUAL-TOKEN': userToken,
-      },
-      310000, // slightly longer than server's 5-minute poll timeout
-      controller.signal,
-    );
+    while (Date.now() < deadline) {
+      // A server that predates `shortPoll` holds the first request for up to
+      // 5 minutes, so that one gets the full allowance. Later requests only
+      // get what is left of the deadline.
+      const timeout = isFirstRequest ? 310000 : deadline - Date.now();
+      isFirstRequest = false;
+
+      let result;
+      try {
+        result = await post(
+          serverConfig.ENABLEBANKING_SERVER + '/poll-auth',
+          // Each request stays open for a short wait only, so a reverse proxy
+          // does not close it while the user is still at the bank.
+          { state, shortPoll: true },
+          {
+            'X-ACTUAL-TOKEN': userToken,
+          },
+          timeout,
+          controller.signal,
+        );
+      } catch (err) {
+        // A request cut by its timeout at the deadline means we ran out of time.
+        if (
+          err instanceof PostError &&
+          err.reason === 'network-failure' &&
+          Date.now() >= deadline
+        ) {
+          return { error: 'Polling timed out' };
+        }
+        throw err;
+      }
+
+      if (result?.pending !== true) {
+        return result;
+      }
+    }
+
+    return { error: 'Polling timed out' };
   } finally {
     if (enableBankingPollControllers.get(state) === controller) {
       enableBankingPollControllers.delete(state);

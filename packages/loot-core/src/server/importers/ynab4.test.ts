@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import * as db from '#server/db';
 import { send } from '#server/main-app';
 import { makeChild } from '#shared/transactions';
 
@@ -132,8 +133,8 @@ const entityIdMap = new Map([
 ]);
 
 describe('doImport', () => {
-  it('preserves group notes alongside month and category budget notes', async () => {
-    const data = {
+  function sampleBudget(): YNAB4.YFull {
+    return {
       accounts: [],
       payees: [],
       transactions: [],
@@ -188,10 +189,14 @@ describe('doImport', () => {
           ],
         },
       ],
-    } satisfies YNAB4.YFull;
+    };
+  }
 
-    vi.mocked(send).mockImplementation(async name => {
+  beforeEach(() => {
+    vi.mocked(send).mockImplementation(async (name, args) => {
       switch (name) {
+        case 'api/account-create':
+          return args.account.name;
         case 'api/category-group-create':
           return 'actual-group';
         case 'api/category-create':
@@ -199,14 +204,104 @@ describe('doImport', () => {
         case 'api/categories-get':
           return [{ id: 'income', name: 'Income' }];
         case 'api/accounts-get':
+          return [
+            { id: 'checking', offbudget: false },
+            { id: 'tracking', offbudget: true },
+          ];
         case 'api/payees-get':
           return [];
         default:
           return null;
       }
     });
+  });
 
-    await doImport(data);
+  it('holds deferred income by payment month without changing transaction dates', async () => {
+    await global.emptyDatabase()();
+    const checking = {
+      entityId: 'checking',
+      accountName: 'checking',
+      accountType: 'Checking',
+      entityType: 'account',
+      entityVersion: 'A-1',
+      lastEnteredCheckNumber: 0,
+      lastReconciledBalance: 0,
+      sortableIndex: 0,
+      onBudget: true,
+      hidden: false,
+    };
+    const salary = {
+      entityType: 'transaction',
+      entityVersion: 'A-1',
+      payeeId: 'employer',
+      accepted: true,
+      cleared: 'Cleared',
+      entityId: 'salary',
+      accountId: 'checking',
+      categoryId: 'Category/__DeferredIncome__',
+      date: '2026-12-19',
+      amount: 1000.25,
+    };
+    const immediate = {
+      ...salary,
+      entityId: 'immediate',
+      categoryId: 'Category/__ImmediateIncome__',
+      amount: 50,
+    };
+    const split = {
+      ...salary,
+      entityId: 'split',
+      categoryId: 'Category/__Split__',
+      amount: 80.75,
+      subTransactions: [
+        { ...salary, entityId: 'deferred', amount: 30.75 },
+        { ...immediate, entityId: 'now' },
+        { ...salary, entityId: 'deleted-child', isTombstone: true },
+      ],
+    };
+    await doImport({
+      ...sampleBudget(),
+      accounts: [
+        checking,
+        {
+          ...checking,
+          entityId: 'tracking',
+          accountName: 'tracking',
+          onBudget: false,
+        },
+      ],
+      transactions: [
+        salary,
+        immediate,
+        split,
+        { ...salary, entityId: 'next', date: '2027-01-19' },
+        { ...salary, entityId: 'deleted', isTombstone: true },
+        { ...salary, entityId: 'tracked', accountId: 'tracking' },
+        { ...salary, entityId: 'reversal', date: '2027-02-10', amount: -50 },
+      ],
+    });
+
+    expect(
+      await db.all('SELECT id, buffered FROM zero_budget_months ORDER BY id'),
+    ).toEqual([
+      { id: '2026-12', buffered: 103100 },
+      { id: '2027-01', buffered: 100025 },
+    ]);
+    const imported = vi
+      .mocked(send)
+      .mock.calls.filter(([name]) => name === 'api/transactions-add')
+      .flatMap(([, args]) => args.transactions);
+    expect(imported).toContainEqual(
+      expect.objectContaining({
+        date: salary.date,
+        amount: 100025,
+        category: 'income',
+      }),
+    );
+  });
+
+  it('preserves group notes alongside month and category budget notes', async () => {
+    await doImport(sampleBudget());
 
     expect(
       vi.mocked(send).mock.calls.filter(([name]) => name === 'notes-save'),

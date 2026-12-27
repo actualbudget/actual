@@ -12,6 +12,7 @@ export default defineConfig({
       'src/platform/client/browser-preload/storage-backend.test.ts',
       'src/platform/server/fs/index.test.ts',
       'src/platform/server/fs/fs.web.test.ts',
+      'src/platform/server/asyncStorage/index.test.ts',
     ],
     maxWorkers: 2,
     reporters: process.env.CI

@@ -19,7 +19,7 @@ export async function resolveBuildRun({
   label,
   notFoundHint,
   workflowId = 'build.yml',
-  requiredJobs = [],
+  optional = false,
   timeoutMs = DEFAULT_TIMEOUT_MS,
   sleepMs = DEFAULT_POLL_INTERVAL_MS,
   now = Date.now,
@@ -45,18 +45,17 @@ export async function resolveBuildRun({
     const runs = data.workflow_runs.filter(
       candidate => candidate.head_sha === headSha,
     );
-    const run =
-      runs.find(candidate => candidate.conclusion === 'success') ??
-      (await findRunWithRequiredJobs({
-        github,
-        owner,
-        repo,
-        runs,
-        requiredJobs,
-      }));
+    const run = runs.find(candidate => candidate.conclusion === 'success');
     if (run) {
       log?.(`Found ${label} build run ${run.id} (${run.html_url})`);
       return run;
+    }
+
+    // The workflow is path-filtered, so it may never run for this commit.
+    // Only ask once the run would already exist (see the caller).
+    if (optional && runs.length === 0) {
+      log?.(`No ${workflowId} run for ${label}.`);
+      return undefined;
     }
 
     const unexpectedRun = data.workflow_runs.find(
@@ -112,41 +111,4 @@ function describeWait(run) {
   return run.conclusion
     ? `run ${run.id} completed with conclusion ${run.conclusion}`
     : `run ${run.id} completed without a conclusion`;
-}
-
-// The caller only needs the artifacts from `requiredJobs`, so a run qualifies
-// as soon as those jobs succeed, even while slow unrelated jobs (e.g. the
-// macOS `mobile` build) are still queued or have failed.
-async function findRunWithRequiredJobs({
-  github,
-  owner,
-  repo,
-  runs,
-  requiredJobs,
-}) {
-  if (requiredJobs.length === 0) {
-    return undefined;
-  }
-  for (const run of runs) {
-    // Not started yet: approval is pending.
-    if (run.conclusion === 'action_required') {
-      continue;
-    }
-    const { data } = await github.rest.actions.listJobsForWorkflowRun({
-      owner,
-      repo,
-      run_id: run.id,
-      filter: 'latest',
-      per_page: 100,
-    });
-    const succeeded = new Set(
-      data.jobs
-        .filter(job => job.conclusion === 'success')
-        .map(job => job.name),
-    );
-    if (requiredJobs.every(name => succeeded.has(name))) {
-      return run;
-    }
-  }
-  return undefined;
 }

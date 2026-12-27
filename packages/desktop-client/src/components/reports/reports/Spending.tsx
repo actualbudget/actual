@@ -7,6 +7,7 @@ import { Block } from '@actual-app/components/block';
 import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { ModeButton } from '@actual-app/components/mode-button';
+import { MonthPicker } from '@actual-app/components/month-picker';
 import { Paragraph } from '@actual-app/components/paragraph';
 import { Select } from '@actual-app/components/select';
 import { SpaceBetween } from '@actual-app/components/space-between';
@@ -46,7 +47,7 @@ import { useReport } from '#components/reports/useReport';
 import { fromDateRepr } from '#components/reports/util';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
-import { useLocale } from '#hooks/useLocale';
+import { useLanguage, useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -74,6 +75,7 @@ type SpendingInternalProps = {
 
 function SpendingInternal({ widget }: SpendingInternalProps) {
   const locale = useLocale();
+  const language = useLanguage();
   const dispatch = useDispatch();
   const { t } = useTranslation();
   const format = useFormat();
@@ -93,8 +95,9 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
     widget?.meta?.conditionsOp,
   );
 
-  const emptyIntervals: { name: string; pretty: string }[] = [];
-  const [allIntervals, setAllIntervals] = useState(emptyIntervals);
+  const [monthBounds, setMonthBounds] = useState<
+    { minMonth: string; maxMonth: string } | undefined
+  >(undefined);
 
   const initialReportMode = widget?.meta?.mode ?? 'single-month';
   const [initialCompare, initialCompareTo] = calculateSpendingReportTimeRange(
@@ -127,26 +130,17 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
           ? latestTransactionMonth
           : currentMonth;
 
-      // Make sure the month selects are at least populates with a
-      // year's worth of months. We can undo this when we have fancier
-      // date selects.
+      // Make sure the month pickers cover at least a year's worth of
+      // months, even when the transaction history is shorter.
       const yearAgo = monthUtils.subMonths(latestMonth, 12);
       if (earliestMonth > yearAgo) {
         earliestMonth = yearAgo;
       }
 
-      const allMonths = monthUtils
-        .rangeInclusive(earliestMonth, latestMonth)
-        .map(month => ({
-          name: month,
-          pretty: monthUtils.format(month, 'MMMM yyyy', locale),
-        }))
-        .reverse();
-
-      setAllIntervals(allMonths);
+      setMonthBounds({ minMonth: earliestMonth, maxMonth: latestMonth });
     }
     void run();
-  }, [locale]);
+  }, []);
 
   const getGraphData = useMemo(
     () =>
@@ -227,21 +221,15 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
   const averageRangeLabel = getSpendingAverageRangeLabel(averageRange, t);
   const averageRangeOptions = getSpendingAverageRangeOptions(t);
   const comparisonValue =
-    reportMode === 'single-month'
-      ? compareTo
-      : reportMode === 'average'
-        ? spendingAverageRangeToKey(averageRange)
-        : 'label';
+    reportMode === 'average'
+      ? spendingAverageRangeToKey(averageRange)
+      : 'label';
   const comparisonOptions =
-    reportMode === 'single-month'
-      ? allIntervals.map(({ name, pretty }) => [name, pretty] as const)
-      : reportMode === 'average'
-        ? averageRangeOptions
-        : [['label', t('Budgeted')] as const];
+    reportMode === 'average'
+      ? averageRangeOptions
+      : [['label', t('Budgeted')] as const];
   const onComparisonChange = (value: string) => {
-    if (reportMode === 'single-month') {
-      setCompareTo(value);
-    } else if (reportMode === 'average') {
+    if (reportMode === 'average') {
       setAverageRange(spendingAverageRangeFromKey(value));
     }
   };
@@ -345,26 +333,38 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
               <Text>
                 <Trans>Compare</Trans>
               </Text>
-              <Select
+              <MonthPicker
                 value={compare}
-                onChange={onCompareChange}
-                options={allIntervals.map(
-                  ({ name, pretty }) => [name, pretty] as const,
-                )}
+                minDate={monthBounds?.minMonth}
+                maxDate={monthBounds?.maxMonth}
+                locale={language}
+                labels={{ previous: t('Previous'), next: t('Next') }}
                 style={{ width: 150 }}
-                popoverStyle={{ width: 150 }}
+                onChange={onCompareChange}
               />
               <Text>
                 <Trans>to</Trans>
               </Text>
-              <Select
-                value={comparisonValue}
-                onChange={onComparisonChange}
-                options={comparisonOptions}
-                disabled={reportMode === 'budget'}
-                style={{ width: 150 }}
-                popoverStyle={{ width: 150 }}
-              />
+              {reportMode === 'single-month' ? (
+                <MonthPicker
+                  value={compareTo}
+                  minDate={monthBounds?.minMonth}
+                  maxDate={monthBounds?.maxMonth}
+                  locale={language}
+                  labels={{ previous: t('Previous'), next: t('Next') }}
+                  style={{ width: 150 }}
+                  onChange={setCompareTo}
+                />
+              ) : (
+                <Select
+                  value={comparisonValue}
+                  onChange={onComparisonChange}
+                  options={comparisonOptions}
+                  disabled={reportMode === 'budget'}
+                  style={{ width: 150 }}
+                  popoverStyle={{ width: 150 }}
+                />
+              )}
             </SpaceBetween>
 
             <View

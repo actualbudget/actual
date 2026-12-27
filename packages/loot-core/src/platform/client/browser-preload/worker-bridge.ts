@@ -24,6 +24,16 @@ export type TerminatableWorker = {
   terminate: () => void;
 };
 
+/** The part of a SharedWorker port the bridge needs; fakes stand in for tests. */
+export type SharedPort = {
+  postMessage: (message: unknown) => void;
+  start: () => void;
+  addEventListener: (
+    type: 'message',
+    handler: (event: MessageEvent) => void,
+  ) => void;
+};
+
 /**
  * Asks the backend to let go of its storage before the worker is
  * terminated: the IndexedDB fallback persists its pending write, the OPFS
@@ -70,6 +80,13 @@ export function requestStorageRelease(
   });
 }
 
+function isRestoreSuccess(reply: BridgeMessage) {
+  const result = reply.result as
+    | { error?: unknown; data?: { error?: unknown } | null }
+    | undefined;
+  return !result?.error && !result?.data?.error;
+}
+
 /** The Worker-like surface the connection layer interacts with. */
 export type WorkerLike = {
   onmessage: ((e: MessageEvent) => void) | null;
@@ -90,7 +107,7 @@ export type WorkerLike = {
  * Multiple budgets can be open simultaneously — each has its own leader.
  */
 export class WorkerBridge {
-  _sharedPort: MessagePort;
+  _sharedPort: SharedPort;
   _onmessage: ((e: MessageEvent) => void) | null;
   _listeners: Array<{ type: string; handler: (e: MessageEvent) => void }>;
   _started: boolean;
@@ -106,7 +123,7 @@ export class WorkerBridge {
   localBackendWorker: Worker | null;
   backendWorkerUrl: URL;
 
-  constructor(sharedPort: MessagePort, backendWorkerUrl: URL) {
+  constructor(sharedPort: SharedPort, backendWorkerUrl: URL) {
     this._sharedPort = sharedPort;
     this._onmessage = null;
     this._listeners = [];
@@ -306,7 +323,8 @@ export class WorkerBridge {
     // it has connected, or, during a takeover, until the restored budget is
     // open (the restore reply releases them)
     this._heldRequests = [];
-    const restoresBudget = budgetToRestore !== null;
+    const restoredBudgetId = budgetToRestore;
+    const restoresBudget = restoredBudgetId !== null;
     const releaseHeldRequests = () => {
       if (this.localBackendWorker !== localWorker || !this._heldRequests) {
         return;
@@ -370,10 +388,20 @@ export class WorkerBridge {
           }
         }
       }
+      sharedPort.postMessage({ type: '__from-worker', msg: workerMsg });
       if (workerMsg.id === RESTORE_REQUEST_ID) {
         releaseHeldRequests();
+        if (isRestoreSuccess(workerMsg)) {
+          sharedPort.postMessage({
+            type: '__from-worker',
+            msg: {
+              type: 'push',
+              name: 'backend-reconnected',
+              args: { budgetId: restoredBudgetId },
+            },
+          });
+        }
       }
-      sharedPort.postMessage({ type: '__from-worker', msg: workerMsg });
     };
 
     localWorker.postMessage(initMsg);

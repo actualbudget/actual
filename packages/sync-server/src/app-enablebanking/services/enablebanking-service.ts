@@ -5,6 +5,7 @@ import { fetch } from 'undici';
 import type { RequestInit, Response } from 'undici';
 
 import { BankFactory } from '#app-enablebanking/bank-factory';
+import type { EnableBankingAspsp as BankIdentity } from '#app-enablebanking/banks/bank.interface';
 import {
   EnableBankingError,
   handleEnableBankingError,
@@ -84,7 +85,7 @@ export type BankSyncTransaction = EnableBankingTransaction & {
   booked: boolean;
 };
 
-type BankSyncBalance = {
+export type BankSyncBalance = {
   balanceAmount: { amount: number; currency: string };
   balanceType: string;
   referenceDate?: string;
@@ -327,6 +328,7 @@ export function normalizeBalance(bal: EnableBankingBalance): BankSyncBalance {
 // when the bank also reports a more recent booked balance.
 export function getPreferredBalance(
   balances: BankSyncBalance[],
+  aspsp?: BankIdentity,
 ): BankSyncBalance | undefined {
   const availableBalance = balances.find(b => b.balanceType === 'CLAV');
   if (availableBalance) {
@@ -348,7 +350,7 @@ export function getPreferredBalance(
       );
     });
 
-  return bookedBalances[0] ?? balances[0];
+  return bookedBalances[0] ?? BankFactory(aspsp).getFallbackBalance(balances);
 }
 
 export function normalizeAccount(

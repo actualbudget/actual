@@ -56,6 +56,55 @@ export async function getCategoriesWithTemplateNotes(
   );
 }
 
+export type NoteMigrationCandidate = {
+  id: string;
+  name: string;
+  is_income: 1 | 0;
+  note: string | null;
+};
+
+export async function getNoteMigrationCandidates(
+  categoryIds?: string[],
+  { includeSwitchedBack = false }: { includeSwitchedBack?: boolean } = {},
+): Promise<NoteMigrationCandidate[]> {
+  if (categoryIds?.length === 0) return [];
+  const scopeClause = categoryIds
+    ? `AND c.id IN (${categoryIds.map(() => '?').join(',')})`
+    : '';
+  const switchedBackClause = includeSwitchedBack
+    ? ''
+    : `AND COALESCE(JSON_EXTRACT(c.template_settings, '$.autoMigrate'), 1) <> 0`;
+  return await db.all<NoteMigrationCandidate>(
+    `
+      SELECT c.id AS id, c.name AS name, c.is_income AS is_income, n.note AS note
+      FROM categories c
+             JOIN notes n ON n.id = c.id
+      WHERE c.tombstone = 0
+        AND COALESCE(JSON_EXTRACT(c.template_settings, '$.source'), 'notes') <> 'ui'
+        ${switchedBackClause}
+        ${scopeClause}
+      ORDER BY c.sort_order, c.id
+    `,
+    categoryIds ?? [],
+  );
+}
+
+export async function getAutomationCategoriesWithNotes(): Promise<
+  CategoryWithTemplateNote[]
+> {
+  return await db.all<CategoryWithTemplateNote>(
+    `
+      SELECT c.id AS id, c.name AS name, n.note AS note
+      FROM categories c
+             JOIN notes n ON n.id = c.id
+      WHERE c.tombstone = 0
+        AND n.note IS NOT NULL
+        AND JSON_EXTRACT(c.template_settings, '$.source') = 'ui'
+      ORDER BY c.sort_order, c.id
+    `,
+  );
+}
+
 export async function getActiveSchedules() {
   return await db.all<
     Pick<

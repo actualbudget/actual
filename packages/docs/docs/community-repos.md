@@ -22,6 +22,8 @@ The following are implementations of bank syncing using the Actual API, or conve
 - **ANZ Plus bank PDF to OFX converter** - [PDFtoOFX](https://github.com/spydisec/PDFtoOFX/)
 - **German DKB and Comdirect banks importer** - https://github.com/FridoE/actual-bank-importer
 - **Indian bank statement converter (CSV, Excel, HTML and PDF) to Actual-ready CSV** - https://github.com/emilgeo/india2actual
+- **Bank CSV checker: see which amounts Actual would misread before you import a CSV** - https://github.com/benjibeeptan/bank-csv-checker
+  - _Runs in the browser (nothing is uploaded). Previews what Actual's CSV parser would import row by row, flags long decimals, scientific notation and unclear separators, and copies a cleaned CSV._
 
 ## Other Importers
 
@@ -66,6 +68,8 @@ Actual currently has official support for migrating budgets from YNAB4 and nYNAB
   - _An iOS app for Actual Budget. Connects directly to your self-hosted Actual server and supports syncing (offline supported), transactions, reports, budgets, iOS Shortcuts, and more. Available on the [App Store](https://apps.apple.com/app/actuali/id6764063765)._
 - **Actua** - https://github.com/azimul-kabir/actua
   - _An open-source native Android client for Actual Budget. Supports offline budgeting, sync with a self-hosted Actual server, reports, home-screen widgets, and transaction imports from bank notifications. Available on [Google Play](https://play.google.com/store/apps/details?id=com.azimulkabir.actua)._
+- **Aktual** - https://github.com/jonapoul/aktual
+  - _An unofficial Android and Desktop client for Actual Budget, built with Kotlin Multiplatform. Works offline and syncs with self-hosted Actual servers. Available via [nightly builds on GitHub](https://github.com/jonapoul/aktual/releases/tag/nightly)._
 - **Actual Budget iOS Widget** - https://github.com/TaylorJns/Actual-Budget-iOS-Widget
   - _An iOS widget to display your Actual Budget category balances for the current month. Requires your Actual server to be accessible via HTTPS, and the **Local REST API** community project to be installed._
 - **Actual Bench** - https://github.com/x-rous/actual-bench

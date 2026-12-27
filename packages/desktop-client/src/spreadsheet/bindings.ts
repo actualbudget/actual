@@ -50,6 +50,17 @@ export function accountBalanceUncleared(accountId: AccountEntity['id']) {
   } satisfies Binding<'account', 'balanceUncleared'>;
 }
 
+// Matches the transactions picked up by `lockTransactions`
+export function accountTransactionsToLock(accountId: AccountEntity['id']) {
+  return {
+    name: accountParametrizedField('transactionsToLock')(accountId),
+    query: q('transactions')
+      .filter({ account: accountId, cleared: true, reconciled: false })
+      .options({ splits: 'none' })
+      .calculate({ $count: '*' }),
+  } satisfies Binding<'account', 'transactionsToLock'>;
+}
+
 export function allAccountBalance() {
   return {
     query: q('transactions')

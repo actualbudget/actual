@@ -1,5 +1,9 @@
 import { trustSelfSignedCertificate } from './certificates';
 import { retry as promiseRetry } from './retry';
+import {
+  acceptTrustedServerCertificates,
+  getTrustedCertificatesPath,
+} from './server-certificates';
 
 const BACKEND_IMPORT_MAX_RETRIES = 30;
 
@@ -114,6 +118,8 @@ const isDev = false;
 if (process.env.ACTUAL_SERVER_SELF_SIGNED_CERT) {
   trustSelfSignedCertificate(process.env.ACTUAL_SERVER_SELF_SIGNED_CERT);
 }
+
+acceptTrustedServerCertificates(getTrustedCertificatesPath());
 
 // Start the app
 void lazyLoadBackend(isDev);

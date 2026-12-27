@@ -7,7 +7,7 @@
   flex: 1;
   text-decoration: none;
   margin: 3px;
-  transition-property: color, background-color, filter;
+  transition-property: color, background-color;
   transition-duration: 0.15s;
   display: inline-block;
 }
@@ -22,21 +22,32 @@
 }
 
 .button:not(.primary):is(:hover, :focus) {
-  background: rgba(0, 0, 0, 0.1);
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
-[data-theme='dark'] .button:not(.primary):is(:hover, :focus) {
-  background: hsla(0, 0%, 50%, 0.2);
+
+.primary,
+.primary:hover,
+.primary:focus {
+  color: var(--site-on-button);
+  border: none;
 }
 
 .primary {
-  color: #ffffff;
-  background-color: var(--ifm-link-color);
-  border: none;
+  background-color: var(--site-button);
   padding: 7px 16px;
 }
+
 .primary:hover,
 .primary:focus {
-  color: #ffffff;
-  border: none;
-  filter: brightness(0.8);
+  background-color: var(--site-button-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+
+  .button:active {
+    transform: none;
+  }
 }

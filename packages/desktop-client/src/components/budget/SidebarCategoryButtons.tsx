@@ -19,13 +19,13 @@ export const SidebarCategoryButtons = ({
   dragging,
   goalsShown,
 }: SidebarCategoryButtonsProps) => {
-  const isGoalTemplatesUIEnabled = useFeatureFlag('goalTemplatesUIEnabled');
+  const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
   const notes = useNotes(category.id) || '';
 
   return (
     <>
       <View style={{ flex: 1 }} />
-      {!goalsShown && isGoalTemplatesUIEnabled && (
+      {!goalsShown && isGoalTemplatesEnabled && (
         <View style={{ flexShrink: 0 }}>
           <CategoryAutomationButton
             category={category}
@@ -42,7 +42,7 @@ export const SidebarCategoryButtons = ({
           defaultColor={theme.pageTextLight}
           showPlaceholder={
             !goalsShown &&
-            isGoalTemplatesUIEnabled &&
+            isGoalTemplatesEnabled &&
             (!!category.goal_def?.length || !!category.cleanup_def?.length)
           }
         />

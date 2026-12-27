@@ -10,6 +10,7 @@ export const DEFAULT_DASHBOARD_STATE: NewDashboardWidgetEntity[] = [
     y: 0,
     meta: {
       name: 'Total Income (YTD)',
+      fontSizeMode: 'matched',
       content: JSON.stringify({
         type: 'sum',
         fontSize: 20,
@@ -47,6 +48,7 @@ export const DEFAULT_DASHBOARD_STATE: NewDashboardWidgetEntity[] = [
     y: 0,
     meta: {
       name: 'Total Expenses (YTD)',
+      fontSizeMode: 'matched',
       content: JSON.stringify({
         type: 'sum',
         fontSize: 20,
@@ -84,6 +86,7 @@ export const DEFAULT_DASHBOARD_STATE: NewDashboardWidgetEntity[] = [
     y: 0,
     meta: {
       name: 'Avg Per Month',
+      fontSizeMode: 'matched',
       content: JSON.stringify({
         type: 'avgPerMonth',
         fontSize: 20,
@@ -121,6 +124,7 @@ export const DEFAULT_DASHBOARD_STATE: NewDashboardWidgetEntity[] = [
     y: 0,
     meta: {
       name: 'Avg Per Transaction',
+      fontSizeMode: 'matched',
       content: JSON.stringify({
         type: 'avgPerTransact',
         fontSize: 20,
@@ -233,6 +237,7 @@ export const DEFAULT_DASHBOARD_STATE: NewDashboardWidgetEntity[] = [
     y: 8,
     meta: {
       name: 'Recent Net Worth Change',
+      fontSizeMode: 'matched',
       content: JSON.stringify({
         type: 'sum',
         fontSize: 32,

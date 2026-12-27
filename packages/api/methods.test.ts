@@ -1760,10 +1760,10 @@ describe('API preferences: setPreference', () => {
 
   // apis: setPreference
   test('can set feature flag preferences', async () => {
-    await api.setPreference('flags.newSidebarUI', 'true');
+    await api.setPreference('flags.goalTemplatesEnabled', 'true');
 
     const preferences = await api.getPreferences();
-    expect(preferences['flags.newSidebarUI']).toBe('true');
+    expect(preferences['flags.goalTemplatesEnabled']).toBe('true');
   });
 
   // apis: setPreference

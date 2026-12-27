@@ -183,6 +183,9 @@ export async function exportBuffer() {
     );
 
     meta.resetClock = true;
+    // Keeping a budget on a device is that device's choice. A copy of the
+    // budget, exported or uploaded, starts without it
+    delete meta.isLocalOnly;
     const metaContent = Buffer.from(JSON.stringify(meta), 'utf8');
 
     const entries = {
@@ -267,6 +270,8 @@ export async function importBuffer(fileData, buffer, localId?: string) {
 
   meta = {
     ...meta,
+    // Not taken over from the device the copy was made on
+    isLocalOnly: undefined,
     id,
     cloudFileId: fileData.fileId,
     groupId: fileData.groupId,
@@ -295,7 +300,30 @@ export async function importBuffer(fileData, buffer, localId?: string) {
   return { id: meta.id };
 }
 
-export async function upload() {
+/**
+ * Whether the open budget was chosen to stay on this device, and has. One
+ * that has reached the server since is synced like any other.
+ */
+export function isKeptOnDevice(): boolean {
+  const { isLocalOnly, cloudFileId } = prefs.getPrefs() ?? {};
+  return Boolean(isLocalOnly) && !cloudFileId;
+}
+
+export async function upload({
+  isStartingToSync = false,
+}: {
+  /**
+   * The upload its user asks for of a budget that was kept on this device.
+   * Any other upload of such a budget is refused.
+   */
+  isStartingToSync?: boolean;
+} = {}) {
+  // Not put on the server by the way, as loading a backup or importing a
+  // file would. Its user asks for it to start syncing first
+  if (isKeptOnDevice() && !isStartingToSync) {
+    throw FileUploadError('local-only');
+  }
+
   const userToken = await asyncStorage.getItem('user-token');
   if (!userToken) {
     throw FileUploadError('unauthorized');

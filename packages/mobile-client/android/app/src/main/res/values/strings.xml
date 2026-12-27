@@ -4,4 +4,7 @@
     <string name="title_activity_main">Actual</string>
     <string name="package_name">org.actualbudget</string>
     <string name="custom_url_scheme">org.actualbudget</string>
+    <string name="shortcut_transaction">Add Transaction</string>
+    <string name="shortcut_accounts">Accounts</string>
+    <string name="shortcut_reports">Reports</string>
 </resources>

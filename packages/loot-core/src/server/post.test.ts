@@ -42,6 +42,15 @@ describe('postBinary', () => {
     });
   });
 
+  it('leaves connection reuse to Electron for desktop sync', async () => {
+    mockedFetch.mockResolvedValue(new Response('ok'));
+
+    await postBinary('https://test.env/sync/sync', new Uint8Array([1]), {});
+
+    const options = mockedFetch.mock.calls[0][1];
+    expect(new Headers(options?.headers).has('Connection')).toBe(false);
+  });
+
   it('preserves the underlying fetch error as cause on network failure', async () => {
     const underlying = new TypeError('fetch failed');
     mockedFetch.mockRejectedValue(underlying);

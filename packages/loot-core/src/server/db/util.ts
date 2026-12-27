@@ -7,7 +7,7 @@ export async function incrFetch<T>(
     fetchAll: true,
   ) => T[] | Promise<T[]>,
   terms: string[],
-  compare: (id: string) => string,
+  field: string,
   makeQuery: (where: string) => string,
   params: SqlParam[] = [],
 ): Promise<T[]> {
@@ -21,8 +21,9 @@ export async function incrFetch<T>(
       .slice(i, i + pageCount)
       .filter(id => !fetchedIds.has(id));
     if (slice.length > 0) {
-      const filter = slice.map(id => compare(id)).join(' OR ');
-      const query = makeQuery('(' + filter + ')');
+      // A flat IN list, not a chain of ORs: SQLite recurses once per OR and
+      // overflows the stack in Safari.
+      const query = makeQuery(whereIn(slice, field));
 
       const rows = await runQuery(query, params, true);
       fetchedIds = new Set([...fetchedIds, ...slice]);

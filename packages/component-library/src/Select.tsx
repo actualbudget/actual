@@ -30,6 +30,11 @@ function isValueOption<Value>(
 
 type SelectProps<Value> = {
   id?: string;
+  /**
+   * Ids of what names the select. On its own the select is named by the
+   * option it stands at; to keep that in its name, list its own id too.
+   */
+  'aria-labelledby'?: string;
   bare?: boolean;
   options: Array<readonly [Value, string] | SelectHeading | typeof Menu.line>;
   value: Value;
@@ -59,6 +64,7 @@ type SelectProps<Value> = {
  */
 export function Select<const Value = string>({
   id,
+  'aria-labelledby': ariaLabelledBy,
   bare,
   options,
   value,
@@ -82,6 +88,7 @@ export function Select<const Value = string>({
       <Button
         ref={triggerRef}
         id={id}
+        aria-labelledby={ariaLabelledBy}
         variant={bare ? 'bare' : 'normal'}
         isDisabled={disabled}
         onPress={() => {

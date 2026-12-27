@@ -21,7 +21,7 @@ type BreakpointsPx = {
 // Provide the same breakpoints in a form usable by CSS media queries
 // {
 //   breakpoint_small: '512px',
-//   breakpoint_medium: '740px',
+//   breakpoint_medium: '730px',
 //   breakpoint_wide: '1100px',
 // }
 export const tokens: BreakpointsPx = Object.entries(
@@ -58,7 +58,7 @@ export const radius: Record<RadiusSize, number> = {
 // denser on desktop and more comfortable on mobile without hooks.
 export type ComponentSize = 'small' | 'medium' | 'large' | 'extra-large';
 
-// Breakpoint groups mirror the view modes in useResponsive:
+// Default breakpoint groups mirror useResponsive unless native portrait forces narrow:
 // narrow <512, small 512-729, medium 730-1099, wide >=1100.
 // `narrow` is the base (no media query); every other group is a
 // `min-width` query at its breakpoint.
@@ -155,6 +155,21 @@ export const componentSizeControl: Record<
 
 type ResponsiveStyleObject = Record<string, unknown>;
 
+export const forceNarrowLayoutAttribute = 'data-force-narrow-layout';
+
+// Keep the narrow base styles in native portrait. :where keeps the selector
+// at the same specificity as the original component styles.
+export function nonNarrowStyles(
+  styles: ResponsiveStyleObject,
+  group: Exclude<BreakpointGroup, 'narrow'> = 'small',
+) {
+  return {
+    [breakpointGroupMediaQueries[group]]: {
+      [`&:where(html:not([${forceNarrowLayoutAttribute}]) *)`]: styles,
+    },
+  };
+}
+
 // Flattens a per-breakpoint-group value table into a single emotion style
 // object: the `narrow` values become the base and each larger group is
 // emitted as a min-width media query — but only when its values actually
@@ -169,7 +184,7 @@ export function sizeResponsiveStyles(
     if (
       JSON.stringify(values[group]) !== JSON.stringify(values[previousGroup])
     ) {
-      styles[breakpointGroupMediaQueries[group]] = values[group];
+      Object.assign(styles, nonNarrowStyles(values[group], group));
     }
     previousGroup = group;
   }
