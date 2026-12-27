@@ -11,7 +11,8 @@ function configureTrustedProxies(
   const previousTrustedProxies = config.get('trustedProxies');
   const previousTrustedAuthProxies = config.get('trustedAuthProxies');
 
-  config.set('trustedProxies', trustedProxies);
+  // Tests intentionally override the default tuple with arbitrary proxy lists.
+  config.set('trustedProxies', trustedProxies as typeof previousTrustedProxies);
   config.set('trustedAuthProxies', trustedAuthProxies);
 
   onTestFinished(() => {
@@ -81,6 +82,59 @@ describe('validateAuthHeader', () => {
     configureTrustedProxies([], ['::/0']);
 
     expect(validateAuthHeader(createRequest('2001:db8::1'))).toBe(true);
+  });
+
+  it('supports IPv4 /0 in both address ranges', () => {
+    configureTrustedProxies([], ['0.0.0.0/0']);
+
+    expect(validateAuthHeader(createRequest('10.0.0.1'))).toBe(true);
+    expect(validateAuthHeader(createRequest('203.0.113.10'))).toBe(true);
+  });
+
+  it('supports IPv6 /0 in both address ranges', () => {
+    configureTrustedProxies([], ['::/0']);
+
+    expect(validateAuthHeader(createRequest('2001:db8::1'))).toBe(true);
+    expect(validateAuthHeader(createRequest('ffff::1'))).toBe(true);
+  });
+
+  it('supports IPv4 subnet masks', () => {
+    configureTrustedProxies([], ['192.168.1.0/255.255.255.0']);
+
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
+    expect(validateAuthHeader(createRequest('192.168.2.10'))).toBe(false);
+  });
+
+  it('rejects non-contiguous IPv4 subnet masks', () => {
+    configureTrustedProxies([], ['192.168.1.0/255.0.255.0']);
+
+    expect(() =>
+      validateAuthHeader(createRequest('192.168.1.10')),
+    ).toThrow();
+  });
+
+  it('matches IPv4-mapped IPv6 candidates against IPv4 proxies', () => {
+    configureTrustedProxies([], ['10.0.0.0/8']);
+
+    expect(validateAuthHeader(createRequest('::ffff:10.0.0.1'))).toBe(true);
+  });
+
+  it('matches IPv4 candidates against IPv4-mapped IPv6 subnets', () => {
+    configureTrustedProxies([], ['::ffff:10.0.0.0/104']);
+
+    expect(validateAuthHeader(createRequest('10.0.0.1'))).toBe(true);
+  });
+
+  it('supports individual IPv4-mapped IPv6 proxy addresses', () => {
+    configureTrustedProxies([], ['::ffff:10.0.0.1']);
+
+    expect(validateAuthHeader(createRequest('10.0.0.1'))).toBe(true);
+  });
+
+  it('does not match native IPv6 candidates against IPv4-mapped IPv6 subnets', () => {
+    configureTrustedProxies([], ['::ffff:10.0.0.0/104']);
+
+    expect(validateAuthHeader(createRequest('2001:db8::1'))).toBe(false);
   });
 
   it('supports the uniquelocal subnet', () => {
