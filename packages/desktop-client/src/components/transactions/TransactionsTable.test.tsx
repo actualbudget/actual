@@ -478,7 +478,7 @@ function expectToBeEditingField(
 }
 
 describe('Transactions', () => {
-  test('preview transactions show schedule name in notes', async () => {
+  test('preview transactions label the schedule name in notes', async () => {
     const scheduleName = 'Monthly rent';
     schedules = [
       {
@@ -517,7 +517,7 @@ describe('Transactions', () => {
 
     await waitFor(() => {
       expect(queryField(container, 'notes', 'div', 0).textContent).toBe(
-        scheduleName,
+        `Schedule: ${scheduleName}`,
       );
     });
   });

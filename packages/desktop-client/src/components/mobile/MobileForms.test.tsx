@@ -4,6 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { InputField } from './MobileForms';
 
+const platform = vi.hoisted(() => ({ isAndroidFirefox: false }));
+
+vi.mock('@actual-app/core/shared/platform', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  get isAndroidFirefox() {
+    return platform.isAndroidFirefox;
+  },
+}));
+
 describe('InputField', () => {
   const showPicker = vi.fn();
 
@@ -14,6 +23,7 @@ describe('InputField', () => {
 
   afterEach(() => {
     showPicker.mockReset();
+    platform.isAndroidFirefox = false;
     Reflect.deleteProperty(HTMLInputElement.prototype, 'showPicker');
   });
 
@@ -40,6 +50,17 @@ describe('InputField', () => {
     await userEvent.click(screen.getByTestId('field'));
 
     expect(showPicker).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves opening the picker to Firefox on Android', async () => {
+    platform.isAndroidFirefox = true;
+    render(
+      <InputField type="date" defaultValue="2026-02-10" data-testid="field" />,
+    );
+
+    await userEvent.click(screen.getByTestId('field'));
+
+    expect(showPicker).not.toHaveBeenCalled();
   });
 
   it('does not open a picker for a text field', async () => {

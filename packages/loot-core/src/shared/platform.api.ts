@@ -8,3 +8,4 @@ export const isNativeMobileApp: boolean = false;
 
 export const isIOSAgent = false;
 export const isAndroid = false;
+export const isAndroidFirefox = false;

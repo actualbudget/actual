@@ -23,3 +23,4 @@ export const isNativeMobileApp: typeof T.isNativeMobileApp = false;
 export const isIOSAgent: typeof T.isIOSAgent = false;
 export const isIOS: typeof T.isIOS = false;
 export const isAndroid: typeof T.isAndroid = false;
+export const isAndroidFirefox: typeof T.isAndroidFirefox = false;

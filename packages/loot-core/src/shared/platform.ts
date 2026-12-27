@@ -39,6 +39,8 @@ export const isIOS = /iP(hone|ad|od)/.test(userAgent);
 
 export const isAndroid = /Android/.test(userAgent);
 
+export const isAndroidFirefox = isAndroid && /Firefox\//.test(userAgent);
+
 // True only for Safari on iOS — Chrome (CriOS), Firefox (FxiOS), Edge (EdgiOS),
 // etc. carry their own tokens and are excluded.
 export const isIOSAgent =

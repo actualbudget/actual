@@ -1,10 +1,10 @@
-import { useHotkeys } from 'react-hotkeys-hook';
 import { useTranslation } from 'react-i18next';
 
 import type { MenuItemObject } from '@actual-app/components/menu';
 import type { TagEntity } from '@actual-app/core/types/models';
 
 import { SelectedItemsButton } from '#components/table';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import {
   useDeleteTagsMutation,
@@ -57,12 +57,16 @@ export function SelectedTagsButton({ onRename }: SelectedTagsButtonProps) {
   const enabled = !!selectedItems.size;
   // Renaming edits a single row, so it is only offered for one selected tag
   const isSingleSelection = selectedItems.size === 1;
-  useHotkeys('r', () => startRename([...selectedItems][0]), {
+  useLayoutHotkeys('r', () => startRename([...selectedItems][0]), {
     enabled: isSingleSelection,
   });
-  useHotkeys('d', () => handleDelete([...selectedItems]), { enabled });
-  useHotkeys('h', () => hideTags({ ids: [...selectedItems] }), { enabled });
-  useHotkeys('u', () => unhideTags({ ids: [...selectedItems] }), { enabled });
+  useLayoutHotkeys('d', () => handleDelete([...selectedItems]), { enabled });
+  useLayoutHotkeys('h', () => hideTags({ ids: [...selectedItems] }), {
+    enabled,
+  });
+  useLayoutHotkeys('u', () => unhideTags({ ids: [...selectedItems] }), {
+    enabled,
+  });
 
   return (
     <SelectedItemsButton<Actions>

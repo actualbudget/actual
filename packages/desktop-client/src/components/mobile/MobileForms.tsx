@@ -13,6 +13,7 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { Toggle } from '@actual-app/components/toggle';
 import { View } from '@actual-app/components/view';
+import * as Platform from '@actual-app/core/shared/platform';
 import { css, cx } from '@emotion/css';
 
 type FieldLabelProps = {
@@ -64,9 +65,13 @@ const nativePickerInputTypes = new Set([
   'datetime-local',
 ]);
 
-// browsers don't reliably open the native picker when the field itself is
-// tapped (chromium only opens it from the indicator, which can be hidden)
+// Chromium only opens the native picker from the indicator, which can be
+// hidden. Firefox for Android opens it on tap, and asking again reopens it
+// after a date is set.
 function showNativePicker(input: HTMLInputElement) {
+  if (Platform.isAndroidFirefox) {
+    return;
+  }
   try {
     input.showPicker();
   } catch {

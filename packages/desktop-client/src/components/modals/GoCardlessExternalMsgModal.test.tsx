@@ -440,4 +440,17 @@ describe('GoCardlessExternalMsgModal - Slow linking', () => {
     expect(screen.queryByText(/first attempt failed/)).not.toBeInTheDocument();
     expect(screen.getByText('Waiting on GoCardless...')).toBeInTheDocument();
   });
+
+  it('offers a real link once the bank link is ready', async () => {
+    await startLinking(({ onLinkReady }) => {
+      onLinkReady('https://bank.example/authorize');
+      return new Promise<never>(() => {
+        // never settles: the user has not finished at the bank yet
+      });
+    });
+
+    expect(
+      screen.getByRole('link', { name: /Account linking not opening/ }),
+    ).toHaveAttribute('href', 'https://bank.example/authorize');
+  });
 });

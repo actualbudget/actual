@@ -204,6 +204,7 @@ export type Modal =
       options: {
         onMoveExternal: (arg: {
           institutionId: string;
+          onLinkReady: (link: string) => void;
         }) => Promise<
           | { error: 'timeout' }
           | { error: 'unknown'; message?: string }

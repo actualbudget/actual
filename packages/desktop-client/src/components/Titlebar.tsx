@@ -1,5 +1,4 @@
 import React from 'react';
-import { useHotkeys } from 'react-hotkeys-hook';
 import { Trans, useTranslation } from 'react-i18next';
 import { Route, Routes, useLocation } from 'react-router';
 
@@ -27,6 +26,7 @@ import { sync } from '#app/appSlice';
 import { TitlebarWarnings } from '#components/warnings/TitlebarWarnings';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSheetValue } from '#hooks/useSheetValue';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -77,7 +77,7 @@ function PrivacyButton({ style }: PrivacyButtonProps) {
 
   const privacyIconStyle = { width: 15, height: 15 };
 
-  useHotkeys(
+  useLayoutHotkeys(
     'shift+ctrl+p, shift+cmd+p, shift+meta+p',
     () => {
       setPrivacyEnabledPref(String(!isPrivacyEnabled));
@@ -181,7 +181,7 @@ function ServerSyncButton({ style, isMobile = false }: ServerSyncButtonProps) {
 
   const onSync = () => dispatch(sync());
 
-  useHotkeys(
+  useLayoutHotkeys(
     'ctrl+s, cmd+s, meta+s',
     onSync,
     {

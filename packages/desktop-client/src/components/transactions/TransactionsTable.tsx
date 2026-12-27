@@ -19,7 +19,6 @@ import type {
 } from 'react';
 import { DragPreview } from 'react-aria';
 import type { DragPreviewRenderer } from 'react-aria';
-import { useHotkeys } from 'react-hotkeys-hook';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -124,6 +123,7 @@ import type {
   OnDragChangeCallback,
   OnDropCallback,
 } from '#hooks/useDragDrop';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { usePrevious } from '#hooks/usePrevious';
@@ -247,7 +247,7 @@ const TransactionHeader = memo(
     const { t } = useTranslation();
     const columnLabels = useTransactionTableColumnLabels();
 
-    useHotkeys(
+    useLayoutHotkeys(
       'ctrl+a, cmd+a, meta+a',
       () => dispatchSelected({ type: 'select-all' }),
       {
@@ -1789,7 +1789,11 @@ const Transaction = memo(function Transaction({
           <NotesCell
             key={columnId}
             note={notes ?? ''}
-            scheduleNote={isPreview ? schedule?.name : null}
+            scheduleNote={
+              isPreview && schedule?.name
+                ? t('Schedule: {{name}}', { name: schedule.name })
+                : null
+            }
             focused={focusedField === 'notes'}
             valueStyle={valueStyle}
             isReadOnly={isPreview}

@@ -23,7 +23,7 @@ function _authorize(
       modal: {
         name: 'gocardless-external-msg',
         options: {
-          onMoveExternal: async ({ institutionId }) => {
+          onMoveExternal: async ({ institutionId, onLinkReady }) => {
             const resp = await send('gocardless-create-web-token', {
               institutionId,
               accessValidForDays: 90,
@@ -35,6 +35,7 @@ function _authorize(
               return { error: 'unknown', message: resp.error_type };
             }
             const { link, requisitionId } = resp;
+            onLinkReady(link);
             window.Actual.openURLInBrowser(link);
 
             return send('gocardless-poll-web-token', {

@@ -156,6 +156,7 @@ export function GoCardlessExternalMsgModal({
   );
 
   const [waiting, setWaiting] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
   const [success, setSuccess] = useState<boolean>(false);
   const [institutionId, setInstitutionId] = useState<string>();
   const [country, setCountry] = useState<string | undefined>(detectedCountry);
@@ -189,8 +190,16 @@ export function GoCardlessExternalMsgModal({
     setLinkingAttempt(attempt);
     setError(null);
     setWaiting('browser');
+    setLink(null);
 
-    const res = await onMoveExternal({ institutionId });
+    const res = await onMoveExternal({
+      institutionId,
+      onLinkReady: newLink => {
+        if (attempt === attemptRef.current) {
+          setLink(newLink);
+        }
+      },
+    });
     if (attempt !== attemptRef.current) {
       return;
     }
@@ -383,18 +392,26 @@ export function GoCardlessExternalMsgModal({
                   <SlowLinkingNotice key={linkingAttempt} />
                 )}
 
+                {/* A plain link once there is one, as Safari on iOS blocks
+                    tabs that are opened from code after the tap */}
                 {waiting === 'browser' && (
-                  <Link
-                    variant="text"
-                    onClick={onJump}
-                    style={{ marginTop: 10 }}
-                  >
-                    (
-                    <Trans>
-                      Account linking not opening in a new tab? Click here
-                    </Trans>
-                    )
-                  </Link>
+                  <View style={{ marginTop: 10 }}>
+                    {link ? (
+                      <Link variant="external" to={link}>
+                        <Trans>
+                          Account linking not opening in a new tab? Click here
+                        </Trans>
+                      </Link>
+                    ) : (
+                      <Link variant="text" onClick={onJump}>
+                        (
+                        <Trans>
+                          Account linking not opening in a new tab? Click here
+                        </Trans>
+                        )
+                      </Link>
+                    )}
+                  </View>
                 )}
               </View>
             ) : success ? (
