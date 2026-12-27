@@ -143,6 +143,43 @@ describe('CalculatorAmountInput', () => {
     expect(input).toHaveValue('12.50');
   });
 
+  it('keeps a pasted negative amount an expense', async () => {
+    const user = userEvent.setup();
+    const onEnter = vi.fn();
+    const { input, press } = setup({}, { negate: true, onEnter });
+    press('123');
+    input.select();
+    await user.paste('-12.5');
+    expect(input).toHaveValue('12.50');
+    expect(screen.getByTestId('amount-sign')).toHaveTextContent('-');
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onEnter).toHaveBeenCalledWith(-12.5);
+  });
+
+  it('keeps a pasted negative amount negative without a separate sign', async () => {
+    const user = userEvent.setup();
+    const onEnter = vi.fn();
+    const { input, press } = setup({}, { onEnter });
+    press('123');
+    input.select();
+    await user.paste('-12.5');
+    expect(input).toHaveValue('-12.50');
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onEnter).toHaveBeenCalledWith(-12.5);
+  });
+
+  it('pastes an arithmetic expression as an expression', async () => {
+    const user = userEvent.setup();
+    const onEnter = vi.fn();
+    const { input, press } = setup({}, { negate: true, onEnter });
+    press('123');
+    input.select();
+    await user.paste('10-15');
+    expect(input).toHaveValue('10-15');
+    fireEvent.click(screen.getByText('Apply'));
+    expect(onEnter).toHaveBeenCalledWith(5);
+  });
+
   it('replaces a selected operand with zero', () => {
     const { input, press } = setup();
     press('123+45');
