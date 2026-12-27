@@ -60,7 +60,7 @@ When you are reimbursed, you can use the same technique from the Returns section
 
 Money you lend to someone, or borrow from them, works like a reimbursement: it leaves or enters your accounts now, and the opposite happens later. You can track it with a category or with an account.
 
-### Track a loan with a category
+### Track a Loan with a Category
 
 Use this for small amounts that are paid back soon.
 
@@ -71,12 +71,15 @@ Use this for small amounts that are paid back soon.
 
 If you lend money without budgeting it first, enable "Rollover overspending" on the category so that the negative balance stays there until you are paid back.
 
-### Track a loan with an off budget account
+### Track a Loan with an Off Budget Account
 
 Use this for larger amounts, or when it takes a long time to pay the money back.
 
 1. Create an [off budget account](../accounts/index.md) for the person, with a starting balance of 0.
-2. Record the money you lend as a transfer from your bank account to this account, and choose the category that pays for it. Record money you borrow as a transfer in the other direction.
-3. Record each repayment as a transfer in the opposite direction.
+2. Record the money you lend as a transfer from your bank account to this account. If you are borrowing, make the transfer in the other direction.
+3. Choose a category for the transfer in your bank account. For money you lend, use the category that pays for it. For money you borrow, use the category you will spend it from, or an income category if you want to budget it yourself.
+4. When some of the money is paid back, add a transfer in the opposite direction. If you are repaid, use the category that paid for the loan. If you are paying back, use the category you budgeted the repayment in.
+
+Add these transfers from your bank account when you can. If you add one from the off budget account, the matching transaction in your bank account has no category, so open your bank account and choose one there.
 
 The balance of the account is what is still owed. A positive balance means the person owes you, and a negative balance means you owe them. Off budget accounts are included in your net worth, so the loan is too.
