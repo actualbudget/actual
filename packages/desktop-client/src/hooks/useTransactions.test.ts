@@ -179,7 +179,7 @@ describe('useTransactions refreshing after a sync event', () => {
     await act(async () => {
       const request = result.current.fetchNextPage();
       releaseReplies();
-      await request;
+      expect(await request).toMatchObject({ isError: true, isFetching: false });
     });
 
     await waitFor(() => expect(result.current.isFetching).toBe(false));
