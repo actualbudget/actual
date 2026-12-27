@@ -260,58 +260,60 @@ function FormulaInner({ widget }: FormulaInnerProps) {
       }
       padding={0}
     >
-      {widget && (
-        <View
-          style={{
-            padding: 20,
-            display: 'flex',
-            justifyContent: 'flex-end',
-            flexDirection: 'row',
-            background: theme.pageBackground,
-          }}
-        >
-          <Button
-            variant="primary"
-            onPress={onSaveWidget}
-            style={{ width: 100 }}
-          >
-            <Trans>Save widget</Trans>
-          </Button>
-        </View>
-      )}
       <View
         style={{
           width: '100%',
-          height: '100%',
+          minHeight: '100%',
           background: theme.pageBackground,
           display: 'flex',
           flexDirection: 'row',
+          alignItems: 'flex-start',
         }}
       >
         <View
           style={{
             flex: 1,
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
           }}
         >
-          <View style={{ padding: 20, paddingBottom: 0 }}>
-            <div
-              style={{
-                fontSize: 13,
-                color: theme.pageTextSubdued,
-                marginBottom: 5,
-              }}
-            >
-              <label htmlFor="formula-show-title">
-                <Trans>Show title:</Trans>
-              </label>
-            </div>
-            <Toggle
-              id="formula-show-title"
-              isOn={showTitle}
-              onToggle={setShowTitle}
-            />
+          <View
+            style={{
+              padding: 20,
+              paddingBottom: 0,
+              flexDirection: 'row',
+              alignItems: 'flex-end',
+              justifyContent: 'space-between',
+            }}
+          >
+            <View>
+              <div
+                style={{
+                  fontSize: 13,
+                  color: theme.pageTextSubdued,
+                  marginBottom: 5,
+                }}
+              >
+                <label htmlFor="formula-show-title">
+                  <Trans>Show title:</Trans>
+                </label>
+              </div>
+              <Toggle
+                id="formula-show-title"
+                isOn={showTitle}
+                onToggle={setShowTitle}
+              />
+            </View>
+            {widget && (
+              <Button
+                variant="primary"
+                onPress={onSaveWidget}
+                style={{ width: 100 }}
+              >
+                <Trans>Save widget</Trans>
+              </Button>
+            )}
           </View>
           <View
             style={{
@@ -353,14 +355,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
               />
             </View>
           </View>
-          <View
-            style={{
-              flex: 1,
-              minHeight: 50,
-              margin: 20,
-              overflow: 'hidden',
-            }}
-          >
+          <View style={{ margin: 20 }}>
             <div
               style={{
                 fontSize: 13,
@@ -379,6 +374,8 @@ function FormulaInner({ widget }: FormulaInnerProps) {
                 categoryBadges={categoryBadges}
                 singleLine={false}
                 showLineNumbers
+                height="auto"
+                minHeight="120px"
               />
             </Suspense>
           </View>
@@ -486,11 +483,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           </View>
         </View>
 
-        <View
-          style={{
-            overflowY: 'auto',
-          }}
-        >
+        <View>
           <QueryManager
             queries={queriesRef.current}
             onQueriesChange={handleQueriesChange}

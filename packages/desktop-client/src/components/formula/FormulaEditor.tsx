@@ -31,6 +31,7 @@ type FormulaEditorProps = {
   onChange: (value: string) => void;
   mode: FormulaMode;
   height?: string;
+  minHeight?: string;
   disabled?: boolean;
   queries?: Record<string, unknown>;
   variables?: Record<string, number | string>;
@@ -65,6 +66,7 @@ export function FormulaEditor({
   onChange,
   mode,
   height = '100%',
+  minHeight,
   disabled = false,
   queries,
   variables,
@@ -333,6 +335,7 @@ export function FormulaEditor({
       <CodeMirror
         value={value}
         height={height}
+        minHeight={minHeight}
         theme={codeMirrorTheme}
         extensions={extensions}
         onChange={onChange}
