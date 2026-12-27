@@ -139,6 +139,9 @@ export class MobileAccountPage {
     await amountInput.waitFor();
     if (amount != null) {
       await amountInput.fill(amount);
+      await reconcileModal
+        .getByRole('button', { name: 'Apply', exact: true })
+        .click();
     }
     await reconcileModal.getByRole('button', { name: 'Reconcile' }).click();
     await this.reconcilingBanner.waitFor();
