@@ -98,7 +98,9 @@ describe('signing in to a login page', () => {
 
   it('shows the page of a second server only after the first one closed', async () => {
     plugin.request.mockImplementation(({ url }) =>
-      Promise.resolve(url.startsWith(serverA) ? fromActual : fromLoginPage),
+      Promise.resolve(
+        new URL(url).origin === serverA ? fromActual : fromLoginPage,
+      ),
     );
 
     const a = signInToServerLoginPage(serverA + '/');
