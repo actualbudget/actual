@@ -654,13 +654,32 @@ describe('goCardlessService', () => {
         ],
         expected: ['internal-0', 'internal-1'],
       },
-      {
-        name: 'keeps purchases with different payment references',
+      ...[
+        ['endToEndId', '1', '2'],
+        ['checkId', '1', '2'],
+        ['remittanceInformationStructured', '1', '2'],
+        ['remittanceInformationStructuredArray', ['1'], ['2']],
+        ['remittanceInformationUnstructuredArray', ['1'], ['2']],
+        [
+          'creditorAccount',
+          { iban: 'DE00111122223333' },
+          { iban: 'DE00999922223333' },
+        ],
+      ].map(([field, first, second]) => ({
+        name: `keeps purchases that differ only in ${field}`,
         booked: [
-          { ...atMidnight('Z'), endToEndId: 'reference-1' },
-          { ...atMidnight('+00:00'), endToEndId: 'reference-2' },
+          { ...atMidnight('Z'), [String(field)]: first },
+          { ...atMidnight('+00:00'), [String(field)]: second },
         ],
         expected: ['internal-0', 'internal-1'],
+      })),
+      {
+        name: 'drops a repeat that lists its fields in another order',
+        booked: [
+          { ...atMidnight('Z'), checkId: '1', endToEndId: '1' },
+          { endToEndId: '1', checkId: '1', ...atMidnight('+00:00') },
+        ],
+        expected: ['internal-0'],
       },
     ])('without a bank id, $name', async ({ booked, expected }) => {
       vi.stubEnv('TZ', 'UTC');

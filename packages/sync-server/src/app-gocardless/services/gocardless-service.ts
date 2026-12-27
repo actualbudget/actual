@@ -115,8 +115,9 @@ export const handleGoCardlessError = (error: unknown): never => {
  * Drops booked transactions the bank returned twice, so the starting balance
  * matches the returned list. Without a transaction id, only copies whose raw
  * timestamps differ are repeats (nth pairs with nth); identical ones may be
- * genuine purchases. Midnight means "no time", so its offset is ignored. `date`
- * is avoided as it can depend on the server time zone.
+ * genuine purchases. Midnight means "no time", so its offset is ignored. Every
+ * other field must match, except the internal id and `date`, which can depend on
+ * the server time zone.
  */
 function dropRepeatedTransactions(
   transactions: NormalizedTransaction[],
@@ -129,21 +130,26 @@ function dropRepeatedTransactions(
       ?.replace(/\+00:00$/, 'Z')
       .replace(/(T00:00:00(\.0+)?)[+-]\d{2}:?\d{2}$/, '$1Z');
 
-  function getKey(t: NormalizedTransaction) {
-    const { amount, currency } = t.transactionAmount;
-    if (t.transactionId) return `${t.transactionId}|${t.date}|${amount}`;
+  const sortFields = (_key: string, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.entries(value).sort()
+      : value;
 
-    const content = JSON.stringify([
-      t.bookingDate,
-      t.valueDate,
-      normalizeOffset(t.bookingDateTime),
-      normalizeOffset(t.valueDateTime),
-      amount,
-      currency,
-      t.payeeName,
-      t.notes,
-      t.endToEndId,
-    ]);
+  function getKey(t: NormalizedTransaction) {
+    if (t.transactionId) {
+      return `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
+    }
+
+    const content = JSON.stringify(
+      {
+        ...t,
+        internalTransactionId: undefined,
+        date: undefined,
+        bookingDateTime: normalizeOffset(t.bookingDateTime),
+        valueDateTime: normalizeOffset(t.valueDateTime),
+      },
+      sortFields,
+    );
     const copyKey = `${t.bookingDateTime}|${t.valueDateTime}|${content}`;
     const copy = (copies.get(copyKey) ?? 0) + 1;
     copies.set(copyKey, copy);
