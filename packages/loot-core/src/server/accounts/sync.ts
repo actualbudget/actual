@@ -877,20 +877,7 @@ export async function matchTransactions(
     | 'amount'
   >;
 
-  const hasMatched = new Set<string>();
-  const matchedImportedParentIds = new Set<string>();
-  const isEligibleCandidate = (row: FuzzyCandidate) =>
-    !hasMatched.has(row.id) &&
-    (!row.parent_id || !matchedImportedParentIds.has(row.parent_id));
-  const recordMatch = (
-    match: Pick<db.DbViewTransaction, 'id' | 'is_parent'>,
-    importedId?: string | null,
-  ) => {
-    hasMatched.add(match.id);
-    if (match.is_parent && importedId) {
-      matchedImportedParentIds.add(match.id);
-    }
-  };
+  const exactMatchedIds = new Set<string>();
 
   const { normalized, payeesToCreate } = isBankSyncAccount
     ? await normalizeBankSyncTransactions(transactions, acctId)
@@ -927,7 +914,7 @@ export async function matchTransactions(
       );
 
       if (match) {
-        hasMatched.add(match.id);
+        exactMatchedIds.add(match.id);
       }
     }
 
@@ -989,83 +976,99 @@ export async function matchTransactions(
   // payee id. We do this in multiple passes so that higher fidelity
   // matching always happens first, i.e. a transaction should match
   // match with low fidelity if a later transaction is going to match
-  // the same one with high fidelity.
-  const transactionsStep2 = transactionsStep1.map(data => {
-    if (!data.match && data.fuzzyDataset) {
-      // Try to find one where the payees match.
-      const match = data.fuzzyDataset.find(
-        row => isEligibleCandidate(row) && data.trans.payee === row.payee,
-      );
+  // the same one with high fidelity. Re-run if a newly matched unlocked
+  // parent invalidates an earlier child match (or if a previously excluded
+  // parent no longer receives an imported_id on re-run), preserving payee
+  // priority.
+  let excludedParentIds = new Set<string>();
+  const seenExcludedStates = new Set<string>(['']);
+  let monotonicOnly = false;
+  let transactionsStep2: typeof transactionsStep1;
+  let transactionsStep3: typeof transactionsStep1;
 
-      if (match) {
-        recordMatch(match, data.trans.imported_id);
-        return { ...data, match };
+  for (;;) {
+    const hasMatched = new Set(exactMatchedIds);
+    const passImportedParentIds = new Set<string>();
+    const isEligibleCandidate = (row: FuzzyCandidate) =>
+      !hasMatched.has(row.id) &&
+      (!row.parent_id ||
+        (!excludedParentIds.has(row.parent_id) &&
+          !passImportedParentIds.has(row.parent_id)));
+    const recordMatch = (match: FuzzyCandidate, importedId?: string | null) => {
+      hasMatched.add(match.id);
+      if (match.is_parent && !match.reconciled && importedId) {
+        passImportedParentIds.add(match.id);
       }
-    }
-    return data;
-  });
+    };
 
-  // The final fuzzy matching pass. This is the lowest fidelity
-  // matching: it just find the first transaction that hasn't been
-  // matched yet. Remember the dataset only contains transactions
-  // around the same date with the same amount.
-  const transactionsStep3 = transactionsStep2.map(data => {
-    if (!data.match && data.fuzzyDataset) {
-      const match = data.fuzzyDataset.find(isEligibleCandidate);
-      if (match) {
-        recordMatch(match, data.trans.imported_id);
-        return { ...data, match };
+    transactionsStep2 = transactionsStep1.map(data => {
+      if (!data.match && data.fuzzyDataset) {
+        // Try to find one where the payees match.
+        const match = data.fuzzyDataset.find(
+          row => isEligibleCandidate(row) && data.trans.payee === row.payee,
+        );
+
+        if (match) {
+          recordMatch(match, data.trans.imported_id);
+          return { ...data, match };
+        }
       }
-    }
-    return data;
-  });
+      return data;
+    });
 
-  // If a child row matched before its manual split parent received an
-  // imported_id later in the same batch, release and re-match it.
-  while (matchedImportedParentIds.size > 0) {
-    const invalidatedIndices: number[] = [];
-    for (let i = 0; i < transactionsStep3.length; i++) {
-      const data = transactionsStep3[i];
-      if (
-        data.fuzzyDataset &&
-        data.match?.parent_id &&
-        matchedImportedParentIds.has(data.match.parent_id)
-      ) {
-        hasMatched.delete(data.match.id);
-        transactionsStep3[i] = { ...data, match: null };
-        invalidatedIndices.push(i);
-      }
-    }
-
-    if (invalidatedIndices.length === 0) {
-      break;
-    }
-
-    const prevParentCount = matchedImportedParentIds.size;
-    for (const i of invalidatedIndices) {
-      const data = transactionsStep3[i];
-      const match = data.fuzzyDataset.find(
-        row => isEligibleCandidate(row) && data.trans.payee === row.payee,
-      );
-      if (match) {
-        recordMatch(match, data.trans.imported_id);
-        transactionsStep3[i] = { ...data, match };
-      }
-    }
-    for (const i of invalidatedIndices) {
-      const data = transactionsStep3[i];
-      if (!data.match) {
+    // The final fuzzy matching pass. This is the lowest fidelity
+    // matching: it just find the first transaction that hasn't been
+    // matched yet. Remember the dataset only contains transactions
+    // around the same date with the same amount.
+    transactionsStep3 = transactionsStep2.map(data => {
+      if (!data.match && data.fuzzyDataset) {
         const match = data.fuzzyDataset.find(isEligibleCandidate);
         if (match) {
           recordMatch(match, data.trans.imported_id);
-          transactionsStep3[i] = { ...data, match };
+          return { ...data, match };
+        }
+      }
+      return data;
+    });
+
+    const hasInvalidatedChild =
+      passImportedParentIds.size > 0 &&
+      transactionsStep3.some(
+        data =>
+          data.fuzzyDataset &&
+          data.match?.parent_id &&
+          passImportedParentIds.has(data.match.parent_id),
+      );
+    let hasStaleExclusion = false;
+    if (!monotonicOnly) {
+      for (const id of excludedParentIds) {
+        if (!passImportedParentIds.has(id)) {
+          hasStaleExclusion = true;
+          break;
         }
       }
     }
-
-    if (matchedImportedParentIds.size === prevParentCount) {
+    if (!hasInvalidatedChild && !hasStaleExclusion) {
       break;
     }
+
+    if (!monotonicOnly) {
+      const nextKey = [...passImportedParentIds].sort().join('\0');
+      if (!seenExcludedStates.has(nextKey) && seenExcludedStates.size < 16) {
+        excludedParentIds = passImportedParentIds;
+        seenExcludedStates.add(nextKey);
+        continue;
+      }
+      if (!hasInvalidatedChild) {
+        break;
+      }
+      monotonicOnly = true;
+    }
+
+    excludedParentIds = new Set([
+      ...excludedParentIds,
+      ...passImportedParentIds,
+    ]);
   }
 
   return {
