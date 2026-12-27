@@ -167,21 +167,7 @@ app.get('/auth_callback', async (req: Request, res: Response) => {
   }
 
   try {
-    const session = await enableBankingService.createSession(code);
-    debug('Callback session created with %d accounts', session.accounts.length);
-    debugSensitive('Callback session created: %s', session.session_id);
-
-    const result = await buildSessionResult(session, extractPsuHeaders(req));
-
-    // Always cache the result so retries within TTL can read it
-    completedAuths.set(state, result);
-    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
-
-    const pending = pendingAuths.get(state);
-    if (pending) {
-      pending.resolve(result);
-      cleanupPendingAuth(state);
-    }
+    await exchangeCodeOnce(code, state, extractPsuHeaders(req));
 
     if (state.endsWith(APP_STATE_SUFFIX)) {
       res.send(MOBILE_APP_RETURN_PAGE_HTML);
@@ -192,6 +178,59 @@ app.get('/auth_callback', async (req: Request, res: Response) => {
       '<html><body><p>Authorization successful. This window will close.</p>' +
         '<script>setTimeout(function(){window.close()},1000)</script></body></html>',
     );
+  } catch {
+    res
+      .status(500)
+      .send(
+        '<html><body><p>Authorization failed. You can close this window and try again.</p></body></html>',
+      );
+  }
+});
+
+// The bank redirect can request the callback more than once. The code is single
+// use, so every request for it shares one exchange. A failed exchange is
+// forgotten, so that reloading the page can try again.
+const codeExchanges = new Map<string, Promise<void>>();
+
+function exchangeCodeOnce(
+  code: string,
+  state: string,
+  psuHeaders: PsuHeaders,
+): Promise<void> {
+  const key = JSON.stringify([state, code]);
+  let exchange = codeExchanges.get(key);
+  if (!exchange) {
+    exchange = exchangeCode(code, state, psuHeaders);
+    codeExchanges.set(key, exchange);
+    exchange.then(
+      () => setTimeout(() => codeExchanges.delete(key), COMPLETED_AUTH_TTL_MS),
+      () => codeExchanges.delete(key),
+    );
+  }
+  return exchange;
+}
+
+async function exchangeCode(
+  code: string,
+  state: string,
+  psuHeaders: PsuHeaders,
+): Promise<void> {
+  try {
+    const session = await enableBankingService.createSession(code);
+    debug('Callback session created with %d accounts', session.accounts.length);
+    debugSensitive('Callback session created: %s', session.session_id);
+
+    const result = await buildSessionResult(session, psuHeaders);
+
+    // Always cache the result so retries within TTL can read it
+    completedAuths.set(state, result);
+    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+
+    const pending = pendingAuths.get(state);
+    if (pending) {
+      pending.resolve(result);
+      cleanupPendingAuth(state);
+    }
   } catch (error) {
     const errorResult = {
       error: error instanceof Error ? error.message : 'unknown error',
@@ -208,13 +247,9 @@ app.get('/auth_callback', async (req: Request, res: Response) => {
 
     debug('Callback authentication failed');
     debugSensitive('Callback authentication failed: %O', error);
-    res
-      .status(500)
-      .send(
-        '<html><body><p>Authorization failed. You can close this window and try again.</p></body></html>',
-      );
+    throw error;
   }
-});
+}
 
 // SECURITY NOTE (intended behaviour - not a vulnerability):
 // Routes below that read bank data with stored credentials only require a
