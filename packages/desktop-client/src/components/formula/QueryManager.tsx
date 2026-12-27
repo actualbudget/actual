@@ -5,7 +5,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { TransitionStartFunction } from 'react';
 import { Dialog, DialogTrigger } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -200,14 +199,9 @@ export type QueryUpdater = (queries: Queries) => Queries;
 type QueryManagerProps = {
   queries: Queries;
   onQueriesChange: (update: QueryUpdater) => void;
-  startImport: TransitionStartFunction;
 };
 
-export function QueryManager({
-  queries,
-  onQueriesChange,
-  startImport,
-}: QueryManagerProps) {
+export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
   const { t } = useTranslation();
   const [newQueryName, setNewQueryName] = useState('');
   const [isAddingQuery, setIsAddingQuery] = useState(false);
@@ -342,7 +336,6 @@ export function QueryManager({
               key={queryName}
               queryName={queryName}
               defaultConfig={config}
-              startImport={startImport}
               onUpdate={newConfig => handleUpdateQuery(queryName, newConfig)}
               onRemove={() => handleRemoveQuery(queryName)}
             />
@@ -356,7 +349,6 @@ export function QueryManager({
 type QueryItemProps = {
   queryName: string;
   defaultConfig: QueryConfig;
-  startImport: TransitionStartFunction;
   onUpdate: (config: QueryConfig) => void;
   onRemove: () => void;
 };
@@ -364,7 +356,6 @@ type QueryItemProps = {
 function QueryItem({
   queryName,
   defaultConfig,
-  startImport,
   onUpdate,
   onRemove,
 }: QueryItemProps) {
@@ -372,17 +363,26 @@ function QueryItem({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
   const [importJsonText, setImportJsonText] = useState('');
+  const [importState, setImportState] = useState<
+    'closed' | 'open' | 'validating'
+  >('closed');
+  const isImporting = importState === 'validating';
   const dispatch = useDispatch<AppDispatch>();
   const pendingImport = useRef<{ config: QueryConfig } | null>(null);
+
+  const onImportOpenChange = useCallback((open: boolean) => {
+    pendingImport.current = null;
+    setImportState(open ? 'open' : 'closed');
+  }, []);
 
   // An import belongs to this query only until it is replaced or removed.
   useLayoutEffect(() => {
     return () => {
       if (pendingImport.current?.config === defaultConfig) {
-        pendingImport.current = null;
+        onImportOpenChange(false);
       }
     };
-  }, [defaultConfig]);
+  }, [defaultConfig, onImportOpenChange]);
 
   // Time range state
   const [initialStartDate, initialEndDate] = resolveQueryTimeFrameDates(
@@ -460,7 +460,6 @@ function QueryItem({
       newEndDate = endDate,
       mode = timeRangeRef.current as TimeFrame['mode'],
     ) => {
-      pendingImport.current = null;
       timeRangeRef.current = mode;
       prevFiltersRef.current = { conditions, conditionsOp };
       onUpdate({
@@ -543,6 +542,7 @@ function QueryItem({
   async function handleImport() {
     const request = { config: defaultConfig };
     pendingImport.current = request;
+    setImportState('validating');
     try {
       const { conditions, conditionsOp, timeFrame } =
         JSON.parse(importJsonText);
@@ -577,6 +577,10 @@ function QueryItem({
     } catch {
       if (pendingImport.current === request) {
         showImportError();
+      }
+    } finally {
+      if (pendingImport.current === request) {
+        onImportOpenChange(false);
       }
     }
   }
@@ -696,15 +700,18 @@ function QueryItem({
             >
               <SvgCopy style={{ width: 13, height: 13 }} />
             </Button>
-            <DialogTrigger>
+            <DialogTrigger
+              isOpen={importState !== 'closed'}
+              onOpenChange={onImportOpenChange}
+            >
               <Button
                 variant="bare"
                 aria-label={t('Import query configuration')}
               >
                 <SvgDownloadThickBottom style={{ width: 13, height: 13 }} />
               </Button>
-              <Popover>
-                <Dialog>
+              <Popover shouldCloseOnInteractOutside={() => !isImporting}>
+                <Dialog aria-busy={isImporting}>
                   <View style={{ padding: 16, minWidth: 400 }}>
                     <Text
                       style={{
@@ -722,10 +729,15 @@ function QueryItem({
                         marginBottom: spacing.sm,
                       }}
                     >
-                      <Trans>Paste the JSON configuration below:</Trans>
+                      {isImporting ? (
+                        <Trans>Import is running...</Trans>
+                      ) : (
+                        <Trans>Paste the JSON configuration below:</Trans>
+                      )}
                     </Text>
                     <textarea
                       value={importJsonText}
+                      readOnly={isImporting}
                       onChange={e => setImportJsonText(e.target.value)}
                       placeholder={JSON.stringify(
                         {
@@ -768,8 +780,8 @@ function QueryItem({
                       </Button>
                       <Button
                         variant="primary"
-                        onPress={() => startImport(handleImport)}
-                        slot="close"
+                        onPress={handleImport}
+                        isPending={isImporting}
                       >
                         <Trans>Import</Trans>
                       </Button>

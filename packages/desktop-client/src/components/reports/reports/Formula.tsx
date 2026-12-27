@@ -1,12 +1,4 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -71,7 +63,6 @@ function FormulaInner({ widget }: FormulaInnerProps) {
 
   const queriesRef = useRef(widget?.meta?.queries || {});
   const [queriesVersion, setQueriesVersion] = useState(0);
-  const [isImporting, startImport] = useTransition();
   const {
     data: { list: categories, grouped: categoryGroups } = {
       list: [],
@@ -253,7 +244,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
         ) : (
           <PageHeader
             title={
-              widget && !isImporting ? (
+              widget ? (
                 <EditablePageHeaderTitle
                   title={title}
                   onSave={onSaveWidgetName}
@@ -280,7 +271,6 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           <Button
             variant="primary"
             onPress={onSaveWidget}
-            isDisabled={isImporting}
             style={{ width: 100 }}
           >
             <Trans>Save widget</Trans>
@@ -502,7 +492,6 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           <QueryManager
             queries={queriesRef.current}
             onQueriesChange={handleQueriesChange}
-            startImport={startImport}
           />
         </View>
       </View>

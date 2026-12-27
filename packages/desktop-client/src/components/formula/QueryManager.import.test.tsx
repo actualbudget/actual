@@ -1,4 +1,3 @@
-import { startTransition } from 'react';
 import type { ComponentProps } from 'react';
 
 import {
@@ -6,7 +5,7 @@ import {
   initServer,
 } from '@actual-app/core/platform/client/connection';
 import { Condition } from '@actual-app/core/server/rules/condition';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { createTestAppStore, TestProviders } from '#mocks';
@@ -72,7 +71,6 @@ function setup(initialQueries: Queries = { travel: {} }) {
     <TestProviders store={store}>
       <QueryManager
         queries={queries}
-        startImport={startTransition}
         onQueriesChange={update => {
           queries = update(queries);
           onQueriesChange(queries);
@@ -147,10 +145,35 @@ it('ignores a pending import when its query is removed and recreated', async () 
   expect(screen.queryByText('bus')).not.toBeInTheDocument();
 });
 
-it('keeps a later date edit to the query being imported', async () => {
+it('keeps the import dialog open until the filters are ready to edit', async () => {
   const finish = delayValidation();
   const { user, importQuery, onQueriesChange } = setup();
   await importQuery(config);
+
+  const dialog = within(screen.getByRole('dialog'));
+  expect(dialog.getByText('Import is running...')).toBeVisible();
+  const submit = dialog.getByRole('button', { name: 'Import' });
+  expect(submit).toHaveFocus();
+  expect(submit).toHaveAttribute('aria-disabled', 'true');
+  expect(dialog.getByRole('textbox')).toHaveAttribute('readonly');
+  expect(onQueriesChange).not.toHaveBeenCalled();
+
+  await finish();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Static' }));
+  expect(onQueriesChange).toHaveBeenLastCalledWith({
+    travel: expect.objectContaining({
+      conditions: config.conditions,
+      conditionsOp: 'or',
+    }),
+  });
+});
+
+it('keeps a later date edit when the user cancels a pending import', async () => {
+  const finish = delayValidation();
+  const { user, importQuery, onQueriesChange } = setup();
+  await importQuery(config);
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
   await user.click(screen.getByRole('button', { name: 'Live' }));
   await finish();
 
