@@ -181,6 +181,49 @@ it('keeps a later date edit when the user cancels a pending import', async () =>
   expect(screen.queryByText('bus')).not.toBeInTheDocument();
 });
 
+async function importWhileAddingFilter() {
+  const finishFilter = delayValidation();
+  const { user, importQuery, onQueriesChange } = setup();
+  await user.click(screen.getByRole('button', { name: 'Filter' }));
+  await user.click(screen.getByText('Cleared'));
+  await user.click(screen.getByRole('button', { name: 'Apply' }));
+  await user.keyboard('{Escape}');
+
+  const finishImport = delayValidation();
+  await importQuery(config);
+  return { user, onQueriesChange, finishFilter, finishImport };
+}
+
+it.each(['before', 'after'])(
+  'keeps the import when a previous filter finishes %s import validation',
+  async order => {
+    const { onQueriesChange, finishFilter, finishImport } =
+      await importWhileAddingFilter();
+    if (order === 'before') {
+      await finishFilter();
+      await finishImport();
+    } else {
+      await finishImport();
+      await finishFilter();
+    }
+
+    expect(onQueriesChange).toHaveBeenCalledExactlyOnceWith({ travel: config });
+    expect(screen.getByText('bus')).toBeVisible();
+  },
+);
+
+it('keeps the earlier filter if the import is cancelled', async () => {
+  const { user, onQueriesChange, finishFilter, finishImport } =
+    await importWhileAddingFilter();
+  await finishFilter();
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  await finishImport();
+
+  expect(onQueriesChange).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('cleared')).toBeVisible();
+  expect(screen.queryByText('bus')).not.toBeInTheDocument();
+});
+
 it('rejects an unknown date mode without changing the query', async () => {
   const { store, importQuery, onQueriesChange } = setup();
   await importQuery({

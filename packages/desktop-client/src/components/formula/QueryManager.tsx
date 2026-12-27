@@ -446,6 +446,7 @@ function QueryItem({
     defaultConfig.conditions,
     defaultConfig.conditionsOp,
   );
+  const [filterEdits, setFilterEdits] = useState(() => new AbortController());
 
   const prevFiltersRef = useRef({
     conditions: filters.conditions,
@@ -483,6 +484,10 @@ function QueryItem({
   );
 
   useEffect(() => {
+    // A previous filter can finish validating behind the import dialog.
+    // Publish it only if the import fails or is cancelled.
+    if (isImporting) return;
+
     const prev = prevFiltersRef.current;
     const conditionsChanged =
       JSON.stringify(prev.conditions) !== JSON.stringify(filters.conditions);
@@ -491,7 +496,7 @@ function QueryItem({
     if (conditionsChanged || conditionsOpChanged) {
       sendUpdate();
     }
-  }, [filters.conditions, filters.conditionsOp, sendUpdate]);
+  }, [filters.conditions, filters.conditionsOp, isImporting, sendUpdate]);
 
   async function handleExport() {
     const config = {
@@ -569,6 +574,9 @@ function QueryItem({
 
       const start = normalizeQueryTimeFrameStart(timeFrame.start);
       const end = normalizeQueryTimeFrameEnd(timeFrame.end);
+      // Discard any outstanding additions to the filters being replaced.
+      filterEdits.abort();
+      setFilterEdits(new AbortController());
       filters.onApply({ conditions, conditionsOp, id: null });
       setStartDate(start);
       setEndDate(end);
@@ -941,7 +949,11 @@ function QueryItem({
           )}
           <FilterButton
             compact={false}
-            onApply={filters.onApply}
+            onApply={condition => {
+              if (!filterEdits.signal.aborted) {
+                filters.onApply(condition);
+              }
+            }}
             hover={false}
           />
         </View>
