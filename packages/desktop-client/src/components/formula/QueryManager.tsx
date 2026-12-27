@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import type { TransitionStartFunction } from 'react';
 import { Dialog, DialogTrigger } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -53,8 +54,7 @@ type QueryConfig = {
   timeFrame?: TimeFrame;
 };
 
-// Rule validation accepts arbitrary IDs and doesn't check the labels rendered
-// by AppliedFilters. Check those and the contents of lists before importing.
+// Rule validation doesn't check all the values rendered by AppliedFilters.
 function hasValidFilterShape(condition: RuleConditionEntity | null) {
   if (!condition || !getValidOps(condition.field).includes(condition.op)) {
     return false;
@@ -64,7 +64,16 @@ function hasValidFilterShape(condition: RuleConditionEntity | null) {
   if (customName != null && typeof customName !== 'string') {
     return false;
   }
-  if (op === 'oneOf' || op === 'notOneOf') {
+  // Value renders any pair of bounds as a range, even on a recurring date.
+  if (field === 'date' && value && typeof value === 'object') {
+    return op === 'isbetween' || !('num1' in value || 'num2' in value);
+  }
+  const isBudgetOp = op === 'onBudget' || op === 'offBudget';
+  if (
+    op === 'oneOf' ||
+    op === 'notOneOf' ||
+    (isBudgetOp && Array.isArray(value))
+  ) {
     return (
       Array.isArray(value) && value.every(item => typeof item === 'string')
     );
@@ -73,7 +82,7 @@ function hasValidFilterShape(condition: RuleConditionEntity | null) {
     return (
       typeof value === 'string' ||
       (value === null && (op === 'is' || op === 'isNot')) ||
-      (value == null && (op === 'onBudget' || op === 'offBudget'))
+      (value == null && isBudgetOp)
     );
   }
   return true;
@@ -191,9 +200,14 @@ export type QueryUpdater = (queries: Queries) => Queries;
 type QueryManagerProps = {
   queries: Queries;
   onQueriesChange: (update: QueryUpdater) => void;
+  startImport: TransitionStartFunction;
 };
 
-export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
+export function QueryManager({
+  queries,
+  onQueriesChange,
+  startImport,
+}: QueryManagerProps) {
   const { t } = useTranslation();
   const [newQueryName, setNewQueryName] = useState('');
   const [isAddingQuery, setIsAddingQuery] = useState(false);
@@ -328,6 +342,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
               key={queryName}
               queryName={queryName}
               defaultConfig={config}
+              startImport={startImport}
               onUpdate={newConfig => handleUpdateQuery(queryName, newConfig)}
               onRemove={() => handleRemoveQuery(queryName)}
             />
@@ -341,6 +356,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
 type QueryItemProps = {
   queryName: string;
   defaultConfig: QueryConfig;
+  startImport: TransitionStartFunction;
   onUpdate: (config: QueryConfig) => void;
   onRemove: () => void;
 };
@@ -348,6 +364,7 @@ type QueryItemProps = {
 function QueryItem({
   queryName,
   defaultConfig,
+  startImport,
   onUpdate,
   onRemove,
 }: QueryItemProps) {
@@ -751,7 +768,7 @@ function QueryItem({
                       </Button>
                       <Button
                         variant="primary"
-                        onPress={handleImport}
+                        onPress={() => startImport(handleImport)}
                         slot="close"
                       >
                         <Trans>Import</Trans>

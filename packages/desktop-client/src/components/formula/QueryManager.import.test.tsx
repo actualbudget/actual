@@ -1,3 +1,4 @@
+import { startTransition } from 'react';
 import type { ComponentProps } from 'react';
 
 import {
@@ -71,6 +72,7 @@ function setup(initialQueries: Queries = { travel: {} }) {
     <TestProviders store={store}>
       <QueryManager
         queries={queries}
+        startImport={startTransition}
         onQueriesChange={update => {
           queries = update(queries);
           onQueriesChange(queries);
@@ -178,12 +180,28 @@ it.each([
   { condition: { op: 'contains', value: 'bus' } },
   { condition: { field: 'notes', op: 'contains', value: { text: 'bus' } } },
   { condition: { field: 'account', op: 'contains', value: { name: 'a' } } },
+  { condition: { field: 'account', op: 'onBudget', value: ['a', null] } },
+  { condition: { field: 'account', op: 'is', value: ['a', 'b'] } },
   { condition: { field: 'payee', op: 'oneOf', value: ['a', { id: 'b' }] } },
   {
     condition: { field: 'notes', op: 'isbetween', value: { num1: 1, num2: 2 } },
   },
   { condition: { field: 'amount', op: 'isbetween', value: { num1: 1 } } },
   { condition: { field: 'date', op: 'is', value: '2017-02-30' } },
+  {
+    condition: {
+      field: 'date',
+      op: 'is',
+      value: { frequency: 'weekly', start: 'invalid' },
+    },
+  },
+  {
+    condition: {
+      field: 'date',
+      op: 'is',
+      value: { frequency: 'weekly', start: '2017-01-01', num1: 1, num2: 2 },
+    },
+  },
   { condition: { field: 'cleared', op: 'is', value: 'false' } },
   { condition: { ...config.conditions[0], customName: { text: 'train' } } },
 ])(
@@ -204,6 +222,23 @@ it.each([
   },
 );
 
+it('round-trips account selections retained by budget filters', async () => {
+  const travel: Queries[string] = {
+    conditions: [
+      { field: 'account', op: 'onBudget', value: ['a', 'b'] },
+      { field: 'account', op: 'offBudget', value: ['c'] },
+    ],
+  };
+  const { user, importQuery, onQueriesChange } = setup({ travel });
+  await user.click(
+    screen.getByRole('button', { name: 'Export query configuration' }),
+  );
+  const exported = JSON.parse(await navigator.clipboard.readText());
+  expect(exported.conditions).toEqual(travel.conditions);
+  await importQuery(exported);
+  expect(onQueriesChange).toHaveBeenCalledExactlyOnceWith({ travel: exported });
+});
+
 it('accepts lists, ranges and filters without a selection', async () => {
   const { onQueriesChange, importQuery } = setup();
   const query = {
@@ -217,6 +252,13 @@ it('accepts lists, ranges and filters without a selection', async () => {
         value: { num1: '2016-12-01', num2: '2016-12-31' },
       },
       { field: 'category', op: 'is', value: null },
+      { field: 'date', op: 'is', value: '2017' },
+      { field: 'date', op: 'is', value: '2017-01' },
+      {
+        field: 'date',
+        op: 'is',
+        value: { frequency: 'weekly', start: '2017-01-01' },
+      },
       { field: 'account', op: 'onBudget' },
       { field: 'cleared', op: 'is', value: false },
     ],
