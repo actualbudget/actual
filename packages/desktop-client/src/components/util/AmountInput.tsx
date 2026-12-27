@@ -107,13 +107,16 @@ export function AmountInput({
       const absValue = Math.abs(exactAmount.current);
       return symbol === '-' ? -absValue : absValue;
     }
-    // Text that starts with a sign is the signed amount itself. Otherwise the
-    // chosen sign applies to the whole sum
-    const typedSign = value.match(/^[\s=]*([-+\u2212])/)?.[1];
+    // Text that starts with a sign, maybe after a currency, is the signed
+    // amount itself. Otherwise the chosen sign applies to the whole sum
+    const typedSign = value.match(/^[^\d(]*?([-+\u2212])/)?.[1];
     const text = typedSign === '+' ? value.replace('+', '') : value;
     const amount = format.fromEdit(text, 0) ?? 0;
+    if (sign) {
+      return sign === '-' ? -Math.abs(amount) : Math.abs(amount);
+    }
     return symbol === '-' && !typedSign ? -amount : amount;
-  }, [symbol, value, format]);
+  }, [sign, symbol, value, format]);
 
   useEffect(() => {
     if (innerRef.current) {

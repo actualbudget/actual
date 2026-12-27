@@ -43,6 +43,9 @@ describe('AmountInput', () => {
     { typed: '-50', negative: -5000, positive: -5000 },
     { typed: '=-50', negative: -5000, positive: -5000 },
     { typed: '\u221250', negative: -5000, positive: -5000 },
+    { typed: 'USD-50', negative: -5000, positive: -5000 },
+    { typed: '\u200E-50', negative: -5000, positive: -5000 },
+    { typed: '\u200E+50', negative: 5000, positive: 5000 },
     { typed: '-50+20', negative: -3000, positive: -3000 },
     { typed: '-(10+5)+3', negative: -1200, positive: -1200 },
     { typed: '+50', negative: 5000, positive: 5000 },
@@ -64,4 +67,19 @@ describe('AmountInput', () => {
     expect(enter('-')).toEqual([[negative]]);
     expect(enter('+')).toEqual([[positive]]);
   });
+
+  it.each(['50', '-50', '50-100', '+50-100'])(
+    'keeps a fixed sign when %s is typed',
+    typed => {
+      const onUpdate = vi.fn();
+      render(<AmountInput value={0} sign="+" onUpdate={onUpdate} />);
+      const input = screen.getByRole('textbox');
+
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: typed } });
+      fireEvent.blur(input);
+
+      expect(onUpdate.mock.calls).toEqual([[5000]]);
+    },
+  );
 });
