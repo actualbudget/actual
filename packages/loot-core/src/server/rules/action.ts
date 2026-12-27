@@ -10,7 +10,12 @@ import {
   CustomFunctionsPlugin,
   customFunctionsTranslations,
 } from '#shared/formulas/customFunctions';
-import { currentDay, format, parseDate } from '#shared/months';
+import {
+  currentDay,
+  format,
+  isValidYearMonthDay,
+  parseDate,
+} from '#shared/months';
 import { FIELD_TYPES } from '#shared/rules';
 import { amountToInteger, integerToAmount } from '#shared/util';
 
@@ -41,6 +46,25 @@ const MONETARY_FORMULA_VARIABLES: ReadonlySet<string> = new Set([
   'balance',
   'parent_amount',
 ]);
+
+// Spreadsheets count dates in days from here
+const SPREADSHEET_DAY_ZERO = '1899-12-30';
+
+function formulaResultToDate(result: unknown): string | null {
+  if (typeof result === 'number') {
+    const date = dateFns.addDays(
+      parseDate(SPREADSHEET_DAY_ZERO),
+      Math.floor(result),
+    );
+    const day = dateFns.isValid(date) ? format(date, 'yyyy-MM-dd') : '';
+    return result >= 1 && isValidYearMonthDay(day) ? day : null;
+  }
+
+  // Joining YEAR() and MONTH() gives months and days without a leading zero
+  const [year, month, day = '1', ...rest] = String(result).trim().split('-');
+  const date = [year, month?.padStart(2, '0'), day.padStart(2, '0')].join('-');
+  return rest.length === 0 && isValidYearMonthDay(date) ? date : null;
+}
 
 export class Action {
   field;
@@ -126,9 +150,9 @@ export class Action {
                 break;
               }
               case 'date': {
-                const parsed = parseDate(String(result));
-                if (parsed && dateFns.isValid(parsed)) {
-                  object[this.field] = format(parsed, 'yyyy-MM-dd');
+                const date = formulaResultToDate(result);
+                if (date) {
+                  object[this.field] = date;
                 } else {
                   const error = `Formula for "${this.field}" must produce a valid date. Got: ${JSON.stringify(result)}`;
                   object._ruleErrors.push(error);

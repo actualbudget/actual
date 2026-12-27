@@ -697,4 +697,52 @@ describe('Formula-based rule actions', () => {
       });
     });
   });
+
+  describe('date results', () => {
+    function setDate(formula: string, notes = '') {
+      const transaction: Partial<TransactionForRules> & {
+        _ruleErrors?: string[];
+      } = { date: '2026-06-25', notes };
+      new Action('set', 'date', null, { formula }).exec(transaction);
+      return transaction;
+    }
+
+    it.each([
+      ['=date', '2026-06-25'],
+      ['=date + 7', '2026-07-02'],
+      ['=EDATE(date, 1)', '2026-07-25'],
+      ['=EOMONTH(date, 0)', '2026-06-30'],
+      ['=IF(DAY(date) >= 21, EOMONTH(date, 0) + 1, date)', '2026-07-01'],
+      ['=DATE(2024, 2, 29)', '2024-02-29'],
+      ['=NOW()', null],
+      ['=TEXT(date + 1, "YYYY-MM-DD")', '2026-06-26'],
+      ['="2026-07"', '2026-07-01'],
+      ['=YEAR(date) & "-" & MONTH(date) & "-5"', '2026-06-05'],
+    ])('sets the date from %s', (formula, expected) => {
+      const { date, _ruleErrors } = setDate(formula);
+
+      expect(_ruleErrors).toEqual([]);
+      if (expected) {
+        expect(date).toBe(expected);
+      } else {
+        expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
+    });
+
+    it.each([
+      ['=MID(notes, 6, 10)', 'Card 15.04.2026'],
+      ['=-5', ''],
+      ['="2026-13-01"', ''],
+      ['="soon"', ''],
+      ['="2026-06-05-1"', ''],
+      ['=""', ''],
+    ])('keeps the date and reports an error for %s', (formula, notes) => {
+      const { date, _ruleErrors } = setDate(formula, notes);
+
+      expect(date).toBe('2026-06-25');
+      expect(_ruleErrors).toEqual([
+        expect.stringContaining('must produce a valid date'),
+      ]);
+    });
+  });
 });
