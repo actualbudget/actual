@@ -1,8 +1,7 @@
 package org.actualbudget;
 
 import android.app.Dialog;
-import android.util.Base64;
-import android.util.Base64OutputStream;
+import android.net.Uri;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.webkit.CookieManager;
@@ -15,7 +14,9 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -24,6 +25,7 @@ import java.net.URL;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -44,6 +46,9 @@ import java.util.concurrent.Executors;
 @CapacitorPlugin(name = "ServerLoginPage")
 public class ServerLoginPagePlugin extends Plugin {
 
+    // In the cache, and where the web app puts the bodies of requests too.
+    private static final String BODIES_FOLDER = "ServerLoginPage";
+
     private static final int CONNECT_TIMEOUT_MS = 30000;
     // Long enough for the slowest requests the app makes, as on iOS.
     private static final int READ_TIMEOUT_MS = 600000;
@@ -56,6 +61,22 @@ public class ServerLoginPagePlugin extends Plugin {
     private final Map<String, CancellableRequest> requests = new ConcurrentHashMap<>();
 
     private Dialog dialog;
+
+    // The web app deletes each file once it is done with it. What is left was
+    // in use when the app was closed.
+    @Override
+    public void load() {
+        File[] leftovers = bodiesFolder().listFiles();
+        if (leftovers != null) {
+            for (File file : leftovers) {
+                file.delete();
+            }
+        }
+    }
+
+    private File bodiesFolder() {
+        return new File(getContext().getCacheDir(), BODIES_FOLDER);
+    }
 
     // Shows the page at "url" and resolves once it has been closed, by the
     // user or by "close". "pageLoaded" is sent each time a page finishes
@@ -134,7 +155,8 @@ public class ServerLoginPagePlugin extends Plugin {
 
     // Makes one request and resolves with its reply as it came: redirects are
     // not followed, since a redirect is how a login page shows itself. Bodies
-    // are base64 in both directions.
+    // are files in both directions and are never held in memory, which a large
+    // budget does not fit in.
     @PluginMethod
     public void request(PluginCall call) {
         String id = call.getString("id");
@@ -144,7 +166,10 @@ public class ServerLoginPagePlugin extends Plugin {
         }
         executor.execute(() -> {
             HttpURLConnection connection = null;
+            File responseBody = new File(bodiesFolder(), UUID.randomUUID().toString());
+            boolean isDone = false;
             try {
+                bodiesFolder().mkdirs();
                 connection = (HttpURLConnection) new URL(call.getString("url")).openConnection();
                 connection.setInstanceFollowRedirects(false);
                 connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -155,34 +180,27 @@ public class ServerLoginPagePlugin extends Plugin {
                     String name = names.next();
                     connection.setRequestProperty(name, headers.getString(name));
                 }
-                String body = call.getString("body");
-                byte[] bytes = body == null ? null : Base64.decode(body, Base64.DEFAULT);
-                if (bytes != null) {
+                String bodyUri = call.getString("bodyUri");
+                File body = bodyUri == null ? null : new File(Uri.parse(bodyUri).getPath());
+                if (body != null) {
                     connection.setDoOutput(true);
-                    connection.setFixedLengthStreamingMode(bytes.length);
+                    connection.setFixedLengthStreamingMode(body.length());
                 }
                 cancellable.connect(connection);
-                if (bytes != null) {
-                    try (OutputStream out = connection.getOutputStream()) {
-                        out.write(bytes);
+                if (body != null) {
+                    try (InputStream in = new FileInputStream(body); OutputStream out = connection.getOutputStream()) {
+                        copy(in, out);
                     }
                 }
 
                 int status = connection.getResponseCode();
-                // Encoded as it is read, so that a large body is not also
-                // held in full as it came.
-                ByteArrayOutputStream responseBody = new ByteArrayOutputStream();
                 try (
-                    OutputStream out = new Base64OutputStream(responseBody, Base64.NO_WRAP);
+                    OutputStream out = new FileOutputStream(responseBody);
                     InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream()
                 ) {
                     // An error reply without a body has no stream at all.
                     if (in != null) {
-                        byte[] buffer = new byte[16384];
-                        int read;
-                        while ((read = in.read(buffer)) != -1) {
-                            out.write(buffer, 0, read);
-                        }
+                        copy(in, out);
                     }
                 }
 
@@ -197,11 +215,15 @@ public class ServerLoginPagePlugin extends Plugin {
                 JSObject response = new JSObject();
                 response.put("status", status);
                 response.put("headers", responseHeaders);
-                response.put("body", responseBody.toString("US-ASCII"));
+                response.put("bodyUri", Uri.fromFile(responseBody).toString());
                 call.resolve(response);
-            } catch (Exception e) {
-                call.reject("The request failed", e);
+                isDone = true;
+            } catch (Exception | OutOfMemoryError e) {
+                call.reject("The request failed", new IOException(e));
             } finally {
+                if (!isDone) {
+                    responseBody.delete();
+                }
                 if (id != null) {
                     requests.remove(id, cancellable);
                 }
@@ -210,6 +232,14 @@ public class ServerLoginPagePlugin extends Plugin {
                 }
             }
         });
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] buffer = new byte[16384];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            out.write(buffer, 0, read);
+        }
     }
 
     // Stops the request made with this "id", which then fails.

@@ -4,8 +4,12 @@ import type {
   RelayedRequest,
   RelayedResponse,
 } from '@actual-app/core/types/server-fetch-relay';
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { v4 as uuidv4 } from 'uuid';
+
+import { toBase64 } from './saveFileInNativeApp';
 
 type NativeRequest = Omit<RelayedRequest, 'id' | 'serverUrl'>;
 
@@ -13,8 +17,13 @@ type ServerLoginPagePlugin = {
   /** Shows the page; resolves once it is closed, by the user or `close`. */
   open(options: { url: string }): Promise<void>;
   close(): Promise<void>;
-  /** One request with the cookies of the sign-in; redirects not followed. */
-  request(options: NativeRequest & { id?: string }): Promise<RelayedResponse>;
+  /**
+   * One request with the cookies of the sign-in; redirects not followed. The
+   * bodies are files, since a large one does not fit through the native bridge.
+   */
+  request(
+    options: Omit<NativeRequest, 'body'> & { id?: string; bodyUri?: string },
+  ): Promise<Omit<RelayedResponse, 'body'> & { bodyUri: string }>;
   /** Stops the request made with this id, if it is still going. */
   cancel(options: { id: string }): Promise<void>;
   addListener(
@@ -29,6 +38,10 @@ const ServerLoginPage =
 
 // How long finding out whether a login page is in the way may hold things up.
 const DETECTION_TIMEOUT_MS = 10_000;
+
+// In the app's cache. The native side empties it when the app starts.
+const BODIES_FOLDER = 'ServerLoginPage';
+const BODY_CHUNK_SIZE = 1024 * 1024;
 
 function withoutTrailingSlash(url: string) {
   return url.replace(/\/+$/, '');
@@ -114,12 +127,68 @@ function canRepeat({ method }: NativeRequest, { status }: RelayedResponse) {
   );
 }
 
-function request(options: NativeRequest & { id?: string }) {
-  return ServerLoginPage.request({
-    ...options,
-    // The login page may tie the session to the browser that signed in.
-    headers: { ...options.headers, 'User-Agent': navigator.userAgent },
+async function writeBody(path: string, body: ArrayBuffer) {
+  const directory = Directory.Cache;
+  const chunkAt = (offset: number) =>
+    toBase64(new Uint8Array(body.slice(offset, offset + BODY_CHUNK_SIZE)));
+
+  const { uri } = await Filesystem.writeFile({
+    path,
+    directory,
+    data: await chunkAt(0),
+    recursive: true,
   });
+  for (
+    let offset = BODY_CHUNK_SIZE;
+    offset < body.byteLength;
+    offset += BODY_CHUNK_SIZE
+  ) {
+    await Filesystem.appendFile({
+      path,
+      directory,
+      data: await chunkAt(offset),
+    });
+  }
+  return uri;
+}
+
+async function readBody(uri: string) {
+  try {
+    const response = await fetch(Capacitor.convertFileSrc(uri));
+    if (!response.ok) {
+      throw new Error('The reply could not be read');
+    }
+    return await response.arrayBuffer();
+  } finally {
+    void Filesystem.deleteFile({ path: uri }).catch(() => undefined);
+  }
+}
+
+async function request(
+  { body, ...options }: NativeRequest & { id?: string },
+  signal?: AbortSignal,
+): Promise<RelayedResponse> {
+  const path = `${BODIES_FOLDER}/${uuidv4()}`;
+  try {
+    const bodyUri = body?.byteLength ? await writeBody(path, body) : undefined;
+    // There is nothing to cancel natively until the request has been made.
+    if (signal?.aborted) {
+      throw new Error('The request was aborted');
+    }
+    const { bodyUri: replyUri, ...reply } = await ServerLoginPage.request({
+      ...options,
+      bodyUri,
+      // The login page may tie the session to the browser that signed in.
+      headers: { ...options.headers, 'User-Agent': navigator.userAgent },
+    });
+    return { ...reply, body: await readBody(replyUri) };
+  } finally {
+    if (body?.byteLength) {
+      void Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(
+        () => undefined,
+      );
+    }
+  }
 }
 
 function requestNeedsBootstrap(serverUrl: string) {
@@ -201,7 +270,7 @@ async function requestPastLoginPage(
   { serverUrl, ...options }: RelayedRequest,
   signal: AbortSignal,
 ) {
-  let response = await request(options);
+  let response = await request(options, signal);
   if (
     !isFromActual(response) &&
     !isGatewayError(response) &&
@@ -211,7 +280,7 @@ async function requestPastLoginPage(
     !signal.aborted &&
     canRepeat(options, response)
   ) {
-    response = await request(options);
+    response = await request(options, signal);
   }
   return isFromActual(response) ? response : null;
 }

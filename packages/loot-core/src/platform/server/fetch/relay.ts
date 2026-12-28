@@ -6,8 +6,6 @@
 // and the backend worker cannot reach the native side of the app. So the
 // request is handed to the client, which makes it natively with the cookies
 // of the in-app sign-in, and hands the reply back.
-//
-// Bodies cross as base64, which is also what the native bridge needs.
 import * as connection from '#platform/server/connection';
 import type {
   RelayedRequest,
@@ -96,24 +94,6 @@ export function tryRelayedServer(
   };
 }
 
-function toBase64(body: BodyInit | ArrayBuffer) {
-  if (typeof body === 'string') {
-    return Buffer.from(body).toString('base64');
-  }
-  if (body instanceof ArrayBuffer) {
-    return Buffer.from(body).toString('base64');
-  }
-  if (ArrayBuffer.isView(body)) {
-    // A view over the same memory, not a copy of it.
-    return Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString(
-      'base64',
-    );
-  }
-  return new Response(body)
-    .arrayBuffer()
-    .then(buffer => Buffer.from(buffer).toString('base64'));
-}
-
 async function toRelayedRequest(
   id: string,
   request: Request,
@@ -127,7 +107,7 @@ async function toRelayedRequest(
     method: request.method,
     headers: Object.fromEntries(request.headers),
     body: hasBody
-      ? await toBase64(body ?? (await request.arrayBuffer()))
+      ? await (body == null ? request : new Response(body)).arrayBuffer()
       : undefined,
   };
 }
@@ -139,7 +119,7 @@ function checkNotAborted(signal: AbortSignal) {
   }
 }
 
-// Apart, so that the encoded body is not held on to while waiting for the reply.
+// Apart, so that the body is not held on to while waiting for the reply.
 async function sendToClient(
   id: string,
   request: Request,
@@ -154,7 +134,7 @@ export async function relayedFetch(
   input: RequestInfo | URL,
   options: RequestInit,
 ): Promise<Response> {
-  // Only for its URL, method, headers and signal: the body is encoded from
+  // Only for its URL, method, headers and signal: the body is read from
   // what the caller passed, which saves copying it in and out of the request.
   const request = new Request(input, { ...options, body: undefined });
   checkNotAborted(request.signal);
@@ -170,15 +150,15 @@ export async function relayedFetch(
     const reply = new Promise<RelayedResponse>((resolve, reject) => {
       pending.set(id, { resolve, reject });
     });
-    // An abort while the body is still being encoded is reported from there.
+    // An abort while the body is still being read is reported from there.
     reply.catch(() => undefined);
     request.signal.addEventListener('abort', onAbort);
     await sendToClient(id, request, options.body);
     const { status, headers, body } = await reply;
-    return new Response(
-      NULL_BODY_STATUSES.includes(status) ? null : Buffer.from(body, 'base64'),
-      { status, headers },
-    );
+    return new Response(NULL_BODY_STATUSES.includes(status) ? null : body, {
+      status,
+      headers,
+    });
   } finally {
     pending.delete(id);
     request.signal.removeEventListener('abort', onAbort);

@@ -78,13 +78,13 @@ describe('fetch relay', () => {
       url: 'https://budget.example.org/sync/sync',
       method: 'POST',
       headers: { 'content-type': 'application/actual-sync', 'x-token': 'abc' },
-      body: Buffer.from([0, 255, 10, 13]).toString('base64'),
+      body: new Uint8Array([0, 255, 10, 13]).buffer,
     });
 
     settleRelayedFetch(request.id, {
       status: 200,
       headers: { 'Content-Type': 'application/actual-sync' },
-      body: Buffer.from([1, 2, 254]).toString('base64'),
+      body: new Uint8Array([1, 2, 254]).buffer,
     });
 
     const res = await response;
@@ -119,7 +119,7 @@ describe('fetch relay', () => {
     );
   });
 
-  it('does not send a request that is aborted while its body is encoded', async () => {
+  it('does not send a request that is aborted while its body is read', async () => {
     const controller = new AbortController();
     const response = relayedFetch('https://budget.example.org/sync', {
       method: 'POST',

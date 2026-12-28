@@ -49,7 +49,14 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
     // Left once the cookies have been copied at start, which requests wait for.
     private let cookiesCopied = DispatchGroup()
 
+    // In the cache, and where the web app puts the bodies of requests too.
+    private let bodiesFolder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("ServerLoginPage")
+
     override func load() {
+        // The web app deletes each file once it is done with it. What is left
+        // was in use when the app was closed.
+        try? FileManager.default.removeItem(at: bodiesFolder)
         cookiesCopied.enter()
         DispatchQueue.main.async {
             self.copyCookies { self.cookiesCopied.leave() }
@@ -114,7 +121,7 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
 
     // Makes one request and resolves with its reply as it came: redirects are
     // not followed, since a redirect is how a login page shows itself. Bodies
-    // are base64 in both directions.
+    // are files in both directions, which keeps large ones out of memory.
     @objc func request(_ call: CAPPluginCall) {
         guard let string = call.getString("url"), let url = URL(string: string) else {
             call.reject("\"url\" is required")
@@ -127,15 +134,29 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
                 request.setValue(value, forHTTPHeaderField: name)
             }
         }
-        if let body = call.getString("body") {
-            request.httpBody = Data(base64Encoded: body)
+        if let string = call.getString("bodyUri") {
+            guard let bodyUrl = URL(string: string),
+                  let body = try? Data(contentsOf: bodyUrl, options: .mappedIfSafe) else {
+                call.reject("The body could not be read")
+                return
+            }
+            request.httpBody = body
         }
         let id = call.getString("id")
-        let task = session.dataTask(with: request) { data, response, error in
+        let task = session.downloadTask(with: request) { file, response, error in
             self.setTask(nil, for: id)
             // A reply that broke off midway comes with both headers and an error.
-            guard error == nil, let response = response as? HTTPURLResponse else {
+            guard error == nil, let file = file, let response = response as? HTTPURLResponse else {
                 call.reject("The request failed", nil, error)
+                return
+            }
+            // The file is gone once this returns.
+            let bodyUrl = self.bodiesFolder.appendingPathComponent(UUID().uuidString)
+            do {
+                try FileManager.default.createDirectory(at: self.bodiesFolder, withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: file, to: bodyUrl)
+            } catch {
+                call.reject("The reply could not be saved", nil, error)
                 return
             }
             var headers: [String: String] = [:]
@@ -153,7 +174,7 @@ class ServerLoginPagePlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, 
             call.resolve([
                 "status": response.statusCode,
                 "headers": headers,
-                "body": (data ?? Data()).base64EncodedString()
+                "bodyUri": bodyUrl.absoluteString
             ])
         }
         setTask(task, for: id)

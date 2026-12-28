@@ -8,13 +8,11 @@ export type RelayedRequest = {
   url: string;
   method: string;
   headers: Record<string, string>;
-  /** base64 */
-  body?: string;
+  body?: ArrayBuffer;
 };
 
 export type RelayedResponse = {
   status: number;
   headers: Record<string, string>;
-  /** base64 */
-  body: string;
+  body: ArrayBuffer;
 };

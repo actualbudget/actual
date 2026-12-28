@@ -35,7 +35,7 @@ export async function saveFileInNativeApp(
   }
 }
 
-function toBase64(contents: Uint8Array): Promise<string> {
+export function toBase64(contents: Uint8Array): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

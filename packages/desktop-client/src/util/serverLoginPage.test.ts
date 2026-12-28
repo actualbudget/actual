@@ -14,7 +14,22 @@ const plugin = vi.hoisted(() => ({
   addListener: vi.fn(),
 }));
 
-vi.mock('@capacitor/core', () => ({ registerPlugin: () => plugin }));
+const filesystem = vi.hoisted(() => ({
+  writeFile: vi.fn(),
+  appendFile: vi.fn(),
+  deleteFile: vi.fn(),
+}));
+
+vi.mock('@capacitor/core', () => ({
+  registerPlugin: () => plugin,
+  Capacitor: { convertFileSrc: (uri: string) => uri },
+}));
+vi.mock('@capacitor/filesystem', () => ({
+  Directory: { Cache: 'CACHE' },
+  Encoding: { UTF8: 'utf8' },
+  Filesystem: filesystem,
+}));
+vi.mock('@capacitor/share', () => ({ Share: {} }));
 vi.mock('@actual-app/core/platform/client/connection', () => ({
   listen: vi.fn(),
   send: vi.fn(),
@@ -74,31 +89,47 @@ describe('signing in to a login page', () => {
   const fromActual = {
     status: 200,
     headers: { 'Access-Control-Allow-Origin': '*' },
-    body: '',
+    bodyUri: 'file:///reply',
   };
-  const fromLoginPage = { status: 302, headers: {}, body: '' };
+  const fromLoginPage = { status: 302, headers: {}, bodyUri: 'file:///login' };
 
   let closePage: () => void;
 
   beforeEach(() => {
     vi.resetAllMocks();
     plugin.addListener.mockResolvedValue({ remove: vi.fn() });
+    filesystem.writeFile.mockResolvedValue({ uri: 'file:///request' });
+    filesystem.deleteFile.mockResolvedValue(undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (uri: string) => new Response(uri)),
+    );
     plugin.open.mockImplementation(
       () => new Promise<void>(resolve => (closePage = resolve)),
     );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   function startRelay() {
     relayServerFetches();
     const listeners = Object.fromEntries(vi.mocked(listen).mock.calls);
     return {
-      relay: async (serverUrl: string, method = 'GET', id = '1') =>
+      relay: async (
+        serverUrl: string,
+        method = 'GET',
+        id = '1',
+        body?: ArrayBuffer,
+      ) =>
         listeners['server-fetch-relay']({
           id,
           serverUrl,
           url: serverUrl + '/sync',
           method,
           headers: {},
+          body,
         }),
       abort: (id = '1') => listeners['server-fetch-relay-abort']({ id }),
     };
@@ -214,7 +245,7 @@ describe('signing in to a login page', () => {
       expect(attempts).toHaveLength(isRepeated ? 2 : 1);
       expect(send).toHaveBeenLastCalledWith('settle-server-fetch-relay', {
         id: '1',
-        response: isRepeated ? fromActual : null,
+        response: isRepeated ? expect.objectContaining({ status: 200 }) : null,
       });
     },
   );
@@ -242,5 +273,49 @@ describe('signing in to a login page', () => {
     await waiting;
 
     expect(plugin.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a large body on in pieces, and leaves no files behind', async () => {
+    plugin.request.mockResolvedValue(fromActual);
+    const { relay } = startRelay();
+    const body = Uint8Array.from({ length: 2.5 * 1024 * 1024 }, (_, i) => i);
+
+    await relay(serverA, 'POST', '1', body.buffer);
+
+    const written = [
+      ...filesystem.writeFile.mock.calls,
+      ...filesystem.appendFile.mock.calls,
+    ].map(([{ data }]) => Buffer.from(data, 'base64'));
+    expect(written).toHaveLength(3);
+    expect(Buffer.concat(written).equals(Buffer.from(body))).toBe(true);
+    expect(plugin.request).toHaveBeenCalledWith(
+      expect.objectContaining({ bodyUri: 'file:///request' }),
+    );
+
+    const [, { response }] = vi.mocked(send).mock.lastCall as unknown as [
+      string,
+      { response: { body: ArrayBuffer } },
+    ];
+    expect(Buffer.from(response.body).toString()).toBe('file:///reply');
+
+    const [{ path }] = filesystem.writeFile.mock.calls[0];
+    expect(filesystem.deleteFile).toHaveBeenCalledWith({
+      path,
+      directory: 'CACHE',
+    });
+    expect(filesystem.deleteFile).toHaveBeenCalledWith({
+      path: 'file:///reply',
+    });
+  });
+
+  it('does not make a request that was aborted while its body was written', async () => {
+    const { relay, abort } = startRelay();
+
+    const relayed = relay(serverA, 'POST', '1', new ArrayBuffer(8));
+    abort();
+    await relayed;
+
+    expect(plugin.request).not.toHaveBeenCalled();
+    expect(filesystem.deleteFile).toHaveBeenCalledTimes(1);
   });
 });
