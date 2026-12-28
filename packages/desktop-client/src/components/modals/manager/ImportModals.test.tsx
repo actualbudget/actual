@@ -63,7 +63,12 @@ describe('budget import modals', () => {
     ['YNAB4', ImportYNAB4Modal, 'not-ynab4', /select a compressed ynab4 zip/],
     ['nYNAB', ImportYNAB5Modal, 'not-ynab5', /select a JSON file exported/],
     ['Actual', ImportActualModal, 'not-zip-file', /select an unencrypted/],
-    ['Actual metadata', ImportActualModal, 'invalid-meta-file', /metadata file/],
+    [
+      'Actual metadata',
+      ImportActualModal,
+      'invalid-meta-file',
+      /metadata file/,
+    ],
   ])(
     'explains why the %s import failed and stays on the page',
     async (_name, Modal, error, message) => {
