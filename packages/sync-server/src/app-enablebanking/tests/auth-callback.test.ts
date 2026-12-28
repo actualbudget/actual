@@ -93,13 +93,12 @@ describe('repeated /auth_callback requests', () => {
       await callback(query).expect(200);
       await vi.advanceTimersByTimeAsync(15_000);
 
-      const poll = request(handlers)
+      // A lost result would leave this request waiting and fail the test.
+      const poll = await request(handlers)
         .post('/poll-auth')
         .send({ state: query.state, shortPoll: true })
-        .then(res => res.body.data);
-      await vi.advanceTimersByTimeAsync(30_000);
-
-      expect(await poll).not.toHaveProperty('pending');
+        .expect(200);
+      expect(poll.body.data).not.toHaveProperty('pending');
     } finally {
       vi.useRealTimers();
     }
