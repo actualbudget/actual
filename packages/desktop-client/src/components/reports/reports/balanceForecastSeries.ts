@@ -17,7 +17,7 @@ export function buildForecastSeriesChart({
   end,
   granularity,
 }: {
-  forecasts: Array<{ id: string; forecast: ForecastResult }> | undefined;
+  forecasts: { id: string; forecast: ForecastResult }[] | undefined;
   series?: ForecastSeries[];
   start: string;
   end: string;

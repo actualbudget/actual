@@ -368,7 +368,7 @@ function ConfigureField<T extends RuleConditionEntity>({
 
   const subfieldSelectOptions = (
     field: 'amount' | 'date' | 'category' | 'account',
-  ): Array<readonly [string, string]> => {
+  ): (readonly [string, string])[] => {
     switch (field) {
       case 'account':
         return [

@@ -18,9 +18,7 @@ type MessagesMessage = {
   oldData;
   undoTag;
 };
-let MESSAGE_HISTORY: Array<MarkerMessage | MessagesMessage> = [
-  { type: 'marker' },
-];
+let MESSAGE_HISTORY: (MarkerMessage | MessagesMessage)[] = [{ type: 'marker' }];
 let CURSOR = 0;
 const HISTORY_SIZE = 20;
 

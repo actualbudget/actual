@@ -9,7 +9,7 @@ import { TestProviders } from '#mocks';
 import { ReportCard } from './ReportCard';
 
 type IntersectionCallback = (
-  entries: Array<Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>>,
+  entries: Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>[],
 ) => void;
 
 let observers: IntersectionObserverStub[] = [];

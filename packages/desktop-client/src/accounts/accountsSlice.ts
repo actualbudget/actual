@@ -12,8 +12,8 @@ type AccountState = {
   failedAccounts: {
     [key: AccountEntity['id']]: { type: string; code: string };
   };
-  accountsSyncing: Array<AccountEntity['id']>;
-  updatedAccounts: Array<AccountEntity['id']>;
+  accountsSyncing: AccountEntity['id'][];
+  updatedAccounts: AccountEntity['id'][];
 };
 
 const initialState: AccountState = {
@@ -23,7 +23,7 @@ const initialState: AccountState = {
 };
 
 type SetAccountsSyncingPayload = {
-  ids: Array<AccountEntity['id']>;
+  ids: AccountEntity['id'][];
 };
 
 type MarkAccountFailedPayload = {

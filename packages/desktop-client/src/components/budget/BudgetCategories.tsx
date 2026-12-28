@@ -80,7 +80,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
       useLocalPref('budget.collapsed');
     const [showHiddenCategories] = useLocalPref('budget.showHiddenCategories');
-    function onCollapse(value: Array<CategoryGroupEntity['id']>) {
+    function onCollapse(value: CategoryGroupEntity['id'][]) {
       setCollapsedGroupIdsPref(value);
     }
 
@@ -163,9 +163,9 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     ]);
 
     const [dragState, setDragState] = useState<LocalDragState>(null);
-    const [savedCollapsed, setSavedCollapsed] = useState<Array<
-      CategoryGroupEntity['id']
-    > | null>(null);
+    const [savedCollapsed, setSavedCollapsed] = useState<
+      CategoryGroupEntity['id'][] | null
+    >(null);
 
     // TODO: If we turn this into a reducer, we could probably memoize
     // each item in the list for better perf

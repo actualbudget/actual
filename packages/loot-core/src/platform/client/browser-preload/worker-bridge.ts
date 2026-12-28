@@ -109,7 +109,7 @@ export type WorkerLike = {
 export class WorkerBridge {
   _sharedPort: SharedPort;
   _onmessage: ((e: MessageEvent) => void) | null;
-  _listeners: Array<{ type: string; handler: (e: MessageEvent) => void }>;
+  _listeners: { type: string; handler: (e: MessageEvent) => void }[];
   _started: boolean;
   _isInitialized: boolean;
   _currentBudgetId: string | null;

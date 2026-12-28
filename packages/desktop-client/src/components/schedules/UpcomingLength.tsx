@@ -19,7 +19,7 @@ import { CustomUpcomingLength } from './CustomUpcomingLength';
 function useUpcomingLengthOptions() {
   const { t } = useTranslation();
 
-  const upcomingLengthOptions: Array<{ value: string; label: string }> =
+  const upcomingLengthOptions: { value: string; label: string }[] =
     UPCOMING_LENGTH_PRESET_OPTIONS.map(o => ({
       value: o.value,
       label: t(o.labelKey),

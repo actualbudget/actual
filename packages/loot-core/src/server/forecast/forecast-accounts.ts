@@ -200,10 +200,10 @@ export async function getAccounts(
   );
 
   const balanceByAccount = new Map<string, number>();
-  for (const row of balanceRows as Array<{
+  for (const row of balanceRows as {
     account: string;
     balance_current: number;
-  }>) {
+  }[]) {
     balanceByAccount.set(row.account, row.balance_current ?? 0);
   }
 

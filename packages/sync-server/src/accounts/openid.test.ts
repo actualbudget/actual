@@ -127,7 +127,7 @@ it('answers a repeated callback with the first result', async () => {
 });
 
 describe('first OpenID login on a server that has a password', () => {
-  let users: Array<{ id: string; user_name: string }>;
+  let users: { id: string; user_name: string }[];
 
   beforeEach(async () => {
     const db = getAccountDb();

@@ -63,7 +63,7 @@ type SankeyLinkPayload = {
   value: number;
   color?: string;
   drilldowns?: SankeyNodeDrilldown[];
-  tooltipInfo?: Array<{ name: string; value: number }>;
+  tooltipInfo?: { name: string; value: number }[];
 };
 
 type SankeyInspection = {
@@ -71,7 +71,7 @@ type SankeyInspection = {
   value: number;
   inflow?: number;
   outflow?: number;
-  breakdown?: Array<{ name: string; value: number }>;
+  breakdown?: { name: string; value: number }[];
   drilldowns: SankeyNodeDrilldown[];
 };
 
@@ -475,10 +475,10 @@ export function SankeyGraph({
                                 );
                               }) as
                                 | {
-                                    tooltipInfo?: Array<{
+                                    tooltipInfo?: {
                                       name: string;
                                       value: number;
-                                    }>;
+                                    }[];
                                   }
                                 | undefined
                             )?.tooltipInfo

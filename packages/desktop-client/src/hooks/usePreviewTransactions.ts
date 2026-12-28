@@ -30,7 +30,7 @@ type UsePreviewTransactionsProps = {
 };
 
 type UsePreviewTransactionsResult = {
-  previewTransactions: ReadonlyArray<TransactionEntity>;
+  previewTransactions: readonly TransactionEntity[];
   runningBalances: Map<TransactionEntity['id'], IntegerAmount>;
   isLoading: boolean;
   error?: Error;

@@ -242,10 +242,10 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
   const data = useReport('calendar', report.getData);
 
   const [allMonths, setAllMonths] = useState<
-    Array<{
+    {
       name: string;
       pretty: string;
-    }>
+    }[]
   >([]);
 
   useEffect(() => {

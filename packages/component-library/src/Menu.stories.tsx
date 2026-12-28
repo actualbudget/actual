@@ -22,7 +22,7 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-const basicItems: Array<MenuItem<string>> = [
+const basicItems: MenuItem<string>[] = [
   { name: 'edit', text: 'Edit' },
   { name: 'duplicate', text: 'Duplicate' },
   { name: 'delete', text: 'Delete' },
@@ -142,7 +142,7 @@ export const WithToggle: Story = {
       autoSave: true,
     });
 
-    const items: Array<MenuItem<'notifications' | 'darkMode' | 'autoSave'>> = [
+    const items: MenuItem<'notifications' | 'darkMode' | 'autoSave'>[] = [
       {
         name: 'notifications',
         text: 'Notifications',

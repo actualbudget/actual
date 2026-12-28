@@ -158,7 +158,7 @@ export function getSpendingAverageSummaryLabel({
 
 export function getSpendingAverageRangeOptions(
   t: TFunction,
-): Array<readonly [SpendingAverageRangeKey, string]> {
+): (readonly [SpendingAverageRangeKey, string])[] {
   return [
     ['last-3-months', t('Last 3 months')],
     ['last-6-months', t('Last 6 months')],

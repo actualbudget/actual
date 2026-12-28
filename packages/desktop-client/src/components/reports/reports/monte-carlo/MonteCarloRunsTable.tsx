@@ -23,7 +23,7 @@ type SortOrder = 'worst-first' | 'best-first';
  */
 export function getRunPercentileOptions(
   translate: (key: string) => string,
-): Array<[string, string]> {
+): [string, string][] {
   return [
     ['0', translate('Worst run')],
     ['0.25', translate('25th percentile')],

@@ -61,7 +61,7 @@ export function ThemeSettings() {
   const installedCustomDarkTheme = parseInstalledTheme(installedDarkThemeJson);
 
   const buildOptions = useCallback(() => {
-    const options: Array<readonly [string, string] | typeof Menu.line> = [
+    const options: (readonly [string, string] | typeof Menu.line)[] = [
       ...themeOptions,
     ];
 
@@ -78,7 +78,7 @@ export function ThemeSettings() {
   }, [installedCustomLightTheme, theme, t]);
 
   const buildLightOptions = useCallback(() => {
-    const options: Array<readonly [string, string] | typeof Menu.line> = [
+    const options: (readonly [string, string] | typeof Menu.line)[] = [
       ['light', t('Light')],
     ];
     if (installedCustomLightTheme) {
@@ -93,7 +93,7 @@ export function ThemeSettings() {
   }, [installedCustomLightTheme, t]);
 
   const buildDarkOptions = useCallback(() => {
-    const options: Array<readonly [string, string] | typeof Menu.line> = [
+    const options: (readonly [string, string] | typeof Menu.line)[] = [
       ...darkThemeOptions,
     ];
     if (installedCustomDarkTheme) {

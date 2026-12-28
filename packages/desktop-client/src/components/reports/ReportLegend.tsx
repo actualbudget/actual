@@ -9,7 +9,7 @@ import { LegendItem } from './LegendItem';
 import { ReportOptions } from './ReportOptions';
 
 type ReportLegendProps = {
-  legend?: Array<{ name: string; color: string }>;
+  legend?: { name: string; color: string }[];
   groupBy: string;
   interval: string;
 };

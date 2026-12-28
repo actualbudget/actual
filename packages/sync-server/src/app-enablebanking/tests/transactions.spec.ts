@@ -69,7 +69,7 @@ app.set('trust proxy', true);
 app.use(express.json());
 app.use('/', handlers);
 
-const ids = (txns: Array<{ transactionId: string }>) =>
+const ids = (txns: { transactionId: string }[]) =>
   txns.map(t => t.transactionId);
 
 describe('POST /transactions', () => {

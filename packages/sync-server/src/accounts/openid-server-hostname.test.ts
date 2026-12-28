@@ -5,7 +5,7 @@ import { config } from '#load-config';
 
 import { isValidRedirectUrl, loginWithOpenIdSetup } from './openid';
 
-const createdClients = vi.hoisted(() => [] as Array<{ redirect_uri: string }>);
+const createdClients = vi.hoisted(() => [] as { redirect_uri: string }[]);
 
 vi.mock('openid-client', async importOriginal => {
   const actual = await importOriginal<typeof OpenIdClient>();

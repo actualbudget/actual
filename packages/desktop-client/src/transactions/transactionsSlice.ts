@@ -7,8 +7,8 @@ import { resetApp } from '#app/appSlice';
 const sliceName = 'transactions';
 
 type TransactionsState = {
-  newTransactions: Array<TransactionEntity['id']>;
-  matchedTransactions: Array<TransactionEntity['id']>;
+  newTransactions: TransactionEntity['id'][];
+  matchedTransactions: TransactionEntity['id'][];
   lastTransaction: TransactionEntity | null;
 };
 
@@ -19,8 +19,8 @@ const initialState: TransactionsState = {
 };
 
 type SetNewTransactionsPayload = {
-  newTransactions: Array<TransactionEntity['id']>;
-  matchedTransactions: Array<TransactionEntity['id']>;
+  newTransactions: TransactionEntity['id'][];
+  matchedTransactions: TransactionEntity['id'][];
 };
 
 type UpdateNewTransactionsPayload = {

@@ -273,7 +273,7 @@ describe('buildMonthlyOutflow relative to today', () => {
   // buildMonthlyOutflow issues up to three transaction queries; tell them
   // apart by their filters, since the aqlQuery mock ignores them.
   function queryKind(query: ReturnType<typeof q>): QueryKind {
-    const filters: ReadonlyArray<Record<string, unknown>> =
+    const filters: readonly Record<string, unknown>[] =
       query.serialize().filterExpressions;
     const scheduleFilter = filters.find(f => 'schedule' in f);
     if (scheduleFilter) {

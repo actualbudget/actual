@@ -82,9 +82,9 @@ export type ApiHandlers = {
     totalIncome: number;
     totalSpent: number;
     totalBalance: number;
-    categoryGroups: Array<
-      Record<string, unknown> & { categories?: Record<string, unknown>[] }
-    >;
+    categoryGroups: (Record<string, unknown> & {
+      categories?: Record<string, unknown>[];
+    })[];
   }>;
 
   'api/budget-set-amount': (arg: {

@@ -58,7 +58,7 @@ async function getUsers() {
 }
 
 async function deleteAllUsers(
-  ids: Array<UserEntity['id']>,
+  ids: UserEntity['id'][],
 ): Promise<
   { someDeletionsFailed: boolean; ids?: number[] } | { error: string }
 > {

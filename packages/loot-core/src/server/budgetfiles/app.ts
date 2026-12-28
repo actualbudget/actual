@@ -70,7 +70,7 @@ const INITIAL_SYNCED_PREFS = [
   'hideFraction',
   'dateFormat',
   'firstDayOfWeekIdx',
-] as const satisfies ReadonlyArray<keyof SyncedPrefs>;
+] as const satisfies readonly (keyof SyncedPrefs)[];
 
 export type InitialSyncedPrefs = Pick<
   SyncedPrefs,

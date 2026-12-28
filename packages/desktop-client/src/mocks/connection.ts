@@ -7,7 +7,7 @@
 type Listener = (args: unknown) => void;
 type Handler = (args: unknown) => unknown | Promise<unknown>;
 
-let listeners = new Map<string, Array<Listener>>();
+let listeners = new Map<string, Listener[]>();
 let serverHandler:
   | null
   | ((msg: { name: string; args: unknown; catchErrors: boolean }) => unknown) =

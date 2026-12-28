@@ -33,9 +33,7 @@ type SidebarGroupProps = {
   onEdit?: (id: CategoryGroupEntity['id']) => void;
   onSave?: (group: CategoryGroupEntity) => void;
   onDelete?: (id: CategoryGroupEntity['id']) => void;
-  onApplyBudgetTemplatesInGroup?: (
-    categories: Array<CategoryEntity['id']>,
-  ) => void;
+  onApplyBudgetTemplatesInGroup?: (categories: CategoryEntity['id'][]) => void;
   onSortCategories?: (
     groupId: CategoryGroupEntity['id'],
     direction: 'asc' | 'desc',

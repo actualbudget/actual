@@ -35,9 +35,9 @@ type BatchReconciledReason = Extract<
 
 type BatchEditProps = {
   name: keyof TransactionEntity;
-  ids: Array<TransactionEntity['id']>;
+  ids: TransactionEntity['id'][];
   onSuccess?: (
-    ids: Array<TransactionEntity['id']>,
+    ids: TransactionEntity['id'][],
     name: keyof TransactionEntity,
     value:
       | Parameters<
@@ -52,27 +52,27 @@ type BatchEditProps = {
 };
 
 type BatchDuplicateProps = {
-  ids: Array<TransactionEntity['id']>;
-  onSuccess?: (ids: Array<TransactionEntity['id']>) => void;
+  ids: TransactionEntity['id'][];
+  onSuccess?: (ids: TransactionEntity['id'][]) => void;
 };
 
 type BatchDeleteProps = {
-  ids: Array<TransactionEntity['id']>;
-  onSuccess?: (ids: Array<TransactionEntity['id']>) => void;
+  ids: TransactionEntity['id'][];
+  onSuccess?: (ids: TransactionEntity['id'][]) => void;
 };
 
 type BatchLinkScheduleProps = {
-  ids: Array<TransactionEntity['id']>;
+  ids: TransactionEntity['id'][];
   account?: AccountEntity | undefined;
   onSuccess?: (
-    ids: Array<TransactionEntity['id']>,
+    ids: TransactionEntity['id'][],
     schedule: ScheduleEntity,
   ) => void;
 };
 
 type BatchUnlinkScheduleProps = {
-  ids: Array<TransactionEntity['id']>;
-  onSuccess?: (ids: Array<TransactionEntity['id']>) => void;
+  ids: TransactionEntity['id'][];
+  onSuccess?: (ids: TransactionEntity['id'][]) => void;
 };
 
 export function useTransactionBatchActions() {
@@ -284,7 +284,7 @@ export function useTransactionBatchActions() {
   };
 
   const onBatchDuplicate = async ({ ids, onSuccess }: BatchDuplicateProps) => {
-    const onConfirmDuplicate = async (ids: Array<TransactionEntity['id']>) => {
+    const onConfirmDuplicate = async (ids: TransactionEntity['id'][]) => {
       const { data } = await aqlQuery(
         q('transactions')
           .filter({ id: { $oneof: ids } })
@@ -318,7 +318,7 @@ export function useTransactionBatchActions() {
   };
 
   const onBatchDelete = async ({ ids, onSuccess }: BatchDeleteProps) => {
-    const onConfirmDelete = (ids: Array<TransactionEntity['id']>) => {
+    const onConfirmDelete = (ids: TransactionEntity['id'][]) => {
       dispatch(
         pushModal({
           modal: {
@@ -449,9 +449,9 @@ export function useTransactionBatchActions() {
   };
 
   const checkForReconciledTransactions = async (
-    ids: Array<TransactionEntity['id']>,
+    ids: TransactionEntity['id'][],
     confirmReason: BatchReconciledReason,
-    onConfirm: (ids: Array<TransactionEntity['id']>) => void,
+    onConfirm: (ids: TransactionEntity['id'][]) => void,
   ) => {
     const { data } = await aqlQuery(
       q('transactions')

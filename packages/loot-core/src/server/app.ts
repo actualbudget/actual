@@ -56,12 +56,12 @@ class App<Handlers> {
     this.services.push(func);
   }
 
-  combine<Apps extends Array<App<Partial<Handlers>>>>(
+  combine<Apps extends App<Partial<Handlers>>[]>(
     ...apps: Apps & OnlyKnownHandlers<Apps, Handlers>
   ) {
-    const combined: Array<App<Partial<Handlers>>> = apps;
+    const combined: App<Partial<Handlers>>[] = apps;
     for (const app of combined) {
-      const names = Object.keys(app.handlers) as Array<string & keyof Handlers>;
+      const names = Object.keys(app.handlers) as (string & keyof Handlers)[];
       names.forEach(name => {
         const handler = app.handlers[name];
         if (handler != null) {

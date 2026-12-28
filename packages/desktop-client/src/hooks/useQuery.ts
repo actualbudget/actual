@@ -7,7 +7,7 @@ import { liveQuery } from '#queries/liveQuery';
 import type { LiveQuery } from '#queries/liveQuery';
 
 type UseQueryResult<Response> = {
-  data: null | ReadonlyArray<Response>;
+  data: null | readonly Response[];
   isLoading: boolean;
   error?: Error;
 };
@@ -28,7 +28,7 @@ export function useQuery<Response = unknown>(
     setMemoizedQuery({ dependencies, query });
   }
 
-  const [data, setData] = useState<ReadonlyArray<Response> | null>(null);
+  const [data, setData] = useState<readonly Response[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | undefined>(undefined);
 

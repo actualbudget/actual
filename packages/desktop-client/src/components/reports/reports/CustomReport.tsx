@@ -194,10 +194,10 @@ function CustomReportInner({
   };
 
   const [allIntervals, setAllIntervals] = useState<
-    Array<{
+    {
       name: string;
       pretty: string;
-    }>
+    }[]
   >([]);
 
   // Complex category conditions are:

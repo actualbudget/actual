@@ -6,7 +6,7 @@ export type IpcClient = {
 };
 
 type FileDialogOptions = {
-  properties?: Array<'openFile' | 'openDirectory'>;
+  properties?: ('openFile' | 'openDirectory')[];
   filters?: {
     name: string;
     extensions: string[];

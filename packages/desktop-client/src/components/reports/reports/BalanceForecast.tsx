@@ -120,10 +120,13 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     widget?.meta?.conditionsOp,
   );
 
-  const [allMonths, setAllMonths] = useState<Array<{
-    name: string;
-    pretty: string;
-  }> | null>(null);
+  const [allMonths, setAllMonths] = useState<
+    | {
+        name: string;
+        pretty: string;
+      }[]
+    | null
+  >(null);
 
   const currentMonth = monthUtils.currentMonth();
   const [selectedStart, setStart] = useState(

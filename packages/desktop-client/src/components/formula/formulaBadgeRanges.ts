@@ -586,7 +586,7 @@ export function remapCachedFormulaBadgeRanges({
 }: {
   formula: string;
   cachedRanges: CachedFormulaBadgeRange[];
-  blockedRanges?: Array<{ from: number; to: number }>;
+  blockedRanges?: { from: number; to: number }[];
 }): FormulaBadgeRange[] {
   const usedRanges = [...blockedRanges];
 

@@ -23,7 +23,7 @@ vi.mock(
 );
 
 type SerializedQuery = {
-  filterExpressions: ReadonlyArray<Record<string, unknown>>;
+  filterExpressions: readonly Record<string, unknown>[];
   tableOptions?: Record<string, unknown>;
 };
 

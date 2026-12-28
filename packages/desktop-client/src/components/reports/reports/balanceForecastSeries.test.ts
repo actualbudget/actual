@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildForecastSeriesChart } from './balanceForecastSeries';
 
-function forecast(points: Array<[string, number, string?]>): ForecastResult {
+function forecast(points: [string, number, string?][]): ForecastResult {
   return {
     dataPoints: points.map(([date, balance, accountId = 'account']) => ({
       date,

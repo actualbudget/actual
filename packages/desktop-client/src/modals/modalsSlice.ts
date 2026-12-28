@@ -502,7 +502,7 @@ export type Modal =
         ) => void;
         onClose?: () => void;
         onApplyBudgetTemplatesInGroup?: (
-          categories: Array<CategoryEntity['id']>,
+          categories: CategoryEntity['id'][],
         ) => void;
         onSortCategories?: (
           groupId: CategoryGroupEntity['id'],

@@ -1395,22 +1395,22 @@ async function createGoCardlessWebToken({
 }
 
 export type SyncResponse = {
-  newTransactions: Array<TransactionEntity['id']>;
-  matchedTransactions: Array<TransactionEntity['id']>;
-  updatedAccounts: Array<AccountEntity['id']>;
+  newTransactions: TransactionEntity['id'][];
+  matchedTransactions: TransactionEntity['id'][];
+  updatedAccounts: AccountEntity['id'][];
 };
 
 async function handleSyncResponse(
   res: {
-    added: Array<TransactionEntity['id']>;
-    updated: Array<TransactionEntity['id']>;
+    added: TransactionEntity['id'][];
+    updated: TransactionEntity['id'][];
   },
   acctId: string,
 ): Promise<SyncResponse> {
   const { added, updated } = res;
-  const newTransactions: Array<TransactionEntity['id']> = [];
-  const matchedTransactions: Array<TransactionEntity['id']> = [];
-  const updatedAccounts: Array<AccountEntity['id']> = [];
+  const newTransactions: TransactionEntity['id'][] = [];
+  const matchedTransactions: TransactionEntity['id'][] = [];
+  const updatedAccounts: AccountEntity['id'][] = [];
 
   newTransactions.push(...added);
   matchedTransactions.push(...updated);
@@ -1567,7 +1567,7 @@ export type SyncResponseWithErrors = SyncResponse & {
 async function accountsBankSync({
   ids = [],
 }: {
-  ids: Array<AccountEntity['id']>;
+  ids: AccountEntity['id'][];
 }): Promise<SyncResponseWithErrors> {
   const { 'user-id': userId, 'user-key': userKey } =
     await asyncStorage.multiGet(['user-id', 'user-key']);
@@ -1586,9 +1586,9 @@ async function accountsBankSync({
   );
 
   const errors: ReturnType<typeof handleSyncError>[] = [];
-  const newTransactions: Array<TransactionEntity['id']> = [];
-  const matchedTransactions: Array<TransactionEntity['id']> = [];
-  const updatedAccounts: Array<AccountEntity['id']> = [];
+  const newTransactions: TransactionEntity['id'][] = [];
+  const matchedTransactions: TransactionEntity['id'][] = [];
+  const updatedAccounts: AccountEntity['id'][] = [];
   const fileId = getPrefs()?.cloudFileId;
 
   for (const acct of accounts) {
@@ -1641,10 +1641,8 @@ async function accountsBankSync({
 async function simpleFinBatchSync({
   ids = [],
 }: {
-  ids: Array<AccountEntity['id']>;
-}): Promise<
-  Array<{ accountId: AccountEntity['id']; res: SyncResponseWithErrors }>
-> {
+  ids: AccountEntity['id'][];
+}): Promise<{ accountId: AccountEntity['id']; res: SyncResponseWithErrors }[]> {
   const accounts = db.runQuery<db.DbAccount & { bankId: db.DbBank['bank_id'] }>(
     `SELECT a.*, b.bank_id as bankId FROM accounts a
          LEFT JOIN banks b ON a.bank = b.id
@@ -1658,27 +1656,27 @@ async function simpleFinBatchSync({
     true,
   );
 
-  const retVal: Array<{
+  const retVal: {
     accountId: AccountEntity['id'];
     res: {
       errors: ReturnType<typeof handleSyncError>[];
-      newTransactions: Array<TransactionEntity['id']>;
-      matchedTransactions: Array<TransactionEntity['id']>;
-      updatedAccounts: Array<AccountEntity['id']>;
+      newTransactions: TransactionEntity['id'][];
+      matchedTransactions: TransactionEntity['id'][];
+      updatedAccounts: AccountEntity['id'][];
     };
-  }> = [];
+  }[] = [];
 
   logger.group('Bank Sync operation for all SimpleFin accounts');
   try {
-    const syncResponses: Array<{
+    const syncResponses: {
       accountId: AccountEntity['id'];
       res: {
         error_code: string;
         error_type: string;
-        added: Array<TransactionEntity['id']>;
-        updated: Array<TransactionEntity['id']>;
+        added: TransactionEntity['id'][];
+        updated: TransactionEntity['id'][];
       };
-    }> = await bankSync.simpleFinBatchSync(
+    }[] = await bankSync.simpleFinBatchSync(
       accounts.map(a => ({
         id: a.id,
         account_id: a.account_id || null,
@@ -1695,9 +1693,9 @@ async function simpleFinBatchSync({
       }
 
       const errors: ReturnType<typeof handleSyncError>[] = [];
-      const newTransactions: Array<TransactionEntity['id']> = [];
-      const matchedTransactions: Array<TransactionEntity['id']> = [];
-      const updatedAccounts: Array<AccountEntity['id']> = [];
+      const newTransactions: TransactionEntity['id'][] = [];
+      const matchedTransactions: TransactionEntity['id'][] = [];
+      const updatedAccounts: AccountEntity['id'][] = [];
 
       if (syncResponse.res?.error_code) {
         const bankSyncError = {
@@ -1760,9 +1758,9 @@ async function simpleFinBatchSync({
 }
 
 export type ImportTransactionsResult = bankSync.ReconcileTransactionsResult & {
-  errors: Array<{
+  errors: {
     message: string;
-  }>;
+  }[];
 };
 
 async function importTransactions({

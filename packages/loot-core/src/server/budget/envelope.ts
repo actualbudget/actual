@@ -240,7 +240,7 @@ export function createBudget(meta, categories, months) {
 export function handleCategoryChange(months, oldValue, newValue) {
   // Build list of cells and dependencies that need updated
   function getDeps(sheetName, prevSheetName, groupId, cat) {
-    const deps: Array<[string, string[]]> = [
+    const deps: [string, string[]][] = [
       [`group-sum-amount-${groupId}`, [`sum-amount-${cat.id}`]],
       [`group-budget-${groupId}`, [`budget-${cat.id}`]],
       [`group-leftover-${groupId}`, [`leftover-${cat.id}`]],

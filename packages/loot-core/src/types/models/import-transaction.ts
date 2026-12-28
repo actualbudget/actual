@@ -47,10 +47,10 @@ export type ImportTransactionEntity = {
   /** An array of subtransactions for a split transaction.
    * Only available in get or create/import requests.
    * If amounts don't equal total amount, API call will succeed but error will show in app */
-  subtransactions?: Array<{
+  subtransactions?: {
     /** The only required field for subtransactions */
     amount: number;
     category?: string;
     notes?: string;
-  }>;
+  }[];
 };

@@ -698,14 +698,14 @@ describe('pagedQuery', () => {
     // switching accounts while a scroll-triggered `fetchNext` was pending)
     // used to leave `inflightRequestId` set forever, making `fetchNext` spin
     // in an infinite microtask loop that froze the app at 100% CPU.
-    const data: Array<{ id: number }> = [];
+    const data: { id: number }[] = [];
     for (let i = 0; i < 400; i++) {
       data.push({ id: i });
     }
 
     // Server that blocks every page query until we release it, so the test
     // controls exactly when each in-flight request resolves.
-    const pending: Array<() => void> = [];
+    const pending: (() => void)[] = [];
     mockServer({
       query: async query => {
         if (isCountQuery(query)) {

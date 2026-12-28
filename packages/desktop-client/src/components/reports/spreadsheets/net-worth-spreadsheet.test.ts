@@ -25,7 +25,7 @@ type LinkedTransfer = {
   transfer_id: string;
 };
 
-type AccountQueryResult = number | Array<{ date: string; amount: number }>;
+type AccountQueryResult = number | { date: string; amount: number }[];
 
 const accounts = [
   createAccount('checking', 'Checking'),

@@ -406,7 +406,7 @@ function recalculate(
   let highestNetWorth: number | null = null;
 
   const graphData = intervals.reduce<
-    Array<{
+    {
       x: string;
       y: number;
       assets: string;
@@ -414,7 +414,7 @@ function recalculate(
       change: string;
       networth: string;
       date: string;
-    }>
+    }[]
   >((arr, intervalItem, idx) => {
     let debt = 0;
     let assets = 0;

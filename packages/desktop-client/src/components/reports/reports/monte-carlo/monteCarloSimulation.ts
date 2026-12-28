@@ -1483,7 +1483,7 @@ export type MonteCarloRunDetailRow = {
    * The return each pot actually experienced that year, as a decimal
    * fraction; null when the pot had no balance or the plan failed
    */
-  potReturns: Array<number | null>;
+  potReturns: (number | null)[];
   /**
    * How the active withdrawal rule set this year's amount; absent when
    * no rule ran (no rule configured, a zero-spend year, or before the
@@ -1525,7 +1525,7 @@ export type MonteCarloResult = {
   successRate: number;
   percentileBands: MonteCarloPercentileBand[];
   /** One entry per year 1..horizonYears; count of sims depleted in that year */
-  depletionHistogram: Array<{ year: number; count: number }>;
+  depletionHistogram: { year: number; count: number }[];
   /** Cumulative depletion probability, indexed by year (0..horizonYears) */
   depletionProbabilityByYear: number[];
   /** Median ending balance across all simulations, in minor units */
@@ -2030,7 +2030,7 @@ export function runMonteCarloSimulation(
   // returns by that year's asset mix; pots without a mix that year
   // ('custom', an incomplete custom mix, or a glide to or from one) draw
   // normally around that year's mean and volatility.
-  const potWeightsByYear: Array<Array<MonteCarloAssetWeights | null>> = [];
+  const potWeightsByYear: (MonteCarloAssetWeights | null)[][] = [];
   const potMeanByYear: Float64Array[] = [];
   const potStdDevByYear: Float64Array[] = [];
   const potFeeRateByYear: Float64Array[] = [];
@@ -2042,7 +2042,7 @@ export function runMonteCarloSimulation(
   const hasNormalDrawPotByYear = new Uint8Array(horizonYears + 1);
   let hasFees = false;
   for (let potIndex = 0; potIndex < potCount; potIndex++) {
-    const weights: Array<MonteCarloAssetWeights | null> = new Array(
+    const weights: (MonteCarloAssetWeights | null)[] = new Array(
       horizonYears + 1,
     ).fill(null);
     const means = new Float64Array(horizonYears + 1);
@@ -2097,12 +2097,12 @@ export function runMonteCarloSimulation(
   // every replay. One array per year for contributions (indexed by
   // configured contribution) and for income streams (indexed by stream).
   function scheduleByYear(
-    items: Array<{
+    items: {
       fromAge: number | null;
       toAge: number | null;
       annualAmount: number;
       adjustsWithInflation: boolean;
-    }>,
+    }[],
   ) {
     const flatByYear: Float64Array[] = [];
     const adjustedByYear: Float64Array[] = [];
@@ -3428,7 +3428,7 @@ export function runMonteCarloSimulation(
     });
   }
 
-  const depletionHistogram: Array<{ year: number; count: number }> = [];
+  const depletionHistogram: { year: number; count: number }[] = [];
   for (let year = 1; year <= horizonYears; year++) {
     depletionHistogram.push({ year, count: depletionCounts[year] });
   }

@@ -54,7 +54,7 @@ type SearchableItem = {
 type SearchSection = {
   key: string;
   heading: string;
-  items: Readonly<SearchableItem[]>;
+  items: readonly SearchableItem[];
   onSelect: (item: Pick<SearchableItem, 'id'>) => void;
 };
 

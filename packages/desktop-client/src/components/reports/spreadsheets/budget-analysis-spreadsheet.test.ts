@@ -408,7 +408,7 @@ describe('createBudgetAnalysisSpreadsheet categories', () => {
     ...props
   }: Partial<SpreadsheetProps> & {
     list?: CategoryEntity[];
-    grouped?: Array<{ id: string; name: string; hidden?: boolean }>;
+    grouped?: { id: string; name: string; hidden?: boolean }[];
   } = {}) {
     return runSpreadsheet(props, name =>
       name === 'get-categories'
@@ -522,7 +522,7 @@ describe('createBudgetAnalysisSpreadsheet overspending before the period', () =>
   }
 
   function adjustments(data: {
-    intervalData: Array<{ overspendingAdjustment: number }>;
+    intervalData: { overspendingAdjustment: number }[];
   }) {
     return data.intervalData.map(month => month.overspendingAdjustment);
   }

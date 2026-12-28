@@ -17,7 +17,7 @@ import {
   sortFormulaCompletions,
 } from './formulaCatalog';
 
-function labels(items: Array<{ label: string }>): string[] {
+function labels(items: { label: string }[]): string[] {
   return items.map(item => item.label);
 }
 

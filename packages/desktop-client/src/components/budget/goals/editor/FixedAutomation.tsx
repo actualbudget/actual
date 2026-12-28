@@ -27,7 +27,7 @@ export const FixedAutomation = ({
   dispatch,
 }: FixedAutomationProps) => {
   const { t } = useTranslation();
-  const periodUnitOptions: Array<[PeriodUnit, string]> = [
+  const periodUnitOptions: [PeriodUnit, string][] = [
     ['day', t('days')],
     ['week', t('weeks')],
     ['month', t('months')],

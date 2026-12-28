@@ -37,7 +37,7 @@ export class LiveQuery<TResponse = unknown> {
   private _unsubscribeSyncEvent: (() => void) | null = null;
   private _data: Data<TResponse> | null = null;
   private _dependencies: Set<string> | null = null;
-  private _listeners: Array<Listener<TResponse>>;
+  private _listeners: Listener<TResponse>[];
   private _supportedSyncTypes: Set<'applied' | 'success'>;
   private _query: Query;
   private _onError?: (error: Error) => void;

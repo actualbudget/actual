@@ -382,7 +382,7 @@ test.describe('Reports', () => {
         ['Transport', 120],
         ['Gym', 50],
         ['Subscriptions', 20],
-      ] satisfies Array<[string, number]>) {
+      ] satisfies [string, number][]) {
         const modal = await schedulesPage.addNewSchedule();
         await modal.fill({
           scheduleName: name,

@@ -25,7 +25,7 @@ export async function lockTransactions(accountId: AccountEntity['id']) {
   );
   let transactions = ungroupTransactions(data);
 
-  const changes: { updated: Array<Partial<TransactionEntity>> } = {
+  const changes: { updated: Partial<TransactionEntity>[] } = {
     updated: [],
   };
 

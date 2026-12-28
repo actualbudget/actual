@@ -53,7 +53,7 @@ async function insertTransactions(transactions, payeeIds?: string[]) {
 
 function expectTransactionOrder(
   data,
-  fields?: Array<string | Record<string, string>>,
+  fields?: (string | Record<string, string>)[],
 ) {
   const expectedFields = fields || [
     { date: 'desc' },

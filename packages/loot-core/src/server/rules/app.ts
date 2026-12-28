@@ -131,7 +131,7 @@ async function deleteRule(id: RuleEntity['id']) {
 }
 
 async function deleteAllRules(
-  ids: Array<RuleEntity['id']>,
+  ids: RuleEntity['id'][],
 ): Promise<{ someDeletionsFailed: boolean }> {
   let someDeletionsFailed = false;
 
@@ -152,7 +152,7 @@ async function applyRuleActions({
   actions,
 }: {
   transactions: TransactionEntity[];
-  actions: Array<Action | RuleActionEntity>;
+  actions: (Action | RuleActionEntity)[];
 }): Promise<null | {
   added: TransactionEntity[];
   updated: unknown[];

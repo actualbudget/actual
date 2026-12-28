@@ -358,15 +358,14 @@ export function ScheduleEditForm({
                   ? fields.custom_upcoming_length
                   : '1-day';
 
-              const options: Array<
-                readonly [string, string] | typeof Menu.line
-              > = [
-                ['', t('Use global default')] as [string, string],
-                ...UPCOMING_LENGTH_PRESET_OPTIONS.map(
-                  o => [o.value, t(o.labelKey)] as [string, string],
-                ),
-                ['custom', t('Custom length')] as [string, string],
-              ];
+              const options: (readonly [string, string] | typeof Menu.line)[] =
+                [
+                  ['', t('Use global default')] as [string, string],
+                  ...UPCOMING_LENGTH_PRESET_OPTIONS.map(
+                    o => [o.value, t(o.labelKey)] as [string, string],
+                  ),
+                  ['custom', t('Custom length')] as [string, string],
+                ];
 
               return (
                 <>

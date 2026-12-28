@@ -12,7 +12,7 @@ import { isRecord, parseIntFlag } from '#utils';
  */
 export function parseOrderBy(
   input: string,
-): Array<string | Record<string, string>> {
+): (string | Record<string, string>)[] {
   return input.split(',').map(part => {
     const trimmed = part.trim();
     if (!trimmed) {

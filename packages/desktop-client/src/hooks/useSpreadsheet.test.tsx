@@ -16,7 +16,7 @@ vi.mock(
 
 function createFakeBackend() {
   const registeredQueryCells = new Set<string>();
-  const replayedForBudgets: Array<string | undefined> = [];
+  const replayedForBudgets: (string | undefined)[] = [];
   let count = 0;
 
   function pushCells() {

@@ -16,7 +16,7 @@ import { MonteCarloHistogramTooltip } from '#components/reports/graphs/MonteCarl
 
 type MonteCarloHistogramProps = {
   style?: CSSProperties;
-  depletionHistogram: Array<{ year: number; count: number }>;
+  depletionHistogram: { year: number; count: number }[];
   /** The user's current age; the x-axis shows the failure year's age */
   startAge: number;
   medianDepletionYear: number | null;

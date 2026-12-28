@@ -29,7 +29,7 @@ export function shoveSortOrders<T extends { id: string; sort_order: number }>(
   const to = items.findIndex(item => item.id === targetId);
   const target = items[to];
   const before = items[to - 1];
-  const updates: Array<{ id: string; sort_order: number }> = [];
+  const updates: { id: string; sort_order: number }[] = [];
 
   // If no target is specified, append at the end
   if (!targetId || to === -1) {
@@ -117,9 +117,9 @@ export function shoveSortOrdersDescending<
   sortIncrement: number = SORT_INCREMENT,
 ): {
   sort_order: number;
-  updates: Array<{ id: string; sort_order: number }>;
+  updates: { id: string; sort_order: number }[];
 } {
-  const updates: Array<{ id: string; sort_order: number }> = [];
+  const updates: { id: string; sort_order: number }[] = [];
 
   // If no target is specified, place at the top (highest sort_order)
   if (!targetId) {

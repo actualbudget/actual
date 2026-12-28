@@ -67,7 +67,7 @@ function FunctionTooltip({
 }: {
   name: string;
   description: string;
-  parameters: Array<{ name: string; description: string }>;
+  parameters: { name: string; description: string }[];
 }) {
   return (
     <SpaceBetween
@@ -462,11 +462,11 @@ function applyFormulaStringCompletion(value: string): Completion['apply'] {
 }
 
 function getActiveFunctionArgumentContext(text: string) {
-  const stack: Array<{
+  const stack: {
     kind: 'function' | 'group' | 'array';
     name?: string;
     argumentIndex: number;
-  }> = [];
+  }[] = [];
   let isInString = false;
 
   for (let index = 0; index < text.length; index += 1) {

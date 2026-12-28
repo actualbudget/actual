@@ -9,7 +9,7 @@ import { Popover } from '@actual-app/components/popover';
 import { View } from '@actual-app/components/view';
 
 type PageMenuButtonProps<Name extends string> = {
-  items: Array<MenuItem<Name>>;
+  items: MenuItem<Name>[];
   onMenuSelect: (name: Name) => void;
 };
 

@@ -64,7 +64,7 @@ describe('useTransactions refreshing after a sync event', () => {
   let rows: TransactionEntity[];
   let isHoldingReplies: boolean;
   let isFailing: boolean;
-  let heldReplies: Array<() => void>;
+  let heldReplies: (() => void)[];
 
   function setRows(...ids: string[]) {
     rows = ids.map(id => tx(id, 100));

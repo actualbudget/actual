@@ -22,7 +22,7 @@ type RuleEntry = {
   conditionsOp?: string | RegExp;
   conditions?: ConditionsEntry[];
   actions?: ActionsEntry[];
-  splits?: Array<SplitsEntry[]>;
+  splits?: SplitsEntry[][];
 };
 
 export class EditRuleModal {
@@ -77,7 +77,7 @@ export class EditRuleModal {
   }
 
   async fillEditorFields(
-    data: Array<ConditionsEntry | ActionsEntry | SplitsEntry>,
+    data: (ConditionsEntry | ActionsEntry | SplitsEntry)[],
     rootElement: Locator,
     fieldFirst = false,
   ) {

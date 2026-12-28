@@ -18,9 +18,10 @@ export function computeTrendLines(
   const denom = n * sumSquares(n) - sumX ** 2;
   if (denom === 0) return [];
 
-  const rows = intervalData as unknown as ReadonlyArray<
-    Record<string, number | undefined>
-  >;
+  const rows = intervalData as unknown as readonly Record<
+    string,
+    number | undefined
+  >[];
 
   return legend.map(entry => {
     let sumY = 0;

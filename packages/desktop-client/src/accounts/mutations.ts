@@ -663,9 +663,9 @@ export function useSyncAccountsMutation() {
       );
 
       let isSyncSuccess = false;
-      const newTransactions: Array<TransactionEntity['id']> = [];
-      const matchedTransactions: Array<TransactionEntity['id']> = [];
-      const updatedAccounts: Array<AccountEntity['id']> = [];
+      const newTransactions: TransactionEntity['id'][] = [];
+      const matchedTransactions: TransactionEntity['id'][] = [];
+      const updatedAccounts: AccountEntity['id'][] = [];
 
       if (simpleFinAccounts.length > 0) {
         console.log('Using SimpleFin batch sync');
@@ -751,9 +751,9 @@ function handleSyncResponse(
   res: SyncResponseWithErrors,
   dispatch: AppDispatch,
   queryClient: QueryClient,
-  resNewTransactions: Array<TransactionEntity['id']>,
-  resMatchedTransactions: Array<TransactionEntity['id']>,
-  resUpdatedAccounts: Array<AccountEntity['id']>,
+  resNewTransactions: TransactionEntity['id'][],
+  resMatchedTransactions: TransactionEntity['id'][],
+  resUpdatedAccounts: AccountEntity['id'][],
 ) {
   const { errors, newTransactions, matchedTransactions, updatedAccounts } = res;
 

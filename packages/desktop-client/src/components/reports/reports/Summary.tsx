@@ -158,10 +158,10 @@ function SummaryInner({ widget }: SummaryInnerProps) {
   }, [divisorFilters.conditions, divisorFilters.conditionsOp]);
 
   const [allMonths, setAllMonths] = useState<
-    Array<{
+    {
       name: string;
       pretty: string;
-    }>
+    }[]
   >([]);
 
   const [earliestTransaction, setEarliestTransaction] = useState('');

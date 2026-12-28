@@ -28,7 +28,7 @@ function compileAndRunAqlQuery(
 }
 
 async function insertTransactions(repeatTimes = 1) {
-  let transactions: Array<Partial<TransactionEntity>> = [];
+  let transactions: Partial<TransactionEntity>[] = [];
   const group = await db.insertCategoryGroup({ name: 'group' });
 
   for (let i = 0; i < repeatTimes; i++) {

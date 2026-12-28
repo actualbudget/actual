@@ -205,18 +205,15 @@ function PayeeList({
         },
         {
           newPayee: null as PayeeAutocompleteItem | null,
-          nearbyPayees: [] as Array<PayeeAutocompleteItem>,
-          suggestedPayees: [] as Array<PayeeAutocompleteItem>,
-          payees: [] as Array<PayeeAutocompleteItem>,
-          transferPayees: [] as Array<PayeeAutocompleteItem>,
+          nearbyPayees: [] as PayeeAutocompleteItem[],
+          suggestedPayees: [] as PayeeAutocompleteItem[],
+          payees: [] as PayeeAutocompleteItem[],
+          transferPayees: [] as PayeeAutocompleteItem[],
         },
       );
 
       // assign indexes in render order
-      function withIndex(
-        list: Array<PayeeAutocompleteItem>,
-        startIndex: number,
-      ) {
+      function withIndex(list: PayeeAutocompleteItem[], startIndex: number) {
         return list.map((item, index) => ({
           ...item,
           highlightedIndex: startIndex + index,

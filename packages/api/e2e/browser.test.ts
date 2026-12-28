@@ -6,20 +6,20 @@ import type { Page } from '@playwright/test';
 type Api = {
   init(config: { dataDir: string; storageBackend?: string }): Promise<unknown>;
   shutdown(): Promise<void>;
-  getBudgets(): Promise<Array<{ id: string }>>;
+  getBudgets(): Promise<{ id: string }[]>;
   loadBudget(id: string): Promise<unknown>;
-  getAccounts(): Promise<Array<{ id: string; name: string }>>;
+  getAccounts(): Promise<{ id: string; name: string }[]>;
   runImport(budgetName: string, func: () => Promise<void>): Promise<void>;
   createAccount(account: { name: string }, balance?: number): Promise<string>;
   addTransactions(
     accountId: string,
-    transactions: Array<{ date: string; amount: number; notes?: string }>,
+    transactions: { date: string; amount: number; notes?: string }[],
   ): Promise<unknown>;
   getTransactions(
     accountId: string,
     startDate: string,
     endDate: string,
-  ): Promise<Array<{ amount: number }>>;
+  ): Promise<{ amount: number }[]>;
 };
 
 declare global {

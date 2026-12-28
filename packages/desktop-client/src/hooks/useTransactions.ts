@@ -79,7 +79,7 @@ type UseTransactionsResult = UseInfiniteQueryResult<
   /**
    * The transactions returned by the query.
    */
-  transactions: ReadonlyArray<TransactionEntity>;
+  transactions: readonly TransactionEntity[];
   /**
    * The running balances for the transactions returned by the query.
    * This is only populated if `calculateRunningBalances` is either set to `true`

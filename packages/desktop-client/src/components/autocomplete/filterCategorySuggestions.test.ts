@@ -17,7 +17,7 @@ const suggestions = [
   { id: '8', name: 'Electric', group: bills },
 ];
 
-function names(items: Array<{ name: string }>): string[] {
+function names(items: { name: string }[]): string[] {
   return items.map(item => item.name);
 }
 

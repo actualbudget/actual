@@ -524,7 +524,7 @@ function getActionFields() {
       'account',
       'date',
       'amount',
-    ] satisfies Array<keyof FieldValueTypes>
+    ] satisfies (keyof FieldValueTypes)[]
   ).map((field): [keyof FieldValueTypes, string] => [field, mapField(field)]);
 }
 const parentOnlyFields = ['amount', 'cleared', 'account', 'date'];
@@ -1100,7 +1100,7 @@ const conditionFields = (
     'payee',
     'notes',
     'amount',
-  ] satisfies Array<keyof FieldValueTypes>
+  ] satisfies (keyof FieldValueTypes)[]
 )
   .map((field): [ConditionField, string] => [field, mapField(field)])
   .concat([

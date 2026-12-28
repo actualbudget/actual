@@ -14,9 +14,7 @@ const baseTransaction: TransactionEntity = {
   payee: 'amazon-payee-id',
 };
 
-function clearedFieldsOf(
-  ...entries: Array<[TransactionEntity['id'], string[]]>
-) {
+function clearedFieldsOf(...entries: [TransactionEntity['id'], string[]][]) {
   return new Map(entries.map(([id, fields]) => [id, new Set(fields)]));
 }
 

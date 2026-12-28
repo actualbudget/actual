@@ -64,7 +64,7 @@ function findByNameIgnoreCase<T extends { name: string }>(
 }
 
 function findIdByName<T extends { id: string; name: string }>(
-  categories: Array<T>,
+  categories: T[],
   name: string,
 ) {
   return findByNameIgnoreCase<T>(categories, name)?.id;
@@ -938,7 +938,7 @@ export async function importScheduledTransactions(
 
     const { data: ruleData } = (await send('api/query', {
       query: q('rules').filter({ id: ruleId }).select('*').serialize(),
-    })) as { data: Array<Record<string, unknown>> };
+    })) as { data: Record<string, unknown>[] };
     const ruleRow = ruleData?.[0];
     if (!ruleRow) {
       return null;

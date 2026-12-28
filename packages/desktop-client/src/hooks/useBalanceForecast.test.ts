@@ -238,11 +238,11 @@ describe('useBalanceForecastSeries while refetching', () => {
       initial: params,
       updated: { ...params, endDate: '2024-04-30' },
     },
-  ] satisfies Array<{
+  ] satisfies {
     change: string;
     initial: Parameters<typeof useBalanceForecastSeries>[0];
     updated: Parameters<typeof useBalanceForecastSeries>[0];
-  }>)(
+  }[])(
     'keeps the report visible when changing $change',
     async ({ initial, updated }) => {
       const { result, rerender } = renderHook(

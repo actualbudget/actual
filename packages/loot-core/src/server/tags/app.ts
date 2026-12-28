@@ -73,8 +73,8 @@ async function deleteTag(tag: Pick<TagEntity, 'id'>): Promise<TagEntity['id']> {
 }
 
 async function deleteAllTags(
-  ids: Array<TagEntity['id']>,
-): Promise<Array<TagEntity['id']>> {
+  ids: TagEntity['id'][],
+): Promise<TagEntity['id'][]> {
   await batchMessages(async () => {
     for (const id of ids) {
       await db.deleteTag({ id });
@@ -83,7 +83,7 @@ async function deleteAllTags(
   return ids;
 }
 
-async function hideAllTags(ids: Array<TagEntity['id']>) {
+async function hideAllTags(ids: TagEntity['id'][]) {
   await batchMessages(async () => {
     for (const id of ids) {
       await db.updateTag({ id, hidden: 1 });
@@ -92,7 +92,7 @@ async function hideAllTags(ids: Array<TagEntity['id']>) {
   return ids;
 }
 
-async function unhideAllTags(ids: Array<TagEntity['id']>) {
+async function unhideAllTags(ids: TagEntity['id'][]) {
   await batchMessages(async () => {
     for (const id of ids) {
       await db.updateTag({ id, hidden: 0 });

@@ -148,8 +148,8 @@ export function cashFlowByDate(
 function recalculate(
   data: [
     number,
-    Array<{ date: string; isTransfer: string | null; amount: number }>,
-    Array<{ date: string; isTransfer: string | null; amount: number }>,
+    { date: string; isTransfer: string | null; amount: number }[],
+    { date: string; isTransfer: string | null; amount: number }[],
   ],
   start: string,
   end: string,
@@ -179,15 +179,15 @@ function recalculate(
   let totalTransfers = 0;
 
   const graphData = dates.reduce<{
-    expenses: Array<{ x: Date; y: number }>;
-    income: Array<{ x: Date; y: number }>;
-    transfers: Array<{ x: Date; y: number }>;
-    balances: Array<{
+    expenses: { x: Date; y: number }[];
+    income: { x: Date; y: number }[];
+    transfers: { x: Date; y: number }[];
+    balances: {
       x: Date;
       y: number;
       premadeLabel: JSX.Element;
       amount: number;
-    }>;
+    }[];
   }>(
     (res, date) => {
       let income = 0;

@@ -13,7 +13,7 @@ import { filterHiddenItems } from './filterHiddenItems';
 
 type recalculateProps = {
   item: UncategorizedEntity;
-  intervals: Array<string>;
+  intervals: string[];
   assets: QueryDataEntity[];
   debts: QueryDataEntity[];
   groupByLabel:

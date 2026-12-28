@@ -10,7 +10,7 @@ type TransactionFilterRow = Omit<TransactionFilterEntity, 'conditionsOp'> & {
 };
 
 function toJS(
-  rows: ReadonlyArray<TransactionFilterRow>,
+  rows: readonly TransactionFilterRow[],
 ): TransactionFilterEntity[] {
   const filters = rows.map(row => {
     return {

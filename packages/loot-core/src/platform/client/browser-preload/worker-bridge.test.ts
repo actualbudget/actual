@@ -14,7 +14,7 @@ function messageEvent(data: unknown) {
 }
 
 function fakeWorker(): FakeWorker {
-  const listeners: Array<(event: MessageEvent) => void> = [];
+  const listeners: ((event: MessageEvent) => void)[] = [];
   const worker: FakeWorker = {
     onmessage: () => {
       // Replaced by the bridge before the worker is released

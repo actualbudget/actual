@@ -24,7 +24,7 @@ export declare function multiGet<K extends readonly (keyof GlobalPrefsJson)[]>(
 export type MultiGet = typeof multiGet;
 
 export declare function multiSet<K extends keyof GlobalPrefsJson>(
-  keyValues: Array<[K, GlobalPrefsJson[K]]>,
+  keyValues: [K, GlobalPrefsJson[K]][],
 ): Promise<void>;
 
 export type MultiSet = typeof multiSet;

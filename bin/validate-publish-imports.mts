@@ -31,7 +31,7 @@ export type ValidationResult = {
   packageName: string;
   missingKeys: string[];
   extraKeys: string[];
-  wrongValues: Array<{ key: string; expected: string; actual: string }>;
+  wrongValues: { key: string; expected: string; actual: string }[];
 };
 
 /**

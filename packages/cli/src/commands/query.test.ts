@@ -344,10 +344,10 @@ describe('query commands', () => {
     it('lists fields for a known table', async () => {
       await run(['query', 'fields', 'accounts']);
 
-      const output = vi.mocked(printOutput).mock.calls[0][0] as Array<{
+      const output = vi.mocked(printOutput).mock.calls[0][0] as {
         name: string;
         type: string;
-      }>;
+      }[];
       expect(output).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: 'id', type: 'id' }),

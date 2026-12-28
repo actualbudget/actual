@@ -81,7 +81,7 @@ export function groupBankSyncAccounts(
 
 export function getGroupedBankSyncEntries(
   groupedAccounts: GroupedBankSyncAccounts,
-): Array<[SyncProviders, AccountEntity[]]> {
+): [SyncProviders, AccountEntity[]][] {
   return Object.entries(groupedAccounts).filter(
     (entry): entry is [SyncProviders, AccountEntity[]] =>
       isSyncProvider(entry[0]) && entry[1] != null,

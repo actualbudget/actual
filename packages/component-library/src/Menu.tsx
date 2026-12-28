@@ -57,7 +57,7 @@ function isLabel<T>(
 type MenuProps<NameType> = {
   header?: ReactNode;
   footer?: ReactNode;
-  items: Array<MenuItem<NameType>>;
+  items: MenuItem<NameType>[];
   onMenuSelect?: (itemName: NameType) => void;
   style?: CSSProperties;
   className?: string;

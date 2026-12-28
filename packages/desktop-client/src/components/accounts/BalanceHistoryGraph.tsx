@@ -35,7 +35,7 @@ export function BalanceHistoryGraph({
   const locale = useLocale();
   const animationProps = useRechartsAnimation({ isAnimationActive: false });
   const [balanceData, setBalanceData] = useState<
-    Array<{ date: string; balance: number }>
+    { date: string; balance: number }[]
   >([]);
   const [loading, setLoading] = useState(true);
   const [hoveredValue, setHoveredValue] = useState<{
@@ -43,10 +43,13 @@ export function BalanceHistoryGraph({
     balance: number;
   } | null>(null);
   const [startingBalance, setStartingBalance] = useState<number | null>(null);
-  const [monthlyTotals, setMonthlyTotals] = useState<Array<{
-    date: string;
-    balance: number;
-  }> | null>(null);
+  const [monthlyTotals, setMonthlyTotals] = useState<
+    | {
+        date: string;
+        balance: number;
+      }[]
+    | null
+  >(null);
 
   const percentageChange = useMemo(() => {
     if (balanceData.length < 2) return 0;
@@ -102,7 +105,7 @@ export function BalanceHistoryGraph({
     const monthlyTotalsLive: ReturnType<
       typeof liveQuery<{ date: string; amount: number }>
     > = liveQuery(monthlyTotalsQuery, {
-      onData: (data: Array<{ date: string; amount: number }>) => {
+      onData: (data: { date: string; amount: number }[]) => {
         setMonthlyTotals(
           data.map(d => ({
             date: d.date,
@@ -134,7 +137,7 @@ export function BalanceHistoryGraph({
 
       function processData(
         startingBalanceValue: number,
-        monthlyTotalsValue: Array<{ date: string; balance: number }>,
+        monthlyTotalsValue: { date: string; balance: number }[],
       ) {
         let currentBalance = startingBalanceValue;
         const totals = [...monthlyTotalsValue];

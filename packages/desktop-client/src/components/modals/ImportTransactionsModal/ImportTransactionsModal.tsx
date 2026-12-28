@@ -192,7 +192,7 @@ const parseOptionKeys = [
   'skipStartLines',
   'skipEndLines',
   'importNotes',
-] satisfies Array<keyof ParseFileOptions>;
+] satisfies (keyof ParseFileOptions)[];
 
 export function shouldPreserveImportSettingsForParse(
   lastParse: LastParse | null,

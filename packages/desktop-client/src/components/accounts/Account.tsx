@@ -254,8 +254,8 @@ type AccountInternalProps = {
   saveColumns: (columns: TransactionTableColumn[], applyToAll: boolean) => void;
   modalShowing?: boolean;
   accounts: AccountEntity[];
-  newTransactions: Array<TransactionEntity['id']>;
-  matchedTransactions: Array<TransactionEntity['id']>;
+  newTransactions: TransactionEntity['id'][];
+  matchedTransactions: TransactionEntity['id'][];
   splitsExpandedDispatch: ReturnType<typeof useSplitsExpanded>['dispatch'];
   expandSplits?: boolean | undefined;
   savedFilters: TransactionFilterEntity[];

@@ -16,7 +16,7 @@ export type FormulaFunctionDef = {
   category: FormulaFunctionCategory;
   modes: FormulaMode[];
   description: string;
-  parameters: Array<{ name: string; description: string }>;
+  parameters: { name: string; description: string }[];
 };
 
 export const budgetQueryDimensions = [

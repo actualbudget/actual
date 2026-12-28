@@ -41,7 +41,7 @@ type BaseConditionEntity<
   field: Field;
   op: Op;
   value: Op extends 'oneOf' | 'notOneOf'
-    ? Array<FieldValueTypes[Field]>
+    ? FieldValueTypes[Field][]
     : Op extends 'isbetween'
       ? Field extends 'date'
         ? { num1: string; num2: string }

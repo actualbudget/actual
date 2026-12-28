@@ -63,10 +63,10 @@ function CustomTooltip({ active, payload }: CustomTooltipProps) {
 
 type AgeOfMoneyGraphProps = {
   style?: CSSProperties;
-  data: Array<{
+  data: {
     date: string;
     ageOfMoney: number;
-  }>;
+  }[];
   compact?: boolean;
   showTooltip?: boolean;
 };

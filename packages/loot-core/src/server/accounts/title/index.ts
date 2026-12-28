@@ -9,7 +9,7 @@ const regex = new RegExp(
   'g',
 );
 
-const convertToRegExp = (specials: string[]): Array<[RegExp, string]> =>
+const convertToRegExp = (specials: string[]): [RegExp, string][] =>
   specials.map(s => [new RegExp(`\\b${s}\\b`, 'gi'), s]);
 
 function parseMatch(match: string): string | null {

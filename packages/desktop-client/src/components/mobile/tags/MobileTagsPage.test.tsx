@@ -211,7 +211,7 @@ describe('MobileTagsPage', () => {
       </TestProviders>,
     );
 
-    const resolvers: Array<() => void> = [];
+    const resolvers: (() => void)[] = [];
     vi.mocked(send).mockImplementation(((name: string) => {
       if (name === 'tags-delete') {
         return new Promise<void>(resolve => {

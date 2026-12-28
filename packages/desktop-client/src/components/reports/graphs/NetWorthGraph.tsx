@@ -103,8 +103,8 @@ function TrendTooltip({ active, payload, style }: TrendTooltipProps) {
 }
 
 type StackedTooltipProps = TooltipContentProps & {
-  sortedAccounts: Array<{ id: string; name: string }>;
-  accounts: Array<{ id: string; name: string }>;
+  sortedAccounts: { id: string; name: string }[];
+  accounts: { id: string; name: string }[];
   hoveredAccountId: string | null;
   format: UseFormatResult;
 };
@@ -232,12 +232,12 @@ function StackedTooltip({
 type NetWorthGraphProps = {
   style?: CSSProperties;
   graphData: {
-    data: Array<NetWorthDataPoint>;
+    data: NetWorthDataPoint[];
     hasNegative: boolean;
     start: string;
     end: string;
   };
-  accounts?: Array<{ id: string; name: string }>;
+  accounts?: { id: string; name: string }[];
   compact?: boolean;
   showTooltip?: boolean;
   interval?: string;

@@ -36,7 +36,7 @@ type SelectProps<Value> = {
    */
   'aria-labelledby'?: string;
   bare?: boolean;
-  options: Array<readonly [Value, string] | SelectHeading | typeof Menu.line>;
+  options: (readonly [Value, string] | SelectHeading | typeof Menu.line)[];
   value: Value;
   defaultLabel?: string;
   onChange?: (newValue: Value) => void;

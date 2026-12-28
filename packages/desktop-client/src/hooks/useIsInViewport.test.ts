@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useIsInViewport } from './useIsInViewport';
 
 type IntersectionCallback = (
-  entries: Array<Pick<IntersectionObserverEntry, 'isIntersecting'>>,
+  entries: Pick<IntersectionObserverEntry, 'isIntersecting'>[],
 ) => void;
 
 let observers: IntersectionObserverStub[] = [];

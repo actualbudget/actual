@@ -51,14 +51,14 @@ function calculateHampelFilteredMedian(expenses: number[]): number {
 // Type for the return value of the recalculate function
 export type CrossoverData = {
   graphData: {
-    data: Array<{
+    data: {
       x: string;
       investmentIncome: number;
       expenses: number;
       nestEgg: number;
       adjustedExpenses?: number;
       isProjection?: boolean;
-    }>;
+    }[];
     start: string;
     end: string;
     crossoverXLabel: string | null;
@@ -225,11 +225,11 @@ function recalculate(
     | 'expenseAdjustmentFactor'
   >,
   expenses: MonthlyAgg[],
-  historicalAccounts: Array<{
+  historicalAccounts: {
     accountId: string;
     starting: number;
     balances: MonthlyAgg[];
-  }>,
+  }[],
 ) {
   const months = monthUtils.rangeInclusive(params.start, params.end);
 
@@ -265,14 +265,14 @@ function recalculate(
   const monthlySWR = params.safeWithdrawalRate / 12; // e.g. 0.04 / 12
 
   // Prepare historical data points and compute last known month data for projection seeds
-  const data: Array<{
+  const data: {
     x: string;
     investmentIncome: number;
     expenses: number;
     nestEgg: number;
     adjustedExpenses?: number;
     isProjection?: boolean;
-  }> = [];
+  }[] = [];
 
   let lastBalance = 0;
   let lastExpense = 0;

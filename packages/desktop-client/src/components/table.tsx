@@ -797,7 +797,7 @@ export function SheetCell<
 }
 
 type TableHeaderProps = Omit<ComponentProps<typeof Row>, 'headers'> & {
-  headers?: Array<ComponentProps<typeof Cell>>;
+  headers?: ComponentProps<typeof Cell>[];
 };
 export function TableHeader({
   headers,

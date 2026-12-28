@@ -21,7 +21,7 @@ import { Checkbox } from '#components/forms';
 import { GraphButton } from './GraphButton';
 
 type CategorySelectorProps = {
-  categoryGroups: Array<CategoryGroupEntity>;
+  categoryGroups: CategoryGroupEntity[];
   selectedCategories: CategoryEntity[];
   setSelectedCategories: (selectedCategories: CategoryEntity[]) => void;
   showHiddenCategories?: boolean;

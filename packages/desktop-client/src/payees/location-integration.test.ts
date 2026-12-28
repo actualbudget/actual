@@ -34,10 +34,10 @@ class TestGeolocationAdapter implements GeolocationAdapter {
 }
 
 class TestApiClient implements LocationApiClient {
-  public saveLocationCalls: Array<{
+  public saveLocationCalls: {
     payeeId: string;
     coordinates: LocationCoordinates;
-  }> = [];
+  }[] = [];
   public deleteLocationCalls: string[] = [];
   public getLocationsCalls: string[] = [];
 

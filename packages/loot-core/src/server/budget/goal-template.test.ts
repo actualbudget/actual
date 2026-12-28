@@ -88,10 +88,10 @@ function setupAqlForCategoryLookup(cat: CategoryEntity) {
 }
 
 function setupAqlForWideScope(
-  savedTemplatesByCategory: Array<{
+  savedTemplatesByCategory: {
     category: CategoryEntity;
     templates: Template[];
-  }>,
+  }[],
   categoriesInGroup: CategoryEntity[],
 ) {
   vi.mocked(aql.aqlQuery).mockImplementation(async (query: unknown) => {

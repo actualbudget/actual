@@ -43,7 +43,7 @@ export function AutomaticSyncSettings() {
   // "30" would be rewritten to the 15-minute floor.
   const [draft, setDraft] = useState<string | null>(null);
 
-  const intervals: Array<[string, string]> = [
+  const intervals: [string, string][] = [
     ['0', t('Never')],
     ['720', t('Every 12 hours')],
     ['1440', t('Every day')],
@@ -51,7 +51,7 @@ export function AutomaticSyncSettings() {
     [CUSTOM, t('Custom interval')],
   ];
 
-  const units: Array<[BankSyncIntervalUnit, string]> = [
+  const units: [BankSyncIntervalUnit, string][] = [
     ['minute', t('minutes')],
     ['hour', t('hours')],
     ['day', t('days')],

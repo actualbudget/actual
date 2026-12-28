@@ -117,7 +117,7 @@ export async function applyMultipleCategoryTemplates({
   categoryIds,
 }: {
   month: string;
-  categoryIds: Array<CategoryEntity['id']>;
+  categoryIds: CategoryEntity['id'][];
 }) {
   const { data: categoryData }: { data: CategoryEntity[] } = await aqlQuery(
     q('categories')

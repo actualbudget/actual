@@ -744,7 +744,7 @@ type ApplyBudgetActionPayload =
       type: 'apply-multiple-templates';
       month: string;
       args: {
-        categories: Array<CategoryEntity['id']>;
+        categories: CategoryEntity['id'][];
       };
     }
   | {

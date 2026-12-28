@@ -43,7 +43,7 @@ export async function createScheduleList(
   current_month: string,
   category: CategoryEntity,
 ) {
-  const t: Array<ScheduleTemplateTarget> = [];
+  const t: ScheduleTemplateTarget[] = [];
   const accounts = (await db.getAccounts()) ?? [];
   const accountsMap = new Map(accounts.map(a => [a.id, a]));
 
@@ -302,7 +302,7 @@ type OccurrencesBetween = (startDay: string, endDay: string) => string[];
 // the ones given is generated directly.
 function occurrenceLookup(
   entry: ScheduleTemplateTarget,
-  ranges: Array<[string, string]>,
+  ranges: [string, string][],
 ): OccurrencesBetween {
   let coveredStart = ranges[0][0];
   let coveredEnd = ranges[0][1];
@@ -509,7 +509,7 @@ export async function buildMonthlyOutflow(
   );
   const lookups = new Map<ScheduleTemplateTarget, OccurrencesBetween>();
   for (const entry of reservedEntries) {
-    const ranges: Array<[string, string]> = [[windowStart, windowEnd]];
+    const ranges: [string, string][] = [[windowStart, windowEnd]];
     if (isBudgetingAhead) {
       ranges.push([currentMonthStart, windowStart]);
     }

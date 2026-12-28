@@ -60,10 +60,10 @@ type BackendReconnectedEvent = { budgetId: string };
 
 type BackupUpdatedEvent = Backup[];
 
-type CellsChangedEvent = Array<{
+type CellsChangedEvent = {
   name: string;
   value: string | number | boolean;
-}>;
+}[];
 
 type FallbackWriteErrorEvent = undefined;
 // The IndexedDB fallback could not store a file, retry included

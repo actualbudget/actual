@@ -100,7 +100,7 @@ function tableArbitrary<
 >(
   tableSchema: T,
   extraArbs?: E,
-  requiredKeys: Array<Extract<keyof T | keyof E, string>> = [],
+  requiredKeys: Extract<keyof T | keyof E, string>[] = [],
 ) {
   const arb = fc.record(
     {

@@ -262,7 +262,7 @@ describe('GoCardlessExternalMsgModal - Bank list errors', () => {
   it('ignores the response of a request the user has already superseded', async () => {
     type BankListResponse = Awaited<ReturnType<typeof sendCatch>>;
 
-    const resolvers: Array<(response: BankListResponse) => void> = [];
+    const resolvers: ((response: BankListResponse) => void)[] = [];
     vi.mocked(sendCatch).mockImplementation(
       () =>
         new Promise<BankListResponse>(resolve => {

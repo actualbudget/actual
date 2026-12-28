@@ -91,7 +91,7 @@ type SankeyLink = {
   source: number;
   target: number;
   value: number;
-  tooltipInfo?: Array<{ name: string; value: number }>;
+  tooltipInfo?: { name: string; value: number }[];
   drilldowns?: SankeyNodeDrilldown[];
   color?: string;
 };
@@ -140,7 +140,7 @@ type DirectedGraphChildren<NodeKey extends string> = (
 function findDirectedCycle<NodeKey extends string>(
   nodes: Iterable<NodeKey>,
   getChildren: DirectedGraphChildren<NodeKey>,
-): Array<[NodeKey, NodeKey]> | undefined {
+): [NodeKey, NodeKey][] | undefined {
   const state = new Map<NodeKey, 'unvisited' | 'visiting' | 'visited'>();
 
   type SearchFrame = {
@@ -183,7 +183,7 @@ function findDirectedCycle<NodeKey extends string>(
         const cycleStart = pathIndex.get(childKey);
         if (cycleStart === undefined) continue;
 
-        const cycle: Array<[NodeKey, NodeKey]> = [];
+        const cycle: [NodeKey, NodeKey][] = [];
         for (let index = cycleStart; index < path.length - 1; index++) {
           cycle.push([path[index], path[index + 1]]);
         }
@@ -281,7 +281,7 @@ export type NodeData = {
   otherMembersBySource?: Map<NodeKey, NodeKey[]>;
   otherMembersByTarget?: Map<NodeKey, NodeKey[]>;
   otherPayeeCategoryPairsBySource?: Map<NodeKey, SankeyPayeeCategoryPair[]>;
-  tooltipInfo?: Array<{ name: string; value: number }>;
+  tooltipInfo?: { name: string; value: number }[];
   percentageLabel?: string;
   color?: string;
 };
@@ -290,7 +290,7 @@ type VisualLayerIndex = number;
 
 type TooltipInfoMap = Map<
   NodeKey,
-  Map<NodeKey, Array<{ name: string; value: number }>>
+  Map<NodeKey, { name: string; value: number }[]>
 >;
 
 const SpecialNodeKeys = {
@@ -1962,7 +1962,7 @@ export function sortGraph(
   }
 
   function sortRelatedNodesAroundAnchors(
-    entries: Array<[string, NodeData]>,
+    entries: [string, NodeData][],
     anchorLayer: GraphLayer,
     relatedLayer: GraphLayer,
     placement: 'before' | 'after',
@@ -2011,7 +2011,7 @@ export function sortGraph(
     });
   }
 
-  let sortedEntries: Array<[string, NodeData]>;
+  let sortedEntries: [string, NodeData][];
   if (categorySort === 'global') {
     sortedEntries = Array.from(graph.entries()).sort(
       ([keyA], [keyB]) => nodeValue(keyB) - nodeValue(keyA),
@@ -2122,10 +2122,7 @@ function moveOtherNodesToBottomOfLayers(graph: Graph) {
   }
 }
 
-export function moveNodeToEnd(
-  entries: Array<[string, NodeData]>,
-  key: NodeKey,
-) {
+export function moveNodeToEnd(entries: [string, NodeData][], key: NodeKey) {
   const nodeIndex = entries.findIndex(([nodekey]) => nodekey === key);
   if (nodeIndex !== -1) {
     const [entry] = entries.splice(nodeIndex, 1);
@@ -2133,10 +2130,7 @@ export function moveNodeToEnd(
   }
 }
 
-export function moveNodeToStart(
-  entries: Array<[string, NodeData]>,
-  key: NodeKey,
-) {
+export function moveNodeToStart(entries: [string, NodeData][], key: NodeKey) {
   const nodeIndex = entries.findIndex(([nodekey]) => nodekey === key);
   if (nodeIndex !== -1) {
     const [entry] = entries.splice(nodeIndex, 1);
@@ -2346,8 +2340,7 @@ export function addHiddenNodes(graph: Graph) {
   // in the wrong place in the graph. This fixes that, by adding extra, hidden nodes.
 
   // Group nodes by type
-  const nodesByType: Partial<Record<GraphLayer, Array<[NodeKey, NodeData]>>> =
-    {};
+  const nodesByType: Partial<Record<GraphLayer, [NodeKey, NodeData][]>> = {};
 
   for (const [key, node] of graph) {
     if (!nodesByType[node.type]) nodesByType[node.type] = [];
@@ -2514,7 +2507,7 @@ function getDeepestParentKey(
 
 function buildTypeConnectivity(
   graph: Map<NodeKey, NodeData>,
-  nodesByType: Partial<Record<GraphLayer, Array<[NodeKey, NodeData]>>>,
+  nodesByType: Partial<Record<GraphLayer, [NodeKey, NodeData][]>>,
 ) {
   const typeHasParent = {} as Record<GraphLayer, boolean>;
   const typeHasChild = {} as Record<GraphLayer, boolean>;

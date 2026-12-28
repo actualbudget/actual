@@ -5,8 +5,8 @@ declare module 'xml2js' {
     explicitCharkey?: boolean;
     trim?: boolean;
     emptyTag?: () => unknown;
-    tagNameProcessors?: Array<(name: string) => string>;
-    attrNameProcessors?: Array<(name: string) => string>;
+    tagNameProcessors?: ((name: string) => string)[];
+    attrNameProcessors?: ((name: string) => string)[];
   };
   export function parseStringPromise<T = object>(
     xml: string,

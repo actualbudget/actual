@@ -5,7 +5,7 @@ export type StorageSnapshot = {
   /** IndexedDB database names; absurd-sql keeps one per budget file. */
   databases: string[];
   /** `files` rows for sqlite paths, with the sqlite-wasm storage marker. */
-  sqliteRows: Array<{ filepath: string; storage?: string; hasBytes: boolean }>;
+  sqliteRows: { filepath: string; storage?: string; hasBytes: boolean }[];
   /** Files under the origin's private file system (OPFS pools). */
   poolFiles: string[];
 };

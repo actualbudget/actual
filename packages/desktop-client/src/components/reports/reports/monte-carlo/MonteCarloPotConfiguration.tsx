@@ -143,7 +143,7 @@ export function MonteCarloPotConfiguration({
     // same order the sidebar shows
     .sort((accountA, accountB) => accountA.offbudget - accountB.offbudget);
   const linkedAccount = accounts.find(account => account.id === pot.accountId);
-  const missingLinkedOptions: Array<[string, string]> =
+  const missingLinkedOptions: [string, string][] =
     pot.accountId != null &&
     !openAccounts.some(account => account.id === pot.accountId)
       ? [

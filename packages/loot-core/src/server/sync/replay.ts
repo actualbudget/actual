@@ -127,8 +127,8 @@ export function replayPendingMessages(): void {
 
     function processPass(
       msgs: db.DbPendingMessage[],
-    ): Array<{ msg: db.DbPendingMessage; error: Error }> {
-      const failed: Array<{ msg: db.DbPendingMessage; error: Error }> = [];
+    ): { msg: db.DbPendingMessage; error: Error }[] {
+      const failed: { msg: db.DbPendingMessage; error: Error }[] = [];
       for (const msg of msgs) {
         const result = applyOne(msg);
         if (result.outcome === 'applied') {

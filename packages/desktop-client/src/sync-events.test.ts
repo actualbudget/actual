@@ -9,7 +9,7 @@ import { dashboardQueries, reportQueries } from './reports';
 import { listenForSyncEvent } from './sync-events';
 import type * as UsersSlice from './users/usersSlice';
 
-const eventListeners = new Map<string, Array<(args: unknown) => void>>();
+const eventListeners = new Map<string, ((args: unknown) => void)[]>();
 
 function mockListen(name: string, listener: (args: unknown) => void) {
   const listeners = eventListeners.get(name) ?? [];

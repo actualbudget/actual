@@ -16,9 +16,10 @@ const UTF8_BOM = '\uFEFF';
 function parseCsv(csv: string) {
   // columns: true produces string-keyed records with string values (no casting).
   // The parser returns unknown[], so satisfies cannot narrow the result.
-  return csvParse(csv, { columns: true, bom: true }) as Array<
-    Record<string, string>
-  >;
+  return csvParse(csv, { columns: true, bom: true }) as Record<
+    string,
+    string
+  >[];
 }
 
 describe('exportToCSV', () => {

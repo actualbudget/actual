@@ -523,7 +523,7 @@ describe('API CRUD operations', () => {
     // The preview parses the note without storing its templates.
     const { data: previewed } = (await api.aqlQuery(
       api.q('categories').filter({ id: categoryId }).select(['goal_def']),
-    )) as { data: Array<{ goal_def: string | null }> };
+    )) as { data: { goal_def: string | null }[] };
     expect(previewed).toEqual([expect.objectContaining({ goal_def: null })]);
 
     await api.setBudgetAmount(month, categoryId, 100);

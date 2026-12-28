@@ -38,9 +38,7 @@ type BudgetTableProps = {
   onDeleteCategory: (id: CategoryEntity['id']) => void;
   onSaveGroup: (group: CategoryGroupEntity) => void;
   onDeleteGroup: (id: CategoryGroupEntity['id']) => void;
-  onApplyBudgetTemplatesInGroup: (
-    categoryIds: Array<CategoryEntity['id']>,
-  ) => void;
+  onApplyBudgetTemplatesInGroup: (categoryIds: CategoryEntity['id'][]) => void;
   onSortCategories?: (
     groupId: CategoryGroupEntity['id'],
     direction: 'asc' | 'desc',
@@ -174,9 +172,10 @@ export function BudgetTable(props: BudgetTableProps) {
           ...(group?.categories || []),
         ]);
       },
-      [] as Array<
-        { id: CategoryGroupEntity['id']; isGroup: boolean } | CategoryEntity
-      >,
+      [] as (
+        | { id: CategoryGroupEntity['id']; isGroup: boolean }
+        | CategoryEntity
+      )[],
     );
 
     if (editing) {

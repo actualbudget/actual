@@ -7,10 +7,10 @@ export type ObjectExpression = {
 export type QueryState = {
   get table(): string;
   get tableOptions(): Readonly<Record<string, unknown>>;
-  get filterExpressions(): ReadonlyArray<ObjectExpression>;
-  get selectExpressions(): ReadonlyArray<ObjectExpression | string | '*'>;
-  get groupExpressions(): ReadonlyArray<ObjectExpression | string>;
-  get orderExpressions(): ReadonlyArray<ObjectExpression | string>;
+  get filterExpressions(): readonly ObjectExpression[];
+  get selectExpressions(): readonly (ObjectExpression | string | '*')[];
+  get groupExpressions(): readonly (ObjectExpression | string)[];
+  get orderExpressions(): readonly (ObjectExpression | string)[];
   get calculation(): boolean;
   get rawMode(): boolean;
   get withDead(): boolean;
@@ -46,7 +46,7 @@ export class Query {
     });
   }
 
-  unfilter(exprs?: Array<keyof ObjectExpression>) {
+  unfilter(exprs?: (keyof ObjectExpression)[]) {
     // Remove all filters if no arguments are passed
     if (!exprs) {
       return new Query({
@@ -66,7 +66,7 @@ export class Query {
 
   select(
     exprs:
-      | Array<ObjectExpression | string>
+      | (ObjectExpression | string)[]
       | ObjectExpression
       | string
       | '*'
@@ -91,7 +91,7 @@ export class Query {
     });
   }
 
-  groupBy(exprs: ObjectExpression | string | Array<ObjectExpression | string>) {
+  groupBy(exprs: ObjectExpression | string | (ObjectExpression | string)[]) {
     if (!Array.isArray(exprs)) {
       exprs = [exprs];
     }
@@ -102,7 +102,7 @@ export class Query {
     });
   }
 
-  orderBy(exprs: ObjectExpression | string | Array<ObjectExpression | string>) {
+  orderBy(exprs: ObjectExpression | string | (ObjectExpression | string)[]) {
     if (!Array.isArray(exprs)) {
       exprs = [exprs];
     }

@@ -140,9 +140,9 @@ describe('accounts commands', () => {
 
       await run(['accounts', 'list']);
 
-      const output = vi.mocked(printOutput).mock.calls[0][0] as Array<{
+      const output = vi.mocked(printOutput).mock.calls[0][0] as {
         id: string;
-      }>;
+      }[];
       expect(output[0].id).toBe('2'); // on-budget first
       expect(output[1].id).toBe('1'); // off-budget second
     });

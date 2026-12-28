@@ -85,10 +85,13 @@ function CashFlowInner({ widget }: CashFlowInnerProps) {
     widget?.meta?.conditionsOp,
   );
 
-  const [allMonths, setAllMonths] = useState<null | Array<{
-    name: string;
-    pretty: string;
-  }>>(null);
+  const [allMonths, setAllMonths] = useState<
+    | null
+    | {
+        name: string;
+        pretty: string;
+      }[]
+  >(null);
 
   const [start, setStart] = useState(monthUtils.currentMonth());
   const [end, setEnd] = useState(monthUtils.currentMonth());

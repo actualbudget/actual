@@ -4,9 +4,7 @@ import * as db from './index';
 
 beforeEach(global.emptyDatabase());
 
-async function insertTransactions(
-  transactions: Array<Partial<TransactionEntity>>,
-) {
+async function insertTransactions(transactions: Partial<TransactionEntity>[]) {
   await db.insertAccount({ id: 'foo', name: 'bar' });
   return Promise.all(
     transactions.map(transaction => db.insertTransaction(transaction)),

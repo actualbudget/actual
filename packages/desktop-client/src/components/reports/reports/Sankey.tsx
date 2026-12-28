@@ -156,7 +156,7 @@ function buildGroupedOr(filters: ObjectExpression[]): ObjectExpression {
 }
 
 export function buildPayeeCategoryPairCondition(
-  pairs: Array<{ payeeId: string; categoryId: string }>,
+  pairs: { payeeId: string; categoryId: string }[],
   customName: string,
 ): RuleConditionEntity {
   return {
@@ -429,10 +429,10 @@ function CategorySortSelector({ value, onChange }: CategorySortSelectorProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  const options: Array<{
+  const options: {
     key: 'per-group' | 'global' | 'budget-order';
     label: string;
-  }> = [
+  }[] = [
     { key: 'per-group', label: t('Sort per group') },
     { key: 'global', label: t('Sort all') },
     { key: 'budget-order', label: t('Sort as budget') },

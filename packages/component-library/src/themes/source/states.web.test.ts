@@ -7,7 +7,7 @@ type TokenName = keyof typeof colors;
 
 const minimumDifference = 1.03;
 
-const statePairs: Array<[TokenName, TokenName]> = [
+const statePairs: [TokenName, TokenName][] = [
   ['tableRowBackgroundHover', 'tableBackground'],
   ['tableRowBackgroundHighlight', 'tableBackground'],
   ['menuItemBackgroundHover', 'menuBackground'],

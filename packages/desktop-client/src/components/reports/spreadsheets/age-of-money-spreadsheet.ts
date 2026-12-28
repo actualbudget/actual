@@ -12,10 +12,10 @@ import { runAll } from '#components/reports/util';
 import type { useSpreadsheet } from '#hooks/useSpreadsheet';
 
 export type AgeOfMoneyData = {
-  graphData: Array<{
+  graphData: {
     date: string; // Month label (e.g., "Jan 2024")
     ageOfMoney: number; // Days
-  }>;
+  }[];
   currentAge: number | null; // Current AoM in days, null if no data
   trend: 'up' | 'down' | 'stable';
   insufficientData: boolean; // True if not enough income to cover expenses
@@ -75,7 +75,7 @@ export function classifyTransactions(transactions: TransactionWithCategory[]): {
 export function calculateAgeOfMoney(
   incomeTransactions: Transaction[],
   expenseTransactions: Transaction[],
-): { ages: Array<{ date: string; age: number }>; insufficientData: boolean } {
+): { ages: { date: string; age: number }[]; insufficientData: boolean } {
   // Sort income by date ascending (oldest first)
   const sortedIncome = [...incomeTransactions].sort((a, b) =>
     a.date.localeCompare(b.date),
@@ -92,7 +92,7 @@ export function calculateAgeOfMoney(
     a.date.localeCompare(b.date),
   );
 
-  const ages: Array<{ date: string; age: number }> = [];
+  const ages: { date: string; age: number }[] = [];
   let currentBucketIdx = 0;
   let insufficientData = false;
 
@@ -140,7 +140,7 @@ export function calculateAgeOfMoney(
  * Calculate the average of the last N ages
  */
 export function calculateAverageAge(
-  ages: Array<{ date: string; age: number }>,
+  ages: { date: string; age: number }[],
   count: number = 10,
 ): number | null {
   if (ages.length === 0) return null;
@@ -234,11 +234,11 @@ export function generatePeriods(
  * Group ages by period and calculate rolling average for each period
  */
 export function calculateGraphData(
-  ages: Array<{ date: string; age: number }>,
+  ages: { date: string; age: number }[],
   startMonth: string,
   endMonth: string,
   granularity: AgeOfMoneyGranularity = 'monthly',
-): Array<{ date: string; ageOfMoney: number }> {
+): { date: string; ageOfMoney: number }[] {
   const startDate = monthUtils.firstDayOfMonth(startMonth);
   let endDate = monthUtils.lastDayOfMonth(endMonth);
 
@@ -254,7 +254,7 @@ export function calculateGraphData(
   }
 
   const periods = generatePeriods(startDate, endDate, granularity);
-  const result: Array<{ date: string; ageOfMoney: number }> = [];
+  const result: { date: string; ageOfMoney: number }[] = [];
 
   // Group ages by period
   const agesByPeriod: Record<string, number[]> = {};
@@ -293,7 +293,7 @@ export function calculateGraphData(
  * Determine the trend based on the last few data points
  */
 export function calculateTrend(
-  graphData: Array<{ date: string; ageOfMoney: number }>,
+  graphData: { date: string; ageOfMoney: number }[],
 ): 'up' | 'down' | 'stable' {
   if (graphData.length < 2) return 'stable';
 
@@ -434,7 +434,7 @@ export function buildTransferInclusionFilter(
   conditions: RuleConditionEntity[],
   conditionsOp: 'and' | 'or' = 'and',
 ): Record<string, unknown> {
-  const base: Array<Record<string, unknown>> = [
+  const base: Record<string, unknown>[] = [
     { 'payee.transfer_acct': null },
     { 'payee.transfer_acct.offbudget': true },
   ];
@@ -451,7 +451,7 @@ export function buildTransferInclusionFilter(
   // Destination/source is outside the filtered set when it fails the
   // account conditions. De Morgan: AND → OR of negations, OR → AND of
   // negations.
-  const negations: Array<Record<string, unknown>> = [];
+  const negations: Record<string, unknown>[] = [];
   for (const cond of accountConditions) {
     const invertedOp = invertAccountOp(cond.op);
     if (invertedOp == null) {

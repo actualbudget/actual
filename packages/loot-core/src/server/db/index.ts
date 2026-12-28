@@ -324,7 +324,7 @@ export function updateWithSchema(table, fields) {
 // different files
 
 export async function getCategories(
-  ids?: Array<DbCategory['id']>,
+  ids?: DbCategory['id'][],
 ): Promise<DbCategory[]> {
   const whereIn = ids ? `c.id IN (${toSqlQueryParameters(ids)}) AND` : '';
   const query = `SELECT c.* FROM categories c WHERE ${whereIn} c.tombstone = 0 ORDER BY c.sort_order, c.id`;
@@ -334,13 +334,11 @@ export async function getCategories(
 }
 
 export async function getCategoriesGrouped(
-  ids?: Array<DbCategoryGroup['id']>,
+  ids?: DbCategoryGroup['id'][],
 ): Promise<
-  Array<
-    DbCategoryGroup & {
-      categories: DbCategory[];
-    }
-  >
+  (DbCategoryGroup & {
+    categories: DbCategory[];
+  })[]
 > {
   const categoryGroupWhereIn = ids
     ? `cg.id IN (${toSqlQueryParameters(ids)}) AND`
@@ -624,10 +622,7 @@ export function updatePayee(payee: WithRequired<Partial<DbPayee>, 'id'>) {
   return update('payees', payee);
 }
 
-export async function mergePayees(
-  target: DbPayee['id'],
-  ids: Array<DbPayee['id']>,
-) {
+export async function mergePayees(target: DbPayee['id'], ids: DbPayee['id'][]) {
   // Load in payees so we can check some stuff
   const dbPayees: DbPayee[] = await all<DbPayee>('SELECT * FROM payees');
   const payees = groupById(dbPayees);

@@ -137,7 +137,7 @@ export function useDeleteTagMutation() {
 }
 
 type DeleteTagsPayload = {
-  ids: Array<TagEntity['id']>;
+  ids: TagEntity['id'][];
 };
 
 export function useDeleteTagsMutation() {
@@ -162,7 +162,7 @@ export function useDeleteTagsMutation() {
 }
 
 type HideTagsPayload = {
-  ids: Array<TagEntity['id']>;
+  ids: TagEntity['id'][];
 };
 
 export function useHideTagsMutation() {
@@ -187,7 +187,7 @@ export function useHideTagsMutation() {
 }
 
 type UnhideTagsPayload = {
-  ids: Array<TagEntity['id']>;
+  ids: TagEntity['id'][];
 };
 
 export function useUnhideTagsMutation() {

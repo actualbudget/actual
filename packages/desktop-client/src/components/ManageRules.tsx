@@ -40,10 +40,10 @@ import { RulesList } from './rules/RulesList';
 import { SelectedItemsButton } from './table';
 
 export type FilterData = {
-  payees?: Array<{ id: string; name: string }>;
-  categories?: Array<{ id: string; name: string }>;
-  accounts?: Array<{ id: string; name: string }>;
-  accountGroups?: Array<{ id: string; name: string }>;
+  payees?: { id: string; name: string }[];
+  categories?: { id: string; name: string }[];
+  accounts?: { id: string; name: string }[];
+  accountGroups?: { id: string; name: string }[];
   schedules?: readonly ScheduleEntity[];
 };
 

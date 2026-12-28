@@ -72,7 +72,7 @@ function setupDb(initial: { categories: CategoryRow[]; groups?: GroupRow[] }) {
       const referenced = new Set<string>();
       for (const def of categoryDefs.values()) {
         if (!def) continue;
-        const arr = JSON.parse(def) as Array<{ groupId?: string | null }>;
+        const arr = JSON.parse(def) as { groupId?: string | null }[];
         for (const row of arr) {
           if (row.groupId) referenced.add(row.groupId);
         }

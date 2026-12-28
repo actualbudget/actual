@@ -771,7 +771,7 @@ export async function createTestBudget(handlers: Handlers) {
     }
   });
 
-  const newPayees: Array<MockPayeeEntity> = [
+  const newPayees: MockPayeeEntity[] = [
     { name: 'Starting Balance' },
     { name: 'Kroger' },
     { name: 'Publix' },
@@ -801,7 +801,7 @@ export async function createTestBudget(handlers: Handlers) {
     }),
   );
 
-  const newCategoryGroups: Array<CategoryGroupDefinition> = [
+  const newCategoryGroups: CategoryGroupDefinition[] = [
     {
       name: 'Usual Expenses',
       categories: [
@@ -835,7 +835,7 @@ export async function createTestBudget(handlers: Handlers) {
       ],
     },
   ];
-  const categoryGroups: Array<CategoryGroupEntity> = [];
+  const categoryGroups: CategoryGroupEntity[] = [];
 
   await runMutator(async () => {
     for (const group of newCategoryGroups) {

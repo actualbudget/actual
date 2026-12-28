@@ -101,7 +101,7 @@ export function getSqlite3(): Sqlite3Static {
   return sqlite3;
 }
 
-type ScalarFunction = (...args: Array<string | null>) => unknown;
+type ScalarFunction = (...args: (string | null)[]) => unknown;
 
 function defineFunction(
   db: WasmDatabase,
@@ -113,7 +113,7 @@ function defineFunction(
     arity,
     deterministic: true,
     xFunc: (_context, ...args) => {
-      const result = fn(...(args as Array<string | null>));
+      const result = fn(...(args as (string | null)[]));
       // SQL NULL is `null`; `undefined` is not a valid result
       return (result ?? null) as string | number | null;
     },

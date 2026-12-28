@@ -17,14 +17,14 @@ export const dateFormats = [
   { format: 'mm dd yy', label: 'MM DD YY' },
   { format: 'dd mm yyyy', label: 'DD MM YYYY' },
   { format: 'dd mm yy', label: 'DD MM YY' },
-] as const satisfies Array<{ format: DateFormat; label: string }>;
+] as const satisfies { format: DateFormat; label: string }[];
 
 export function isDateFormat(format: string): format is DateFormat {
   return dateFormats.some(f => f.format === format);
 }
 
 export function parseDate(
-  str: string | number | null | Array<unknown> | object,
+  str: string | number | null | unknown[] | object,
   order: DateFormat,
 ): string | null {
   if (typeof str !== 'string') {

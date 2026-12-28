@@ -636,12 +636,12 @@ export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
 export type ReconcileTransactionsResult = {
   added: string[];
   updated: string[];
-  updatedPreview: Array<{
+  updatedPreview: {
     transaction: TransactionEntity;
     existing?: TransactionEntity;
     ignored?: boolean;
     tombstone?: boolean;
-  }>;
+  }[];
 };
 
 export async function reconcileTransactions(
@@ -1331,7 +1331,7 @@ export async function syncAccount(
 }
 
 export async function simpleFinBatchSync(
-  accounts: Array<Pick<AccountEntity, 'id' | 'account_id'>>,
+  accounts: Pick<AccountEntity, 'id' | 'account_id'>[],
   fileId?: string,
 ) {
   const startDates = await Promise.all(

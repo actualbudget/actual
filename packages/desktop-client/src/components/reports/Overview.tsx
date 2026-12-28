@@ -686,7 +686,7 @@ export function Overview({ dashboard }: OverviewProps) {
                               text: t('New custom report'),
                             },
                             ...(customReports.length
-                              ? ([Menu.line] satisfies Array<typeof Menu.line>)
+                              ? ([Menu.line] satisfies (typeof Menu.line)[])
                               : []),
                             ...customReports.map(report => ({
                               name: `custom-report-${report.id}` as const,

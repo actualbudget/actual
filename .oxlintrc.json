@@ -141,6 +141,7 @@
     "typescript/unbound-method": "error",
     "typescript/no-for-in-array": "error",
     "typescript/restrict-template-expressions": "error",
+    "typescript/array-type": ["error", { "default": "array" }],
     "typescript/no-misused-spread": "warn", // TODO: enable this
     "typescript/no-base-to-string": "warn", // TODO: enable this
     "typescript/no-unsafe-unary-minus": "warn", // TODO: enable this

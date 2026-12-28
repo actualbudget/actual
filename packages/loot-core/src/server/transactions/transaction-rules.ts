@@ -961,7 +961,7 @@ export function conditionsToAQL(
 
 export async function applyActions(
   transactions: TransactionEntity[],
-  actions: Array<Action | RuleActionEntity>,
+  actions: (Action | RuleActionEntity)[],
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -1353,7 +1353,7 @@ const BALANCE_VARIABLE = /\bbalance\b/i;
 // `balance` variable. `BALANCE_OF(...)` is a different, prefetched value
 // and does not count.
 export function actionsReferenceBalance(
-  actions: Array<{ options?: { template?: string; formula?: string } }>,
+  actions: { options?: { template?: string; formula?: string } }[],
 ): boolean {
   return actions.some(action => {
     const { template, formula } = action.options ?? {};

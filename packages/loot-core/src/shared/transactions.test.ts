@@ -24,7 +24,7 @@ function makeTransaction(data: Partial<TransactionEntity>): TransactionEntity {
 
 function makeSplitTransaction(
   data: Partial<TransactionEntity>,
-  children: Array<Partial<TransactionEntity>>,
+  children: Partial<TransactionEntity>[],
 ) {
   const parent = makeTransaction({ ...data, is_parent: true });
   return [parent, ...children.map(t => makeChild(parent, t))];

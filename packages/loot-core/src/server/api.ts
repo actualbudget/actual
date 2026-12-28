@@ -68,7 +68,7 @@ let IMPORT_MODE = false;
 // we also need to notify the UI manually if stuff has changed (if
 // they are connecting to an already running instance, the UI should
 // update). The wrapper handles that.
-function withMutation<Params extends Array<unknown>, ReturnType>(
+function withMutation<Params extends unknown[], ReturnType>(
   handler: (...args: Params) => Promise<ReturnType>,
 ) {
   return (...args: Params) => {

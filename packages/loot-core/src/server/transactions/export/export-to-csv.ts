@@ -25,7 +25,7 @@ type ExportTransaction = Pick<
 >;
 
 type ExportCategoryGroup = Pick<CategoryGroupEntity, 'name'> & {
-  categories?: Array<Pick<CategoryEntity, 'id' | 'name'>>;
+  categories?: Pick<CategoryEntity, 'id' | 'name'>[];
 };
 
 type QueriedTransaction = {
@@ -55,9 +55,9 @@ const csvStringifyOptions = {
 
 export async function exportToCSV(
   transactions: ExportTransaction[],
-  accounts: Array<Pick<AccountEntity, 'id' | 'name'>>,
+  accounts: Pick<AccountEntity, 'id' | 'name'>[],
   categoryGroups: ExportCategoryGroup[],
-  payees: Array<Pick<PayeeEntity, 'id' | 'name'>>,
+  payees: Pick<PayeeEntity, 'id' | 'name'>[],
 ) {
   const accountNamesById = accounts.reduce<Record<string, string>>(
     (reduced, { id, name }) => {

@@ -30,14 +30,14 @@ export function makeQuery(
       name === 'assets' ? { amount: { $gt: 0 } } : { amount: { $lt: 0 } },
     );
 
-  const groupByFields: Array<ObjectExpression | string> = [
+  const groupByFields: (ObjectExpression | string)[] = [
     intervalGroup,
     { $id: '$account' },
     { $id: '$payee' },
     { $id: '$category' },
     { $id: '$payee.transfer_acct.id' },
   ];
-  const selectedFields: Array<ObjectExpression | string> = [
+  const selectedFields: (ObjectExpression | string)[] = [
     { date: intervalGroup },
     { category: { $id: '$category.id' } },
     { categoryHidden: { $id: '$category.hidden' } },

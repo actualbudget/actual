@@ -97,10 +97,13 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
   );
   const expenseCategories = categories.list.filter(c => !c.is_income);
 
-  const [allMonths, setAllMonths] = useState<Array<{
-    name: string;
-    pretty: string;
-  }> | null>(null);
+  const [allMonths, setAllMonths] = useState<
+    | {
+        name: string;
+        pretty: string;
+      }[]
+    | null
+  >(null);
 
   // Date range state
   const [start, setStart] = useState<string>('');
@@ -110,7 +113,7 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
   const [latestTransaction, setLatestTransaction] = useState<string>('');
 
   const [selectedExpenseCategories, setSelectedExpenseCategories] =
-    useState<Array<CategoryEntity>>(expenseCategories);
+    useState<CategoryEntity[]>(expenseCategories);
   const [selectedIncomeAccountIds, setSelectedIncomeAccountIds] = useState<
     string[]
   >(accounts.map(a => a.id));

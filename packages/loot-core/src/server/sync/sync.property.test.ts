@@ -121,7 +121,7 @@ function makeGen<T extends Arbitrary<any>>({
   });
 }
 
-const generators: Array<ReturnType<typeof makeGen>> = [];
+const generators: ReturnType<typeof makeGen>[] = [];
 Object.keys(schema).forEach(table => {
   Object.keys(schema[table]).reduce((obj, field) => {
     if (table === 'spreadsheet_cells' && field === 'expr') {
@@ -337,7 +337,7 @@ describe('sync property test', () => {
 
   it.skip('should run a counterexample that needs to be fixed', async () => {
     function convert(
-      data: Array<Omit<Message, 'timestamp'> & { timestamp: string }>,
+      data: (Omit<Message, 'timestamp'> & { timestamp: string })[],
     ): Message[] {
       return data.map(x => ({
         ...x,

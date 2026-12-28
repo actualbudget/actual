@@ -24,11 +24,11 @@ function insertBank(bank: { id: string; bank_id: string; name: string }) {
 }
 
 async function setupSimpleFinAccounts(
-  accounts: Array<{
+  accounts: {
     id: string;
     name: string;
     accountId: string;
-  }>,
+  }[],
 ) {
   insertBank({ id: 'bank1', bank_id: 'sfin-bank', name: 'SimpleFin' });
   for (const acct of accounts) {

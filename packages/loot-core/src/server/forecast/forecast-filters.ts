@@ -40,7 +40,7 @@ export type ForecastFilterObject = {
 };
 
 export type ForecastFilterInfo = {
-  filters: Array<Record<string, unknown>>;
+  filters: Record<string, unknown>[];
   conditionsOpKey: '$and' | '$or';
   canRestrictAccounts: boolean;
 };
@@ -365,7 +365,7 @@ export async function enrichForecastFilterObjects(
 
   const categoryGroupIds = [
     ...new Set(
-      (categories as Array<{ group: string | null }>).flatMap(category =>
+      (categories as { group: string | null }[]).flatMap(category =>
         category.group ? [category.group] : [],
       ),
     ),
@@ -390,18 +390,18 @@ export async function enrichForecastFilterObjects(
     ]),
   );
   const categoriesById = new Map(
-    (
-      categories as Array<{ id: string; name: string; group: string | null }>
-    ).map(category => [
-      category.id,
-      {
-        id: category.id,
-        name: category.name,
-        group: category.group
-          ? (categoryGroupsById.get(category.group) ?? null)
-          : null,
-      } satisfies CategoryForFiltering,
-    ]),
+    (categories as { id: string; name: string; group: string | null }[]).map(
+      category => [
+        category.id,
+        {
+          id: category.id,
+          name: category.name,
+          group: category.group
+            ? (categoryGroupsById.get(category.group) ?? null)
+            : null,
+        } satisfies CategoryForFiltering,
+      ],
+    ),
   );
 
   return new Map(

@@ -95,7 +95,7 @@ function CategoryGroupList({
 type CategoryGroupAutocompleteProps = ComponentProps<
   typeof Autocomplete<CategoryGroupAutocompleteItem>
 > & {
-  categoryGroups?: Array<CategoryGroupEntity>;
+  categoryGroups?: CategoryGroupEntity[];
   renderCategoryGroupItem?: (
     props: ComponentPropsWithoutRef<typeof CategoryGroupItem>,
   ) => ReactElement<typeof CategoryGroupItem>;

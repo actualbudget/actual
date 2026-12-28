@@ -211,14 +211,14 @@ export async function buildFutureScheduleOccurrences(
   ]);
   const payeesById = new Map<string, Awaited<ReturnType<typeof db.getPayee>>>();
   const simulatedTransactions: TransactionEntity[] = [];
-  const occurrences: Array<{
+  const occurrences: {
     accountId: string;
     transactionId: string;
     amount: number;
     scheduleId: string;
     scheduleName: string;
     occurrenceDate: string;
-  }> = [];
+  }[] = [];
 
   for (const schedule of schedules) {
     const scheduleName = schedule.name ?? '';

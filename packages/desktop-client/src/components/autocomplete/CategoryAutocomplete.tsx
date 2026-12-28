@@ -155,7 +155,7 @@ function CategoryList({
 type CategoryAutocompleteProps = ComponentProps<
   typeof Autocomplete<CategoryAutocompleteItem>
 > & {
-  categoryGroups?: Array<CategoryGroupEntity>;
+  categoryGroups?: CategoryGroupEntity[];
   showBalances?: boolean;
   showSplitOption?: boolean;
   renderSplitTransactionButton?: (

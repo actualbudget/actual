@@ -138,14 +138,14 @@ export function calendarSpreadsheet(
 }
 
 function recalculate(
-  incomeData: Array<{
+  incomeData: {
     date: string;
     amount: number;
-  }>,
-  expenseData: Array<{
+  }[],
+  expenseData: {
     date: string;
     amount: number;
-  }>,
+  }[],
   months: Date[],
   start: string,
   firstDayOfWeekIdx?: SyncedPrefs['firstDayOfWeekIdx'],

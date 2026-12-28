@@ -105,7 +105,7 @@ function withLightness(css: string, lightness: number) {
 type ContrastGoal = { backgrounds: string[]; target: number };
 type LightnessStep = { color: string; luminance: number };
 
-const stepCache = new Map<string, Array<LightnessStep | undefined>>();
+const stepCache = new Map<string, (LightnessStep | undefined)[]>();
 
 function stepsOf(start: string, base: ReturnType<typeof toColor>) {
   let steps = stepCache.get(start);

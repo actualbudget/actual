@@ -10,7 +10,7 @@ type TestWidget = { id: string; dashboard_page_id: string | null };
 
 // Pages come back ordered by sort_order, so the first entry is the page
 // that adopts widgets whose own page is missing
-let pages: Array<{ id: string; name: string }> = [];
+let pages: { id: string; name: string }[] = [];
 let widgets: TestWidget[] = [];
 
 vi.mock('#queries/aqlQuery', () => ({

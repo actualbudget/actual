@@ -44,7 +44,7 @@ class Query {
 
   select(
     exprs:
-      | Array<ObjectExpression | string>
+      | (ObjectExpression | string)[]
       | ObjectExpression
       | string
       | '*'
@@ -70,7 +70,7 @@ class Query {
     });
   }
 
-  groupBy(exprs: ObjectExpression | string | Array<ObjectExpression | string>) {
+  groupBy(exprs: ObjectExpression | string | (ObjectExpression | string)[]) {
     if (!Array.isArray(exprs)) {
       exprs = [exprs];
     }
@@ -81,7 +81,7 @@ class Query {
     });
   }
 
-  orderBy(exprs: ObjectExpression | string | Array<ObjectExpression | string>) {
+  orderBy(exprs: ObjectExpression | string | (ObjectExpression | string)[]) {
     if (!Array.isArray(exprs)) {
       exprs = [exprs];
     }

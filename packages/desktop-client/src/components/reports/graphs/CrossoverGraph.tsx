@@ -143,14 +143,14 @@ function CustomTooltip({ active, payload }: CustomTooltipProps) {
 type CrossoverGraphProps = {
   style?: CSSProperties;
   graphData: {
-    data: Array<{
+    data: {
       x: string;
       investmentIncome: number;
       expenses: number;
       nestEgg: number;
       adjustedExpenses?: number;
       isProjection?: boolean;
-    }>;
+    }[];
     start: string;
     end: string;
     crossoverXLabel?: string | null;
