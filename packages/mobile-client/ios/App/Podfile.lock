@@ -18,6 +18,9 @@ PODS:
     - Capacitor
   - IONFilesystemLib (2.0.1)
   - IONGeolocationLib (3.0.0)
+  - sqlite3 (3.52.0):
+    - sqlite3/common (= 3.52.0)
+  - sqlite3/common (3.52.0)
 
 DEPENDENCIES:
   - "Capacitor (from `../../../../node_modules/@capacitor/ios`)"
@@ -28,11 +31,13 @@ DEPENDENCIES:
   - "CapacitorHaptics (from `../../../../node_modules/@capacitor/haptics`)"
   - "CapacitorShare (from `../../../../node_modules/@capacitor/share`)"
   - "CapacitorSplashScreen (from `../../../../node_modules/@capacitor/splash-screen`)"
+  - sqlite3 (~> 3.52)
 
 SPEC REPOS:
   trunk:
     - IONFilesystemLib
     - IONGeolocationLib
+    - sqlite3
 
 EXTERNAL SOURCES:
   Capacitor:
@@ -63,7 +68,8 @@ SPEC CHECKSUMS:
   CapacitorSplashScreen: 7bf61c2001557ff9e195e601c6b87344480d3c65
   IONFilesystemLib: 306469e4c563f61de82d7bca2bbfed9e64d1b2d2
   IONGeolocationLib: a125d4f91ea353652026e5da6e5bee0414a57d37
+  sqlite3: a51c07cf16e023d6c48abd5e5791a61a47354921
 
-PODFILE CHECKSUM: 5a0a09a80ea52688a8178329ec123eef2e508c11
+PODFILE CHECKSUM: 9f0b6fd4978d6d245117859a40d97af494c64300
 
 COCOAPODS: 1.17.0

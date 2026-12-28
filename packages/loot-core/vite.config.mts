@@ -51,6 +51,27 @@ function sqliteWasmAssets(): Plugin {
   };
 }
 
+// Node modules the backend's dependencies expect; shared with the iOS
+// backend bundle (vite.jsc.config.mts)
+export const nodePolyfillOptions = {
+  include: [
+    'process',
+    'stream',
+    'path',
+    'crypto',
+    'timers',
+    'util',
+    'zlib',
+    'fs',
+    'assert',
+    'buffer',
+  ],
+  globals: {
+    process: true,
+    global: true,
+  },
+} satisfies Parameters<typeof nodePolyfills>[0];
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const isDev = mode === 'development';
@@ -119,24 +140,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       peggyLoader(),
       sqliteWasmAssets(),
-      nodePolyfills({
-        include: [
-          'process',
-          'stream',
-          'path',
-          'crypto',
-          'timers',
-          'util',
-          'zlib',
-          'fs',
-          'assert',
-          'buffer',
-        ],
-        globals: {
-          process: true,
-          global: true,
-        },
-      }),
+      nodePolyfills(nodePolyfillOptions),
       visualizer({ template: 'raw-data', filename: `${outDir}/stats.json` }),
     ],
     optimizeDeps: {

@@ -13,6 +13,7 @@ export type StorageHandlers = {
   'storage-resume': typeof resumeStorage;
   'storage-info': typeof getStorageInfo;
   'storage-revert': typeof revertStorage;
+  'storage-export-budget': typeof exportBudgetFiles;
 };
 
 export const app = createApp<StorageHandlers>();
@@ -21,6 +22,7 @@ app.method('storage-release', releaseStorage);
 app.method('storage-resume', resumeStorage);
 app.method('storage-info', getStorageInfo);
 app.method('storage-revert', revertStorage);
+app.method('storage-export-budget', exportBudgetFiles);
 
 // Persist anything the storage layer is holding. The IndexedDB fallback
 // writes lazily, so the client asks for this when the tab is hidden or
@@ -153,4 +155,36 @@ async function revertStorage({
       }
     }
   }
+}
+
+// The files of a budget exactly as stored, for moving it to another
+// storage: the iOS app asks its previous backend, in the web view, for
+// these and writes them where the native one keeps budgets. The spreadsheet
+// cache is left out, since it is rebuilt when missing; so are folders
+// (backups, which the web does not keep).
+async function exportBudgetFiles({
+  id,
+}: {
+  id: string;
+}): Promise<Array<{ name: string; data: string | Uint8Array }>> {
+  if (prefs.getPrefs()?.id === id) {
+    // What is in memory has to reach the file first
+    await runHandler(mainApp.handlers['close-budget'], undefined);
+  }
+  const budgetDir = fs.getBudgetDir(id);
+  const files: Array<{ name: string; data: string | Uint8Array }> = [];
+  for (const name of await fs.listDir(budgetDir)) {
+    if (name === 'cache.sqlite') {
+      continue;
+    }
+    const filepath = fs.join(budgetDir, name);
+    // Each as the web's filesystem keeps it: databases as bytes, the rest
+    // as text, which does not read back as bytes there
+    if (name.endsWith('.sqlite')) {
+      files.push({ name, data: await fs.readFile(filepath, 'binary') });
+    } else if (name.endsWith('.json')) {
+      files.push({ name, data: await fs.readFile(filepath) });
+    }
+  }
+  return files;
 }

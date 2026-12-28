@@ -1,0 +1,198 @@
+import { bytesToBase64 } from '@actual-app/core/shared/native-bridge';
+import { registerPlugin } from '@capacitor/core';
+
+// Before the iOS app ran its backend natively, budgets and preferences were
+// kept by the web view (in its private file system and IndexedDB), where
+// only a backend running in this page can read them. The first launch with
+// the native backend therefore starts the previous one once more, asks it
+// for every budget's files and writes them where the native one keeps
+// budgets. Sign-in, encryption keys and unsynced changes all come along,
+// since the files are copied as they are.
+//
+// The web view's copy is left alone: it is what a failed move is retried
+// from, and nothing reads it once the move is recorded as done.
+// ponytail: it stays on the device for good.
+//
+// All of this is temporary. Once nobody is left to move (a few releases
+// after the native backend shipped), remove:
+//   - this file, and its use in browser-preload.mobile.ts (which then only
+//     calls `connectNativeBackend`)
+//   - in browser-preload.js: the `export` of `startWorkerBackend`, the
+//     `isNativeIOSApp` line of `forceDirectWorker`, and the end of the
+//     comment above `const worker`
+//   - the `export` of `bytesToBase64` in loot-core's shared/native-bridge.ts
+//   - the `storage-export-budget` handler in loot-core (server/storage/app.ts)
+//   - in the iOS app: Backend/StorageMove.swift (delete it in Xcode, so its
+//     project.pbxproj entries go too), its registration in
+//     MainViewController.swift and the `StorageMove.isDone` guard in
+//     `BackendStorage.start`
+//   - the worker backend's files from the iOS app's web folder
+//     (mobile-client/bin/stage-www.mjs), which only this fallback still uses
+
+// Implemented natively in the iOS app (Backend/StorageMove.swift)
+const StorageMove = registerPlugin<{
+  /** False until everything the web view stored has been moved over. */
+  getState(): Promise<{ isDone: boolean }>;
+  /** Writes a file of a budget, or the global preferences, into place. */
+  importFile(options: {
+    budgetId?: string;
+    name: string;
+    /** The file's bytes as base64 */
+    data: string;
+  }): Promise<void>;
+  /** Records that everything was moved; from here on the backend may run. */
+  finish(): Promise<void>;
+}>('StorageMove');
+
+// Preferences that only make sense where they were written: a folder of the
+// web view's filesystem
+const LEFT_BEHIND_PREFS = ['document-dir'];
+
+const BACKEND_START_TIMEOUT_MS = 60_000;
+
+/**
+ * Moves what the web view stores to the native backend, if that has not
+ * happened yet. Resolves to true once the native backend holds everything
+ * (also when there was nothing to move), and to false when the move failed
+ * and the app has to keep using the previous backend for now.
+ */
+export async function moveStorageToNativeBackend(
+  startPreviousBackend: () => Worker,
+): Promise<boolean> {
+  const { isDone } = await StorageMove.getState();
+  if (isDone) {
+    return true;
+  }
+
+  try {
+    const prefs = await readStoredPrefs();
+    // No database at all: a new install, with nothing to move
+    if (prefs !== null) {
+      const worker = startPreviousBackend();
+      try {
+        await moveBudgets(worker);
+      } finally {
+        worker.terminate();
+      }
+      for (const key of LEFT_BEHIND_PREFS) {
+        delete prefs[key];
+      }
+      await StorageMove.importFile({
+        name: 'global-store.json',
+        data: toBase64(JSON.stringify(prefs)),
+      });
+    }
+    await StorageMove.finish();
+    return true;
+  } catch (error) {
+    // Nothing was removed, and the native backend is not started until a
+    // move completes, so the next launch simply tries again
+    console.error('Moving budgets to the new storage failed', error);
+    return false;
+  }
+}
+
+// Files cross to the native side as base64, text as its UTF-8 bytes
+function toBase64(data: string | Uint8Array): string {
+  return bytesToBase64(
+    typeof data === 'string' ? new TextEncoder().encode(data) : data,
+  );
+}
+
+function request<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// The previous backend's global preferences (sign-in, server, encryption
+// keys), read straight from its IndexedDB store; null where it never ran
+async function readStoredPrefs(): Promise<Record<string, unknown> | null> {
+  const databases = await indexedDB.databases();
+  if (!databases.some(database => database.name === 'actual')) {
+    return null;
+  }
+  const db = await request(indexedDB.open('actual'));
+  try {
+    if (!db.objectStoreNames.contains('asyncStorage')) {
+      return {};
+    }
+    const store = db
+      .transaction('asyncStorage', 'readonly')
+      .objectStore('asyncStorage');
+    const [keys, values] = await Promise.all([
+      request(store.getAllKeys()),
+      request<unknown[]>(store.getAll()),
+    ]);
+    return Object.fromEntries(
+      keys.map((key, index) => [String(key), values[index]]),
+    );
+  } finally {
+    db.close();
+  }
+}
+
+async function moveBudgets(worker: Worker) {
+  const call = await connect(worker);
+  const budgets = await call<Array<{ id: string }>>('get-budgets');
+  for (const { id } of budgets) {
+    const files = await call<
+      Array<{ name: string; data: string | Uint8Array }>
+    >('storage-export-budget', { id });
+    for (const { name, data } of files) {
+      await StorageMove.importFile({
+        budgetId: id,
+        name,
+        data: toBase64(data),
+      });
+    }
+  }
+}
+
+type Call = <T>(name: string, args?: unknown) => Promise<T>;
+
+// A minimal client for the previous backend. The app's own connection is
+// not used: it can only ever be connected to one backend, the one the app
+// goes on to run.
+function connect(worker: Worker): Promise<Call> {
+  return new Promise((resolveConnect, rejectConnect) => {
+    const pending = new Map<
+      string,
+      { resolve: (value: never) => void; reject: (reason: unknown) => void }
+    >();
+    let nextId = 1;
+    const timeout = setTimeout(
+      () => rejectConnect(new Error('The previous backend did not start')),
+      BACKEND_START_TIMEOUT_MS,
+    );
+
+    const call: Call = (name, args) =>
+      new Promise((resolve, reject) => {
+        const id = `move-storage-${nextId++}`;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, name, args });
+      });
+
+    worker.addEventListener('message', event => {
+      const message = event.data;
+      if (message.type === 'connect') {
+        clearTimeout(timeout);
+        worker.postMessage({ name: 'client-connected-to-backend' });
+        resolveConnect(call);
+      } else if (message.type === 'app-init-failure') {
+        clearTimeout(timeout);
+        worker.postMessage({ name: '__app-init-failure-acknowledged' });
+        rejectConnect(new Error('The previous backend failed to start'));
+      } else if (message.type === 'reply' || message.type === 'error') {
+        const waiting = pending.get(message.id);
+        pending.delete(message.id);
+        if (message.type === 'reply') {
+          waiting?.resolve(message.result as never);
+        } else {
+          waiting?.reject(message.error);
+        }
+      }
+    });
+  });
+}

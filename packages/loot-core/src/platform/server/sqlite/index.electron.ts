@@ -7,15 +7,15 @@ import { logger } from '#platform/server/log';
 
 import { normalise } from './normalise';
 import { regexp } from './regexp';
-import type { FileStoreKind } from './storage/types';
+import { createTransactions } from './transactions';
 import type {
   Database,
   SqlParam,
   Statement,
-  StorageBackend,
   TransactionOptions,
 } from './types';
 import { unicodeLike } from './unicodeLike';
+import { verifyParamTypes } from './verifyParamTypes';
 
 export type {
   Database,
@@ -31,78 +31,12 @@ export {
   StorageMigrationError,
   StorageUnavailableError,
 } from './storage/errors';
+export * from './native-storage';
 
 // Callers hold the opaque handles from `./types`; the native module is the
 // only place that knows they are better-sqlite3 objects
 function asNative(db: Database): SQL.Database {
   return db as unknown as SQL.Database;
-}
-
-function verifyParamTypes(sql, arr) {
-  arr.forEach(val => {
-    if (typeof val !== 'string' && typeof val !== 'number' && val !== null) {
-      logger.log(sql, arr);
-      throw new Error('Invalid field type ' + val + ' for sql ' + sql);
-    }
-  });
-}
-
-export async function init(_options?: {
-  baseURL?: string;
-  wasmBinary?: ArrayBuffer | Uint8Array;
-  storage?: StorageBackend;
-}): Promise<StorageBackend> {
-  // No need to initialise on electron; the storage backend only exists on
-  // the web, so report the native build as `legacy`
-  return 'legacy';
-}
-
-export function getStorageBackend(): StorageBackend {
-  return 'legacy';
-}
-
-export async function flushSqliteStorage(): Promise<void> {
-  // Native sqlite writes through to disk
-}
-
-export async function releaseSqliteStorage(): Promise<void> {
-  // Nothing to release on native sqlite
-}
-
-export function resumeSqliteStorage(): void {
-  // Nothing was released on native sqlite
-}
-
-export async function revertSqliteStorageToLegacy(
-  _onlyPath?: string,
-): Promise<void> {
-  // Only the browser has a legacy storage layout
-}
-
-export function getOpfsError(): string | null {
-  // Only a browser can refuse its private file system
-  return null;
-}
-
-export async function forgetUnreachableSqliteFiles(
-  _paths: string[],
-): Promise<void> {
-  // Native sqlite files are always within reach
-}
-
-export async function hasMigratedSqliteFiles(
-  _kind?: FileStoreKind,
-  _exceptPath?: string,
-): Promise<boolean> {
-  // Only the browser moves files between storage layouts
-  return false;
-}
-
-// Parity with the browser sqlite backend (which instantiates sql.js from an
-// embedded wasm binary). better-sqlite3 has no wasm, so this is a no-op; it
-// exists so callers can reference `setWasmBinary` regardless of platform.
-export function setWasmBinary(_binary: ArrayBuffer | Uint8Array) {
-  // no-op on native sqlite
 }
 
 export function prepare(db: Database, sql: string): Statement {
@@ -165,33 +99,9 @@ export function transaction(
   }
 }
 
-// **Important**: this is an unsafe function since sqlite executes
-// executes statements sequentially. It would be easy for other code
-// to run statements in between our transaction and get caught up in
-// it. This is rarely used, and only needed for specific cases (like
-// batch importing a bunch of data). Don't use this.
-let transactionDepth = 0;
-export async function asyncTransaction(db: Database, fn: () => Promise<void>) {
-  // Support nested transactions by "coalescing" them into the parent
-  // one if one is already started
-  if (transactionDepth === 0) {
-    asNative(db).exec('BEGIN TRANSACTION');
-  }
-  transactionDepth++;
-
-  try {
-    await fn();
-  } finally {
-    transactionDepth--;
-    // We always commit because rollback is more dangerous - any
-    // queries that ran *in-between* this async function would be
-    // lost. Right now we are only using transactions for speed
-    // purposes unfortunately
-    if (transactionDepth === 0) {
-      asNative(db).exec('COMMIT');
-    }
-  }
-}
+export const { asyncTransaction } = createTransactions((db, sql) =>
+  asNative(db).exec(sql),
+);
 
 export function openDatabase(pathOrBuffer: string | Buffer): Database {
   const db = new SQL(pathOrBuffer);

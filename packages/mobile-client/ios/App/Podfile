@@ -21,7 +21,8 @@ end
 
 target 'App' do
   capacitor_pods
-  # Add your Pods here
+  # The backend's SQLite. Measurably faster than the one iOS ships.
+  pod 'sqlite3', '~> 3.52'
 end
 
 post_install do |installer|

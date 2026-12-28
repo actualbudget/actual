@@ -18,8 +18,14 @@ const wwwDir = path.resolve(
   'www',
 );
 
+// The web build also holds the backend bundle the iOS app runs natively,
+// outside the web view. Android runs the backend in the web view and has no
+// use for it.
+const isIOS = process.argv[2] === 'ios';
+
 rmSync(wwwDir, { recursive: true, force: true });
 cpSync(webBuildDir, wwwDir, {
   recursive: true,
-  filter: src => !src.endsWith('.map'),
+  filter: src =>
+    !src.endsWith('.map') && (isIOS || !src.endsWith('backend.jsc.js')),
 });

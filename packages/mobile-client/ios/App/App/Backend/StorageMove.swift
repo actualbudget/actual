@@ -1,0 +1,87 @@
+import Capacitor
+import Foundation
+
+// Temporary: the one-time move of budgets an earlier version of the app
+// kept in the web view over to the native backend. The page does the move
+// (packages/desktop-client/src/util/moveStorageToNativeBackend.ts, which
+// lists everything to remove once nobody is left to move); this is where it
+// writes the files and records that it is done.
+enum StorageMove {
+
+    private static let doneKey = "backendStorageMoved"
+
+    // False until the move has finished. The backend is not started before
+    // that: it would start empty, and the copy would then land under a
+    // running backend.
+    static var isDone: Bool {
+        get { UserDefaults.standard.bool(forKey: doneKey) }
+        set { UserDefaults.standard.set(newValue, forKey: doneKey) }
+    }
+}
+
+@objc(StorageMovePlugin)
+class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
+
+    let identifier = "StorageMovePlugin"
+    let jsName = "StorageMove"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "importFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func getState(_ call: CAPPluginCall) {
+        call.resolve(["isDone": StorageMove.isDone])
+    }
+
+    // Writes one file of what the web view stored: a budget's, or the global
+    // preferences when no budget is named
+    @objc func importFile(_ call: CAPPluginCall) {
+        guard !StorageMove.isDone else {
+            call.reject("The storage has already been moved")
+            return
+        }
+        guard let name = call.getString("name"), Self.isPlainName(name),
+              let text = call.getString("data") else {
+            call.reject("\"name\" and \"data\" are required")
+            return
+        }
+        var folder = BackendStorage.dataDir
+        if let budgetId = call.getString("budgetId") {
+            guard Self.isPlainName(budgetId) else {
+                call.reject("\"budgetId\" is not a budget's id")
+                return
+            }
+            // The backend keeps budgets in a folder of its own inside
+            // documentDir
+            folder = BackendStorage.documentDir
+                .appendingPathComponent("Actual")
+                .appendingPathComponent(budgetId)
+        }
+        guard let contents = Data(base64Encoded: text) else {
+            call.reject("\"data\" is not base64")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try contents.write(to: folder.appendingPathComponent(name), options: .atomic)
+                call.resolve()
+            } catch {
+                call.reject("The file could not be written", nil, error)
+            }
+        }
+    }
+
+    @objc func finish(_ call: CAPPluginCall) {
+        StorageMove.isDone = true
+        call.resolve()
+    }
+
+    // A single path component: the page names files, and must not be able
+    // to name one outside the folder they belong in
+    private static func isPlainName(_ name: String) -> Bool {
+        return !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\")
+    }
+
+}

@@ -21,6 +21,14 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		A084ECDBA7D38E1E42DFC39D /* Pods_App.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */; };
 		7A11C0012EC2000100B2C3D4 /* AppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0022EC2000100B2C3D4 /* AppUITests.swift */; };
+		BAC000022F10000100E7F8A9 /* BackendJS.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC000012F10000100E7F8A9 /* BackendJS.swift */; };
+		BAC000042F10000100E7F8A9 /* BackendSQLite.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC000032F10000100E7F8A9 /* BackendSQLite.swift */; };
+		BAC000062F10000100E7F8A9 /* ServerCertificates.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC000052F10000100E7F8A9 /* ServerCertificates.swift */; };
+		BAC000082F10000100E7F8A9 /* BackendRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC000072F10000100E7F8A9 /* BackendRuntime.swift */; };
+		BAC0000A2F10000100E7F8A9 /* BackendHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC000092F10000100E7F8A9 /* BackendHost.swift */; };
+		BAC0000C2F10000100E7F8A9 /* BackendPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC0000B2F10000100E7F8A9 /* BackendPlugin.swift */; };
+		BAC0000E2F10000100E7F8A9 /* BackgroundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC0000D2F10000100E7F8A9 /* BackgroundSync.swift */; };
+		BAC000102F10000100E7F8A9 /* StorageMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC0000F2F10000100E7F8A9 /* StorageMove.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -53,6 +61,14 @@
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 		7A11C0022EC2000100B2C3D4 /* AppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUITests.swift; sourceTree = "<group>"; };
 		7A11C0042EC2000100B2C3D4 /* AppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BAC000012F10000100E7F8A9 /* BackendJS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendJS.swift; sourceTree = "<group>"; };
+		BAC000032F10000100E7F8A9 /* BackendSQLite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendSQLite.swift; sourceTree = "<group>"; };
+		BAC000052F10000100E7F8A9 /* ServerCertificates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerCertificates.swift; sourceTree = "<group>"; };
+		BAC000072F10000100E7F8A9 /* BackendRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendRuntime.swift; sourceTree = "<group>"; };
+		BAC000092F10000100E7F8A9 /* BackendHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendHost.swift; sourceTree = "<group>"; };
+		BAC0000B2F10000100E7F8A9 /* BackendPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendPlugin.swift; sourceTree = "<group>"; };
+		BAC0000D2F10000100E7F8A9 /* BackgroundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSync.swift; sourceTree = "<group>"; };
+		BAC0000F2F10000100E7F8A9 /* StorageMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageMove.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -103,6 +119,7 @@
 				5C3E1A012EBC000100A1B2C3 /* SceneDelegate.swift */,
 				B10C00012EF1000100C4D5E6 /* AppLock.swift */,
 				B10C00032EF1000100C4D5E6 /* AppLockPlugin.swift */,
+				BAC000FF2F10000100E7F8A9 /* Backend */,
 				5C3E1A032EBC000100A1B2C3 /* MainViewController.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -113,6 +130,21 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		BAC000FF2F10000100E7F8A9 /* Backend */ = {
+			isa = PBXGroup;
+			children = (
+				BAC000012F10000100E7F8A9 /* BackendJS.swift */,
+				BAC000032F10000100E7F8A9 /* BackendSQLite.swift */,
+				BAC000052F10000100E7F8A9 /* ServerCertificates.swift */,
+				BAC000072F10000100E7F8A9 /* BackendRuntime.swift */,
+				BAC000092F10000100E7F8A9 /* BackendHost.swift */,
+				BAC0000B2F10000100E7F8A9 /* BackendPlugin.swift */,
+				BAC0000D2F10000100E7F8A9 /* BackgroundSync.swift */,
+				BAC0000F2F10000100E7F8A9 /* StorageMove.swift */,
+			);
+			path = Backend;
 			sourceTree = "<group>";
 		};
 		7A11C0052EC2000100B2C3D4 /* AppUITests */ = {
@@ -273,6 +305,14 @@
 				5C3E1A022EBC000100A1B2C3 /* SceneDelegate.swift in Sources */,
 				B10C00022EF1000100C4D5E6 /* AppLock.swift in Sources */,
 				B10C00042EF1000100C4D5E6 /* AppLockPlugin.swift in Sources */,
+				BAC000022F10000100E7F8A9 /* BackendJS.swift in Sources */,
+				BAC000042F10000100E7F8A9 /* BackendSQLite.swift in Sources */,
+				BAC000062F10000100E7F8A9 /* ServerCertificates.swift in Sources */,
+				BAC000082F10000100E7F8A9 /* BackendRuntime.swift in Sources */,
+				BAC0000A2F10000100E7F8A9 /* BackendHost.swift in Sources */,
+				BAC0000C2F10000100E7F8A9 /* BackendPlugin.swift in Sources */,
+				BAC0000E2F10000100E7F8A9 /* BackgroundSync.swift in Sources */,
+				BAC000102F10000100E7F8A9 /* StorageMove.swift in Sources */,
 				5C3E1A042EBC000100A1B2C3 /* MainViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

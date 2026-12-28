@@ -27,6 +27,7 @@
   ],
   "imports": {
     "#platform/server/asyncStorage": {
+      "jsc": "./src/platform/server/asyncStorage/index.jsc.ts",
       "electron": "./src/platform/server/asyncStorage/index.electron.ts",
       "api": "./src/platform/server/asyncStorage/index.api.ts",
       "default": "./src/platform/server/asyncStorage/index.ts"
@@ -42,6 +43,7 @@
       "default": "./src/platform/server/fetch/index.ts"
     },
     "#platform/server/fs": {
+      "jsc": "./src/platform/server/fs/index.jsc.ts",
       "electron": "./src/platform/server/fs/index.electron.ts",
       "api": "./src/platform/server/fs/index.api.ts",
       "default": "./src/platform/server/fs/index.ts"
@@ -57,6 +59,7 @@
       "default": "./src/platform/server/memory/index.ts"
     },
     "#platform/server/sqlite": {
+      "jsc": "./src/platform/server/sqlite/index.jsc.ts",
       "electron": "./src/platform/server/sqlite/index.electron.ts",
       "api": "./src/platform/server/sqlite/index.api.ts",
       "default": "./src/platform/server/sqlite/index.ts"
@@ -66,6 +69,7 @@
       "default": "./src/platform/client/connection/index.ts"
     },
     "#server/encryption/encryption-internals": {
+      "jsc": "./src/server/encryption/encryption-internals.jsc.ts",
       "electron": "./src/server/encryption/encryption-internals.electron.ts",
       "api": "./src/server/encryption/encryption-internals.api.ts",
       "default": "./src/server/encryption/encryption-internals.ts"
@@ -180,6 +184,7 @@
     "@sqlite.org/sqlite-wasm": "3.54.1-build1",
     "absurd-sql": "0.0.54",
     "better-sqlite3": "^13.0.3",
+    "core-js": "^3.31.1",
     "csv-parse": "^7.0.3",
     "csv-stringify": "^6.9.0",
     "date-fns": "^4.4.0",

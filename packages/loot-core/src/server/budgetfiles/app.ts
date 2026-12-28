@@ -32,6 +32,7 @@ import { getServer } from '#server/server-config';
 import * as sheet from '#server/sheet';
 import {
   clearFullSyncTimeout,
+  fullSync,
   initialFullSync,
   resumeFullSync,
   setSyncingMode,
@@ -100,6 +101,7 @@ export type BudgetFileHandlers = {
   'backup-load': typeof loadBackup;
   'backup-make': typeof makeBackup;
   'get-last-opened-backup': typeof getLastOpenedBackup;
+  'sync-last-budget': typeof syncLastBudget;
 };
 
 export const app = createApp<BudgetFileHandlers>();
@@ -125,6 +127,7 @@ app.method('backups-get', getBackups);
 app.method('backup-load', loadBackup);
 app.method('backup-make', makeBackup);
 app.method('get-last-opened-backup', getLastOpenedBackup);
+app.method('sync-last-budget', syncLastBudget);
 
 async function handleValidateBudgetName({ name }: { name: string }) {
   return validateBudgetName(name);
@@ -1036,6 +1039,29 @@ async function loadBackup({ id, backupId }) {
 
 async function makeBackup({ id }) {
   await _makeBackup(id);
+}
+
+// Syncs the budget that was open last, opening it first if the app has not
+// done so: what a background task runs while nobody is using the app. A
+// budget that was closed is not opened again.
+async function syncLastBudget(): Promise<{
+  status: 'synced' | 'no-budget' | 'failed';
+}> {
+  const id = prefs.getPrefs()?.id ?? (await asyncStorage.getItem('lastBudget'));
+  if (!id || !getServer()) {
+    return { status: 'no-budget' };
+  }
+  if (prefs.getPrefs()?.id !== id) {
+    if (!(await fs.exists(fs.getBudgetDir(id)))) {
+      return { status: 'no-budget' };
+    }
+    const loaded = await loadBudget({ id });
+    if ('error' in loaded && loaded.error) {
+      return { status: 'failed' };
+    }
+  }
+  const result = await fullSync();
+  return { status: 'error' in result ? 'failed' : 'synced' };
 }
 
 async function getLastOpenedBackup() {

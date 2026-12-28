@@ -2,6 +2,7 @@ import { logger } from '#platform/server/log';
 
 import { checkStorageAfterIoError, getSqliteStore } from './storage';
 import type { Database, SqliteEngine, SqlParam, Statement } from './types';
+import { verifyParamTypes } from './verifyParamTypes';
 import {
   exportBytes,
   getSqlite3,
@@ -63,18 +64,6 @@ function isIoError(error: unknown): boolean {
     typeof resultCode === 'number' &&
     (resultCode & 0xff) === getSqlite3().capi.SQLITE_IOERR
   );
-}
-
-function verifyParamTypes(sql: string | Statement, params: SqlParam[]) {
-  for (const value of params) {
-    if (
-      typeof value !== 'string' &&
-      typeof value !== 'number' &&
-      value !== null
-    ) {
-      throw new Error('Invalid field type ' + value + ' for sql ' + sql);
-    }
-  }
 }
 
 function prepare(db: Database, sql: string): Statement {

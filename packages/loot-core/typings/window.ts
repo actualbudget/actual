@@ -5,6 +5,13 @@ export type IpcClient = {
   emit: (name: string, data: unknown) => void;
 };
 
+// The part of a Worker the client's connection uses. The iOS app hands over
+// one of these: its backend runs natively, not in a worker.
+export type ServerSocket = {
+  onmessage: ((event: Pick<MessageEvent, 'data'>) => void) | null;
+  postMessage(message: unknown): void;
+};
+
 type FileDialogOptions = {
   properties?: Array<'openFile' | 'openDirectory'>;
   filters?: {
@@ -50,7 +57,7 @@ type Actual = {
   trustServerCertificate?: (url: string, fingerprint: string) => Promise<void>;
   applyAppUpdate: () => Promise<void>;
   ipcConnect: (callback: (client: IpcClient) => void) => void;
-  getServerSocket: () => Promise<Worker | null>;
+  getServerSocket: () => Promise<Worker | ServerSocket | null>;
   setTheme: (theme: string) => void;
   logToTerminal: (...args: unknown[]) => void;
   onEventFromMain: (

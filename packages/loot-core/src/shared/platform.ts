@@ -32,6 +32,16 @@ export const isNativeMobileApp: boolean =
     globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }
   ).Capacitor?.isNativePlatform?.() === true;
 
+// True inside the iOS app only. There the backend runs natively, outside the
+// web view, and the page reaches it through the native shell instead of a
+// worker. Asked of Capacitor rather than the user agent, which reads as a
+// Mac on an iPad.
+export const isNativeIOSApp: boolean =
+  isNativeMobileApp &&
+  (
+    globalThis as { Capacitor?: { getPlatform?: () => string } }
+  ).Capacitor?.getPlatform?.() === 'ios';
+
 const userAgent = navigator.userAgent;
 
 // True for all browsers on iOS (iPhone/iPad/iPod) — not macOS.
