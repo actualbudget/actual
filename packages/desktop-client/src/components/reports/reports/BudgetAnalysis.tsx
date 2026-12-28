@@ -311,7 +311,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             timeFrame: {
@@ -384,7 +384,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },

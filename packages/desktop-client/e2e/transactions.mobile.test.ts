@@ -138,6 +138,40 @@ test.describe('Mobile Transactions', () => {
     );
   });
 
+  test('saves a new transaction after deleting one of its splits', async () => {
+    const accountsPage = await navigation.goToAccountsPage();
+    const accountPage = await accountsPage.openNthAccount(2);
+    const transactionEntryPage = await accountPage.clickCreateTransaction();
+
+    await transactionEntryPage.fillAmount('12.34');
+    // Click anywhere to cancel active edit.
+    await transactionEntryPage.header.click();
+
+    await page.getByRole('button', { name: 'Split', exact: true }).click();
+    const firstSplitAmount = transactionEntryPage.amountField.nth(1);
+    await firstSplitAmount.click();
+    await firstSplitAmount.fill('12.34');
+    await transactionEntryPage.header.click();
+
+    await page.getByRole('button', { name: 'Delete split' }).last().click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    await transactionEntryPage.createTransaction();
+
+    // The list can miss a new transaction until it is reloaded (#10044), so
+    // wait for the save to reach the balance and then reload.
+    await expect(accountPage.balance).toHaveText('5,252.66');
+    await page.reload();
+
+    const newTransaction = accountPage.transactions.nth(0);
+    await expect(newTransaction).toHaveText('Split (no payee)Split-12.34');
+
+    await newTransaction.click();
+    await expect(
+      page.getByRole('button', { name: 'Delete split' }),
+    ).toHaveCount(1);
+  });
+
   test('creates an uncategorized transaction from `/categories/uncategorized` page', async () => {
     // Create uncategorized transaction
     let transactionEntryPage = await navigation.goToTransactionEntryPage();

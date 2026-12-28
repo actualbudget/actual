@@ -4,7 +4,7 @@ import type { IEnableBankingBank } from './bank.interface';
 
 const EPOCH_PLACEHOLDER_DATE = '1970-01-01';
 
-function usableDate(date?: string | null): string | undefined {
+export function usableDate(date?: string | null): string | undefined {
   if (!date || date === EPOCH_PLACEHOLDER_DATE) {
     return undefined;
   }

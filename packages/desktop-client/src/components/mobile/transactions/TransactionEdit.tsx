@@ -1626,7 +1626,6 @@ function TransactionEditUnconnected({
     transactionsRef.current = transactions;
   }, [transactions]);
   const isAdding = useRef(false);
-  const isDeleted = useRef(false);
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
 
@@ -1906,10 +1905,6 @@ function TransactionEditUnconnected({
 
   const onSave = useCallback(
     async (newTransactions: TransactionEntity[]) => {
-      if (isDeleted.current) {
-        return;
-      }
-
       const changes = diffItems(fetchedTransactions || [], newTransactions);
       if (
         changes.added.length > 0 ||
@@ -1944,10 +1939,7 @@ function TransactionEditUnconnected({
     async (id: TransactionEntity['id']) => {
       const changes = deleteTransaction(transactions, id);
 
-      if (isAdding.current) {
-        // Adding a new transactions, this disables saving when the component unmounts
-        isDeleted.current = true;
-      } else {
+      if (!isAdding.current) {
         const _remoteUpdates = await send('transactions-batch-update', {
           deleted: changes.diff.deleted,
         });
