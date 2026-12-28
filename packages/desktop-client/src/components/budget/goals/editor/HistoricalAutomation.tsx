@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
-import { Input } from '@actual-app/components/input';
 import { Select } from '@actual-app/components/select';
 import { SpaceBetween } from '@actual-app/components/space-between';
 import { WEEKDAYS } from '@actual-app/core/shared/months';
@@ -20,6 +18,7 @@ import {
   MOBILE_FIELD_GAP,
   STACKED_FIELD_FLEX,
 } from '#components/budget/goals/editor/fieldLayout';
+import { WholeNumberInput } from '#components/budget/goals/editor/WholeNumberInput';
 import { FormField, FormLabel } from '#components/forms';
 import { useDaysOfWeek } from '#hooks/useDaysOfWeek';
 
@@ -41,27 +40,16 @@ export const HistoricalAutomation = ({
   const { isNarrowWidth } = useResponsive();
   const fieldFlex = isNarrowWidth ? STACKED_FIELD_FLEX : 1;
 
-  const periods = getPeriodCount(template);
-  const [rawPeriods, setRawPeriods] = useState(String(periods));
-  const [prevPeriods, setPrevPeriods] = useState(periods);
-  if (periods !== prevPeriods) {
-    setPrevPeriods(periods);
-    setRawPeriods(String(periods));
-  }
-
-  const commitPeriods = () => {
-    const parsed = Math.max(1, Math.trunc(Number(rawPeriods)) || 1);
-    setRawPeriods(String(parsed));
-    if (parsed === periods) return;
+  const setPeriods = (periods: number) => {
     switch (template.type) {
       case 'average':
-        dispatch(updateTemplate({ type: 'average', numMonths: parsed }));
+        dispatch(updateTemplate({ type: 'average', numMonths: periods }));
         break;
       case 'weeklyAverage':
-        dispatch(updateTemplate({ type: 'weeklyAverage', numWeeks: parsed }));
+        dispatch(updateTemplate({ type: 'weeklyAverage', numWeeks: periods }));
         break;
       case 'copy':
-        dispatch(updateTemplate({ type: 'copy', lookBack: parsed }));
+        dispatch(updateTemplate({ type: 'copy', lookBack: periods }));
         break;
       default:
         throw new Error(
@@ -99,14 +87,11 @@ export const HistoricalAutomation = ({
             }
             htmlFor="look-back-field"
           />
-          <Input
+          <WholeNumberInput
             id="look-back-field"
-            type="number"
             min={1}
-            step={1}
-            value={rawPeriods}
-            onChangeValue={setRawPeriods}
-            onBlur={commitPeriods}
+            value={getPeriodCount(template)}
+            onChangeNumber={setPeriods}
           />
         </FormField>
         {template.type === 'weeklyAverage' && (
