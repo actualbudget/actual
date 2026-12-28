@@ -210,6 +210,10 @@ export function Page({ header, style, padding, children, footer }: PageProps) {
         style={{
           flex: 1,
           backgroundColor: theme.mobilePageBackground,
+          // Clear of a status area at the side of the screen (e.g. the iPhone
+          // Duo). The header handles its own.
+          paddingLeft: 'env(safe-area-inset-left)',
+          paddingRight: 'env(safe-area-inset-right)',
           ...style,
         }}
       >

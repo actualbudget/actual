@@ -146,6 +146,34 @@ test('keeps both month arrows in view on narrow screens', async ({ page }) => {
   await expect(budget.goToPreviousMonth()).resolves.toBe(month);
 });
 
+test('keeps the budget clear of a status area at the side of the screen', async ({
+  page,
+}) => {
+  const width = 460;
+  const right = 80;
+  await page.setViewportSize({ width, height: 650 });
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { right, rightMax: right },
+  });
+  await page.goto('/');
+  await new ConfigurationPage(page).createTestFile();
+  const budget = await new MobileNavigation(page).goToBudgetPage();
+  const spentButton = await budget.getButtonForSpent('Food');
+
+  const cover = await page
+    .getByRole('button', { name: 'Cover', exact: true })
+    .boundingBox();
+  const spent = await spentButton.boundingBox();
+  const balance = await page
+    .getByRole('button', { name: /balance menu for Food category/i })
+    .boundingBox();
+
+  expect(cover!.x + cover!.width).toBeLessThanOrEqual(width - right);
+  expect(balance!.x + balance!.width).toBeLessThanOrEqual(width - right);
+  expect(spent!.x + spent!.width).toBeLessThanOrEqual(balance!.x);
+});
+
 const budgetTypes = ['Envelope', 'Tracking'] as const;
 
 budgetTypes.forEach(budgetType => {

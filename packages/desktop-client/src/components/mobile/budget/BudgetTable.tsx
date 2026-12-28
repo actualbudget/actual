@@ -51,12 +51,11 @@ export function getColumnWidth({
   isSidebar?: boolean;
   offset?: number;
 } = {}) {
-  // If show3Columns = 35vw | 20vw | 20vw | 20vw,
-  // Else = 45vw | 25vw | 25vw,
-  if (!isSidebar) {
-    return show3Columns ? `${20 + offset}vw` : `${25 + offset}vw`;
-  }
-  return show3Columns ? `${35 + offset}vw` : `${45 + offset}vw`;
+  // If show3Columns = 35% | 20% | 20% | 20%,
+  // Else = 45% | 25% | 25%,
+  const percent = isSidebar ? (show3Columns ? 35 : 45) : show3Columns ? 20 : 25;
+  // Of the width the page can use, which leaves out the side safe areas.
+  return `calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) * ${(percent + offset) / 100})`;
 }
 
 type ToBudgetProps = {
