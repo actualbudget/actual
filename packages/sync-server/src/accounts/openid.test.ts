@@ -461,10 +461,8 @@ describe('matching a login to a user', () => {
     await login({ sub: 'sub-1', preferred_username: 'alice' });
     insertUser('bob-id', 'bob', 'Bob', 1, 'BASIC');
 
-    // The same discovery URL can start to serve another provider.
     provider.issuer.mockReturnValue('https://new-identity.example');
 
-    // A subject that the previous provider gave to Alice.
     expect(await login({ sub: 'sub-1', preferred_username: 'bob' })).toEqual({
       userId: 'bob-id',
     });

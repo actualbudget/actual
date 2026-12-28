@@ -78,8 +78,6 @@ export function updateUserWithRole(
   roleId,
 ) {
   getAccountDb().transaction(() => {
-    // The username says who may log in as this user, so a new one also drops
-    // the link to the previous OpenID account.
     getAccountDb().mutate(
       `UPDATE users
        SET openid_subject = CASE WHEN user_name = ? THEN openid_subject END,

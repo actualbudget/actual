@@ -234,16 +234,11 @@ export function loginWithOpenIdFinalize(body) {
   return result;
 }
 
-// The provider's permanent id for a person. Plain OAuth2 providers such as
-// GitHub have no `sub` but do have an `id`.
 function getSubject(userInfo): string | null {
   const subject = userInfo.sub ?? userInfo.id;
   return subject == null || subject === '' ? null : String(subject);
 }
 
-// A subject only identifies a person within one provider and client. Manually
-// configured issuers only have a display name, so use the endpoint that the
-// subject comes from for those.
 function getProviderId(settings, client): string {
   const issuer =
     typeof settings.issuer === 'string'
@@ -252,8 +247,8 @@ function getProviderId(settings, client): string {
   return JSON.stringify([issuer, settings.client_id]);
 }
 
-// Usernames and emails can pass to someone else at the provider, so they only
-// find users that are not yet linked to an account at the current provider.
+// Usernames can be reassigned at the provider, so they must never match a user
+// who is already linked.
 function findUser(
   identity: unknown,
   providerId: string,
@@ -345,7 +340,6 @@ async function finalizeOpenIdLogin(body) {
       return { error: 'openid-grant-failed: no identification was found' };
     }
 
-    // The settings may have changed while waiting for the provider.
     if (getActiveAuth()?.extra_data !== auth.extra_data) {
       return { error: 'invalid-or-expired-state' };
     }
