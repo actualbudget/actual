@@ -8,6 +8,8 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
+import { statusAreaStripStyle } from '#util/safeArea';
+
 const HEADER_HEIGHT = 50;
 const SIDE_INSET = 'max(env(safe-area-inset-left), env(safe-area-inset-right))';
 
@@ -173,9 +175,18 @@ type PageProps = {
   padding?: number;
   children: ReactNode;
   footer?: ReactNode;
+  // The page fills the strip beside the status area itself.
+  hasStatusAreaStrip?: boolean;
 };
 
-export function Page({ header, style, padding, children, footer }: PageProps) {
+export function Page({
+  header,
+  style,
+  padding,
+  children,
+  footer,
+  hasStatusAreaStrip = false,
+}: PageProps) {
   const { isNarrowWidth } = useResponsive();
   const mobileHeaderSlot = useContext(MobilePageHeaderSlotContext);
   const childrenPadding = padding != null ? padding : isNarrowWidth ? 10 : 20;
@@ -210,16 +221,13 @@ export function Page({ header, style, padding, children, footer }: PageProps) {
         style={{
           flex: 1,
           backgroundColor: theme.mobilePageBackground,
-          // Clear of a status area at the side of the screen (e.g. the iPhone
-          // Duo). The header handles its own.
-          paddingLeft: 'env(safe-area-inset-left)',
-          paddingRight: 'env(safe-area-inset-right)',
           ...style,
         }}
       >
         {mobileHeaderSlot
           ? createPortal(headerToRender, mobileHeaderSlot)
           : headerToRender}
+        {!hasStatusAreaStrip && <View style={statusAreaStripStyle} />}
         {main}
         {footer}
       </View>
