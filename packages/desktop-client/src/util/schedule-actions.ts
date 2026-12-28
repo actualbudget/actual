@@ -14,6 +14,13 @@ export function isFutureTransaction(transaction: TransactionEntity): boolean {
   return transaction.date > today;
 }
 
+// A future transaction can be turned into a one-off schedule, unless a rule
+// has already linked it to an existing schedule. In that case it is kept as a
+// regular transaction of that schedule.
+export function canConvertToSchedule(transaction: TransactionEntity): boolean {
+  return isFutureTransaction(transaction) && !transaction.schedule;
+}
+
 export function calculateFutureTransactionInfo(
   transaction: TransactionEntity,
   upcomingLength: string,
