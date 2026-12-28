@@ -225,7 +225,7 @@
     "react-dom": "19.3.0",
     "react-error-boundary": "^6.1.6",
     "react-grid-layout": "^2.3.0",
-    "react-hotkeys-hook": "^5.3.3",
+    "react-hotkeys-hook": "^5.4.0",
     "react-i18next": "^17.0.16",
     "react-joyride": "^3.2.0",
     "react-markdown": "^10.1.0",
@@ -244,7 +244,7 @@
     "typescript-strict-plugin": "^2.4.4",
     "usehooks-ts": "^3.1.1",
     "uuid": "^14.0.3",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.4"
   },

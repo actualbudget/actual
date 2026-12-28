@@ -73,11 +73,8 @@ describe('sync migrations', () => {
     tracer.start();
 
     const cleanup = addSyncListener((oldValues, newValues) => {
-      const transactionsMap = newValues.get('transactions') as Map<
-        string,
-        unknown
-      >;
-      tracer.event('applied', [...transactionsMap.keys()]);
+      const transactionsMap = newValues.get('transactions');
+      tracer.event('applied', [...(transactionsMap?.keys() ?? [])]);
     });
 
     await db.insert('transactions', {
@@ -107,10 +104,7 @@ describe('sync migrations', () => {
           const tracer = execTracer();
           tracer.start();
           const cleanup = addSyncListener((oldValues, newValues) => {
-            const ts = newValues.get('transactions') as Map<
-              string,
-              { isChild: number; parent_id: string | null; id: string }
-            >;
+            const ts = newValues.get('transactions');
             if (
               !ts ||
               ![...ts.values()].find(

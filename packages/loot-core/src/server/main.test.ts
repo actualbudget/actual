@@ -13,7 +13,7 @@ import * as budgetActions from './budget/actions';
 import * as budget from './budget/base';
 import * as cloudStorage from './cloud-storage';
 import * as db from './db';
-import { SyncError } from './errors';
+import { FileUploadError, SyncError } from './errors';
 import { handlers, lib } from './main';
 import {
   disableGlobalMutations,
@@ -24,7 +24,13 @@ import {
 import * as post from './post';
 import * as prefs from './prefs';
 import * as sheet from './sheet';
-import { batchMessages, scheduleFullSync, setSyncingMode } from './sync';
+import {
+  batchMessages,
+  checkSyncingMode,
+  scheduleFullSync,
+  setSyncingMode,
+} from './sync';
+import { safeUnzip } from './util/zip';
 
 vi.mock('./post');
 
@@ -338,6 +344,368 @@ describe('Budgets', () => {
       null,
     );
     log.mockRestore();
+  });
+
+  // Slow: each starts from the bundled database and brings it up to date.
+  // Kept last here: the tests above run close to their time limit, and take
+  // longer the more budgets have been loaded before them
+  describe('a new budget', { timeout: 30_000 }, () => {
+    const documentDir = fs.join(__dirname, '/../mocks/files/budgets');
+    let createdBudgetId: string | undefined;
+
+    beforeEach(() => {
+      fs._setDocumentDir(documentDir);
+      createdBudgetId = undefined;
+    });
+
+    afterEach(async () => {
+      await runHandler(handlers['close-budget']);
+      if (createdBudgetId) {
+        await fs.removeDirRecursively(fs.join(documentDir, createdBudgetId));
+      }
+      // As a budget loaded in a test leaves it, for the tests that follow
+      setSyncingMode('disabled');
+    });
+
+    async function countRecordedChanges() {
+      const { count } = await db.first<{ count: number }>(
+        'SELECT COUNT(*) AS count FROM messages_crdt',
+      );
+      return count;
+    }
+
+    async function readMetadata(id: string) {
+      return JSON.parse(
+        await fs.readFile(fs.join(documentDir, id, 'metadata.json')),
+      );
+    }
+
+    test('starts with the preferences it is given', async () => {
+      const { id, error } = await runHandler(handlers['create-budget'], {
+        budgetName: '  Household  ',
+        syncedPrefs: {
+          budgetType: 'tracking',
+          numberFormat: 'dot-comma',
+          hideFraction: 'true',
+          dateFormat: 'dd/MM/yyyy',
+          firstDayOfWeekIdx: '1',
+        },
+      });
+      createdBudgetId = id;
+
+      expect(error).toBe(undefined);
+      expect(prefs.getPrefs().budgetName).toBe('Household');
+      expect(await runHandler(handlers['preferences/get'])).toMatchObject({
+        budgetType: 'tracking',
+        numberFormat: 'dot-comma',
+        hideFraction: 'true',
+        dateFormat: 'dd/MM/yyyy',
+        firstDayOfWeekIdx: '1',
+      });
+      // The spreadsheet, loaded as the default type, has followed
+      expect(sheet.get().meta().budgetType).toBe('tracking');
+    });
+
+    test('keeps the default type when given one that does not exist', async () => {
+      const { id, error } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        syncedPrefs: { budgetType: 'nonsense', dateFormat: 'dd/MM/yyyy' },
+      });
+      createdBudgetId = id;
+
+      expect(error).toBe(undefined);
+      const syncedPrefs = await runHandler(handlers['preferences/get']);
+      expect(syncedPrefs.budgetType).not.toBe('nonsense');
+      expect(syncedPrefs.dateFormat).toBe('dd/MM/yyyy');
+      expect(sheet.get().meta().budgetType).toBe('envelope');
+    });
+
+    test('is uploaded unless it is to stay on the device', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockResolvedValue(undefined);
+      try {
+        const { id } = await runHandler(handlers['create-budget'], {
+          budgetName: 'Household',
+        });
+        createdBudgetId = id;
+
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect((await readMetadata(id)).isLocalOnly).toBe(undefined);
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('stays on the device when asked to', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockResolvedValue(undefined);
+      try {
+        const { id, cloudFileId } = await runHandler(
+          handlers['create-budget'],
+          { budgetName: 'Household', isLocalOnly: true },
+        );
+        createdBudgetId = id;
+
+        expect(uploadSpy).not.toHaveBeenCalled();
+        expect(cloudFileId).toBe(undefined);
+        expect((await readMetadata(id)).isLocalOnly).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('records what changes while it is first uploaded, and turns syncing on only after', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+      const changesBeforeUpload = await countRecordedChanges();
+
+      let wasSyncHeldBackDuringUpload = false;
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockImplementation(async () => {
+          wasSyncHeldBackDuringUpload = checkSyncingMode('offline');
+          // The uploaded file was read before this, so it lacks it
+          await runMutator(() =>
+            db.insertCategoryGroup({ name: 'Added during the upload' }),
+          );
+        });
+      try {
+        const result = await runHandler(handlers['start-syncing-budget']);
+
+        expect(result).toEqual({});
+        // The one upload that a budget kept on the device is let through for
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(uploadSpy).toHaveBeenCalledWith({ isStartingToSync: true });
+        expect(wasSyncHeldBackDuringUpload).toBe(true);
+        // Kept for the first sync to send
+        expect(await countRecordedChanges()).toBeGreaterThan(
+          changesBeforeUpload,
+        );
+        expect(checkSyncingMode('enabled')).toBe(true);
+        expect(checkSyncingMode('offline')).toBe(false);
+        expect(prefs.getPrefs().isLocalOnly).toBe(false);
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('stays a budget of this device when its first upload fails', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      const logSpy = vi.spyOn(logger, 'log').mockImplementation(() => null);
+      try {
+        const result = await runHandler(handlers['start-syncing-budget']);
+
+        expect(result).toEqual({
+          error: expect.objectContaining({ reason: 'network' }),
+        });
+        // Not left recording for a sync that is not coming
+        expect(checkSyncingMode('disabled')).toBe(true);
+        expect(prefs.getPrefs().isLocalOnly).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+        logSpy.mockRestore();
+      }
+    });
+
+    test('is not uploaded by the way, nor copied with its choice to stay', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+
+      // As loading a backup or importing a file would
+      await expect(cloudStorage.upload()).rejects.toMatchObject({
+        type: 'FileUploadError',
+        reason: 'local-only',
+      });
+
+      // An export of it is a budget like any other. Exporting writes the
+      // database out by way of a file in the data folder, and removes it.
+      // It also dates its files, which the clock of these tests is too
+      // early for
+      process.env.ACTUAL_DATA_DIR = documentDir;
+      global.restoreDateNow();
+      try {
+        const exported = await cloudStorage.exportBuffer();
+        const entries = safeUnzip(exported.data);
+        const metadata = JSON.parse(
+          Buffer.from(entries['metadata.json']).toString('utf8'),
+        );
+        expect(metadata.budgetName).toBe('Household');
+        expect('isLocalOnly' in metadata).toBe(false);
+      } finally {
+        global.restoreFakeDateNow();
+        delete process.env.ACTUAL_DATA_DIR;
+      }
+      // The budget itself stays as it was
+      expect((await readMetadata(id)).isLocalOnly).toBe(true);
+    });
+
+    test('is copied to be synced when the copy is asked to be', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+      await runHandler(handlers['close-budget']);
+
+      let wasKeptOnDeviceDuringUpload = true;
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockImplementation(async () => {
+          wasKeptOnDeviceDuringUpload = cloudStorage.isKeptOnDevice();
+        });
+      try {
+        const syncedCopyId = await runHandler(handlers['duplicate-budget'], {
+          id,
+          newName: 'Copy to sync',
+          cloudSync: true,
+          open: 'none',
+        });
+
+        // The choice to stay was made for the original, not for this copy:
+        // its upload is not one that is refused
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(wasKeptOnDeviceDuringUpload).toBe(false);
+        expect((await readMetadata(syncedCopyId)).isLocalOnly).toBe(undefined);
+
+        const deviceCopyId = await runHandler(handlers['duplicate-budget'], {
+          id,
+          newName: 'Copy to keep',
+          cloudSync: false,
+          open: 'none',
+        });
+
+        // Not asked to be synced, it stays as its original was
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect((await readMetadata(deviceCopyId)).isLocalOnly).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+        for (const name of await fs.listDir(documentDir)) {
+          if (name.startsWith('Copy-to-')) {
+            await fs.removeDirRecursively(fs.join(documentDir, name));
+          }
+        }
+      }
+    });
+
+    test('is not kept when it has to reach the server and does not', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      try {
+        const result = await runHandler(handlers['create-budget'], {
+          budgetName: 'Encrypted household',
+          isUploadRequired: true,
+        });
+
+        expect(uploadSpy).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({ error: 'upload-failed' });
+        // Closed, and gone from the device: its name is free again
+        expect(prefs.getPrefs()).toBeNull();
+        const budgets = await runHandler(handlers['get-budgets']);
+        expect(
+          budgets.some(budget => budget.name === 'Encrypted household'),
+        ).toBe(false);
+      } finally {
+        uploadSpy.mockRestore();
+        // Whatever a failing run would leave behind
+        for (const name of await fs.listDir(documentDir)) {
+          if (name.startsWith('Encrypted-household-')) {
+            await fs.removeDirRecursively(fs.join(documentDir, name));
+          }
+        }
+      }
+    });
+
+    test('says so when it could not be removed after failing to reach the server', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      const removalSpy = vi
+        .spyOn(fs, 'removeDirRecursively')
+        .mockRejectedValueOnce(new Error('The folder is in use'));
+      try {
+        const result = await runHandler(handlers['create-budget'], {
+          budgetName: 'Encrypted household',
+          isUploadRequired: true,
+        });
+
+        // Still listed, under its name: the caller has to know
+        expect(result).toEqual({ error: 'upload-failed-budget-left' });
+        const budgets = await runHandler(handlers['get-budgets']);
+        expect(
+          budgets.some(budget => budget.name === 'Encrypted household'),
+        ).toBe(true);
+      } finally {
+        uploadSpy.mockRestore();
+        removalSpy.mockRestore();
+        for (const name of await fs.listDir(documentDir)) {
+          if (name.startsWith('Encrypted-household-')) {
+            await fs.removeDirRecursively(fs.join(documentDir, name));
+          }
+        }
+      }
+    });
+
+    test('is kept on the device when an upload it can do without fails', async () => {
+      const uploadSpy = vi
+        .spyOn(cloudStorage, 'upload')
+        .mockRejectedValue(FileUploadError('network'));
+      try {
+        const { id, error, cloudFileId } = await runHandler(
+          handlers['create-budget'],
+          { budgetName: 'Household' },
+        );
+        createdBudgetId = id;
+
+        expect(error).toBe(undefined);
+        expect(cloudFileId).toBe(undefined);
+        expect(prefs.getPrefs().budgetName).toBe('Household');
+      } finally {
+        uploadSpy.mockRestore();
+      }
+    });
+
+    test('says what is wrong with a name that cannot be used', async () => {
+      const { id } = await runHandler(handlers['create-budget'], {
+        budgetName: 'Household',
+        isLocalOnly: true,
+      });
+      createdBudgetId = id;
+
+      expect(
+        await runHandler(handlers['validate-budget-name'], {
+          name: 'Household',
+        }),
+      ).toMatchObject({
+        valid: false,
+        reason: 'taken',
+        suggestedName: 'Household 1',
+      });
+      expect(
+        await runHandler(handlers['validate-budget-name'], { name: '  ' }),
+      ).toMatchObject({ valid: false, reason: 'blank' });
+      expect(
+        await runHandler(handlers['validate-budget-name'], {
+          name: 'Another household',
+        }),
+      ).toEqual({ valid: true });
+    });
   });
 });
 

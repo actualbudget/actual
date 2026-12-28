@@ -17,6 +17,7 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useCategoryScheduleGoalTemplateIndicator } from '#hooks/useCategoryScheduleGoalTemplateIndicator';
 import { useFormat } from '#hooks/useFormat';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import type { Binding } from '#spreadsheet';
 
 import { getColumnWidth, PILL_STYLE } from './BudgetTable';
@@ -38,6 +39,7 @@ export function SpentCell({
 }: SpentCellProps) {
   const { t } = useTranslation();
   const format = useFormat();
+  const privacyMode = usePrivacyMode();
   const columnWidth = getColumnWidth({
     show3Columns,
   });
@@ -64,9 +66,19 @@ export function SpentCell({
               ...PILL_STYLE,
             }}
             onPress={onPress}
-            aria-label={t('Show transactions for {{categoryName}} category', {
-              categoryName: category.name,
-            })}
+            aria-label={
+              privacyMode
+                ? t('Show transactions for {{categoryName}} category', {
+                    categoryName: category.name,
+                  })
+                : t(
+                    'Spent {{amount}}, show transactions for {{categoryName}} category',
+                    {
+                      amount: format(value, type),
+                      categoryName: category.name,
+                    },
+                  )
+            }
           >
             <PrivacyFilter>
               <AutoTextSize

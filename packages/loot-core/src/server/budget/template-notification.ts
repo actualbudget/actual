@@ -6,7 +6,8 @@ export type TemplateNotificationMessage =
   | 'cleanup-no-funds'
   | 'cleanup-up-to-date'
   | 'cleanup-applied'
-  | 'cleanup-applied-with-errors';
+  | 'cleanup-applied-with-errors'
+  | 'cleanup-budgets-updated';
 
 export type TemplateNotification = {
   type?: 'message' | 'error' | 'warning' | undefined;

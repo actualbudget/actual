@@ -81,6 +81,8 @@ async function needsBootstrap({ url }: { url?: string } = {}) {
         displayName: string;
         active: boolean;
       }>;
+      // Older servers don't send this; they ask whenever they list a password.
+      firstOpenIdLoginNeedsPassword?: boolean;
       multiuser: boolean;
     };
   };
@@ -91,11 +93,16 @@ async function needsBootstrap({ url }: { url?: string } = {}) {
     return { error: 'parse-failure' };
   }
 
+  const availableLoginMethods = res.data.availableLoginMethods || [
+    { method: 'password', active: true, displayName: 'Password' },
+  ];
+
   return {
     bootstrapped: res.data.bootstrapped,
-    availableLoginMethods: res.data.availableLoginMethods || [
-      { method: 'password', active: true, displayName: 'Password' },
-    ],
+    availableLoginMethods,
+    firstOpenIdLoginNeedsPassword:
+      res.data.firstOpenIdLoginNeedsPassword ??
+      availableLoginMethods.some(method => method.method === 'password'),
     multiuser: res.data.multiuser || false,
     hasServer: true,
   };
@@ -151,7 +158,16 @@ async function getLoginMethods() {
   return { error: 'internal' };
 }
 
-async function getUser() {
+async function getUser({
+  timeout,
+}: {
+  /**
+   * How long the server is given to answer, in milliseconds. A caller that
+   * cannot wait on a server that never answers gives one: the request is
+   * dropped when the time is up, and the server taken to be out of reach.
+   */
+  timeout?: number;
+} = {}) {
   const serverConfig = getServer();
   if (!serverConfig) {
     if (!(await asyncStorage.getItem('did-bootstrap'))) {
@@ -171,6 +187,7 @@ async function getUser() {
       headers: {
         'X-ACTUAL-TOKEN': userToken,
       },
+      signal: timeout != null ? AbortSignal.timeout(timeout) : undefined,
     });
     let tokenExpired = false;
     const {

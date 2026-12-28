@@ -5,6 +5,7 @@ import type { StorageBackend } from '#platform/server/sqlite';
 import * as Platform from '#shared/platform';
 
 import { requestStorageRelease, WorkerBridge } from './worker-bridge';
+import type { SharedPort } from './worker-bridge';
 
 export type StartBackendInit = {
   version: string;
@@ -28,7 +29,7 @@ export type StartBackendOptions = {
    * backend runs through loot-core's multi-tab coordinator (leader/follower).
    * Omit to always spawn a direct Worker on this page.
    */
-  createSharedWorker?: () => SharedWorker;
+  createSharedWorker?: () => { port: SharedPort };
   /**
    * Skip the SharedWorker path even if `createSharedWorker` is provided.
    * Typically wired to platform flags (e.g. Playwright tests, iOS).

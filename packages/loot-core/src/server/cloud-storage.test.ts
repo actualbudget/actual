@@ -8,7 +8,6 @@ const { mockedFetch, mockedGetItem, mockedRemoveItem } = vi.hoisted(
   }),
 );
 
-vi.unmock('#server/post');
 vi.unmock('./post');
 
 vi.mock('#platform/server/fetch', () => ({

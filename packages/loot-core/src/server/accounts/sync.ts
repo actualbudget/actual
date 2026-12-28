@@ -625,6 +625,7 @@ export type MatchTransactionsOptions = {
   strictIdChecking?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  isPreview?: boolean;
 };
 
 export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
@@ -674,6 +675,7 @@ export async function reconcileTransactions(
     strictIdChecking,
     reimportDeleted,
     payeeNameNormalization,
+    isPreview,
   });
 
   // Finally, generate & commit the changes
@@ -701,7 +703,7 @@ export async function reconcileTransactions(
 
       // Update the transaction
       const updates = {
-        imported_id: trans.imported_id || null,
+        imported_id: trans.imported_id || existing.imported_id || null,
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
         imported_payee: trans.imported_payee || null,
@@ -848,6 +850,7 @@ export async function matchTransactions(
     strictIdChecking = true,
     reimportDeleted: reimportDeletedOverride,
     payeeNameNormalization,
+    isPreview = false,
   }: MatchTransactionsOptions = {},
 ) {
   logger.log('Performing transaction reconciliation matching');
@@ -881,7 +884,7 @@ export async function matchTransactions(
     subtransactions,
   } of normalized) {
     // Run the rules
-    const trans = await runRules(originalTrans, accountsMap);
+    const trans = await runRules(originalTrans, accountsMap, { isPreview });
 
     let match: db.DbViewTransaction | null = null;
     let fuzzyDataset:

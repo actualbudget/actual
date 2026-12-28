@@ -95,7 +95,7 @@ export function GroupBudgetCell({
                   groupName: group.name,
                 })
               : t(
-                  'Open budget menu for {{groupName}} group, budgeted {{amount}}',
+                  'Budgeted {{amount}}, open budget menu for {{groupName}} group',
                   {
                     groupName: group.name,
                     amount: format(value, type),

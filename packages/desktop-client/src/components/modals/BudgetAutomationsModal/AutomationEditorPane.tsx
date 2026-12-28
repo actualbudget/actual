@@ -1,13 +1,14 @@
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { SvgDelete } from '@actual-app/components/icons/v0';
 import { SvgAlertTriangle } from '@actual-app/components/icons/v2';
 import { Input } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
-import { spacing, tokens } from '@actual-app/components/tokens';
+import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { dayFromDate, firstDayOfMonth } from '@actual-app/core/shared/months';
 import type {
@@ -54,15 +55,13 @@ const CONFIG_PANEL_CLASS = css({
 
 // on mobile, size fields to the touch-friendly standard, not the desktop height
 const MOBILE_TOUCH_FIELDS_CLASS = css({
-  [`@media (max-width: ${parseInt(tokens.breakpoint_small, 10) - 1}px)`]: {
-    '& input:not([type="checkbox"]):not([type="radio"]), & button[type="button"]:not([aria-pressed])':
-      {
-        minHeight: styles.mobileMinHeight,
-        boxSizing: 'border-box',
-      },
-    '& input[type="date"], & input[type="month"]': {
-      width: '100%',
+  '& input:not([type="checkbox"]):not([type="radio"]), & button[type="button"]:not([aria-pressed])':
+    {
+      minHeight: styles.mobileMinHeight,
+      boxSizing: 'border-box',
     },
+  '& input[type="date"], & input[type="month"]': {
+    width: '100%',
   },
 });
 
@@ -116,6 +115,7 @@ export function AutomationEditorPane({
   onDelete,
 }: AutomationEditorPaneProps) {
   const { t } = useTranslation();
+  const { isNarrowWidth } = useResponsive();
   const active = entries[activeIdx];
   const activeError = automationErrors[activeIdx];
   const isActiveErrorBlocking = isBlockingAutomationError(activeError);
@@ -207,7 +207,10 @@ export function AutomationEditorPane({
       }}
     >
       <View
-        className={cx(MOBILE_TOUCH_FIELDS_CLASS, calculatorScrollRoomClassName)}
+        className={cx(
+          isNarrowWidth && MOBILE_TOUCH_FIELDS_CLASS,
+          calculatorScrollRoomClassName,
+        )}
         style={{ padding: 20, gap: 14, flexShrink: 0 }}
       >
         {activeError && (

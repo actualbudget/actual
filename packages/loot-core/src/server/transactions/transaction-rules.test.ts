@@ -4,7 +4,11 @@ import { loadMappings } from '#server/db/mappings';
 import { Condition } from '#server/rules';
 // @ts-strict-ignore
 import { q } from '#shared/query';
-import { extractTagsFromText, makeExactTagSetQueryFilter } from '#shared/tags';
+import {
+  extractTagsFromText,
+  makeExactTagSetQueryFilter,
+  makeTagAqlRegex,
+} from '#shared/tags';
 
 import {
   actionsReferenceBalance,
@@ -257,6 +261,38 @@ describe('Transaction rules', () => {
 
     expect(transaction.payee).toBe('amazon_id');
     expect(transaction.category).toBe('shopping');
+  });
+
+  test('runRules resolves payee names to a fake id in preview', async () => {
+    await loadRules();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'New Payee' }],
+    });
+
+    const trans = {
+      imported_payee: 'Bakkerij',
+      payee: null,
+      category: null,
+    };
+
+    // A preview resolves the name without creating the payee.
+    const previewed = await runRules(trans, null, { isPreview: true });
+    expect(previewed.payee).toBeTruthy();
+    expect(await db.getPayeeByName('New Payee')).toBe(null);
+
+    // The same payee name resolves to the same fake id across previews.
+    const previewedAgain = await runRules(trans, null, { isPreview: true });
+    expect(previewedAgain.payee).toBe(previewed.payee);
+
+    // Outside a preview the payee is created as before.
+    const imported = await runRules(trans);
+    const payee = await db.getPayeeByName('New Payee');
+    expect(payee).not.toBe(null);
+    expect(imported.payee).toBe(payee.id);
   });
 
   test('loadRules loads all the rules', async () => {
@@ -1283,6 +1319,59 @@ describe('Transaction rules', () => {
     ]);
 
     expect(transactions.map(t => t.id)).toEqual(['2']);
+  });
+
+  test('transactions can be queried by hasNoneOfTags', async () => {
+    await loadRules();
+    const account = await db.insertAccount({ name: 'bank' });
+
+    const notesById = {
+      '1': 'a #Tag_1',
+      '2': '#Tag_2 b',
+      '3': 'plain',
+      '4': null,
+      '5': '##Tag_1',
+      '6': '#Tag_10',
+      '7': '#tag_1',
+    };
+    for (const [id, notes] of Object.entries(notesById)) {
+      await db.insertTransaction({
+        id,
+        date: '2020-10-01',
+        account,
+        notes,
+        amount: 123,
+      });
+    }
+
+    const matching = await getMatchingTransactions([
+      { field: 'notes', op: 'hasNoneOfTags', value: '#Tag_1 #Tag_2' },
+    ]);
+    expect(matching.map(t => t.id).sort()).toEqual(['3', '4', '5', '6', '7']);
+
+    const withoutTag = await getMatchingTransactions([
+      { field: 'notes', op: 'hasNoneOfTags', value: '#' },
+    ]);
+    expect(withoutTag).toEqual([]);
+  });
+
+  test('hasNoneOfTags on payee_name builds a case-sensitive filter', () => {
+    const { filters, errors } = conditionsToAQL([
+      { field: 'payee_name', op: 'hasNoneOfTags', value: '#online' },
+    ]);
+    expect(errors).toEqual([]);
+    expect(filters).toEqual([
+      {
+        $and: [
+          {
+            payee_name: {
+              $transform: undefined,
+              $notregexp: makeTagAqlRegex('#online'),
+            },
+          },
+        ],
+      },
+    ]);
   });
 
   test('transactions can be queried by hasTags when tag starts with dollar', async () => {

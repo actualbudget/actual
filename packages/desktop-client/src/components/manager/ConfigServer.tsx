@@ -13,7 +13,6 @@ import * as Platform from '@actual-app/core/shared/platform';
 import { css } from '@emotion/css';
 
 import { Link } from '#components/common/Link';
-import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -29,7 +28,10 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
+import { isServerBehindLoginPage } from '#util/serverLoginPage';
+import { normalizeServerUrl } from '#util/serverUrl';
 
+import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
 import { Title } from './subscribe/common';
 
@@ -56,6 +58,10 @@ export function ElectronServerConfig({
 
   const canShowExternalServerConfig = !syncServerConfig?.port && !currentUrl;
   const hasInternalServerConfig = syncServerConfig?.port;
+  // Already on this device only with no server set up, there is nothing to
+  // stop using: the back button leads out
+  const userData = useSelector(state => state.user.data);
+  const canStopUsingServer = Boolean(hasInternalServerConfig) || !userData;
 
   const [startingSyncServer, setStartingSyncServer] = useState(false);
 
@@ -269,13 +275,15 @@ export function ElectronServerConfig({
             <Trans>Cancel</Trans>
           </Button>
         )}
-        <Button
-          variant="bare"
-          style={{ color: theme.pageTextLight, margin: 5 }}
-          onPress={dontUseSyncServer}
-        >
-          <Trans>Don't use a server</Trans>
-        </Button>
+        {canStopUsingServer && (
+          <Button
+            variant="bare"
+            style={{ color: theme.pageTextLight, margin: 5 }}
+            onPress={dontUseSyncServer}
+          >
+            <Trans>Don't use a server</Trans>
+          </Button>
+        )}
         {canShowExternalServerConfig && (
           <Button
             variant="bare"
@@ -329,6 +337,10 @@ export function ConfigServer() {
         return t(
           'Connection failed. If you use a self-signed certificate or were recently offline, try reloading from the server. Otherwise ensure you have HTTPS set up properly.',
         );
+      case 'behind-login-page':
+        return t(
+          'Something answered at this address, but Actual could not read the reply. This usually means a login page (such as Authentik, Authelia or Cloudflare Access) protects the server, and Actual cannot sign in through it.',
+        );
       default:
         return t(
           'Server does not look like an Actual server. Is it set up correctly?',
@@ -337,7 +349,14 @@ export function ConfigServer() {
   }
 
   async function onSubmit() {
-    if (url === null || url === '' || loading) {
+    if (url === null || loading) {
+      return;
+    }
+
+    // iOS capitalises the first letter of the field, so a typed scheme may be
+    // `Https://`; normalize it instead of prefixing a second scheme.
+    const httpUrl = normalizeServerUrl(url);
+    if (!httpUrl) {
       return;
     }
 
@@ -345,12 +364,7 @@ export function ConfigServer() {
     setUntrustedCertificate(null);
     setLoading(true);
 
-    let httpUrl = url;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      httpUrl = 'https://' + url;
-    }
-
-    const { error } = await setServerUrl(httpUrl);
+    let { error } = await setServerUrl(httpUrl);
     setUrl(httpUrl);
 
     if (error) {
@@ -358,6 +372,15 @@ export function ConfigServer() {
         const fingerprint = await getRejectedServerCertificate(httpUrl);
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
+        } else if (
+          // The desktop app's requests are not made by a browser, so they
+          // fail for other reasons.
+          !Platform.isElectron &&
+          !globalThis.crossOriginIsolated &&
+          !isAppOrigin(httpUrl) &&
+          (await isServerBehindLoginPage(httpUrl))
+        ) {
+          error = 'behind-login-page';
         }
       }
       setLoading(false);
@@ -425,19 +448,26 @@ export function ConfigServer() {
   });
 
   return (
-    <View style={{ maxWidth: 500, marginTop: -30 }}>
+    <View
+      style={{
+        // Anchor the Back button to the manager, below the preview banner.
+        position: 'static',
+        width: '100%',
+        maxWidth: 500,
+        marginTop: -30,
+        '@media (max-width: 359px)': {
+          // Keep the form below the Back button when the keyboard opens.
+          marginTop: 'calc(30px + env(safe-area-inset-top))',
+          overflowY: 'auto',
+          '& > *': { flexShrink: 0 },
+        },
+      }}
+    >
       {(userData || currentUrl) && (
-        <MobileBackButton
+        <ManagerBackButton
           onPress={() =>
             location.key !== 'default' ? navigate(-1) : navigate('/')
           }
-          style={{
-            position: 'fixed',
-            top: 'calc(10px + env(safe-area-inset-top))',
-            left: 'calc(10px + env(safe-area-inset-left))',
-            margin: 0,
-            zIndex: 4000,
-          }}
         />
       )}
       {serverConfigView === 'internal' && (
@@ -512,6 +542,17 @@ export function ConfigServer() {
                   {getErrorMessage(error)}
                 </Text>
               )}
+              {error === 'behind-login-page' && (
+                <Text style={{ marginTop: 10, fontSize: 15 }}>
+                  <Link
+                    variant="external"
+                    to="https://actualbudget.org/docs/config/reverse-proxies#login-pages-in-front-of-actual"
+                    linkColor="purple"
+                  >
+                    <Trans>Learn how to set this up</Trans>
+                  </Link>
+                </Text>
+              )}
               {error === 'network-failure' &&
                 isAppOrigin(url) &&
                 canReloadFromServer() && (
@@ -562,14 +603,24 @@ export function ConfigServer() {
             </>
           )}
           <View
-            style={{ display: 'flex', flexDirection: 'row', marginTop: 30 }}
+            style={{
+              flexDirection: 'row',
+              gap: 10,
+              marginTop: 30,
+              '@media (max-width: 359px)': { flexDirection: 'column' },
+            }}
           >
             <BigInput
               autoFocus
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={t('https://example.com')}
               value={url || ''}
               onChangeValue={setUrl}
-              style={{ flex: 1, marginRight: 10 }}
+              style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}
               onEnter={onSubmit}
             />
             <ButtonWithLoading

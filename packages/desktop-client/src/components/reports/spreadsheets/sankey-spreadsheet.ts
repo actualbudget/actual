@@ -715,11 +715,8 @@ export function filterCategoryGroups(
       );
     }
     // 'and': all category conditions AND all category_group conditions must match
-    const catMatch =
-      categoryConditions.length === 0 || categoryConditions.every(matchesCat);
-    const groupMatch =
-      categoryGroupConditions.length === 0 ||
-      categoryGroupConditions.every(matchesGroup);
+    const catMatch = categoryConditions.every(matchesCat);
+    const groupMatch = categoryGroupConditions.every(matchesGroup);
     return catMatch && groupMatch;
   };
 
@@ -1191,6 +1188,18 @@ export function createTransactionsGraph(
     ]);
   }
 
+  function addIncomePayee(entry: CategoryEntry, categoryKey: NodeKey) {
+    const payeeKey =
+      entry.payeeId || entry.categoryId + SpecialNodeKeys.NoPayeeSuffix;
+    addNode(
+      graph,
+      payeeKey,
+      GraphLayers.IncomePayee,
+      entry.payeeId ? entry.payeeName : t('(No payee)'),
+    );
+    addTransactionLink(payeeKey, categoryKey, entry);
+  }
+
   const graph: Graph = new Map();
 
   categoryData.forEach(entry => {
@@ -1227,15 +1236,7 @@ export function createTransactionsGraph(
           );
           addAccountNode(entry.accountId, entry.accountName);
           addTransactionLink(entry.categoryId, entry.accountId, entry);
-          if (entry.payeeId) {
-            addNode(
-              graph,
-              entry.payeeId,
-              GraphLayers.IncomePayee,
-              entry.payeeName,
-            );
-            addTransactionLink(entry.payeeId, entry.categoryId, entry);
-          }
+          addIncomePayee(entry, entry.categoryId);
         }
       } else {
         if (entry.isNegative) {
@@ -1266,24 +1267,7 @@ export function createTransactionsGraph(
           );
           addAccountNode(entry.accountId, entry.accountName);
           addTransactionLink(categoryKey, entry.accountId, entry);
-          if (entry.payeeId) {
-            addNode(
-              graph,
-              entry.payeeId,
-              GraphLayers.IncomePayee,
-              entry.payeeName,
-            );
-            addTransactionLink(entry.payeeId, categoryKey, entry);
-          } else {
-            const noPayeeKey = entry.categoryId + SpecialNodeKeys.NoPayeeSuffix;
-            addNode(
-              graph,
-              noPayeeKey,
-              GraphLayers.IncomePayee,
-              t('(No payee)'),
-            );
-            addTransactionLink(noPayeeKey, categoryKey, entry);
-          }
+          addIncomePayee(entry, categoryKey);
         }
       }
     }
@@ -2197,8 +2181,7 @@ export function getNodeValue(
 ): number {
   const node = graph.get(key);
   if (node?.type === GraphLayers.IncomeCategory) {
-    // Incoming links represent only deposits with payees. Use the outgoing
-    // category-to-account links so deposits without payees are included too.
+    // Category-to-account links also work when the payee layer is hidden.
     let total = 0;
     node.to.forEach((value, targetKey) => {
       if (graph.get(targetKey)?.type === GraphLayers.Account) {
@@ -2230,6 +2213,14 @@ function getPercentageNodeValue(
   const node = graph.get(key);
   if (!node) {
     return 0;
+  }
+
+  if (node.type === GraphLayers.Account) {
+    // Recharts sizes account nodes by the larger of the two flows.
+    const incoming = incomingTotals
+      ? (incomingTotals.get(key) ?? 0)
+      : getIncomingValue(graph, key);
+    return Math.max(incoming, getOutgoingValue(graph, key));
   }
 
   if (node.type === GraphLayers.IncomeCategory) {

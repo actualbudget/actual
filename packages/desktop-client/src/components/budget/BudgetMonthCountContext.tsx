@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { createContext, useContext, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 
@@ -8,7 +7,7 @@ type BudgetMonthCountContextValue = {
 };
 
 const BudgetMonthCountContext =
-  createContext<BudgetMonthCountContextValue>(null);
+  createContext<BudgetMonthCountContextValue | null>(null);
 
 type BudgetMonthCountProviderProps = {
   children: ReactNode;
@@ -27,5 +26,11 @@ export function BudgetMonthCountProvider({
 }
 
 export function useBudgetMonthCount() {
-  return useContext(BudgetMonthCountContext);
+  const context = useContext(BudgetMonthCountContext);
+  if (!context) {
+    throw new Error(
+      'useBudgetMonthCount must be used within a BudgetMonthCountProvider',
+    );
+  }
+  return context;
 }

@@ -43,7 +43,7 @@ const colorProperties = new Set([
 ]);
 
 function isColorProperty(name) {
-  return colorProperties.has(name) || /Shadow$/.test(name);
+  return colorProperties.has(name) || name.endsWith('Shadow');
 }
 
 function toCamelCase(name) {
