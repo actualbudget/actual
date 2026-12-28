@@ -59,7 +59,7 @@ export function summarySpreadsheet(
       );
     } catch (error) {
       console.error('Error parsing dates:', error);
-      throw new Error('Invalid date format provided');
+      throw new Error('Invalid date format provided', { cause: error });
     }
 
     if (!d.isValid(startDay) || !d.isValid(endDay)) {

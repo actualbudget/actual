@@ -107,7 +107,9 @@ export function deleteUserAccess(userId) {
       userId,
     ]).changes;
   } catch (error) {
-    throw new Error(`Failed to delete user access: ${error.message}`);
+    throw new Error(`Failed to delete user access: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -127,7 +129,9 @@ export function transferAllFilesFromUser(ownerId, oldUserId) {
       ]);
     });
   } catch (error) {
-    throw new Error(`Failed to transfer files: ${error.message}`);
+    throw new Error(`Failed to transfer files: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -147,7 +151,9 @@ export function updateFileOwner(ownerId, fileId) {
       revokeApiKeysWithoutBudgetAccess();
     });
   } catch (error) {
-    throw new Error(`Failed to update file owner: ${error.message}`);
+    throw new Error(`Failed to update file owner: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -230,9 +236,11 @@ export function addUserAccess(userId, fileId) {
     );
   } catch (error) {
     if (error.message.includes('UNIQUE constraint')) {
-      throw new Error('Access already exists');
+      throw new Error('Access already exists', { cause: error });
     }
-    throw new Error(`Failed to add user access: ${error.message}`);
+    throw new Error(`Failed to add user access: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -258,7 +266,9 @@ export function deleteUserAccessByFileId(userIds, fileId) {
       revokeApiKeysWithoutBudgetAccess();
     });
   } catch (error) {
-    throw new Error(`Failed to delete user access: ${error.message}`);
+    throw new Error(`Failed to delete user access: ${error.message}`, {
+      cause: error,
+    });
   }
 
   return totalChanges;

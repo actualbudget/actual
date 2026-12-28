@@ -139,7 +139,7 @@ describe('custom report tag scope mapping', () => {
           dashboardPageId: 'dashboard-page-id',
         }),
       ),
-    ).rejects.toMatchObject({ cause: 'validation-error' });
+    ).rejects.toMatchObject({ code: 'validation-error' });
     expect(await reportApp.handlers['report/get']()).toEqual([]);
   });
 

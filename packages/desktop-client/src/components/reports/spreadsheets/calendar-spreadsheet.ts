@@ -59,7 +59,7 @@ export function calendarSpreadsheet(
       );
     } catch (error) {
       console.error('Failed to parse start date:', error);
-      throw new Error('Invalid start date format');
+      throw new Error('Invalid start date format', { cause: error });
     }
 
     let endDay: Date;
@@ -71,7 +71,7 @@ export function calendarSpreadsheet(
       );
     } catch (error) {
       console.error('Failed to parse end date:', error);
-      throw new Error('Invalid end date format');
+      throw new Error('Invalid end date format', { cause: error });
     }
 
     const makeRootQuery = () =>

@@ -805,6 +805,7 @@ ipcMain.handle('set-document-dir', async (_event, directory: string) => {
   } catch (error) {
     throw new Error(
       `Actual is not allowed to create files in ${directory}: ${String(error)}`,
+      { cause: error },
     );
   }
   await rm(probeDirectory, { recursive: true, force: true }).catch(

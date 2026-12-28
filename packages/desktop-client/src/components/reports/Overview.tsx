@@ -418,9 +418,8 @@ export function Overview({ dashboard }: OverviewProps) {
           );
         },
         onError: error => {
-          const originalError = error.cause;
-          if (originalError instanceof Error) {
-            switch (originalError.cause) {
+          if ('code' in error) {
+            switch (error.code) {
               case 'json-parse-error':
                 dispatch(
                   addNotification({

@@ -349,7 +349,9 @@ async function importCategories(
       } catch (e) {
         if (count >= MAX_RETRY) {
           const errorMsg = normalizeError(e);
-          throw Error('Unable to create category group: ' + errorMsg);
+          throw new Error('Unable to create category group: ' + errorMsg, {
+            cause: e,
+          });
         }
         count += 1;
       }
@@ -374,7 +376,9 @@ async function importCategories(
       } catch (e) {
         if (count >= MAX_RETRY) {
           const errorMsg = normalizeError(e);
-          throw Error('Unable to create category: ' + errorMsg);
+          throw new Error('Unable to create category: ' + errorMsg, {
+            cause: e,
+          });
         }
         count += 1;
       }
@@ -915,7 +919,7 @@ export async function importScheduledTransactions(
       } catch (e) {
         if (count >= MAX_RETRY) {
           const errorMsg = normalizeError(e);
-          throw Error(errorMsg);
+          throw new Error(errorMsg, { cause: e });
         }
         params.name = `${baseName} (${count})`;
         count += 1;
