@@ -715,11 +715,8 @@ export function filterCategoryGroups(
       );
     }
     // 'and': all category conditions AND all category_group conditions must match
-    const catMatch =
-      categoryConditions.length === 0 || categoryConditions.every(matchesCat);
-    const groupMatch =
-      categoryGroupConditions.length === 0 ||
-      categoryGroupConditions.every(matchesGroup);
+    const catMatch = categoryConditions.every(matchesCat);
+    const groupMatch = categoryGroupConditions.every(matchesGroup);
     return catMatch && groupMatch;
   };
 

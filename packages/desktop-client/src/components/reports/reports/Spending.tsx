@@ -171,7 +171,7 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             compare,
@@ -267,7 +267,7 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },
