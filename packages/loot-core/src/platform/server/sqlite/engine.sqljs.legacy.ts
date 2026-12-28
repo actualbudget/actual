@@ -1,8 +1,8 @@
+// @ts-strict-ignore
 import initSqlJS from '@jlongster/sql.js';
 import type { Database, SqlJsStatic, Statement } from '@jlongster/sql.js';
 
 import { logger } from '#platform/server/log';
-// @ts-strict-ignore
 import { toText } from '#shared/to-text';
 
 import { normalise } from './normalise';

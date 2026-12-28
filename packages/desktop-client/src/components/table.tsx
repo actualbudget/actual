@@ -1,3 +1,4 @@
+// @ts-strict-ignore
 import React, {
   forwardRef,
   useCallback,
@@ -33,7 +34,6 @@ import type { CSSProperties } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-// @ts-strict-ignore
 import { toText } from '@actual-app/core/shared/to-text';
 
 import { useFormat } from '#hooks/useFormat';

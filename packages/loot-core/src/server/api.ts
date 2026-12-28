@@ -1,3 +1,4 @@
+// @ts-strict-ignore
 import { getClock } from '@actual-app/crdt';
 
 import * as connection from '#platform/server/connection';
@@ -10,7 +11,6 @@ import {
 } from '#shared/errors';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
-// @ts-strict-ignore
 import { toText } from '#shared/to-text';
 import {
   deleteTransaction,

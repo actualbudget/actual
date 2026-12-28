@@ -1,3 +1,4 @@
+// @ts-strict-ignore
 import * as dateFns from 'date-fns';
 import * as Handlebars from 'handlebars';
 import { HyperFormula } from 'hyperformula';
@@ -11,7 +12,6 @@ import {
 } from '#shared/formulas/customFunctions';
 import { currentDay, format, parseDate } from '#shared/months';
 import { FIELD_TYPES } from '#shared/rules';
-// @ts-strict-ignore
 import { toText } from '#shared/to-text';
 import { amountToInteger, integerToAmount } from '#shared/util';
 

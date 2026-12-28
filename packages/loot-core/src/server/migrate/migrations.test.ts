@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as nativeFs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -14,11 +13,19 @@ import {
   withMigrationsDir,
 } from './migrations';
 
+function getDb() {
+  const database = db.getDatabase();
+  if (!database) {
+    throw new Error('Expected an open database in migrations test');
+  }
+  return database;
+}
+
 beforeEach(global.emptyDatabase(true));
 
 describe('Migrations', () => {
   test('gets the latest migrations', async () => {
-    const applied = await getAppliedMigrations(db.getDatabase());
+    const applied = await getAppliedMigrations(getDb());
     const available = await getMigrationList(
       __dirname + '/../../mocks/migrations',
     );
@@ -31,9 +38,9 @@ describe('Migrations', () => {
   test('applied migrations are returned in order', async () => {
     const migrationsDir = __dirname + '/../../mocks/migrations';
     return withMigrationsDir(migrationsDir, async () => {
-      await migrate(db.getDatabase());
+      await migrate(getDb());
 
-      const migrations = await getAppliedMigrations(db.getDatabase());
+      const migrations = await getAppliedMigrations(getDb());
       const expected = (await getMigrationList(migrationsDir)).map(
         getMigrationId,
       );
@@ -49,7 +56,7 @@ describe('Migrations', () => {
         // Insert a random migration id
         db.runQuery('INSERT INTO __migrations__ (id) VALUES (1000)');
 
-        await expect(migrate(db.getDatabase())).rejects.toThrow(
+        await expect(migrate(getDb())).rejects.toThrow(
           /^out-of-sync-migrations$/,
         );
       },
@@ -60,16 +67,16 @@ describe('Migrations', () => {
     return withMigrationsDir(
       __dirname + '/../../mocks/migrations',
       async () => {
-        await migrate(db.getDatabase());
+        await migrate(getDb());
 
         // Simulate a migration applied by a newer version of the app
         // (its id is newer than anything this version knows about)
         db.runQuery('INSERT INTO __migrations__ (id) VALUES (9999999999999)');
 
         // Should not throw
-        await migrate(db.getDatabase());
+        await migrate(getDb());
 
-        const applied = await getAppliedMigrations(db.getDatabase());
+        const applied = await getAppliedMigrations(getDb());
         expect(applied).toContain(9999999999999);
       },
     );
@@ -86,7 +93,7 @@ describe('Migrations', () => {
         db.runQuery('INSERT INTO __migrations__ (id) VALUES (1508717984291)');
         db.runQuery('INSERT INTO __migrations__ (id) VALUES (9999999999999)');
 
-        await expect(migrate(db.getDatabase())).rejects.toThrow(
+        await expect(migrate(getDb())).rejects.toThrow(
           'out-of-sync-migrations',
         );
       },
@@ -107,7 +114,7 @@ describe('Migrations', () => {
         'CREATE TABLE interleave_c (id TEXT PRIMARY KEY);',
       );
       await withMigrationsDir(dir, async () => {
-        await migrate(db.getDatabase());
+        await migrate(getDb());
       });
 
       // A later release ships a migration authored earlier: its id
@@ -118,10 +125,10 @@ describe('Migrations', () => {
         'CREATE TABLE interleave_b (id TEXT PRIMARY KEY);',
       );
       await withMigrationsDir(dir, async () => {
-        await migrate(db.getDatabase());
+        await migrate(getDb());
       });
 
-      const applied = await getAppliedMigrations(db.getDatabase());
+      const applied = await getAppliedMigrations(getDb());
       expect(applied).toContain(1790000000002);
       const desc = await db.first<{ name: string }>(
         "SELECT name FROM sqlite_master WHERE name = 'interleave_b'",
@@ -134,7 +141,7 @@ describe('Migrations', () => {
 
   test('rejects a migrated database when no migrations exist on disk', async () => {
     await withMigrationsDir(__dirname + '/../../mocks/migrations', async () => {
-      await migrate(db.getDatabase());
+      await migrate(getDb());
     });
 
     // An empty migrations directory — a broken install must not pass
@@ -144,7 +151,7 @@ describe('Migrations', () => {
     );
     try {
       await withMigrationsDir(dir, async () => {
-        await expect(migrate(db.getDatabase())).rejects.toThrow(
+        await expect(migrate(getDb())).rejects.toThrow(
           'out-of-sync-migrations',
         );
       });
@@ -162,12 +169,15 @@ describe('Migrations', () => {
         );
         expect(desc).toBe(null);
 
-        await migrate(db.getDatabase());
+        await migrate(getDb());
 
         desc = await db.first<{ sql: string }>(
           "SELECT * FROM sqlite_master WHERE name = 'poop'",
         );
         expect(desc).toBeDefined();
+        if (!desc) {
+          throw new Error('Expected migrated table definition');
+        }
         expect(desc.sql.indexOf('is_income')).toBe(-1);
         expect(desc.sql.indexOf('is_expense')).not.toBe(-1);
       },
