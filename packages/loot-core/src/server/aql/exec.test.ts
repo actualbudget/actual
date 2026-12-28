@@ -291,4 +291,30 @@ describe('compileAndRunQuery', () => {
         .sort((a: string, b: string) => String(a).localeCompare(String(b))),
     ).toEqual(ids);
   });
+
+  it('runs an `$or` with more terms than SQLite allows in a flat chain', async () => {
+    await db.insertTransaction({
+      id: 'match',
+      account: 'acct',
+      date: '2020-01-04',
+      amount: -1499,
+    });
+    await db.insertTransaction({
+      id: 'other',
+      account: 'acct',
+      date: '2020-01-04',
+      amount: -5000,
+    });
+
+    const { data } = await compileAndRunAqlQuery(
+      q('transactions')
+        .filter({
+          $or: Array.from({ length: 1500 }, (_, i) => ({ amount: -i })),
+        })
+        .select('id')
+        .serialize(),
+    );
+
+    expect(data).toEqual([{ id: 'match' }]);
+  });
 });

@@ -821,6 +821,18 @@ function compileConditions(state, conds) {
   }, []);
 }
 
+const MAX_FLAT_OR_TERMS = 20;
+
+// SQLite recurses once per `OR` in a flat chain, so a long one overflows the
+// stack in Safari. Nesting the halves keeps the depth logarithmic.
+function joinOr(terms: string[]): string {
+  if (terms.length <= MAX_FLAT_OR_TERMS) {
+    return terms.join('\n  OR ');
+  }
+  const middle = Math.ceil(terms.length / 2);
+  return `(${joinOr(terms.slice(0, middle))})\n  OR (${joinOr(terms.slice(middle))})`;
+}
+
 function compileOr(state, conds) {
   // Same as above
   if (!conds) {
@@ -830,7 +842,7 @@ function compileOr(state, conds) {
   if (res.length === 0) {
     return '0';
   }
-  return '(' + res.join('\n  OR ') + ')';
+  return '(' + joinOr(res) + ')';
 }
 
 function compileAnd(state, conds) {
