@@ -41,6 +41,7 @@ import { useSwipeToDismiss } from '#hooks/useSwipeToDismiss';
 import { useVisualViewport } from '#hooks/useVisualViewport';
 import { collapseModals } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { SAFE_AREA_WIDTH } from '#util/safeArea';
 
 export const MODAL_Z_INDEX = 3000;
 
@@ -253,6 +254,11 @@ export const Modal = ({
                 transition: `${canTransitionViewportHeightVariable ? '--visual-viewport-height' : 'height'} ${KEYBOARD_FOLLOW_TRANSITION}, top ${KEYBOARD_FOLLOW_TRANSITION}`,
               }),
             overflowY: 'auto',
+            // A sheet reaches the screen edges and insets its content instead.
+            ...(!isSheet && {
+              paddingLeft: 'env(safe-area-inset-left, 0px)',
+              paddingRight: 'env(safe-area-inset-right, 0px)',
+            }),
             ...wrapperProps?.style,
           }}
         >
@@ -279,8 +285,8 @@ export const Modal = ({
                     flex: 1,
                     padding: 10,
                     willChange: isSheet ? undefined : 'opacity, transform',
-                    maxWidth: '90vw',
-                    minWidth: '90vw',
+                    maxWidth: `calc(${SAFE_AREA_WIDTH} * 0.9)`,
+                    minWidth: `calc(${SAFE_AREA_WIDTH} * 0.9)`,
                     maxHeight: 'calc(var(--visual-viewport-height) * 0.9)',
                     minHeight: 0,
                     borderRadius: 6,

@@ -30,6 +30,7 @@ import { useSheetValue } from '#hooks/useSheetValue';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import type { Binding } from '#spreadsheet';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
+import { SAFE_AREA_WIDTH } from '#util/safeArea';
 
 import { ExpenseGroupList } from './ExpenseGroupList';
 import { IncomeGroup } from './IncomeGroup';
@@ -54,8 +55,7 @@ export function getColumnWidth({
   // If show3Columns = 35% | 20% | 20% | 20%,
   // Else = 45% | 25% | 25%,
   const percent = isSidebar ? (show3Columns ? 35 : 45) : show3Columns ? 20 : 25;
-  // Of the width the page can use, which leaves out the side safe areas.
-  return `calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) * ${(percent + offset) / 100})`;
+  return `calc(${SAFE_AREA_WIDTH} * ${(percent + offset) / 100})`;
 }
 
 type ToBudgetProps = {

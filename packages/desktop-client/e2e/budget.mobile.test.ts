@@ -172,6 +172,22 @@ test('keeps the budget clear of a status area at the side of the screen', async 
   expect(cover!.x + cover!.width).toBeLessThanOrEqual(width - right);
   expect(balance!.x + balance!.width).toBeLessThanOrEqual(width - right);
   expect(spent!.x + spent!.width).toBeLessThanOrEqual(balance!.x);
+
+  await page.getByRole('button', { name: 'Cover', exact: true }).click();
+  const popup = await page.getByRole('dialog').boundingBox();
+  expect(popup!.x).toBeGreaterThanOrEqual(0);
+  expect(popup!.x + popup!.width).toBeLessThanOrEqual(width - right);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+
+  // A sheet reaches the screen edge, but its content does not.
+  await budget.openBudgetMenu('Food');
+  const title = await page
+    .getByRole('dialog')
+    .getByRole('heading', { name: 'Food' })
+    .locator('..')
+    .boundingBox();
+  expect(title!.x + title!.width).toBeLessThanOrEqual(width - right);
 });
 
 const budgetTypes = ['Envelope', 'Tracking'] as const;
