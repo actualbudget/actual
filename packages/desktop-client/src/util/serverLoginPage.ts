@@ -150,7 +150,7 @@ async function showLoginPage(serverUrl: string) {
     }
   });
   try {
-    await ServerLoginPage.open({ url: serverUrl });
+    await ServerLoginPage.open({ url: needsBootstrapUrl(serverUrl) });
     isOpen = false;
     // Closed by the user: the last page may not have been checked yet.
     isSignedIn ||= await isPastLoginPage(serverUrl);

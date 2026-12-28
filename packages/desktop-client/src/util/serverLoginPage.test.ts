@@ -115,13 +115,17 @@ describe('signing in to a login page', () => {
     const alsoA = signInToServerLoginPage(serverA);
     const b = signInToServerLoginPage(serverB);
     await vi.waitFor(() => expect(plugin.open).toHaveBeenCalled());
-    expect(plugin.open.mock.calls).toEqual([[{ url: serverA }]]);
+    expect(plugin.open.mock.calls).toEqual([
+      [{ url: serverA + '/account/needs-bootstrap' }],
+    ]);
 
     closePage();
     expect(await a).toBe(true);
     expect(await alsoA).toBe(true);
     await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(2));
-    expect(plugin.open).toHaveBeenLastCalledWith({ url: serverB });
+    expect(plugin.open).toHaveBeenLastCalledWith({
+      url: serverB + '/account/needs-bootstrap',
+    });
 
     closePage();
     expect(await b).toBe(false);
@@ -140,7 +144,9 @@ describe('signing in to a login page', () => {
 
     const other = relay(serverD);
     await vi.waitFor(() => expect(plugin.open).toHaveBeenCalledTimes(2));
-    expect(plugin.open).toHaveBeenLastCalledWith({ url: serverD });
+    expect(plugin.open).toHaveBeenLastCalledWith({
+      url: serverD + '/account/needs-bootstrap',
+    });
     closePage();
     await other;
     expect(send).toHaveBeenLastCalledWith('settle-server-fetch-relay', {
