@@ -635,11 +635,12 @@ describe('runMonteCarloSimulation', () => {
 
     const rows = result.runDetail!;
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) {
-      if (row.potReturns[0] != null && row.potReturns[1] != null) {
-        expect(row.potReturns[0]).toBe(row.potReturns[1]);
-      }
-    }
+    const invested = rows.filter(
+      row => row.potReturns[0] != null && row.potReturns[1] != null,
+    );
+    expect(invested.map(row => row.potReturns[0])).toEqual(
+      invested.map(row => row.potReturns[1]),
+    );
   });
 
   it('applies the withdrawal strategy across pots', () => {
@@ -2134,19 +2135,14 @@ describe('runMonteCarloSimulation', () => {
       result.simulationCount,
     );
 
-    let survived = 0;
-    for (
-      let simulationIndex = 0;
-      simulationIndex < result.simulationCount;
-      simulationIndex++
-    ) {
-      if (result.depletionYearBySimulation[simulationIndex] === -1) {
-        survived++;
-      } else {
-        // Depleted runs end at zero
-        expect(result.endingBalances[simulationIndex]).toBe(0);
-      }
-    }
+    const depletionYears = Array.from(result.depletionYearBySimulation);
+    const depletedBalances = Array.from(result.endingBalances).filter(
+      (_, simulationIndex) => depletionYears[simulationIndex] !== -1,
+    );
+    // Depleted runs end at zero
+    expect(depletedBalances.filter(balance => balance !== 0)).toEqual([]);
+
+    const survived = result.simulationCount - depletedBalances.length;
     expect(survived / result.simulationCount).toBe(result.successRate);
   });
 
@@ -2167,16 +2163,17 @@ describe('runMonteCarloSimulation', () => {
     let balance = 100_000;
     for (const row of rows!) {
       expect(row.startBalance).toBe(Math.round(balance));
-      if (balance <= 10_000) {
-        // Depletion year: only the remainder could be withdrawn
-        expect(row.withdrawal).toBe(Math.round(balance));
-        expect(row.endBalance).toBe(0);
-        break;
-      }
-      expect(row.withdrawal).toBe(10_000);
-      const afterWithdrawal = balance - 10_000;
+      // In the depletion year only the remainder could be withdrawn
+      const isDepletionYear = balance <= 10_000;
+      expect(row.withdrawal).toBe(
+        isDepletionYear ? Math.round(balance) : 10_000,
+      );
+      const afterWithdrawal = isDepletionYear ? 0 : balance - 10_000;
       balance = afterWithdrawal * 1.05;
       expect(row.endBalance).toBe(Math.round(balance));
+      if (isDepletionYear) {
+        break;
+      }
       expect(row.growth).toBe(Math.round(balance - afterWithdrawal));
     }
 
@@ -2201,17 +2198,15 @@ describe('runMonteCarloSimulation', () => {
     const rows = replay.runDetail!;
 
     const depletionYear = original.depletionYearBySimulation[simulationIndex];
-    if (depletionYear === -1) {
-      expect(rows).toHaveLength(original.horizonYears);
-      expect(rows[rows.length - 1].endBalance).toBe(
-        Math.round(original.endingBalances[simulationIndex]),
-      );
-    } else {
-      expect(rows).toHaveLength(original.horizonYears);
-      const fundedRows = rows.filter(row => !row.afterDepletion);
-      expect(fundedRows).toHaveLength(depletionYear);
-      expect(fundedRows[fundedRows.length - 1].endBalance).toBe(0);
-    }
+    const isDepleted = depletionYear !== -1;
+    const fundedRows = rows.filter(row => !row.afterDepletion);
+    expect(rows).toHaveLength(original.horizonYears);
+    expect(fundedRows).toHaveLength(
+      isDepleted ? depletionYear : original.horizonYears,
+    );
+    expect(fundedRows[fundedRows.length - 1].endBalance).toBe(
+      isDepleted ? 0 : Math.round(original.endingBalances[simulationIndex]),
+    );
   });
 
   it('marks locked money on a captured bridge-gap failure row', () => {

@@ -202,6 +202,7 @@ describe('importScheduledTransactions', () => {
       actions: '[]',
     };
     let queryCount = 0;
+    const ticksAtRuleUpdate: number[] = [];
 
     vi.mocked(send).mockImplementation(async name => {
       if (name === 'api/payees-get') return [];
@@ -211,7 +212,7 @@ describe('importScheduledTransactions', () => {
         return queryCount === 1 ? { data: 'rule-1' } : { data: [rule] };
       }
       if (name === 'api/rule-update') {
-        expect(tick).not.toHaveBeenCalled();
+        ticksAtRuleUpdate.push(tick.mock.calls.length);
         return null;
       }
       throw new Error(`Unexpected send call: ${name}`);
@@ -227,6 +228,7 @@ describe('importScheduledTransactions', () => {
       tick,
     );
 
+    expect(ticksAtRuleUpdate).toEqual([0]);
     expect(tick).toHaveBeenCalledOnce();
   });
 

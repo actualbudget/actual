@@ -104,10 +104,11 @@ it.each(['', 'actual:*', 'actual-sensitive:server'])(
       expect(output.includes(secret)).toBe(
         namespaces === 'actual-sensitive:server',
       );
-      if (namespaces === 'actual-sensitive:server') {
-        expect(output).toContain('redirect mismatch');
-        expect(output).toContain('middlewares.test.ts:');
-      }
+      expect(
+        ['redirect mismatch', 'middlewares.test.ts:'].every(text =>
+          output.includes(text),
+        ),
+      ).toBe(namespaces === 'actual-sensitive:server');
     } finally {
       debugLog.mockRestore();
       ordinaryLog.mockRestore();

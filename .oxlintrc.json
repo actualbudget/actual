@@ -241,7 +241,7 @@
       }
     ],
     "vitest/hoisted-apis-on-top": "error",
-    "vitest/no-conditional-expect": "warn", // TODO: enable this
+    "vitest/no-conditional-expect": "error",
     "vitest/no-conditional-tests": "error",
     "vitest/no-disabled-tests": "warn",
     "vitest/no-focused-tests": "error",

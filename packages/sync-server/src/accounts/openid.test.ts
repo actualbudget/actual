@@ -99,10 +99,9 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
       expect(details.includes(secret)).toBe(
         namespaces === 'actual-sensitive:openid',
       );
-      if (namespaces === 'actual-sensitive:openid') {
-        expect(details).toContain('Error:');
-        expect(details).toContain('openid.test.ts:');
-      }
+      expect(
+        ['Error:', 'openid.test.ts:'].every(text => details.includes(text)),
+      ).toBe(namespaces === 'actual-sensitive:openid');
     } finally {
       log.mockRestore();
       debugLog.mockRestore();

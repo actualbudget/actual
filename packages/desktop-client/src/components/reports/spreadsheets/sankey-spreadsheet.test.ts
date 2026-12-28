@@ -1663,9 +1663,13 @@ describe('sankey-spreadsheet', () => {
   }
 
   describe('percentage filtering via buildSankeyData', () => {
-    it.each(['per-group', 'budget-order', 'global'] as const)(
+    it.each([
+      ['per-group', ['large-a', 'large-b']],
+      ['budget-order', ['large-b', 'large-a']],
+      ['global', ['large-a', 'large-b']],
+    ] as const)(
       'uses one global Other bucket below all categories in %s mode',
-      categorySort => {
+      (categorySort, expectedOrder) => {
         const graph: Graph = new Map();
         addNode(graph, 'account', Account, 'Account');
         addNode(graph, 'group-a', CategoryGroup, 'Group A');
@@ -1723,11 +1727,9 @@ describe('sankey-spreadsheet', () => {
         expect(nodeKeys).not.toContain('small-a');
         expect(nodeKeys).not.toContain('small-b');
         expect(otherIndex).toBeGreaterThan(Math.max(...categoryIndices));
-        if (categorySort === 'budget-order') {
-          expect(nodeKeys.indexOf('large-b')).toBeLessThan(
-            nodeKeys.indexOf('large-a'),
-          );
-        }
+        expect(nodeKeys.filter(key => key.startsWith('large-'))).toEqual(
+          expectedOrder,
+        );
 
         expect(
           sankeyData.links.some(

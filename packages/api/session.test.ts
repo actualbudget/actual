@@ -44,30 +44,30 @@ afterEach(async () => {
   await rm(dataDir, { recursive: true, force: true });
 });
 
-it.each([false, true])(
-  'revokes the API-created session on shutdown (close failure: %s)',
-  async failClose => {
-    const instance = await api.init({
-      dataDir,
-      serverURL,
-      password: 'password',
-    });
-    if (failClose) {
-      const send = instance.send;
-      vi.spyOn(instance, 'send').mockImplementation((name, args) => {
-        if (name === 'close-budget') {
-          return Promise.reject(new Error('close failed'));
-        }
-        return send(name, args);
-      });
-      await expect(api.shutdown()).rejects.toThrow('close failed');
-    } else {
-      await api.shutdown();
+it('revokes the API-created session on shutdown', async () => {
+  await api.init({ dataDir, serverURL, password: 'password' });
+  await api.shutdown();
+  await api.shutdown();
+  expect(logouts).toEqual([{ token: 'owned-session' }]);
+});
+
+it('revokes the API-created session on shutdown when closing the budget fails', async () => {
+  const instance = await api.init({
+    dataDir,
+    serverURL,
+    password: 'password',
+  });
+  const send = instance.send;
+  vi.spyOn(instance, 'send').mockImplementation((name, args) => {
+    if (name === 'close-budget') {
+      return Promise.reject(new Error('close failed'));
     }
-    await api.shutdown();
-    expect(logouts).toEqual([{ token: 'owned-session' }]);
-  },
-);
+    return send(name, args);
+  });
+  await expect(api.shutdown()).rejects.toThrow('close failed');
+  await api.shutdown();
+  expect(logouts).toEqual([{ token: 'owned-session' }]);
+});
 
 it('does not revoke a caller-supplied token', async () => {
   await api.init({ dataDir, serverURL, sessionToken: 'borrowed-session' });

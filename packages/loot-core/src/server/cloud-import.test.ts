@@ -224,11 +224,7 @@ it.each(['original-cloud', 'different-cloud'])(
     const downloaded = budgets.find(b => b.groupId === 'new-group');
     expect(downloaded?.cloudFileId).toBe(fileId);
     expect(budgets).toHaveLength(fileId === 'original-cloud' ? 1 : 2);
-    if (fileId === 'original-cloud') {
-      expect(downloaded?.id).toBe('victim');
-    } else {
-      expect(downloaded?.id).not.toBe('victim');
-    }
+    expect(downloaded?.id === 'victim').toBe(fileId === 'original-cloud');
     expect(loadBudget).toHaveBeenCalledWith({ id: downloaded?.id });
   },
 );

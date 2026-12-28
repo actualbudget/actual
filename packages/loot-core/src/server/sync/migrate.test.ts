@@ -138,24 +138,19 @@ describe('sync migrations', () => {
               });
             const msg = transMsgs.find(m => m.column === 'parent_id');
 
+            // Null unless a message set `parent_id`
+            let expectedParentId = msg?.value ?? null;
             if (
               trans.isChild === 1 &&
               trans.id.includes('/') &&
-              (msg == null || msg.value == null)
+              expectedParentId == null
             ) {
               // This is a child transaction didn't have a `parent_id`
               // set in the messages. It should have gotten set from
               // the `id`
-              const [parentId] = trans.id.split('/');
-              expect(parentId).not.toBe(null);
-              expect(trans.parent_id).toBe(parentId);
-            } else if (msg) {
-              // At least one message set `parent_id`
-              expect(trans.parent_id).toBe(msg.value);
-            } else {
-              // `parent_id` should never have been set
-              expect(trans.parent_id).toBe(null);
+              expectedParentId = trans.id.split('/')[0];
             }
+            expect(trans.parent_id).toBe(expectedParentId);
           }
 
           cleanup();

@@ -49,13 +49,9 @@ describe('Migrations', () => {
         // Insert a random migration id
         db.runQuery('INSERT INTO __migrations__ (id) VALUES (1000)');
 
-        try {
-          await migrate(db.getDatabase());
-        } catch (e) {
-          expect(e.message).toBe('out-of-sync-migrations');
-          return;
-        }
-        expect('should never reach here').toBe(null);
+        await expect(migrate(db.getDatabase())).rejects.toThrow(
+          /^out-of-sync-migrations$/,
+        );
       },
     );
   });

@@ -643,19 +643,14 @@ describe('Transactions', () => {
               ?.name
           : 'Categorize',
       );
-      if (transaction.amount <= 0) {
-        expect(queryField(container, 'debit', 'div', idx).textContent).toBe(
-          integerToCurrency(Math.abs(transaction.amount)),
-        );
-        expect(queryField(container, 'credit', 'div', idx).textContent).toBe(
-          '',
-        );
-      } else {
-        expect(queryField(container, 'debit', 'div', idx).textContent).toBe('');
-        expect(queryField(container, 'credit', 'div', idx).textContent).toBe(
-          integerToCurrency(transaction.amount),
-        );
-      }
+      const isDebit = transaction.amount <= 0;
+      const amount = integerToCurrency(Math.abs(transaction.amount));
+      expect(queryField(container, 'debit', 'div', idx).textContent).toBe(
+        isDebit ? amount : '',
+      );
+      expect(queryField(container, 'credit', 'div', idx).textContent).toBe(
+        isDebit ? '' : amount,
+      );
     });
   });
 
@@ -1829,12 +1824,10 @@ describe('Transactions', () => {
     }
 
     function expectErrorToExist(transactions: TransactionEntity[]) {
-      transactions.forEach((transaction, idx) => {
-        if (idx === 0) {
-          expect(transaction.error).toBeTruthy();
-        } else {
-          expect(transaction.error).toBeFalsy();
-        }
+      const [parent, ...others] = transactions;
+      expect(parent.error).toBeTruthy();
+      others.forEach(transaction => {
+        expect(transaction.error).toBeFalsy();
       });
     }
 

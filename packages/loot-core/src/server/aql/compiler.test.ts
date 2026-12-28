@@ -59,6 +59,15 @@ const schemaWithTombstone = {
   },
 };
 
+function getErrorMessage(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    return error instanceof Error ? error.message : '';
+  }
+  throw new Error('Test should have thrown');
+}
+
 describe('sheet language', () => {
   it('`select` should select fields', () => {
     let result = generateSQLWithState(
@@ -752,72 +761,64 @@ describe('sheet language', () => {
 
   it('tracks compiler state for debugging', () => {
     // select
-    try {
+    let message = getErrorMessage(() =>
       generateSQLWithState(
         q('transactions')
           .select({ month: { $month: '$payee.name2' } })
           .serialize(),
         schemaWithRefs,
-      );
-      throw new Error('Test should have thrown');
-    } catch (e) {
-      expect(e.message).toMatch('Expression stack:');
-      expect(e.message).toMatch(/\$payee.name2\n/g);
-      expect(e.message).toMatch('{"$month":"$payee.name2"}');
-      expect(e.message).toMatch('select({"month":{"$month":"$payee.name2"}})');
-    }
+      ),
+    );
+    expect(message).toMatch('Expression stack:');
+    expect(message).toMatch(/\$payee.name2\n/g);
+    expect(message).toMatch('{"$month":"$payee.name2"}');
+    expect(message).toMatch('select({"month":{"$month":"$payee.name2"}})');
 
     // filter
-    try {
+    message = getErrorMessage(() =>
       generateSQLWithState(
         q('transactions')
           .filter({ date: { $transform: '$month', $eq: 10 } })
           .select(['id'])
           .serialize(),
         schemaWithRefs,
-      );
-      throw new Error('Test should have thrown');
-    } catch (e) {
-      expect(e.message).toMatch('Expression stack:');
-      expect(e.message).toMatch('{"date":{"$transform":"$month","$eq":10}}');
-      expect(e.message).toMatch(
-        'filter({"date":{"$transform":"$month","$eq":10}})',
-      );
-    }
+      ),
+    );
+    expect(message).toMatch('Expression stack:');
+    expect(message).toMatch('{"date":{"$transform":"$month","$eq":10}}');
+    expect(message).toMatch(
+      'filter({"date":{"$transform":"$month","$eq":10}})',
+    );
 
     // group by
-    try {
+    message = getErrorMessage(() =>
       generateSQLWithState(
         q('transactions')
           .groupBy({ $month: '$date2' })
           .select({ amount: { $sum: '$amount' } })
           .serialize(),
         schemaWithRefs,
-      );
-      throw new Error('Test should have thrown');
-    } catch (e) {
-      expect(e.message).toMatch('Expression stack:');
-      expect(e.message).toMatch(/\$date2\n/g);
-      expect(e.message).toMatch('{"$month":"$date2"}');
-      expect(e.message).toMatch('groupBy({"$month":"$date2"})');
-    }
+      ),
+    );
+    expect(message).toMatch('Expression stack:');
+    expect(message).toMatch(/\$date2\n/g);
+    expect(message).toMatch('{"$month":"$date2"}');
+    expect(message).toMatch('groupBy({"$month":"$date2"})');
 
     // order by
-    try {
+    message = getErrorMessage(() =>
       generateSQLWithState(
         q('transactions')
           .orderBy({ $month: '$date2' })
           .select({ amount: { $sum: '$amount' } })
           .serialize(),
         schemaWithRefs,
-      );
-      throw new Error('Test should have thrown');
-    } catch (e) {
-      expect(e.message).toMatch('Expression stack:');
-      expect(e.message).toMatch(/\$date2\n/g);
-      expect(e.message).toMatch('{"$month":"$date2"}');
-      expect(e.message).toMatch('orderBy({"$month":"$date2"})');
-    }
+      ),
+    );
+    expect(message).toMatch('Expression stack:');
+    expect(message).toMatch(/\$date2\n/g);
+    expect(message).toMatch('{"$month":"$date2"}');
+    expect(message).toMatch('orderBy({"$month":"$date2"})');
   });
 
   it('$oneof creates template for executor to run', () => {

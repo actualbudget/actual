@@ -45,17 +45,12 @@ describe('theme contrast', () => {
     const minimum = contrastMinimums[pair.level];
     const measured = `${name} measures ${ratio.toFixed(2)}:1 and needs ${minimum}:1.`;
 
-    if (knownFailures.has(name)) {
-      expect(
-        ratio,
-        `${measured} It now passes, so remove it from knownFailures in this file.`,
-      ).toBeLessThan(minimum);
-    } else {
-      expect(
-        ratio,
-        `${measured} Pick colors with more contrast for this pair.`,
-      ).toBeGreaterThanOrEqual(minimum);
-    }
+    const isKnownFailure = knownFailures.has(name);
+    const advice = isKnownFailure
+      ? 'It now passes, so remove it from knownFailures in this file.'
+      : 'Pick colors with more contrast for this pair.';
+
+    expect(ratio >= minimum, `${measured} ${advice}`).toBe(!isKnownFailure);
   });
 
   it('only lists known failures for declared pairs', () => {

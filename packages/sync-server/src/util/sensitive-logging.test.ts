@@ -45,10 +45,11 @@ it.each(['', 'actual:*', 'actual-sensitive:enable-banking'])(
       expect(output.includes(secret)).toBe(
         namespaces === 'actual-sensitive:enable-banking',
       );
-      if (namespaces === 'actual-sensitive:enable-banking') {
-        expect(output).toContain('Invalid redirect');
-        expect(output).toContain(`/sessions/${secret}`);
-      }
+      expect(
+        ['Invalid redirect', `/sessions/${secret}`].every(text =>
+          output.includes(text),
+        ),
+      ).toBe(namespaces === 'actual-sensitive:enable-banking');
     } finally {
       secretsService.reset(SecretName.enablebanking_applicationId);
       secretsService.reset(SecretName.enablebanking_secretKey);

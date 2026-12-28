@@ -40,17 +40,14 @@ describe('theme states', () => {
       );
       const measured = `${name} differ by ${difference.toFixed(2)}:1 and need ${minimumDifference}:1.`;
 
-      if (knownSame.has(name)) {
-        expect(
-          difference,
-          `${measured} It can now be told apart, so remove it from knownSame.`,
-        ).toBeLessThan(minimumDifference);
-      } else {
-        expect(
-          difference,
-          `${measured} A hovered or selected surface must not match the surface it sits on.`,
-        ).toBeGreaterThanOrEqual(minimumDifference);
-      }
+      const isKnownSame = knownSame.has(name);
+      const advice = isKnownSame
+        ? 'It can now be told apart, so remove it from knownSame.'
+        : 'A hovered or selected surface must not match the surface it sits on.';
+
+      expect(difference >= minimumDifference, `${measured} ${advice}`).toBe(
+        !isKnownSame,
+      );
     },
   );
 });

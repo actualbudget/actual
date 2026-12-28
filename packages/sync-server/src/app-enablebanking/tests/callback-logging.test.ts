@@ -34,10 +34,11 @@ it.each(['', 'actual:*', 'actual-sensitive:enable-banking'])(
       expect(output.includes(secret)).toBe(
         namespaces === 'actual-sensitive:enable-banking',
       );
-      if (namespaces === 'actual-sensitive:enable-banking') {
-        expect(output).toContain('Error:');
-        expect(output).toContain('callback-logging.test.ts:');
-      }
+      expect(
+        ['Error:', 'callback-logging.test.ts:'].every(text =>
+          output.includes(text),
+        ),
+      ).toBe(namespaces === 'actual-sensitive:enable-banking');
     } finally {
       provider.mockRestore();
       log.mockRestore();
