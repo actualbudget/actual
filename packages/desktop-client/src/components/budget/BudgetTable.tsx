@@ -108,13 +108,16 @@ export function BudgetTable(props: BudgetTableProps) {
   const spreadsheet = useSpreadsheet();
   const pendingCell = useRef<typeof editing>(null);
   const amountSave = useRef<Promise<boolean> | null>(null);
-  const leavingInput = useRef<HTMLInputElement | null>(null);
+  const pendingMove = useRef<{
+    input: HTMLInputElement;
+    canceled: boolean;
+  } | null>(null);
   const editedInput = useRef<HTMLInputElement | null>(null);
 
   // SheetCell closes an open editor when the new month's initial value arrives.
   useLayoutEffect(() => {
     const target = pendingCell.current;
-    leavingInput.current = null;
+    pendingMove.current = null;
     if (!target) {
       return;
     }
@@ -162,14 +165,14 @@ export function BudgetTable(props: BudgetTableProps) {
   const onEditMonth = (id: string, month: string) => {
     if (id) {
       pendingCell.current = null;
-      leavingInput.current = null;
+      pendingMove.current = null;
     }
     setEditing(id ? { id, cell: month } : null);
   };
 
   const onEditName = (id: string) => {
     pendingCell.current = null;
-    leavingInput.current = null;
+    pendingMove.current = null;
     setEditing(id ? { id, cell: 'name' } : null);
   };
 
@@ -268,22 +271,23 @@ export function BudgetTable(props: BudgetTableProps) {
     if (cell < monthBounds.start || cell > monthBounds.end) {
       return;
     }
-    if (cell < startMonth || cell > addMonths(startMonth, numMonths - 1)) {
-      // InputValue submits on keydown before the event bubbles to the table.
-      const save = amountSave.current;
-      if (save) {
-        leavingInput.current = input;
-        input.readOnly = true;
-        const saved = await save;
-        input.readOnly = false;
-        if (leavingInput.current !== input || !scrollContainerRef.current) {
-          return;
-        }
-        leavingInput.current = null;
-        if (!saved) {
-          return;
-        }
+    // InputValue submits on keydown before the event bubbles to the table.
+    const save = amountSave.current;
+    if (save) {
+      const move = { input, canceled: false };
+      pendingMove.current = move;
+      input.readOnly = true;
+      const saved = await save;
+      input.readOnly = false;
+      if (pendingMove.current !== move || !scrollContainerRef.current) {
+        return;
       }
+      pendingMove.current = null;
+      if (!saved || move.canceled) {
+        return;
+      }
+    }
+    if (cell < startMonth || cell > addMonths(startMonth, numMonths - 1)) {
       pendingCell.current = { id: editing.id, cell };
       setEditing(null);
       onScrollMonth(addMonths(startMonth, dir));
@@ -295,12 +299,15 @@ export function BudgetTable(props: BudgetTableProps) {
   function onKeyDownCapture(e: KeyboardEvent) {
     const input = e.target;
     amountSave.current = null;
-    if (
-      leavingInput.current === input &&
-      (e.key === 'Enter' || e.key === 'Tab')
-    ) {
-      e.preventDefault();
-      e.stopPropagation();
+    const move = pendingMove.current;
+    if (move?.input === input) {
+      if (e.key === 'Escape') {
+        // Escape can cancel navigation, but the save is already in flight.
+        move.canceled = true;
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       return;
     }
     if (
@@ -474,8 +481,8 @@ export function BudgetTable(props: BudgetTableProps) {
             if (e.target === e.currentTarget) {
               pendingCell.current = null;
             }
-            if (e.target === leavingInput.current) {
-              leavingInput.current = null;
+            if (e.target === pendingMove.current?.input) {
+              pendingMove.current = null;
             }
           }}
           aria-label={

@@ -102,19 +102,9 @@ test.describe('Budget', () => {
   });
 
   test('spreadsheet shortcuts keep the category selected across month changes', async () => {
-    const navigation = new Navigation(page);
-    const settings = await navigation.goToSettingsPage();
-    await settings.enableExperimentalFeature('Customize keyboard shortcuts');
-    await page
-      .getByRole('button', { name: 'Use spreadsheet shortcuts' })
-      .click();
-    await navigation.goToBudgetPage();
+    const cells = await openSpreadsheetBudget();
     const originalMonth = await budgetPage.getSelectedMonth();
-    const cell = budgetPage.budgetTable
-      .getByTestId('row')
-      .filter({ hasText: 'Entertainment' })
-      .getByTestId('budget')
-      .first();
+    const cell = cells.first();
     const input = cell.locator('input');
     await cell.click();
     await page.keyboard.type('2*350+100');
@@ -171,7 +161,7 @@ test.describe('Budget', () => {
     ).toBeFocused();
   });
 
-  test('month navigation keeps a rejected draft and waits for the next cell', async () => {
+  async function openSpreadsheetBudget() {
     const navigation = new Navigation(page);
     const settings = await navigation.goToSettingsPage();
     await settings.enableExperimentalFeature('Customize keyboard shortcuts');
@@ -179,75 +169,104 @@ test.describe('Budget', () => {
       .getByRole('button', { name: 'Use spreadsheet shortcuts' })
       .click();
     await navigation.goToBudgetPage();
-    const originalMonth = await budgetPage.getSelectedMonth();
-    const cell = budgetPage.budgetTable
+    return budgetPage.budgetTable
       .getByTestId('row')
       .filter({ hasText: 'Entertainment' })
-      .getByTestId('budget')
-      .first();
-    const input = cell.locator('input');
-    await cell.click();
-    await page.keyboard.type('2*350+100');
+      .getByTestId('budget');
+  }
 
-    // Reject the first save, then hold the destination's cell reads until released.
-    await page.evaluate(() => {
-      const post = Worker.prototype.postMessage;
-      let rejectSave = true;
-      const held: Array<() => void> = [];
-      Worker.prototype.postMessage = function (
-        this: Worker,
-        ...args: Parameters<Worker['postMessage']>
-      ) {
-        const [message] = args;
-        if (rejectSave && message?.name === 'budget/budget-amount') {
-          rejectSave = false;
-          this.dispatchEvent(
-            new MessageEvent('message', {
-              data: {
-                type: 'error',
-                id: message.id,
-                error: 'Test save failure',
-              },
-            }),
-          );
-        } else if (message?.name === 'get-cell') {
-          held.push(() => post.apply(this, args));
-        } else {
-          post.apply(this, args);
-        }
-      };
-      window.addEventListener(
-        'release-cells',
-        () => {
-          Worker.prototype.postMessage = post;
-          for (const send of held) {
-            send();
-          }
-        },
-        { once: true },
+  for (const months of [1, 2]) {
+    test(`month navigation preserves a rejected draft with ${months === 1 ? 'one month' : 'two months'} shown`, async () => {
+      const cells = await openSpreadsheetBudget();
+      const originalMonth = await budgetPage.getSelectedMonth();
+      if (months === 2) {
+        await page
+          .getByTitle('Choose the number of months shown at a time')
+          .locator('svg')
+          .nth(1)
+          .click();
+      }
+      await expect(cells).toHaveCount(months);
+      const input = cells.first().locator('input');
+      await cells.first().click();
+      await page.keyboard.type('2*350+100');
+      const releaseSave = await holdBudgetRequests(
+        page,
+        'budget/budget-amount',
       );
+      await page.keyboard.press('Tab');
+      await releaseSave('reject');
+      await expect(
+        page.getByText(/error applying the budget action/i),
+      ).toBeVisible();
+      await expect(input).toBeEditable();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('2*350+100');
+      await expect(budgetPage.selectedMonthButton.first()).toHaveAttribute(
+        'data-month',
+        originalMonth,
+      );
+
+      if (months === 2) {
+        await page.keyboard.press('Tab');
+        await expect(cells.first()).toHaveText('800.00');
+        await expect(cells.nth(1).locator('input')).toBeFocused();
+        return;
+      }
+
+      const releaseCells = await holdBudgetRequests(page, 'get-cell');
+      await page.keyboard.press('Tab');
+      await expect
+        .poll(() => budgetPage.getSelectedMonth())
+        .toBe(nextMonth(originalMonth));
+      await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+      await releaseCells();
+      await expect(input).toBeFocused();
     });
+  }
 
+  test('Escape cancels month navigation while the submitted amount saves', async () => {
+    const cells = await openSpreadsheetBudget();
+    const originalMonth = await budgetPage.getSelectedMonth();
+    await cells.first().click();
+    await page.keyboard.type('275');
+    const releaseSave = await holdBudgetRequests(page, 'budget/budget-amount');
     await page.keyboard.press('Tab');
-    await expect(
-      page.getByText(/error applying the budget action/i),
-    ).toBeVisible();
-    await expect(input).toBeEditable();
-    await expect(input).toBeFocused();
-    await expect(input).toHaveValue('2*350+100');
+    await expect(cells.first().locator('input')).toHaveJSProperty(
+      'readOnly',
+      true,
+    );
+    await page.keyboard.press('Escape');
+    await releaseSave();
+    await expect(cells.first()).toHaveText('275.00');
     expect(await budgetPage.getSelectedMonth()).toBe(originalMonth);
+  });
 
+  test('a late month prewarm cannot replace a newer selection and draft', async () => {
+    const cells = await openSpreadsheetBudget();
+    const originalMonth = await budgetPage.getSelectedMonth();
+    const releasePrewarm = await holdBudgetRequests(
+      page,
+      'envelope-budget-month',
+    );
+    await cells.first().click();
     await page.keyboard.press('Tab');
     await expect
       .poll(() => budgetPage.getSelectedMonth())
       .toBe(nextMonth(originalMonth));
-    await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
-    await page.evaluate(() => window.dispatchEvent(new Event('release-cells')));
-    await expect(input).toBeFocused();
+    await expect(cells.first().locator('input')).toBeFocused();
+    await page.getByTitle('Previous month', { exact: true }).click();
+    await expect.poll(() => budgetPage.getSelectedMonth()).toBe(originalMonth);
+    await cells.first().click();
+    await page.keyboard.type('4*50');
+    await expect(cells.first().locator('input')).toHaveValue('4*50');
+    await releasePrewarm('empty');
+    await expect(cells.first().locator('input')).toHaveValue('4*50');
+    expect(await budgetPage.getSelectedMonth()).toBe(originalMonth);
   });
 
   test('budget table is rendered', async () => {
@@ -370,3 +389,53 @@ test.describe('Budget scroll position', () => {
     expect(scrollTopAfterReturningFromSpent).toBe(scrollTopBeforeViewingSpent);
   });
 });
+
+// Hold only the requested worker messages so that tests control when the
+// server replies without relying on network or rendering speed.
+async function holdBudgetRequests(page: Page, name: string) {
+  const gate = await page.evaluateHandle(requestName => {
+    const post = Worker.prototype.postMessage;
+    const held: Array<(outcome: string) => void> = [];
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker['postMessage']>
+    ) {
+      const [message] = args;
+      if (message?.name !== requestName) {
+        post.apply(this, args);
+        return;
+      }
+      // Let the newer month selection finish before releasing the older one.
+      if (requestName === 'envelope-budget-month') {
+        Worker.prototype.postMessage = post;
+      }
+      held.push(outcome => {
+        if (outcome === 'send') {
+          post.apply(this, args);
+          return;
+        }
+        const data =
+          outcome === 'reject'
+            ? { type: 'error', id: message.id, error: 'Test save failure' }
+            : { type: 'reply', id: message.id, result: [] };
+        this.dispatchEvent(new MessageEvent('message', { data }));
+      });
+    };
+    return {
+      held,
+      release(outcome: string) {
+        Worker.prototype.postMessage = post;
+        for (const respond of held) {
+          respond(outcome);
+        }
+      },
+    };
+  }, name);
+  return async (outcome: 'send' | 'reject' | 'empty' = 'send') => {
+    await expect
+      .poll(() => gate.evaluate(g => g.held.length))
+      .toBeGreaterThan(0);
+    await gate.evaluate((g, value) => g.release(value), outcome);
+    await gate.dispose();
+  };
+}

@@ -83,8 +83,6 @@ export function Budget() {
   const onMonthSelect = async (month, numDisplayed) => {
     setStartMonthPref(month);
 
-    const warmingMonth = month;
-
     // We could be smarter about this, but this is a good start. We
     // optimize for the case where users press the left/right button
     // to move between months. This loads the month data all at once
@@ -105,10 +103,6 @@ export function Budget() {
         spreadsheet,
         monthUtils.addMonths(month, numDisplayed),
       );
-    }
-
-    if (warmingMonth === month) {
-      setStartMonthPref(month);
     }
   };
 

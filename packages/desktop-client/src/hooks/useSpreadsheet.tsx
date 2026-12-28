@@ -160,8 +160,16 @@ function makeSpreadsheet() {
 
     async waitForBoundCell(sheetName: string, name: string) {
       const key = `${sheetName}!${name}`;
-      const result = await cellCache[key];
-      return result != null && cellCache[key] != null;
+      // A rebind or cells-changed event can replace the read while we wait.
+      let request = cellCache[key];
+      while (request) {
+        const result = await request;
+        if (cellCache[key] === request) {
+          return result != null;
+        }
+        request = cellCache[key];
+      }
+      return false;
     }
 
     get(sheetName: string, name: string) {
