@@ -39,6 +39,7 @@ import {
 } from '#shared/months';
 import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
+import { getNextDateAfter } from '#shared/schedules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
 import { escapeLikePattern } from '#shared/unicodeLike';
@@ -347,6 +348,39 @@ export function getExactScheduleRules(ids: Iterable<string>): Rule[] {
   return result;
 }
 
+// A paid schedule can stay on its final date without being marked completed.
+// Earlier occurrences still need manual disambiguation even if one purchase
+// was posted in advance.
+export async function getExactScheduleMatches(
+  rules: Rule[],
+  payment: Pick<TransactionEntity, 'account' | 'payee' | 'amount' | 'date'>,
+): Promise<Rule[]> {
+  const matches = rules.filter(rule => rule.evalConditions(payment));
+  const finalRules = matches.filter(rule => {
+    const date = rule.conditions.find(c => c.field === 'date').serialize();
+    if (typeof date.value === 'string') {
+      return true;
+    }
+    return (
+      (date.value.endMode === 'after_n_occurrences' ||
+        date.value.endMode === 'on_date') &&
+      getNextDateAfter(date, payment.date) == null
+    );
+  });
+  if (finalRules.length === 0) {
+    return matches;
+  }
+
+  // Like getHasTransactionsQuery, the final occurrence has no upper bound.
+  const paid = await db.all<Pick<db.DbSchedule, 'rule'>>(
+    `SELECT DISTINCT s.rule FROM schedules s
+     JOIN v_transactions t ON t.schedule = s.id
+     WHERE s.rule IN (${finalRules.map(() => '?').join(',')}) AND t.date >= ?`,
+    [...finalRules.map(rule => rule.id), toDateRepr(payment.date)],
+  );
+  return matches.filter(rule => !paid.some(row => row.rule === rule.id));
+}
+
 // Runner
 const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 
@@ -356,12 +390,14 @@ export type RunRulesOptions = {
    * creating the payee, so previews do not write to the database.
    */
   isPreview?: boolean;
+  /** Reconciliation must not restore a skipped link through fuzzy matching. */
+  onAmbiguousScheduleMatch?: () => void;
 };
 
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
-  { isPreview = false }: RunRulesOptions = {},
+  { isPreview = false, onAmbiguousScheduleMatch }: RunRulesOptions = {},
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -434,6 +470,7 @@ export async function runRules(
   // not link new transactions that happen to match.
   const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
   let exactSchedules: Rule[] | undefined;
+  let exactMatches: Rule[] | undefined;
 
   const formulaStrings = rules.flatMap(rule =>
     collectFormulasFromActions(rule.actions),
@@ -502,13 +539,19 @@ export async function runRules(
                   scheduleRuleIds.has(id) && !completedScheduleRuleIds.has(id),
               ),
           );
-          if (
-            exactSchedules.includes(rules[i]) &&
-            exactSchedules.some(
-              other => other !== rules[i] && other.evalConditions(finalTrans),
-            )
-          ) {
-            continue;
+          if (exactSchedules.includes(rules[i])) {
+            if (!exactMatches) {
+              exactMatches = await getExactScheduleMatches(
+                exactSchedules,
+                finalTrans,
+              );
+              if (exactMatches.length > 1) {
+                onAmbiguousScheduleMatch?.();
+              }
+            }
+            if (exactMatches.length !== 1 || exactMatches[0] !== rules[i]) {
+              continue;
+            }
           }
         }
         await ensureBalanceFor(rules[i]);

@@ -5,6 +5,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -641,7 +642,9 @@ type PayeeCellProps = {
   isPreview: boolean;
   onEdit: TransactionEditFunction;
   onUpdate: TransactionUpdateFunction;
-  onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
+  onCreatePayee: (
+    name: string,
+  ) => Promise<PayeeEntity['id'] | null | undefined>;
   onManagePayees: (id: PayeeEntity['id'] | undefined) => void;
   onNavigateToTransferAccount: NavigateToTransferAccount;
   onNavigateToSchedule: (id: ScheduleEntity['id']) => void;
@@ -793,7 +796,10 @@ function PayeeCell({
         if (value && value.startsWith('new:') && !isCreatingPayee.current) {
           isCreatingPayee.current = true;
           const id = await onCreatePayee(value.slice('new:'.length));
-          onUpdate('payee', id ?? undefined);
+          // An undefined result belongs to a draft that has been replaced.
+          if (id !== undefined) {
+            onUpdate('payee', id ?? undefined);
+          }
           isCreatingPayee.current = false;
         }
       }}
@@ -1034,7 +1040,7 @@ type TransactionProps = {
   onMakeAsNonSplitTransactions?: (ids: TransactionEntity['id'][]) => void;
   onSplit: (id: TransactionEntity['id']) => void;
   onToggleSplit: (id: TransactionEntity['id']) => void;
-  onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
+  onCreatePayee: PayeeCellProps['onCreatePayee'];
   onManagePayees: (id: PayeeEntity['id'] | undefined) => void;
   onNavigateToTransferAccount: NavigateToTransferAccount;
   onNavigateToSchedule: (id: ScheduleEntity['id']) => void;
@@ -2554,7 +2560,17 @@ function NewTransaction({
     accounts,
     payees,
   );
-  const creatingPayee = useRef<ReturnType<typeof onCreatePayee> | null>(null);
+  const creatingPayee = useRef<{
+    draft: TransactionEntity;
+    request: ReturnType<PayeeCellProps['onCreatePayee']>;
+  } | null>(null);
+  useLayoutEffect(() => {
+    return () => {
+      if (creatingPayee.current?.draft === draft) {
+        creatingPayee.current = null;
+      }
+    };
+  }, [draft]);
 
   const childTransactions = transactions.filter(t => t.parent_id === draft.id);
 
@@ -2570,10 +2586,17 @@ function NewTransaction({
   // The payee cell replaces a temporary "new:" value with the created id
   // before running rules. Let that save start before opening installments.
   function createPayee(name: string) {
-    creatingPayee.current = onCreatePayee(name).finally(() => {
-      creatingPayee.current = null;
-    });
-    return creatingPayee.current;
+    const request = onCreatePayee(name)
+      .catch(() => null)
+      .then(id => {
+        if (creatingPayee.current?.request !== request) {
+          return undefined;
+        }
+        creatingPayee.current = null;
+        return id;
+      });
+    creatingPayee.current = { draft, request };
+    return request;
   }
 
   const handleAddClick = (e: { ctrlKey?: boolean; metaKey?: boolean }) => {
@@ -2661,8 +2684,11 @@ function NewTransaction({
           <Button
             style={{ marginRight: 10, padding: '4px 10px' }}
             onPress={async () => {
-              if (creatingPayee.current) {
-                await creatingPayee.current;
+              if (
+                creatingPayee.current &&
+                (await creatingPayee.current.request) == null
+              ) {
+                return;
               }
               onInstallments();
             }}
@@ -3471,6 +3497,7 @@ export const TransactionTable = forwardRef(
     const pendingRules = useRef(
       new Map<TransactionEntity['id'], Promise<TransactionEntity>>(),
     );
+    const retryRules = useRef(new Map<TransactionEntity['id'], () => void>());
     const afterSaveFunc = useRef<null | (() => void)>(null);
     const [_, forceRerender] = useState({});
     const selectedItems = useSelectedItems();
@@ -3626,6 +3653,7 @@ export const TransactionTable = forwardRef(
     useEffect(() => {
       if (!props.isAdding) {
         pendingRules.current.clear();
+        retryRules.current.clear();
         savePending.current = false;
         afterSaveFunc.current = null;
         return;
@@ -3731,6 +3759,11 @@ export const TransactionTable = forwardRef(
     }
 
     function afterSave(func: () => void) {
+      // A failed rule run keeps the user's edit, but the draft cannot be
+      // submitted until those rules have completed successfully.
+      for (const retry of retryRules.current.values()) {
+        retry();
+      }
       if (savePending.current) {
         afterSaveFunc.current = func;
       } else {
@@ -3878,17 +3911,18 @@ export const TransactionTable = forwardRef(
     } = props;
 
     const onSave = useCallback(
-      async (
+      async function save(
         transaction: TransactionEntity,
         subtransactions: TransactionEntity[] | null = null,
         updatedFieldName: keyof TransactionEntity | null = null,
-      ) => {
+      ) {
         let groupedTransaction = subtransactions
           ? groupTransaction([transaction, ...subtransactions])
           : transaction;
 
         if (isTemporaryId(transaction.id)) {
           savePending.current = true;
+          retryRules.current.delete(transaction.id);
           if (onApplyRulesProp) {
             // Remember fields the user explicitly emptied so later rule runs
             // (triggered by edits to other fields) can't re-fill them either.
@@ -3918,8 +3952,10 @@ export const TransactionTable = forwardRef(
             if (result) {
               groupedTransaction = result;
             } else {
-              // Keep the edit in the draft, but don't perform the queued action.
               afterSaveFunc.current = null;
+              retryRules.current.set(transaction.id, () => {
+                void save(transaction, subtransactions, updatedFieldName);
+              });
               dispatch(
                 addNotification({
                   notification: {
@@ -3960,6 +3996,8 @@ export const TransactionTable = forwardRef(
             return;
           }
 
+          pendingRules.current.delete(id);
+          retryRules.current.delete(id);
           setNewTransactions(deleteTransaction(newTrans, id).data);
         }
       },

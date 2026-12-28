@@ -259,6 +259,134 @@ describe('schedule/create-installments', () => {
     },
   );
 
+  it.each([true, false])(
+    'does not merge an ambiguous import into a posted installment (strict IDs: %s)',
+    async strictIdChecking => {
+      for (const notes of ['Headphones', 'Speakers']) {
+        await create({ id: notes, notes, amount: -9000 });
+      }
+      const [first] = await schedules();
+      vi.mocked(months.currentDay).mockReturnValue('2024-02-28');
+      await runHandler(app.handlers['schedule/post-transaction'], {
+        id: first.id,
+      });
+      const posted = (await transactions()).find(t => t.schedule === first.id);
+      vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+      const payment = {
+        date: '2024-02-29',
+        amount: -3000,
+        payee: 'store',
+        imported_id: 'bank',
+        notes: 'Bank payment',
+      };
+      await reconcileTransactions('card', [payment], { strictIdChecking });
+      await advanceSchedulesService(true);
+
+      const february = (await transactions()).filter(
+        t => t.date === payment.date,
+      );
+      expect(february).toHaveLength(2);
+      expect(february).toContainEqual(posted);
+      const imported = february.find(
+        t => t.imported_id === payment.imported_id,
+      );
+      expect(imported).toMatchObject(payment);
+      expect(imported?.schedule).toBeFalsy();
+    },
+  );
+
+  it('links a deferred import by ID when the competing schedule is removed', async () => {
+    for (const notes of ['Headphones', 'Speakers']) {
+      await create({ id: notes, notes }, { count: 2 });
+    }
+    const [first, second] = await schedules();
+    vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+    const payment = {
+      date: '2024-02-29',
+      amount: -5000,
+      payee: 'store',
+      imported_id: 'bank',
+      notes: 'Bank payment',
+    };
+    await reconcileTransactions('card', [payment]);
+    await advanceSchedulesService(true);
+    const [, , deferred] = await transactions();
+    expect(deferred).toMatchObject(payment);
+    expect(deferred.schedule).toBeFalsy();
+    await runHandler(app.handlers['schedule/delete'], { id: first.id });
+    await reconcileTransactions('card', [payment]);
+    await advanceSchedulesService(true);
+
+    const posted = await transactions();
+    expect(posted).toHaveLength(3);
+    expect(posted[2]).toMatchObject({
+      ...payment,
+      id: deferred.id,
+      schedule: second.id,
+    });
+  });
+
+  it('preserves a manual link when a reimport would match the other purchase', async () => {
+    await create({}, { count: 2 });
+    const [first] = await schedules();
+    await create({ id: 'other', notes: 'Speakers' }, { count: 2 });
+    vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+    const payment = {
+      date: '2024-02-29',
+      amount: -5000,
+      payee: 'store',
+      imported_id: 'bank',
+    };
+    await reconcileTransactions('card', [payment]);
+    const [, , deferred] = await transactions();
+    await db.updateTransaction({ id: deferred.id, schedule: first.id });
+    await reconcileTransactions('card', [payment]);
+    await advanceSchedulesService(true);
+
+    const posted = await transactions();
+    expect(posted).toHaveLength(4);
+    expect(posted.find(t => t.id === deferred.id)).toMatchObject({
+      schedule: first.id,
+      imported_id: 'bank',
+      notes: 'Headphones',
+    });
+    expect(
+      posted.filter(t => t.schedule && t.notes === 'Speakers'),
+    ).toHaveLength(1);
+  });
+
+  it('excludes a paid final occurrence when another purchase is due on the same date', async () => {
+    for (const notes of ['Headphones', 'Speakers']) {
+      await create({ id: notes, notes, amount: -9000 });
+    }
+    vi.mocked(months.currentDay).mockReturnValue('2024-03-01');
+    await advanceSchedulesService(true);
+    const [first, second] = await schedules();
+    expect(first.next_date).toBe('2024-03-31');
+    vi.mocked(months.currentDay).mockReturnValue('2024-03-31');
+    await runHandler(app.handlers['schedule/post-transaction'], {
+      id: first.id,
+    });
+    expect(
+      (await schedules()).find(s => s.id === first.id)?.completed,
+    ).toBeFalsy();
+    await reconcileTransactions('card', [
+      {
+        date: '2024-03-31',
+        amount: -3000,
+        payee: 'store',
+        imported_id: 'bank',
+      },
+    ]);
+    await advanceSchedulesService(true);
+    const march = (await transactions()).filter(t => t.date === '2024-03-31');
+    expect(march).toHaveLength(2);
+    expect(march.find(t => t.schedule === first.id)?.imported_id).toBeFalsy();
+    expect(march.find(t => t.schedule === second.id)).toMatchObject({
+      imported_id: 'bank',
+    });
+  });
+
   it('keeps an unrelated import separate from an installment without a payee', async () => {
     await create({ payee: null }, { count: 2 });
     const [schedule] = await schedules();
