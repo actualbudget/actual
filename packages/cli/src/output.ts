@@ -22,10 +22,10 @@ function formatCellValue(key: string, value: unknown): string {
   if (isAmountValue(key, value)) {
     return (value / 100).toFixed(2);
   }
-  if (value !== null && typeof value === 'object') {
-    return JSON.stringify(value);
+  if (value === null || value === undefined) {
+    return '';
   }
-  return String(value ?? '');
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
 function collectKeys(rows: unknown[]): string[] {

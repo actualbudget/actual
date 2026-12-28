@@ -11,6 +11,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { LazyLoadFailedError } from '@actual-app/core/shared/errors';
 import * as Platform from '@actual-app/core/shared/platform';
+import { toText } from '@actual-app/core/shared/to-text';
 
 import { useModalState } from '#hooks/useModalState';
 
@@ -343,7 +344,7 @@ export function FatalError({ error: rawError }: FatalErrorProps) {
           // to "[object Object]" — keep the real fields so bug reports carry
           // the actual cause.
           Object.assign(new Error(JSON.stringify(rawError)), rawError)
-        : new Error(String(rawError));
+        : new Error(toText(rawError));
   const isAppInitFailure = 'type' in error && error.type === 'app-init-failure';
   const isDocumentDirError =
     isAppInitFailure &&

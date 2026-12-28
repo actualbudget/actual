@@ -6,6 +6,7 @@ import { SpaceBetween } from '@actual-app/components/space-between';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { toText } from '@actual-app/core/shared/to-text';
 import type { AccountEntity } from '@actual-app/core/types/models';
 
 import { useUnlinkAccountMutation } from '#accounts';
@@ -131,7 +132,7 @@ export const getFields = (
       .map(syncField => {
         const value = getByPath(transaction, syncField);
         return value !== undefined
-          ? { field: syncField, example: String(value) }
+          ? { field: syncField, example: toText(value) }
           : null;
       })
       .filter(

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { send } from '@actual-app/core/platform/client/connection';
+import { toText } from '@actual-app/core/shared/to-text';
 import type {
   AccountEntity,
   BankSyncCredentialSource,
@@ -238,7 +239,7 @@ export function useBuiltInBankSyncProviders({
             title: t('Failed to reset {{provider}}', {
               provider: providerName,
             }),
-            message: error instanceof Error ? error.message : String(error),
+            message: error instanceof Error ? error.message : toText(error),
             timeout: 5000,
           },
         }),

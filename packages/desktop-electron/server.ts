@@ -1,3 +1,5 @@
+import { inspect } from 'node:util';
+
 import { trustSelfSignedCertificate } from './certificates';
 import { retry as promiseRetry } from './retry';
 import {
@@ -27,7 +29,12 @@ export type AppInitFailurePayload = {
 };
 
 function toAppInitFailurePayload(error: unknown): AppInitFailurePayload {
-  const message = error instanceof Error ? error.message : String(error);
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : inspect(error);
   const stack = error instanceof Error ? error.stack : undefined;
 
   if (
@@ -40,8 +47,11 @@ function toAppInitFailurePayload(error: unknown): AppInitFailurePayload {
     return {
       type: 'app-init-failure',
       DocumentDirFailure: true,
-      path: String(error.path),
-      code: 'code' in error && error.code ? String(error.code) : undefined,
+      path: typeof error.path === 'string' ? error.path : undefined,
+      code:
+        'code' in error && typeof error.code === 'string'
+          ? error.code
+          : undefined,
       message,
       stack,
     };

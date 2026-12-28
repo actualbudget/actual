@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import {
   deserializeClock,
   getClock,
@@ -31,6 +30,8 @@ import { resolveName } from '#server/spreadsheet/util';
 import * as undo from '#server/undo';
 import { sequential } from '#shared/async';
 import { isMissingSchemaError } from '#shared/errors';
+// @ts-strict-ignore
+import { toText } from '#shared/to-text';
 import { getIn, setIn } from '#shared/util';
 import type { MetadataPrefs } from '#types/prefs';
 
@@ -791,7 +792,7 @@ function estimateMessageSize({ dataset, row, column, value }: Message) {
     Buffer.byteLength(dataset) +
     Buffer.byteLength(row) +
     Buffer.byteLength(column) +
-    Buffer.byteLength(String(value ?? '')) +
+    Buffer.byteLength(toText(value ?? '')) +
     SYNC_MESSAGE_OVERHEAD_BYTES
   );
 }

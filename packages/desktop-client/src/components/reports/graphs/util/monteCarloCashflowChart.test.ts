@@ -1,3 +1,4 @@
+import { toText } from '@actual-app/core/shared/to-text';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -16,7 +17,7 @@ import { buildMonteCarloCashflowChart } from './monteCarloCashflowChart';
 const translate = ((key: string, options?: Record<string, unknown>) =>
   key.replace(/{{\w+}}/g, placeholder => {
     const name = placeholder.slice('{{'.length, -'}}'.length);
-    return String(options?.[name]);
+    return toText(options?.[name]);
   })) as unknown as TFunction;
 
 function makePot(id: string, name = ''): MonteCarloPot {

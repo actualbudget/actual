@@ -152,12 +152,11 @@ function postDateFromFilename(filename: string): string | undefined {
 }
 
 function normalizeDate(value: unknown): string | undefined {
-  if (value === undefined || value === null) {
+  const asString = value instanceof Date ? value.toISOString() : value;
+  if (typeof asString !== 'string') {
     return undefined;
   }
-  const asString =
-    value instanceof Date ? value.toISOString() : String(value).trim();
-  const match = asString.match(/^(\d{4}-\d{2}-\d{2})/);
+  const match = asString.trim().match(/^(\d{4}-\d{2}-\d{2})/);
   return match ? match[1] : undefined;
 }
 

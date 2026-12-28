@@ -1,4 +1,5 @@
 import type { UnsafeZipMeta } from '#shared/errors';
+import { toText } from '#shared/to-text';
 
 // TODO: normalize error types
 export class PostError extends Error {
@@ -83,9 +84,9 @@ export class DocumentDirError extends Error {
   constructor(path: string, cause: unknown) {
     const code =
       cause && typeof cause === 'object' && 'code' in cause
-        ? String(cause.code)
+        ? toText(cause.code)
         : undefined;
-    const causeMessage = cause instanceof Error ? cause.message : String(cause);
+    const causeMessage = cause instanceof Error ? cause.message : toText(cause);
 
     super(`DocumentDirError: could not access ${path} (${causeMessage})`, {
       cause,

@@ -5,6 +5,7 @@
 // createCoordinator() and wires the result to self.onconnect.
 
 import { logger } from '#platform/server/log';
+import { toText } from '#shared/to-text';
 
 // ── Types ────────────────────────────────────────────────────────────────
 
@@ -93,10 +94,10 @@ export function createCoordinator({
           try {
             return JSON.stringify(a);
           } catch {
-            return String(a);
+            return toText(a);
           }
         }
-        return String(a);
+        return toText(a);
       });
       for (const port of connectedPorts) {
         port.postMessage({
@@ -1006,7 +1007,7 @@ export function createCoordinator({
             } else {
               waitingRequests.push({ port, msg });
               logger.log(
-                `[SharedWorker] No backend connected yet — holding "${String(msg.name)}" from a tab without a budget`,
+                `[SharedWorker] No backend connected yet — holding "${toText(msg.name)}" from a tab without a budget`,
               );
             }
             return;

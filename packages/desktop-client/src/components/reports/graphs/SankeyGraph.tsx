@@ -234,7 +234,7 @@ function SankeyNode({
 
   const fillColor = payload.color ?? theme.reportsBlue;
   const name = payload.name || '';
-  const nameCharacters = Array.from(name);
+  const nameCharacters: string[] = Array.from(name);
   const label =
     isCompact && nameCharacters.length > 11
       ? `${nameCharacters.slice(0, 9).join('')}..`

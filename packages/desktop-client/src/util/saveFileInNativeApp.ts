@@ -1,3 +1,4 @@
+import { toText } from '@actual-app/core/shared/to-text';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 
@@ -40,7 +41,7 @@ function toBase64(contents: Uint8Array): Promise<string> {
     const reader = new FileReader();
     reader.onload = () => {
       // The result is a data URL: "data:<type>;base64,<data>".
-      const dataUrl = String(reader.result);
+      const dataUrl = toText(reader.result);
       resolve(dataUrl.slice(dataUrl.indexOf(',') + 1));
     };
     reader.onerror = () => reject(reader.error);

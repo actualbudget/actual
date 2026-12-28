@@ -105,7 +105,7 @@ export async function post(
   if (responseData.status !== 'ok') {
     logger.log(
       'API call failed: ' +
-        url +
+        (typeof url === 'string' ? url : url.url) +
         '\nData: ' +
         JSON.stringify(data, null, 2) +
         '\nResponse: ' +

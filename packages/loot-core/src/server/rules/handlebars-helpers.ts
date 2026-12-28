@@ -10,6 +10,7 @@ import * as Handlebars from 'handlebars';
 
 import { logger } from '#platform/server/log';
 import { addDays, format, parseDate, subDays } from '#shared/months';
+import { toText } from '#shared/to-text';
 
 export function registerHandlebarsHelpers() {
   const regexTest = /^\/(.*)\/([gimuy]*)$/;
@@ -43,7 +44,7 @@ export function registerHandlebarsHelpers() {
         regexp = mapNonRegex(regex);
       }
 
-      return apply(String(value), regexp, replace);
+      return apply(toText(value), regexp, replace);
     };
   }
 
@@ -119,7 +120,8 @@ export function registerHandlebarsHelpers() {
     debug: (value: unknown) => {
       logger.log(value);
     },
-    concat: (...args: unknown[]) => args.join(''),
+    concat: (...args: unknown[]) =>
+      args.map(arg => (arg == null ? '' : toText(arg))).join(''),
   } as Record<string, Handlebars.HelperDelegate>;
 
   for (const [name, fn] of Object.entries(helpers)) {

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { v4 as uuidv4 } from 'uuid';
 
 import { logger } from '#platform/server/log';
@@ -6,6 +5,8 @@ import { send } from '#server/main-app';
 import { ruleModel } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
+// @ts-strict-ignore
+import { toText } from '#shared/to-text';
 import { groupBy, sortByKey } from '#shared/util';
 import type { RecurConfig, RecurPattern, RuleEntity } from '#types/models';
 
@@ -29,7 +30,7 @@ function normalizeError(e: unknown): string {
   if (typeof e === 'string') {
     return e;
   }
-  return String(e);
+  return toText(e);
 }
 
 type FlaggedTransaction = Pick<

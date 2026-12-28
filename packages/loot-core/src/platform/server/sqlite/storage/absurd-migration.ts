@@ -1,6 +1,7 @@
 import type { Data } from '#platform/server/indexeddb';
 import { logger } from '#platform/server/log';
 import type { WasmDatabase } from '#platform/server/sqlite/wasm';
+import { toText } from '#shared/to-text';
 
 import { BudgetInUseError, StorageMigrationError } from './errors';
 import { putSqliteFileRowIfRev } from './files-store';
@@ -512,7 +513,7 @@ export async function writeLegacyDatabaseBytes(
 export function verifyMigratedDatabase(db: WasmDatabase) {
   const result = db.selectValue('PRAGMA quick_check');
   if (result !== 'ok') {
-    throw new Error(`quick_check: ${String(result)}`);
+    throw new Error(`quick_check: ${toText(result)}`);
   }
   db.selectValue('SELECT 1 FROM __migrations__ LIMIT 1');
 }

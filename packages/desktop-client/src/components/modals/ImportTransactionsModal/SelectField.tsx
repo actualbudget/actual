@@ -2,6 +2,7 @@ import React from 'react';
 import type { CSSProperties } from 'react';
 
 import { Select } from '@actual-app/components/select';
+import { toText } from '@actual-app/core/shared/to-text';
 
 type SelectFieldProps = {
   style?: CSSProperties;
@@ -26,7 +27,7 @@ export function SelectField({
         option,
         hasHeaderRow
           ? option
-          : `Column ${parseInt(option) + 1} (${String(firstTransaction[option])})`,
+          : `Column ${parseInt(option) + 1} (${toText(firstTransaction[option])})`,
       ] as const,
   );
 

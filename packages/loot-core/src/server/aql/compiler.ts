@@ -744,13 +744,9 @@ const compileOp = saveStack('op', (state, fieldRef, opData) => {
     case '$oneof': {
       const [left, right] = valArray(state, [lhs, rhs], [null, 'array']);
       // Dedupe the ids
-      const ids = [...new Set(right)];
+      const ids = [...new Set<string>(right)];
 
-      return (
-        `${String(left)} IN (` +
-        ids.map(id => `'${String(id)}'`).join(',') +
-        ')'
-      );
+      return `${String(left)} IN (` + ids.map(id => `'${id}'`).join(',') + ')';
     }
     case '$like': {
       const [left, right] = valArray(state, [lhs, rhs], ['string', 'string']);

@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { PropsWithChildren } from 'react';
 
+import { toText } from '@actual-app/core/shared/to-text';
+
 import type { Binding, SheetFields, SheetNames } from '#spreadsheet';
 
 function unresolveName(name: string) {
@@ -41,7 +43,7 @@ export function useSheetName<
     : binding.name;
 
   if (global.IS_TESTING && !isStringBinding && !bindingName) {
-    bindingName = binding.value?.toString();
+    bindingName = binding.value == null ? undefined : toText(binding.value);
   }
 
   if (bindingName == null) {

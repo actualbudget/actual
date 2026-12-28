@@ -61,7 +61,8 @@ function resolveRedirectHost(req: Request, returnToApp: boolean) {
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/;
 function sanitizeId<T extends string = string>(id: unknown): T {
   if (typeof id !== 'string' || !SAFE_ID.test(id)) {
-    throw new Error(`Invalid GoCardless identifier: ${String(id)}`);
+    const text = typeof id === 'string' ? id : JSON.stringify(id);
+    throw new Error(`Invalid GoCardless identifier: ${text}`);
   }
   return id as T;
 }

@@ -2,6 +2,7 @@ import { parse as csv2json } from 'csv-parse/sync';
 
 import * as fs from '#platform/server/fs';
 import { logger } from '#platform/server/log';
+import { toText } from '#shared/to-text';
 import { looselyParseAmount } from '#shared/util';
 
 import { ofx2json } from './ofx2json';
@@ -61,11 +62,11 @@ type StructuredTransaction = {
 };
 
 function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  return err instanceof Error ? err.message : toText(err);
 }
 
 function errorStack(err: unknown): string {
-  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+  return err instanceof Error ? (err.stack ?? err.message) : toText(err);
 }
 
 /**

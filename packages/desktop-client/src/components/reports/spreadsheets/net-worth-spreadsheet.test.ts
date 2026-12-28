@@ -2,6 +2,7 @@ import {
   clearServer,
   initServer,
 } from '@actual-app/core/platform/client/connection';
+import { toText } from '@actual-app/core/shared/to-text';
 import type { AccountEntity } from '@actual-app/core/types/models';
 import { enUS } from 'date-fns/locale';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -120,7 +121,7 @@ async function runReport({
     enUS,
     interval,
     '0',
-    value => String(value),
+    value => toText(value),
   );
 
   // The net worth factory does not use its spreadsheet dependency.

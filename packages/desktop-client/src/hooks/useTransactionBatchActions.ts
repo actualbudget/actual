@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
+import { toText } from '@actual-app/core/shared/to-text';
 import {
   deleteTransaction,
   realizeTempTransactions,
@@ -128,10 +129,10 @@ export function useTransactionBatchActions() {
         if (name === 'notes') {
           if (mode === 'prepend') {
             valueToSet =
-              trans.notes === null ? value : `${String(value)}${trans.notes}`;
+              trans.notes === null ? value : `${toText(value)}${trans.notes}`;
           } else if (mode === 'append') {
             valueToSet =
-              trans.notes === null ? value : `${trans.notes}${String(value)}`;
+              trans.notes === null ? value : `${trans.notes}${toText(value)}`;
           } else if (mode === 'replace') {
             valueToSet = value;
           } else if (

@@ -1,4 +1,5 @@
 import { logger } from '#platform/server/log';
+import { toText } from '#shared/to-text';
 
 import { checkStorageAfterIoError, getSqliteStore } from './storage';
 import type { Database, SqliteEngine, SqlParam, Statement } from './types';
@@ -72,7 +73,9 @@ function verifyParamTypes(sql: string | Statement, params: SqlParam[]) {
       typeof value !== 'number' &&
       value !== null
     ) {
-      throw new Error('Invalid field type ' + value + ' for sql ' + sql);
+      throw new Error(
+        'Invalid field type ' + value + ' for sql ' + toText(sql),
+      );
     }
   }
 }

@@ -5,6 +5,7 @@ import {
   toMB,
 } from '@actual-app/core/shared/errors';
 import type { UnsafeZipMeta } from '@actual-app/core/shared/errors';
+import { toText } from '@actual-app/core/shared/to-text';
 import { t } from 'i18next';
 
 type ConnectionError = NonNullable<
@@ -160,7 +161,7 @@ export function getDownloadError({
     default: {
       const info =
         meta && typeof meta === 'object' && 'fileId' in meta && meta.fileId
-          ? `, fileId: ${String(meta.fileId)}`
+          ? `, fileId: ${toText(meta.fileId)}`
           : '';
       return t(
         'Something went wrong trying to download that file, sorry! Visit https://actualbudget.org/contact/ for support. reason: {{reason}}{{info}}',

@@ -12,6 +12,7 @@ import type { ProcedureAst } from 'hyperformula/typings/parser';
 
 import { getCurrency } from '#shared/currencies';
 import type { Currency } from '#shared/currencies';
+import { toText } from '#shared/to-text';
 import { integerToAmount } from '#shared/util';
 import type { NumberFormats } from '#shared/util';
 
@@ -108,7 +109,7 @@ function categoryRangeToIds(categories: SimpleRangeValue): string[] {
         !(value instanceof CellError) &&
         (typeof value === 'string' || typeof value === 'number'),
     )
-    .flatMap(value => String(value).split(','))
+    .flatMap(value => toText(value).split(','))
     .map(value => value.trim())
     .filter(value => value.length > 0);
 }

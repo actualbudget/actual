@@ -1,8 +1,9 @@
-// @ts-strict-ignore
 import initSqlJS from '@jlongster/sql.js';
 import type { Database, SqlJsStatic, Statement } from '@jlongster/sql.js';
 
 import { logger } from '#platform/server/log';
+// @ts-strict-ignore
+import { toText } from '#shared/to-text';
 
 import { normalise } from './normalise';
 import { regexp } from './regexp';
@@ -94,7 +95,7 @@ export function _getModule() {
 function verifyParamTypes(sql: string | Statement, arr: SqlParam[] = []) {
   arr.forEach(val => {
     if (typeof val !== 'string' && typeof val !== 'number' && val !== null) {
-      throw new Error('Invalid field type ' + val + ' for sql ' + sql);
+      throw new Error('Invalid field type ' + val + ' for sql ' + toText(sql));
     }
   });
 }

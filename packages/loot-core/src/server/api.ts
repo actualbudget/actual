@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { getClock } from '@actual-app/crdt';
 
 import * as connection from '#platform/server/connection';
@@ -11,6 +10,8 @@ import {
 } from '#shared/errors';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
+// @ts-strict-ignore
+import { toText } from '#shared/to-text';
 import {
   deleteTransaction,
   ungroupTransactions,
@@ -1339,7 +1340,7 @@ handlers['api/schedule-update'] = withMutation(async function ({
 
     switch (typedKey) {
       case 'name': {
-        const newName = String(value);
+        const newName = toText(value);
         const { data: existing } = await aqlQuery(
           q('schedules').filter({ name: ':name' }).select('*'),
           { name: newName },
@@ -1371,7 +1372,7 @@ handlers['api/schedule-update'] = withMutation(async function ({
           sched._conditions.push({
             field: 'payee',
             op: 'is',
-            value: String(value),
+            value: toText(value),
           });
           conditionsUpdated = true;
         }
@@ -1385,7 +1386,7 @@ handlers['api/schedule-update'] = withMutation(async function ({
           sched._conditions.push({
             field: 'account',
             op: 'is',
-            value: String(value),
+            value: toText(value),
           });
           conditionsUpdated = true;
         }
@@ -1406,7 +1407,7 @@ handlers['api/schedule-update'] = withMutation(async function ({
               break;
             default:
               throw APIError(
-                `Invalid amount operator: ${String(value)}. Expected: is, isapprox, or isbetween`,
+                `Invalid amount operator: ${toText(value)}. Expected: is, isapprox, or isbetween`,
               );
           }
           sched._conditions[amountIndex].op = convertedOp;

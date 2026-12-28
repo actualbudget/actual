@@ -1,3 +1,4 @@
+import { toText } from '@actual-app/core/shared/to-text';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +10,7 @@ import { buildMonteCarloYearStory } from './monteCarloYearStory';
 // the English sentences the UI shows
 const translate = ((key: string, options?: Record<string, unknown>) =>
   key.replace(/\{\{(\w+)\}\}/g, (_match, name: string) =>
-    String(options?.[name]),
+    toText(options?.[name]),
   )) as unknown as TFunction;
 
 // Rejects fractions like the real formatter, which only takes whole

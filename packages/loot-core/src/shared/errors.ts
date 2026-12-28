@@ -1,3 +1,4 @@
+import { toText } from './to-text';
 type ErrorWithMeta = {
   reason: string;
   meta?: unknown;
@@ -134,7 +135,7 @@ export function getDownloadError({
     default: {
       const info =
         meta && typeof meta === 'object' && 'fileId' in meta && meta.fileId
-          ? `, fileId: ${String(meta.fileId)}`
+          ? `, fileId: ${toText(meta.fileId)}`
           : '';
       return `Something went wrong trying to download that file, sorry! Visit https://actualbudget.org/contact/ for support. reason: ${reason}${info}`;
     }

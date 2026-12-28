@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import { getCurrency } from '@actual-app/core/shared/currencies';
 import type { Currency } from '@actual-app/core/shared/currencies';
+import { toText } from '@actual-app/core/shared/to-text';
 import {
   amountToInteger,
   currencyToAmount,
@@ -56,12 +57,12 @@ function format(
     case 'number':
       if (typeof value !== 'number') {
         throw new Error(
-          'Value is not a number (' + typeof value + '): ' + value,
+          'Value is not a number (' + typeof value + '): ' + toText(value),
         );
       }
       return { numericValue: value, formattedString: formatter.format(value) };
     case 'percentage':
-      return { formattedString: value + '%' };
+      return { formattedString: toText(value) + '%' };
     case 'financial-with-sign':
     case 'financial-no-decimals':
     case 'financial': {
@@ -88,7 +89,10 @@ function format(
 
       if (typeof localValue !== 'number') {
         throw new Error(
-          'Value is not a number (' + typeof localValue + '): ' + localValue,
+          'Value is not a number (' +
+            typeof localValue +
+            '): ' +
+            toText(localValue),
         );
       }
 

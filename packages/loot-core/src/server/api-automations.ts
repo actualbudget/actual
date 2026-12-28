@@ -1,4 +1,5 @@
 import * as monthUtils from '#shared/months';
+import { toText } from '#shared/to-text';
 import { amountToInteger, integerToAmount } from '#shared/util';
 import type { CleanupTemplate } from '#types/models/cleanup-templates';
 import type { Template, Weekday } from '#types/models/templates';
@@ -381,7 +382,7 @@ function toInternal(debug: string, index: number, value: unknown): Template {
         ...read.description(),
       };
     default:
-      fail(debug, index, `has an unknown type "${String(value.type)}"`);
+      fail(debug, index, `has an unknown type "${toText(value.type)}"`);
   }
 }
 

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, {
   forwardRef,
   useCallback,
@@ -34,6 +33,8 @@ import type { CSSProperties } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+// @ts-strict-ignore
+import { toText } from '@actual-app/core/shared/to-text';
 
 import { useFormat } from '#hooks/useFormat';
 import type { FormatType } from '#hooks/useFormat';
@@ -761,7 +762,7 @@ export function SheetCell<
       }
       textAlign={textAlign}
       {...props}
-      value={String(sheetValue ?? '')}
+      value={toText(sheetValue ?? '')}
       formatter={value =>
         props.formatter ? props.formatter(value, type) : format(value, type)
       }
@@ -777,7 +778,7 @@ export function SheetCell<
       {() => {
         return (
           <InputValue
-            value={formatExpr ? formatExpr(sheetValue) : sheetValue.toString()}
+            value={formatExpr ? formatExpr(sheetValue) : toText(sheetValue)}
             onUpdate={(value, isEdited) => {
               if (!unformatExpr) {
                 onSave(value);

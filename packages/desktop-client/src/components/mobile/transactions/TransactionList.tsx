@@ -30,6 +30,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { validForMerge } from '@actual-app/core/shared/merge';
 import * as monthUtils from '@actual-app/core/shared/months';
+import { toText } from '@actual-app/core/shared/to-text';
 import { isPreviewId } from '@actual-app/core/shared/transactions';
 import { validForTransfer } from '@actual-app/core/shared/transfer';
 import { groupById, integerToCurrency } from '@actual-app/core/shared/util';
@@ -510,14 +511,14 @@ function SelectedTransactionsFloatingActionBar({
                     switch (name) {
                       case 'account':
                         displayValue =
-                          accountsById[String(value)]?.name ?? value;
+                          accountsById[toText(value)]?.name ?? value;
                         break;
                       case 'category':
                         displayValue =
-                          categoriesById[String(value)]?.name ?? value;
+                          categoriesById[toText(value)]?.name ?? value;
                         break;
                       case 'payee':
-                        displayValue = payeesById[String(value)]?.name ?? value;
+                        displayValue = payeesById[toText(value)]?.name ?? value;
                         break;
                       case 'amount':
                         displayValue = Number.isNaN(Number(value))
@@ -525,7 +526,7 @@ function SelectedTransactionsFloatingActionBar({
                           : integerToCurrency(Number(value));
                         break;
                       case 'notes':
-                        displayValue = `${mode} with ${String(value)}`;
+                        displayValue = `${mode} with ${toText(value)}`;
                         break;
                       default:
                         displayValue = value;
@@ -538,10 +539,10 @@ function SelectedTransactionsFloatingActionBar({
                         [String(displayValue)]: () => {
                           switch (name) {
                             case 'account':
-                              void navigate(`/accounts/${String(value)}`);
+                              void navigate(`/accounts/${toText(value)}`);
                               break;
                             case 'category':
-                              void navigate(`/categories/${String(value)}`);
+                              void navigate(`/categories/${toText(value)}`);
                               break;
                             case 'payee':
                               void navigate('/settings/payees');

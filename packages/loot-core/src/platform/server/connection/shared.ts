@@ -1,3 +1,4 @@
+import { toText } from '#shared/to-text';
 // `postMessage` payloads must be structured-cloneable; errors from wasm code
 // are not always (e.g. Emscripten filesystem errors carry function properties)
 // and a failed clone masks the real error.
@@ -6,7 +7,7 @@ export type Message = { type: string; id?: string } & Record<string, unknown>;
 
 export function serializeError(error: unknown): Record<string, unknown> {
   if (error == null || typeof error !== 'object') {
-    return { name: 'Error', message: String(error) };
+    return { name: 'Error', message: toText(error) };
   }
 
   const errorObject = error as Record<string, unknown>;
@@ -15,7 +16,7 @@ export function serializeError(error: unknown): Record<string, unknown> {
     message:
       typeof errorObject.message === 'string'
         ? errorObject.message
-        : String(error),
+        : toText(error),
   };
   if (typeof errorObject.stack === 'string') {
     plain.stack = errorObject.stack;
