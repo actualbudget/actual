@@ -1,0 +1,238 @@
+/*
+ * The visitor's platform is recorded on <html data-platform> before first
+ * paint (see the inline script in docusaurus.config.js). With it, the matching
+ * featured panel shows and that platform leaves the list. Without it (phones,
+ * tablets, scripts off) only the list shows, with every platform in it.
+ */
+
+.downloads {
+  --download-muted: color-mix(
+    in srgb,
+    var(--ifm-font-color-base) 72%,
+    transparent
+  );
+  --download-rule: color-mix(
+    in srgb,
+    var(--ifm-font-color-base) 14%,
+    transparent
+  );
+  --download-button-background: var(--site-button);
+  --download-button-background-hover: var(--site-button-hover);
+  --download-button-text: var(--site-on-button);
+
+  margin-block: 1.75rem 2rem;
+}
+
+.downloads ::selection {
+  background: color-mix(in srgb, var(--ifm-color-primary) 28%, transparent);
+}
+
+/* Featured panel */
+
+.featured {
+  display: none;
+  padding: 1.5rem;
+  border: 1px solid
+    color-mix(in srgb, var(--ifm-color-primary) 20%, transparent);
+  border-radius: var(--ifm-global-radius);
+  background: color-mix(in srgb, var(--ifm-color-primary) 6%, transparent);
+}
+
+html[data-platform='windows'] .featured[data-platform='windows'],
+html[data-platform='mac'] .featured[data-platform='mac'],
+html[data-platform='linux'] .featured[data-platform='linux'] {
+  display: block;
+}
+
+.featuredTitle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.logo {
+  flex: none;
+  fill: currentColor;
+}
+
+.featuredNote {
+  margin: 0.375rem 0 0;
+  color: var(--download-muted);
+  font-size: 0.9375rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-weight: var(--ifm-font-weight-semibold);
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  transition-property: background-color, border-color;
+  transition-duration: 0.15s;
+}
+
+.button:hover {
+  text-decoration: none;
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.button:focus-visible,
+.alternatives a:focus-visible,
+.rowLinks a:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.buttonPrimary,
+.buttonPrimary:hover {
+  color: var(--download-button-text);
+}
+
+.buttonPrimary {
+  background: var(--download-button-background);
+}
+
+.buttonPrimary:hover {
+  background: var(--download-button-background-hover);
+}
+
+.buttonSecondary,
+.buttonSecondary:hover {
+  color: var(--ifm-font-color-base);
+}
+
+.buttonSecondary {
+  border-color: color-mix(in srgb, var(--ifm-font-color-base) 55%, transparent);
+}
+
+.buttonSecondary:hover {
+  background: color-mix(in srgb, var(--ifm-font-color-base) 8%, transparent);
+}
+
+.alternatives,
+.hint {
+  margin: 0.875rem 0 0;
+  color: var(--download-muted);
+  font-size: 0.9375rem;
+}
+
+.hint {
+  max-width: 60ch;
+}
+
+/* List of platforms */
+
+.listHeading {
+  margin: 0 0 0.625rem;
+  font-size: 1rem;
+}
+
+html[data-platform] .listHeading {
+  margin-top: 2rem;
+}
+
+.whenDetected,
+html[data-platform] .whenUnknown {
+  display: none;
+}
+
+html[data-platform] .whenDetected {
+  display: inline;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--download-rule);
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  align-items: start;
+  gap: 0.25rem 1rem;
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--download-rule);
+}
+
+/* Infima's markdown styles space list items apart; the rules do that here. */
+.list .row + .row {
+  margin-top: 0;
+}
+
+html[data-platform='windows'] .row[data-platform='windows'],
+html[data-platform='mac'] .row[data-platform='mac'],
+html[data-platform='linux'] .row[data-platform='linux'] {
+  display: none;
+}
+
+.rowName {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+.rowLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 520px) {
+  .featured {
+    padding: 1.25rem;
+  }
+
+  .buttons {
+    flex-direction: column;
+  }
+
+  .row {
+    grid-template-columns: 1fr;
+  }
+
+  .rowLinks {
+    gap: 0.5rem 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+
+  .button:active {
+    transform: none;
+  }
+}

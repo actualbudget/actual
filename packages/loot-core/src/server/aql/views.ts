@@ -1,7 +1,7 @@
-// @ts-strict-ignore
 import { quoteAlias } from './compiler';
+import type { SchemaConfig, ViewFieldsMaker } from './compiler';
 
-function selectFields(fields) {
+function selectFields(fields: Record<string, string>) {
   return Object.keys(fields)
     .map(as => {
       let field = fields[as];
@@ -16,9 +16,12 @@ function selectFields(fields) {
     .join(', ');
 }
 
-export function makeViews(schema, schemaConfig) {
-  const views = schemaConfig.views;
-  const viewStrs = [];
+export function makeViews(
+  schema: Record<string, Record<string, unknown>>,
+  schemaConfig: SchemaConfig,
+) {
+  const views = schemaConfig.views ?? {};
+  const viewStrs: string[] = [];
 
   Object.keys(views).forEach(table => {
     const { fields: fieldMappings = {}, ...tableViews } = views[table];
@@ -28,23 +31,19 @@ export function makeViews(schema, schemaConfig) {
     );
     const internalFields = { ...publicFields, ...fieldMappings };
 
-    Object.keys(tableViews).forEach(viewName => {
-      const publicMaker = overrides => {
+    Object.entries(tableViews).forEach(([viewName, view]) => {
+      const publicMaker: ViewFieldsMaker = overrides => {
         const fields = { ...publicFields, ...overrides };
         return selectFields(fields);
       };
-      const internalMaker = overrides => {
+      const internalMaker: ViewFieldsMaker = overrides => {
         const fields = { ...internalFields, ...overrides };
         return selectFields(fields);
       };
 
-      let sql;
-      if (typeof tableViews[viewName] === 'function') {
-        sql = tableViews[viewName](internalMaker, publicMaker);
-      } else {
-        sql = tableViews[viewName];
-      }
-      sql = sql.trim().replace(/;$/, '');
+      const viewSql =
+        typeof view === 'function' ? view(internalMaker, publicMaker) : view;
+      const sql = viewSql.trim().replace(/;$/, '');
 
       viewStrs.push(`
         DROP VIEW IF EXISTS ${viewName};

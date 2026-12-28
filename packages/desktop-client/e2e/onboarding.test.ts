@@ -23,6 +23,18 @@ test.describe('Onboarding', () => {
     await page?.close();
   });
 
+  test('keeps the server address and Connect button in view on narrow screens', async () => {
+    await page.setViewportSize({ width: 280, height: 712 });
+    await configurationPage.clickOnConnectServer();
+
+    const address = page.getByPlaceholder('https://example.com');
+    await address.fill('https://budget.example.com');
+    await expect(address).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole('button', { name: 'Connect', exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  });
+
   test('checks the page visuals', async () => {
     await expect(page.getByText('Welcome to Actual')).toBeVisible();
     await expect(page).toMatchThemeScreenshots();

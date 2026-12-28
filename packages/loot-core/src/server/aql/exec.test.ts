@@ -1,29 +1,34 @@
-// @ts-strict-ignore
 import { v4 as uuidv4 } from 'uuid';
 
 import * as db from '#server/db';
 import { q } from '#shared/query';
+import type { QueryState } from '#shared/query';
 import { makeChild } from '#shared/transactions';
+import type { TransactionEntity } from '#types/models';
 
 import * as aql from './exec';
+import type { RunCompiledAqlQueryOptions } from './exec';
 import { schema, schemaConfig } from './schema';
 
 beforeEach(global.emptyDatabase());
 
-function repeat(arr, times) {
-  let result = [];
+function repeat<T>(arr: T[], times: number): T[] {
+  let result: T[] = [];
   for (let i = 0; i < times; i++) {
     result = result.concat(arr);
   }
   return result;
 }
 
-function compileAndRunAqlQuery(query, options?: unknown) {
+function compileAndRunAqlQuery(
+  query: QueryState,
+  options: RunCompiledAqlQueryOptions = {},
+) {
   return aql.compileAndRunAqlQuery(schema, schemaConfig, query, options);
 }
 
 async function insertTransactions(repeatTimes = 1) {
-  let transactions = [];
+  let transactions: Array<Partial<TransactionEntity>> = [];
   const group = await db.insertCategoryGroup({ name: 'group' });
 
   for (let i = 0; i < repeatTimes; i++) {
@@ -282,8 +287,8 @@ describe('compileAndRunQuery', () => {
     );
     expect(
       data
-        .map(row => row.id)
-        .sort((a, b) => String(a).localeCompare(String(b))),
+        .map((row: { id: string }) => row.id)
+        .sort((a: string, b: string) => String(a).localeCompare(String(b))),
     ).toEqual(ids);
   });
 });

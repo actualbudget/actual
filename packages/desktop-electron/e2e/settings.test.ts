@@ -18,7 +18,6 @@ test.describe('Settings', () => {
     navigation = new Navigation(electronPage);
     configurationPage = new ConfigurationPage(electronPage);
 
-    await configurationPage.clickOnNoServer();
     await configurationPage.createDemoFile();
 
     settingsPage = await navigation.goToSettingsPage();

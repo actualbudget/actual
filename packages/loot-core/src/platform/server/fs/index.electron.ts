@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -115,7 +114,7 @@ export const writeFile: typeof T.writeFile = async (filepath, contents) => {
   const data =
     contents instanceof ArrayBuffer ? new Uint8Array(contents) : contents;
   await atomicWriteFile(filepath, data);
-  return undefined;
+  return true;
 };
 
 export const removeFile: typeof T.removeFile = filepath => {

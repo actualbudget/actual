@@ -25,14 +25,11 @@ async function idsWithChildren(ids: string[]) {
 async function getTransactionsByIds(
   ids: string[],
 ): Promise<TransactionEntity[]> {
-  // TODO: convert to whereIn
-  //
-  // or better yet, use ActualQL
+  // TODO: use ActualQL
   return incrFetch(
     (query, params) => db.selectWithSchema('transactions', query, params),
     ids,
-
-    id => `id = '${id}'`,
+    'id',
     where => `SELECT * FROM v_transactions_internal WHERE ${where}`,
   );
 }

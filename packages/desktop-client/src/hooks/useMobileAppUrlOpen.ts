@@ -23,6 +23,8 @@ type Navigate = ReturnType<typeof useNavigate>;
 const TRANSACTION_FILE_EXTENSIONS = ['ofx', 'qfx', 'csv'];
 const BUDGET_FILE_EXTENSION = 'zip';
 
+const SHORTCUT_PATHS = ['/transactions/new', '/accounts', '/reports'];
+
 const ANDROID_LAUNCH_URL_KEY = 'handled-launch-url';
 
 /**
@@ -33,10 +35,9 @@ const ANDROID_LAUNCH_URL_KEY = 'handled-launch-url';
  *   /openid-cb page, which writes the token and finishes the login.
  * - A file picked with "Open in Actual" (in Files, Mail, etc.) arrives as a
  *   `file://` (iOS) or `content://` (Android) URL and is imported.
+ * - Home screen shortcuts use a fixed set of destinations in the open budget.
  *
- * Both are declared in Info.plist and AndroidManifest.xml. There is one
- * listener for both because Capacitor holds an event that arrives before any
- * listener is attached (the app being launched cold by the URL) and hands it
+ * Use one listener because Capacitor delivers a URL received during startup
  * to the first listener only.
  */
 export function useMobileAppUrlOpen() {
@@ -50,8 +51,20 @@ export function useMobileAppUrlOpen() {
       void importOpenedFile(url, store, navigate);
       return;
     }
-    const { pathname, search } = new URL(url);
-    if (pathname === '/openid-cb') {
+    const original = new URL(url);
+    const { protocol } = original;
+    const { host, pathname, search } = parseAsHttps(url) ?? original;
+    if (
+      protocol === 'actualbudget:' &&
+      host === 'shortcut' &&
+      SHORTCUT_PATHS.includes(pathname)
+    ) {
+      void whenAppIsIdle(store).then(() => {
+        if (store.getState().prefs.local?.id) {
+          void navigate(pathname);
+        }
+      });
+    } else if (pathname === '/openid-cb') {
       void navigate(pathname + search);
     }
   });
@@ -85,6 +98,23 @@ export function useMobileAppUrlOpen() {
       void listener.then(handle => handle.remove());
     };
   }, []);
+}
+
+/**
+ * The URL constructor in older versions of Chromium does not split a URL with
+ * a custom scheme into separate host and path parts, but rather keeps both
+ * under the path. This function injects a 'https:' prefix when parsing to work
+ * around this bug. A URL without a host (`actualbudget:/openid-cb`,
+ * `actualbudget:///openid-cb`) is left as it is, because as an https URL its
+ * path would be read as the host. Returns null for a host that https does not
+ * allow.
+ */
+export function parseAsHttps(url: string) {
+  try {
+    return new URL(url.replace(/^[^:]+:(?=\/\/[^/])/, 'https:'));
+  } catch {
+    return null;
+  }
 }
 
 async function importOpenedFile(
