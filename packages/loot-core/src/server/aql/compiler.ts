@@ -821,6 +821,21 @@ function compileConditions(state, conds) {
   }, []);
 }
 
+// SQLite recurses once per OR in a chain, which overflows Safari's stack and
+// can exceed SQLite's own depth limit. Nested groups keep the tree shallow.
+function joinOr(conds: string[]): string {
+  const groupSize = 100;
+  if (conds.length <= groupSize) {
+    return '(' + conds.join('\n  OR ') + ')';
+  }
+
+  const groups: string[] = [];
+  for (let i = 0; i < conds.length; i += groupSize) {
+    groups.push(joinOr(conds.slice(i, i + groupSize)));
+  }
+  return joinOr(groups);
+}
+
 function compileOr(state, conds) {
   // Same as above
   if (!conds) {
@@ -830,7 +845,7 @@ function compileOr(state, conds) {
   if (res.length === 0) {
     return '0';
   }
-  return '(' + res.join('\n  OR ') + ')';
+  return joinOr(res);
 }
 
 function compileAnd(state, conds) {
