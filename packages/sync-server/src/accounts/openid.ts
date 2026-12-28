@@ -61,6 +61,11 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   const accountDb = getAccountDb();
   try {
     accountDb.transaction(() => {
+      // Another provider or client identifies the same people differently. The
+      // server applies its config on every start, so keep the links otherwise.
+      if (!isSameClient(getStoredOpenIdSettings(), configParameter)) {
+        accountDb.mutate('UPDATE users SET openid_subject = NULL');
+      }
       accountDb.mutate('DELETE FROM auth WHERE method = ?', ['openid']);
       accountDb.mutate('UPDATE auth SET active = 0');
       accountDb.mutate(
@@ -77,7 +82,26 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   return {};
 }
 
+function getStoredOpenIdSettings(): ConfigParameter | null {
+  const auth = getAccountDb().first(
+    "SELECT extra_data FROM auth WHERE method = 'openid'",
+  );
+  try {
+    return JSON.parse(auth?.extra_data);
+  } catch {
+    return null;
+  }
+}
+
+function isSameClient(a: ConfigParameter | null, b: ConfigParameter) {
+  return (
+    a?.client_id === b.client_id &&
+    JSON.stringify(a?.issuer) === JSON.stringify(b.issuer)
+  );
+}
+
 const PROVIDER_UNREACHABLE = 'openid-provider-unreachable';
+const IDENTITY_MISMATCH = 'openid-identity-mismatch';
 
 async function setupOpenIdClient(configParameter) {
   const issuer =
@@ -233,6 +257,34 @@ export function loginWithOpenIdFinalize(body) {
   return result;
 }
 
+// The provider's permanent id for a person. Plain OAuth2 providers such as
+// GitHub have no `sub` but do have an `id`.
+function getSubject(userInfo): string | null {
+  const subject = userInfo.sub ?? userInfo.id;
+  return subject == null || subject === '' ? null : String(subject);
+}
+
+// Usernames and emails can pass to someone else at the provider, so they only
+// find users that are not yet linked to a subject.
+function findUser(identity: unknown, subject: string | null) {
+  const accountDb = getAccountDb();
+  const linkedUser =
+    subject &&
+    accountDb.first('SELECT * FROM users WHERE openid_subject = ?', [subject]);
+  if (linkedUser) {
+    return linkedUser;
+  }
+
+  const user = accountDb.first(
+    'SELECT * FROM users WHERE user_name = ? ORDER BY enabled DESC',
+    [identity],
+  );
+  if (user?.openid_subject) {
+    throw new Error(IDENTITY_MISMATCH);
+  }
+  return user;
+}
+
 async function finalizeOpenIdLogin(body) {
   if (!body.code) {
     return { error: 'missing-authorization-code' };
@@ -292,9 +344,12 @@ async function finalizeOpenIdLogin(body) {
       userInfo.id ??
       userInfo.sub;
 
-    if (identity == null) {
+    // The admin that password logins use has an empty username.
+    if (identity == null || identity === '') {
       return { error: 'openid-grant-failed: no identification was found' };
     }
+
+    const subject = getSubject(userInfo);
 
     let userId = null;
     try {
@@ -305,10 +360,7 @@ async function finalizeOpenIdLogin(body) {
         );
 
         // Check if user was created by another transaction
-        const existingUser = accountDb.first(
-          'SELECT id FROM users WHERE user_name = ?',
-          [identity],
-        );
+        const existingUser = findUser(identity, subject);
 
         if (
           !existingUser &&
@@ -317,13 +369,14 @@ async function finalizeOpenIdLogin(body) {
         ) {
           userId = uuidv4();
           accountDb.mutate(
-            'INSERT INTO users (id, user_name, display_name, enabled, owner, role) VALUES (?, ?, ?, 1, ?, ?)',
+            'INSERT INTO users (id, user_name, display_name, enabled, owner, role, openid_subject) VALUES (?, ?, ?, 1, ?, ?, ?)',
             [
               userId,
               identity,
               userInfo.name ?? userInfo.email ?? identity,
               countUsersWithUserName === 0 ? '1' : '0',
               countUsersWithUserName === 0 ? 'ADMIN' : 'BASIC',
+              subject,
             ],
           );
 
@@ -334,24 +387,25 @@ async function finalizeOpenIdLogin(body) {
             }
           }
         } else {
-          const { id: userIdFromDb, display_name: displayName } =
-            accountDb.first(
-              'SELECT id, display_name FROM users WHERE user_name = ? and enabled = 1',
-              [identity],
-            ) || {};
-
-          if (userIdFromDb == null) {
+          if (!existingUser?.enabled) {
             throw new Error('openid-grant-failed');
           }
 
-          if (!displayName && userInfo.name) {
+          if (subject && !existingUser.openid_subject) {
+            accountDb.mutate(
+              'UPDATE users SET openid_subject = ? WHERE id = ?',
+              [subject, existingUser.id],
+            );
+          }
+
+          if (!existingUser.display_name && userInfo.name) {
             accountDb.mutate('UPDATE users set display_name = ? WHERE id = ?', [
               userInfo.name,
-              userIdFromDb,
+              existingUser.id,
             ]);
           }
 
-          userId = userIdFromDb;
+          userId = existingUser.id;
         }
       });
     } catch (error) {
@@ -359,6 +413,11 @@ async function finalizeOpenIdLogin(body) {
         return { error: 'user-already-exists' };
       } else if (error.message === 'openid-grant-failed') {
         return { error: 'openid-grant-failed' };
+      } else if (error.message === IDENTITY_MISMATCH) {
+        console.error(
+          'OpenID login refused: the username belongs to a user who is linked to a different account at the provider',
+        );
+        return { error: IDENTITY_MISMATCH };
       } else {
         throw error; // Re-throw other unexpected errors
       }

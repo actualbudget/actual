@@ -19,9 +19,22 @@ Users can be added, disabled, enabled, removed from this page:
 <img width="847" alt="The User Directory page with its controls labeled" src="/img/config/multi-user-user-directory@2x.webp" />
 
 - **A. Add new user.** Adds a user. Their username must match the one they use with your OpenID provider.
-- **B. Edit.** Changes a user's display name and role, or enables or disables the user.
+- **B. Edit.** Changes a user's username, display name and role, or enables or disables the user.
 - **C. Select.** Tick the users you want to remove.
 - **D. Delete users.** Removes the selected users. It appears once at least one user is selected.
+
+### How Logins Are Matched to Users
+
+The username matches a user only the first time they log in. Actual then remembers their account at the provider, so they keep their user in Actual if their username or email changes there, and nobody else can log in as them by taking over the old one.
+
+If someone gets a new account at the provider and sees the error `openid-identity-mismatch`, an admin can let them back in:
+
+1. Edit the user, change the username to a different value and save.
+2. Edit the user again, set the username they have at the provider and save.
+
+The next login with that username is then remembered instead. If you switch to another provider or client ID, everyone is matched by username again on their next login.
+
+### Roles
 
 There are two user roles _Basic_ or _Admin_.
 
