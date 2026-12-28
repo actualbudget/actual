@@ -85,7 +85,6 @@ function TagList<T extends AutocompleteItem>({
           <div
             key={item.name}
             {...getItemProps({ item })}
-            // oxlint-disable-next-line jsx_a11y/prefer-tag-over-role
             role="button"
             className={css({
               unset: 'all',
