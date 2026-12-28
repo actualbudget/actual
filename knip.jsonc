@@ -69,7 +69,13 @@
       "ignore": ["docusaurus.netlify-config.js"],
     },
     "packages/loot-core": {
-      "entry": ["src/**/index-types.ts", "src/mocks/**"],
+      "entry": [
+        "src/**/index-types.ts",
+        "src/mocks/**",
+        // The iOS app's backend bundle, built by the mobile web build
+        "vite.jsc.config.mts",
+        "src/platform/server/jsc/main.ts",
+      ],
       "ignoreDependencies": [
         "assert",
         "browserify-zlib",

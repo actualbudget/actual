@@ -126,7 +126,7 @@ export async function openDatabase(
     unicodeLike(asText(pattern), asText(value)),
   );
   sqlite.defineFunction(db, 'REGEXP', 2, (pattern, text) =>
-    regexp(asText(pattern) ?? '', asText(text)),
+    regexp(asText(pattern), asText(text)),
   );
   sqlite.defineFunction(db, 'NORMALISE', 1, value => normalise(asText(value)));
   return db as unknown as Database;

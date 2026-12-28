@@ -26,12 +26,24 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "StorageMove"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "importFile", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func getState(_ call: CAPPluginCall) {
         call.resolve(["isDone": StorageMove.isDone])
+    }
+
+    // Removes what an attempt that failed left behind, so that a budget
+    // deleted since does not come back
+    @objc func reset(_ call: CAPPluginCall) {
+        guard !StorageMove.isDone else {
+            call.reject("The storage has already been moved")
+            return
+        }
+        try? FileManager.default.removeItem(at: BackendStorage.documentDir)
+        call.resolve()
     }
 
     // Writes one file of what the web view stored: a budget's, or the global

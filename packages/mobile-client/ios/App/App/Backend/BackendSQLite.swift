@@ -9,6 +9,23 @@ import SQLite3 // the system's, for the host check on a Mac
 // Tells sqlite to copy the text it is handed
 private let sqliteTransient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+// Text read from sqlite, whole: a NUL inside it does not end it. Text
+// without one, nearly all of it, takes the cheaper conversion.
+private func jsText(_ context: JSContextRef, _ text: UnsafePointer<UInt8>, count: Int32) -> JSValueRef {
+    return text.withMemoryRebound(to: CChar.self, capacity: Int(count) + 1) { chars in
+        if strlen(chars) == Int(count) {
+            return JS.string(context, utf8: chars)
+        }
+        return JS.string(context, String(decoding: UnsafeBufferPointer(start: text, count: Int(count)), as: UTF8.self))
+    }
+}
+
+// Text handed to sqlite with its length, so that a NUL inside it is kept
+private func withUTF8<T>(_ text: String, _ body: (UnsafePointer<CChar>, Int32) -> T) -> T {
+    let chars = Array(text.utf8CString)
+    return body(chars, Int32(chars.count - 1))
+}
+
 // Whole numbers are stored as integers, as the other engines do
 private func wholeNumber(_ number: Double) -> Int64? {
     return number.rounded() == number && abs(number) < 9.007199254740992e15 ? Int64(number) : nil
@@ -243,7 +260,7 @@ final class BackendSQLite {
                     sqlite3_bind_double(statement, position, number)
                 }
             case kJSTypeString:
-                sqlite3_bind_text(statement, position, JS.toString(context, value), -1, sqliteTransient)
+                withUTF8(JS.toString(context, value)) { sqlite3_bind_text(statement, position, $0, $1, sqliteTransient) }
             case kJSTypeNull, kJSTypeUndefined:
                 sqlite3_bind_null(statement, position)
             default:
@@ -262,7 +279,7 @@ final class BackendSQLite {
             guard let text = sqlite3_column_text(statement, index) else {
                 return JSValueMakeNull(context)
             }
-            return text.withMemoryRebound(to: CChar.self, capacity: 1) { JS.string(context, utf8: $0) }
+            return jsText(context, text, count: sqlite3_column_bytes(statement, index))
         case SQLITE_BLOB:
             let length = Int(sqlite3_column_bytes(statement, index))
             guard length > 0, let bytes = sqlite3_column_blob(statement, index) else {
@@ -309,9 +326,7 @@ private final class UserFunction {
                 arguments.append(JSValueMakeNumber(context, sqlite3_value_double(value)))
             default:
                 if let text = sqlite3_value_text(value) {
-                    arguments.append(text.withMemoryRebound(to: CChar.self, capacity: 1) {
-                        JS.string(context, utf8: $0)
-                    })
+                    arguments.append(jsText(context, text, count: sqlite3_value_bytes(value)))
                 } else {
                     arguments.append(JSValueMakeNull(context))
                 }
@@ -338,7 +353,7 @@ private final class UserFunction {
         case kJSTypeBoolean:
             sqlite3_result_int(sqliteContext, JSValueToBoolean(context, result) ? 1 : 0)
         case kJSTypeString:
-            sqlite3_result_text(sqliteContext, JS.toString(context, result), -1, sqliteTransient)
+            withUTF8(JS.toString(context, result)) { sqlite3_result_text(sqliteContext, $0, $1, sqliteTransient) }
         default:
             sqlite3_result_null(sqliteContext)
         }

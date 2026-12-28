@@ -83,6 +83,8 @@ export type NativeHost = {
       method: string;
       headers: Record<string, string>;
       body: string | Uint8Array | null;
+      /** `manual` hands a redirect back as the response it is. */
+      redirect: 'follow' | 'manual';
     },
     callback: (error: string | null, response?: NativeFetchResponse) => void,
   ): // Cancels the request; the callback is then never called

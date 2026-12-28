@@ -67,10 +67,24 @@ function announce() {
   if (state === 'starting') {
     // Native code (a background sync) can ask before the backend listens
     early.push(data);
-    return;
+  } else if (state === 'failed') {
+    refuse(data);
+  } else {
+    deliver(data);
   }
-  deliver(data);
 };
+
+// Nothing listens when the backend failed to start, and a request left
+// unanswered would keep its caller (a background sync) waiting
+function refuse(data: unknown) {
+  if (data !== null && typeof data === 'object' && 'id' in data) {
+    channel.postMessage({
+      type: 'error',
+      id: data.id,
+      error: { type: 'InternalError', message: 'The backend failed to start' },
+    });
+  }
+}
 
 function deliver(data: unknown) {
   for (const listener of listeners) {
@@ -93,6 +107,8 @@ export async function start(): Promise<void> {
   } catch (error) {
     logger.error('Failed initializing backend:', error);
     state = 'failed';
+    early.forEach(refuse);
+    early = [];
   }
   announce();
 }

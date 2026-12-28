@@ -21,7 +21,7 @@ import { registerPlugin } from '@capacitor/core';
 //     `isNativeIOSApp` line of `forceDirectWorker`, and the end of the
 //     comment above `const worker`
 //   - the `export` of `bytesToBase64` in loot-core's shared/native-bridge.ts
-//   - the `storage-export-budget` handler in loot-core (server/storage/app.ts)
+//   - the `storage-export-*` handlers in loot-core (server/storage/app.ts)
 //   - in the iOS app: Backend/StorageMove.swift (delete it in Xcode, so its
 //     project.pbxproj entries go too), its registration in
 //     MainViewController.swift and the `StorageMove.isDone` guard in
@@ -33,6 +33,8 @@ import { registerPlugin } from '@capacitor/core';
 const StorageMove = registerPlugin<{
   /** False until everything the web view stored has been moved over. */
   getState(): Promise<{ isDone: boolean }>;
+  /** Removes what an earlier attempt that failed wrote. */
+  reset(): Promise<void>;
   /** Writes a file of a budget, or the global preferences, into place. */
   importFile(options: {
     budgetId?: string;
@@ -68,6 +70,7 @@ export async function moveStorageToNativeBackend(
     const prefs = await readStoredPrefs();
     // No database at all: a new install, with nothing to move
     if (prefs !== null) {
+      await StorageMove.reset();
       const worker = startPreviousBackend();
       try {
         await moveBudgets(worker);
@@ -135,8 +138,10 @@ async function readStoredPrefs(): Promise<Record<string, unknown> | null> {
 
 async function moveBudgets(worker: Worker) {
   const call = await connect(worker);
-  const budgets = await call<Array<{ id: string }>>('get-budgets');
-  for (const { id } of budgets) {
+  // Every budget folder, not the list the app shows, which leaves out a
+  // budget whose details could not be read just then
+  const ids = await call<string[]>('storage-export-budget-ids');
+  for (const id of ids) {
     const files = await call<
       Array<{ name: string; data: string | Uint8Array }>
     >('storage-export-budget', { id });
@@ -173,6 +178,15 @@ function connect(worker: Worker): Promise<Call> {
         pending.set(id, { resolve, reject });
         worker.postMessage({ id, name, args });
       });
+
+    // A backend that died answers nothing, and the app would wait for good
+    worker.addEventListener('error', () => {
+      const error = new Error('The previous backend stopped');
+      clearTimeout(timeout);
+      rejectConnect(error);
+      pending.forEach(waiting => waiting.reject(error));
+      pending.clear();
+    });
 
     worker.addEventListener('message', event => {
       const message = event.data;

@@ -211,7 +211,9 @@ enum BackendHost {
         // No cookies or cache are kept: the backend sends its own token
         // with every request
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
+        // The default gives up after a minute without data, which is
+        // shorter than the app's own long requests (a bank sync)
+        configuration.timeoutIntervalForRequest = 600
         return URLSession(configuration: configuration, delegate: FetchDelegate(), delegateQueue: nil)
     }()
 
@@ -276,6 +278,8 @@ enum BackendHost {
                     }
                 }
             }
+            // Read by FetchDelegate, which is asked about redirects
+            task.taskDescription = JS.toString(context, JS.get(context, options, "redirect"))
             task.resume()
 
             // Cancelling: the callback is then never called
@@ -292,7 +296,15 @@ enum BackendHost {
 }
 
 // Answers a server's certificate the way the web view does
-private final class FetchDelegate: NSObject, URLSessionDelegate {
+private final class FetchDelegate: NSObject, URLSessionTaskDelegate {
+    // A "manual" request gets the redirect itself as its response: that is
+    // how the backend notices a login page in front of the server
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(task.taskDescription == "manual" ? nil : request)
+    }
+
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         if let credential = ServerCertificates.credential(for: challenge.protectionSpace) {

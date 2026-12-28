@@ -308,11 +308,19 @@ class ResponsePolyfill {
   readonly ok: boolean;
   readonly url: string;
   readonly headers: HeadersPolyfill;
-  readonly type = 'basic';
+  readonly type: 'basic' | 'opaqueredirect';
   readonly redirected = false;
   private body: ArrayBuffer;
 
-  constructor(response: NativeFetchResponse) {
+  constructor(
+    response: NativeFetchResponse,
+    redirect: 'follow' | 'manual' = 'follow',
+  ) {
+    // A redirect only arrives here when it was not to be followed
+    this.type =
+      redirect === 'manual' && response.status >= 300 && response.status < 400
+        ? 'opaqueredirect'
+        : 'basic';
     this.status = response.status;
     this.statusText = response.statusText;
     this.ok = response.status >= 200 && response.status < 300;
@@ -336,6 +344,7 @@ type FetchInit = {
   method?: string;
   headers?: HeadersInput;
   body?: unknown;
+  redirect?: string;
   signal?: AbortSignalPolyfill | null;
 };
 
@@ -374,6 +383,7 @@ scope.fetch = (
       return;
     }
     const headers = new HeadersPolyfill(init.headers);
+    const redirect = init.redirect === 'manual' ? 'manual' : 'follow';
     const cancel = native.fetch(
       {
         url:
@@ -385,6 +395,7 @@ scope.fetch = (
         method: (init.method ?? 'GET').toUpperCase(),
         body: fetchBody(init.body, headers),
         headers: headers.toRecord(),
+        redirect,
       },
       (error, response) => {
         signal?.removeEventListener('abort', onAbort);
@@ -392,7 +403,7 @@ scope.fetch = (
           // What a browser's fetch rejects with when the network fails
           reject(new TypeError(error ?? 'Network request failed'));
         } else {
-          resolve(new ResponsePolyfill(response));
+          resolve(new ResponsePolyfill(response, redirect));
         }
       },
     );

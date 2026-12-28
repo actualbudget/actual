@@ -13,6 +13,7 @@ export type StorageHandlers = {
   'storage-resume': typeof resumeStorage;
   'storage-info': typeof getStorageInfo;
   'storage-revert': typeof revertStorage;
+  'storage-export-budget-ids': typeof exportBudgetIds;
   'storage-export-budget': typeof exportBudgetFiles;
 };
 
@@ -22,6 +23,7 @@ app.method('storage-release', releaseStorage);
 app.method('storage-resume', resumeStorage);
 app.method('storage-info', getStorageInfo);
 app.method('storage-revert', revertStorage);
+app.method('storage-export-budget-ids', exportBudgetIds);
 app.method('storage-export-budget', exportBudgetFiles);
 
 // Persist anything the storage layer is holding. The IndexedDB fallback
@@ -155,6 +157,15 @@ async function revertStorage({
       }
     }
   }
+}
+
+// Every budget folder, for `storage-export-budget`
+async function exportBudgetIds(): Promise<string[]> {
+  const names = await fs.listDir(fs.getDocumentDir());
+  const isBudget = await Promise.all(
+    names.map(name => fs.exists(fs.join(fs.getBudgetDir(name), 'db.sqlite'))),
+  );
+  return names.filter((_, index) => isBudget[index]);
 }
 
 // The files of a budget exactly as stored, for moving it to another

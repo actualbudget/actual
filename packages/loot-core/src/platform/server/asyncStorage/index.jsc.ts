@@ -37,8 +37,10 @@ export const init: T.Init = function ({ persist = true } = {}) {
       store = parsed;
     }
   } catch (error) {
-    // Starting over loses the sign-in but none of the budgets
+    // Defaults for this session only: writing them would replace a file
+    // that may read fine on the next launch
     logger.error('Could not read global preferences, using defaults', error);
+    persisted = false;
   }
 };
 

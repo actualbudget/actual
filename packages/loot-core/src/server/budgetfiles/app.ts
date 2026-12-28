@@ -1060,6 +1060,10 @@ async function syncLastBudget(): Promise<{
       return { status: 'failed' };
     }
   }
+  // A budget that was never uploaded has nothing to sync with
+  if (!prefs.getPrefs()?.cloudFileId) {
+    return { status: 'no-budget' };
+  }
   const result = await fullSync();
   return { status: 'error' in result ? 'failed' : 'synced' };
 }

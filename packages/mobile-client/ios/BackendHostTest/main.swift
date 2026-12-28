@@ -103,6 +103,11 @@ expect(created > 100, "queries return the demo budget's transactions (\(created)
 let payees = call("payees-get") as? [[String: Any]] ?? []
 expect(!payees.isEmpty, "payees are read")
 
+// Text is stored whole, also past a NUL character
+_ = call("payee-create", ["name": "A\u{0}B"])
+let names = (call("payees-get") as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+expect(names.contains("A\u{0}B"), "text holding a NUL is stored whole")
+
 // Closing and reopening reads everything back from disk
 _ = call("close-budget")
 _ = call("load-budget", ["id": budgetId])
