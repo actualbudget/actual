@@ -1,0 +1,443 @@
+/*
+ * Homepage. Colours are the --site-* roles from src/css/custom.css, so every
+ * section follows the light and dark themes without rules of its own.
+ */
+
+.shell {
+  width: min(100% - 3rem, 72rem);
+  margin-inline: auto;
+}
+
+/* The space between sections stays at least twice the space inside one, so
+   each screenshot reads as part of the text above it. */
+.section {
+  padding-block: clamp(4.5rem, 9vw, 7.5rem);
+}
+
+/* Targets of in-page links stop below the sticky navbar, not under it. */
+.anchorTarget {
+  scroll-margin-top: var(--ifm-navbar-height);
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-weight: var(--ifm-font-weight-semibold);
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  transition-property: background-color, border-color, color;
+  transition-duration: 0.15s;
+}
+
+.button:hover {
+  text-decoration: none;
+}
+
+.button:active {
+  transform: translateY(1px);
+}
+
+.buttonPrimary,
+.buttonPrimary:hover {
+  color: var(--site-on-button);
+}
+
+.buttonPrimary {
+  background: var(--site-button);
+}
+
+.buttonPrimary:hover {
+  background: var(--site-button-hover);
+}
+
+.buttonSecondary,
+.buttonSecondary:hover {
+  color: var(--site-text);
+}
+
+.buttonSecondary {
+  border-color: var(--site-outline);
+}
+
+.buttonSecondary:hover {
+  background: var(--site-hover);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Hero */
+
+.hero {
+  padding-top: clamp(3rem, 8vw, 6rem);
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: clamp(2.25rem, 1.5rem + 3.2vw, 3.75rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.heroLead {
+  max-width: 38rem;
+  margin: 1.5rem 0 2rem;
+  font-size: 1.1875rem;
+  line-height: 1.6;
+}
+
+/* One line for each way of getting Actual, so neither comes first by weight. */
+.heroWays {
+  margin: 1rem 0 0;
+  padding: 0;
+  color: var(--site-muted);
+  font-size: 0.9375rem;
+  line-height: 1.8;
+  list-style: none;
+}
+
+.heroWays li {
+  margin: 0;
+}
+
+.hero .shotFrame {
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+}
+
+/* Screenshots of the app */
+
+.shotFrame {
+  overflow: hidden;
+  border: 1px solid var(--site-border);
+  border-radius: 4px;
+  background: var(--site-surface);
+}
+
+/* The theme switches these images with an inline display value, so close the
+   gap an inline image leaves beneath it. */
+.shot {
+  width: 100%;
+  height: auto;
+  vertical-align: bottom;
+}
+
+/* A heading on the left with its explanation on the right */
+
+.intro {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.25rem 3rem;
+  align-items: start;
+}
+
+.introTitle {
+  max-width: 20ch;
+  margin: 0;
+  font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.introBody {
+  max-width: 36rem;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.introBody > :last-child {
+  margin-bottom: 0;
+}
+
+.feature .shotFrame {
+  margin-top: 2.5rem;
+}
+
+/* The first feature explains the screenshot in the hero directly above it. */
+.feature:first-child {
+  padding-top: clamp(2.5rem, 5vw, 3.5rem);
+}
+
+.feature + .feature {
+  padding-top: 0;
+}
+
+/* Ways to run Actual */
+
+.run {
+  border-block: 1px solid var(--site-border-subtle);
+  background: var(--site-surface);
+}
+
+/* Two groups, the desktop app and the web app, each with its options beside
+   it. */
+.runGroups {
+  margin-top: 2.5rem;
+  border: 1px solid var(--site-border);
+  border-radius: 4px;
+  background: var(--site-page);
+}
+
+/* The same split as the heading above, so the options line up under the
+   section's introduction. */
+.runGroup {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.5rem 3rem;
+  padding: 1.75rem 1.5rem;
+}
+
+.runGroup + .runGroup {
+  border-top: 1px solid var(--site-border);
+}
+
+.runGroupTitle {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+.runGroupDescription {
+  max-width: 26rem;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.runGroupNote {
+  max-width: 26rem;
+  margin: 0.75rem 0 0;
+  color: var(--site-muted);
+  font-size: 0.9375rem;
+}
+
+.runOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+/* The middle row stretches, so the buttons in a group sit on one line. */
+.runOption {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--site-border-subtle);
+}
+
+.runOptionName {
+  margin: 0 0 0.25rem;
+  font-size: 1.0625rem;
+  line-height: 1.3;
+}
+
+.runOptionSummary {
+  margin: 0 0 1rem;
+}
+
+.disclosure {
+  max-width: 44rem;
+  margin: 1.25rem 0 0;
+  color: var(--site-muted);
+  font-size: 0.9375rem;
+}
+
+/* What else Actual does, and who it is for */
+
+/* Each follows a section that already ends with its own space. Two classes,
+   so this wins wherever it lands: the production build merges it with an
+   earlier rule, ahead of .section. */
+.section.following {
+  padding-top: 0;
+}
+
+.audience,
+.included {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.audience {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience li {
+  padding-block: 0.875rem;
+  text-wrap: pretty;
+  border-top: 1px solid var(--site-border-subtle);
+}
+
+.audience li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.audienceName {
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+/* The features sit across the full width, where the sections above have a
+   screenshot. */
+.included {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem 3rem;
+  margin: 2.5rem 0 0;
+}
+
+.includedItem {
+  padding-top: 1rem;
+  border-top: 1px solid var(--site-border-subtle);
+}
+
+.includedItem dt {
+  margin-bottom: 0.25rem;
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+.includedItem dd {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+/* Open source, and the closing call to action */
+
+.community {
+  --ifm-heading-color: var(--site-on-band);
+  --ifm-link-color: var(--site-on-band);
+  --ifm-link-hover-color: var(--site-on-band);
+
+  background: var(--site-band);
+  color: var(--site-on-band-muted);
+}
+
+.communityText {
+  max-width: 36rem;
+  margin: 1.25rem 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.communityText a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(
+    in srgb,
+    var(--site-on-band) 45%,
+    transparent
+  );
+}
+
+.communityText a:hover {
+  text-decoration-color: var(--site-on-band);
+}
+
+.closingTitle {
+  margin: 0 0 1.25rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+
+/* On the band the filled button inverts, so it stays clear of the navy. */
+.community .buttonPrimary,
+.community .buttonPrimary:hover {
+  color: var(--site-band);
+}
+
+.community .buttonPrimary {
+  background: var(--site-on-band);
+}
+
+.community .buttonPrimary:hover {
+  background: var(--site-on-band-muted);
+}
+
+.community .buttonSecondary,
+.community .buttonSecondary:hover {
+  color: var(--site-on-band);
+}
+
+.community .buttonSecondary {
+  border-color: var(--site-on-band-muted);
+}
+
+.community .buttonSecondary:hover {
+  background: color-mix(in srgb, var(--site-on-band) 12%, transparent);
+}
+
+.community :focus-visible {
+  outline-color: var(--site-on-band);
+}
+
+@media (max-width: 900px) {
+  .intro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .runGroup,
+  .runOptions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .included {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 2rem;
+  }
+
+  .runOption {
+    justify-items: stretch;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/*
+ * A full-width screenshot is too small to read on a phone, so show a larger
+ * crop instead: skip the app's own sidebar (the first 18.75% of each image)
+ * and let the right-hand side run off the frame.
+ */
+@media (max-width: 640px) {
+  .feature .shotFrame,
+  .included {
+    margin-top: 2rem;
+  }
+
+  .shot {
+    width: 165%;
+    max-width: none;
+    transform: translateX(-18.75%);
+  }
+}
+
+@media (max-width: 520px) {
+  .shell {
+    width: min(100% - 2rem, 72rem);
+  }
+
+  .included {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+
+  .button:active {
+    transform: none;
+  }
+}
