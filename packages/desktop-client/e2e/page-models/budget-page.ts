@@ -306,6 +306,17 @@ export class BudgetPage {
     );
   }
 
+  /** Waits until every category's values are in; only then are counts shown. */
+  async waitForCategoryValues() {
+    await this.categoryFilterButton.click();
+    const menu = this.page.getByRole('dialog');
+    await expect(
+      menu.getByRole('button', { name: /^Available \(\d+\)$/ }),
+    ).toBeVisible();
+    await this.page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
+
   /**
    * The name and balance, in cents, of every category row on screen. Rows
    * without a balance, such as income, have a balance of NaN.
@@ -341,6 +352,8 @@ export class BudgetPage {
    * on screen has loaded.
    */
   async getLoadedCategoryBalances() {
+    // A balance that has not loaded yet reads as 0.00
+    await this.waitForCategoryValues();
     await expect
       .poll(async () => {
         const rows = await this.readCategoryRows();

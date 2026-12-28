@@ -435,11 +435,9 @@ budgetTypes.forEach(budgetType => {
         `Filter categories: Available, ${withMoney.length} shown`,
       );
       const shown = await budgetPage.getVisibleCategoryBalances();
-      if (withMoney.length === 0) {
-        await expect(
-          page.getByText('No categories match this filter.'),
-        ).toBeVisible();
-      }
+      await expect(
+        page.getByText('No categories match this filter.'),
+      ).toBeVisible({ visible: withMoney.length === 0 });
 
       await page.reload();
       await budgetPage.waitFor();
