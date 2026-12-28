@@ -3,6 +3,8 @@ import * as db from '#server/db';
 
 import * as transfer from './transfer';
 
+import { batchUpdateTransactions } from '.';
+
 beforeEach(global.emptyDatabase());
 
 function getAllTransactions() {
@@ -228,5 +230,48 @@ describe('Transfer', () => {
     child = await reloadTransaction(child);
     expect(child.transfer_id).not.toBe(parent.transfer_id);
     expect(child.payee).toBe(transferOne.id);
+  });
+
+  test('a split is checked again when the other side of its transfer changes', async () => {
+    await prepareDatabase();
+    const transferTwo = await getTransferPayee('two');
+    const split = { account: 'one', date: '2017-01-01' };
+    const child = {
+      ...split,
+      payee: transferTwo.id,
+      is_child: true,
+      parent_id: 'parent',
+    };
+
+    await db.insertTransaction({
+      ...split,
+      id: 'parent',
+      amount: -10000,
+      is_parent: true,
+    });
+    await batchUpdateTransactions({
+      added: [
+        { ...child, id: 'first', amount: -6000 },
+        { ...child, id: 'second', amount: -4000 },
+      ],
+    });
+    const first = (await db.getTransaction('first')).transfer_id;
+    const second = (await db.getTransaction('second')).transfer_id;
+
+    await batchUpdateTransactions({ updated: [{ id: second, amount: 5000 }] });
+    expect((await db.getTransaction('parent')).error).toEqual({
+      type: 'SplitTransactionError',
+      version: 1,
+      difference: 1000,
+    });
+
+    // Both sides edited at once, adding up to the split total again
+    await batchUpdateTransactions({
+      updated: [
+        { id: first, amount: 5500 },
+        { id: second, amount: 4500 },
+      ],
+    });
+    expect((await db.getTransaction('parent')).error).toBeNull();
   });
 });

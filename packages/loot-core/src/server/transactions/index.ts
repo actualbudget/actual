@@ -4,6 +4,7 @@ import * as connection from '#platform/server/connection';
 import * as db from '#server/db';
 import { incrFetch, whereIn } from '#server/db/util';
 import { batchMessages } from '#server/sync';
+import { recalculateSplit } from '#shared/transactions';
 import type { Diff } from '#shared/util';
 import type { PayeeEntity, TransactionEntity } from '#types/models';
 
@@ -32,6 +33,32 @@ async function getTransactionsByIds(
     'id',
     where => `SELECT * FROM v_transactions_internal WHERE ${where}`,
   );
+}
+
+// A transfer copies its amount to the other side. When that side is part of a
+// split, the split has to be checked again. This must run after the transfer
+// changes are applied, because reads inside a batch still see the old amounts.
+async function recalculateTransferredSplits(transactions: TransactionEntity[]) {
+  const counterparts = await getTransactionsByIds(
+    transactions.map(t => t.transfer_id).filter(Boolean),
+  );
+  const parentIds = counterparts.filter(t => t.is_child).map(t => t.parent_id);
+  const parents = await getTransactionsByIds([...new Set(parentIds)]);
+
+  await batchMessages(async () => {
+    for (const parent of parents) {
+      const subtransactions: TransactionEntity[] = await db.selectWithSchema(
+        'transactions',
+        'SELECT * FROM v_transactions_internal_alive WHERE parent_id = ?',
+        [parent.id],
+      );
+      const { error } = recalculateSplit({ ...parent, subtransactions });
+
+      if (JSON.stringify(error) !== JSON.stringify(parent.error ?? null)) {
+        await db.updateTransaction({ id: parent.id, error });
+      }
+    }
+  });
 }
 
 export async function batchUpdateTransactions({
@@ -166,6 +193,8 @@ export async function batchUpdateTransactions({
 
       await Promise.all(allDeleted.map(t => transfer.onDelete(t)));
     });
+
+    await recalculateTransferredSplits(allUpdated);
   }
 
   if (learnCategories) {
