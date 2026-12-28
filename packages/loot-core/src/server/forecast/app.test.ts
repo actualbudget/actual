@@ -1,6 +1,7 @@
 import MockDate from 'mockdate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { setBudget } from '#server/budget/actions';
 import { createAllBudgets } from '#server/budget/base';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
@@ -503,6 +504,58 @@ describe('forecast app', () => {
         transactions: [],
       },
     ]);
+  });
+
+  it('does not count the first month of a tracking budget forecast twice', async () => {
+    // Budget months are created around the test environment's 2017-01
+    await sheet.loadSpreadsheet(db);
+    sheet.get().meta().budgetType = 'tracking';
+    await db.update('preferences', { id: 'budgetType', value: 'tracking' });
+    await db.insertCategoryGroup({
+      id: 'income',
+      name: 'Income',
+      is_income: 1,
+    });
+    await db.insertCategory({
+      id: 'salary',
+      name: 'Salary',
+      cat_group: 'income',
+      is_income: 1,
+    });
+    await setBudget({ category: 'salary', month: '2017-01', amount: 5000 });
+    await db.insertAccount({ id: 'acct', name: 'Checking' });
+    await db.insertTransaction({
+      id: 'earlier-deposit',
+      account: 'acct',
+      amount: 1000,
+      date: '2016-12-31',
+    });
+    await db.insertTransaction({
+      id: 'received-salary',
+      account: 'acct',
+      category: 'salary',
+      amount: 5000,
+      date: '2017-01-05',
+    });
+    await db.insertAccount({ id: 'new-acct', name: 'New account' });
+    await db.insertTransaction({
+      id: 'opening-balance',
+      account: 'new-acct',
+      amount: 200,
+      date: '2017-01-08',
+      starting_balance_flag: true,
+    });
+    await createAllBudgets();
+    await sheet.loadUserBudgets(db);
+    await sheet.waitOnSpreadsheet();
+
+    const result = await generateForecast({
+      source: 'tracking-budget',
+      startDate: '2017-01-10',
+      endDate: '2017-02-28',
+    });
+
+    expect(result.dataPoints.map(point => point.balance)).toEqual([6200, 6200]);
   });
 
   it('ignores reconstructed schedule occurrences before today', async () => {

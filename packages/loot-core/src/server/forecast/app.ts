@@ -1,5 +1,6 @@
 import { createApp } from '#server/app';
 import * as db from '#server/db';
+import * as monthUtils from '#shared/months';
 import type { RuleConditionEntity } from '#types/models';
 import type { ForecastResult, ForecastSource } from '#types/models/forecast';
 
@@ -88,6 +89,9 @@ export async function generateForecast({
       plainConditions: [],
       resolvedConditionsOp: 'and',
       canRestrictAccounts: false,
+      // The first month's whole budget gets added, so its transactions would
+      // otherwise count twice
+      balanceBefore: monthUtils.firstDayOfMonth(dateContext.forecastStartDate),
     });
     const { dataPoints, lowestBalance } = projectTrackingBudgetForecast({
       accounts,
