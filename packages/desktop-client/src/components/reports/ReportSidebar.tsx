@@ -27,6 +27,7 @@ import type {
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 
 import { Information } from '#components/alerts';
+import { supportsInterval } from '#components/reports/ReportOptions';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
 
@@ -234,7 +235,7 @@ export function ReportSidebar({
     setInterval(cond);
     onReportChange({ type: 'modify' });
     const isRangeUnsupported = ReportOptions.dateRange
-      .filter(d => !d[cond as keyof dateRangeProps])
+      .filter(d => !supportsInterval(d, cond))
       .map(int => int.key)
       .includes(customReportItems.dateRange);
 
@@ -274,7 +275,7 @@ export function ReportSidebar({
 
   const rangeOptions = useMemo(() => {
     const options: SelectOption[] = ReportOptions.dateRange
-      .filter(f => f[customReportItems.interval as keyof dateRangeProps])
+      .filter(f => supportsInterval(f, customReportItems.interval))
       .map(option => [option.key, option.description]);
 
     // Append separator if necessary
@@ -468,7 +469,9 @@ export function ReportSidebar({
                 option.format,
                 option.description,
               ])}
-              disabledKeys={disabledItems('sort') as sortByOpType[]}
+              disabledKeys={ReportOptions.sortBy
+                .map(option => option.format)
+                .filter(format => disabledItems('sort').includes(format))}
             />
           </View>
         )}

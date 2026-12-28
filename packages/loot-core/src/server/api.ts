@@ -17,6 +17,7 @@ import {
   ungroupTransactions,
   updateTransaction,
 } from '#shared/transactions';
+import { typedKeys } from '#shared/typed-keys';
 import { integerToAmount } from '#shared/util';
 import type { Handlers } from '#types/handlers';
 import type {
@@ -98,6 +99,7 @@ function withMutation<Params extends unknown[], ReturnType>(
   };
 }
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filled in below
 let handlers = {} as unknown as Handlers;
 
 async function validateMonth(month) {
@@ -500,25 +502,30 @@ handlers['api/budget-month'] = async function ({ month }) {
   );
   const sheetName = monthUtils.sheetForMonth(month);
 
-  function value(name) {
+  function value(name: string) {
     const v = sheet.get().getCellValue(sheetName, name);
     return v === '' ? 0 : v;
+  }
+
+  function numberValue(name: string): number {
+    const v = value(name);
+    return typeof v === 'number' ? v : 0;
   }
 
   // This is duplicated from main.js because the return format is
   // different (for now)
   return {
     month,
-    incomeAvailable: value('available-funds') as number,
-    lastMonthOverspent: value('last-month-overspent') as number,
-    forNextMonth: value('buffered') as number,
-    totalBudgeted: value('total-budgeted') as number,
-    toBudget: value('to-budget') as number,
+    incomeAvailable: numberValue('available-funds'),
+    lastMonthOverspent: numberValue('last-month-overspent'),
+    forNextMonth: numberValue('buffered'),
+    totalBudgeted: numberValue('total-budgeted'),
+    toBudget: numberValue('to-budget'),
 
-    fromLastMonth: value('from-last-month') as number,
-    totalIncome: value('total-income') as number,
-    totalSpent: value('total-spent') as number,
-    totalBalance: value('total-leftover') as number,
+    fromLastMonth: numberValue('from-last-month'),
+    totalIncome: numberValue('total-income'),
+    totalSpent: numberValue('total-spent'),
+    totalBalance: numberValue('total-leftover'),
 
     categoryGroups: groups.map(group => {
       if (group.is_income) {
@@ -541,7 +548,7 @@ handlers['api/budget-month'] = async function ({ month }) {
 
         return {
           ...categoryGroupModel.toExternal(group),
-          received: value('total-income'),
+          received: numberValue('total-income'),
 
           categories: group.categories.map(cat => ({
             ...categoryModel.toExternal(cat),
@@ -1271,7 +1278,7 @@ handlers['api/rule-delete'] = withMutation(async function (id) {
 handlers['api/schedules-get'] = async function () {
   checkFileOpen();
   const { data } = await aqlQuery(q('schedules').select('*'));
-  const schedules = data as ScheduleEntity[];
+  const schedules: ScheduleEntity[] = data;
   return schedules.map(schedule => scheduleModel.toExternal(schedule));
 };
 
@@ -1326,7 +1333,7 @@ handlers['api/schedule-update'] = withMutation(async function ({
     throw APIError(`Schedule ${id} not found`);
   }
 
-  const sched = data[0] as ScheduleEntity;
+  const sched: ScheduleEntity = data[0];
   let conditionsUpdated = false;
   // Find all indices to avoid direct assignment
   const payeeIndex = sched._conditions.findIndex(c => c.field === 'payee');
@@ -1334,8 +1341,7 @@ handlers['api/schedule-update'] = withMutation(async function ({
   const dateIndex = sched._conditions.findIndex(c => c.field === 'date');
   const amountIndex = sched._conditions.findIndex(c => c.field === 'amount');
 
-  for (const key in fields) {
-    const typedKey = key as keyof APIScheduleEntity;
+  for (const typedKey of typedKeys(fields)) {
     const value = fields[typedKey];
 
     switch (typedKey) {

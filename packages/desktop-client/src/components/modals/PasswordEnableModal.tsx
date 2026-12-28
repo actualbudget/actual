@@ -42,7 +42,7 @@ export function PasswordEnableModal({
   const availableLoginMethods = useAvailableLoginMethods();
   const refreshLoginMethods = useRefreshLoginMethods();
 
-  const errorMessages = {
+  const errorMessages: Record<string, string> = {
     'invalid-password': t('Invalid password'),
     'password-match': t('Passwords do not match'),
     'network-failure': t('Unable to contact the server'),
@@ -52,9 +52,7 @@ export function PasswordEnableModal({
   };
 
   function getErrorMessage(error: string): string {
-    return (
-      errorMessages[error as keyof typeof errorMessages] || t('Internal error')
-    );
+    return errorMessages[error] || t('Internal error');
   }
 
   async function onSetPassword(password: string) {

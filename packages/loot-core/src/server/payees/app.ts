@@ -120,7 +120,7 @@ async function batchChangePayees({
     if (updated) {
       await Promise.all(
         updated
-          .map(p => payeeModel.toDb(p as PayeeEntity, { update: true }))
+          .map(p => payeeModel.toDb(p, { update: true }))
           .map(p => db.updatePayee(p)),
       );
     }

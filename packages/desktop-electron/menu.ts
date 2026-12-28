@@ -1,5 +1,5 @@
-import { app, Menu } from 'electron';
-import type { BrowserWindow, MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, Menu } from 'electron';
+import type { MenuItemConstructorOptions } from 'electron';
 
 export function getMenu() {
   const template: MenuItemConstructorOptions[] = [
@@ -9,9 +9,8 @@ export function getMenu() {
         {
           label: 'Exit',
           click(_item, focusedWindow) {
-            if (focusedWindow) {
-              const browserWindow = focusedWindow as BrowserWindow;
-              browserWindow.close();
+            if (focusedWindow instanceof BrowserWindow) {
+              focusedWindow.close();
             }
           },
         },
@@ -24,9 +23,8 @@ export function getMenu() {
           label: 'Reload',
           accelerator: 'CmdOrCtrl+R',
           click(_item, focusedWindow) {
-            if (focusedWindow) {
-              const browserWindow = focusedWindow as BrowserWindow;
-              browserWindow.reload();
+            if (focusedWindow instanceof BrowserWindow) {
+              focusedWindow.reload();
             }
           },
         },
@@ -35,9 +33,8 @@ export function getMenu() {
           accelerator:
             process.platform === 'darwin' ? 'Alt+Command+I' : 'Ctrl+Shift+I',
           click(_item, focusedWindow) {
-            if (focusedWindow) {
-              const browserWindow = focusedWindow as BrowserWindow;
-              browserWindow.webContents.toggleDevTools();
+            if (focusedWindow instanceof BrowserWindow) {
+              focusedWindow.webContents.toggleDevTools();
             }
           },
         },
@@ -70,8 +67,8 @@ export function getMenu() {
           accelerator: 'CmdOrCtrl+Z',
           click: function (_menuItem, focusedWin) {
             // Undo
-            if (focusedWin) {
-              void (focusedWin as BrowserWindow).webContents.executeJavaScript(
+            if (focusedWin instanceof BrowserWindow) {
+              void focusedWin.webContents.executeJavaScript(
                 '__actionsForMenu.undo()',
               );
             }
@@ -83,8 +80,8 @@ export function getMenu() {
           accelerator: 'Shift+CmdOrCtrl+Z',
           click: function (_menuItem, focusedWin) {
             // Redo
-            if (focusedWin) {
-              void (focusedWin as BrowserWindow).webContents.executeJavaScript(
+            if (focusedWin instanceof BrowserWindow) {
+              void focusedWin.webContents.executeJavaScript(
                 '__actionsForMenu.redo()',
               );
             }

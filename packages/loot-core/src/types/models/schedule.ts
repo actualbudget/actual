@@ -35,7 +35,7 @@ export type ScheduleEntity = {
   _payee: PayeeEntity['id'];
   _account: AccountEntity['id'];
   _amount: number | { num1: number; num2: number };
-  _amountOp: string;
+  _amountOp: 'is' | 'isapprox' | 'isbetween';
   _date: RecurConfig | string;
   _conditions: RuleConditionEntity[];
   _actions: RuleActionEntity[];

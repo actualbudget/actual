@@ -52,7 +52,7 @@ type TokenizeResult = {
 type FormulaAst = {
   type: string;
   procedureName?: string;
-  args?: FormulaAst[] | FormulaAst[][];
+  args?: (FormulaAst | FormulaAst[])[];
   expression?: FormulaAst;
   value?: FormulaAst | string;
   left?: FormulaAst;
@@ -130,6 +130,7 @@ let parserInstance: HyperFormulaBadgeParser | null = null;
 function getParserInstance() {
   bootstrapHyperFormula();
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the parser is private
   parserInstance ??= HyperFormula.buildEmpty({
     licenseKey: 'gpl-v3',
     language: 'enUS',
@@ -221,6 +222,10 @@ function getBadgeRangesFromNamedExpressionToken({
   return ranges;
 }
 
+function getFunctionArgs(ast: FormulaAst): FormulaAst[] {
+  return Array.isArray(ast.args) ? ast.args.flat() : [];
+}
+
 function visitAstInSourceOrder(
   ast: FormulaAst,
   visit: (node: FormulaAst) => void,
@@ -230,15 +235,13 @@ function visitAstInSourceOrder(
   switch (ast.type) {
     case 'FUNCTION_CALL':
       if (Array.isArray(ast.args)) {
-        (ast.args as FormulaAst[]).forEach(arg =>
-          visitAstInSourceOrder(arg, visit),
-        );
+        getFunctionArgs(ast).forEach(arg => visitAstInSourceOrder(arg, visit));
       }
       return;
     case 'ARRAY':
       if (Array.isArray(ast.args)) {
-        (ast.args as FormulaAst[][]).forEach(row =>
-          row.forEach(arg => visitAstInSourceOrder(arg, visit)),
+        ast.args.forEach(row =>
+          [row].flat().forEach(arg => visitAstInSourceOrder(arg, visit)),
         );
       }
       return;
@@ -290,8 +293,8 @@ function visitStringArgsInSourceOrder(
   switch (ast.type) {
     case 'ARRAY':
       if (Array.isArray(ast.args)) {
-        (ast.args as FormulaAst[][]).forEach(row =>
-          row.forEach(arg => visitStringArgsInSourceOrder(arg, visit)),
+        ast.args.forEach(row =>
+          [row].flat().forEach(arg => visitStringArgsInSourceOrder(arg, visit)),
         );
       }
       return;
@@ -386,7 +389,7 @@ function getStringContextBadgeRangesFromAst({
     }
 
     const procedureName = node.procedureName;
-    const args = Array.isArray(node.args) ? (node.args as FormulaAst[]) : [];
+    const args = getFunctionArgs(node);
     if (typeof procedureName !== 'string') {
       return;
     }

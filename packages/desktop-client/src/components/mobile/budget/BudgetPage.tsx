@@ -24,7 +24,6 @@ import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { groupById } from '@actual-app/core/shared/util';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 import { useQuery } from '@tanstack/react-query';
 
 import { sync } from '#app/appSlice';
@@ -691,17 +690,15 @@ function UncategorizedTransactionsBanner(props) {
           }}
         >
           <Text>
-            <Trans count={transactions.length}>
+            <Trans
+              values={{
+                amount: format(totalUncategorizedAmount, 'financial'),
+                count: transactions.length,
+              }}
+              count={transactions.length}
+            >
               You have {{ count: transactions.length }} uncategorized
-              transactions (
-              <FinancialText>
-                {
-                  {
-                    amount: format(totalUncategorizedAmount, 'financial'),
-                  } as TransObjectLiteral
-                }
-              </FinancialText>
-              )
+              transactions (<FinancialText>{'{{amount}}'}</FinancialText>)
             </Trans>
           </Text>
           <Button
@@ -934,17 +931,15 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
           }}
         >
           <Text>
-            <Trans count={numberOfOverspentCategories}>
+            <Trans
+              values={{
+                amount: format(totalOverspending, 'financial'),
+                count: numberOfOverspentCategories,
+              }}
+              count={numberOfOverspentCategories}
+            >
               You have {{ count: numberOfOverspentCategories }} overspent
-              categories (
-              <FinancialText>
-                {
-                  {
-                    amount: format(totalOverspending, 'financial'),
-                  } as TransObjectLiteral
-                }
-              </FinancialText>
-              )
+              categories (<FinancialText>{'{{amount}}'}</FinancialText>)
             </Trans>
           </Text>
           <Button onPress={onOpenCategorySelectionModal} style={PILL_STYLE}>

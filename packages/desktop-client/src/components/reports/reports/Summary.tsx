@@ -435,6 +435,7 @@ function SummaryInner({ widget }: SummaryInnerProps) {
             ) =>
               setContent(
                 (prev: SummaryContent) =>
+                  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the divisor fields can be missing until they are set
                   ({
                     ...prev,
                     type: newValue,

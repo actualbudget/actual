@@ -1279,7 +1279,7 @@ export type TransactionForRules = TransactionEntity & {
  * Running balance for `accountId` before the current transaction row (same cutoff as `balance`).
  */
 export async function getRunningBalanceBeforeTransaction(
-  trans: TransactionEntity,
+  trans: Partial<TransactionEntity>,
   accountId: string,
 ): Promise<number> {
   const dateBoundary = trans.date ?? currentDay();
@@ -1321,7 +1321,7 @@ export async function getRunningBalanceBeforeTransaction(
 }
 
 export async function prefetchBalanceOfForTransaction(
-  trans: TransactionEntity,
+  trans: Partial<TransactionEntity>,
   accountsMap: Map<string, db.DbAccount>,
   formulas: string[],
 ): Promise<Map<string, number>> {

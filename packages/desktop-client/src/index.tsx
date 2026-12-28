@@ -67,11 +67,12 @@ async function uploadFile(filename: string, contents: ArrayBuffer) {
 }
 
 function inputFocused(e: KeyboardEvent) {
-  const target = e.target as HTMLElement | null;
+  const { target } = e;
   return (
-    target?.tagName === 'INPUT' ||
-    target?.tagName === 'TEXTAREA' ||
-    target?.isContentEditable === true
+    target instanceof HTMLElement &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.isContentEditable)
   );
 }
 

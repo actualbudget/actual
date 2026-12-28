@@ -71,14 +71,14 @@ export type ForecastScheduleOccurrence = {
   occurrenceDate: string;
 };
 
-async function getSchedules() {
+async function getSchedules(): Promise<RawScheduleData[]> {
   const filter: Record<string, unknown> = {
     tombstone: false,
     completed: false,
   };
 
   const result = await aqlQuery(q('schedules').filter(filter).select('*'));
-  return result.data as RawScheduleData[];
+  return result.data;
 }
 
 export function normalizeSchedule(
@@ -87,7 +87,7 @@ export function normalizeSchedule(
   const conditions = extractScheduleConds(schedule._conditions || []);
   const accountId =
     schedule._account ??
-    (conditions.account?.value as string | undefined) ??
+    conditions.account?.value ??
     FORECAST_UNASSIGNED_ACCOUNT_ID;
   const amountValue = schedule._amount ?? conditions.amount?.value;
   const dateValue = schedule._date ?? conditions.date?.value;
@@ -142,14 +142,14 @@ async function getTransferPayeesByAccountIds(accountIds: string[]) {
     return new Map<string, TransferPayee>();
   }
 
-  const { data: payees } = await aqlQuery(
+  const { data: payees }: { data: TransferPayee[] } = await aqlQuery(
     q('payees')
       .filter({ transfer_acct: { $oneof: accountIds } })
       .select(['id', 'name', 'transfer_acct']),
   );
 
   return new Map(
-    (payees as TransferPayee[])
+    payees
       .filter(
         (payee): payee is TransferPayee & { transfer_acct: string } =>
           payee.transfer_acct != null,

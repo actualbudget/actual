@@ -8,8 +8,8 @@ function _openDatabase() {
     const dbVersion = 9;
     const openRequest = indexedDB.open('actual', dbVersion);
 
-    openRequest.onupgradeneeded = function (e) {
-      const db = (e.target as IDBOpenDBRequest).result;
+    openRequest.onupgradeneeded = function () {
+      const db = openRequest.result;
 
       // Remove old stores
       if (db.objectStoreNames.contains('filesystem')) {
@@ -35,8 +35,8 @@ function _openDatabase() {
       reject(new Error('indexeddb-failure: Could not open IndexedDB'));
     };
 
-    openRequest.onsuccess = function (e) {
-      const db = (e.target as IDBOpenDBRequest).result;
+    openRequest.onsuccess = function () {
+      const db = openRequest.result;
 
       db.onversionchange = () => {
         // TODO: Notify the user somehow
@@ -44,7 +44,11 @@ function _openDatabase() {
       };
 
       db.onerror = function (event) {
-        const error = (event.target as IDBOpenDBRequest)?.error;
+        const error =
+          event.target instanceof IDBRequest ||
+          event.target instanceof IDBTransaction
+            ? event.target.error
+            : null;
         logger.log('Database error:', error);
 
         if (event.target && error) {

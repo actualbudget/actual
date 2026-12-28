@@ -118,4 +118,5 @@ export const parametrizedField =
   <SheetName extends SheetNames>() =>
   <SheetFieldName extends SheetFields<SheetName>>(field: SheetFieldName) =>
   (id?: string): SheetFieldName =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a sheet field may carry an id suffix
     `${field}-${id}` as SheetFieldName;

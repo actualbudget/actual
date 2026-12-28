@@ -12,10 +12,26 @@ import { toText } from '#shared/to-text';
 type ConsoleLevel = 'log' | 'warn' | 'error' | 'info';
 
 /** Minimal port interface (subset of MessagePort used by the coordinator). */
+// Not every message is a request, so `id` can be missing
+type RequestId = string | undefined;
+
+/** The fields the coordinator reads; everything else is passed along as is. */
+export type CoordinatorMessage = {
+  type?: string;
+  id?: RequestId;
+  name?: string;
+  args?: { id?: string; testMode?: boolean };
+  result?: { id?: string } | null;
+  msg?: CoordinatorMessage;
+  budgetId?: string | null;
+  requestId?: string;
+  [key: string]: unknown;
+};
+
 export type CoordinatorPort = {
   postMessage(msg: unknown): void;
   start(): void;
-  onmessage: ((event: { data: Record<string, unknown> }) => void) | null;
+  onmessage: ((event: { data: CoordinatorMessage }) => void) | null;
 };
 
 type BudgetGroup = {
@@ -24,14 +40,14 @@ type BudgetGroup = {
   backendConnected: boolean;
   pendingConnect: boolean;
   restoreBudgetId: string | null;
-  requestToPort: Map<string, CoordinatorPort>;
-  requestNames: Map<string, string>;
-  requestBudgetIds: Map<string, string>;
+  requestToPort: Map<RequestId, CoordinatorPort>;
+  requestNames: Map<RequestId, string | undefined>;
+  requestBudgetIds: Map<RequestId, string>;
 };
 
 type RoutedRequest = {
   port: CoordinatorPort;
-  msg: Record<string, unknown>;
+  msg: CoordinatorMessage;
   /** Set on a request to join this budget; see `routeWaitingRequests`. */
   joinsBudget?: string;
 };
@@ -48,8 +64,8 @@ export function createCoordinator({
   // ── State ──────────────────────────────────────────────────────────────
 
   const connectedPorts: CoordinatorPort[] = [];
-  let cachedInitMsg: Record<string, unknown> | null = null;
-  let lastAppInitFailure: Record<string, unknown> | null = null;
+  let cachedInitMsg: CoordinatorMessage | null = null;
+  let lastAppInitFailure: CoordinatorMessage | null = null;
   const pendingPongs = new Set<CoordinatorPort>();
 
   const budgetGroups = new Map<string, BudgetGroup>();
@@ -67,10 +83,10 @@ export function createCoordinator({
   // tab has become since: `replayedRequest` is the one being sent again.
   const waitingRequests: RoutedRequest[] = [];
   const sentRequests = new Map<
-    string,
+    RequestId,
     RoutedRequest & { group: BudgetGroup }
   >();
-  let replayedRequest: Record<string, unknown> | null = null;
+  let replayedRequest: CoordinatorMessage | null = null;
 
   // ── Console forwarding ─────────────────────────────────────────────────
 
@@ -366,7 +382,7 @@ export function createCoordinator({
     budgetId: string,
     port: CoordinatorPort,
     budgetToRestore?: string | null,
-    pendingMsg?: Record<string, unknown> | null,
+    pendingMsg?: CoordinatorMessage | null,
   ) {
     let group = budgetGroups.get(budgetId);
     if (!group) {
@@ -441,9 +457,8 @@ export function createCoordinator({
     if (!group) return;
 
     if (port === group.leaderPort) {
-      if (group.followers.size > 0) {
-        const candidate = group.followers.values().next()
-          .value as CoordinatorPort;
+      const [candidate] = group.followers;
+      if (candidate) {
         group.followers.delete(candidate);
         logger.log(
           `[SharedWorker] Leader left budget "${budgetId}" — promoting follower`,
@@ -597,19 +612,16 @@ export function createCoordinator({
   function migrateLobbyLeader(
     port: CoordinatorPort,
     budgetId: string,
-    pendingMsg: Record<string, unknown>,
+    pendingMsg: CoordinatorMessage,
   ) {
     const lobbyGroup = budgetGroups.get('__lobby');
     if (lobbyGroup && port === lobbyGroup.leaderPort) {
       budgetGroups.delete('__lobby');
       budgetGroups.set(budgetId, lobbyGroup);
       portToBudget.set(port, budgetId);
-      lobbyGroup.requestToPort.set(pendingMsg.id as string, port);
-      lobbyGroup.requestNames.set(
-        pendingMsg.id as string,
-        pendingMsg.name as string,
-      );
-      lobbyGroup.requestBudgetIds.set(pendingMsg.id as string, budgetId);
+      lobbyGroup.requestToPort.set(pendingMsg.id, port);
+      lobbyGroup.requestNames.set(pendingMsg.id, pendingMsg.name);
+      lobbyGroup.requestBudgetIds.set(pendingMsg.id, budgetId);
       lobbyGroup.leaderPort.postMessage({
         type: '__to-worker',
         msg: pendingMsg,
@@ -631,7 +643,7 @@ export function createCoordinator({
     unassignedPorts.add(port);
     logState('Tab connected');
 
-    port.onmessage = function (event: { data: Record<string, unknown> }) {
+    port.onmessage = function (event: { data: CoordinatorMessage }) {
       try {
         const msg = event.data;
         const portBudget = portToBudget.get(port);
@@ -694,23 +706,24 @@ export function createCoordinator({
 
         if (msg.type === '__from-worker') {
           if (!group || port !== group.leaderPort) return;
-          const workerMsg = msg.msg as Record<string, unknown>;
+          const workerMsg = msg.msg;
+          if (!workerMsg) {
+            return;
+          }
 
           if (workerMsg.type === 'reply' || workerMsg.type === 'error') {
-            if (sentRequests.get(workerMsg.id as string)?.group === group) {
-              sentRequests.delete(workerMsg.id as string);
+            if (sentRequests.get(workerMsg.id)?.group === group) {
+              sentRequests.delete(workerMsg.id);
             }
-            const targetPort = group.requestToPort.get(workerMsg.id as string);
+            const targetPort = group.requestToPort.get(workerMsg.id);
             if (targetPort) {
               targetPort.postMessage(workerMsg);
 
-              const name = group.requestNames.get(workerMsg.id as string);
+              const name = group.requestNames.get(workerMsg.id);
               if (workerMsg.type === 'reply' && name === 'load-budget') {
-                const budgetId = group.requestBudgetIds.get(
-                  workerMsg.id as string,
-                );
+                const budgetId = group.requestBudgetIds.get(workerMsg.id);
                 if (budgetId) {
-                  group.requestBudgetIds.delete(workerMsg.id as string);
+                  group.requestBudgetIds.delete(workerMsg.id);
                   handleBudgetLoaded(port, portBudget!, budgetId);
                 }
               }
@@ -727,18 +740,14 @@ export function createCoordinator({
                 name === 'load-prefs' &&
                 portBudget &&
                 workerMsg.result &&
-                (workerMsg.result as Record<string, unknown>).id &&
-                (workerMsg.result as Record<string, unknown>).id !== portBudget
+                workerMsg.result.id &&
+                workerMsg.result.id !== portBudget
               ) {
-                handleBudgetLoaded(
-                  port,
-                  portBudget,
-                  (workerMsg.result as Record<string, unknown>).id as string,
-                );
+                handleBudgetLoaded(port, portBudget, workerMsg.result.id);
               }
 
-              group.requestToPort.delete(workerMsg.id as string);
-              group.requestNames.delete(workerMsg.id as string);
+              group.requestToPort.delete(workerMsg.id);
+              group.requestNames.delete(workerMsg.id);
             }
           } else if (workerMsg.type === 'connect') {
             if (group.restoreBudgetId) {
@@ -760,37 +769,29 @@ export function createCoordinator({
 
         if (msg.type === '__track-restore') {
           if (group) {
-            group.restoreBudgetId = msg.budgetId as string;
-            group.requestToPort.set(msg.requestId as string, port);
-            group.requestNames.set(msg.requestId as string, 'load-budget');
-            group.requestBudgetIds.set(
-              msg.requestId as string,
-              msg.budgetId as string,
-            );
+            group.restoreBudgetId = msg.budgetId ?? null;
+            group.requestToPort.set(msg.requestId, port);
+            group.requestNames.set(msg.requestId, 'load-budget');
+            if (msg.budgetId) {
+              group.requestBudgetIds.set(msg.requestId, msg.budgetId);
+            }
           }
           return;
         }
 
         // ── Request interception & routing ─────────────────────────
 
-        if (
-          msg.name === 'load-budget' &&
-          msg.args &&
-          (msg.args as Record<string, unknown>).id
-        ) {
-          const budgetId = (msg.args as Record<string, unknown>).id as string;
+        if (msg.name === 'load-budget' && msg.args && msg.args.id) {
+          const budgetId = msg.args.id;
           const existingGroup = budgetGroups.get(budgetId);
 
           // The group's own leader asking again, after a load that did not
           // go through. Its Worker answers, and it stays the leader: added
           // as a follower of itself it would terminate that Worker
           if (existingGroup && port === existingGroup.leaderPort) {
-            existingGroup.requestToPort.set(msg.id as string, port);
-            existingGroup.requestNames.set(
-              msg.id as string,
-              msg.name as string,
-            );
-            existingGroup.requestBudgetIds.set(msg.id as string, budgetId);
+            existingGroup.requestToPort.set(msg.id, port);
+            existingGroup.requestNames.set(msg.id, msg.name);
+            existingGroup.requestBudgetIds.set(msg.id, budgetId);
             existingGroup.leaderPort.postMessage({
               type: '__to-worker',
               msg,
@@ -800,15 +801,12 @@ export function createCoordinator({
 
           if (existingGroup) {
             addFollower(budgetId, port);
-            existingGroup.requestToPort.set(msg.id as string, port);
-            existingGroup.requestNames.set(
-              msg.id as string,
-              msg.name as string,
-            );
-            existingGroup.requestBudgetIds.set(msg.id as string, budgetId);
+            existingGroup.requestToPort.set(msg.id, port);
+            existingGroup.requestNames.set(msg.id, msg.name);
+            existingGroup.requestBudgetIds.set(msg.id, budgetId);
             // The leader may go away before it answers. The tab stays in
             // the group, so the next leader gets the request again
-            sentRequests.set(msg.id as string, {
+            sentRequests.set(msg.id, {
               port,
               msg,
               group: existingGroup,
@@ -838,17 +836,17 @@ export function createCoordinator({
               );
               group.followers.clear();
             }
-            group.requestToPort.set(msg.id as string, port);
-            group.requestNames.set(msg.id as string, msg.name as string);
-            group.requestBudgetIds.set(msg.id as string, budgetId);
+            group.requestToPort.set(msg.id, port);
+            group.requestNames.set(msg.id, msg.name);
+            group.requestBudgetIds.set(msg.id, budgetId);
             group.leaderPort.postMessage({ type: '__to-worker', msg });
           } else {
             electLeader(budgetId, port, null, msg);
             const newGroup = budgetGroups.get(budgetId);
             if (newGroup) {
-              newGroup.requestToPort.set(msg.id as string, port);
-              newGroup.requestNames.set(msg.id as string, msg.name as string);
-              newGroup.requestBudgetIds.set(msg.id as string, budgetId);
+              newGroup.requestToPort.set(msg.id, port);
+              newGroup.requestNames.set(msg.id, msg.name);
+              newGroup.requestBudgetIds.set(msg.id, budgetId);
             }
             logState(`Tab became leader for new budget "${budgetId}"`);
           }
@@ -858,9 +856,8 @@ export function createCoordinator({
         // close-budget: handle leader vs follower
         if (msg.name === 'close-budget' && group) {
           if (port === group.leaderPort) {
-            if (group.followers.size > 0) {
-              const newLeader = group.followers.values().next()
-                .value as CoordinatorPort;
+            const [newLeader] = group.followers;
+            if (newLeader) {
               group.followers.delete(newLeader);
               logger.log(
                 `[SharedWorker] Leader closing budget "${portBudget}" but ${group.followers.size + 1} tab(s) remain — transferring`,
@@ -875,8 +872,8 @@ export function createCoordinator({
               logState(`Leadership transferred for "${portBudget}"`);
               return;
             }
-            group.requestToPort.set(msg.id as string, port);
-            group.requestNames.set(msg.id as string, msg.name as string);
+            group.requestToPort.set(msg.id, port);
+            group.requestNames.set(msg.id, msg.name);
             group.leaderPort.postMessage({ type: '__to-worker', msg });
             return;
           } else {
@@ -891,7 +888,7 @@ export function createCoordinator({
 
         // delete-budget: if another group is running this budget, evict it
         if (msg.name === 'delete-budget' && msg.args) {
-          const targetId = (msg.args as Record<string, unknown>).id as string;
+          const targetId = msg.args.id;
           if (targetId && budgetGroups.has(targetId)) {
             evictGroup(targetId, port);
             logState(`Evicted group for deleted budget "${targetId}"`);
@@ -908,8 +905,8 @@ export function createCoordinator({
             electLeader(tempId, port, null, msg);
             const newGroup = budgetGroups.get(tempId);
             if (newGroup && msg.id) {
-              newGroup.requestToPort.set(msg.id as string, port);
-              newGroup.requestNames.set(msg.id as string, msg.name as string);
+              newGroup.requestToPort.set(msg.id, port);
+              newGroup.requestNames.set(msg.id, msg.name);
             }
             logState(`Tab became leader for budget deletion ("${tempId}")`);
             return;
@@ -929,7 +926,7 @@ export function createCoordinator({
           } else if (
             msg.name === 'create-budget' &&
             msg.args &&
-            (msg.args as Record<string, unknown>).testMode
+            msg.args.testMode
           ) {
             evictGroup('_test-budget', port);
           }
@@ -955,8 +952,8 @@ export function createCoordinator({
             electLeader(tempId, port, null, msg);
             const newGroup = budgetGroups.get(tempId);
             if (newGroup && msg.id) {
-              newGroup.requestToPort.set(msg.id as string, port);
-              newGroup.requestNames.set(msg.id as string, msg.name as string);
+              newGroup.requestToPort.set(msg.id, port);
+              newGroup.requestNames.set(msg.id, msg.name);
             }
             logState(`Tab became leader for budget creation ("${tempId}")`);
             return;
@@ -990,14 +987,11 @@ export function createCoordinator({
               electLeader('__lobby', port, null, msg);
               const lobbyGroup = budgetGroups.get('__lobby');
               if (lobbyGroup) {
-                lobbyGroup.requestToPort.set(msg.id as string, port);
+                lobbyGroup.requestToPort.set(msg.id, port);
                 if (msg.name) {
-                  lobbyGroup.requestNames.set(
-                    msg.id as string,
-                    msg.name as string,
-                  );
+                  lobbyGroup.requestNames.set(msg.id, msg.name);
                 }
-                sentRequests.set(msg.id as string, {
+                sentRequests.set(msg.id, {
                   port,
                   msg,
                   group: lobbyGroup,
@@ -1017,28 +1011,18 @@ export function createCoordinator({
         if (targetGroup) {
           if (msg.id) {
             if (isBackendIndependent) {
-              sentRequests.set(msg.id as string, {
+              sentRequests.set(msg.id, {
                 port,
                 msg,
                 group: targetGroup,
               });
             }
-            targetGroup.requestToPort.set(msg.id as string, port);
+            targetGroup.requestToPort.set(msg.id, port);
             if (msg.name) {
-              targetGroup.requestNames.set(
-                msg.id as string,
-                msg.name as string,
-              );
+              targetGroup.requestNames.set(msg.id, msg.name);
             }
-            if (
-              msg.name === 'load-budget' &&
-              msg.args &&
-              (msg.args as Record<string, unknown>).id
-            ) {
-              targetGroup.requestBudgetIds.set(
-                msg.id as string,
-                (msg.args as Record<string, unknown>).id as string,
-              );
+            if (msg.name === 'load-budget' && msg.args && msg.args.id) {
+              targetGroup.requestBudgetIds.set(msg.id, msg.args.id);
             }
           }
           targetGroup.leaderPort.postMessage({ type: '__to-worker', msg });

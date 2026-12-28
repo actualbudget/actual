@@ -6,7 +6,6 @@ import { SpaceBetween } from '@actual-app/components/space-between';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 type SaveReportDeleteProps = {
   onDelete: () => void;
@@ -23,11 +22,9 @@ export function SaveReportDelete({
     <>
       <View style={{ align: 'center' }}>
         <Text style={{ color: theme.errorText, marginBottom: 5 }}>
-          <Trans>
+          <Trans values={{ name }}>
             Are you sure you want to delete the report named{" '"}
-            <Text style={{ display: 'inline' }}>
-              {{ name } as TransObjectLiteral}
-            </Text>
+            <Text style={{ display: 'inline' }}>{'{{name}}'}</Text>
             '?
           </Trans>
         </Text>

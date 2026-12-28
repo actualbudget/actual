@@ -1011,16 +1011,15 @@ function isAggregateFunction(expr) {
   }
 
   const [name, originalArgExprs] = Object.entries(expr)[0];
-  let argExprs = originalArgExprs;
-  if (!Array.isArray(argExprs)) {
-    argExprs = [argExprs];
-  }
+  const argExprs: unknown[] = Array.isArray(originalArgExprs)
+    ? originalArgExprs
+    : [originalArgExprs];
 
   if (AGGREGATE_FUNCTIONS.indexOf(name) !== -1) {
     return true;
   }
 
-  return !!(argExprs as unknown[]).find(ex => isAggregateFunction(ex));
+  return argExprs.some(ex => isAggregateFunction(ex));
 }
 
 export function isAggregateQuery(queryState) {

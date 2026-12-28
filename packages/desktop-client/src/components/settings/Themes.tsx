@@ -8,7 +8,7 @@ import { Select } from '@actual-app/components/select';
 import { theme as themeStyle } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
-import type { DarkTheme, Theme } from '@actual-app/core/types/prefs';
+import type { Theme } from '@actual-app/core/types/prefs';
 import { css } from '@emotion/css';
 
 import { useGlobalPref } from '#hooks/useGlobalPref';
@@ -154,7 +154,7 @@ export function ThemeSettings() {
       }
       if (!value.startsWith('custom-dark:')) {
         setInstalledDarkThemeJson(serializeInstalledTheme(null));
-        switchDarkTheme(value as DarkTheme);
+        switchDarkTheme(value === 'midnight' ? 'midnight' : 'dark');
       }
     },
     [setInstalledDarkThemeJson, switchDarkTheme],

@@ -72,9 +72,11 @@ export async function init({
   return new Promise((resolve, reject) => {
     initSqlJS({
       locateFile: file => baseURL + file,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- sql.js also takes a Uint8Array
       ...(wasmBinary ? { wasmBinary: wasmBinary as ArrayBuffer } : {}),
     }).then(
       sql => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the package types leave out the parts we added
         SQL = sql as SqlJsModule;
         resolve(undefined);
       },

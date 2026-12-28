@@ -50,7 +50,7 @@ export function updateScheduleConditions(
       // We don't use `updateCond` for amount because we want to
       // overwrite it completely
       {
-        op: (fields.amountOp || 'isapprox') as RuleConditionOp,
+        op: fields.amountOp || 'isapprox',
         field: 'amount',
         value: fields.amount,
       },

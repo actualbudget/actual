@@ -8,9 +8,9 @@ import { ManagePayeesWithData } from './ManagePayeesWithData';
 export function ManagePayeesPage() {
   const location = useLocation();
   const locationState = location.state;
-  const initialSelectedIds =
+  const initialSelectedIds: PayeeEntity['id'][] =
     locationState && 'selectedPayee' in locationState
-      ? [locationState.selectedPayee as PayeeEntity['id']]
+      ? [locationState.selectedPayee]
       : [];
   return <ManagePayeesWithData initialSelectedIds={initialSelectedIds} />;
 }

@@ -229,14 +229,12 @@ async function getDashboardWidgets({
 async function updateDashboard(
   widgets: EverythingButIdOptional<Omit<DashboardWidgetEntity, 'tombstone'>>[],
 ) {
-  const { data: dbWidgets } = await aqlQuery(
+  const { data: dbWidgets }: { data: DashboardWidgetEntity[] } = await aqlQuery(
     q('dashboard')
       .filter({ id: { $oneof: widgets.map(({ id }) => id) } })
       .select('*'),
   );
-  const dbWidgetMap = new Map(
-    (dbWidgets as DashboardWidgetEntity[]).map(widget => [widget.id, widget]),
-  );
+  const dbWidgetMap = new Map(dbWidgets.map(widget => [widget.id, widget]));
 
   await batchMessages(async () => {
     await Promise.all(

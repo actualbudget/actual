@@ -10,7 +10,6 @@ import type { CSSProperties } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { BudgetType } from '@actual-app/core/server/prefs';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
@@ -231,7 +230,9 @@ export function ExpenseCategoryListItem({
   const format = useFormat();
 
   const balanceMenuModalName =
-    `${budgetType as BudgetType}-balance-menu` as const;
+    budgetType === 'tracking'
+      ? 'tracking-balance-menu'
+      : 'envelope-balance-menu';
   const dispatch = useDispatch();
   const { showUndoNotification } = useUndo();
   const {

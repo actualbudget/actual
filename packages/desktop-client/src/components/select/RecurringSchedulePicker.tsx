@@ -25,10 +25,7 @@ import { sendCatch } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { hasShortMonthFallback } from '@actual-app/core/shared/schedules';
 import type { RecurConfig, RecurPattern } from '@actual-app/core/types/models';
-import type {
-  TransObjectLiteral,
-  WithRequired,
-} from '@actual-app/core/types/util';
+import type { WithRequired } from '@actual-app/core/types/util';
 
 import { Modal } from '#components/common/Modal';
 import { Checkbox } from '#components/forms';
@@ -588,7 +585,7 @@ function RecurringScheduleTooltip({
               });
             }}
           />
-          <Trans>
+          <Trans values={{ beforeOrAfter: '' }}>
             <label
               htmlFor="form_skipwe"
               style={{
@@ -613,7 +610,7 @@ function RecurringScheduleTooltip({
               style={{ userSelect: 'none', marginLeft: 5 }}
             >
               {' '}
-              {{ beforeOrAfter: '' } as TransObjectLiteral} weekend
+              {'{{beforeOrAfter}}'} weekend
             </label>
           </Trans>
         </View>

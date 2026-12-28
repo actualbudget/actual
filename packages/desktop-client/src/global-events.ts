@@ -127,6 +127,7 @@ export function handleGlobalEvents(store: AppStore, queryClient: QueryClient) {
           // TODO: drop this cast once the Modal type lives somewhere both
           // loot-core and desktop-client can import (e.g. consolidated under
           // @actual-app/core types).
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
           const openModal = tagged.openModal as Modal;
           const { modalStack } = store.getState().modals;
 

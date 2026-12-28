@@ -145,8 +145,8 @@
     "typescript/only-throw-error": "error",
     "typescript/no-misused-spread": "error",
     "typescript/no-base-to-string": "error",
-    "typescript/no-unsafe-unary-minus": "warn", // TODO: enable this
-    "typescript/no-unsafe-type-assertion": "warn", // TODO: enable this
+    "typescript/no-unsafe-unary-minus": "error",
+    "typescript/no-unsafe-type-assertion": "error",
 
     // Import rules
     "import/consistent-type-specifier-style": "error",
@@ -480,6 +480,21 @@
       }
     },
     {
+      // Tests build partial fixtures on purpose, so they may assert types
+      "files": [
+        "**/*.{test,spec}.{js,ts,jsx,tsx}",
+        "**/*.stories.{ts,tsx}",
+        "**/test-helpers.ts",
+        "**/{tests,__tests__,__mocks__,mocks,fixtures,test-helpers}/**/*",
+        "**/{mocks,setupTests}.{ts,tsx}",
+        "packages/desktop-client/e2e/**/*",
+        "packages/desktop-electron/e2e/**/*"
+      ],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
+      }
+    },
+    {
       "files": ["**/*.test.{js,ts,jsx,tsx}", "packages/docs/**/*"],
       "rules": {
         "actual/no-untranslated-strings": "off",
@@ -578,16 +593,6 @@
       ],
       "rules": {
         "typescript/no-useless-default-assignment": "off"
-      }
-    },
-    // crdt enforces the repo's "TODO: enable this" typescript rules as errors
-    {
-      "files": ["packages/crdt/**/*"],
-      "rules": {
-        "typescript/no-misused-spread": "error",
-        "typescript/no-base-to-string": "error",
-        "typescript/no-unsafe-unary-minus": "error",
-        "typescript/no-unsafe-type-assertion": "error"
       }
     },
     {

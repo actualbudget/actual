@@ -472,6 +472,7 @@ export function createBudgetSpreadsheet(
     const monthResponses = await Promise.all(
       months.map(
         m =>
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the handler types its groups as plain records
           send('api/budget-month', {
             month: m,
           }) as unknown as Promise<BudgetMonthResponse>,
@@ -555,6 +556,7 @@ export function createBudgetSpreadsheet(
       )
       .filter(entry => entry.value !== 0);
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the handler types its groups as plain records
     const nextMonthResponse = (await send('api/budget-month', {
       month: monthUtils.nextMonth(end),
     })) as unknown as BudgetMonthResponse;
@@ -2509,8 +2511,8 @@ function buildTypeConnectivity(
   graph: Map<NodeKey, NodeData>,
   nodesByType: Partial<Record<GraphLayer, [NodeKey, NodeData][]>>,
 ) {
-  const typeHasParent = {} as Record<GraphLayer, boolean>;
-  const typeHasChild = {} as Record<GraphLayer, boolean>;
+  const typeHasParent: Partial<Record<GraphLayer, boolean>> = {};
+  const typeHasChild: Partial<Record<GraphLayer, boolean>> = {};
 
   for (const typeStr in nodesByType) {
     if (!isGraphLayer(typeStr)) continue;

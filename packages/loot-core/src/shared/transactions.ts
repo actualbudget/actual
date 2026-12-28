@@ -4,6 +4,7 @@ import { logger } from '#platform/server/log';
 import type { TransactionEntity } from '#types/models';
 
 import { applyChanges, diffItems, last } from './util';
+import type { Diff } from './util';
 
 export function isTemporaryId(id: string) {
   return id.indexOf('temp') !== -1;
@@ -36,6 +37,7 @@ export function makeChild<T extends GenericTransactionEntity>(
 ) {
   const prefix = parent.id === 'temp' ? 'temp' : '';
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the database uses null for unset fields
   return {
     amount: 0,
     ...data,
@@ -71,6 +73,7 @@ function makeNonChild<T extends GenericTransactionEntity>(
   parent: T,
   data: object,
 ) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the database uses null for unset fields
   return {
     amount: 0,
     ...data,
@@ -87,6 +90,7 @@ function makeTransactionWithChildCategory<T extends GenericTransactionEntity>(
   parent: T,
   data: Partial<TransactionEntity>,
 ) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the database uses null for unset fields
   return {
     ...parent,
     is_parent: false,
@@ -172,13 +176,10 @@ export function ungroupTransaction(split: TransactionEntity | null) {
 
 export function applyTransactionDiff(
   groupedTrans: Parameters<typeof ungroupTransaction>[0],
-  diff: Parameters<typeof applyChanges>[0],
+  diff: Diff<TransactionEntity>,
 ) {
   return groupTransaction(
-    applyChanges(
-      diff,
-      ungroupTransaction(groupedTrans) || [],
-    ) as TransactionEntity[],
+    applyChanges(diff, ungroupTransaction(groupedTrans) || []),
   );
 }
 

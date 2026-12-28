@@ -21,6 +21,7 @@ type ModuleOptions = {
   print?: (...args: unknown[]) => void;
   printErr?: (...args: unknown[]) => void;
 };
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the package types leave out the options
 const initModule = sqlite3InitModule as unknown as (
   options?: ModuleOptions,
 ) => Promise<Sqlite3Static>;
@@ -63,17 +64,19 @@ export function initSqlite3({
   // Only the memory VFS and opfs-sahpool are used. Disabling the others
   // keeps the library from touching SharedArrayBuffer, spawning its async
   // proxy worker, or reading localStorage.
-  (globalThis as { sqlite3ApiConfig?: unknown }).sqlite3ApiConfig = {
-    disable: { vfs: { opfs: true, 'opfs-wl': true, kvvfs: true } },
-    warn: (...args: unknown[]) => {
-      // The oo1 API warns before it throws for a failed statement. Sync
-      // applies messages as insert-then-update, so the constraint failures
-      // are expected and the error is still thrown; log everything else.
-      if (!isStepWarning(args)) {
-        logger.warn(...args);
-      }
+  Object.assign(globalThis, {
+    sqlite3ApiConfig: {
+      disable: { vfs: { opfs: true, 'opfs-wl': true, kvvfs: true } },
+      warn: (...args: unknown[]) => {
+        // The oo1 API warns before it throws for a failed statement. Sync
+        // applies messages as insert-then-update, so the constraint failures
+        // are expected and the error is still thrown; log everything else.
+        if (!isStepWarning(args)) {
+          logger.warn(...args);
+        }
+      },
     },
-  };
+  });
 
   initPromise = initModule({
     locateFile: () => `${baseURL ?? ''}${WASM_FILE_PATH}`,
@@ -101,7 +104,9 @@ export function getSqlite3(): Sqlite3Static {
   return sqlite3;
 }
 
-type ScalarFunction = (...args: (string | null)[]) => unknown;
+type ScalarFunction = (
+  ...args: (string | null)[]
+) => string | number | null | undefined;
 
 function defineFunction(
   db: WasmDatabase,
@@ -113,9 +118,10 @@ function defineFunction(
     arity,
     deterministic: true,
     xFunc: (_context, ...args) => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the functions only take text columns
       const result = fn(...(args as (string | null)[]));
       // SQL NULL is `null`; `undefined` is not a valid result
-      return (result ?? null) as string | number | null;
+      return result ?? null;
     },
   });
 }

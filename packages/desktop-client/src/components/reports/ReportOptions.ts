@@ -77,6 +77,20 @@ const sortByOptions: {
   { description: t('Budget'), key: 'Budget', format: 'budget' as const },
 ];
 
+/** Whether a date range makes sense for an interval, by its key. */
+export function supportsInterval(range: dateRangeProps, interval: string) {
+  switch (interval) {
+    case 'Daily':
+    case 'Weekly':
+    case 'Monthly':
+    case 'Quarterly':
+    case 'Yearly':
+      return range[interval];
+    default:
+      return false;
+  }
+}
+
 export type dateRangeProps = {
   description: string;
   key: string;
@@ -509,3 +523,17 @@ export const groupBySelections = (
   }
   return [groupByList, groupByLabel];
 };
+
+/** The `shared/months` function that turns a date into the interval's key. */
+export function getFromDateName(interval: string) {
+  switch (ReportOptions.intervalMap.get(interval)) {
+    case 'Month':
+      return 'monthFromDate';
+    case 'Quarter':
+      return 'quarterFromDate';
+    case 'Year':
+      return 'yearFromDate';
+    default:
+      return 'dayFromDate';
+  }
+}

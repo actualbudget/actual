@@ -25,13 +25,14 @@ export function RenderTableRow({
 }: RenderTableRowProps) {
   const child = metadata[index];
   const parent =
-    parent_index !== undefined ? metadata[parent_index] : ({} as GroupedEntity);
+    parent_index !== undefined ? metadata[parent_index] : undefined;
 
   const item =
     parent_index === undefined
       ? child
-      : (parent.categories && parent.categories[index]) ||
-        ({} as GroupedEntity);
+      : (parent?.categories?.[index] ??
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- keeps a blank row in place
+        ({} as GroupedEntity));
 
   return (
     <View>

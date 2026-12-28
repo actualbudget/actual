@@ -60,9 +60,7 @@ export async function runHandler<T extends Handlers[keyof Handlers]>(
   }
 
   if (mutatingMethods.has(handler)) {
-    return runMutator(() => handler(args), { undoTag, requestId }) as Promise<
-      ReturnType<T>
-    >;
+    return runMutator(() => handler(args), { undoTag, requestId });
   }
 
   // When closing a file, it clears out all global state for the file. That
@@ -78,7 +76,7 @@ export async function runHandler<T extends Handlers[keyof Handlers]>(
   // Remove on rejection too — a stale promise poisons every later flush.
   const remove = () => runningMethods.delete(promise);
   void promise.then(remove, remove);
-  return promise as Promise<ReturnType<T>>;
+  return promise;
 }
 
 // These are useful for tests. Only use them in tests.
@@ -94,22 +92,22 @@ export function disableGlobalMutations() {
   }
 }
 
-function _runMutator<T extends () => Promise<unknown>>(
-  func: T,
+function _runMutator<T>(
+  func: () => Promise<T>,
   initialContext = {},
-): Promise<Awaited<ReturnType<T>>> {
+): Promise<T> {
   currentContext = initialContext;
   return func().finally(() => {
     currentContext = null;
-  }) as Promise<Awaited<ReturnType<T>>>;
+  });
 }
-// Type cast needed as TS looses types over nested generic returns
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TS loses types over nested generic returns
 const runMutatorSequential = sequential(_runMutator) as typeof _runMutator;
 
-export function runMutator<T extends () => Promise<unknown>>(
-  func: T,
+export function runMutator<T>(
+  func: () => Promise<T>,
   initialContext = {},
-): Promise<Awaited<ReturnType<T>>> {
+): Promise<T> {
   const promise = runMutatorSequential(func, initialContext);
   runningMutators.add(promise);
   const remove = () => runningMutators.delete(promise);

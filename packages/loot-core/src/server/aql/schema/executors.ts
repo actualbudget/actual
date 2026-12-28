@@ -13,6 +13,7 @@ import * as db from '#server/db';
 import { whereIn } from '#server/db/util';
 import { q } from '#shared/query';
 import type { QueryState } from '#shared/query';
+import { toText } from '#shared/to-text';
 import type { CategoryEntity } from '#types/models';
 import { aqlQuery } from '..';
 
@@ -49,7 +50,7 @@ function execTransactions(
 ) {
   const tableOptions = queryState.tableOptions || {};
   const splitType = tableOptions.splits
-    ? (tableOptions.splits as string)
+    ? toText(tableOptions.splits)
     : 'inline';
   if (!isValidSplitsOption(splitType)) {
     throw new Error(`Invalid "splits" option for transactions: "${splitType}"`);
@@ -263,7 +264,7 @@ async function execCategoryGroups(
 ) {
   const tableOptions = queryState.tableOptions || {};
   const categoriesOption = tableOptions.categories
-    ? (tableOptions.categories as string)
+    ? toText(tableOptions.categories)
     : 'all';
   if (!isValidCategoriesOption(categoriesOption)) {
     throw new Error(

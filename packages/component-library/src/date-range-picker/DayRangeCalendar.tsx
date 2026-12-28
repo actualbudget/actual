@@ -169,7 +169,7 @@ export function DayRangeCalendar({
               {({ 'aria-label': ariaLabel, value, onChange, items }) => (
                 <select
                   aria-label={ariaLabel}
-                  value={value as number}
+                  value={Number(value)}
                   onChange={e => onChange(Number(e.target.value))}
                 >
                   {items.map(item => (

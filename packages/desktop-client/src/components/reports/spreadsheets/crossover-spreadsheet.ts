@@ -140,8 +140,8 @@ export function createCrossoverSpreadsheet({
           { amount: { $sum: '$amount' } },
         ]);
 
-      const { data } = await aqlQuery(query);
-      return data as MonthlyAgg[];
+      const { data }: { data: MonthlyAgg[] } = await aqlQuery(query);
+      return data;
     })();
 
     // Compute monthly balances for selected accounts (historical returns)
@@ -173,7 +173,7 @@ export function createCrossoverSpreadsheet({
               { date: { $month: '$date' } },
               { amount: { $sum: '$amount' } },
             ]),
-        ).then(({ data }) => data as MonthlyAgg[]);
+        ).then(({ data }: { data: MonthlyAgg[] }) => data);
 
         // Filter out the first month since we already have its ending balance as starting
         const filteredBalances = balances.filter(b => b.date !== start);

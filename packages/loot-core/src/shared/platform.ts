@@ -1,3 +1,4 @@
+import { isRecord } from './type-guards';
 const isWindows =
   typeof navigator !== 'undefined' &&
   navigator.platform &&
@@ -24,13 +25,15 @@ export const OS: 'windows' | 'mac' | 'linux' | 'unknown' = isWindows
 export const env: 'web' | 'mobile' | 'unknown' = 'web';
 export const isBrowser: boolean = true;
 
+const capacitor: unknown = Reflect.get(globalThis, 'Capacitor');
+
 // True inside the Capacitor (App Store / Play Store) builds. The native shell
 // injects window.Capacitor before any page script runs; on the plain web the
 // global may also exist once @capacitor/core is loaded, but reports false.
 export const isNativeMobileApp: boolean =
-  (
-    globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }
-  ).Capacitor?.isNativePlatform?.() === true;
+  isRecord(capacitor) &&
+  typeof capacitor.isNativePlatform === 'function' &&
+  capacitor.isNativePlatform() === true;
 
 const userAgent = navigator.userAgent;
 

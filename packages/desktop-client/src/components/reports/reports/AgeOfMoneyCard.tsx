@@ -23,8 +23,12 @@ import { useReport } from '#components/reports/useReport';
 // Determine status color based on age
 export function getAgeColor(age: number | null) {
   if (age === null) return theme.reportsNumberNeutral;
-  if (age >= 30) return theme.reportsNumberPositive; // Green - good
-  if (age >= 14) return theme.warningText; // Yellow - getting there
+  if (age >= 30) {
+    return theme.reportsNumberPositive;
+  } // Green - good
+  if (age >= 14) {
+    return theme.warningText;
+  } // Yellow - getting there
   return theme.reportsNumberNegative; // Red - needs work
 }
 

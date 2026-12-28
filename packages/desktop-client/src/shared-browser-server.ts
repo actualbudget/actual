@@ -7,5 +7,4 @@
 import { createCoordinator } from '@actual-app/core/platform/client/browser-server/coordinator';
 
 const coordinator = createCoordinator({ enableConsoleForwarding: true });
-(self as unknown as { onconnect: typeof coordinator.onconnect }).onconnect =
-  coordinator.onconnect;
+Object.assign(self, { onconnect: coordinator.onconnect });

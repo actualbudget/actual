@@ -60,20 +60,17 @@ export function SummaryCard({
     latestTransaction,
   );
 
-  const content = useMemo(
-    () =>
-      (meta?.content
-        ? (() => {
-            try {
-              return JSON.parse(meta.content);
-            } catch (error) {
-              console.error('Failed to parse meta.content:', error);
-              return { type: 'sum' };
-            }
-          })()
-        : { type: 'sum' }) as SummaryContent,
-    [meta],
-  );
+  const content = useMemo((): SummaryContent => {
+    if (!meta?.content) {
+      return { type: 'sum' };
+    }
+    try {
+      return JSON.parse(meta.content);
+    } catch (error) {
+      console.error('Failed to parse meta.content:', error);
+      return { type: 'sum' };
+    }
+  }, [meta]);
 
   const params = useMemo(
     () =>

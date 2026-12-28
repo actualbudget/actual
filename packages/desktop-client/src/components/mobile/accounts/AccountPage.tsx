@@ -4,7 +4,6 @@ import { useParams, useSearchParams } from 'react-router';
 
 import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
-import type { CSSProperties } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
@@ -226,7 +225,7 @@ function AccountHeader({ account }: { readonly account: AccountEntity }) {
           style={{
             fontWeight: 500,
             ...styles.underlinedText,
-            ...(styles.lineClamp(2) as CSSProperties),
+            ...styles.lineClamp(2),
           }}
         >
           {account.closed
@@ -261,7 +260,7 @@ function AllAccountsHeader() {
           style={{
             fontWeight: 500,
             ...styles.underlinedText,
-            ...(styles.lineClamp(2) as CSSProperties),
+            ...styles.lineClamp(2),
           }}
         >
           {t('All Accounts')}
@@ -278,7 +277,7 @@ function NameOnlyHeader({ name }: { readonly name: string }) {
         flexDirection: 'row',
       }}
     >
-      <Text style={{ ...(styles.lineClamp(2) as CSSProperties) }}>{name}</Text>
+      <Text style={{ ...styles.lineClamp(2) }}>{name}</Text>
     </View>
   );
 }

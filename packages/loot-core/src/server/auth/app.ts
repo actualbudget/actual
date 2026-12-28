@@ -379,7 +379,7 @@ async function getOpenIdConfig({ password }: { password: string }) {
       throw new Error('No sync server configured.');
     }
 
-    const res = await post(
+    const res: { openId: OpenIdConfig } | null = await post(
       serverConfig.BASE_SERVER + '/openid/config',
       { password },
       {
@@ -387,11 +387,7 @@ async function getOpenIdConfig({ password }: { password: string }) {
       },
     );
 
-    if (res) {
-      return res as { openId: OpenIdConfig };
-    }
-
-    return null;
+    return res || null;
   } catch (err) {
     if (err instanceof PostError) {
       return {

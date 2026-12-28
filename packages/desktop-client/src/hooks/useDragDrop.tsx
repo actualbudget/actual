@@ -360,7 +360,7 @@ export function useDrop<T extends { id: string }>({
 
       let parsed: T;
       try {
-        parsed = JSON.parse(data) as T;
+        parsed = JSON.parse(data);
       } catch {
         // Ignore malformed payloads
         return;

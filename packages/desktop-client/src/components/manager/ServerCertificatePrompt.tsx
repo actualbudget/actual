@@ -7,7 +7,6 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { radius, spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 const BYTES_PER_ROW = 8;
 
@@ -56,10 +55,10 @@ export function ServerCertificatePrompt({
       </View>
 
       <Text>
-        <Trans>
+        <Trans values={{ host }}>
           This device does not recognize the certificate of{' '}
           <Text style={{ fontWeight: 600, wordBreak: 'break-all' }}>
-            {{ host } as TransObjectLiteral}
+            {'{{host}}'}
           </Text>
           . That is expected for a self-signed certificate.
         </Trans>

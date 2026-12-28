@@ -242,7 +242,9 @@ export function AreaGraph({
   const lastLabel = data.intervalData.length - 1;
 
   const tickFormatter = (tick: number) => {
-    if (!privacyMode) return `${format(tick, 'financial-no-decimals')}`; // Formats the tick values as strings with commas
+    if (!privacyMode) {
+      return `${format(tick, 'financial-no-decimals')}`;
+    } // Formats the tick values as strings with commas
     return '...';
   };
 

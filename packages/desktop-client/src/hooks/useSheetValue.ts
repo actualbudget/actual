@@ -57,6 +57,7 @@ export function useSheetValue<
       const newCastedResult = {
         name: newResult.name,
         // TODO: Spreadsheets, SheetNames, SheetFields, etc must be moved to the loot-core package
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
         value: newResult.value as Spreadsheets[SheetName][FieldName],
       };
 

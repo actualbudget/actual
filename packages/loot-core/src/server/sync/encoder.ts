@@ -28,6 +28,9 @@ function coerceBuffer(value: Uint8Array) {
   return value;
 }
 
+// Its value is still serialized
+type DecodedMessage = Omit<Message, 'value'> & { value: string };
+
 export async function encode(
   groupId: string,
   fileId: string,
@@ -49,6 +52,7 @@ export async function encode(
         dataset: msg.dataset,
         row: msg.row,
         column: msg.column,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- messages to send have their value serialized
         value: msg.value as string,
       }),
     );
@@ -93,12 +97,12 @@ export async function encode(
 
 export async function decode(
   data: Uint8Array,
-): Promise<{ messages: Message[]; merkle: { hash: number } }> {
+): Promise<{ messages: DecodedMessage[]; merkle: { hash: number } }> {
   const { encryptKeyId } = prefs.getPrefs();
 
   const responsePb = fromBinary(SyncResponseSchema, data);
   const merkle = JSON.parse(responsePb.merkle);
-  const messages: Message[] = [];
+  const messages: DecodedMessage[] = [];
 
   for (const envelopePb of responsePb.messages) {
     let msg;

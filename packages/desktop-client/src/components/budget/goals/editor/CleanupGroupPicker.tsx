@@ -50,7 +50,8 @@ export function CleanupGroupPicker({
   useEffect(() => {
     if (!open) return;
     const handleClick = (e: MouseEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) {
+      const target = e.target instanceof Node ? e.target : null;
+      if (!containerRef.current?.contains(target)) {
         setOpen(false);
       }
     };

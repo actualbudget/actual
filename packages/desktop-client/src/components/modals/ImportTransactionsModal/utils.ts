@@ -182,6 +182,7 @@ export function applyFieldMappings(
   result.selected = transaction.selected;
   result.selected_merge = transaction.selected_merge;
   result.tombstone = transaction.tombstone;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the mapping covers every field
   return result as ImportTransaction;
 }
 

@@ -32,12 +32,17 @@ describe('schema-helpers', () => {
   });
 
   test('a basic insert works', () => {
-    const trans = convertForInsert(basicSchema, {}, 'transactions', {
-      id: 't1',
-      account: 'foo',
-      amount: 5,
-      date: '2020-01-01',
-    });
+    const trans = convertForInsert<{ date: number }>(
+      basicSchema,
+      {},
+      'transactions',
+      {
+        id: 't1',
+        account: 'foo',
+        amount: 5,
+        date: '2020-01-01',
+      },
+    );
     expect(trans).toEqual({
       id: 't1',
       account: 'foo',
@@ -243,12 +248,17 @@ describe('schema-helpers', () => {
   });
 
   test('dates on or after 1995-01-01 are accepted', () => {
-    const trans = convertForInsert(basicSchema, {}, 'transactions', {
-      id: 't1',
-      account: 'foo',
-      amount: 5,
-      date: '1995-01-01',
-    });
+    const trans = convertForInsert<{ date: number }>(
+      basicSchema,
+      {},
+      'transactions',
+      {
+        id: 't1',
+        account: 'foo',
+        amount: 5,
+        date: '1995-01-01',
+      },
+    );
     expect(trans.date).toBe(19950101);
   });
 });

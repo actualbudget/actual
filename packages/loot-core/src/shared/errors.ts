@@ -15,14 +15,13 @@ export type UnsafeZipMeta = {
   maxSize?: number;
 };
 
+function isUnsafeZipMeta(meta: object): meta is UnsafeZipMeta {
+  return 'zipReason' in meta && typeof meta.zipReason === 'string';
+}
+
 export function getUnsafeZipMeta(meta?: unknown): UnsafeZipMeta | null {
-  if (
-    meta &&
-    typeof meta === 'object' &&
-    'zipReason' in meta &&
-    typeof meta.zipReason === 'string'
-  ) {
-    return meta as UnsafeZipMeta;
+  if (meta && typeof meta === 'object' && isUnsafeZipMeta(meta)) {
+    return meta;
   }
   return null;
 }

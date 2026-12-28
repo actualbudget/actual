@@ -115,7 +115,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
   } = useTransactions({ query });
 
   const allTransactions = useMemo(
-    () => ungroupTransactions(transactionsGrouped as TransactionEntity[]),
+    () => ungroupTransactions([...transactionsGrouped]),
     [transactionsGrouped],
   );
 
@@ -236,10 +236,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
         : 'center',
     );
   });
-  const mergedRef = useMergedRefs(
-    ref,
-    scrollbarContainer,
-  ) as Ref<HTMLDivElement>;
+  const mergedRef = useMergedRefs<HTMLDivElement>(ref, scrollbarContainer);
 
   const data = useReport('calendar', report.getData);
 
@@ -643,6 +640,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                 overflow: isNarrowWidth ? 'auto' : 'hidden',
               }}
               // TODO: make TableHandleRef conform to HTMLDivEle
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the table puts its element in the ref
               ref={table as unknown as Ref<HTMLDivElement>}
             >
               {!isNarrowWidth ? (

@@ -207,7 +207,7 @@ async function populateFileHierarchy() {
   const { store } = idb.getStore(await idb.openDatabase(), 'files');
   const request = store.getAllKeys();
   const paths = await new Promise<string[]>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result as string[]);
+    request.onsuccess = () => resolve(request.result.map(String));
     request.onerror = () => reject(request.error);
   });
 

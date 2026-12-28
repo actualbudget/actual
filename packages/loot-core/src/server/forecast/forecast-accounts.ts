@@ -188,7 +188,9 @@ export async function getAccounts(
   }
 
   const ids = selectedAccounts.map(account => account.id);
-  const { data: balanceRows } = await aqlQuery(
+  const {
+    data: balanceRows,
+  }: { data: { account: string; balance_current: number }[] } = await aqlQuery(
     q('transactions')
       .filter({
         'account.id': { $oneof: ids },
@@ -200,10 +202,7 @@ export async function getAccounts(
   );
 
   const balanceByAccount = new Map<string, number>();
-  for (const row of balanceRows as {
-    account: string;
-    balance_current: number;
-  }[]) {
+  for (const row of balanceRows) {
     balanceByAccount.set(row.account, row.balance_current ?? 0);
   }
 

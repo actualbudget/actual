@@ -4,6 +4,7 @@ import path from 'node:path';
 import tls from 'node:tls';
 
 import { readCaCertificatesWith } from './certificates';
+import { hasErrorCode } from './error-code';
 
 // Server certificates the user chose to trust although this app does not, as
 // the mobile apps do: each is accepted only for the host and port it was
@@ -161,7 +162,7 @@ export function trustServerCertificate(
     fs.renameSync(temporaryPath, filePath);
   } catch (error) {
     fs.rmSync(temporaryPath, { force: true });
-    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') {
+    if (!hasErrorCode(error, 'EXDEV')) {
       throw error;
     }
     // Sandboxed installs (e.g. the Microsoft Store package) virtualise the

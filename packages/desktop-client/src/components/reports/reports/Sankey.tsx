@@ -49,6 +49,7 @@ import {
   createBaseGraphSpreadsheet,
   GRAPH_LAYER_ORDER,
   GraphLayers,
+  isGraphLayer,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import type {
   Graph,
@@ -722,12 +723,12 @@ function SankeyInner({ widget }: SankeyInnerProps) {
 
   const [layerRange, setLayerRange] = useState<LayerRange>(() =>
     normalizeLayerRange(widget?.meta?.mode ?? 'spent', {
-      from:
-        (widget?.meta?.layerFrom as GraphLayer) ??
-        getDefaultLayerRange(widget?.meta?.mode ?? 'spent').from,
-      to:
-        (widget?.meta?.layerTo as GraphLayer) ??
-        getDefaultLayerRange(widget?.meta?.mode ?? 'spent').to,
+      from: isGraphLayer(widget?.meta?.layerFrom)
+        ? widget.meta.layerFrom
+        : getDefaultLayerRange(widget?.meta?.mode ?? 'spent').from,
+      to: isGraphLayer(widget?.meta?.layerTo)
+        ? widget.meta.layerTo
+        : getDefaultLayerRange(widget?.meta?.mode ?? 'spent').to,
     }),
   );
 

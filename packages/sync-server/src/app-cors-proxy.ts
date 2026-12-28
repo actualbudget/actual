@@ -54,6 +54,7 @@ async function fetchAllowlist() {
     if (!response.ok) {
       throw new Error(`Failed to fetch allowlist: ${response.status}`);
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the plugin store is ours
     const plugins = (await response.json()) as PluginStoreEntry[];
     allowlistedRepos = plugins.map(plugin => plugin.url);
     lastAllowlistFetch = now;

@@ -799,7 +799,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
                                 </div>
                                 <div>
                                   {format(
-                                    payload[0].value as number,
+                                    Number(payload[0].value),
                                     'financial',
                                   )}
                                 </div>

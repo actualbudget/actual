@@ -150,7 +150,7 @@ export async function mergeTransactionsNoTransfer(
         db.updateTransaction({
           id: sub.id,
           parent_id: keep.id,
-        } as TransactionEntity),
+        }),
       ),
     );
     // Mark keep as a parent transaction
@@ -163,7 +163,7 @@ export async function mergeTransactionsNoTransfer(
       cleared: keep.cleared || drop.cleared,
       reconciled: keep.reconciled || drop.reconciled,
       schedule: keep.schedule || drop.schedule,
-    } as unknown as TransactionEntity);
+    });
   } else {
     // Normal merge without subtransactions
     await db.updateTransaction({
@@ -174,7 +174,7 @@ export async function mergeTransactionsNoTransfer(
       cleared: keep.cleared || drop.cleared,
       reconciled: keep.reconciled || drop.reconciled,
       schedule: keep.schedule || drop.schedule,
-    } as TransactionEntity);
+    });
   }
 
   // Delete the dropped transaction using shared deleteTransaction to

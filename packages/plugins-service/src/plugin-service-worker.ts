@@ -45,7 +45,8 @@ self.addEventListener('activate', (_event: ExtendableEvent) => {
 });
 
 self.addEventListener('message', (event: ExtendableMessageEvent) => {
-  if (event.data && (event.data as PluginMessage).type === 'SKIP_WAITING') {
+  const message: PluginMessage | null = event.data;
+  if (message?.type === 'SKIP_WAITING') {
     void self.skipWaiting();
   }
 });

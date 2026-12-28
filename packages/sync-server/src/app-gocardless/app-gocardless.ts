@@ -64,6 +64,7 @@ function sanitizeId<T extends string = string>(id: unknown): T {
     const text = typeof id === 'string' ? id : JSON.stringify(id);
     throw new Error(`Invalid GoCardless identifier: ${text}`);
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the caller names which kind of id it is
   return id as T;
 }
 

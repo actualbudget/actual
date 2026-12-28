@@ -19,7 +19,10 @@ import type {
 const useTransactionDirectionOptions = () => {
   const { t } = useTranslation();
 
-  const transactionDirectionOptions = [
+  const transactionDirectionOptions: {
+    value: TransactionDirection;
+    label: string;
+  }[] = [
     {
       value: 'payment',
       label: t('Payment'),
@@ -86,9 +89,7 @@ export function FieldMapping({
         aria-label={t('Transaction direction')}
         options={transactionDirectionOptions.map(x => [x.value, x.label])}
         value={transactionDirection}
-        onChange={newValue =>
-          setTransactionDirection(newValue as TransactionDirection)
-        }
+        onChange={setTransactionDirection}
         style={{
           width: '25%',
           margin: '1em 0',

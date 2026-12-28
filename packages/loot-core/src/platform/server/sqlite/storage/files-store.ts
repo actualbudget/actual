@@ -44,7 +44,7 @@ export async function putSqliteFileRowIfRev(
     new Promise<boolean>((resolve, reject) => {
       const request = store.get(row.filepath);
       request.onsuccess = () => {
-        const current = request.result as Data | undefined;
+        const current: Data | undefined = request.result;
         if ((current?.rev ?? 0) !== expectedRev) {
           resolve(false);
           return;
@@ -80,7 +80,7 @@ export async function listSqliteFileRows(): Promise<
         resolve(rows);
         return;
       }
-      const { filepath, storage } = cursor.value as Data;
+      const { filepath, storage }: Data = cursor.value;
       if (storage != null) {
         rows.push({ filepath, storage });
       }
@@ -111,7 +111,7 @@ export async function hasMigratedSqliteFiles(
         resolve(false);
         return;
       }
-      const { filepath, storage } = cursor.value as Data;
+      const { filepath, storage }: Data = cursor.value;
       if (
         storage &&
         filepath !== exceptPath &&

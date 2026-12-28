@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import { parseFirstDayOfWeek } from '@actual-app/core/shared/months';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
@@ -208,13 +209,7 @@ function recalculate(
 
     const firstDay = d.startOfMonth(month);
     const beginDay = d.startOfWeek(firstDay, {
-      weekStartsOn:
-        firstDayOfWeekIdx !== undefined &&
-        !Number.isNaN(parseInt(firstDayOfWeekIdx)) &&
-        parseInt(firstDayOfWeekIdx) >= 0 &&
-        parseInt(firstDayOfWeekIdx) <= 6
-          ? (parseInt(firstDayOfWeekIdx) as 0 | 1 | 2 | 3 | 4 | 5 | 6)
-          : 0,
+      weekStartsOn: parseFirstDayOfWeek(firstDayOfWeekIdx),
     });
     let totalDays =
       d.differenceInDays(firstDay, beginDay) + d.getDaysInMonth(firstDay);
@@ -249,7 +244,7 @@ function recalculate(
     }
 
     return {
-      data: daysArray as CalendarDataType[],
+      data: daysArray,
       totalExpense: totalExpenseValue ?? 0,
       totalIncome: totalIncomeValue ?? 0,
     };

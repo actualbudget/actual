@@ -15,7 +15,6 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 import { v4 as uuidv4 } from 'uuid';
 
 import { FinancialText } from '#components/FinancialText';
@@ -410,18 +409,19 @@ export function MonteCarloContributions({
                     }}
                   >
                     <Text size="medium" style={{ color: theme.warningText }}>
-                      <Trans>
+                      <Trans
+                        values={{
+                          amount: format(
+                            sourceStream.annualAmount,
+                            'financial',
+                          ),
+                          stream: getIncomeStreamLabel(sourceIndex),
+                        }}
+                      >
                         {{ stream: getIncomeStreamLabel(sourceIndex) }} pays{' '}
                         <PrivacyFilter>
                           <FinancialText as="span">
-                            {
-                              {
-                                amount: format(
-                                  sourceStream.annualAmount,
-                                  'financial',
-                                ),
-                              } as TransObjectLiteral
-                            }
+                            {'{{amount}}'}
                           </FinancialText>
                         </PrivacyFilter>{' '}
                         a year, so no more than that - less any tax, unless

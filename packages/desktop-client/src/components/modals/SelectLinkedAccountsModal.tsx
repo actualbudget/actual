@@ -234,56 +234,56 @@ export type SelectLinkedAccountsModalProps =
       upgradingAccountId?: string;
     };
 
-export function SelectLinkedAccountsModal({
-  requisitionId,
-  externalAccounts,
-  syncSource,
-  upgradingAccountId,
-}: SelectLinkedAccountsModalProps) {
-  const propsWithSortedExternalAccounts =
-    useMemo<SelectLinkedAccountsModalProps>(() => {
-      const toSort = externalAccounts ? [...externalAccounts] : [];
-      toSort.sort(
-        (a, b) =>
-          getInstitutionName(a)?.localeCompare(getInstitutionName(b)) ||
-          a.name.localeCompare(b.name),
-      );
-      switch (syncSource) {
-        case 'simpleFin':
-          return {
-            syncSource: 'simpleFin',
-            externalAccounts: toSort as SyncServerSimpleFinAccount[],
-            upgradingAccountId,
-          };
-        case 'pluggyai':
-          return {
-            syncSource: 'pluggyai',
-            externalAccounts: toSort as SyncServerPluggyAiAccount[],
-            upgradingAccountId,
-          };
-        case 'akahu':
-          return {
-            syncSource: 'akahu',
-            externalAccounts: toSort as SyncServerAkahuAccount[],
-            upgradingAccountId,
-          };
-        case 'goCardless':
-          return {
-            syncSource: 'goCardless',
-            requisitionId: requisitionId!,
-            externalAccounts: toSort as SyncServerGoCardlessAccount[],
-            upgradingAccountId,
-          };
-        case 'enableBanking':
-          return {
-            syncSource: 'enableBanking',
-            externalAccounts: toSort as SyncServerEnableBankingAccount[],
-            upgradingAccountId,
-          };
-        default:
-          throw new Error(`Unrecognized sync source: ${String(syncSource)}`);
-      }
-    }, [externalAccounts, syncSource, requisitionId, upgradingAccountId]);
+function sortAccounts<
+  T extends SelectLinkedAccountsModalProps['externalAccounts'][number],
+>(accounts: T[] | undefined): T[] {
+  return [...(accounts ?? [])].sort(
+    (a, b) =>
+      getInstitutionName(a)?.localeCompare(getInstitutionName(b)) ||
+      a.name.localeCompare(b.name),
+  );
+}
+
+function withSortedAccounts(
+  props: SelectLinkedAccountsModalProps,
+): SelectLinkedAccountsModalProps {
+  // One case per source, so that each keeps its own account type
+  switch (props.syncSource) {
+    case 'simpleFin':
+      return {
+        ...props,
+        externalAccounts: sortAccounts(props.externalAccounts),
+      };
+    case 'pluggyai':
+      return {
+        ...props,
+        externalAccounts: sortAccounts(props.externalAccounts),
+      };
+    case 'akahu':
+      return {
+        ...props,
+        externalAccounts: sortAccounts(props.externalAccounts),
+      };
+    case 'goCardless':
+      return {
+        ...props,
+        externalAccounts: sortAccounts(props.externalAccounts),
+      };
+    case 'enableBanking':
+      return {
+        ...props,
+        externalAccounts: sortAccounts(props.externalAccounts),
+      };
+    default:
+      throw new Error('Unrecognized sync source');
+  }
+}
+
+export function SelectLinkedAccountsModal(
+  props: SelectLinkedAccountsModalProps,
+) {
+  const { syncSource, upgradingAccountId } = props;
+  const propsWithSortedExternalAccounts = withSortedAccounts(props);
 
   const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();

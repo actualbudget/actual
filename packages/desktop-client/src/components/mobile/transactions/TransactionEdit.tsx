@@ -48,6 +48,7 @@ import {
   ungroupTransactions,
   updateTransaction,
 } from '@actual-app/core/shared/transactions';
+import { typedKeys } from '@actual-app/core/shared/typed-keys';
 import {
   amountToInteger,
   applyFindReplace,
@@ -785,7 +786,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               })
               .select('id'),
           );
-          if ((data as TransactionEntity[]).length > 0) {
+          if (data.length > 0) {
             dispatch(
               pushModal({
                 modal: {
@@ -1143,7 +1144,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               })
               .select('id'),
           );
-          if ((data as TransactionEntity[]).length > 0) {
+          if (data.length > 0) {
             dispatch(
               pushModal({
                 modal: {
@@ -1770,8 +1771,7 @@ function TransactionEditUnconnected({
         const diff = getChangedValues(transactionForRules, afterRules);
 
         if (diff) {
-          Object.keys(diff).forEach(key => {
-            const field = key as keyof TransactionEntity;
+          typedKeys(diff).forEach(field => {
             // Apply rule changes to "empty" fields and append/prepend notes rules
             // (see shouldApplyRuleChange).
             // Or update all fields if the payee changes (assists location-based entry by

@@ -42,8 +42,9 @@ type TransactionCAMT = {
   imported_id?: string;
 };
 
-function findKeys(obj: object, key: string): unknown[] {
-  let result = [];
+// The caller names the type because the parsed XML has none
+function findKeys<T>(obj: object, key: string): T[] {
+  let result: T[] = [];
   for (const i in obj) {
     if (!obj.hasOwnProperty(i)) continue;
     if (i === key) {
@@ -66,8 +67,8 @@ function getPayeeNameFromTxDtls(
 ): string | null {
   if (TxDtls?.RltdPties) {
     const key = isDebit ? TxDtls.RltdPties.Cdtr : TxDtls.RltdPties.Dbtr;
-    const Nm = findKeys(key, 'Nm');
-    return Nm.length > 0 ? (Nm[0] as string) : null;
+    const Nm = findKeys<string>(key, 'Nm');
+    return Nm.length > 0 ? Nm[0] : null;
   }
   return null;
 }
@@ -92,7 +93,7 @@ function signedAmount(amount: number | null, isDebit: boolean): number | null {
 }
 
 function getTxDtlsAmount(TxDtls: TxDtls): number | null {
-  const Amt = findKeys(TxDtls, 'Amt') as Amt[];
+  const Amt = findKeys<Amt>(TxDtls, 'Amt');
   return Amt.length > 0 ? convertToNumberOrNull(Amt[0]._) : null;
 }
 
@@ -135,7 +136,7 @@ export async function xmlCAMT2json(
     content instanceof Uint8Array ? decodeXmlContent(content) : content,
     { explicitArray: false },
   );
-  const entries = findKeys(data, 'Ntry') as Ntry[];
+  const entries = findKeys<Ntry>(data, 'Ntry');
 
   const transactions: TransactionCAMT[] = [];
 
@@ -175,14 +176,15 @@ export async function xmlCAMT2json(
         });
       });
     } else {
-      const TxDtls = batchDetails ? undefined : entry.NtryDtls?.TxDtls;
+      const details = entry.NtryDtls?.TxDtls;
+      const TxDtls = Array.isArray(details) ? undefined : details;
       let payee_name: string | null;
       let notes: string | null;
-      payee_name = getPayeeNameFromTxDtls(TxDtls as TxDtls, isDebit);
+      payee_name = getPayeeNameFromTxDtls(TxDtls, isDebit);
       if (!payee_name && entry.AddtlNtryInf) {
         payee_name = entry.AddtlNtryInf;
       }
-      notes = getNotesFromTxDtls(TxDtls as TxDtls);
+      notes = getNotesFromTxDtls(TxDtls);
       if (!notes && entry.AddtlNtryInf && entry.AddtlNtryInf !== payee_name) {
         notes = entry.AddtlNtryInf;
       }

@@ -313,7 +313,7 @@ async function linkSimpleFinAccount({
   } catch (err) {
     // Record the failure like a regular sync does, so the account shows it
     // and the link dialog offers the link again.
-    await persistBankSyncError(id, err as Error);
+    await persistBankSyncError(id, err);
     throw err;
   }
 
@@ -1464,10 +1464,7 @@ function isBankSyncError(err: unknown): err is BankSyncError {
 /**
  * Converts a sync error into a standardized SyncError response object.
  */
-function handleSyncError(
-  err: Error | PostError | BankSyncError,
-  acct: db.DbAccount,
-): SyncError {
+function handleSyncError(err: unknown, acct: db.DbAccount): SyncError {
   if (isBankSyncError(err)) {
     const syncError = {
       type: 'SyncError',
@@ -1500,13 +1497,11 @@ function handleSyncError(
     accountId: acct.id,
     message:
       'There was an internal error. Please get in touch https://actualbudget.org/contact for support.',
-    internal: err.stack,
+    internal: err instanceof Error ? err.stack : undefined,
   };
 }
 
-function getBankSyncStatusFromError(
-  err: Error | PostError | BankSyncError,
-): BankSyncStatus {
+function getBankSyncStatusFromError(err: unknown): BankSyncStatus {
   if (isBankSyncError(err)) {
     if (
       (err.category === 'ITEM_ERROR' && err.code === 'ITEM_LOGIN_REQUIRED') ||
@@ -1550,10 +1545,7 @@ function getBankSyncStatusFromError(
   return 'failed';
 }
 
-function persistBankSyncError(
-  accountId: AccountEntity['id'],
-  err: Error | PostError | BankSyncError,
-) {
+function persistBankSyncError(accountId: AccountEntity['id'], err: unknown) {
   return db.update('accounts', {
     id: accountId,
     bank_sync_status: getBankSyncStatusFromError(err),
@@ -1615,12 +1607,11 @@ async function accountsBankSync({
         matchedTransactions.push(...syncResponseData.matchedTransactions);
         updatedAccounts.push(...syncResponseData.updatedAccounts);
       } catch (err) {
-        const error = err as Error;
-        await persistBankSyncError(acct.id, error);
-        errors.push(handleSyncError(error, acct));
+        await persistBankSyncError(acct.id, err);
+        errors.push(handleSyncError(err, acct));
         captureException(
           new Error('Failed syncing account "' + acct.name + '."', {
-            cause: error,
+            cause: err,
           }),
         );
       } finally {
@@ -1699,12 +1690,11 @@ async function simpleFinBatchSync({
       const updatedAccounts: AccountEntity['id'][] = [];
 
       if (syncResponse.res?.error_code) {
-        const bankSyncError = {
-          type: 'BankSyncError',
-          reason: 'Failed syncing account "' + account.name + '."',
-          category: syncResponse.res.error_type,
-          code: syncResponse.res.error_code,
-        } as BankSyncError;
+        const bankSyncError = new BankSyncError(
+          'Failed syncing account "' + account.name + '."',
+          syncResponse.res.error_type,
+          syncResponse.res.error_code,
+        );
 
         await persistBankSyncError(account.id, bankSyncError);
         errors.push(handleSyncError(bankSyncError, account));
@@ -1732,12 +1722,11 @@ async function simpleFinBatchSync({
     }
   } catch (err) {
     for (const account of accounts) {
-      const error = err as Error;
-      await persistBankSyncError(account.id, error);
+      await persistBankSyncError(account.id, err);
       retVal.push({
         accountId: account.id,
         res: {
-          errors: [handleSyncError(error, account)],
+          errors: [handleSyncError(err, account)],
           newTransactions: [],
           matchedTransactions: [],
           updatedAccounts: [],

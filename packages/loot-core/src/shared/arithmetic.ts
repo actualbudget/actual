@@ -108,8 +108,8 @@ function parseExponent(state: ParserState): AstNode {
 
 function parseMultiplicative(state: ParserState): AstNode {
   let node = parseExponent(state);
-  while (char(state) === '*' || char(state) === '/') {
-    const op = next(state) as '*' | '/';
+  for (let op = char(state); op === '*' || op === '/'; op = char(state)) {
+    next(state);
     node = { op, left: node, right: parseExponent(state) };
   }
   return node;
@@ -117,8 +117,8 @@ function parseMultiplicative(state: ParserState): AstNode {
 
 function parseAdditive(state: ParserState): AstNode {
   let node = parseMultiplicative(state);
-  while (char(state) === '+' || char(state) === '-') {
-    const op = next(state) as '+' | '-';
+  for (let op = char(state); op === '+' || op === '-'; op = char(state)) {
+    next(state);
     node = { op, left: node, right: parseMultiplicative(state) };
   }
   return node;

@@ -23,6 +23,7 @@ export function TourTooltipButton({
     <Button
       variant={variant}
       {...restProps}
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the button renders an HTML element
       onClick={event => onClick(event as ReactMouseEvent<HTMLElement>)}
       style={style}
     >

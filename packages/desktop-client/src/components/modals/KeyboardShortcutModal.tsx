@@ -442,7 +442,7 @@ export function KeyboardShortcutModal() {
     [t, ctrl, isGoalTemplatesEnabled],
   );
 
-  const { isSearching, isInCategory, currentCategory, itemsToShow } =
+  const { isSearching, isInCategory, currentCategory, shortcutsToShow } =
     useMemo(() => {
       const isSearching = Boolean(searchText);
       const isInCategory = Boolean(selectedCategoryId);
@@ -458,7 +458,7 @@ export function KeyboardShortcutModal() {
           isSearching,
           isInCategory: false,
           currentCategory: null,
-          itemsToShow: allMatches,
+          shortcutsToShow: allMatches,
         };
       }
 
@@ -471,7 +471,7 @@ export function KeyboardShortcutModal() {
           isSearching: false,
           isInCategory: true,
           currentCategory: category || null,
-          itemsToShow: category?.items || [],
+          shortcutsToShow: category?.items || [],
         };
       }
 
@@ -480,7 +480,7 @@ export function KeyboardShortcutModal() {
         isSearching: false,
         isInCategory: false,
         currentCategory: null,
-        itemsToShow: defaultShortcuts,
+        shortcutsToShow: [],
       };
     }, [searchText, selectedCategoryId, defaultShortcuts]);
 
@@ -559,7 +559,7 @@ export function KeyboardShortcutModal() {
                 borderRadius: baseStyles.menuBorderRadius,
               }}
             >
-              {itemsToShow.length === 0 ? (
+              {showingShortcuts && shortcutsToShow.length === 0 ? (
                 <View
                   style={{
                     alignItems: 'center',
@@ -578,7 +578,7 @@ export function KeyboardShortcutModal() {
                   </Text>
                 </View>
               ) : showingShortcuts ? (
-                (itemsToShow as Shortcut[]).map(shortcut => (
+                shortcutsToShow.map(shortcut => (
                   <ShortcutListItem
                     key={shortcut.id}
                     shortcut={shortcut.shortcut}
@@ -589,7 +589,7 @@ export function KeyboardShortcutModal() {
                   />
                 ))
               ) : (
-                (itemsToShow as ShortcutCategories[]).map(category => (
+                defaultShortcuts.map(category => (
                   <ListItem
                     key={category.id}
                     onClick={() => {

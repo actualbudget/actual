@@ -15,7 +15,7 @@ export const transactionQueries = {
           throw new Error('No query provided.');
         }
         const queryWithOffset = query
-          .offset((pageParam as number) * pageSize)
+          .offset(Number(pageParam) * pageSize)
           .limit(pageSize);
 
         const { data }: { data: TransactionEntity[] } =

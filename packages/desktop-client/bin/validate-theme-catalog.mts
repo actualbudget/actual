@@ -2,6 +2,8 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isRecord } from '@actual-app/core/shared/type-guards';
+
 import {
   embedThemeFonts,
   validateThemeCss,
@@ -40,10 +42,10 @@ function readCatalog(): CatalogTheme[] {
 }
 
 function validateCatalogEntry(value: unknown, index: number): CatalogTheme {
-  if (!value || typeof value !== 'object') {
+  if (!isRecord(value)) {
     throw new Error(`Catalog entry #${index} is not an object.`);
   }
-  const e = value as Record<string, unknown>;
+  const e = value;
 
   if (typeof e.name !== 'string' || !e.name.trim()) {
     throw new Error(`Catalog entry #${index} is missing a valid "name".`);

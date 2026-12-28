@@ -3,6 +3,7 @@ import { strFromU8 } from 'fflate';
 import { parseStringPromise, processors } from 'xml2js';
 
 import { safeUnzip } from '#server/util/zip';
+import { isRecord } from '#shared/type-guards';
 
 // Built-in Excel number formats that show a date, including the East Asian
 // locale ones.
@@ -16,7 +17,8 @@ const BUILTIN_DATE_FORMATS = new Set([
 type XmlNode = { [key: string]: unknown };
 
 function children(node: XmlNode | undefined, tag: string): XmlNode[] {
-  return (node?.[tag] as XmlNode[] | undefined) ?? [];
+  const nodes = node?.[tag];
+  return Array.isArray(nodes) ? nodes.filter(isRecord) : [];
 }
 
 function child(node: XmlNode | undefined, tag: string): XmlNode | undefined {
@@ -24,7 +26,8 @@ function child(node: XmlNode | undefined, tag: string): XmlNode | undefined {
 }
 
 function attr(node: XmlNode | undefined, name: string): string | undefined {
-  return (node?.$ as Record<string, string> | undefined)?.[name];
+  const value = isRecord(node?.$) ? node.$[name] : undefined;
+  return typeof value === 'string' ? value : undefined;
 }
 
 // Text of a node, or of all its <t> parts and <r><t> rich text runs.
@@ -90,7 +93,8 @@ export async function xlsx2csv(
       tagNameProcessors: [processors.stripPrefix],
       attrNameProcessors: [processors.stripPrefix],
     });
-    return xml[root] as XmlNode | undefined;
+    const rootNode = xml[root];
+    return isRecord(rootNode) ? rootNode : undefined;
   };
 
   const workbook = await read('xl/workbook.xml', 'workbook');

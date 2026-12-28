@@ -144,6 +144,7 @@ export function useTransactions({
   const calculateRunningBalancesOptionFn = getCalculateRunningBalancesFn(
     calculateRunningBalances,
   );
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the option is typed by its table
   const splitsOption = query?.state.tableOptions
     ?.splits as TransactionSplitsOption;
 

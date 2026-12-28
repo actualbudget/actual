@@ -43,7 +43,9 @@ export function useRefEventListener<
 
     const listener: EventListener = e =>
       callbackRef.current.call(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `ref` holds this type
         target as ElementType,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `event` names this type
         e as HTMLElementEventMap[EventType],
       );
     target.addEventListener(event, listener);

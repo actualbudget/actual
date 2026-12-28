@@ -9,6 +9,14 @@ import type { SyncedPrefs } from '#types/prefs';
 type DateLike = string | Date;
 type Day = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
+const WEEK_DAYS: readonly Day[] = [0, 1, 2, 3, 4, 5, 6];
+
+export function parseFirstDayOfWeek(
+  firstDayOfWeekIdx: SyncedPrefs['firstDayOfWeekIdx'],
+): Day {
+  return WEEK_DAYS[parseInt(firstDayOfWeekIdx || '0')] ?? 0;
+}
+
 export function _parse(value: DateLike): Date {
   if (typeof value === 'string') {
     // Dates are hard. We just want to deal with months in the format
@@ -113,7 +121,7 @@ export function weekFromDate(
   date: DateLike,
   firstDayOfWeekIdx: SyncedPrefs['firstDayOfWeekIdx'],
 ): string {
-  const converted = parseInt(firstDayOfWeekIdx || '0') as Day;
+  const converted = parseFirstDayOfWeek(firstDayOfWeekIdx);
   return d.format(
     _parse(d.startOfWeek(_parse(date), { weekStartsOn: converted })),
     'yyyy-MM-dd',
@@ -146,7 +154,7 @@ export function currentWeek(
   if (global.IS_TESTING || Platform.isPlaywright) {
     return global.currentWeek || '2017-01-01';
   } else {
-    const converted = parseInt(firstDayOfWeekIdx || '0') as Day;
+    const converted = parseFirstDayOfWeek(firstDayOfWeekIdx);
     return d.format(
       _parse(d.startOfWeek(new Date(), { weekStartsOn: converted })),
       'yyyy-MM-dd',
@@ -433,7 +441,7 @@ export function getWeekEnd(
   date: DateLike,
   firstDayOfWeekIdx?: SyncedPrefs['firstDayOfWeekIdx'],
 ): string {
-  const converted = parseInt(firstDayOfWeekIdx || '0') as Day;
+  const converted = parseFirstDayOfWeek(firstDayOfWeekIdx);
   return d.format(
     _parse(d.endOfWeek(_parse(date), { weekStartsOn: converted })),
     'yyyy-MM-dd',

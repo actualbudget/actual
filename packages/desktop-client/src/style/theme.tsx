@@ -31,10 +31,10 @@ export const themeOptions = Object.entries(themes).map(
   ([key, { name }]) => [key, name] as [Theme, string],
 );
 
-export const darkThemeOptions = Object.entries({
-  dark: themes.dark,
-  midnight: themes.midnight,
-}).map(([key, { name }]) => [key, name] as [DarkTheme, string]);
+export const darkThemeOptions: [DarkTheme, string][] = [
+  ['dark', themes.dark.name],
+  ['midnight', themes.midnight.name],
+];
 
 export function useTheme() {
   const [theme = 'auto', setThemePref] = useGlobalPref('theme');

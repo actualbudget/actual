@@ -87,7 +87,7 @@ export function useTransactionBatchActions() {
         .select('*')
         .options({ splits: 'grouped' }),
     );
-    const transactions = ungroupTransactions(data as TransactionEntity[]);
+    const transactions = ungroupTransactions(data);
 
     const onChange = async (
       name: keyof TransactionEntity,
@@ -293,7 +293,7 @@ export function useTransactionBatchActions() {
           .options({ splits: 'grouped' }),
       );
 
-      const transactions = data as TransactionEntity[];
+      const transactions: TransactionEntity[] = data;
 
       const changes = {
         added: transactions.reduce(
@@ -339,9 +339,7 @@ export function useTransactionBatchActions() {
                     .select('*')
                     .options({ splits: 'grouped' }),
                 );
-                let transactions = ungroupTransactions(
-                  data as TransactionEntity[],
-                );
+                let transactions = ungroupTransactions(data);
 
                 const idSet = new Set(ids);
                 const changes: Diff<TransactionEntity> = {
@@ -460,7 +458,7 @@ export function useTransactionBatchActions() {
         .select('*')
         .options({ splits: 'grouped' }),
     );
-    const transactions = ungroupTransactions(data as TransactionEntity[]);
+    const transactions = ungroupTransactions(data);
 
     if (transactions.length > 0) {
       dispatch(
@@ -480,13 +478,14 @@ export function useTransactionBatchActions() {
     }
 
     // check paired transfer transactions
-    const { data: selectedData } = await aqlQuery(
-      q('transactions')
-        .filter({ id: { $oneof: ids } })
-        .select(['transfer_id']),
-    );
+    const { data: selectedData }: { data: TransactionEntity[] } =
+      await aqlQuery(
+        q('transactions')
+          .filter({ id: { $oneof: ids } })
+          .select(['transfer_id']),
+      );
 
-    const transferIds = (selectedData as TransactionEntity[])
+    const transferIds = selectedData
       .map(t => t.transfer_id)
       .filter((id): id is string => id != null);
 
@@ -497,7 +496,7 @@ export function useTransactionBatchActions() {
           .select('*'),
       );
 
-      if ((reconciledTransfers as TransactionEntity[]).length > 0) {
+      if (reconciledTransfers.length > 0) {
         dispatch(
           pushModal({
             modal: {

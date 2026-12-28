@@ -50,9 +50,8 @@ export function registerRulesCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const rule = readJsonInput(cmdOpts) as Parameters<
-            typeof api.createRule
-          >[0];
+          const rule =
+            readJsonInput<Parameters<typeof api.createRule>[0]>(cmdOpts);
           const id = await api.createRule(rule);
           printOutput({ id }, opts.format);
         },
@@ -70,9 +69,8 @@ export function registerRulesCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const rule = readJsonInput(cmdOpts) as Parameters<
-            typeof api.updateRule
-          >[0];
+          const rule =
+            readJsonInput<Parameters<typeof api.updateRule>[0]>(cmdOpts);
           await api.updateRule(rule);
           printOutput({ success: true }, opts.format);
         },

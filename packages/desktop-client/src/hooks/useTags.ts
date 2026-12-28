@@ -22,13 +22,16 @@ export function filterTags<T extends TagEntity>(
   tags: T[],
   filterStr: string,
 ): T[] {
-  return new Fzf(tags as TagEntity[], {
-    selector: tag => tag.tag,
-    limit: 100,
-    tiebreakers: [byLengthAsc, byStartAsc],
-  })
-    .find(filterStr.replace(/^#/, ''))
-    .map(item => item.item as T);
+  return (
+    new Fzf(tags as TagEntity[], {
+      selector: tag => tag.tag,
+      limit: 100,
+      tiebreakers: [byLengthAsc, byStartAsc],
+    })
+      .find(filterStr.replace(/^#/, ''))
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the items come from `tags`
+      .map(item => item.item as T)
+  );
 }
 
 export function useFilteredTags(

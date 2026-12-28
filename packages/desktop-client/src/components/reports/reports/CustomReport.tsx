@@ -20,7 +20,6 @@ import type {
   TransactionEntity,
 } from '@actual-app/core/types/models';
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { Warning } from '#components/alerts';
 import { AppliedFilters } from '#components/filters/AppliedFilters';
@@ -41,10 +40,11 @@ import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { ReportLegend } from '#components/reports/ReportLegend';
 import {
   defaultReport,
+  getFromDateName,
   getIntervalFormat,
   ReportOptions,
+  supportsInterval,
 } from '#components/reports/ReportOptions';
-import type { dateRangeProps } from '#components/reports/ReportOptions';
 import { ReportSidebar } from '#components/reports/ReportSidebar';
 import { ReportSummary } from '#components/reports/ReportSummary';
 import { ReportTopbar } from '#components/reports/ReportTopbar';
@@ -303,7 +303,7 @@ function CustomReportInner({
   const dateRangeLine =
     interval === 'Daily'
       ? 0
-      : ReportOptions.dateRange.filter(f => f[interval as keyof dateRangeProps])
+      : ReportOptions.dateRange.filter(f => supportsInterval(f, interval))
           .length - 3;
 
   const intervals =
@@ -319,7 +319,8 @@ function CustomReportInner({
   const [report, setReport] = useState(loadReport);
   const [savedStatus, setSavedStatus] = useState<SavedStatus>(
     'savedStatus' in session
-      ? (session.savedStatus as SavedStatus)
+      ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the session only stores our own value
+        (session.savedStatus as SavedStatus)
       : initialReport
         ? 'saved'
         : 'new',
@@ -348,14 +349,7 @@ function CustomReportInner({
     interval: CustomReportEntity['interval'],
   ) => {
     const fromDate =
-      interval === 'Weekly'
-        ? 'dayFromDate'
-        : (((ReportOptions.intervalMap.get(interval) || 'Day').toLowerCase() +
-            'FromDate') as
-            | 'dayFromDate'
-            | 'monthFromDate'
-            | 'quarterFromDate'
-            | 'yearFromDate');
+      interval === 'Weekly' ? 'dayFromDate' : getFromDateName(interval);
 
     const earliestInterval =
       interval === 'Weekly'
@@ -867,19 +861,17 @@ function CustomReportInner({
         ) : (
           <PageHeader
             title={
-              <Trans>
+              <Trans
+                values={{
+                  name:
+                    report.name?.length > 0 ? report.name : t('Unsaved report'),
+                }}
+              >
                 <Text>
                   <Trans>Custom Report:</Trans>
                 </Text>{' '}
                 <Text style={{ marginLeft: 5, color: theme.pageTextPositive }}>
-                  {
-                    {
-                      name:
-                        report.name?.length > 0
-                          ? report.name
-                          : t('Unsaved report'),
-                    } as TransObjectLiteral
-                  }
+                  {'{{name}}'}
                 </Text>
               </Trans>
             }

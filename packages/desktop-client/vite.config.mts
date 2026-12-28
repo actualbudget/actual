@@ -48,6 +48,7 @@ const addWatchers = (): Plugin => ({
 
 const injectPlugin = (options?: Parameters<typeof inject>[0]): Plugin => {
   // Rollup plugins are currently slightly API-incompatible with Rolldown plugins, but not in a way that prevents them from working here.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
   return inject(options) as unknown as Plugin;
 };
 
@@ -232,7 +233,9 @@ const lootCoreBackend = (): Plugin => ({
         path.resolve(buildStatsDir, 'loot-core-stats.json'),
       );
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) {
+        throw err;
+      }
     }
   },
 });

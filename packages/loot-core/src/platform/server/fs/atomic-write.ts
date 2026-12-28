@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { logger } from '#platform/server/log';
 import { retry as promiseRetry } from '#shared/retry';
+import { hasErrorCode } from '#shared/type-guards';
 
 let tempFileCounter = 0;
 
@@ -12,7 +13,7 @@ async function resolveTarget(filepath: string): Promise<string> {
   try {
     return await fs.promises.realpath(filepath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (!hasErrorCode(err, 'ENOENT')) {
       throw err;
     }
   }

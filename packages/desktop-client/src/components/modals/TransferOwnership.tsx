@@ -9,8 +9,6 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
-import type { Budget } from '@actual-app/core/types/budget';
-import type { RemoteFile, SyncedLocalFile } from '@actual-app/core/types/file';
 import type { Handlers } from '@actual-app/core/types/handlers';
 
 import { closeAndLoadBudget } from '#budgetfiles/budgetfilesSlice';
@@ -21,6 +19,7 @@ import { popModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
+import { isCloudFile } from '#util/cloud-files';
 import { getUserAccessErrors } from '#util/error';
 
 type TransferOwnershipProps = Extract<
@@ -38,9 +37,7 @@ export function TransferOwnership({
   const [availableUsers, setAvailableUsers] = useState<[string, string][]>([]);
   const [cloudFileId] = useMetadataPref('cloudFileId');
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
-  const remoteFiles = allFiles.filter(
-    f => f.state === 'remote' || f.state === 'synced' || f.state === 'detached',
-  ) as (SyncedLocalFile | RemoteFile)[];
+  const remoteFiles = allFiles.filter(isCloudFile);
   const currentFile = remoteFiles.find(f => f.cloudFileId === cloudFileId);
   const dispatch = useDispatch();
   const [isTransferring, setIsTransferring] = useState(false);
@@ -189,9 +186,12 @@ export function TransferOwnership({
                 setIsTransferring(true);
                 try {
                   await onSave();
-                  await dispatch(
-                    closeAndLoadBudget({ fileId: (currentFile as Budget).id }),
-                  );
+                  // The open budget is on this device, so it has an id
+                  if (currentFile && 'id' in currentFile) {
+                    await dispatch(
+                      closeAndLoadBudget({ fileId: currentFile.id }),
+                    );
+                  }
                   close();
                 } catch {
                   dispatch(

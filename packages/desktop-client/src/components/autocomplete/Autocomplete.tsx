@@ -580,10 +580,7 @@ function SingleAutocomplete<T extends AutocompleteItem>({
                           } else if (!strict) {
                             // Handle it ourselves
                             e.stopPropagation();
-                            onSelect(
-                              value,
-                              (e.target as HTMLInputElement).value,
-                            );
+                            onSelect(value, e.currentTarget.value);
                             return onSelectAfter();
                           } else {
                             // No highlighted item, still allow the table to save the item

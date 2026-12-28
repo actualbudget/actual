@@ -168,7 +168,7 @@ function StackedTooltip({
           </thead>
           <tbody>
             {sortedPayload.map(entry => {
-              const accountId = entry.dataKey as string;
+              const accountId = String(entry.dataKey);
               const accountName =
                 accounts.find(a => a.id === accountId)?.name || accountId;
               const value = Number(entry.value);

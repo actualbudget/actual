@@ -209,11 +209,15 @@ export async function run(sql, params?: sqlite.SqlParam[]) {
 }
 
 export async function select(table, id) {
-  const rows = runQuery('SELECT * FROM ' + table + ' WHERE id = ?', [id], true);
   // TODO: In the next phase, we will make this function generic
   // and pass the type of the return type to `runQuery`.
   // oxlint-disable-next-line typescript/no-explicit-any
-  return rows[0] as any;
+  const rows = runQuery<any>(
+    'SELECT * FROM ' + table + ' WHERE id = ?',
+    [id],
+    true,
+  );
+  return rows[0];
 }
 
 export async function update(table, params) {
@@ -290,12 +294,10 @@ export async function deleteAll(table: string) {
 
 export async function selectWithSchema(table, sql, params) {
   const rows = runQuery(sql, params, true);
-  const convertedRows = rows
-    .map(row => convertFromSelect(schema, schemaConfig, table, row))
-    .filter(Boolean);
-  // TODO: Make convertFromSelect generic so we don't need this cast
-  // oxlint-disable-next-line typescript/no-explicit-any
-  return convertedRows as any[];
+  return rows.map(row =>
+    // oxlint-disable-next-line typescript/no-explicit-any
+    convertFromSelect<any>(schema, schemaConfig, table, row),
+  );
 }
 
 export async function selectFirstWithSchema(table, sql, params) {

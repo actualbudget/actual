@@ -66,10 +66,10 @@ export function SelectedBalance({
 }: SelectedBalanceProps) {
   const { t } = useTranslation();
 
-  const name = `selected-balance-${[...selectedItems].join('-')}`;
+  const selectedIds = [...selectedItems].join('-');
 
   const rows = useSheetValue<'balance', `selected-transactions-${string}`>({
-    name: name as `selected-transactions-${string}`,
+    name: `selected-transactions-${selectedIds}`,
     query: q('transactions')
       .filter({
         id: { $oneof: [...selectedItems] },
@@ -81,7 +81,7 @@ export function SelectedBalance({
 
   const finalIds = [...selectedItems].filter(id => !ids.has(id));
   let balance = useSheetValue<'balance', `selected-balance-${string}`>({
-    name: (name + '-sum') as `selected-balance-${string}`,
+    name: `selected-balance-${selectedIds}-sum`,
     query: q('transactions')
       .filter({ id: { $oneof: finalIds } })
       .options({ splits: 'all' })
@@ -155,15 +155,14 @@ function MoreBalances({ balanceQuery }: MoreBalancesProps) {
   const { t } = useTranslation();
 
   const cleared = useSheetValue<'balance', `balance-query-${string}-cleared`>({
-    name: (balanceQuery.name + '-cleared') as `balance-query-${string}-cleared`,
+    name: `${balanceQuery.name}-cleared`,
     query: balanceQuery.query.filter({ cleared: true }),
   });
   const uncleared = useSheetValue<
     'balance',
     `balance-query-${string}-uncleared`
   >({
-    name: (balanceQuery.name +
-      '-uncleared') as `balance-query-${string}-uncleared`,
+    name: `${balanceQuery.name}-uncleared`,
     query: balanceQuery.query.filter({ cleared: false }),
   });
 

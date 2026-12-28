@@ -83,7 +83,7 @@ function formatTable(data: unknown): string {
   const table = new Table({ head: keys });
 
   for (const row of data) {
-    const r = row as Record<string, unknown>;
+    const r: Record<string, unknown> = row;
     table.push(keys.map(k => formatCellValue(k, r[k])));
   }
 
@@ -111,7 +111,7 @@ function formatCsv(data: unknown): string {
   }
   const header = keys.map(k => formatCsvCell('', k)).join(',');
   const rows = data.map(row => {
-    const r = row as Record<string, unknown>;
+    const r: Record<string, unknown> = row;
     return keys.map(k => formatCsvCell(k, r[k])).join(',');
   });
 

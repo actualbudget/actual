@@ -72,11 +72,11 @@ const isEuaExpiredError = (error: unknown): boolean => {
   }
 
   const data: unknown = error.response.data;
-  if (typeof data !== 'object' || data === null) {
+  if (typeof data !== 'object' || data === null || !('summary' in data)) {
     return false;
   }
 
-  const { summary } = data as Record<string, unknown>;
+  const { summary } = data;
   return (
     typeof summary === 'string' && /end user agreement.*expired/i.test(summary)
   );
@@ -488,6 +488,7 @@ export const goCardlessService = {
     const truthyMetadata = Object.fromEntries(
       Object.entries(metadata).filter(([, v]) => v),
     );
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the bank's answer is not checked
     return {
       ...accountDetails,
       ...truthyMetadata,

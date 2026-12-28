@@ -28,7 +28,7 @@ export function ContextMenu() {
     if (
       isOpen &&
       popoverRef.current &&
-      !popoverRef.current.contains(e.target as Node)
+      !(e.target instanceof Node && popoverRef.current.contains(e.target))
     ) {
       handleOpenChange(false);
     }

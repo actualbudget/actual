@@ -2,7 +2,6 @@ import { Trans } from 'react-i18next';
 
 import { amountToInteger } from '@actual-app/core/shared/util';
 import type { GoalTemplate } from '@actual-app/core/types/models/templates';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { FinancialText } from '#components/FinancialText';
 import { useFormat } from '#hooks/useFormat';
@@ -18,9 +17,8 @@ export function LongTermGoalAutomationReadOnly({
   const amount = format(amountToInteger(template.amount), 'financial');
 
   return (
-    <Trans>
-      Long-term goal of{' '}
-      <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText>
+    <Trans values={{ amount }}>
+      Long-term goal of <FinancialText>{'{{amount}}'}</FinancialText>
     </Trans>
   );
 }

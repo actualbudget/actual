@@ -48,9 +48,8 @@ export function registerTransactionsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const transactions = readJsonInput(cmdOpts) as Parameters<
-            typeof api.addTransactions
-          >[1];
+          const transactions =
+            readJsonInput<Parameters<typeof api.addTransactions>[1]>(cmdOpts);
           const result = await api.addTransactions(
             cmdOpts.account,
             transactions,
@@ -80,9 +79,10 @@ export function registerTransactionsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const transactions = readJsonInput(cmdOpts) as Parameters<
-            typeof api.importTransactions
-          >[1];
+          const transactions =
+            readJsonInput<Parameters<typeof api.importTransactions>[1]>(
+              cmdOpts,
+            );
           const result = await api.importTransactions(
             cmdOpts.account,
             transactions,
@@ -107,9 +107,8 @@ export function registerTransactionsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const fields = readJsonInput(cmdOpts) as Parameters<
-            typeof api.updateTransaction
-          >[1];
+          const fields =
+            readJsonInput<Parameters<typeof api.updateTransaction>[1]>(cmdOpts);
           await api.updateTransaction(id, fields);
           printOutput({ success: true, id }, opts.format);
         },

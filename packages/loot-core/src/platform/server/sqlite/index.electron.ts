@@ -35,6 +35,7 @@ export {
 // Callers hold the opaque handles from `./types`; the native module is the
 // only place that knows they are better-sqlite3 objects
 function asNative(db: Database): SQL.Database {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- opaque handle, see `./types`
   return db as unknown as SQL.Database;
 }
 
@@ -128,7 +129,8 @@ export function runQuery(
     stmt =
       typeof sql === 'string'
         ? asNative(db).prepare(sql)
-        : (sql as unknown as SQL.Statement);
+        : // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- opaque handle, see `./types`
+          (sql as unknown as SQL.Statement);
   } catch (e) {
     logger.log('error', sql);
     throw e;

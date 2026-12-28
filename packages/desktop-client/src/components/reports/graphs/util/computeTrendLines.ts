@@ -18,6 +18,7 @@ export function computeTrendLines(
   const denom = n * sumSquares(n) - sumX ** 2;
   if (denom === 0) return [];
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the legend names the numeric columns
   const rows = intervalData as unknown as readonly Record<
     string,
     number | undefined

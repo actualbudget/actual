@@ -8,26 +8,14 @@ import type * as T from './index-types';
 import { safePost } from './shared';
 import type { Message } from './shared';
 
-function getGlobalObject() {
-  const obj =
-    typeof window !== 'undefined'
-      ? window
-      : typeof self !== 'undefined'
-        ? self
-        : null;
-  if (!obj) {
-    throw new Error('Cannot get global object');
-  }
-  return obj as unknown as typeof globalThis & {
-    __globalServerChannel: Window | null;
-  };
-}
-
-getGlobalObject().__globalServerChannel = null;
+let globalServerChannel: Window | null = null;
 
 export const init: T.Init = function (serverChn, handlers) {
-  const serverChannel = serverChn as Window;
-  getGlobalObject().__globalServerChannel = serverChannel;
+  if (typeof serverChn === 'number') {
+    throw new Error('Cannot listen on a port number in the browser');
+  }
+  const serverChannel = serverChn;
+  globalServerChannel = serverChannel;
 
   function post(msg: Message) {
     safePost(m => serverChannel.postMessage(m), msg);
@@ -123,9 +111,9 @@ export const init: T.Init = function (serverChn, handlers) {
 };
 
 export const send: T.Send = function (name, args) {
-  const { __globalServerChannel } = getGlobalObject();
-  if (__globalServerChannel) {
-    safePost(msg => __globalServerChannel.postMessage(msg), {
+  const channel = globalServerChannel;
+  if (channel) {
+    safePost(msg => channel.postMessage(msg), {
       type: 'push',
       name,
       args,

@@ -1057,7 +1057,10 @@ async function _fullSync(
   );
 
   const batches = splitIntoSyncBatches(messages);
-  const serverMessages = new Map<string, Message>();
+  const serverMessages = new Map<
+    string,
+    Awaited<ReturnType<typeof encoder.decode>>['messages'][number]
+  >();
   let serverMerkle;
 
   for (const [i, batch] of batches.entries()) {
@@ -1107,7 +1110,7 @@ async function _fullSync(
     receivedMessages = await receiveMessages(
       res.messages.map(msg => ({
         ...msg,
-        value: deserializeValueSafe(msg.value as string),
+        value: deserializeValueSafe(msg.value),
       })),
     );
   }

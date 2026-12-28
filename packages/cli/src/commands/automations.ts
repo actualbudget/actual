@@ -38,9 +38,10 @@ export function registerAutomationsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const input = readJsonInput(cmdOpts) as Parameters<
-            typeof api.setCategoryAutomations
-          >[1];
+          const input =
+            readJsonInput<Parameters<typeof api.setCategoryAutomations>[1]>(
+              cmdOpts,
+            );
           await api.setCategoryAutomations(categoryId, input);
           printOutput({ success: true, id: categoryId }, opts.format);
         },
@@ -76,9 +77,10 @@ export function registerAutomationsCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const input = readJsonInput(cmdOpts) as Parameters<
-            typeof api.setCategoryAutomationCleanup
-          >[1];
+          const input =
+            readJsonInput<
+              Parameters<typeof api.setCategoryAutomationCleanup>[1]
+            >(cmdOpts);
           await api.setCategoryAutomationCleanup(categoryId, input);
           printOutput({ success: true, id: categoryId }, opts.format);
         },

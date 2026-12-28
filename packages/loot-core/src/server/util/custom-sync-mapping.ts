@@ -17,9 +17,9 @@ export const mappingsFromString = (str: string): Mappings => {
       throw new Error('Invalid mapping format');
     }
     return new Map(
-      Object.entries(parsed).map(([key, value]) => [
+      Object.entries<Record<string, string>>(parsed).map(([key, value]) => [
         key,
-        new Map(Object.entries(value as object)),
+        new Map(Object.entries(value)),
       ]),
     );
   } catch (e) {

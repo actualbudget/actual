@@ -199,13 +199,12 @@ export class Rule {
     const result = execActions(this.actions, {
       ...object,
     });
-    const changes = Object.keys(result).reduce((prev, cur) => {
+    return Object.keys(result).reduce<Partial<T>>((prev, cur) => {
       if (result[cur] !== object[cur]) {
         prev[cur] = result[cur];
       }
       return prev;
-    }, {} as T);
-    return changes;
+    }, {});
   }
 
   exec(object) {

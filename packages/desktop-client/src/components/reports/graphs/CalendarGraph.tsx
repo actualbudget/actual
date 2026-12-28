@@ -7,6 +7,7 @@ import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
+import { parseFirstDayOfWeek } from '@actual-app/core/shared/months';
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import {
   addDays,
@@ -45,13 +46,7 @@ export function CalendarGraph({
   const format = useFormat();
 
   const startingDate = startOfWeek(start, {
-    weekStartsOn:
-      firstDayOfWeekIdx !== undefined &&
-      !Number.isNaN(parseInt(firstDayOfWeekIdx)) &&
-      parseInt(firstDayOfWeekIdx) >= 0 &&
-      parseInt(firstDayOfWeekIdx) <= 6
-        ? (parseInt(firstDayOfWeekIdx) as 0 | 1 | 2 | 3 | 4 | 5 | 6)
-        : 0,
+    weekStartsOn: parseFirstDayOfWeek(firstDayOfWeekIdx),
   });
   const [fontSize, setFontSize] = useState(14);
 

@@ -967,12 +967,13 @@ async function _loadBudget(id: Budget['id']): Promise<{
   }
 
   // This is a bit leaky, but we need to set the initial budget type
-  const { value: budgetType = 'envelope' } =
+  const { value: budgetType } =
     (await db.first<Pick<db.DbPreference, 'value'>>(
       'SELECT value from preferences WHERE id = ?',
       ['budgetType'],
     )) ?? {};
-  sheet.get().meta().budgetType = budgetType as prefs.BudgetType;
+  sheet.get().meta().budgetType =
+    budgetType === 'tracking' ? 'tracking' : 'envelope';
   await budget.createAllBudgets();
 
   // Load all the in-memory state

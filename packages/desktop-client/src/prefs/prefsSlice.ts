@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import { typedKeys } from '@actual-app/core/shared/typed-keys';
 import {
   parseNumberFormat,
   setNumberFormat,
@@ -136,10 +137,10 @@ export const saveSyncedPrefs = createAppAsyncThunk(
   `${sliceName}/saveSyncedPrefs`,
   async ({ prefs }: SaveSyncedPrefsPayload, { dispatch }) => {
     await Promise.all(
-      Object.entries(prefs).map(([prefName, value]) =>
+      typedKeys(prefs).map(prefName =>
         send('preferences/save', {
-          id: prefName as keyof SyncedPrefs,
-          value,
+          id: prefName,
+          value: prefs[prefName],
         }),
       ),
     );

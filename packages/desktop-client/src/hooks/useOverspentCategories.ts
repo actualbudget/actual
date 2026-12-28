@@ -105,7 +105,7 @@ export function useOverspentCategories({
     const unbindList: (() => void)[] = [];
     for (const [categoryId, balanceBinding] of categoryBalanceBindings) {
       const unbind = spreadsheet.bind(sheetName, balanceBinding, result => {
-        const balance = result.value as number;
+        const balance = Number(result.value);
         if (balance < 0) {
           setOverspendingByCategory(prev => ({
             ...prev,

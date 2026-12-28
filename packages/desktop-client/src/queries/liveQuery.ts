@@ -209,8 +209,10 @@ export class LiveQuery<TResponse = unknown> {
         // For calculate queries, data is a raw value, not an array
         // Convert it to an array format to maintain consistency
         if (this._query.state.calculation) {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the query decides the type of its data
           this.data = [data as TResponse];
         } else {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the query decides the type of its data
           this.data = data as Data<TResponse>;
         }
 

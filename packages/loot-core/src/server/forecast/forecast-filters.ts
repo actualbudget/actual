@@ -1,6 +1,7 @@
 import { aqlQuery } from '#server/aql';
 import { conditionsToAQL } from '#server/transactions/transaction-rules';
 import { q, unescapeAqlString } from '#shared/query';
+import { isRecord } from '#shared/type-guards';
 import { unicodeLike } from '#shared/unicodeLike';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
 
@@ -104,21 +105,13 @@ function getValueByPath(
   path: string,
 ): unknown {
   return path.split('.').reduce<unknown>((current, key) => {
-    if (current == null || typeof current !== 'object') {
-      return undefined;
-    }
-
-    return (current as Record<string, unknown>)[key];
+    return isRecord(current) ? current[key] : undefined;
   }, object);
 }
 
 function normalizeComparisonValue(value: unknown) {
-  if (
-    value != null &&
-    typeof value === 'object' &&
-    'id' in (value as Record<string, unknown>)
-  ) {
-    return (value as Record<string, unknown>).id;
+  if (isRecord(value) && 'id' in value) {
+    return value.id;
   }
 
   return value;
@@ -165,15 +158,14 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
     return clause.every(item => evaluateClause(actualValue, item));
   }
 
-  if (clause == null || typeof clause !== 'object') {
+  if (!isRecord(clause)) {
     return equalComparableFilterValues(actualValue, literalFilterValue(clause));
   }
 
-  const typedClause = clause as Record<string, unknown>;
-  const transform = typedClause.$transform;
+  const transform = clause.$transform;
   const transformedActualValue = applyTransform(actualValue, transform);
 
-  return Object.entries(typedClause)
+  return Object.entries(clause)
     .filter(([key]) => key !== '$transform')
     .every(([operator, rawExpectedValue]) => {
       const expectedValue = literalFilterValue(rawExpectedValue);
@@ -291,18 +283,14 @@ export function matchesAQLFilter(
   if ('$and' in filter) {
     const clauses = filter.$and;
     return Array.isArray(clauses)
-      ? clauses.every(clause =>
-          matchesAQLFilter(object, clause as Record<string, unknown>),
-        )
+      ? clauses.every(clause => matchesAQLFilter(object, clause))
       : false;
   }
 
   if ('$or' in filter) {
     const clauses = filter.$or;
     return Array.isArray(clauses)
-      ? clauses.some(clause =>
-          matchesAQLFilter(object, clause as Record<string, unknown>),
-        )
+      ? clauses.some(clause => matchesAQLFilter(object, clause))
       : false;
   }
 
@@ -346,7 +334,10 @@ export async function enrichForecastFilterObjects(
     ...new Set(transactions.flatMap(tx => (tx.category ? [tx.category] : []))),
   ];
 
-  const [{ data: payees }, { data: categories }] = await Promise.all([
+  const [{ data: payees }, { data: categories }]: [
+    { data: PayeeForFiltering[] },
+    { data: { id: string; name: string; group: string | null }[] },
+  ] = await Promise.all([
     payeeIds.length > 0
       ? aqlQuery(
           q('payees')
@@ -365,13 +356,11 @@ export async function enrichForecastFilterObjects(
 
   const categoryGroupIds = [
     ...new Set(
-      (categories as { group: string | null }[]).flatMap(category =>
-        category.group ? [category.group] : [],
-      ),
+      categories.flatMap(category => (category.group ? [category.group] : [])),
     ),
   ];
 
-  const { data: categoryGroups } =
+  const { data: categoryGroups }: { data: CategoryGroupForFiltering[] } =
     categoryGroupIds.length > 0
       ? await aqlQuery(
           q('category_groups')
@@ -380,28 +369,21 @@ export async function enrichForecastFilterObjects(
         )
       : { data: [] };
 
-  const payeesById = new Map(
-    (payees as PayeeForFiltering[]).map(payee => [payee.id, payee]),
-  );
+  const payeesById = new Map(payees.map(payee => [payee.id, payee]));
   const categoryGroupsById = new Map(
-    (categoryGroups as CategoryGroupForFiltering[]).map(group => [
-      group.id,
-      group,
-    ]),
+    categoryGroups.map(group => [group.id, group]),
   );
   const categoriesById = new Map(
-    (categories as { id: string; name: string; group: string | null }[]).map(
-      category => [
-        category.id,
-        {
-          id: category.id,
-          name: category.name,
-          group: category.group
-            ? (categoryGroupsById.get(category.group) ?? null)
-            : null,
-        } satisfies CategoryForFiltering,
-      ],
-    ),
+    categories.map(category => [
+      category.id,
+      {
+        id: category.id,
+        name: category.name,
+        group: category.group
+          ? (categoryGroupsById.get(category.group) ?? null)
+          : null,
+      } satisfies CategoryForFiltering,
+    ]),
   );
 
   return new Map(

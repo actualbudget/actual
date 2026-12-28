@@ -28,21 +28,19 @@ export function ThemeSelector({ style }: ThemeSelectorProps) {
   const { isNarrowWidth } = useResponsive();
   const { t } = useTranslation();
 
-  const themeIcons = {
+  const themeIcons: Record<string, typeof SvgSun> = {
     light: SvgSun,
     dark: SvgMoonStars,
     auto: SvgSystem,
     midnight: SvgMoonStars,
-  } as const;
-
-  type ThemeIconKey = keyof typeof themeIcons;
+  };
 
   function onMenuSelect(newTheme: Theme) {
     setMenuOpen(false);
     switchTheme(newTheme);
   }
 
-  const Icon = themeIcons[theme as ThemeIconKey] || SvgSun;
+  const Icon = themeIcons[theme] || SvgSun;
 
   if (isNarrowWidth) {
     return null;

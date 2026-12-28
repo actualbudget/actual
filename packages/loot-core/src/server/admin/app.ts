@@ -46,7 +46,7 @@ async function getUsers() {
 
     if (res) {
       try {
-        const list = JSON.parse(res) as UserEntity[];
+        const list: UserEntity[] = JSON.parse(res);
         return list;
       } catch (err) {
         return { error: 'Failed to parse response: ' + err.message };
@@ -97,7 +97,7 @@ async function addUser(
         'X-ACTUAL-TOKEN': userToken,
       });
 
-      return res as UserEntity;
+      return res;
     } catch (err) {
       return { error: err.reason };
     }
@@ -117,7 +117,7 @@ async function updateUser(
         'X-ACTUAL-TOKEN': userToken,
       });
 
-      return res as UserEntity;
+      return res;
     } catch (err) {
       return { error: err.reason };
     }
@@ -194,7 +194,7 @@ async function accessGetAvailableUsers(
 
     if (res) {
       try {
-        return JSON.parse(res) as UserAvailable[];
+        return JSON.parse(res);
       } catch (err) {
         return { error: 'Failed to parse response: ' + err.message };
       }
@@ -234,7 +234,8 @@ async function ownerCreated() {
   const res = await get(getServer().BASE_SERVER + '/admin/owner-created/');
 
   if (res) {
-    return JSON.parse(res) as boolean;
+    const isCreated: boolean = JSON.parse(res);
+    return isCreated;
   }
 
   return null;

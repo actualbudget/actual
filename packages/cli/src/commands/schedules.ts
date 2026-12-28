@@ -35,9 +35,8 @@ export function registerSchedulesCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const schedule = readJsonInput(cmdOpts) as Parameters<
-            typeof api.createSchedule
-          >[0];
+          const schedule =
+            readJsonInput<Parameters<typeof api.createSchedule>[0]>(cmdOpts);
           const id = await api.createSchedule(schedule);
           printOutput({ id }, opts.format);
         },
@@ -56,9 +55,8 @@ export function registerSchedulesCommand(program: Command) {
       await withConnection(
         opts,
         async () => {
-          const fields = readJsonInput(cmdOpts) as Parameters<
-            typeof api.updateSchedule
-          >[1];
+          const fields =
+            readJsonInput<Parameters<typeof api.updateSchedule>[1]>(cmdOpts);
           await api.updateSchedule(id, fields, cmdOpts.resetNextDate);
           printOutput({ success: true, id }, opts.format);
         },

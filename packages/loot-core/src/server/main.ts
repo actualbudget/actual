@@ -50,6 +50,7 @@ import { redo, undo } from './undo';
 
 // need to work around the type system here because the object
 // is /currently/ empty but we promise to fill it in later
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filled in below
 export let handlers = {} as unknown as Handlers;
 
 handlers['undo'] = mutator(async function () {

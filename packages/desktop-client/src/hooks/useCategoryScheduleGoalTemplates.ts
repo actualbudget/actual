@@ -10,12 +10,6 @@ import { useCachedSchedules } from './useCachedSchedules';
 import { useFeatureFlag } from './useFeatureFlag';
 import type { ScheduleStatusLabels } from './useSchedules';
 
-type ScheduleGoalDefinition = {
-  type: 'schedule';
-  name?: ScheduleEntity['name'];
-  scheduleId?: ScheduleEntity['id'];
-};
-
 type UseCategoryScheduleGoalTemplatesProps = {
   category?: CategoryEntity | undefined;
 };
@@ -59,7 +53,7 @@ export function useCategoryScheduleGoalTemplates({
 
     const scheduleGoalDefinitions = goalDefinitions.filter(
       g => g.type === 'schedule',
-    ) as ScheduleGoalDefinition[];
+    );
 
     if (!scheduleGoalDefinitions.length) {
       return {

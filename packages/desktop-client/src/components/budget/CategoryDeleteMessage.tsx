@@ -4,7 +4,6 @@ import type {
   CategoryEntity,
   CategoryGroupEntity,
 } from '@actual-app/core/types/models';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 type CategoryDeleteMessageProps = {
   category?: CategoryEntity;
@@ -18,17 +17,14 @@ export function CategoryDeleteMessage({
   return (
     <>
       {group ? (
-        <Trans>
-          Categories in the group{' '}
-          <strong>{{ group: group.name } as TransObjectLiteral}</strong> are
-          used by existing transactions or have a budgeted amount in at least
-          one month.
+        <Trans values={{ group: group.name }}>
+          Categories in the group <strong>{'{{group}}'}</strong> are used by
+          existing transactions or have a budgeted amount in at least one month.
         </Trans>
       ) : (
-        <Trans>
-          <strong>{{ category: category?.name } as TransObjectLiteral}</strong>{' '}
-          is used by existing transactions or has a budgeted amount in at least
-          one month.
+        <Trans values={{ category: category?.name }}>
+          <strong>{'{{category}}'}</strong> is used by existing transactions or
+          has a budgeted amount in at least one month.
         </Trans>
       )}{' '}
       <Trans>

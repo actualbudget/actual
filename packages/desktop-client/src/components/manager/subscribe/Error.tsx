@@ -22,7 +22,7 @@ function getErrorMessage(reason: string | undefined) {
 export function Error() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { error } = (location.state || {}) as { error?: string };
+  const { error }: { error?: string } = location.state || {};
 
   function onTryAgain() {
     if (error === 'network-failure' && canReloadFromServer()) {

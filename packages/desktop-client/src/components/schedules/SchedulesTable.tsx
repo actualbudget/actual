@@ -64,6 +64,12 @@ type SchedulesTableProps = {
 type CompletedScheduleItem = { id: 'show-completed' };
 type SchedulesTableItem = ScheduleEntity | CompletedScheduleItem;
 
+function isCompletedScheduleItem(
+  item: SchedulesTableItem,
+): item is CompletedScheduleItem {
+  return item.id === 'show-completed';
+}
+
 export type ScheduleItemAction =
   | 'post-transaction'
   | 'post-transaction-today'
@@ -79,7 +85,7 @@ export function ScheduleAmountCell({
   op,
 }: {
   amount: ScheduleEntity['_amount'];
-  op: ScheduleEntity['_amountOp'];
+  op: string;
 }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -279,7 +285,7 @@ function ScheduleRow({
                   const rect = buttonRef.current?.getBoundingClientRect();
                   const clientX = rect ? rect.left : 0;
                   const clientY = rect ? rect.bottom : 0;
-                  (rowRef.current as HTMLElement).dispatchEvent(
+                  rowRef.current.dispatchEvent(
                     new MouseEvent('contextmenu', {
                       bubbles: true,
                       clientX,
@@ -394,7 +400,7 @@ export function SchedulesTable({
   const items = getTableItems(sortedSchedules, allowCompleted, showCompleted);
 
   function renderItem({ item }: { item: SchedulesTableItem }) {
-    if (item.id === 'show-completed') {
+    if (isCompletedScheduleItem(item)) {
       return (
         <Row
           height={ROW_HEIGHT}
@@ -421,7 +427,7 @@ export function SchedulesTable({
     }
     return (
       <ScheduleRow
-        schedule={item as ScheduleEntity}
+        schedule={item}
         {...{ statuses, dateFormat, onSelect, onAction, minimal }}
       />
     );
@@ -462,7 +468,7 @@ export function SchedulesTable({
         rowHeight={ROW_HEIGHT}
         backgroundColor="transparent"
         style={{ flex: 1, backgroundColor: 'transparent', ...style }}
-        items={items as ScheduleEntity[]}
+        items={[...items]}
         renderItem={renderItem}
         renderEmpty={filter ? t('No matching schedules') : t('No schedules')}
       />

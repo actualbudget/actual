@@ -39,7 +39,6 @@ import * as Platform from '@actual-app/core/shared/platform';
 import type {
   File,
   LocalFile,
-  RemoteFile,
   SyncableLocalFile,
   SyncedLocalFile,
 } from '@actual-app/core/types/file';
@@ -60,6 +59,7 @@ import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { getUserData } from '#users/usersSlice';
+import { isCloudFile } from '#util/cloud-files';
 
 function getFileDescription(file: File, t: (key: string) => string) {
   if (file.state === 'unknown') {
@@ -727,9 +727,7 @@ function UserAccessForFile({ fileId, currentUserId }: UserAccessForFileProps) {
   const { t } = useTranslation();
 
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
-  const remoteFiles = allFiles.filter(
-    f => f.state === 'remote' || f.state === 'synced' || f.state === 'detached',
-  ) as (SyncedLocalFile | RemoteFile)[];
+  const remoteFiles = allFiles.filter(isCloudFile);
   const currentFile = remoteFiles.find(f => f.cloudFileId === fileId);
   const multiuserEnabled = useMultiuserEnabled();
 

@@ -1,6 +1,8 @@
 // @ts-strict-ignore
 import type { FieldValueTypes, RuleConditionOp } from '#types/models';
 
+import { typedKeys } from './typed-keys';
+
 // For now, this info is duplicated from the backend. Figure out how
 // to share it later.
 const TYPE_INFO = {
@@ -95,10 +97,7 @@ const FIELD_INFO = {
 const fieldInfo: FieldInfoConstraint = FIELD_INFO;
 
 export const FIELD_TYPES = new Map<keyof FieldValueTypes, string>(
-  Object.entries(FIELD_INFO).map(([field, info]) => [
-    field as unknown as keyof FieldValueTypes,
-    info.type,
-  ]),
+  typedKeys(FIELD_INFO).map(field => [field, FIELD_INFO[field].type]),
 );
 
 export function isValidOp(field: keyof FieldValueTypes, op: RuleConditionOp) {

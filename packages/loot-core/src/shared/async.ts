@@ -46,7 +46,7 @@ export function sequential<T extends AnyFunction>(
     );
   }
 
-  return ((...args: Parameters<T>) => {
+  return (...args: Parameters<T>) => {
     if (!sequenceState.running) {
       return new Promise<Awaited<ReturnType<T>>>((resolve, reject) => {
         return run(args, resolve, reject);
@@ -56,7 +56,7 @@ export function sequential<T extends AnyFunction>(
         sequenceState.queue.push({ resolve, reject, args });
       });
     }
-  }) as T;
+  };
 }
 
 export function once<T extends AnyFunction>(

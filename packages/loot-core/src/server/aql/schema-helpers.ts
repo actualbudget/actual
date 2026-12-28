@@ -148,7 +148,13 @@ export function conform(
   );
 }
 
-export function convertForInsert(schema, schemaConfig, table, rawObj) {
+/** The caller names the type of the table's row, as in `convertFromSelect`. */
+export function convertForInsert<T = object>(
+  schema,
+  schemaConfig,
+  table,
+  rawObj,
+): T {
   const obj = { ...rawObj };
 
   const tableSchema = schema[table];
@@ -181,10 +187,16 @@ export function convertForInsert(schema, schemaConfig, table, rawObj) {
   // We use `skipNull` to remove any null values. There's no need to
   // set those when inserting, that will be the default and it reduces
   // the amount of messages generated to sync
-  return conform(schema, schemaConfig, table, obj, { skipNull: true });
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked against the schema
+  return conform(schema, schemaConfig, table, obj, { skipNull: true }) as T;
 }
 
-export function convertForUpdate(schema, schemaConfig, table, rawObj) {
+export function convertForUpdate<T = object>(
+  schema,
+  schemaConfig,
+  table,
+  rawObj,
+): T {
   const obj = { ...rawObj };
 
   const tableSchema = schema[table];
@@ -192,17 +204,25 @@ export function convertForUpdate(schema, schemaConfig, table, rawObj) {
     throw new Error(`Error updating: table "${table}" does not exist`);
   }
 
-  return conform(schema, schemaConfig, table, obj);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked against the schema
+  return conform(schema, schemaConfig, table, obj) as T;
 }
 
-export function convertFromSelect(schema, schemaConfig, table, obj) {
+/** The caller names the type that the schema gives the table's rows. */
+export function convertFromSelect<T = object>(
+  schema,
+  schemaConfig,
+  table,
+  obj,
+): T {
   const tableSchema = schema[table];
   if (tableSchema == null) {
     throw new Error(`Table "${table}" does not exist`);
   }
 
   const fields = Object.keys(tableSchema);
-  const result = {};
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the loop fills in every field
+  const result = {} as T;
   for (let i = 0; i < fields.length; i++) {
     const fieldName = fields[i];
     const fieldDesc = tableSchema[fieldName];

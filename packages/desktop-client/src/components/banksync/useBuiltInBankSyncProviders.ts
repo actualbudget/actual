@@ -433,16 +433,17 @@ export function useBuiltInBankSyncProviders({
         throw new Error(results.reason || results.error);
       }
 
-      const externalAccounts: SyncServerSimpleFinAccount[] = (
-        (results.accounts ?? []) as SimpleFinAccount[]
-      ).map(oldAccount => ({
-        account_id: oldAccount.id,
-        name: oldAccount.name,
-        institution: oldAccount.org.name,
-        orgDomain: oldAccount.org.domain,
-        orgId: oldAccount.org.id,
-        balance: oldAccount.balance,
-      }));
+      const accounts: SimpleFinAccount[] = results.accounts ?? [];
+      const externalAccounts: SyncServerSimpleFinAccount[] = accounts.map(
+        oldAccount => ({
+          account_id: oldAccount.id,
+          name: oldAccount.name,
+          institution: oldAccount.org.name,
+          orgDomain: oldAccount.org.domain,
+          orgId: oldAccount.org.id,
+          balance: oldAccount.balance,
+        }),
+      );
 
       dispatch(
         pushModal({
@@ -523,22 +524,21 @@ export function useBuiltInBankSyncProviders({
         throw new Error(results.error);
       }
 
-      const externalAccounts = (results.accounts as PluggyAiAccount[]).map(
-        oldAccount => ({
-          account_id: oldAccount.id,
-          name: `${oldAccount.name.trim()} - ${
-            oldAccount.type === 'BANK' ? oldAccount.taxNumber : oldAccount.owner
-          }`,
-          institution: oldAccount.name,
-          orgDomain: null,
-          orgId: oldAccount.id,
-          balance:
-            oldAccount.type === 'BANK'
-              ? oldAccount.bankData.automaticallyInvestedBalance +
-                oldAccount.bankData.closingBalance
-              : oldAccount.balance,
-        }),
-      );
+      const accounts: PluggyAiAccount[] = results.accounts;
+      const externalAccounts = accounts.map(oldAccount => ({
+        account_id: oldAccount.id,
+        name: `${oldAccount.name.trim()} - ${
+          oldAccount.type === 'BANK' ? oldAccount.taxNumber : oldAccount.owner
+        }`,
+        institution: oldAccount.name,
+        orgDomain: null,
+        orgId: oldAccount.id,
+        balance:
+          oldAccount.type === 'BANK'
+            ? oldAccount.bankData.automaticallyInvestedBalance +
+              oldAccount.bankData.closingBalance
+            : oldAccount.balance,
+      }));
 
       dispatch(
         pushModal({

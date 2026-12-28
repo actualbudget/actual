@@ -12,8 +12,6 @@ import { theme } from '@actual-app/components/theme';
 import { Tooltip } from '@actual-app/components/tooltip';
 import { View } from '@actual-app/components/view';
 import { listen } from '@actual-app/core/platform/client/connection';
-import type { RemoteFile, SyncedLocalFile } from '@actual-app/core/types/file';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { useAuth } from '#auth/AuthProvider';
 import { Permissions } from '#auth/types';
@@ -22,6 +20,7 @@ import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch, useSelector } from '#redux';
 import { getUserData, signOut } from '#users/usersSlice';
+import { isCloudFile } from '#util/cloud-files';
 
 import { PrivacyFilter } from './PrivacyFilter';
 import { useMultiuserEnabled, useServerURL } from './ServerContext';
@@ -46,9 +45,7 @@ export function LoggedInUser({ hideIfNoServer, style }: LoggedInUserProps) {
   const { hasPermission } = useAuth();
   const multiuserEnabled = useMultiuserEnabled();
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
-  const remoteFiles = allFiles.filter(
-    f => f.state === 'remote' || f.state === 'synced' || f.state === 'detached',
-  ) as (SyncedLocalFile | RemoteFile)[];
+  const remoteFiles = allFiles.filter(isCloudFile);
   const currentFile = remoteFiles.find(f => f.cloudFileId === cloudFileId);
   const hasSyncedPrefs = useSelector(state => state.prefs.synced);
 
@@ -243,11 +240,8 @@ export function LoggedInUser({ hideIfNoServer, style }: LoggedInUserProps) {
         !hasSyncedPrefs && (
           <small>
             (
-            <Trans>
-              logged in as:{' '}
-              <span>
-                {{ userName: userData?.displayName } as TransObjectLiteral}
-              </span>
+            <Trans values={{ userName: userData?.displayName }}>
+              logged in as: <span>{'{{userName}}'}</span>
             </Trans>
             )
           </small>
@@ -259,12 +253,10 @@ export function LoggedInUser({ hideIfNoServer, style }: LoggedInUserProps) {
         hasSyncedPrefs && (
           <small>
             (
-            <Trans>
+            <Trans values={{ userName: userData?.displayName }}>
               logged in as:{' '}
               <span>
-                <PrivacyFilter>
-                  {{ userName: userData?.displayName } as TransObjectLiteral}
-                </PrivacyFilter>
+                <PrivacyFilter>{'{{userName}}'}</PrivacyFilter>
               </span>
             </Trans>
             )

@@ -68,6 +68,7 @@ self.fetch = function patchedFetch(
 } as typeof fetch;
 
 // Worker-local handler, not part of the shared Handlers type.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a name the shared Handlers type leaves out
 (handlers as Record<string, (args?: unknown) => Promise<unknown>>)[
   'api-browser/init'
 ] = async function (args?: unknown) {

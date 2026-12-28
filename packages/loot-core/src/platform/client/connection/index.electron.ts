@@ -155,6 +155,7 @@ export const sendCatch: T.SendCatch = function (name, args) {
 };
 
 export const listen: T.Listen = function (name, cb) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the event name ties the payload to the callback
   const listener = cb as T.PushListener;
   let listens = listeners.get(name);
   if (!listens) {

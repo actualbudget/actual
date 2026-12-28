@@ -448,11 +448,12 @@ function IntervalSelector({
       >
         <Menu
           onMenuSelect={item => {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the menu only offers these
             onChange(item as 'Daily' | 'Weekly' | 'Monthly' | 'Yearly');
             setIsOpen(false);
           }}
           items={ReportOptions.interval.map(({ key, description }) => ({
-            name: key as 'Daily' | 'Weekly' | 'Monthly' | 'Yearly',
+            name: key,
             text: description,
           }))}
         />
@@ -501,6 +502,7 @@ function ModeSelector({
       >
         <Menu
           onMenuSelect={item => {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the menu only offers these
             onChange(item as 'trend' | 'stacked');
             setIsOpen(false);
           }}

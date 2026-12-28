@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import type { Dispatch, Ref, SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Block } from '@actual-app/components/block';
@@ -384,10 +384,10 @@ function CalendarCardInner({
 
   const monthNameResizeRef = useResizeObserver(debouncedResizeCallback);
 
-  const mergedRef = useMergedRefs(
+  const mergedRef = useMergedRefs<HTMLDivElement>(
     monthNameContainerRef,
     monthNameResizeRef,
-  ) as Ref<HTMLDivElement>;
+  );
 
   const navigate = useNavigate();
 

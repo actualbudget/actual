@@ -71,6 +71,7 @@ export const accountModel = {
       update,
     );
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `requiredFields` checked what the table needs
     return account as DbAccount;
   },
 };
@@ -105,25 +106,24 @@ export const categoryModel = {
     );
 
     const { sort_order: _sort_order, ...rest } = category;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `requiredFields` checked what the table needs
     return { ...rest } as DbCategory;
   },
   toDb(
     category: CategoryEntity,
     { update }: { update?: boolean } = {},
   ): DbCategory {
-    return (
-      update
-        ? convertForUpdate(schema, schemaConfig, 'categories', category)
-        : convertForInsert(schema, schemaConfig, 'categories', category)
-    ) as DbCategory;
+    return update
+      ? convertForUpdate(schema, schemaConfig, 'categories', category)
+      : convertForInsert(schema, schemaConfig, 'categories', category);
   },
   fromDb(category: DbCategory): CategoryEntity {
-    return convertFromSelect(
+    return convertFromSelect<CategoryEntity>(
       schema,
       schemaConfig,
       'categories',
       category,
-    ) as CategoryEntity;
+    );
   },
 };
 
@@ -140,27 +140,21 @@ export const categoryGroupModel = {
     );
 
     const { sort_order: _sort_order, ...rest } = categoryGroup;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `requiredFields` checked what the table needs
     return { ...rest } as DbCategoryGroup;
   },
   toDb(
     categoryGroup: CategoryGroupEntity,
     { update }: { update?: boolean } = {},
   ): DbCategoryGroup {
-    return (
-      update
-        ? convertForUpdate(
-            schema,
-            schemaConfig,
-            'category_groups',
-            categoryGroup,
-          )
-        : convertForInsert(
-            schema,
-            schemaConfig,
-            'category_groups',
-            categoryGroup,
-          )
-    ) as DbCategoryGroup;
+    return update
+      ? convertForUpdate(schema, schemaConfig, 'category_groups', categoryGroup)
+      : convertForInsert(
+          schema,
+          schemaConfig,
+          'category_groups',
+          categoryGroup,
+        );
   },
   fromDb(
     categoryGroup: DbCategoryGroup & {
@@ -168,12 +162,12 @@ export const categoryGroupModel = {
     },
   ): CategoryGroupEntity {
     const { categories, ...rest } = categoryGroup;
-    const categoryGroupEntity = convertFromSelect(
+    const categoryGroupEntity = convertFromSelect<CategoryGroupEntity>(
       schema,
       schemaConfig,
       'category_groups',
       rest,
-    ) as CategoryGroupEntity;
+    );
 
     return {
       ...categoryGroupEntity,
@@ -187,21 +181,23 @@ export const categoryGroupModel = {
 export const payeeModel = {
   validate(payee: Partial<DbPayee>, { update }: { update?: boolean } = {}) {
     requiredFields('payee', payee, update ? [] : ['name'], update);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `requiredFields` checked what the table needs
     return payee as DbPayee;
   },
-  toDb(payee: PayeeEntity, { update }: { update?: boolean } = {}): DbPayee {
-    return (
-      update
-        ? convertForUpdate(schema, schemaConfig, 'payees', payee)
-        : convertForInsert(schema, schemaConfig, 'payees', payee)
-    ) as DbPayee;
+  toDb(
+    payee: Partial<PayeeEntity>,
+    { update }: { update?: boolean } = {},
+  ): DbPayee {
+    return update
+      ? convertForUpdate(schema, schemaConfig, 'payees', payee)
+      : convertForInsert(schema, schemaConfig, 'payees', payee);
   },
   fromDb(payee: Pick<DbPayee, 'id' | 'name'> & Partial<DbPayee>): PayeeEntity {
-    return convertFromSelect(
+    return convertFromSelect<PayeeEntity>(
       schema,
       schemaConfig,
       'payees',
       payee,
-    ) as PayeeEntity;
+    );
   },
 };

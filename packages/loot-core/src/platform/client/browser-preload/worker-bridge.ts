@@ -2,7 +2,19 @@ import { initBackend as initSQLBackend } from 'absurd-sql/dist/indexeddb-main-th
 
 import { logger } from '#platform/server/log';
 
-type BridgeMessage = { type?: string; [key: string]: unknown };
+/** The fields the bridge reads; everything else is passed along as is. */
+type BridgeMessage = {
+  type?: string;
+  name?: string;
+  msg?: BridgeMessage;
+  pendingMsg?: Record<string, unknown> | null;
+  budgetToRestore?: string | null;
+  budgetId?: string | null;
+  role?: string;
+  level?: string;
+  args?: unknown;
+  [key: string]: unknown;
+};
 
 // How long a leaving leader waits for the backend to let go of its storage
 // before the worker is terminated regardless. The IndexedDB fallback writes
@@ -59,7 +71,7 @@ export function releaseStorageThenTerminate(
   };
   const timer = setTimeout(terminate, timeoutMs);
   worker.addEventListener('message', event => {
-    const message = event.data as BridgeMessage | null;
+    const message: BridgeMessage | null = event.data;
     if (message?.id === STORAGE_RELEASE_REQUEST_ID) {
       terminate();
     }
@@ -197,21 +209,21 @@ export class WorkerBridge {
   }
 
   _onSharedMessage(event: MessageEvent) {
-    const msg = event.data as BridgeMessage;
+    const msg: BridgeMessage = event.data;
 
     // Elected as leader: create the real backend Worker on this tab
     if (msg && msg.type === '__become-leader') {
       this._createLocalWorker(
         msg.initMsg,
-        (msg.budgetToRestore as string | null) ?? null,
-        (msg.pendingMsg as Record<string, unknown> | null) ?? null,
+        msg.budgetToRestore ?? null,
+        msg.pendingMsg ?? null,
       );
       return;
     }
 
     // Forward requests from SharedWorker to our local Worker
     if (msg && msg.type === '__to-worker') {
-      const request = msg.msg as BridgeMessage | null;
+      const request = msg.msg;
       if (this._heldRequests && request?.name !== INIT_FAILURE_ACKNOWLEDGED) {
         this._heldRequests.push(msg.msg);
       } else if (this.localBackendWorker) {
@@ -231,17 +243,19 @@ export class WorkerBridge {
       // request to complete. When requestId is null the eviction was
       // triggered externally (e.g. another tab deleted this budget).
       if (msg.requestId) {
-        this._dispatch({
-          data: { type: 'reply', id: msg.requestId, data: {} },
-        } as MessageEvent);
+        this._dispatch(
+          new MessageEvent('message', {
+            data: { type: 'reply', id: msg.requestId, data: {} },
+          }),
+        );
       }
       return;
     }
 
     // Role change notification
     if (msg && msg.type === '__role-change') {
-      const role = msg.role as string;
-      const budgetId = (msg.budgetId as string | null) ?? null;
+      const role = msg.role ?? 'UNASSIGNED';
+      const budgetId = msg.budgetId ?? null;
       this._applyRole(role, budgetId);
       logger.log(
         `[WorkerBridge] Role: ${role}${budgetId ? ` (budget: ${budgetId})` : ''}`,
@@ -253,13 +267,24 @@ export class WorkerBridge {
     // replay side of the coordinator's console forwarding, so it must use the
     // real console (not logger).
     if (msg && msg.type === '__shared-worker-console') {
-      const level = msg.level as string;
-      const consoleByLevel = console as unknown as Record<
-        string,
-        (...args: unknown[]) => void
-      >;
-      const method = consoleByLevel[level] || console.log;
-      method(...(msg.args as unknown[]));
+      const args = Array.isArray(msg.args) ? msg.args : [];
+      switch (msg.level) {
+        case 'warn':
+          // oxlint-disable-next-line actual/prefer-logger-over-console
+          console.warn(...args);
+          break;
+        case 'error':
+          // oxlint-disable-next-line actual/prefer-logger-over-console
+          console.error(...args);
+          break;
+        case 'info':
+          // oxlint-disable-next-line actual/prefer-logger-over-console
+          console.info(...args);
+          break;
+        default:
+          // oxlint-disable-next-line actual/prefer-logger-over-console
+          console.log(...args);
+      }
       return;
     }
 
@@ -342,7 +367,7 @@ export class WorkerBridge {
 
     const sharedPort = this._sharedPort;
     localWorker.onmessage = workerEvent => {
-      const workerMsg = workerEvent.data as BridgeMessage;
+      const workerMsg: BridgeMessage = workerEvent.data;
       // absurd-sql internal messages are handled by initSQLBackend
       if (
         workerMsg &&

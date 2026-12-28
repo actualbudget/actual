@@ -5,7 +5,6 @@ import type {
   ByTemplate,
   SpendTemplate,
 } from '@actual-app/core/types/models/templates';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { formatMonthLabel } from '#components/budget/goals/formatMonthLabel';
 import { FinancialText } from '#components/FinancialText';
@@ -30,17 +29,17 @@ export const BySaveAutomationReadOnly = ({
   if (template.annual) {
     if (from) {
       return (
-        <Trans count={repeat}>
-          Save <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText>{' '}
-          by {{ month }}, early spending from {{ from }}, repeating every{' '}
-          {{ count: repeat }} years
+        <Trans values={{ amount, month, from, count: repeat }} count={repeat}>
+          Save <FinancialText>{'{{amount}}'}</FinancialText> by {{ month }},
+          early spending from {{ from }}, repeating every {{ count: repeat }}{' '}
+          years
         </Trans>
       );
     }
     return (
-      <Trans count={repeat}>
-        Save <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText>{' '}
-        by {{ month }}, repeating every {{ count: repeat }} years
+      <Trans values={{ amount, month, count: repeat }} count={repeat}>
+        Save <FinancialText>{'{{amount}}'}</FinancialText> by {{ month }},
+        repeating every {{ count: repeat }} years
       </Trans>
     );
   }
@@ -48,34 +47,33 @@ export const BySaveAutomationReadOnly = ({
   if (template.repeat && template.repeat > 0) {
     if (from) {
       return (
-        <Trans count={repeat}>
-          Save <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText>{' '}
-          by {{ month }}, early spending from {{ from }}, repeating every{' '}
-          {{ count: repeat }} months
+        <Trans values={{ amount, month, from, count: repeat }} count={repeat}>
+          Save <FinancialText>{'{{amount}}'}</FinancialText> by {{ month }},
+          early spending from {{ from }}, repeating every {{ count: repeat }}{' '}
+          months
         </Trans>
       );
     }
     return (
-      <Trans count={repeat}>
-        Save <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText>{' '}
-        by {{ month }}, repeating every {{ count: repeat }} months
+      <Trans values={{ amount, month, count: repeat }} count={repeat}>
+        Save <FinancialText>{'{{amount}}'}</FinancialText> by {{ month }},
+        repeating every {{ count: repeat }} months
       </Trans>
     );
   }
 
   if (from) {
     return (
-      <Trans>
-        Save <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText>{' '}
-        by {{ month }}, early spending from {{ from }}
+      <Trans values={{ amount, month, from }}>
+        Save <FinancialText>{'{{amount}}'}</FinancialText> by {{ month }}, early
+        spending from {{ from }}
       </Trans>
     );
   }
 
   return (
-    <Trans>
-      Save <FinancialText>{{ amount } as TransObjectLiteral}</FinancialText> by{' '}
-      {{ month }}
+    <Trans values={{ amount, month }}>
+      Save <FinancialText>{'{{amount}}'}</FinancialText> by {{ month }}
     </Trans>
   );
 };

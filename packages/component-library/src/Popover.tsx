@@ -43,7 +43,8 @@ export const Popover = ({
 
   const handleFocus = useCallback(
     (e: FocusEvent) => {
-      if (!ref.current?.contains(e.relatedTarget as Node)) {
+      const target = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+      if (!ref.current?.contains(target)) {
         props.onOpenChange?.(false);
       }
     },

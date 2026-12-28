@@ -70,10 +70,7 @@ async function getSyncedPrefs(): Promise<SyncedPrefs> {
     'SELECT id, value FROM preferences',
   );
 
-  return prefs.reduce<SyncedPrefs>((carry, { value, id }) => {
-    carry[id as keyof SyncedPrefs] = value;
-    return carry;
-  }, {});
+  return Object.fromEntries(prefs.map(({ id, value }) => [id, value]));
 }
 
 async function saveGlobalPrefs(prefs: GlobalPrefs) {

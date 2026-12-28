@@ -6,7 +6,6 @@ import { Trans, useTranslation } from 'react-i18next';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
@@ -113,51 +112,29 @@ export function GoalStatus({
         </ProgressBar>
       )}
       <GoalStatusRow>
-        <Trans>
+        <Trans
+          values={{ type: longGoalValue === 1 ? t('Goal') : t('Automation') }}
+        >
           <div>Goal Type:</div>
-          <div>
-            {
-              {
-                type: longGoalValue === 1 ? t('Goal') : t('Automation'),
-              } as TransObjectLiteral
-            }
-          </div>
+          <div>{'{{type}}'}</div>
         </Trans>
       </GoalStatusRow>
       <GoalStatusRow>
-        <Trans>
+        <Trans values={{ amount: format(goalValue, 'financial') }}>
           <div>Goal:</div>
-          <div>
-            {
-              {
-                amount: format(goalValue, 'financial'),
-              } as TransObjectLiteral
-            }
-          </div>
+          <div>{'{{amount}}'}</div>
         </Trans>
       </GoalStatusRow>
       <GoalStatusRow>
         {longGoalValue !== 1 ? (
-          <Trans>
+          <Trans values={{ amount: format(budgetedValue, 'financial') }}>
             <div>Budgeted:</div>
-            <div>
-              {
-                {
-                  amount: format(budgetedValue, 'financial'),
-                } as TransObjectLiteral
-              }
-            </div>
+            <div>{'{{amount}}'}</div>
           </Trans>
         ) : (
-          <Trans>
+          <Trans values={{ amount: format(balanceValue, 'financial') }}>
             <div>Balance:</div>
-            <div>
-              {
-                {
-                  amount: format(balanceValue, 'financial'),
-                } as TransObjectLiteral
-              }
-            </div>
+            <div>{'{{amount}}'}</div>
           </Trans>
         )}
       </GoalStatusRow>

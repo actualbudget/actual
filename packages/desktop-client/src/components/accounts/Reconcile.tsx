@@ -14,7 +14,6 @@ import { View } from '@actual-app/components/view';
 import { tsToRelativeTime } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 import { format as formatDate } from 'date-fns';
 import { t } from 'i18next';
 
@@ -92,15 +91,11 @@ export function ReconcilingMessage({
         ) : (
           <View style={{ color: theme.tableText }}>
             <Text style={{ fontStyle: 'italic', textAlign: 'center' }}>
-              <Trans>
-                Your cleared balance{' '}
-                <strong>{{ clearedBalance } as TransObjectLiteral}</strong>{' '}
-                needs <strong>{{ difference } as TransObjectLiteral}</strong> to
-                match
+              <Trans values={{ clearedBalance, difference, bankBalance }}>
+                Your cleared balance <strong>{'{{clearedBalance}}'}</strong>{' '}
+                needs <strong>{'{{difference}}'}</strong> to match
                 <br /> your bank&apos;s balance of{' '}
-                <Text style={{ fontWeight: 700 }}>
-                  {{ bankBalance } as TransObjectLiteral}
-                </Text>
+                <Text style={{ fontWeight: 700 }}>{'{{bankBalance}}'}</Text>
               </Trans>
             </Text>
           </View>
@@ -142,7 +137,7 @@ export function ReconcileMenu({
 }: ReconcileMenuProps) {
   const balanceQuery = bindings.accountBalance(account.id);
   const clearedBalance = useSheetValue<'account', `balance-${string}-cleared`>({
-    name: (balanceQuery.name + '-cleared') as `balance-${string}-cleared`,
+    name: `balance-${account.id}-cleared`,
     value: null,
     query: balanceQuery.query.filter({ cleared: true }),
   });

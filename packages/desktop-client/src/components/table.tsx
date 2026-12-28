@@ -968,6 +968,7 @@ export type TableProps<T extends TableItem = TableItem> = {
   saveScrollWidth?: (parent, child) => void;
 };
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `forwardRef` drops the generic item type
 export const Table = forwardRef(
   (
     {

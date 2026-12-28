@@ -46,12 +46,7 @@ export function ExpenseGroupList({
 
   const { dragAndDropHooks } = useDragAndDrop({
     getItems: keys =>
-      [...keys].map(
-        key =>
-          ({
-            'text/plain': key as CategoryEntity['id'],
-          }) as DragItem,
-      ),
+      [...keys].map((key): DragItem => ({ 'text/plain': String(key) })),
     renderDropIndicator: target => {
       return (
         <DropIndicator
@@ -90,7 +85,7 @@ export function ExpenseGroupList({
     },
     onReorder: e => {
       const [key] = e.keys;
-      const groupIdToMove = key as CategoryGroupEntity['id'];
+      const groupIdToMove = String(key);
       const groupToMove = categoryGroups.find(c => c.id === groupIdToMove);
 
       if (!groupToMove) {
@@ -99,7 +94,7 @@ export function ExpenseGroupList({
         );
       }
 
-      const targetGroupId = e.target.key as CategoryEntity['id'];
+      const targetGroupId = String(e.target.key);
 
       if (e.target.dropPosition === 'before') {
         moveCategoryGroup.mutate({

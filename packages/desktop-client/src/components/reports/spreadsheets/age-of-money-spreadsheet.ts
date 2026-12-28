@@ -555,7 +555,7 @@ export function createAgeOfMoneySpreadsheet({
     }
 
     return runAll([makeIncomeQuery(), makeExpenseQuery()], data => {
-      const [incomeData, expenseData] = data as [Transaction[], Transaction[]];
+      const [incomeData, expenseData]: [Transaction[], Transaction[]] = data;
 
       // Calculate ages using FIFO method on ALL historical data
       const { ages, insufficientData } = calculateAgeOfMoney(

@@ -136,13 +136,13 @@ export async function createScheduleList(
     // The category is deliberately left unset: split transactions inherit their
     // parent's category unless a rule action sets one, so seeding it here would
     // attribute every uncategorized split (e.g. a transfer) to this category.
-    const scheduleRuleContext: TransactionEntity = {
+    const scheduleRuleContext: Partial<TransactionEntity> = {
       amount: scheduleAmount,
       subtransactions: [],
       ...(next_date_string ? { date: next_date_string } : {}),
       id: null,
       sort_order: null,
-    } as TransactionEntity;
+    };
 
     const balanceOfPrefetched = await prefetchBalanceOfForTransaction(
       scheduleRuleContext,

@@ -3,7 +3,6 @@ import { Trans } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { Link } from '#components/common/Link';
 import { useServerURL } from '#components/ServerContext';
@@ -26,8 +25,8 @@ export function ServerURL() {
     >
       <Text>
         {url ? (
-          <Trans>
-            Using server: <strong>{{ url } as TransObjectLiteral}</strong>
+          <Trans values={{ url }}>
+            Using server: <strong>{'{{url}}'}</strong>
           </Trans>
         ) : (
           <Trans>Using this device only</Trans>

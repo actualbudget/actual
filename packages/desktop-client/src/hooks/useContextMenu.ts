@@ -24,9 +24,9 @@ export function useContextMenu({
 }: UseContextMenuProps) {
   const dispatch = useDispatch();
 
-  const processedItems = items.filter(
-    item => item && (typeof item === 'symbol' || !item.hidden),
-  ) as ContextMenuItem[];
+  const processedItems = items.flatMap((item): ContextMenuItem[] =>
+    item && (typeof item === 'symbol' || !item.hidden) ? [item] : [],
+  );
 
   useRefEventListener(triggerRef, 'contextmenu', (e: MouseEvent) => {
     if (enabled) {

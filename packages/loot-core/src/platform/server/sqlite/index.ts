@@ -47,10 +47,12 @@ export type { SqlJsModule } from './engine.sqljs.legacy';
 // handles from `./types`.
 
 function asSqlJs(db: Database): SqlJsDatabase {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- opaque handle, see `./types`
   return db as unknown as SqlJsDatabase;
 }
 
 function asSqlJsStatement(sql: string | Statement): string | SqlJsStatement {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- opaque handle, see `./types`
   return sql as unknown as string | SqlJsStatement;
 }
 
@@ -62,6 +64,7 @@ const legacyEngine: SqliteEngine = {
   prepare: (db, sql) =>
     legacy.prepare(asSqlJs(db), sql) as unknown as Statement,
   finalizeStatement: statement =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- opaque handle, see `./types`
     (statement as unknown as SqlJsStatement).free(),
   runQuery: <T>(
     db: Database,

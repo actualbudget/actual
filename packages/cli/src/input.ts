@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 
-export function readJsonInput(cmdOpts: {
-  data?: string;
-  file?: string;
-}): unknown {
+/** The caller names the shape it expects; the API validates it. */
+export function readJsonInput<T>(cmdOpts: { data?: string; file?: string }): T {
   if (cmdOpts.data && cmdOpts.file) {
     throw new Error('Cannot use both --data and --file');
   }

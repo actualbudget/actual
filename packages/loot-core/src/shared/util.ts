@@ -178,11 +178,11 @@ export function setIn(
     if (i === keys.length - 1) {
       map.set(key, item);
     } else {
-      if (!map.has(key)) {
-        map.set(key, new Map<string, unknown>());
-      }
-
-      map = map.get(key) as Map<string, unknown>;
+      const existing = map.get(key);
+      const child: Map<string, unknown> =
+        existing instanceof Map ? existing : new Map();
+      map.set(key, child);
+      map = child;
     }
   }
 }
@@ -272,7 +272,9 @@ const NUMBER_FORMATS = [
 
 export type NumberFormats = (typeof NUMBER_FORMATS)[number];
 
-function isNumberFormat(input: string = ''): input is NumberFormats {
+export function isNumberFormat(
+  input: string | null | undefined,
+): input is NumberFormats {
   return (NUMBER_FORMATS as readonly string[]).includes(input);
 }
 

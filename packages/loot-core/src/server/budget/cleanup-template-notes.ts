@@ -74,11 +74,11 @@ export function parseCleanupNoteLines(note: string): ParsedCleanupNote {
     if (!/^#cleanup(\s|$)/i.test(trimmed)) return;
     lineIndexes.push(index);
     try {
-      const raw = parse(trimmed) as {
+      const raw: {
         type: 'source' | 'sink' | null;
         group: string | null;
         weight?: number;
-      };
+      } = parse(trimmed);
       const row: ParsedCleanupRow =
         raw.type === 'source'
           ? { type: 'source', group: raw.group }

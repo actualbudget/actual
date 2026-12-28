@@ -100,6 +100,7 @@ function filterActivePayees<T extends PayeeEntity>(
   payees: T[],
   accounts: AccountEntity[],
 ): T[] {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- it only filters the list
   return accounts ? (getActivePayees(payees, accounts) as T[]) : payees;
 }
 
@@ -426,6 +427,7 @@ export function PayeeAutocomplete({
     }
 
     return [
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the "create payee" row has no item type
       { id: 'new', favorite: false, name: '' } as PayeeAutocompleteItem,
       ...filteredSuggestions,
     ];

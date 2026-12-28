@@ -31,6 +31,7 @@ export const tokens: BreakpointsPx = Object.entries(
     ...acc,
     [`breakpoint_${key}`]: `${val}px`,
   }),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the loop fills in every key
   {} as BreakpointsPx,
 );
 

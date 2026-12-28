@@ -9,7 +9,7 @@ async function resolveTarget(filepath: string): Promise<string> {
   try {
     return await fs.realpath(filepath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) {
       throw err;
     }
   }

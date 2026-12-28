@@ -114,9 +114,9 @@ export function summarizeMonthCategories(
       cell.name.endsWith(`carryover-${cat.id}`),
     );
 
-    const catBudgeted = (budgetCell?.value as number) || 0;
-    const catSpent = (spentCell?.value as number) || 0;
-    const catBalance = (balanceCell?.value as number) || 0;
+    const catBudgeted = Number(budgetCell?.value) || 0;
+    const catSpent = Number(spentCell?.value) || 0;
+    const catBalance = Number(balanceCell?.value) || 0;
     const hasCarryover = Boolean(carryoverCell?.value);
 
     // Detect by value, not by cell presence: `envelope-budget-month` builds

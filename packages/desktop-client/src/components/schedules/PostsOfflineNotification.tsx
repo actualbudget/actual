@@ -23,10 +23,8 @@ export function PostsOfflineNotification() {
   const dispatch = useDispatch();
 
   const locationState = location.state;
-  const payees =
-    locationState && 'payees' in locationState
-      ? (locationState.payees as PayeeEntity['id'][])
-      : [];
+  const payees: PayeeEntity['id'][] =
+    locationState && 'payees' in locationState ? locationState.payees : [];
 
   async function onPost() {
     try {

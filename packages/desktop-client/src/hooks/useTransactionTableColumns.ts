@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import type { SyncedPrefs } from '@actual-app/core/types/prefs';
+import { typedKeys } from '@actual-app/core/shared/typed-keys';
 
 import { parseTransactionTableColumns } from '#components/transactions/table/columns';
 import type { TransactionTableColumn } from '#components/transactions/table/columns';
@@ -80,9 +80,7 @@ export function useTransactionTableColumns(accountId: string | undefined) {
       // view-specific override in one batch so all tables actually show
       // this layout. Deriving the keys from the stored prefs also covers
       // views that no longer exist (e.g. closed or deleted accounts).
-      const overrideKeys = (
-        Object.keys(syncedPrefs) as (keyof SyncedPrefs)[]
-      ).filter(
+      const overrideKeys = typedKeys(syncedPrefs).filter(
         key => key.startsWith('transaction-table-columns-') && syncedPrefs[key],
       );
       void dispatch(

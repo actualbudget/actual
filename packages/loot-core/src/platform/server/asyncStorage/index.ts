@@ -62,10 +62,7 @@ export async function multiGet<K extends readonly (keyof GlobalPrefsJson)[]>(
         (resolve, reject) => {
           const req = objectStore.get(key);
           req.onerror = e => reject(e);
-          req.onsuccess = e => {
-            const target = e.target as IDBRequest<GlobalPrefsJson[K[number]]>;
-            resolve([key, target.result]);
-          };
+          req.onsuccess = () => resolve([key, req.result]);
         },
       );
     }),
@@ -79,6 +76,7 @@ export async function multiGet<K extends readonly (keyof GlobalPrefsJson)[]>(
       acc[key] = value;
       return acc;
     },
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the loop fills in every key
     {} as { [P in K[number]]: GlobalPrefsJson[P] },
   );
 }

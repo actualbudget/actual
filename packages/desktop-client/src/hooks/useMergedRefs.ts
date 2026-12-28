@@ -3,9 +3,9 @@ import type { Ref, RefCallback, RefObject } from 'react';
 
 export function useMergedRefs<T>(
   ...refs: (
-    | RefCallback<T | null | undefined>
+    | RefCallback<T | null>
     | RefObject<T | null | undefined>
-    | Ref<T | null | undefined>
+    | Ref<T | null>
     | null
     | undefined
   )[]

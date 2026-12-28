@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import { logger } from '#platform/server/log';
+import type { APIPayeeEntity } from '#server/api-models';
 import { send } from '#server/main-app';
 import { ruleModel } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
@@ -14,7 +15,6 @@ import { runImportSteps } from './progress';
 import type { ImportTick } from './progress';
 import type {
   Budget,
-  Payee,
   ScheduledSubtransaction,
   ScheduledTransaction,
   Subtransaction,
@@ -609,10 +609,11 @@ export async function importTransactions(
     'transaction_id',
   );
 
-  const payeesByTransferAcct = payees
-    .filter(payee => payee?.transfer_acct)
-    .map(payee => [payee.transfer_acct, payee] as [string, Payee]);
-  const payeeTransferAcctHashMap = new Map<string, Payee>(payeesByTransferAcct);
+  const payeesByTransferAcct = payees.flatMap(
+    (payee): [string, APIPayeeEntity][] =>
+      payee?.transfer_acct ? [[payee.transfer_acct, payee]] : [],
+  );
+  const payeeTransferAcctHashMap = new Map(payeesByTransferAcct);
   const orphanTransferMap = new Map<string, Transaction[]>();
   const orphanSubtransfer = [] as Subtransaction[];
   const orphanSubtransferTrxId = [] as string[];
@@ -890,10 +891,11 @@ export async function importScheduledTransactions(
   }
 
   const payees = await send('api/payees-get');
-  const payeesByTransferAcct = payees
-    .filter(payee => payee?.transfer_acct)
-    .map(payee => [payee.transfer_acct, payee] as [string, Payee]);
-  const payeeTransferAcctHashMap = new Map<string, Payee>(payeesByTransferAcct);
+  const payeesByTransferAcct = payees.flatMap(
+    (payee): [string, APIPayeeEntity][] =>
+      payee?.transfer_acct ? [[payee.transfer_acct, payee]] : [],
+  );
+  const payeeTransferAcctHashMap = new Map(payeesByTransferAcct);
   const scheduleCategoryMap = new Map<string, string>();
   const scheduleSplitsMap = new Map<string, ScheduledSubtransaction[]>();
   const schedulePayeeMap = new Map<string, string>();
@@ -931,6 +933,7 @@ export async function importScheduledTransactions(
   async function getRuleForSchedule(
     scheduleId: string,
   ): Promise<RuleEntity | null> {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the query decides the type of its data
     const { data: ruleId } = (await send('api/query', {
       query: q('schedules')
         .filter({ id: scheduleId })
@@ -941,6 +944,7 @@ export async function importScheduledTransactions(
       return null;
     }
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the query decides the type of its data
     const { data: ruleData } = (await send('api/query', {
       query: q('rules').filter({ id: ruleId }).select('*').serialize(),
     })) as { data: Record<string, unknown>[] };

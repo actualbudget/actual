@@ -1,4 +1,5 @@
 import * as monthUtils from '#shared/months';
+import { toText } from '#shared/to-text';
 import type { RefillTemplate, Template } from '#types/models/templates';
 
 import { parseCleanupNoteLines } from './cleanup-template-notes';
@@ -144,7 +145,7 @@ export function parseTemplateNote(note: string): ParsedTemplateNote {
         type: 'error',
         directive: 'error',
         line,
-        error: (e as Error).message,
+        error: e instanceof Error ? e.message : toText(e),
       };
       templates.push(
         description ? { ...errorTemplate, description } : errorTemplate,

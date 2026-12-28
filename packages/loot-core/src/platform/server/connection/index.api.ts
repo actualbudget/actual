@@ -1,5 +1,4 @@
 import { logger } from '#platform/server/log';
-import type { ServerEvents } from '#types/server-events';
 
 import type * as T from './index-types';
 
@@ -10,15 +9,14 @@ export const init: T.Init = function () {
 // The API has no UI for server events; the two below mean synced data is
 // parked on (or lost from) this device, so surface them to the script author
 export const send: T.Send = function (type, args) {
-  if (type !== 'sync-event' || !args) {
+  if (type !== 'sync-event' || !args || !('type' in args)) {
     return;
   }
-  const event = args as ServerEvents['sync-event'];
-  if (event.type === 'deferred-messages') {
+  if (args.type === 'deferred-messages') {
     logger.warn(
       'Some synced changes were made with a newer version of Actual and will apply once @actual-app/api is updated',
     );
-  } else if (event.type === 'dropped-messages') {
+  } else if (args.type === 'dropped-messages') {
     logger.warn(
       'Some changes made on another device could not be applied on this device, so your data may differ',
     );

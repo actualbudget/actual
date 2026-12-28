@@ -40,7 +40,7 @@ export type ScheduleFormFields = {
   payee: null | string;
   account: null | string;
   amount: null | number | { num1: number; num2: number };
-  amountOp: null | string;
+  amountOp: null | ScheduleEntity['_amountOp'];
   date: null | string | RecurConfig;
   posts_transaction: boolean;
   custom_upcoming_length: null | string;
@@ -189,7 +189,7 @@ export function ScheduleEditForm({
               />
               <OpSelect
                 ops={['isapprox', 'is', 'isbetween']}
-                value={fields.amountOp as 'isapprox' | 'is' | 'isbetween'}
+                value={fields.amountOp ?? 'isapprox'}
                 formatOp={op => {
                   switch (op) {
                     case 'is':

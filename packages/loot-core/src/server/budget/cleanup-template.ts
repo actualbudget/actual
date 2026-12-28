@@ -408,7 +408,7 @@ function parseCleanupDef(
 ): CleanupTemplate[] | null {
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as CleanupTemplate[];
+    const parsed: CleanupTemplate[] = JSON.parse(raw);
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
   } catch {
     return null;

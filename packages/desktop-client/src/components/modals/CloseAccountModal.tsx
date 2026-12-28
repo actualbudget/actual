@@ -13,7 +13,6 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { integerToCurrency } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { useCloseAccountMutation } from '#accounts';
 import { AccountAutocomplete } from '#components/autocomplete/AccountAutocomplete';
@@ -109,9 +108,8 @@ export function CloseAccountModal({
 
   const intro = (
     <Paragraph>
-      <Trans>
-        Are you sure you want to close{' '}
-        <strong>{{ accountName: account.name } as TransObjectLiteral}</strong>
+      <Trans values={{ accountName: account.name }}>
+        Are you sure you want to close <strong>{'{{accountName}}'}</strong>
         ?{' '}
       </Trans>
       {canDelete ? (
@@ -128,13 +126,9 @@ export function CloseAccountModal({
 
   const balanceIntro = (
     <Paragraph>
-      <Trans>
-        This account has a balance of{' '}
-        <strong>
-          {{ balance: integerToCurrency(balance) } as TransObjectLiteral}
-        </strong>
-        . To close this account, select a different account to transfer this
-        balance to:
+      <Trans values={{ balance: integerToCurrency(balance) }}>
+        This account has a balance of <strong>{'{{balance}}'}</strong>. To close
+        this account, select a different account to transfer this balance to:
       </Trans>
     </Paragraph>
   );

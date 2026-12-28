@@ -4,7 +4,7 @@ import { getCurrency } from '#shared/currencies';
 import type { Currency } from '#shared/currencies';
 import type { UserPreferences } from '#shared/formulas/customFunctions';
 import { q } from '#shared/query';
-import { getNumberFormat } from '#shared/util';
+import { getNumberFormat, isNumberFormat } from '#shared/util';
 import type { NumberFormats } from '#shared/util';
 
 type FormulaPreferencesOptions = {
@@ -115,8 +115,10 @@ export async function loadUserPreferencesForFormulas({
     );
 
     const preferences: Partial<Record<FormulaPreferenceId, string | null>> = {};
-    for (const preference of preferencesQuery.data) {
-      preferences[preference.id as FormulaPreferenceId] = preference.value;
+    const rows: { id: FormulaPreferenceId; value: string | null }[] =
+      preferencesQuery.data;
+    for (const preference of rows) {
+      preferences[preference.id] = preference.value;
     }
 
     const isCurrencyFeatureEnabled = preferences['flags.currency'] === 'true';
@@ -125,8 +127,9 @@ export async function loadUserPreferencesForFormulas({
       ? getCurrencyFromPreference(currencyCode)
       : null;
 
-    const numberFormatValue =
-      (preferences.numberFormat as NumberFormats | undefined) ?? null;
+    const numberFormatValue = isNumberFormat(preferences.numberFormat)
+      ? preferences.numberFormat
+      : null;
     const hideFraction = preferences.hideFraction === 'true';
 
     const locale =

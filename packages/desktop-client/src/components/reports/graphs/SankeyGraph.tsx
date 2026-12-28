@@ -306,6 +306,12 @@ type SankeyGraphProps = {
   enableMobileInspection?: boolean;
   onDrilldownClick?: (drilldowns: SankeyNodeDrilldown[]) => void;
 };
+// Recharts' link type leaves out the extra fields we add
+type SankeyLinkExtras = {
+  source: number;
+  tooltipInfo?: { name: string; value: number }[];
+};
+
 export function SankeyGraph({
   style,
   data,
@@ -394,6 +400,7 @@ export function SankeyGraph({
                     onMouseEnter={() =>
                       setHovered({
                         type: 'node',
+                        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Recharts passes our nodes through
                         key: (props.payload as SankeyGraphNode).key,
                       })
                     }
@@ -449,36 +456,18 @@ export function SankeyGraph({
                       // Looked up by stable key (not array index) so a data
                       // refresh that reorders nodes/links while the pointer
                       // stays put can't make this resolve to the wrong one.
-                      const tooltipInfo =
-                        hovered?.type === 'link'
-                          ? (
-                              data.links.find(link => {
-                                const { source, target } = link as {
-                                  source: number;
-                                  target: number;
-                                };
-                                const sourceNode = data.nodes[source] as
-                                  | SankeyGraphNode
-                                  | undefined;
-                                const targetNode = data.nodes[target] as
-                                  | SankeyGraphNode
-                                  | undefined;
-                                return (
-                                  sourceNode &&
-                                  targetNode &&
-                                  linkKey(sourceNode, targetNode) ===
-                                    hovered.key
-                                );
-                              }) as
-                                | {
-                                    tooltipInfo?: {
-                                      name: string;
-                                      value: number;
-                                    }[];
-                                  }
-                                | undefined
-                            )?.tooltipInfo
-                          : undefined;
+                      const hoveredLink = data.links.find(link => {
+                        if (hovered?.type !== 'link') return false;
+                        const sourceNode = data.nodes[link.source];
+                        const targetNode = data.nodes[link.target];
+                        return (
+                          sourceNode &&
+                          targetNode &&
+                          linkKey(sourceNode, targetNode) === hovered.key
+                        );
+                      });
+                      const extras: SankeyLinkExtras | undefined = hoveredLink;
+                      const tooltipInfo = extras?.tooltipInfo;
                       // `data` is typed as the generic recharts SankeyData, so
                       // the extra fields convertToSankeyData attaches (same as
                       // the links cast above) aren't visible without this cast.

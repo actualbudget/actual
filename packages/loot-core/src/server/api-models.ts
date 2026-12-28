@@ -36,6 +36,7 @@ export const accountModel = {
   },
 
   fromExternal(account: APIAccountEntity) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- API entities only carry some of the fields
     const result = { ...account } as unknown as AccountEntity;
     if ('offbudget' in account) {
       result.offbudget = account.offbudget ? 1 : 0;
@@ -117,6 +118,7 @@ export const categoryGroupModel = {
   },
 
   fromExternal(group: APICategoryGroupEntity) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- API entities only carry some of the fields
     const result = { ...group } as unknown as CategoryGroupEntity;
     if ('categories' in group && group.categories) {
       result.categories = group.categories.map(cat =>
@@ -213,10 +215,12 @@ export const remoteFileModel = {
 
 export const budgetModel = {
   toExternal(file: Budget): APIFileEntity {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a local budget has no cloud file id
     return file as APIFileEntity;
   },
 
   fromExternal(file: APIFileEntity) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the API names a local budget by its id
     return file as Budget;
   },
 };
@@ -249,7 +253,7 @@ export const scheduleModel = {
       payee: schedule._payee,
       account: schedule._account,
       amount: schedule._amount,
-      amountOp: schedule._amountOp as 'is' | 'isapprox' | 'isbetween', // e.g. 'isapprox', 'is', etc.
+      amountOp: schedule._amountOp, // e.g. 'isapprox', 'is', etc.
       date: schedule._date,
     };
   },

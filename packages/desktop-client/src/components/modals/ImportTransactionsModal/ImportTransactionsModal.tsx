@@ -458,6 +458,7 @@ export function ImportTransactionsModal({
             setParseDateFormat(null);
           }
 
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the preview adds the missing fields
           setParsedTransactions(transactions as ImportTransaction[]);
         }
 

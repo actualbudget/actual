@@ -24,6 +24,7 @@ import {
   getValidOps,
   unparse,
 } from '@actual-app/core/shared/rules';
+import { toText } from '@actual-app/core/shared/to-text';
 import { titleFirst } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
@@ -869,7 +870,7 @@ export function FilterButton<T extends RuleConditionEntity>({
       >
         <Menu
           onMenuSelect={name => {
-            dispatch({ type: 'configure', field: name as string });
+            dispatch({ type: 'configure', field: toText(name) });
           }}
           items={filterMenuItems}
         />

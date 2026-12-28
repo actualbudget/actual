@@ -43,7 +43,7 @@ function computeNextMonth(versionYear: number, versionMonth: number) {
 }
 
 export function isValidVersionType(value: string): value is VersionType {
-  return versionTypeArray.includes(value as VersionType);
+  return versionTypeArray.some(type => type === value);
 }
 
 function resolveType(

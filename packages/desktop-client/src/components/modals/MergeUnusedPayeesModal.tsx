@@ -8,7 +8,6 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { PayeeEntity } from '@actual-app/core/types/models';
-import type { TransObjectLiteral } from '@actual-app/core/types/util';
 
 import { Information } from '#components/alerts';
 import { Modal, ModalButtons } from '#components/common/Modal';
@@ -107,27 +106,23 @@ export function MergeUnusedPayeesModal({
           <View>
             <Paragraph style={{ marginBottom: 10, fontWeight: 500 }}>
               {payees.length === 1 ? (
-                <Trans>
+                <Trans
+                  values={{
+                    previousPayee: payees[0].name,
+                    payee: targetPayee.name,
+                  }}
+                >
                   The payee{' '}
-                  <Text style={highlightStyle}>
-                    {{ previousPayee: payees[0].name } as TransObjectLiteral}
-                  </Text>{' '}
-                  is not used by transactions any more. Would you like to merge
-                  it with{' '}
-                  <Text style={highlightStyle}>
-                    {{ payee: targetPayee.name } as TransObjectLiteral}
-                  </Text>
-                  ?
+                  <Text style={highlightStyle}>{'{{previousPayee}}'}</Text> is
+                  not used by transactions any more. Would you like to merge it
+                  with <Text style={highlightStyle}>{'{{payee}}'}</Text>?
                 </Trans>
               ) : (
                 <>
-                  <Trans>
+                  <Trans values={{ payee: targetPayee.name }}>
                     The following payees are not used by transactions any more.
                     Would you like to merge them with{' '}
-                    <Text style={highlightStyle}>
-                      {{ payee: targetPayee.name } as TransObjectLiteral}
-                    </Text>
-                    ?
+                    <Text style={highlightStyle}>{'{{payee}}'}</Text>?
                   </Trans>
                   <ul
                     ref={flashRef}

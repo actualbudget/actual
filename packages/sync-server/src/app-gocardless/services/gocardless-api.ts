@@ -170,6 +170,7 @@ export class GoCardlessApi {
       throw error;
     }
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the endpoint decides the type
     return response.json() as Promise<T>;
   }
 

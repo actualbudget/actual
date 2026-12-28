@@ -1208,7 +1208,7 @@ const Transaction = memo(function Transaction({
             .filter({ id: transaction.transfer_id, reconciled: true })
             .select('id'),
         );
-        if ((data as TransactionEntity[]).length > 0) {
+        if (data.length > 0) {
           setShowReconciliationWarning(true);
           dispatch(
             pushModal({
@@ -1291,8 +1291,8 @@ const Transaction = memo(function Transaction({
     // filled in with a real id later
     if (
       name === 'payee' &&
-      value &&
-      (value as TransactionEntity['payee'])?.startsWith('new:')
+      typeof value === 'string' &&
+      value.startsWith('new:')
     ) {
       setTransaction(newTransaction);
     } else {
@@ -1632,7 +1632,7 @@ const Transaction = memo(function Transaction({
       style={{ ...(isChild && { borderLeftWidth: 1 }) }}
       value={
         matched
-          ? // TODO: this will require changes in table.tsx
+          ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- TODO: this will require changes in table.tsx
             ((
               <SvgHyperlink2
                 style={{ width: 13, height: 13, color: 'inherit' }}
@@ -2126,7 +2126,8 @@ const Transaction = memo(function Transaction({
             isPreview={isPreview}
             status={
               isPreview
-                ? (previewStatus as StatusTypes)
+                ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a preview row stores its status as text
+                  (previewStatus as StatusTypes)
                 : reconciled
                   ? 'reconciled'
                   : cleared

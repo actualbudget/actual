@@ -312,7 +312,7 @@ async function downloadPluggyAiTransactions(
   }
 
   let retVal = {};
-  const singleRes = res as BankSyncResponse;
+  const singleRes: BankSyncResponse = res;
   retVal = {
     transactions: singleRes.transactions.all,
     accountBalance: singleRes.balances,
@@ -351,7 +351,7 @@ async function downloadAkahuTransactions(
   }
 
   let retVal = {};
-  const singleRes = res as BankSyncResponse;
+  const singleRes: BankSyncResponse = res;
   retVal = {
     transactions: singleRes.transactions.all,
     accountBalance: singleRes.balances,

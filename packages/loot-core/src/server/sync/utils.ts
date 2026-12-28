@@ -1,7 +1,8 @@
 import { app } from '#server/main-app';
+import { isRecord } from '#shared/type-guards';
 
 export function isError(value: unknown): value is { error: unknown } {
-  return (value as { error: unknown }).error !== undefined;
+  return isRecord(value) && value.error !== undefined;
 }
 
 // Sync messages carry table/column names as data, and a newer app

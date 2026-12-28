@@ -9,6 +9,7 @@ import { theme } from '@actual-app/components/theme';
 import { tokens } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { currentDay, dayFromDate } from '@actual-app/core/shared/months';
+import { typedKeys } from '@actual-app/core/shared/typed-keys';
 import {
   amountToInteger,
   currencyToInteger,
@@ -158,7 +159,7 @@ export function EditFieldModal({
               gap: 5,
             }}
           >
-            {Object.keys(noteAmendStrings).map(mode => (
+            {typedKeys(noteAmendStrings).map(mode => (
               <Button
                 key={mode}
                 style={{
@@ -185,11 +186,11 @@ export function EditFieldModal({
                   }),
                 }}
                 onPress={() => {
-                  onChangeMode(mode as NoteAmendMode);
+                  onChangeMode(mode);
                   noteInputRef.current?.focus();
                 }}
               >
-                {t(noteAmendStrings[mode as NoteAmendMode])}
+                {t(noteAmendStrings[mode])}
               </Button>
             ))}
           </View>

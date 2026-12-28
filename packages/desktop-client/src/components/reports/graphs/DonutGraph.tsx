@@ -30,6 +30,12 @@ import { showActivity } from './showActivity';
 
 const RADIAN = Math.PI / 180;
 
+/** Recharts leaves these optional but sets them all on a drawn sector. */
+function getActiveShapeProps(props: PieSectorShapeProps) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+  return props as unknown as DonutActiveShapeProps;
+}
+
 type ClickablePieItem = PieSectorDataItem &
   Partial<Pick<GroupedEntity, 'id' | 'uncategorizedId' | 'bucketTagNames'>> &
   Partial<Pick<IntervalEntity, 'intervalStartDate' | 'intervalEndDate'>>;
@@ -223,7 +229,7 @@ export function DonutGraph({
                       if (isActive && showActiveShape) {
                         return compact ? (
                           <DonutActiveShapeMobile
-                            {...(props as unknown as DonutActiveShapeProps)}
+                            {...getActiveShapeProps(props)}
                             fill={fill}
                             expandInward
                             chartInnerRadius={chartInnerRadius}
@@ -232,7 +238,7 @@ export function DonutGraph({
                           />
                         ) : (
                           <DonutActiveShapeDesktop
-                            {...(props as unknown as DonutActiveShapeProps)}
+                            {...getActiveShapeProps(props)}
                             fill={fill}
                             expandInward
                             chartInnerRadius={chartInnerRadius}
@@ -305,7 +311,7 @@ export function DonutGraph({
                       if (isActive && showActiveShape) {
                         return compact ? (
                           <DonutActiveShapeMobile
-                            {...(props as unknown as DonutActiveShapeProps)}
+                            {...getActiveShapeProps(props)}
                             fill={fill}
                             expandInward={false}
                             chartInnerRadius={chartInnerRadius}
@@ -314,7 +320,7 @@ export function DonutGraph({
                           />
                         ) : (
                           <DonutActiveShapeDesktop
-                            {...(props as unknown as DonutActiveShapeProps)}
+                            {...getActiveShapeProps(props)}
                             fill={fill}
                             expandInward={false}
                             chartInnerRadius={chartInnerRadius}
@@ -400,7 +406,7 @@ export function DonutGraph({
                     if (isActive && showActiveShape) {
                       return compact ? (
                         <DonutActiveShapeMobile
-                          {...(props as unknown as DonutActiveShapeProps)}
+                          {...getActiveShapeProps(props)}
                           fill={fill}
                           expandInward
                           chartInnerRadius={chartInnerRadius}
@@ -409,7 +415,7 @@ export function DonutGraph({
                         />
                       ) : (
                         <DonutActiveShapeDesktop
-                          {...(props as unknown as DonutActiveShapeProps)}
+                          {...getActiveShapeProps(props)}
                           fill={fill}
                           expandInward={false}
                           chartInnerRadius={chartInnerRadius}

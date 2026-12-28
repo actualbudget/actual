@@ -83,8 +83,8 @@ function RedactedContent({ children }: RedactedContentProps) {
         null,
       );
 
-      let node: Text | null;
-      while ((node = walker.nextNode() as Text | null)) {
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
         if (node.textContent) {
           node.textContent = node.textContent.replace(/[^a-zA-Z0-9]/g, '*');
         }

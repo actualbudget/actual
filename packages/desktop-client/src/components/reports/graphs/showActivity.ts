@@ -11,7 +11,7 @@ import type {
 } from '@actual-app/core/types/models';
 import { t } from 'i18next';
 
-import { ReportOptions } from '#components/reports/ReportOptions';
+import { getFromDateName } from '#components/reports/ReportOptions';
 
 type showActivityProps = {
   navigate: NavigateFunction;
@@ -55,14 +55,7 @@ export function showActivity({
   const hiddenCategories = categories.list.filter(f => f.hidden).map(e => e.id);
   const offBudgetAccounts = accounts.filter(f => f.offbudget).map(e => e.id);
   const fromDate =
-    interval === 'Weekly'
-      ? 'dayFromDate'
-      : (((ReportOptions.intervalMap.get(interval) || 'Day').toLowerCase() +
-          'FromDate') as
-          | 'dayFromDate'
-          | 'monthFromDate'
-          | 'quarterFromDate'
-          | 'yearFromDate');
+    interval === 'Weekly' ? 'dayFromDate' : getFromDateName(interval);
   // Weeks and quarters have no single date value to match, so they are
   // filtered as a start-to-end date range instead.
   const isDateOp =

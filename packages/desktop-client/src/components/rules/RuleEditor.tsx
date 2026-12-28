@@ -467,6 +467,7 @@ function ScheduleDescription({ id }) {
     return <View style={{ flex: 1 }}>{id}</View>;
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the label of a schedule is its status
   const status = statusLabels.get(schedule.id) as ScheduleStatusType;
 
   return (

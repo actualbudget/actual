@@ -352,10 +352,7 @@ export function BalanceForecastCard({
                                 <strong>{payload[0].payload.date}</strong>
                               </div>
                               <div>
-                                {format(
-                                  payload[0].value as number,
-                                  'financial',
-                                )}
+                                {format(Number(payload[0].value), 'financial')}
                               </div>
                             </div>
                           );

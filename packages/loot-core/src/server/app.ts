@@ -2,6 +2,7 @@ import mitt from 'mitt';
 import type { Emitter, Handler, WildcardHandler } from 'mitt';
 
 import { captureException } from '#platform/exceptions';
+import { typedKeys } from '#shared/typed-keys';
 import type { ServerEvents } from '#types/server-events';
 
 // This is a simple helper abstraction for defining methods exposed to
@@ -34,6 +35,7 @@ class App<Handlers> {
   unlistenServices: UnlistenService[];
 
   constructor() {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filled in by `method`
     this.handlers = {} as Handlers;
     this.services = [];
     this.events = mitt<Events>();
@@ -61,7 +63,7 @@ class App<Handlers> {
   ) {
     const combined: App<Partial<Handlers>>[] = apps;
     for (const app of combined) {
-      const names = Object.keys(app.handlers) as (string & keyof Handlers)[];
+      const names = typedKeys(app.handlers);
       names.forEach(name => {
         const handler = app.handlers[name];
         if (handler != null) {
@@ -77,8 +79,10 @@ class App<Handlers> {
       for (const [name, listeners] of app.events.all.entries()) {
         for (const listener of listeners) {
           if (name === '*') {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the list under this name holds these
             this.events.on(name, listener as WildcardHandler<Events>);
           } else {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the list under this name holds these
             this.events.on(name, listener as Handler<Events[typeof name]>);
           }
         }

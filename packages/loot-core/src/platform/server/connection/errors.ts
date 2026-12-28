@@ -1,3 +1,4 @@
+import { isRecord } from '#shared/type-guards';
 export type TransferableError = {
   type: string;
   message?: string;
@@ -12,9 +13,7 @@ export type TransferableError = {
 };
 
 function getField(error: unknown, field: string): unknown {
-  return typeof error === 'object' && error !== null
-    ? (error as Record<string, unknown>)[field]
-    : undefined;
+  return isRecord(error) ? error[field] : undefined;
 }
 
 function getStringField(error: unknown, field: string): string | undefined {
