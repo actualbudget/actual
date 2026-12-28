@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as dateFns from 'date-fns';
 
 import * as connection from '#platform/server/connection';
@@ -14,7 +13,7 @@ import * as monthUtils from '#shared/months';
 // A special backup that represents the latest version of the db that
 // can be reverted to after loading a backup
 const LATEST_BACKUP_FILENAME = 'db.latest.sqlite';
-let serviceInterval = null;
+let serviceInterval: ReturnType<typeof setInterval> | null = null;
 
 export type Backup = { id: string; date: string } | LatestBackup;
 type LatestBackup = { id: string; date: null; isLatest: true };
@@ -24,7 +23,7 @@ async function getBackups(id: string): Promise<BackupWithDate[]> {
   const budgetDir = fs.getBudgetDir(id);
   const backupDir = fs.join(budgetDir, 'backups');
 
-  let paths = [];
+  let paths: string[] = [];
   if (await fs.exists(backupDir)) {
     paths = await fs.listDir(backupDir);
     paths = paths.filter(file => file.match(/\.zip$/));
@@ -65,28 +64,33 @@ async function getLatestBackup(id: string): Promise<LatestBackup | null> {
 }
 
 export async function getAvailableBackups(id: string): Promise<Backup[]> {
-  const backups = await getBackups(id);
+  const backups: Backup[] = (await getBackups(id)).map(backup => ({
+    id: backup.id,
+    date: dateFns.format(backup.date, 'yyyy-MM-dd H:mm'),
+  }));
 
   const latestBackup = await getLatestBackup(id);
   if (latestBackup) {
     backups.unshift(latestBackup);
   }
 
-  return backups.map(backup => ({
-    ...backup,
-    date: backup.date ? dateFns.format(backup.date, 'yyyy-MM-dd H:mm') : null,
-  }));
+  return backups;
 }
 
-export async function updateBackups(backups) {
-  const byDay = backups.reduce((groups, backup) => {
-    const day = dateFns.format(backup.date, 'yyyy-MM-dd');
-    groups[day] = groups[day] || [];
-    groups[day].push(backup);
-    return groups;
-  }, {});
+export async function updateBackups(
+  backups: BackupWithDate[],
+): Promise<string[]> {
+  const byDay = backups.reduce<Record<string, BackupWithDate[]>>(
+    (groups, backup) => {
+      const day = dateFns.format(backup.date, 'yyyy-MM-dd');
+      groups[day] = groups[day] || [];
+      groups[day].push(backup);
+      return groups;
+    },
+    {},
+  );
 
-  const removed = [];
+  const removed: string[] = [];
   for (const day of Object.keys(byDay)) {
     const dayBackups = byDay[day];
     const isToday = day === monthUtils.currentDay();
@@ -270,6 +274,8 @@ export function startBackupService(id: string) {
 }
 
 export function stopBackupService() {
-  clearInterval(serviceInterval);
+  if (serviceInterval) {
+    clearInterval(serviceInterval);
+  }
   serviceInterval = null;
 }
