@@ -102,7 +102,7 @@ export function ImportYNAB4Modal() {
                   </ButtonWithLoading>
                 </View>
               )}
-              <ImportProgress />
+              {importing && <ImportProgress />}
             </View>
           </View>
         </>
