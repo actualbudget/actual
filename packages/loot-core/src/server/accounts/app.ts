@@ -1618,10 +1618,11 @@ async function accountsBankSync({
         const error = err as Error;
         await persistBankSyncError(acct.id, error);
         errors.push(handleSyncError(error, acct));
-        captureException({
-          ...error,
-          message: 'Failed syncing account "' + acct.name + '."',
-        } as Error);
+        captureException(
+          new Error('Failed syncing account "' + acct.name + '."', {
+            cause: error,
+          }),
+        );
       } finally {
         logger.groupEnd();
       }

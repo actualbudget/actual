@@ -154,11 +154,7 @@ export const pluggyaiService = {
         }));
       }
 
-      return {
-        ...transactions,
-        hasError: false,
-        errors: {},
-      };
+      return transactions;
     } catch (error) {
       console.error('Error fetching transactions');
       debugSensitive('Error fetching transactions: %O', error);

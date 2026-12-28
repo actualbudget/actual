@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ComponentPropsWithoutRef } from 'react';
+import type { ComponentPropsWithoutRef, CSSProperties } from 'react';
 import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -9,7 +9,10 @@ import { Text } from '@actual-app/components/text';
 
 import { useNavigate } from '#hooks/useNavigate';
 
-type MobileBackButtonProps = ComponentPropsWithoutRef<typeof Button>;
+type MobileBackButtonProps = Omit<
+  ComponentPropsWithoutRef<typeof Button>,
+  'style'
+> & { style?: CSSProperties };
 
 export function MobileBackButton({
   onPress,

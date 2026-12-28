@@ -20,7 +20,7 @@ function setup({
   isServedFromCache: boolean;
 }) {
   const assign = vi.fn();
-  vi.stubGlobal('location', { ...window.location, assign });
+  vi.stubGlobal('location', { href: window.location.href, assign });
   vi.stubGlobal('navigator', {
     onLine: isOnline,
     serviceWorker: { controller: isServedFromCache ? {} : null },

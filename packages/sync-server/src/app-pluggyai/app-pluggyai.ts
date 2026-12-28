@@ -245,7 +245,7 @@ bankSync.post(
       const booked = [];
       const pending = [];
 
-      for (const trans of Object.values<unknown>(transactions)) {
+      for (const trans of transactions) {
         if (!isTransaction(trans)) {
           continue;
         }
@@ -341,8 +341,6 @@ function getErrorMessage(error: unknown): unknown {
   return undefined;
 }
 
-// The service returns the transactions spread into one object next to
-// `hasError` and `errors`, so not every value is a transaction.
 function isTransaction(value: unknown): value is PluggyTransaction {
   return (
     typeof value === 'object' && value !== null && Object.keys(value).length > 0

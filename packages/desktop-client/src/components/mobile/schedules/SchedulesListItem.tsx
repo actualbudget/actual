@@ -1,4 +1,5 @@
 import React from 'react';
+import type { CSSProperties } from 'react';
 import type { GridListItemProps } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -23,7 +24,8 @@ import { useFormat } from '#hooks/useFormat';
 type SchedulesListItemProps = {
   onDelete: () => void;
   status: ScheduleStatusType;
-} & WithRequired<GridListItemProps<ScheduleEntity>, 'value'>;
+  style?: CSSProperties;
+} & WithRequired<Omit<GridListItemProps<ScheduleEntity>, 'style'>, 'value'>;
 
 export function SchedulesListItem({
   value: schedule,

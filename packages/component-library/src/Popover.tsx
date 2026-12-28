@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, CSSProperties } from 'react';
 import { Popover as ReactAriaPopover } from 'react-aria-components';
 
 import { css } from '@emotion/css';
 
 import { styles } from './styles';
 
-type PopoverProps = ComponentProps<typeof ReactAriaPopover>;
+type PopoverProps = Omit<ComponentProps<typeof ReactAriaPopover>, 'style'> & {
+  style?: CSSProperties;
+};
 
 let safeAreaBoundary: HTMLElement | null = null;
 

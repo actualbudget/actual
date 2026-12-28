@@ -22,10 +22,10 @@ describe('electron fetch', () => {
     expect(globalFetch).toHaveBeenCalledWith(
       'https://sync.example.com/gocardless/create-web-token',
       expect.objectContaining({
-        headers: {
+        headers: new Headers({
           'Content-Type': 'application/json',
           origin: 'app://actual',
-        },
+        }),
       }),
     );
   });

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { CSSProperties } from 'react';
 import type { GridListItemProps } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -17,7 +18,8 @@ import { groupActionsBySplitIndex } from '#util/rule';
 
 type RulesListItemProps = {
   onDelete: () => void;
-} & WithRequired<GridListItemProps<RuleEntity>, 'value'>;
+  style?: CSSProperties;
+} & WithRequired<Omit<GridListItemProps<RuleEntity>, 'style'>, 'value'>;
 
 export function RulesListItem({
   value: rule,

@@ -142,7 +142,8 @@
     "typescript/no-for-in-array": "error",
     "typescript/restrict-template-expressions": "error",
     "typescript/array-type": ["error", { "default": "array" }],
-    "typescript/no-misused-spread": "warn", // TODO: enable this
+    "typescript/only-throw-error": "error",
+    "typescript/no-misused-spread": "error",
     "typescript/no-base-to-string": "warn", // TODO: enable this
     "typescript/no-unsafe-unary-minus": "warn", // TODO: enable this
     "typescript/no-unsafe-type-assertion": "warn", // TODO: enable this
@@ -452,6 +453,7 @@
     "eslint/no-unused-expressions": "error",
     "eslint/no-return-assign": "error",
     "eslint/no-unused-vars": "error",
+    "eslint/preserve-caught-error": "error",
     "eslint/prefer-promise-reject-errors": "error"
   },
   "overrides": [

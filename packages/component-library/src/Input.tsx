@@ -2,6 +2,7 @@ import React from 'react';
 import type {
   ChangeEvent,
   ComponentPropsWithRef,
+  CSSProperties,
   FocusEvent,
   KeyboardEvent,
 } from 'react';
@@ -102,9 +103,10 @@ const inputSizeClassNames = {
 
 export type InputProps = Omit<
   ComponentPropsWithRef<typeof ReactAriaInput>,
-  'size'
+  'size' | 'style'
 > & {
   size?: ComponentSize;
+  style?: CSSProperties;
   onEnter?: (value: string, event: KeyboardEvent<HTMLInputElement>) => void;
   onEscape?: (value: string, event: KeyboardEvent<HTMLInputElement>) => void;
   onChangeValue?: (

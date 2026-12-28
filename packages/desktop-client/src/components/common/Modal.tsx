@@ -114,7 +114,10 @@ const mobileSheetHandleStyle: CSSProperties = {
   flexShrink: 0,
 };
 
-type ModalProps = ComponentPropsWithRef<typeof ReactAriaModal> & {
+type ModalProps = Omit<
+  ComponentPropsWithRef<typeof ReactAriaModal>,
+  'style'
+> & {
   presentation?: 'dialog' | 'sheet';
   ariaLabelledBy?: string;
   name: string;
