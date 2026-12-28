@@ -1,0 +1,14 @@
+{
+  "name": "subpath-imports-fixture",
+  "private": true,
+  "imports": {
+    "#preload": {
+      "electron-renderer": "./src/preload.electron.ts",
+      "default": "./src/preload.js"
+    },
+    "#components/*": "./src/components/*.tsx",
+    "#hooks/*": "./src/hooks/*.ts",
+    "#server/transactions": "./src/server/transactions/index.ts",
+    "#server/*": "./src/server/*.ts"
+  }
+}

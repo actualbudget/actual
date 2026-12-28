@@ -9,8 +9,9 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { batchMessages, setSyncingMode } from '#server/sync';
-import { conditionsToAQL } from '#server/transactions/transaction-rules';
 import { q } from '#shared/query';
+
+import { conditionsToAQL } from './transaction-rules';
 
 beforeEach(global.emptyDatabase());
 

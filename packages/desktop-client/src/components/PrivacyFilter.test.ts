@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mergeConditionalPrivacyFilterProps } from '#components/PrivacyFilter';
+import { mergeConditionalPrivacyFilterProps } from './PrivacyFilter';
 
 describe('mergeConditionalPrivacyFilterProps', () => {
   it('preserves disabled privacy filters', () => {
