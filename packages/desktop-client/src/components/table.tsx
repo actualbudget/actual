@@ -365,11 +365,12 @@ function InputValue({
     }
   }
 
-  function onEscape() {
+  function onEscape(text: string, event: KeyboardEvent<HTMLInputElement>) {
     if (value !== defaultValue) {
       setValue(defaultValue);
     }
     setIsEdited(false);
+    props.onEscape?.(text, event);
   }
 
   const ops = ['+', '-', '*', '/', '^'];

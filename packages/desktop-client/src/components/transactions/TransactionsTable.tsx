@@ -2052,6 +2052,7 @@ const Transaction = memo(function Transaction({
                 debit === '' && credit === '' ? amountToCurrency(0) : debit,
               onUpdate: onUpdate.bind(null, 'debit'),
               onChange: e => previewAmount(e.currentTarget.value, ''),
+              onEscape: () => onAmountInput?.(transaction.amount),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2087,6 +2088,7 @@ const Transaction = memo(function Transaction({
               value: credit,
               onUpdate: onUpdate.bind(null, 'credit'),
               onChange: e => previewAmount('', e.currentTarget.value),
+              onEscape: () => onAmountInput?.(transaction.amount),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -3468,6 +3470,9 @@ export const TransactionTable = forwardRef(
       transactions: [],
     });
     const savePending = useRef(false);
+    const pendingRules = useRef(
+      new Map<TransactionEntity['id'], Promise<TransactionEntity>>(),
+    );
     const afterSaveFunc = useRef<null | (() => void)>(null);
     const [_, forceRerender] = useState({});
     const selectedItems = useSelectedItems();
@@ -3621,15 +3626,26 @@ export const TransactionTable = forwardRef(
     });
 
     useEffect(() => {
-      if (savePending.current && afterSaveFunc.current) {
-        const func = afterSaveFunc.current;
+      if (!props.isAdding) {
+        pendingRules.current.clear();
+        savePending.current = false;
         afterSaveFunc.current = null;
-        savePending.current = false;
-        func();
-      } else {
-        savePending.current = false;
+        return;
       }
-    }, [newTransactions, props, props.transactions]);
+      // Wait for the draft containing the rule results to commit. Other table
+      // updates can arrive while a payment edit is still being processed.
+      if (
+        !newTransactions.length ||
+        !savePending.current ||
+        pendingRules.current.size > 0
+      ) {
+        return;
+      }
+      savePending.current = false;
+      const func = afterSaveFunc.current;
+      afterSaveFunc.current = null;
+      func?.();
+    }, [newTransactions, props.isAdding]);
 
     function columnToField(columnId: TransactionTableColumnId) {
       // The payment/deposit columns map to the debit/credit fields
@@ -3869,13 +3885,12 @@ export const TransactionTable = forwardRef(
         subtransactions: TransactionEntity[] | null = null,
         updatedFieldName: keyof TransactionEntity | null = null,
       ) => {
-        savePending.current = true;
-
         let groupedTransaction = subtransactions
           ? groupTransaction([transaction, ...subtransactions])
           : transaction;
 
         if (isTemporaryId(transaction.id)) {
+          savePending.current = true;
           if (onApplyRulesProp) {
             // Remember fields the user explicitly emptied so later rule runs
             // (triggered by edits to other fields) can't re-fill them either.
@@ -3889,11 +3904,33 @@ export const TransactionTable = forwardRef(
               );
             }
 
-            groupedTransaction = await onApplyRulesProp(
+            // A new draft reuses the same temporary IDs. Ignore responses for
+            // a cancelled draft or an older edit of this row.
+            const rules = onApplyRulesProp(
               groupedTransaction,
               updatedFieldName,
               clearedFields.current,
             );
+            pendingRules.current.set(transaction.id, rules);
+            const result = await rules.catch(() => null);
+            if (pendingRules.current.get(transaction.id) !== rules) {
+              return;
+            }
+            pendingRules.current.delete(transaction.id);
+            if (result) {
+              groupedTransaction = result;
+            } else {
+              // Keep the edit in the draft, but don't perform the queued action.
+              afterSaveFunc.current = null;
+              dispatch(
+                addNotification({
+                  notification: {
+                    type: 'error',
+                    message: t('Failed to apply rules to the transaction.'),
+                  },
+                }),
+              );
+            }
           }
 
           // Future refactor: we shouldn't need to iterate through the entire
@@ -3910,7 +3947,7 @@ export const TransactionTable = forwardRef(
           onSaveProp(groupedTransaction);
         }
       },
-      [onSaveProp, onApplyRulesProp],
+      [onSaveProp, onApplyRulesProp, dispatch, t],
     );
 
     const onDelete = useCallback(

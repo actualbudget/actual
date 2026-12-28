@@ -1481,7 +1481,7 @@ describe('Transactions', () => {
       const { container, getTransactions, updateProps } = renderTransactions({
         onRefetch,
         onApplyRules: async (transaction, field) => {
-          if (field !== 'amount') {
+          if (field !== 'amount' || transaction.amount !== -4275) {
             return transaction;
           }
           await rules;
@@ -1490,10 +1490,14 @@ describe('Transactions', () => {
       });
       updateProps({ isAdding: true });
       expect(screen.queryByTestId('installments-button')).toBeNull();
+      const previous = await editNewField(container, 'debit');
+      await userEvent.clear(previous);
+      await userEvent.type(previous, '55[Tab]');
       const input = await editNewField(container, 'debit');
       await userEvent.clear(input);
       await userEvent.type(input, '42.75');
       await userEvent.click(screen.getByTestId('installments-button'));
+      updateProps({ isAdding: true, showGroup: true });
       expect(pushModal).not.toHaveBeenCalled();
 
       await act(async () => finishRules());
@@ -1515,6 +1519,75 @@ describe('Transactions', () => {
       expect(getTransactions()).toHaveLength(5);
       expect(screen.queryByTestId('installments-button')).toBeNull();
       expect(queryNewField(container, 'date', 'input')).toHaveFocus();
+    });
+
+    test.each(['debit', 'credit'])(
+      'restores installment eligibility when Escape cancels a %s edit',
+      async field => {
+        const { container, updateProps } = renderTransactions();
+        updateProps({ isAdding: true });
+        const payment = await editNewField(container, 'debit');
+        await userEvent.clear(payment);
+        await userEvent.type(payment, '55[Tab]');
+        expect(screen.getByTestId('installments-button')).toBeInTheDocument();
+
+        const input = await editNewField(container, field);
+        await userEvent.clear(input);
+        await userEvent.type(input, field === 'debit' ? '-55' : '55');
+        expect(screen.queryByTestId('installments-button')).toBeNull();
+        await userEvent.keyboard('[Escape]');
+        expect(input).toHaveValue(field === 'debit' ? '55.00' : '');
+        expect(screen.getByTestId('installments-button')).toBeInTheDocument();
+      },
+    );
+
+    test('ignores pending installment requests after cancelling the draft', async () => {
+      const pushModal = vi.spyOn(modalsSlice, 'pushModal');
+      let finishRules!: () => void;
+      const { container, updateProps } = renderTransactions({
+        onCloseAddTransaction: () => updateProps({ isAdding: false }),
+        onApplyRules: async (transaction, field) => {
+          if (field === 'amount') {
+            await new Promise<void>(resolve => {
+              finishRules = resolve;
+            });
+          }
+          return transaction;
+        },
+      });
+      updateProps({ isAdding: true });
+      const input = await editNewField(container, 'debit');
+      await userEvent.clear(input);
+      await userEvent.type(input, '55');
+      await userEvent.click(screen.getByTestId('installments-button'));
+      await userEvent.click(screen.getByTestId('cancel-button'));
+      updateProps({ isAdding: true });
+      await act(async () => finishRules());
+      expect(pushModal).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('installments-button')).toBeNull();
+    });
+
+    test('keeps the payment but drops the queued action if rules fail', async () => {
+      const pushModal = vi.spyOn(modalsSlice, 'pushModal');
+      let rejectRules!: () => void;
+      const { container, updateProps } = renderTransactions({
+        onApplyRules: async (transaction, field) => {
+          if (field === 'amount') {
+            await new Promise<void>((_, reject) => {
+              rejectRules = () => reject(new Error('Rule failure'));
+            });
+          }
+          return transaction;
+        },
+      });
+      updateProps({ isAdding: true });
+      const input = await editNewField(container, 'debit');
+      await userEvent.clear(input);
+      await userEvent.type(input, '42.75');
+      await userEvent.click(screen.getByTestId('installments-button'));
+      await act(async () => rejectRules());
+      expect(pushModal).not.toHaveBeenCalled();
+      expect(queryNewField(container, 'debit', 'input')).toHaveValue('42.75');
     });
 
     test('waits for the newly created payee id', async () => {

@@ -328,6 +328,25 @@ export async function getCompletedScheduleRuleIds(): Promise<Set<string>> {
   );
 }
 
+// Exact schedule matches use the same four fields for imported payments and
+// automatic posting. Keep the usual rule ordering for other kinds of rules.
+export function getExactScheduleRules(ids: Iterable<string>): Rule[] {
+  const result: Rule[] = [];
+  for (const id of ids) {
+    const rule: Rule | undefined = allRules.get(id);
+    if (
+      rule?.conditionsOp === 'and' &&
+      rule.conditions.length === 4 &&
+      ['account', 'payee', 'amount', 'date'].every(field =>
+        rule.conditions.some(c => c.field === field && c.op === 'is'),
+      )
+    ) {
+      result.push(rule);
+    }
+  }
+  return result;
+}
+
 // Runner
 const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 
@@ -398,12 +417,14 @@ export async function runRules(
     }
   }
 
-  const RuleIdsLinkedToSchedules =
-    await getAllRuleIdsFromSchedules(scheduleRuleID);
+  const scheduleRuleIds = new Set(
+    await getAllRuleIdsFromSchedules(scheduleRuleID),
+  );
 
   // Completed schedules are kept around for reference, so their rules must
   // not link new transactions that happen to match.
   const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
+  let exactSchedules: Rule[] | undefined;
 
   const formulaStrings = rules.flatMap(rule =>
     collectFormulasFromActions(rule.actions),
@@ -432,7 +453,7 @@ export async function runRules(
           lastAccountIdForGroup,
           accountsMap,
         );
-      } else if (RuleIdsLinkedToSchedules.includes(rules[i].id)) {
+      } else if (scheduleRuleIds.has(rules[i].id)) {
         // skip all other rules that are linked to other schedules.
         continue;
       } else {
@@ -460,8 +481,27 @@ export async function runRules(
       // Completed schedules must not link new transactions.
       continue;
     } else {
-      // if there is no scheduleRuleID then just run all rules.
+      // Don't let rule order pick a purchase or overwrite bank data when
+      // multiple schedules match. Leave the payment for manual linking.
       if (rules[i].evalConditions(finalTrans)) {
+        if (scheduleRuleIds.has(rules[i].id)) {
+          exactSchedules ??= getExactScheduleRules(
+            rules
+              .map(rule => rule.id)
+              .filter(
+                id =>
+                  scheduleRuleIds.has(id) && !completedScheduleRuleIds.has(id),
+              ),
+          );
+          if (
+            exactSchedules.includes(rules[i]) &&
+            exactSchedules.some(
+              other => other !== rules[i] && other.evalConditions(finalTrans),
+            )
+          ) {
+            continue;
+          }
+        }
         await ensureBalanceFor(rules[i]);
         finalTrans = Object.assign(
           {},

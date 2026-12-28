@@ -16,6 +16,7 @@ import * as prefs from '#server/prefs';
 import { Rule } from '#server/rules';
 import { addSyncListener, batchMessages } from '#server/sync';
 import {
+  getExactScheduleRules,
   getRules,
   insertRule,
   ruleModel,
@@ -666,6 +667,34 @@ async function advanceRecurringScheduleFromNextDate(
   return updatedSchedule;
 }
 
+// When an import could belong to multiple schedules the rule engine leaves
+// it unlinked. Keep those payments due until the user chooses a schedule.
+async function hasAmbiguousPayment(schedule: ScheduleEntity, rules: Rule[]) {
+  if (!rules.some(rule => rule.id === schedule.rule)) {
+    return false;
+  }
+  const payment = {
+    account: schedule._account,
+    payee: schedule._payee ?? null,
+    amount: getScheduledAmount(schedule._amount),
+    date: schedule.next_date,
+  };
+  if (
+    !rules.some(
+      rule => rule.id !== schedule.rule && rule.evalConditions(payment),
+    )
+  ) {
+    return false;
+  }
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({ ...payment, schedule: null })
+      .select('id')
+      .limit(1),
+  );
+  return data.length > 0;
+}
+
 // TODO: make this sequential
 
 export async function advanceSchedulesService(syncSuccess) {
@@ -685,6 +714,7 @@ export async function advanceSchedulesService(syncSuccess) {
   const hasTrans = new Set(
     hasTransData.filter(Boolean).map(row => row.schedule),
   );
+  const exactSchedules = getExactScheduleRules(schedules.map(s => s.rule));
 
   const failedToPost = [];
   const advancementErrors: Error[] = [];
@@ -749,6 +779,9 @@ export async function advanceSchedulesService(syncSuccess) {
 
           // Automatically create a transaction for due schedules.
           if (syncSuccess) {
+            if (await hasAmbiguousPayment(currentSchedule, exactSchedules)) {
+              break;
+            }
             await postTransactionForSchedule({ id: currentSchedule.id });
 
             didPost = true;
@@ -850,10 +883,7 @@ export type SchedulesHandlers = {
 export const app = createApp<SchedulesHandlers>();
 
 app.method('schedule/create', mutator(undoable(createSchedule)));
-app.method(
-  'schedule/create-installments',
-  mutator(undoable(createInstallments)),
-);
+app.method('schedule/create-installments', mutator(createInstallments));
 app.method('schedule/update', mutator(undoable(updateSchedule)));
 app.method('schedule/delete', mutator(undoable(deleteSchedule)));
 app.method('schedule/move', mutator(undoable(moveSchedule)));

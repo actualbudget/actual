@@ -147,6 +147,7 @@ export function InstallmentsModal({
       name="installments"
       title={t('Pay in installments')}
       isLoading={saving}
+      isDismissable={!saving}
     >
       {({ close }) => (
         <View

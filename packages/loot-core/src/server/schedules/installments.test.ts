@@ -124,6 +124,43 @@ describe('schedule/create-installments', () => {
     ).toEqual(['2024-03-31', '2024-04-30']);
   });
 
+  it.each(['current', 'next'] as const)(
+    'only acknowledges a retry of the same active plan starting %s month',
+    async firstMonth => {
+      const options = { firstMonth, count: 2 };
+      await create({}, options);
+      const posted = await transactions();
+      const pending = await schedules();
+
+      // A lost acknowledgement can be retried after another payment came due.
+      vi.mocked(months.currentDay).mockReturnValue('2024-05-01');
+      await create({}, options);
+      await expect(create({}, { ...options, count: 3 })).rejects.toThrow();
+      await expect(create({ notes: 'Other' }, options)).rejects.toThrow();
+      await expect(create({ amount: -12000 }, options)).rejects.toThrow();
+      expect(await transactions()).toEqual(posted);
+      expect(await schedules()).toEqual(pending);
+
+      await runMutator(undo);
+      await expect(create({}, options)).rejects.toThrow();
+      expect(await transactions()).toEqual([]);
+      expect(await schedules()).toEqual([]);
+      await runMutator(redo);
+      await create({}, options);
+      expect(await transactions()).toEqual(posted);
+      expect(await schedules()).toEqual(pending);
+    },
+  );
+
+  it('detects a changed plan even if the first posted amount is identical', async () => {
+    vi.mocked(months.currentDay).mockReturnValue('2024-05-01');
+    await create({ amount: -9000 });
+    await create({ amount: -9000 });
+    await expect(create({ amount: -6000 }, { count: 2 })).rejects.toThrow();
+    expect(await transactions()).toHaveLength(3);
+    expect(await schedules()).toHaveLength(0);
+  });
+
   it('posts overlapping purchases independently, including the one-cent change', async () => {
     const options = {
       firstMonth: 'next',
@@ -177,6 +214,51 @@ describe('schedule/create-installments', () => {
     ]);
   });
 
+  it.each([1, 2])(
+    'leaves %i indistinguishable bank payment(s) for manual linking without posting duplicates',
+    async count => {
+      for (const notes of ['Headphones', 'Speakers']) {
+        await create({ id: notes, notes }, { count: 2 });
+      }
+      const pending = await schedules();
+      vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+      await reconcileTransactions(
+        'card',
+        Array.from({ length: count }, (_, index) => ({
+          date: '2024-02-29',
+          amount: -5000,
+          payee: 'store',
+          imported_id: `bank-${index}`,
+          notes: 'Card payment',
+        })),
+      );
+      const imports = (await transactions()).filter(t => t.imported_id);
+      expect(imports).toHaveLength(count);
+      for (const payment of imports) {
+        expect(payment.schedule).toBeFalsy();
+        expect(payment.category).toBeFalsy();
+        expect(payment.notes).toBe('Card payment');
+      }
+
+      await advanceSchedulesService(true);
+      expect(await transactions()).toHaveLength(2 + count);
+      expect(await schedules()).toEqual(pending);
+
+      for (const [index, payment] of imports.entries()) {
+        await db.updateTransaction({
+          id: payment.id,
+          schedule: pending[index].id,
+        });
+      }
+      await advanceSchedulesService(true);
+      const posted = await transactions();
+      expect(posted).toHaveLength(4);
+      for (const { id } of pending) {
+        expect(posted.filter(t => t.schedule === id)).toHaveLength(1);
+      }
+    },
+  );
+
   it('keeps an unrelated import separate from an installment without a payee', async () => {
     await create({ payee: null }, { count: 2 });
     const [schedule] = await schedules();
@@ -227,6 +309,28 @@ describe('schedule/create-installments', () => {
     expect(await schedules()).toEqual([]);
     expect(await db.all('SELECT id FROM rules')).toEqual([]);
     expect(await db.all('SELECT id FROM schedules_next_date')).toEqual([]);
+  });
+
+  it('posts a missed installment even when a later payment was imported', async () => {
+    await create();
+    const [schedule] = await schedules();
+    vi.mocked(months.currentDay).mockReturnValue('2024-04-01');
+    await reconcileTransactions('card', [
+      {
+        date: '2024-03-31',
+        amount: -3333,
+        payee: 'store',
+        imported_id: 'march',
+      },
+    ]);
+
+    await advanceSchedulesService(true);
+    await runHandler(app.handlers['schedule/force-run-service']);
+    expect(await transactions()).toMatchObject([
+      { date: '2024-01-31', amount: -3334 },
+      { date: '2024-02-29', amount: -3333, schedule: schedule.id },
+      { date: '2024-03-31', imported_id: 'march', schedule: schedule.id },
+    ]);
   });
 
   it('rejects invalid purchases before creating any records', async () => {

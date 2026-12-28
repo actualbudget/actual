@@ -133,6 +133,7 @@ type ModalProps = ComponentPropsWithRef<typeof ReactAriaModal> & {
 export const Modal = ({
   name,
   isLoading = false,
+  isDismissable = true,
   noAnimation = false,
   style,
   children,
@@ -199,7 +200,7 @@ export const Modal = ({
   };
 
   const sheetRef = useSwipeToDismiss({
-    isEnabled: isSheet,
+    isEnabled: isSheet && isDismissable,
     onDismiss: () => {
       setIsOpen(false);
       handleOnClose();
@@ -211,7 +212,7 @@ export const Modal = ({
       <ReactAriaModalOverlay
         data-testid={`${name}-modal`}
         className={isAnimatedSheet ? mobileSheetOverlayClassName : undefined}
-        isDismissable
+        isDismissable={isDismissable}
         isOpen={isOpen}
         onOpenChange={nextIsOpen => {
           setIsOpen(nextIsOpen);

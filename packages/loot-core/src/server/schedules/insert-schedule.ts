@@ -11,17 +11,20 @@ import type {
 // a batch, where neither the rule nor its projections are visible yet.
 export async function insertSchedule({
   schedule,
+  ruleId,
   conditions,
   actions = [],
   nextDate,
 }: {
   schedule: Partial<ScheduleEntity> & Pick<ScheduleEntity, 'id'>;
+  ruleId?: string;
   conditions: RuleConditionEntity[];
   actions?: RuleActionEntity[];
   nextDate: string | null;
 }) {
   const nextDateRepr = nextDate ? toDateRepr(nextDate) : null;
-  const ruleId = await insertRule({
+  const rule = await insertRule({
+    id: ruleId,
     stage: null,
     conditionsOp: 'and',
     conditions,
@@ -36,5 +39,5 @@ export async function insertSchedule({
     base_next_date: nextDateRepr,
     base_next_date_ts: now,
   });
-  await db.insertWithSchema('schedules', { ...schedule, rule: ruleId });
+  await db.insertWithSchema('schedules', { ...schedule, rule });
 }

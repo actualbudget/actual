@@ -40,6 +40,7 @@ type MobileSheetProps = {
   title: string;
   onTitleUpdate?: (newTitle: string) => string | undefined;
   isLoading?: boolean;
+  isDismissable?: boolean;
   wrapperStyle?: CSSProperties;
   onClose?: () => void;
   children: ReactNode | ((args: MobileSheetChildArgs) => ReactNode);
@@ -50,6 +51,7 @@ export function MobileSheet({
   title,
   onTitleUpdate,
   isLoading,
+  isDismissable = true,
   wrapperStyle,
   onClose,
   children,
@@ -103,14 +105,26 @@ export function MobileSheet({
       ? children({ close, editTitle, isEditingTitle })
       : children;
 
+  const modalProps = {
+    name,
+    isLoading,
+    isDismissable,
+    isKeyboardDismissDisabled: !isDismissable,
+    onClose,
+  };
+
   if (!isNarrowWidth) {
     return (
-      <Modal name={name} isLoading={isLoading} onClose={onClose}>
+      <Modal {...modalProps}>
         {({ state }) => (
           <>
             <ModalHeader
               title={<ModalTitle title={title} shrinkOnOverflow />}
-              rightContent={<ModalCloseButton onPress={() => state.close()} />}
+              rightContent={
+                isDismissable && (
+                  <ModalCloseButton onPress={() => state.close()} />
+                )
+              }
             />
             {renderChildren(() => state.close())}
           </>
@@ -121,11 +135,9 @@ export function MobileSheet({
 
   return (
     <Modal
-      name={name}
+      {...modalProps}
       ariaLabelledBy={titleId}
       presentation="sheet"
-      isLoading={isLoading}
-      onClose={onClose}
       wrapperProps={{ style: wrapperStyle }}
       containerProps={{
         style: {
