@@ -47,7 +47,7 @@ export function ManagePayeesWithData({
     return () => {
       unlisten();
     };
-  }, [dispatch, refetchRuleCounts]);
+  }, [refetchRuleCounts]);
 
   useEffect(() => {
     async function onUndo({ tables, messages, meta }: UndoState) {
@@ -75,7 +75,7 @@ export function ManagePayeesWithData({
     }
 
     return listen('undo-event', onUndo);
-  }, [dispatch, refetchRuleCounts, refetchOrphanedPayees]);
+  }, [refetchRuleCounts, refetchOrphanedPayees]);
 
   function onViewRules(id: PayeeEntity['id']) {
     dispatch(

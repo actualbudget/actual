@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { BankSyncProviderStatus } from '@actual-app/core/types/models';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
 import { useSyncServerStatus } from './useSyncServerStatus';
 
 export function usePluggyAiStatus() {
@@ -12,23 +13,22 @@ export function usePluggyAiStatus() {
   const [isLoading, setIsLoading] = useState(false);
   const status = useSyncServerStatus();
 
+  const isOnline = status === 'online';
+  useAdjustStateOnChange(() => {
+    setPluggyAiStatus({});
+    setIsLoading(isOnline);
+  }, [isOnline]);
+
   useEffect(() => {
-    async function fetch() {
-      setIsLoading(true);
-
-      const results = await send('pluggyai-status');
-
-      setPluggyAiStatus(results);
-      setIsLoading(false);
-    }
-
-    if (status !== 'online') {
-      setPluggyAiStatus({});
+    if (!isOnline) {
       return;
     }
 
-    void fetch();
-  }, [status]);
+    void send('pluggyai-status').then(results => {
+      setPluggyAiStatus(results);
+      setIsLoading(false);
+    });
+  }, [isOnline]);
 
   return {
     pluggyAiStatus,

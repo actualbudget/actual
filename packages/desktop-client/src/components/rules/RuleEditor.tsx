@@ -1169,7 +1169,7 @@ export function RuleEditor({
     // Disable undo while this modal is open
     disableUndo();
     return () => enableUndo();
-  }, [dispatch]);
+  }, []);
 
   useEffect(() => {
     // Flash the scrollbar

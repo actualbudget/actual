@@ -9,6 +9,8 @@ import { View } from '@actual-app/components/view';
 import { LazyLoadFailedError } from '@actual-app/core/shared/errors';
 import { retry as promiseRetry } from '@actual-app/core/shared/retry';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
+
 type ProplessComponent = ComponentType<Record<string, never>>;
 type LoadComponentProps<K extends string> = {
   name: K;
@@ -29,10 +31,13 @@ function LoadComponentInner<K extends string>({
   const [Component, setComponent] = useState<ProplessComponent | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
-  useEffect(() => {
-    let isUnmounted = false;
+  useAdjustStateOnChange(() => {
     setError(null);
     setComponent(null);
+  }, [name, importer]);
+
+  useEffect(() => {
+    let isUnmounted = false;
 
     // Load the module; if it fails - retry with exponential backoff
     promiseRetry(

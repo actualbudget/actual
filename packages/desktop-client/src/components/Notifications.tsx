@@ -168,7 +168,7 @@ function Notification({
   // Update scale, opacity, and y-position when index changes
   useEffect(() => {
     void api.start({ to: { scale, opacity: stackOpacity, y: yOffset } });
-  }, [index, scale, stackOpacity, yOffset, api]);
+  }, [scale, stackOpacity, yOffset, api]);
 
   const swipeHandlers = useSwipeable({
     onSwiping: ({ deltaX }) => {

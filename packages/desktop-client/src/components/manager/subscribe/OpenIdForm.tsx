@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -19,6 +19,7 @@ import type { OpenIdConfig } from '@actual-app/core/types/models';
 import { Link } from '#components/common/Link';
 import { FormField, FormLabel } from '#components/forms';
 import { useServerURL } from '#components/ServerContext';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 
 type OpenIdCallback = (config: OpenIdConfig) => Promise<void>;
 
@@ -65,7 +66,7 @@ export function OpenIdForm({
   const [submitButtonDisabled, setSubmitButtonDisabled] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (openIdData) {
       setProviderName(openIdData.selectedProvider ?? 'other');
       setIssuer(openIdData.issuer ?? '');

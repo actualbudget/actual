@@ -20,6 +20,7 @@ import type { SankeyData } from 'recharts/types/chart/Sankey';
 import { FinancialText } from '#components/FinancialText';
 import { Container } from '#components/reports/Container';
 import type { SankeyNodeDrilldown } from '#components/reports/spreadsheets/sankey-spreadsheet';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useFormat } from '#hooks/useFormat';
 import type { UseFormatResult } from '#hooks/useFormat';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
@@ -321,6 +322,9 @@ export function SankeyGraph({
   const [inspection, setInspection] = useState<
     (SankeyInspection & { data: SankeyData }) | null
   >(null);
+  useAdjustStateOnChange(() => {
+    setInspection(null);
+  }, [data, inspectionModeActive]);
   const [hovered, setHovered] = useState<
     { type: 'node'; key: string } | { type: 'link'; key: string } | null
   >(null);
@@ -331,14 +335,6 @@ export function SankeyGraph({
   // is tracked as state because AutoSizer renders it on a later tick, so a
   // useRef-based observer would attach before the element exists.
   const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!inspection || (inspectionModeActive && inspection.data === data)) {
-      return;
-    }
-
-    setInspection(null);
-  }, [data, inspection, inspectionModeActive]);
 
   const [phase, setPhase] = useState<'waiting' | 'animating' | 'done'>(
     'waiting',
@@ -571,7 +567,7 @@ export function SankeyGraph({
                 )}
               </Sankey>
             </ResponsiveContainer>
-            {inspectionModeActive && inspection?.data === data && (
+            {inspection && (
               <div
                 aria-live="polite"
                 style={{

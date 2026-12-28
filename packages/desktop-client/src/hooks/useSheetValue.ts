@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 import type {
   Binding,
@@ -8,6 +8,7 @@ import type {
   Spreadsheets,
 } from '#spreadsheet';
 
+import { useLatestRef } from './useLatestRef';
 import { useSheetName } from './useSheetName';
 import { useSpreadsheet } from './useSpreadsheet';
 
@@ -41,11 +42,9 @@ export function useSheetValue<
     name: fullSheetName,
     value: memoizedBinding.value ? memoizedBinding.value : null,
   });
-  const latestOnChange = useRef(onChange);
-  latestOnChange.current = onChange;
+  const latestOnChange = useLatestRef(onChange);
 
-  const latestValue = useRef(result.value);
-  latestValue.current = result.value;
+  const latestValue = useLatestRef(result.value);
 
   useLayoutEffect(() => {
     let isMounted = true;
@@ -74,7 +73,7 @@ export function useSheetValue<
       isMounted = false;
       unbind();
     };
-  }, [spreadsheet, sheetName, memoizedBinding]);
+  }, [spreadsheet, sheetName, memoizedBinding, latestOnChange, latestValue]);
 
   return result.value;
 }
@@ -96,7 +95,7 @@ function useMemoizedBinding<
   memoBinding: () => BindingObject<SheetName, FieldName>,
   key: Binding<SheetName, FieldName>,
 ): BindingObject<SheetName, FieldName> {
-  const ref = useRef<{
+  const [memo, setMemo] = useState<{
     key: MemoKey<SheetName, FieldName>;
     value: BindingObject<SheetName, FieldName>;
   } | null>(null);
@@ -107,15 +106,15 @@ function useMemoizedBinding<
     typeof key === 'string' ? undefined : key.query?.serializeAsString();
 
   if (
-    !ref.current ||
-    bindingName !== ref.current.key.name ||
-    bindingValue !== ref.current.key.value ||
-    serializedBindingQuery !== ref.current.key.serializedQuery
+    !memo ||
+    bindingName !== memo.key.name ||
+    !Object.is(bindingValue, memo.key.value) ||
+    serializedBindingQuery !== memo.key.serializedQuery
   ) {
     // This should not update the binding reference if the binding name, value, and query values are the same.
     // Since query objects are immutable, we compare the serialized query string to make sure that we don't cause
     // a re-render whenever a new query object with the same parameter values (QueryState) is passed in.
-    ref.current = {
+    const newMemo = {
       key: {
         name: bindingName,
         value: bindingValue,
@@ -123,7 +122,9 @@ function useMemoizedBinding<
       },
       value: memoBinding(),
     };
+    setMemo(newMemo);
+    return newMemo.value;
   }
 
-  return ref.current.value;
+  return memo.value;
 }

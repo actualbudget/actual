@@ -88,7 +88,6 @@ export function MatchedFontSizeProvider({
 
   useEffect(() => {
     if (!hasPendingMembers) {
-      setHasStoppedWaiting(false);
       return;
     }
 
@@ -96,7 +95,10 @@ export function MatchedFontSizeProvider({
       () => setHasStoppedWaiting(true),
       MAX_PENDING_WAIT_MS,
     );
-    return () => clearTimeout(timeout);
+    return () => {
+      clearTimeout(timeout);
+      setHasStoppedWaiting(false);
+    };
   }, [hasPendingMembers]);
 
   // Hold the size back until every member has reported, so that they appear

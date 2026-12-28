@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import type { ComponentPropsWithoutRef, CSSProperties } from 'react';
 import { GridList, GridListItem } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -48,7 +54,6 @@ import {
   loadBudget,
 } from '#budgetfiles/budgetfilesSlice';
 import { useMultiuserEnabled } from '#components/ServerContext';
-import { useInitialMount } from '#hooks/useInitialMount';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
@@ -542,24 +547,11 @@ export function BudgetFileSelection({
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
   const multiuserEnabled = useMultiuserEnabled();
   const [id] = useMetadataPref('id');
-  const [currentUserId, setCurrentUserId] = useState('');
   const userData = useSelector(state => state.user.data);
   const serverStatus = useSyncServerStatus();
 
-  const userId = userData?.userId;
-  const fetchUsers = useCallback(async () => {
-    try {
-      setCurrentUserId(userId ?? '');
-    } catch (error) {
-      console.error('Failed to fetch users:', error);
-    }
-  }, [userId]);
-
-  useEffect(() => {
-    if (multiuserEnabled && !userData?.offline) {
-      void fetchUsers();
-    }
-  }, [multiuserEnabled, userData?.offline, fetchUsers]);
+  const currentUserId =
+    multiuserEnabled && !userData?.offline ? (userData?.userId ?? '') : '';
 
   // Remote files do not have the 'id' field
   function isNonRemoteFile(
@@ -593,10 +585,14 @@ export function BudgetFileSelection({
     void dispatch(loadAllFiles());
   };
 
-  const initialMount = useInitialMount();
-  if (initialMount && quickSwitchMode) {
-    refresh();
-  }
+  const onMount = useEffectEvent(() => {
+    if (quickSwitchMode) {
+      refresh();
+    }
+  });
+  useEffect(() => {
+    onMount();
+  }, []);
 
   const onSelect = async (file: File): Promise<void> => {
     const isRemoteFile = file.state === 'remote';

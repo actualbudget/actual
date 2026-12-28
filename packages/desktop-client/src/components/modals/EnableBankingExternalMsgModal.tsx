@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -21,6 +21,7 @@ import { COUNTRY_OPTIONS } from '#components/util/countries';
 import { getCountryFromBrowser } from '#components/util/localeToCountry';
 import { useEnableBankingStatus } from '#hooks/useEnableBankingStatus';
 import { useGlobalPref } from '#hooks/useGlobalPref';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -41,7 +42,7 @@ function useAvailableBanks(
   const [isError, setIsError] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
 
-  useEffect(() => {
+  useTriggeredEffect(() => {
     let cancelled = false;
 
     async function fetch() {

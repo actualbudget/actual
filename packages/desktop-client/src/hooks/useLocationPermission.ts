@@ -26,7 +26,8 @@ export type LocationPermission = {
  */
 export function useLocationPermission(): LocationPermission {
   const { isNarrowWidth } = useResponsive();
-  const [state, setState] = useState<PermissionState | null>(null);
+  const [watchedState, setState] = useState<PermissionState | null>(null);
+  const state = isNarrowWidth ? watchedState : null;
 
   // Pick up a permission change made in the device settings when the app
   // comes back.
@@ -36,7 +37,6 @@ export function useLocationPermission(): LocationPermission {
 
   useEffect(() => {
     if (!isNarrowWidth) {
-      setState(null);
       return;
     }
     return watchLocationPermission(setState);

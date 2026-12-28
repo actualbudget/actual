@@ -336,27 +336,9 @@ function QueryItem({
     monthUtils.currentDay(),
   );
 
-  const timeRangeRef = useRef<string>(
+  const [timeRangeMode, setTimeRangeMode] = useState<TimeFrame['mode']>(
     defaultConfig.timeFrame?.mode || 'sliding-window',
   );
-  const conditionsRef = useRef<RuleConditionEntity[]>(
-    defaultConfig.conditions || [],
-  );
-
-  // Accepting null here to detect changes and make rerender work properly:
-  const conditionsOpRef = useRef<'and' | 'or' | null>(
-    defaultConfig.conditionsOp || null,
-  );
-
-  useEffect(() => {
-    if (conditionsRef.current.length === 0) {
-      conditionsRef.current = defaultConfig.conditions || [];
-    }
-
-    if (conditionsOpRef.current === null) {
-      conditionsOpRef.current = defaultConfig.conditionsOp || 'and';
-    }
-  }, [defaultConfig]);
 
   // Fetch transaction bounds for per-query date picker limits and presets.
   useEffect(() => {
@@ -395,8 +377,8 @@ function QueryItem({
   }, []);
 
   const filters = useRuleConditionFilters(
-    conditionsRef.current,
-    conditionsOpRef.current ?? ('and' as 'and' | 'or'),
+    defaultConfig.conditions || [],
+    defaultConfig.conditionsOp || 'and',
   );
 
   const prevFiltersRef = useRef<{
@@ -417,9 +399,9 @@ function QueryItem({
       conditionsOp = filters.conditionsOp,
       newStartDate = startDate,
       newEndDate = endDate,
-      mode = timeRangeRef.current as TimeFrame['mode'],
+      mode = timeRangeMode,
     ) => {
-      timeRangeRef.current = mode;
+      setTimeRangeMode(mode);
       onUpdate({
         conditions,
         conditionsOp,
@@ -433,7 +415,7 @@ function QueryItem({
     [
       filters.conditions,
       filters.conditionsOp,
-      timeRangeRef,
+      timeRangeMode,
       startDate,
       endDate,
       onUpdate,
@@ -470,7 +452,7 @@ function QueryItem({
       timeFrame: {
         start: startDate,
         end: endDate,
-        mode: timeRangeRef.current as TimeFrame['mode'],
+        mode: timeRangeMode,
       },
     };
 
@@ -502,11 +484,6 @@ function QueryItem({
     try {
       const config = JSON.parse(importJsonText);
       if (config.conditions && config.conditionsOp && config.timeFrame) {
-        // Update refs
-        conditionsRef.current = config.conditions;
-        conditionsOpRef.current = config.conditionsOp;
-        timeRangeRef.current = config.timeFrame.mode;
-
         setStartDate(
           config.timeFrame.start
             ? normalizeQueryTimeFrameStart(config.timeFrame.start)
@@ -549,7 +526,6 @@ function QueryItem({
     }
   }
 
-  const timeRangeMode = timeRangeRef.current as TimeFrame['mode'];
   const isPresetTimeRange = isPresetTimeRangeMode(timeRangeMode);
   const timeRangeLabels = {
     'sliding-window': t('Live'),

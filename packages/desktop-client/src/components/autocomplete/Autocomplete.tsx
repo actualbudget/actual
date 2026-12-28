@@ -20,6 +20,7 @@ import { css, cx } from '@emotion/css';
 import Downshift from 'downshift';
 import type { StateChangeTypes } from 'downshift';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useProperFocus } from '#hooks/useProperFocus';
 
 type CommonAutocompleteProps<T extends AutocompleteItem> = {
@@ -312,7 +313,7 @@ function SingleAutocomplete<T extends AutocompleteItem>({
   // Sometimes (khem, khem.. on mobile) we want to force update
   // the "value" field (which is also used as a search term) if
   // the initial value changes.
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (updateOnValueChange) {
       const item = findItem(strict, suggestions, initialValue);
       setValue(item ? getItemName(item) : '');

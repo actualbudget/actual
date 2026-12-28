@@ -45,6 +45,7 @@ import { PrivacyFilter } from '#components/PrivacyFilter';
 import { Cell, Field, Row, Table, TableHeader } from '#components/table';
 import { AmountInput } from '#components/util/AmountInput';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { closeModal } from '#modals/modalsSlice';
@@ -784,9 +785,14 @@ type TableRowProps = SharedAccountRowProps & {
 function useStartingBalanceInfo(accountId: string | undefined) {
   const [info, setInfo] = useState<StartingBalanceInfo | null>(null);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (!accountId) {
       setInfo(null);
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!accountId) {
       return;
     }
 

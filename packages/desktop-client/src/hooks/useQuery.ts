@@ -6,6 +6,8 @@ import type { Query } from '@actual-app/core/shared/query';
 import { liveQuery } from '#queries/liveQuery';
 import type { LiveQuery } from '#queries/liveQuery';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
+
 type UseQueryResult<Response> = {
   data: null | readonly Response[];
   isLoading: boolean;
@@ -32,10 +34,12 @@ export function useQuery<Response = unknown>(
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | undefined>(undefined);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setError(query === null ? new Error('Query is null') : undefined);
     setIsLoading(!!query);
+  }, [query]);
 
+  useEffect(() => {
     if (!query) {
       return;
     }

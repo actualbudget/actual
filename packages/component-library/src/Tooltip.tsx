@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { Tooltip as AriaTooltip, TooltipTrigger } from 'react-aria-components';
 
@@ -50,9 +50,11 @@ export const Tooltip = ({
   }, [triggerProps.closeDelay]);
 
   // Force closing the tooltip whenever the disablement state changes
-  useEffect(() => {
+  const [wasDisabled, setWasDisabled] = useState(triggerProps.isDisabled);
+  if (wasDisabled !== triggerProps.isDisabled) {
+    setWasDisabled(triggerProps.isDisabled);
     setIsHover(false);
-  }, [triggerProps.isDisabled]);
+  }
 
   return (
     <View

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { send } from '@actual-app/core/platform/client/connection';
 import {
@@ -28,7 +28,9 @@ import {
 import { bootstrapHyperFormula } from '#util/bootstrapHyperFormula';
 
 import { useGlobalPref } from './useGlobalPref';
+import { useLatestRef } from './useLatestRef';
 import { useLocale } from './useLocale';
+import { useTriggeredEffect } from './useTriggeredEffect';
 
 bootstrapHyperFormula();
 
@@ -158,14 +160,11 @@ export function useFormulaExecution(
   const namedExpressionsKey = JSON.stringify(namedExpressions ?? null);
   const accountsKey = JSON.stringify(accounts ?? null);
 
-  const queriesRef = useRef(queries);
-  queriesRef.current = queries;
-  const namedExpressionsRef = useRef(namedExpressions);
-  namedExpressionsRef.current = namedExpressions;
-  const accountsRef = useRef(accounts);
-  accountsRef.current = accounts;
+  const queriesRef = useLatestRef(queries);
+  const namedExpressionsRef = useLatestRef(namedExpressions);
+  const accountsRef = useLatestRef(accounts);
 
-  useEffect(() => {
+  useTriggeredEffect(() => {
     let cancelled = false;
 
     async function executeFormula() {

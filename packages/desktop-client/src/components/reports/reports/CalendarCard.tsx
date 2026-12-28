@@ -24,7 +24,6 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import type { CalendarWidget } from '@actual-app/core/types/models';
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { format as formatDate } from 'date-fns';
-import { debounce } from 'es-toolkit/compat';
 
 import { FinancialText } from '#components/FinancialText';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -37,6 +36,8 @@ import { calculateTimeRange } from '#components/reports/reportRanges';
 import { calendarSpreadsheet } from '#components/reports/spreadsheets/calendar-spreadsheet';
 import type { CalendarDataType } from '#components/reports/spreadsheets/calendar-spreadsheet';
 import { useReport } from '#components/reports/useReport';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
+import { useDebouncedCallback } from '#hooks/useDebouncedCallback';
 import { useFormat } from '#hooks/useFormat';
 import type { FormatType } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
@@ -128,10 +129,12 @@ export function CalendarCard({
   }, [data]);
 
   const [monthNameFormats, setMonthNameFormats] = useState<string[]>([]);
-  const [selectedMonthNameFormat, setSelectedMonthNameFormat] =
-    useState<string>('MMMM yyyy');
+  const selectedMonthNameFormat = monthNameFormats.reduce(
+    (a, b) => ((a?.length ?? 0) <= (b?.length ?? 0) ? a : b),
+    'MMMM yyyy',
+  );
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (data) {
       setMonthNameFormats(
         Array(data.calendarData.length).map(() => 'MMMM yyyy'),
@@ -140,19 +143,6 @@ export function CalendarCard({
       setMonthNameFormats([]);
     }
   }, [data]);
-
-  useEffect(() => {
-    if (monthNameFormats.length) {
-      setSelectedMonthNameFormat(
-        monthNameFormats.reduce(
-          (a, b) => ((a?.length ?? 0) <= (b?.length ?? 0) ? a : b),
-          'MMMM yyyy',
-        ),
-      );
-    } else {
-      setSelectedMonthNameFormat('MMMM yyyy');
-    }
-  }, [monthNameFormats]);
 
   const calendarLenSize = useMemo(() => {
     if (!data) {
@@ -359,51 +349,40 @@ function CalendarCardInner({
     return measurements;
   }, []);
 
-  const debouncedResizeCallback = useMemo(
-    () =>
-      debounce(() => {
-        const measurements = measureMonthFormats();
-        const containerWidth = monthNameContainerRef.current?.clientWidth ?? 0;
+  const debouncedResizeCallback = useDebouncedCallback(() => {
+    const measurements = measureMonthFormats();
+    const containerWidth = monthNameContainerRef.current?.clientWidth ?? 0;
 
-        const suitableFormat = measurements.find(m => containerWidth > m.width);
-        if (suitableFormat) {
-          if (
-            monthNameContainerRef.current &&
-            containerWidth > suitableFormat.width
-          ) {
-            setMonthNameFormats(prev => {
-              if (prev[index] === suitableFormat.format) return prev;
-              const newArray = [...prev];
-              newArray[index] = suitableFormat.format;
-              return newArray;
-            });
+    const suitableFormat = measurements.find(m => containerWidth > m.width);
+    if (suitableFormat) {
+      if (
+        monthNameContainerRef.current &&
+        containerWidth > suitableFormat.width
+      ) {
+        setMonthNameFormats(prev => {
+          if (prev[index] === suitableFormat.format) return prev;
+          const newArray = [...prev];
+          newArray[index] = suitableFormat.format;
+          return newArray;
+        });
 
-            setMonthNameVisible(true);
-            return;
-          }
-        }
+        setMonthNameVisible(true);
+        return;
+      }
+    }
 
-        if (
-          monthNameContainerRef.current &&
-          monthNameContainerRef.current.scrollWidth >
-            monthNameContainerRef.current.clientWidth
-        ) {
-          setMonthNameVisible(false);
-        } else {
-          setMonthNameVisible(true);
-        }
-      }, 20),
-    [measureMonthFormats, monthNameContainerRef, index, setMonthNameFormats],
-  );
+    if (
+      monthNameContainerRef.current &&
+      monthNameContainerRef.current.scrollWidth >
+        monthNameContainerRef.current.clientWidth
+    ) {
+      setMonthNameVisible(false);
+    } else {
+      setMonthNameVisible(true);
+    }
+  }, 20);
 
   const monthNameResizeRef = useResizeObserver(debouncedResizeCallback);
-
-  useEffect(() => {
-    const toCancel = debouncedResizeCallback;
-    return () => {
-      toCancel.cancel();
-    };
-  }, [debouncedResizeCallback]);
 
   const mergedRef = useMergedRefs(
     monthNameContainerRef,

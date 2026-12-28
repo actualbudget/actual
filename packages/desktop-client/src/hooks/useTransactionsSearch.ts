@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import type { Query } from '@actual-app/core/shared/query';
-import { debounce } from 'es-toolkit/compat';
 
 import { useFormat } from '#hooks/useFormat';
 import * as queries from '#queries';
+
+import { useDebouncedCallback } from './useDebouncedCallback';
 
 type UseTransactionsSearchProps = {
   updateQuery: (updateFn: (searchQuery: Query) => Query) => void;
@@ -26,40 +27,20 @@ export function useTransactionsSearch({
   const [isSearching, setIsSearching] = useState(false);
   const currencySymbol = useFormat().currency.symbol;
 
-  const updateQueryRef = useRef(updateQuery);
-  updateQueryRef.current = updateQuery;
+  const search = useDebouncedCallback((searchText: string) => {
+    resetQuery();
+    if (searchText !== '') {
+      updateQuery(previousQuery =>
+        queries.transactionsSearch(
+          previousQuery,
+          searchText,
+          dateFormat,
+          currencySymbol,
+        ),
+      );
+    }
+    setIsSearching(searchText !== '');
+  }, delayMs);
 
-  const resetQueryRef = useRef(resetQuery);
-  resetQueryRef.current = resetQuery;
-
-  const updateSearchQuery = useMemo(
-    () =>
-      debounce((searchText: string) => {
-        if (searchText === '') {
-          resetQueryRef.current?.();
-          setIsSearching(false);
-        } else if (searchText) {
-          resetQueryRef.current?.();
-          updateQueryRef.current(previousQuery =>
-            queries.transactionsSearch(
-              previousQuery,
-              searchText,
-              dateFormat,
-              currencySymbol,
-            ),
-          );
-          setIsSearching(true);
-        }
-      }, delayMs),
-    [currencySymbol, dateFormat, delayMs, resetQueryRef, updateQueryRef],
-  );
-
-  useEffect(() => {
-    return () => updateSearchQuery.cancel();
-  }, [updateSearchQuery]);
-
-  return {
-    isSearching,
-    search: updateSearchQuery,
-  };
+  return { isSearching, search };
 }

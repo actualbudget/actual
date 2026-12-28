@@ -180,7 +180,7 @@ export function TagAutocomplete({
           borderRadius: 6,
           // oxlint-disable-next-line actual/no-color-literals
           boxShadow: '0 4px 6px rgba(0,0,0,0.1)',
-          width: inputRef.current?.offsetWidth ?? 100,
+          width: 'var(--trigger-width)',
         })}
         offset={1}
         triggerRef={inputRef}

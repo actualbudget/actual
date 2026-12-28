@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 
@@ -42,6 +42,7 @@ import {
 import type { MonteCarloConfig } from '#components/reports/reports/monte-carlo/monteCarloSimulation';
 import { GROUP_HEADING_STYLE } from '#components/reports/reports/monte-carlo/monteCarloStyles';
 import { useResolvedMonteCarloConfig } from '#components/reports/reports/monte-carlo/useResolvedMonteCarloConfig';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
 import { useNavigate } from '#hooks/useNavigate';
@@ -96,12 +97,12 @@ export function MonteCarlo() {
     useResolvedMonteCarloConfig(config);
 
   // reset when widget changes
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setSelectionsInitialized(false);
   }, [widget?.id]);
 
   // initialize once when the widget (if any) is available
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (selectionsInitialized || isLoading) {
       return;
     }

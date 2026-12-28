@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -52,19 +52,13 @@ export function LoggedInUser({ hideIfNoServer, style }: LoggedInUserProps) {
   const currentFile = remoteFiles.find(f => f.cloudFileId === cloudFileId);
   const hasSyncedPrefs = useSelector(state => state.prefs.synced);
 
-  const initializeUserData = useCallback(async () => {
-    try {
-      await dispatch(getUserData());
-    } catch (error) {
-      console.error('Failed to initialize user data:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, [dispatch]);
-
   useEffect(() => {
-    void initializeUserData();
-  }, [initializeUserData]);
+    dispatch(getUserData())
+      .catch((error: unknown) => {
+        console.error('Failed to initialize user data:', error);
+      })
+      .finally(() => setLoading(false));
+  }, [dispatch]);
 
   useEffect(() => {
     return listen('sync-event', ({ type }) => {

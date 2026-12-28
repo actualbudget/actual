@@ -37,6 +37,7 @@ import { calculateTimeRange } from '#components/reports/reportRanges';
 import { createAgeOfMoneySpreadsheet } from '#components/reports/spreadsheets/age-of-money-spreadsheet';
 import { useReport } from '#components/reports/useReport';
 import { fromDateRepr } from '#components/reports/util';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
@@ -160,7 +161,7 @@ function AgeOfMoneyInner({ widget }: AgeOfMoneyInnerProps) {
     void run();
   }, [locale]);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (latestTransaction) {
       const [initialStart, initialEnd, initialMode] = calculateTimeRange(
         widget?.meta?.timeFrame,

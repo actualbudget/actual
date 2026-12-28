@@ -15,6 +15,7 @@ import { Area, AreaChart, Tooltip as RechartsTooltip, YAxis } from 'recharts';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useLocale } from '#hooks/useLocale';
 import * as query from '#queries';
 import { liveQuery } from '#queries/liveQuery';
@@ -63,12 +64,13 @@ export function BalanceHistoryGraph({
     [percentageChange],
   );
 
-  useEffect(() => {
-    // Reset state when accountId changes
+  useAdjustStateOnChange(() => {
     setStartingBalance(null);
     setMonthlyTotals(null);
     setLoading(true);
+  }, [accountId]);
 
+  useEffect(() => {
     const endDate = new Date();
     const startDate = subMonths(endDate, 12);
 
@@ -123,7 +125,7 @@ export function BalanceHistoryGraph({
       startingBalanceLive?.unsubscribe();
       monthlyTotalsLive?.unsubscribe();
     };
-  }, [accountId, locale]);
+  }, [accountId]);
 
   // Process data when both startingBalance and monthlyTotals are available
   useEffect(() => {

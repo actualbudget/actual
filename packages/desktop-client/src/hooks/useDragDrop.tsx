@@ -308,7 +308,6 @@ export function useDrop<T extends { id: string }>({
   // Reset state when cursor leaves
   useEffect(() => {
     if (!isCursorOver) {
-      setDropPos(null);
       lastClientY.current = null;
     }
   }, [isCursorOver]);

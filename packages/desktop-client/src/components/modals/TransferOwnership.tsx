@@ -33,7 +33,6 @@ export function TransferOwnership({
 }: TransferOwnershipProps) {
   const { t } = useTranslation();
 
-  const userData = useSelector(state => state.user.data);
   const [userId, setUserId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [availableUsers, setAvailableUsers] = useState<[string, string][]>([]);
@@ -78,7 +77,7 @@ export function TransferOwnership({
         }
       },
     );
-  }, [userData?.userId, currentFile?.owner, t, dispatch]);
+  }, [currentFile?.owner, t, dispatch]);
 
   async function onSave() {
     if (cloudFileId) {

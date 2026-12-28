@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 
 import { accountBalance } from '#spreadsheet/bindings';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
 import { useSpreadsheet } from './useSpreadsheet';
 
 /**
@@ -18,9 +19,14 @@ export function useAccountBalances(
   // Re-bind only when the set of accounts actually changes
   const bindingKey = [...new Set(accountIds)].sort().join(',');
 
-  useLayoutEffect(() => {
+  useAdjustStateOnChange(() => {
     if (bindingKey === '') {
       setBalances({});
+    }
+  }, [bindingKey]);
+
+  useLayoutEffect(() => {
+    if (bindingKey === '') {
       return;
     }
 

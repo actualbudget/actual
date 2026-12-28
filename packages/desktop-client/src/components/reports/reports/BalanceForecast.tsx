@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 
@@ -45,6 +45,7 @@ import { Header } from '#components/reports/Header';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { BalanceForecastContributors } from '#components/reports/reports/BalanceForecastContributors';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useBalanceForecastSeries } from '#hooks/useBalanceForecast';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
@@ -170,7 +171,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const startsToday =
     monthsFromToday !== undefined && !isTrackingBudgetForecast;
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (budgetType !== 'tracking' && source === 'tracking-budget') {
       setSource('schedules');
     }
@@ -213,7 +214,10 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         : null;
   const normalizedForecastData = forecastData ?? null;
   const hasFilters = !isTrackingBudgetForecast && conditions.length > 0;
-  const committedChartRange = useRef({ start, end });
+  const [committedChartRange, setCommittedChartRange] = useState({
+    start,
+    end,
+  });
 
   const defaultTitle = t('Balance Forecast');
   const title = widget?.meta?.name || defaultTitle;
@@ -384,12 +388,10 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     }
   }
 
-  const chartRange = isPlaceholderData
-    ? committedChartRange.current
-    : { start, end };
-  useEffect(() => {
+  const chartRange = isPlaceholderData ? committedChartRange : { start, end };
+  useAdjustStateOnChange(() => {
     if (normalizedForecastData && !isPlaceholderData) {
-      committedChartRange.current = { start, end };
+      setCommittedChartRange({ start, end });
     }
   }, [end, isPlaceholderData, normalizedForecastData, start]);
 

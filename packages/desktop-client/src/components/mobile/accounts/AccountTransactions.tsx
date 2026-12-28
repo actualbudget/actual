@@ -26,6 +26,7 @@ import * as reconciliation from '#accounts/reconciliation';
 import { ReconcilingBanner } from '#components/mobile/accounts/ReconcilingBanner';
 import { TransactionListWithBalances } from '#components/mobile/transactions/TransactionListWithBalances';
 import { useAccountPreviewTransactions } from '#hooks/useAccountPreviewTransactions';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useNavigate } from '#hooks/useNavigate';
@@ -38,6 +39,7 @@ import {
   useTransactions,
 } from '#hooks/useTransactions';
 import { useTransactionsSearch } from '#hooks/useTransactionsSearch';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { collapseModals, pushModal } from '#modals/modalsSlice';
 import * as queries from '#queries';
 import { useDispatch } from '#redux';
@@ -113,12 +115,15 @@ function TransactionListWithPreviews({
     [search],
   );
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setTransactionsQuery(baseTransactionsQuery());
+  }, [baseTransactionsQuery]);
+
+  useTriggeredEffect(() => {
     if (searchTextRef.current !== '') {
       search(searchTextRef.current);
     }
-  }, [baseTransactionsQuery, search]);
+  }, [baseTransactionsQuery]);
 
   const shouldCalculateRunningBalances =
     showRunningBalances === 'true' && !!account?.id && !isSearching;

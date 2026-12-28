@@ -30,7 +30,9 @@ export function MobileRuleEditPage() {
   const rulesListPath = `/settings/rules${location.search}`;
 
   const [rule, setRule] = useState<RuleEntity | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const isExistingRule = id !== undefined && id !== 'new';
+  const [loadedRuleId, setLoadedRuleId] = useState<string | null>(null);
+  const isLoading = isExistingRule && loadedRuleId !== id;
 
   const ruleId = rule?.id;
   const { schedules = [] } = useSchedules({
@@ -50,8 +52,7 @@ export function MobileRuleEditPage() {
 
   // Load rule by ID if we're in edit mode
   useEffect(() => {
-    if (id && id !== 'new') {
-      setIsLoading(true);
+    if (id && isExistingRule) {
       send('rule-get', { id })
         .then(loadedRule => {
           if (loadedRule) {
@@ -67,10 +68,10 @@ export function MobileRuleEditPage() {
           void navigate(rulesListPath);
         })
         .finally(() => {
-          setIsLoading(false);
+          setLoadedRuleId(id);
         });
     }
-  }, [id, navigate, rulesListPath]);
+  }, [id, isExistingRule, navigate, rulesListPath]);
 
   // If no rule is provided, create a new one
   const defaultRule: NewRuleEntity = rule || {

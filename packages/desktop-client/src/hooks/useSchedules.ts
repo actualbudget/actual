@@ -18,6 +18,7 @@ import { liveQuery } from '#queries/liveQuery';
 import type { LiveQuery } from '#queries/liveQuery';
 import { getStatusLabel } from '#util/schedule';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
 import { useSyncedPref } from './useSyncedPref';
 
 export type ScheduleStatusLabelType = ReturnType<typeof getStatusLabel>;
@@ -80,13 +81,23 @@ export function useSchedules({
   const scheduleQueryRef = useRef<LiveQuery<ScheduleEntity> | null>(null);
   const statusQueryRef = useRef<LiveQuery<TransactionEntity> | null>(null);
 
+  const isSchedulesQuery = query?.state.table === 'schedules';
+  useAdjustStateOnChange(() => {
+    setError(
+      query && !isSchedulesQuery
+        ? new Error('Query must be a schedules query.')
+        : undefined,
+    );
+    if (query) {
+      setIsLoading(isSchedulesQuery);
+    }
+  }, [query, upcomingLength]);
+
   useEffect(() => {
     let isUnmounted = false;
 
-    setError(undefined);
-
-    if (!query) {
-      // This usually means query is not yet set on this render cycle.
+    // The query is usually not yet set on the first render cycle.
+    if (!query || !isSchedulesQuery) {
       return;
     }
 
@@ -96,13 +107,6 @@ export function useSchedules({
         setIsLoading(false);
       }
     }
-
-    if (query.state.table !== 'schedules') {
-      onError(new Error('Query must be a schedules query.'));
-      return;
-    }
-
-    setIsLoading(true);
 
     scheduleQueryRef.current = liveQuery<ScheduleEntity>(query, {
       onData: async schedules => {
@@ -139,7 +143,7 @@ export function useSchedules({
       scheduleQueryRef.current?.unsubscribe();
       statusQueryRef.current?.unsubscribe();
     };
-  }, [query, upcomingLength]);
+  }, [query, isSchedulesQuery, upcomingLength]);
 
   return {
     isLoading,

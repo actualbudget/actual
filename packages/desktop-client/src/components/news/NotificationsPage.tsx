@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -35,9 +35,9 @@ export function NotificationsPage() {
   // Everything is marked as seen once the page shows it, but the unread
   // markers should reflect what was new when the page opened, so remember the
   // starting point.
-  const lastSeenOnOpen = useRef(lastSeenNewsDate);
+  const [lastSeenOnOpen] = useState(lastSeenNewsDate);
   const unseenOnOpen = new Set(
-    getUnseenEntries(entries, lastSeenOnOpen.current).map(entry => entry.id),
+    getUnseenEntries(entries, lastSeenOnOpen).map(entry => entry.id),
   );
 
   const markSeen = useEffectEvent(markAllSeen);

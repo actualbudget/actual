@@ -3,12 +3,11 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
 } from 'react';
 import type { ReactNode, RefObject } from 'react';
 
-import { debounce } from 'es-toolkit/compat';
+import { useDebouncedCallback } from './useDebouncedCallback';
 
 type ScrollDirection = 'up' | 'down' | 'left' | 'right';
 
@@ -128,43 +127,34 @@ export function ScrollProvider<T extends Element>({
     }
   }, []);
 
-  const listenToScroll = useMemo(
-    () =>
-      debounce((e: Event) => {
-        const target = e.target;
-        if (target instanceof Element) {
-          previousScrollX.current = scrollX.current;
-          scrollX.current = target.scrollLeft;
-          scrollWidth.current = target.scrollWidth;
-          clientWidth.current = target.clientWidth;
+  const listenToScroll = useDebouncedCallback((e: Event) => {
+    const target = e.target;
+    if (target instanceof Element) {
+      previousScrollX.current = scrollX.current;
+      scrollX.current = target.scrollLeft;
+      scrollWidth.current = target.scrollWidth;
+      clientWidth.current = target.clientWidth;
 
-          previousScrollY.current = scrollY.current;
-          scrollY.current = target.scrollTop;
-          scrollHeight.current = target.scrollHeight;
-          clientHeight.current = target.clientHeight;
+      previousScrollY.current = scrollY.current;
+      scrollY.current = target.scrollTop;
+      scrollHeight.current = target.scrollHeight;
+      clientHeight.current = target.clientHeight;
 
-          const currentScrollX = scrollX.current;
-          const currentScrollY = scrollY.current;
+      const currentScrollX = scrollX.current;
+      const currentScrollY = scrollY.current;
 
-          if (currentScrollX !== undefined && currentScrollY !== undefined) {
-            listeners.current.forEach(listener =>
-              listener({
-                scrollX: currentScrollX,
-                scrollY: currentScrollY,
-                isScrolling,
-                hasScrolledToEnd,
-              }),
-            );
-          }
-        }
-      }, delayMs),
-    [delayMs, hasScrolledToEnd, isScrolling, listeners],
-  );
-
-  useEffect(() => {
-    const toCancel = listenToScroll;
-    return () => toCancel.cancel();
-  }, [listenToScroll]);
+      if (currentScrollX !== undefined && currentScrollY !== undefined) {
+        listeners.current.forEach(listener =>
+          listener({
+            scrollX: currentScrollX,
+            scrollY: currentScrollY,
+            isScrolling,
+            hasScrolledToEnd,
+          }),
+        );
+      }
+    }
+  }, delayMs);
 
   useEffect(() => {
     if (isDisabled) {

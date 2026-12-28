@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { RefObject } from 'react';
 
+import { useLatestRef } from '#hooks/useLatestRef';
 import { isInsidePopoverLayer } from '#util/popoverSelectors';
 
 /**
@@ -18,8 +19,7 @@ export function useCloseOnClickOutsidePopovers(
   onClose: () => void,
   triggerRef: RefObject<HTMLElement | null>,
 ) {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const onCloseRef = useLatestRef(onClose);
 
   useEffect(() => {
     if (!isOpen) {
@@ -42,5 +42,5 @@ export function useCloseOnClickOutsidePopovers(
 
     document.addEventListener('pointerdown', handler, true);
     return () => document.removeEventListener('pointerdown', handler, true);
-  }, [isOpen, triggerRef]);
+  }, [isOpen, triggerRef, onCloseRef]);
 }

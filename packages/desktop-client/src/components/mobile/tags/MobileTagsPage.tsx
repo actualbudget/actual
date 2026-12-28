@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -12,6 +12,7 @@ import { Search } from '#components/common/Search';
 import { withFilterParam } from '#components/mobile/utils';
 import { MobilePageHeader, Page } from '#components/Page';
 import { SettingsBackButton } from '#components/settings/SettingsBackButton';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useNavigate } from '#hooks/useNavigate';
 import { useTags } from '#hooks/useTags';
 import { useUndo } from '#hooks/useUndo';
@@ -32,7 +33,7 @@ export function MobileTagsPage() {
   const [filterParam, setFilterParam] = useUrlParam('filter');
   const [filter, setFilter] = useState(filterParam ?? '');
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setFilter(filterParam ?? '');
   }, [filterParam]);
 

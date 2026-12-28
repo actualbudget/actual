@@ -1,12 +1,5 @@
 // @ts-strict-ignore
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { GridList, GridListItem } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -55,6 +48,7 @@ import { SyncRefresh } from '#components/SyncRefresh';
 import { useCategories } from '#hooks/useCategories';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
+import { useLatestRef } from '#hooks/useLatestRef';
 import { useLocale } from '#hooks/useLocale';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useNavigate } from '#hooks/useNavigate';
@@ -830,8 +824,7 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
     totalAmount: totalOverspending,
   } = useOverspentCategories({ month });
 
-  const amountsByCategoryRef = useRef(amountsByCategory);
-  amountsByCategoryRef.current = amountsByCategory;
+  const amountsByCategoryRef = useLatestRef(amountsByCategory);
 
   const categoryGroupsToShow = useMemo(
     () =>
@@ -891,6 +884,7 @@ function OverspendingBanner({ month, onBudgetAction, budgetType, ...props }) {
       showUndoNotification,
       t,
       format.currency.code,
+      amountsByCategoryRef,
     ],
   );
 

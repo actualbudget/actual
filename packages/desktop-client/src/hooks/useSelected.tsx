@@ -13,6 +13,8 @@ import { listen } from '@actual-app/core/platform/client/connection';
 import * as undo from '@actual-app/core/platform/client/undo';
 import type { UndoState } from '@actual-app/core/server/undo';
 
+import { useLatestRef } from './useLatestRef';
+
 type Range<T> = { start: T; end: T | null };
 type Item = { id: string };
 
@@ -262,8 +264,7 @@ export function SelectedProvider<T extends Item>({
   children,
 }: SelectedProviderProps<T>) {
   const { items: instanceItems, dispatch: instanceDispatch } = instance;
-  const latestItems = useRef(instanceItems);
-  latestItems.current = instanceItems;
+  const latestItems = useLatestRef(instanceItems);
 
   const dispatch = useCallback(
     async (action: Actions) => {
@@ -289,7 +290,7 @@ export function SelectedProvider<T extends Item>({
       }
       return instanceDispatch(action);
     },
-    [instanceDispatch, fetchAllIds],
+    [instanceDispatch, fetchAllIds, latestItems],
   );
 
   return (

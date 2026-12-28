@@ -8,11 +8,12 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
-import type { PayeeEntity } from '@actual-app/core/types/models';
+import type {} from '@actual-app/core/types/models';
 
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { InputField } from '#components/mobile/MobileForms';
 import { MobilePageHeader, Page } from '#components/Page';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useNavigate } from '#hooks/useNavigate';
 import { usePayees } from '#hooks/usePayees';
 import { useUndo } from '#hooks/useUndo';
@@ -30,25 +31,20 @@ export function MobilePayeeEditPage() {
   const { showUndoNotification } = useUndo();
   const { data: payees = [] } = usePayees();
 
-  const [payee, setPayee] = useState<PayeeEntity | null>(null);
+  const payee = payees.find(p => p.id === id);
   const [editedPayeeName, setEditedPayeeName] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const isLoading = !payee;
 
-  // Load payee by ID
+  useAdjustStateOnChange(() => {
+    setEditedPayeeName(payee?.name ?? '');
+  }, [payee]);
+
+  const isMissing = Boolean(id) && !payee;
   useEffect(() => {
-    if (id) {
-      setIsLoading(true);
-      const foundPayee = payees.find(p => p.id === id);
-      if (foundPayee) {
-        setPayee(foundPayee);
-        setEditedPayeeName(foundPayee.name);
-        setIsLoading(false);
-      } else {
-        // Payee not found, navigate back to payees list
-        void navigate(payeesListPath);
-      }
+    if (isMissing) {
+      void navigate(payeesListPath);
     }
-  }, [id, payees, navigate, payeesListPath]);
+  }, [isMissing, navigate, payeesListPath]);
 
   const handleCancel = useCallback(() => {
     void navigate(-1);

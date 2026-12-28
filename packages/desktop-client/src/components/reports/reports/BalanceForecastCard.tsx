@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Block } from '@actual-app/components/block';
@@ -26,6 +26,7 @@ import { DateRange } from '#components/reports/DateRange';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useBalanceForecastSeries } from '#hooks/useBalanceForecast';
 import { useFormat } from '#hooks/useFormat';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -109,17 +110,18 @@ export function BalanceForecastCard({
         ? t('Failed to load forecast')
         : null;
   const normalizedForecastData = forecastData ?? null;
-  const committedChartRange = useRef({ start, end });
+  const [committedChartRange, setCommittedChartRange] = useState({
+    start,
+    end,
+  });
 
   const onCardHover = () => setIsCardHovered(true);
   const onCardHoverEnd = () => setIsCardHovered(false);
 
-  const chartRange = isPlaceholderData
-    ? committedChartRange.current
-    : { start, end };
-  useEffect(() => {
+  const chartRange = isPlaceholderData ? committedChartRange : { start, end };
+  useAdjustStateOnChange(() => {
     if (normalizedForecastData && !isPlaceholderData) {
-      committedChartRange.current = { start, end };
+      setCommittedChartRange({ start, end });
     }
   }, [end, isPlaceholderData, normalizedForecastData, start]);
 

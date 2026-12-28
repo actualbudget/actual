@@ -13,6 +13,8 @@ import type {
 
 import { transactionQueries } from '#transactions';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
+
 // Mirrors the `splits` AQL option from the server
 type TransactionSplitsOption = 'all' | 'inline' | 'grouped' | 'none';
 
@@ -150,7 +152,7 @@ export function useTransactions({
   // running balances). We intentionally keep the main data subscription
   // dependent only on `query` above, but this effect ensures running
   // balances are updated in-place when the caller changes options.
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (calculateRunningBalancesOptionFn) {
       if (queryResult.isSuccess) {
         const transactions = flattenPages(queryResult.data);

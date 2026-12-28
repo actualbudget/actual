@@ -5,11 +5,15 @@ import {
   memo,
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import type {
+  ComponentProps,
   CSSProperties,
   ForwardedRef,
   KeyboardEvent,
@@ -108,6 +112,7 @@ import type {
   TableNavigator,
   TableProps,
 } from '#components/table';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import {
   SchedulesProvider,
   useCachedSchedules,
@@ -124,15 +129,19 @@ import type {
   OnDragChangeCallback,
   OnDropCallback,
 } from '#hooks/useDragDrop';
+import { useLatestRef } from '#hooks/useLatestRef';
 import { useLocalPref } from '#hooks/useLocalPref';
 import { useMergedRefs } from '#hooks/useMergedRefs';
-import { usePrevious } from '#hooks/usePrevious';
 import { useProperFocus } from '#hooks/useProperFocus';
 import { useSelectedDispatch, useSelectedItems } from '#hooks/useSelected';
 import { SheetNameProvider } from '#hooks/useSheetName';
 import { useSplitsExpanded } from '#hooks/useSplitsExpanded';
 import type { SplitsExpandedContextValue } from '#hooks/useSplitsExpanded';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import {
+  useTriggeredEffect,
+  useTriggeredLayoutEffect,
+} from '#hooks/useTriggeredEffect';
 import { pushModal } from '#modals/modalsSlice';
 import { NotesTagFormatter } from '#notes/NotesTagFormatter';
 import { addNotification } from '#notifications/notificationsSlice';
@@ -1404,7 +1413,7 @@ const Transaction = memo(function Transaction({
   // a variable (with a small delay in order for the next render cycle to pick up
   // the change instead of the current). We pass the integer to the Popover which
   // causes it to re-calculate the positioning. Thus fixing the problem.
-  useEffect(() => {
+  useTriggeredEffect(() => {
     // The hack applies to only transactions with split errors
     if (!splitError) {
       return;
@@ -2036,7 +2045,7 @@ const Transaction = memo(function Transaction({
             inputProps={{
               value:
                 debit === '' && credit === '' ? amountToCurrency(0) : debit,
-              onUpdate: onUpdate.bind(null, 'debit'),
+              onUpdate: value => onUpdate('debit', value),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2070,7 +2079,7 @@ const Transaction = memo(function Transaction({
             }}
             inputProps={{
               value: credit,
-              onUpdate: onUpdate.bind(null, 'credit'),
+              onUpdate: value => onUpdate('credit', value),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2183,24 +2192,13 @@ const Transaction = memo(function Transaction({
           ...(isBeingDragged && { opacity: 0.5 }),
         }}
       >
-        {splitError && listContainerRef?.current && (
-          <Popover
+        {splitError && (
+          <SplitErrorPopover
             triggerRef={triggerRef}
-            isOpen
-            isNonModal
-            style={{
-              width: 'max-content',
-              maxWidth: 'none',
-              maxHeight: 'none !important',
-              minWidth: 375,
-              padding: 5,
-            }}
-            shouldFlip={false}
-            placement="bottom end"
-            UNSTABLE_portalContainer={listContainerRef.current}
+            listContainerRef={listContainerRef}
           >
             {splitError}
-          </Popover>
+          </SplitErrorPopover>
         )}
 
         {columns.slice(0, selectionCellIndex).map(renderColumnCell)}
@@ -2278,6 +2276,53 @@ const Transaction = memo(function Transaction({
   );
 });
 
+function noopSubscribe() {
+  return () => undefined;
+}
+
+type SplitErrorPopoverProps = {
+  triggerRef: ComponentProps<typeof Popover>['triggerRef'];
+  listContainerRef?: RefObject<HTMLDivElement>;
+  children: ReactNode;
+};
+
+function SplitErrorPopover({
+  triggerRef,
+  listContainerRef,
+  children,
+}: SplitErrorPopoverProps) {
+  // The list isn't mounted yet while its first rows render, and React checks
+  // the snapshot again once it is
+  const container = useSyncExternalStore(
+    noopSubscribe,
+    () => listContainerRef?.current ?? null,
+  );
+
+  if (!container) {
+    return null;
+  }
+
+  return (
+    <Popover
+      triggerRef={triggerRef}
+      isOpen
+      isNonModal
+      style={{
+        width: 'max-content',
+        maxWidth: 'none',
+        maxHeight: 'none !important',
+        minWidth: 375,
+        padding: 5,
+      }}
+      shouldFlip={false}
+      placement="bottom end"
+      UNSTABLE_portalContainer={container}
+    >
+      {children}
+    </Popover>
+  );
+}
+
 type NotesCellProps = {
   note: string;
   scheduleNote: string | null | undefined;
@@ -2303,7 +2348,7 @@ function NotesCell({
   // spaces, which is also how the cell displays them.
   const editableNote = note.replace(/\r\n|\r|\n/g, ' ');
   const [inputValue, setInputValue] = useState(editableNote);
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setInputValue(editableNote);
   }, [editableNote, setInputValue]);
 
@@ -2740,7 +2785,6 @@ function TransactionTableInner({
   ...props
 }: TransactionTableInnerProps) {
   const containerRef = createRef<HTMLDivElement>();
-  const isAddingPrev = usePrevious(props.isAdding);
   const [scrollWidth, setScrollWidth] = useState(0);
 
   function saveScrollWidth(parent: number, child: number) {
@@ -2783,11 +2827,14 @@ function TransactionTableInner({
     [onCloseAddTransactionProp, onNotesTagClickProp],
   );
 
+  const onStartAdding = useEffectEvent(() => {
+    newNavigator.onEdit('temp', 'date');
+  });
   useEffect(() => {
-    if (!isAddingPrev && props.isAdding) {
-      newNavigator.onEdit('temp', 'date');
+    if (props.isAdding) {
+      onStartAdding();
     }
-  }, [isAddingPrev, props.isAdding, newNavigator]);
+  }, [props.isAdding]);
 
   // Don't render reconciled transactions if we're hiding them.
   const transactionsToRender = useMemo(
@@ -3200,7 +3247,17 @@ export const TransactionTable = forwardRef(
     const [prevIsAdding, setPrevIsAdding] = useState(false);
     const splitsExpanded = useSplitsExpanded();
     const splitsExpandedDispatch = splitsExpanded.dispatch;
-    const prevSplitsExpanded = useRef<SplitsExpandedContextValue | null>(null);
+    const [splitsHistory, setSplitsHistory] = useState<{
+      current: SplitsExpandedContextValue;
+      previous: SplitsExpandedContextValue | null;
+    }>({ current: splitsExpanded, previous: null });
+    if (splitsHistory.current !== splitsExpanded) {
+      setSplitsHistory({
+        current: splitsExpanded,
+        previous: splitsHistory.current,
+      });
+    }
+    const prevSplitsExpanded = splitsHistory.previous;
 
     // Drag state for transaction reordering
     const [draggedId, setDraggedId] = useState<TransactionEntity['id'] | null>(
@@ -3267,22 +3324,20 @@ export const TransactionTable = forwardRef(
           if (t.parent_id) {
             if (idx >= index) {
               return splitsExpanded.isExpanded(t.parent_id);
-            } else if (prevSplitsExpanded.current) {
-              return prevSplitsExpanded.current.isExpanded(t.parent_id);
+            } else if (prevSplitsExpanded) {
+              return prevSplitsExpanded.isExpanded(t.parent_id);
             }
           }
           return true;
         });
       } else {
-        if (
-          prevSplitsExpanded.current &&
-          prevSplitsExpanded.current.state.transitionId != null
-        ) {
+        if (prevSplitsExpanded?.state.transitionId != null) {
+          // The list must be anchored before it renders the new rows
+          /* oxlint-disable react/refs */
           tableRef.current?.anchor();
           tableRef.current?.setRowAnimation(false);
+          /* oxlint-enable react/refs */
         }
-        prevSplitsExpanded.current = splitsExpanded;
-
         result = props.transactions.filter(t => {
           if (t.parent_id) {
             return splitsExpanded.isExpanded(t.parent_id);
@@ -3291,7 +3346,6 @@ export const TransactionTable = forwardRef(
         });
       }
 
-      prevSplitsExpanded.current = splitsExpanded;
       return result;
     }, [prevSplitsExpanded, props.transactions, splitsExpanded]);
 
@@ -3318,7 +3372,7 @@ export const TransactionTable = forwardRef(
     }, [focusedTransactionId, focusedTransactionIndex]);
 
     // Timed here rather than on the row, which unmounts when scrolled away
-    useEffect(() => {
+    useTriggeredEffect(() => {
       if (!isFocusedTransactionListed) {
         return;
       }
@@ -3366,9 +3420,7 @@ export const TransactionTable = forwardRef(
       );
     }, [props.transactions, props.payees, props.accounts]);
 
-    const hasPrevSplitsExpanded = prevSplitsExpanded.current;
-
-    useEffect(() => {
+    useTriggeredEffect(() => {
       // If it's anchored that means we've also disabled animations. To
       // reduce the chance for side effect collision, only do this if
       // we've actually anchored it
@@ -3376,7 +3428,7 @@ export const TransactionTable = forwardRef(
         tableRef.current.unanchor();
         tableRef.current.setRowAnimation(true);
       }
-    }, [hasPrevSplitsExpanded]);
+    }, [splitsExpanded]);
 
     const newNavigator = useTableNavigator(
       newTransactions ?? [],
@@ -3387,23 +3439,18 @@ export const TransactionTable = forwardRef(
       transactionsWithExpandedSplits,
       getFieldsTableTransaction,
     );
-    const shouldSchedule = useRef(false);
-    const shouldAdd = useRef(false);
-    const shouldAddAndClose = useRef(false);
-    const pendingConvertToSchedule = useRef<null | {
-      daysUntilTransaction: number;
-      upcomingDays: number;
-      onConfirm: () => void;
-    }>(null);
-    const latestState = useRef<TableState>({
+    const latestState = useLatestRef<TableState>({
       newTransactions: newTransactions ?? [],
       newNavigator,
       tableNavigator,
-      transactions: [],
+      transactions: props.transactions,
     });
     const savePending = useRef(false);
     const afterSaveFunc = useRef<null | (() => void)>(null);
-    const [_, forceRerender] = useState({});
+    // A new object each time, so that repeating an action runs it again
+    const [requestedAction, setRequestedAction] = useState<{
+      type: 'add' | 'add-and-close' | 'schedule';
+    } | null>(null);
     const selectedItems = useSelectedItems();
     // Fields the user explicitly emptied while entering the new transaction,
     // tracked per row id so a clear on one split row doesn't affect its
@@ -3414,17 +3461,9 @@ export const TransactionTable = forwardRef(
       new Map<TransactionEntity['id'], Set<string>>(),
     );
 
-    latestState.current = {
-      newTransactions: newTransactions ?? [],
-      newNavigator,
-      tableNavigator,
-      transactions: props.transactions,
-    };
-
     // Derive new transactions from the `isAdding` prop
     if (prevIsAdding !== props.isAdding) {
       if (!prevIsAdding && props.isAdding) {
-        clearedFields.current.clear();
         setNewTransactions(
           makeTemporaryTransactions(
             props.currentAccountId,
@@ -3435,132 +3474,133 @@ export const TransactionTable = forwardRef(
       setPrevIsAdding(props.isAdding);
     }
 
-    if (shouldAdd.current || shouldAddAndClose.current) {
-      if (newTransactions?.[0] && newTransactions[0].account == null) {
-        dispatch(
-          addNotification({
-            notification: {
-              type: 'error',
-              message: t('Account is a required field'),
-            },
-          }),
-        );
-        newNavigator.onEdit('temp', 'account');
-      } else {
-        const transactions = latestState.current.newTransactions;
+    useLayoutEffect(() => {
+      if (props.isAdding) {
+        clearedFields.current.clear();
+      }
+    }, [props.isAdding]);
 
-        if (shouldAddAndClose.current) {
-          props.onAdd(transactions);
-          props.onCloseAddTransaction();
-        } else {
-          const lastDate =
-            transactions.length > 0 ? transactions[0].date : null;
-          clearedFields.current.clear();
-          setNewTransactions(
-            makeTemporaryTransactions(
-              props.currentAccountId,
-              props.currentCategoryId,
-              lastDate,
-            ),
+    // Runs in an effect so that every pending update is committed first (the
+    // input could still be saving a value)
+    useTriggeredLayoutEffect(() => {
+      if (
+        requestedAction?.type === 'add' ||
+        requestedAction?.type === 'add-and-close'
+      ) {
+        if (newTransactions?.[0] && newTransactions[0].account == null) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t('Account is a required field'),
+              },
+            }),
           );
-          newNavigator.onEdit('temp', 'date');
-          props.onAdd(transactions);
-        }
-      }
-      shouldAdd.current = false;
-      shouldAddAndClose.current = false;
-    }
-
-    if (shouldSchedule.current) {
-      const transactions = latestState.current.newTransactions;
-      if (transactions[0] == null) {
-        shouldSchedule.current = false;
-      } else if (transactions[0].account == null) {
-        dispatch(
-          addNotification({
-            notification: {
-              type: 'error',
-              message: t('Account is a required field'),
-            },
-          }),
-        );
-        newNavigator.onEdit('temp', 'account');
-      } else if (transactions[0].schedule != null) {
-        // Already linked to a schedule; keep it as a transaction.
-        shouldSchedule.current = false;
-      } else {
-        const tx = transactions[0];
-        const subs = tx.is_parent
-          ? transactions.filter(t => t.parent_id === tx.id)
-          : null;
-        const transaction = subs ? groupTransaction([tx, ...subs]) : tx;
-
-        const createSchedule = () => {
-          afterSave(async () => {
-            try {
-              await createSingleTimeScheduleFromTransaction(transaction);
-              dispatch(
-                addNotification({
-                  notification: {
-                    type: 'message',
-                    message: t('Schedule created successfully'),
-                  },
-                }),
-              );
-              // Reset form like onAddTemporary does
-              clearedFields.current.clear();
-              setNewTransactions(
-                makeTemporaryTransactions(
-                  props.currentAccountId,
-                  props.currentCategoryId,
-                ),
-              );
-              newNavigator.onEdit('temp', 'date');
-            } catch {
-              dispatch(
-                addNotification({
-                  notification: {
-                    type: 'error',
-                    message: t('Failed to create schedule'),
-                  },
-                }),
-              );
-            }
-          });
-        };
-
-        const { isBeyondWindow, daysUntilTransaction, upcomingDays } =
-          calculateFutureTransactionInfo(transaction, upcomingLength);
-
-        if (isBeyondWindow) {
-          pendingConvertToSchedule.current = {
-            daysUntilTransaction,
-            upcomingDays,
-            onConfirm: createSchedule,
-          };
+          newNavigator.onEdit('temp', 'account');
         } else {
-          createSchedule();
+          const transactions = latestState.current.newTransactions;
+
+          if (requestedAction.type === 'add-and-close') {
+            props.onAdd(transactions);
+            props.onCloseAddTransaction();
+          } else {
+            const lastDate =
+              transactions.length > 0 ? transactions[0].date : null;
+            clearedFields.current.clear();
+            setNewTransactions(
+              makeTemporaryTransactions(
+                props.currentAccountId,
+                props.currentCategoryId,
+                lastDate,
+              ),
+            );
+            newNavigator.onEdit('temp', 'date');
+            props.onAdd(transactions);
+          }
         }
       }
-      shouldSchedule.current = false;
-    }
 
-    useEffect(() => {
-      if (pendingConvertToSchedule.current) {
-        const options = pendingConvertToSchedule.current;
-        pendingConvertToSchedule.current = null;
-        dispatch(
-          pushModal({
-            modal: {
-              name: 'convert-to-schedule',
-              options,
-            },
-          }),
-        );
+      if (requestedAction?.type === 'schedule') {
+        const transactions = latestState.current.newTransactions;
+        if (transactions[0]?.schedule != null || transactions[0] == null) {
+          // Nothing to schedule, or already linked to a schedule
+          return;
+        }
+        if (transactions[0].account == null) {
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t('Account is a required field'),
+              },
+            }),
+          );
+          newNavigator.onEdit('temp', 'account');
+        } else {
+          const tx = transactions[0];
+          const subs = tx.is_parent
+            ? transactions.filter(t => t.parent_id === tx.id)
+            : null;
+          const transaction = subs ? groupTransaction([tx, ...subs]) : tx;
+
+          const createSchedule = () => {
+            afterSave(async () => {
+              try {
+                await createSingleTimeScheduleFromTransaction(transaction);
+                dispatch(
+                  addNotification({
+                    notification: {
+                      type: 'message',
+                      message: t('Schedule created successfully'),
+                    },
+                  }),
+                );
+                // Reset form like onAddTemporary does
+                clearedFields.current.clear();
+                setNewTransactions(
+                  makeTemporaryTransactions(
+                    props.currentAccountId,
+                    props.currentCategoryId,
+                  ),
+                );
+                newNavigator.onEdit('temp', 'date');
+              } catch {
+                dispatch(
+                  addNotification({
+                    notification: {
+                      type: 'error',
+                      message: t('Failed to create schedule'),
+                    },
+                  }),
+                );
+              }
+            });
+          };
+
+          const { isBeyondWindow, daysUntilTransaction, upcomingDays } =
+            calculateFutureTransactionInfo(transaction, upcomingLength);
+
+          if (isBeyondWindow) {
+            dispatch(
+              pushModal({
+                modal: {
+                  name: 'convert-to-schedule',
+                  options: {
+                    daysUntilTransaction,
+                    upcomingDays,
+                    onConfirm: createSchedule,
+                  },
+                },
+              }),
+            );
+          } else {
+            createSchedule();
+          }
+        }
       }
-    });
+    }, [requestedAction]);
 
-    useEffect(() => {
+    useTriggeredEffect(() => {
       if (savePending.current && afterSaveFunc.current) {
         const func = afterSaveFunc.current;
         afterSaveFunc.current = null;
@@ -3569,7 +3609,7 @@ export const TransactionTable = forwardRef(
       } else {
         savePending.current = false;
       }
-    }, [newTransactions, props, props.transactions]);
+    }, [newTransactions, props]);
 
     function columnToField(columnId: TransactionTableColumnId) {
       // The payment/deposit columns map to the debit/credit fields
@@ -3669,16 +3709,14 @@ export const TransactionTable = forwardRef(
           afterSave(() => {
             const transaction = latestState.current.newTransactions[0];
             if (transaction && isFutureTransaction(transaction)) {
-              shouldSchedule.current = true;
-              forceRerender({});
+              setRequestedAction({ type: 'schedule' });
             }
           });
         } else if (e.metaKey || e.ctrlKey) {
           e.preventDefault();
           e.stopPropagation();
           afterSave(() => {
-            shouldAddAndClose.current = true;
-            forceRerender({});
+            setRequestedAction({ type: 'add-and-close' });
           });
         } else if (!e.shiftKey) {
           function getLastTransaction(state: RefObject<TableState>) {
@@ -3735,25 +3773,19 @@ export const TransactionTable = forwardRef(
 
     const onScheduleTemporary = () => {
       afterSave(() => {
-        shouldSchedule.current = true;
-        forceRerender({});
+        setRequestedAction({ type: 'schedule' });
       });
     };
 
     const onAddTemporary = () => {
       afterSave(() => {
-        shouldAdd.current = true;
-        // A little hacky - this forces a rerender which will cause the
-        // effect we want to run. We have to wait for all updates to be
-        // committed (the input could still be saving a value).
-        forceRerender({});
+        setRequestedAction({ type: 'add' });
       });
     };
 
     const onAddAndCloseTemporary = () => {
       afterSave(() => {
-        shouldAddAndClose.current = true;
-        forceRerender({});
+        setRequestedAction({ type: 'add-and-close' });
       });
     };
 

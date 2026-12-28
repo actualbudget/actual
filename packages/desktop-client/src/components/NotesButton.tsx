@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import { css, cx } from '@emotion/css';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useNotes } from '#hooks/useNotes';
 
 import { Notes } from './Notes';
@@ -41,7 +42,7 @@ export function NotesButton({
   const hasNotes = note && note !== '';
 
   const [tempNotes, setTempNotes] = useState<string>(note);
-  useEffect(() => setTempNotes(note), [note, id]);
+  useAdjustStateOnChange(() => setTempNotes(note), [note, id]);
 
   const onOpenChange = useCallback<
     NonNullable<ComponentProps<typeof Popover>['onOpenChange']>

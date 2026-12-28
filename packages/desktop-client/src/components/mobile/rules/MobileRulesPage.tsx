@@ -17,6 +17,7 @@ import { withFilterParam } from '#components/mobile/utils';
 import { MobilePageHeader, Page } from '#components/Page';
 import { SettingsBackButton } from '#components/settings/SettingsBackButton';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useNavigate } from '#hooks/useNavigate';
 import { usePayees } from '#hooks/usePayees';
@@ -46,7 +47,7 @@ export function MobileRulesPage() {
 
   // A query-only navigation can change the filter param while this page stays
   // mounted, which would leave the local state (and the list) stale.
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setFilter(filterParam ?? '');
   }, [filterParam]);
 
@@ -92,19 +93,17 @@ export function MobileRulesPage() {
         );
   }, [visibleRules, filter, filterData, schedules]);
 
-  const loadRules = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const result = await send('rules-get');
-      const rules = result || [];
-      setAllRules(rules);
-    } catch (error) {
-      console.error('Failed to load rules:', error);
-      setAllRules([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const loadRules = useCallback(
+    () =>
+      send('rules-get')
+        .then(rules => setAllRules(rules || []))
+        .catch(error => {
+          console.error('Failed to load rules:', error);
+          setAllRules([]);
+        })
+        .finally(() => setIsLoading(false)),
+    [],
+  );
 
   useEffect(() => {
     void loadRules();

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { UIEvent } from 'react';
 
 import { theme } from '@actual-app/components/theme';
@@ -6,6 +6,7 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
 import { Notes } from '#components/Notes';
+import { useTriggeredLayoutEffect } from '#hooks/useTriggeredEffect';
 
 const NOTES_MAX_HEIGHT = 120;
 const SCROLL_SHADOW_HEIGHT = spacing.xl;
@@ -22,7 +23,7 @@ export function MobileSheetNotes({ notes }: MobileSheetNotesProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
 
-  useLayoutEffect(() => {
+  useTriggeredLayoutEffect(() => {
     if (scrollRef.current) {
       setHasMoreBelow(hasContentBelow(scrollRef.current));
     }

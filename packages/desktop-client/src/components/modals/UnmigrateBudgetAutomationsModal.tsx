@@ -14,6 +14,7 @@ import { cleanupToNotes } from '#components/budget/goals/cleanupToNotes';
 import { Link } from '#components/common/Link';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { Notes } from '#components/Notes';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useCategory } from '#hooks/useCategory';
 import { useCleanupGroups } from '#hooks/useCleanupGroups';
@@ -88,7 +89,7 @@ export function UnmigrateBudgetAutomationsModal({
   }, [templates, cleanup, categoryData, cleanupGroups, cleanupGroupsLoading]);
 
   // Seed editable notes once templates rendered
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (rendered !== null) {
       const base = existingNotes.trimEnd();
       if (!rendered) {

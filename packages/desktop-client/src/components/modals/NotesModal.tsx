@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -7,6 +7,7 @@ import { View } from '@actual-app/components/view';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { Notes } from '#components/Notes';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useNotes } from '#hooks/useNotes';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 
@@ -17,7 +18,7 @@ export function NotesModal({ id, name, onSave }: NotesModalProps) {
   const originalNotes = useNotes(id);
 
   const [notes, setNotes] = useState<string | null>(originalNotes);
-  useEffect(() => setNotes(originalNotes), [originalNotes]);
+  useAdjustStateOnChange(() => setNotes(originalNotes), [originalNotes]);
 
   function _onSave() {
     if (notes !== null && notes !== originalNotes) {

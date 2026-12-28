@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { usePreferredDarkTheme, useTheme } from '#style/theme';
 
+import { useTriggeredEffect } from './useTriggeredEffect';
+
 const VAR_STRING_REGEX = /^var\((--.*)\)$/;
 const DEFAULT_THEME_COLOR = '#5c3dbb';
 
@@ -22,7 +24,7 @@ export function useMetaThemeColor(color?: string) {
   const [customCssOverride] = useGlobalPref('customCssOverride');
   const systemColorScheme = useSystemColorScheme();
 
-  useEffect(() => {
+  useTriggeredEffect(() => {
     if (!color) return;
 
     const resolved =

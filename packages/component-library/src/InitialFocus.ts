@@ -4,8 +4,9 @@ import {
   isValidElement,
   useEffect,
   useRef,
+  useState,
 } from 'react';
-import type { ReactElement, Ref, RefObject } from 'react';
+import type { ReactElement, Ref, RefCallback } from 'react';
 
 type InitialFocusProps<T extends HTMLElement> = {
   /**
@@ -15,7 +16,7 @@ type InitialFocusProps<T extends HTMLElement> = {
    */
   children:
     | ReactElement<{ ref: Ref<T> }>
-    | ((ref: RefObject<T | null>) => ReactElement);
+    | ((ref: RefCallback<T>) => ReactElement);
 };
 
 /**
@@ -28,34 +29,38 @@ type InitialFocusProps<T extends HTMLElement> = {
 export function InitialFocus<T extends HTMLElement = HTMLElement>({
   children,
 }: InitialFocusProps<T>) {
-  const ref = useRef<T | null>(null);
+  const [element, setElement] = useState<T | null>(null);
+  const hasFocused = useRef(false);
 
   useEffect(() => {
-    if (ref.current) {
-      // This is needed to avoid a strange interaction with
-      // `ScopeTab`, which doesn't allow it to be focused at first for
-      // some reason. Need to look into it.
-      setTimeout(() => {
-        if (ref.current) {
-          ref.current.focus();
-          if (
-            ref.current instanceof HTMLInputElement ||
-            ref.current instanceof HTMLTextAreaElement
-          ) {
-            ref.current.setSelectionRange(0, 10000);
-          }
-        }
-      }, 0);
+    if (!element || hasFocused.current) {
+      return;
     }
-  }, []);
+    hasFocused.current = true;
+
+    // This is needed to avoid a strange interaction with
+    // `ScopeTab`, which doesn't allow it to be focused at first for
+    // some reason. Need to look into it.
+    setTimeout(() => {
+      if (element.isConnected) {
+        element.focus();
+        if (
+          element instanceof HTMLInputElement ||
+          element instanceof HTMLTextAreaElement
+        ) {
+          element.setSelectionRange(0, 10000);
+        }
+      }
+    }, 0);
+  }, [element]);
 
   if (typeof children === 'function') {
-    return children(ref);
+    return children(setElement);
   }
 
   const child = Children.only(children);
   if (isValidElement(child)) {
-    return cloneElement(child, { ref });
+    return cloneElement(child, { ref: setElement });
   }
   throw new Error(
     'InitialFocus expects a single valid React element as its child.',

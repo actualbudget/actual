@@ -17,6 +17,7 @@ import { View } from '@actual-app/components/view';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 
@@ -77,14 +78,17 @@ export function AmountInput({
     [format],
   );
 
-  const [value, setValue] = useState(getDisplayValue(initialValue, false));
+  const displayValue = getDisplayValue(initialValue, isFocused);
+  const [value, setValue] = useState(displayValue);
   // The exact amount the text shows until the user types. The text can be
   // rounded (hidden decimals), so parsing it would lose a stored fraction
-  const exactAmount = useRef<IntegerAmount | null>(initialValue);
-  useEffect(() => {
-    setValue(getDisplayValue(initialValue, isFocused));
-    exactAmount.current = initialValue;
-  }, [initialValue, isFocused, getDisplayValue]);
+  const [exactAmount, setExactAmount] = useState<IntegerAmount | null>(
+    initialValue,
+  );
+  useAdjustStateOnChange(() => {
+    setValue(displayValue);
+    setExactAmount(initialValue);
+  }, [initialValue, isFocused, displayValue]);
 
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const innerRef = useRef<HTMLInputElement | null>(null);
@@ -96,15 +100,15 @@ export function AmountInput({
     }
   }, [focused]);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (sign) {
       setSymbol(sign);
     }
   }, [sign]);
 
   const getAmount = useCallback(() => {
-    if (exactAmount.current != null) {
-      const absValue = Math.abs(exactAmount.current);
+    if (exactAmount != null) {
+      const absValue = Math.abs(exactAmount);
       return symbol === '-' ? -absValue : absValue;
     }
     // Text that starts with a sign, maybe after a currency, is the signed
@@ -116,7 +120,7 @@ export function AmountInput({
       return sign === '-' ? -Math.abs(amount) : Math.abs(amount);
     }
     return symbol === '-' && !typedSign ? -amount : amount;
-  }, [sign, symbol, value, format]);
+  }, [exactAmount, sign, symbol, value, format]);
 
   useEffect(() => {
     if (innerRef.current) {
@@ -141,14 +145,14 @@ export function AmountInput({
   }
 
   function onInputTextChange(val) {
-    exactAmount.current = null;
+    setExactAmount(null);
     setValue(val || '');
     onChangeValue?.(val);
   }
 
   function fireUpdate(amount) {
     onUpdate?.(amount);
-    exactAmount.current = amount;
+    setExactAmount(amount);
 
     if (sign) {
       setSymbol(sign);

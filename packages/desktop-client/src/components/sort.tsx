@@ -15,6 +15,7 @@ import { View } from '@actual-app/components/view';
 
 import { useDragRef } from '#hooks/useDragRef';
 import { useMergedRefs } from '#hooks/useMergedRefs';
+import { useTriggeredLayoutEffect } from '#hooks/useTriggeredEffect';
 
 export type DragState<T> = {
   state: 'start-preview' | 'start' | 'end';
@@ -82,7 +83,7 @@ export function useDraggable<T>({
   // react-dnd sets draggable="true" when it connects and only consults
   // canDrag on dragstart. Firefox refuses to place the caret in an input under
   // a draggable ancestor, so mirror canDrag onto the attribute (#5620).
-  useLayoutEffect(() => {
+  useTriggeredLayoutEffect(() => {
     node.current?.setAttribute('draggable', String(canDrag));
   }, [canDrag, dragRef]);
 

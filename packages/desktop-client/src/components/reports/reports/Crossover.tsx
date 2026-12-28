@@ -39,6 +39,7 @@ import { createCrossoverSpreadsheet } from '#components/reports/spreadsheets/cro
 import type { CrossoverData } from '#components/reports/spreadsheets/crossover-spreadsheet';
 import { useReport } from '#components/reports/useReport';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useFormat } from '#hooks/useFormat';
@@ -132,12 +133,12 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
   const [selectionsInitialized, setSelectionsInitialized] = useState(false);
 
   // reset when widget changes
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setSelectionsInitialized(false);
   }, [widget?.id]);
 
   // initialize once when data is available
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (selectionsInitialized || isDataLoading) {
       return;
     }
@@ -210,7 +211,7 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
     void run();
   }, [locale]);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (latestTransaction && allMonths?.length) {
       const [initialStart, initialEnd, mode] = calculateTimeRange(
         widget?.meta?.timeFrame,
@@ -384,7 +385,7 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
   const data = useReport<CrossoverData>('crossover', params);
   const [previousData, setPreviousData] = useState<CrossoverData | null>(null);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (data) {
       setPreviousData(data);
     }

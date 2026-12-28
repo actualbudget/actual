@@ -48,7 +48,8 @@ describe('useSchedules', () => {
   });
 
   it('unsubscribes the previous status query when schedules refresh', () => {
-    renderHook(() => useSchedules({ query: q('schedules').select('*') }));
+    const query = q('schedules').select('*');
+    renderHook(() => useSchedules({ query }));
 
     // The schedules query is opened first; its onData opens the status query.
     expect(calls).toHaveLength(1);
@@ -67,9 +68,8 @@ describe('useSchedules', () => {
   });
 
   it('unsubscribes both queries on unmount', () => {
-    const { unmount } = renderHook(() =>
-      useSchedules({ query: q('schedules').select('*') }),
-    );
+    const query = q('schedules').select('*');
+    const { unmount } = renderHook(() => useSchedules({ query }));
 
     calls[0].onData([], []);
     expect(calls).toHaveLength(2);

@@ -249,23 +249,32 @@ export function useScheduleEdit({
 }: UseScheduleEditOptions) {
   const reducer = createScheduleEditReducer(useGetScheduledAmount);
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [state, dispatch] = useReducer(reducer, {
-    schedule: null,
-    upcomingDates: null,
-    error: null,
-    fields: {
-      payee: null,
-      account: null,
-      amount: null,
-      amountOp: null,
-      date: null,
-      posts_transaction: false,
-      custom_upcoming_length: null,
-      name: null,
-    },
-    transactions: [],
-    transactionsMode: adding ? 'matched' : 'linked',
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const isLoading = !adding && Boolean(scheduleId) && !hasLoaded;
+  const [state, dispatch] = useReducer(reducer, null, () => {
+    const initialState: ScheduleEditState = {
+      schedule: null,
+      upcomingDates: null,
+      error: null,
+      fields: {
+        payee: null,
+        account: null,
+        amount: null,
+        amountOp: null,
+        date: null,
+        posts_transaction: false,
+        custom_upcoming_length: null,
+        name: null,
+      },
+      transactions: [],
+      transactionsMode: adding ? 'matched' : 'linked',
+    };
+    return adding && initialSchedule
+      ? reducer(initialState, {
+          type: 'set-schedule',
+          schedule: initialSchedule,
+        })
+      : initialState;
   });
 
   async function loadSchedule() {
@@ -273,32 +282,28 @@ export function useScheduleEdit({
       return null;
     }
 
-    setIsLoading(true);
     const { data } = await aqlQuery(
       q('schedules').filter({ id: scheduleId }).select('*'),
     );
-    setIsLoading(false);
 
     return data[0];
   }
 
-  const setSchedule = useEffectEvent(async () => {
-    if (adding) {
-      if (initialSchedule) {
-        dispatch({ type: 'set-schedule', schedule: initialSchedule });
-      }
-      return;
-    }
-
-    const schedule = await loadSchedule();
+  const setSchedule = useEffectEvent((schedule: ScheduleEntity | null) => {
+    setHasLoaded(true);
     if (schedule && state.schedule == null) {
       dispatch({ type: 'set-schedule', schedule });
+    }
+  });
+  const onMount = useEffectEvent(() => {
+    if (!adding) {
+      void loadSchedule().then(schedule => setSchedule(schedule));
     }
   });
 
   // Load schedule on mount
   useEffect(() => {
-    void setSchedule();
+    onMount();
   }, []);
 
   // Update upcoming dates when date changes

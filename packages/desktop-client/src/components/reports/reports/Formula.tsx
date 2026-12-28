@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -60,8 +60,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
   const { isNarrowWidth } = useResponsive();
   const themeColors = useThemeColors();
 
-  const queriesRef = useRef(widget?.meta?.queries || {});
-  const [queriesVersion, setQueriesVersion] = useState(0);
+  const [queries, setQueries] = useState(widget?.meta?.queries || {});
   const {
     data: { list: categories, grouped: categoryGroups } = {
       list: [],
@@ -101,8 +100,8 @@ function FormulaInner({ widget }: FormulaInnerProps) {
     error,
   } = useFormulaExecution(
     formula,
-    queriesRef.current,
-    queriesVersion,
+    queries,
+    undefined,
     undefined,
     simpleAccounts,
   );
@@ -139,18 +138,10 @@ function FormulaInner({ widget }: FormulaInnerProps) {
   }, [categories, categoryGroups]);
   const { result: colorResult, error: colorError } = useFormulaExecution(
     colorFormula,
-    queriesRef.current,
-    queriesVersion,
+    queries,
+    undefined,
     colorVariables,
     simpleAccounts,
-  );
-
-  const handleQueriesChange = useCallback(
-    (newQueries: typeof queriesRef.current) => {
-      queriesRef.current = newQueries;
-      setQueriesVersion(v => v + 1);
-    },
-    [],
   );
 
   const updateDashboardWidgetMutation = useUpdateDashboardWidgetMutation();
@@ -176,7 +167,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           ...widget.meta,
           name,
           formula,
-          queries: queriesRef.current,
+          queries,
           fontSizeMode,
           staticFontSize,
           showTitle,
@@ -206,7 +197,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           meta: {
             ...widget.meta,
             formula,
-            queries: queriesRef.current,
+            queries,
             fontSizeMode,
             staticFontSize,
             showTitle,
@@ -375,7 +366,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
                 value={formula}
                 onChange={setFormula}
                 mode="query"
-                queries={queriesRef.current}
+                queries={queries}
                 categoryBadges={categoryBadges}
                 singleLine={false}
                 showLineNumbers
@@ -463,7 +454,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
                   variables={colorVariables}
                   onChange={setColorFormula}
                   mode="query"
-                  queries={queriesRef.current}
+                  queries={queries}
                   categoryBadges={categoryBadges}
                   singleLine
                   showLineNumbers={false}
@@ -491,10 +482,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
             overflowY: 'auto',
           }}
         >
-          <QueryManager
-            queries={queriesRef.current}
-            onQueriesChange={handleQueriesChange}
-          />
+          <QueryManager queries={queries} onQueriesChange={setQueries} />
         </View>
       </View>
     </Page>

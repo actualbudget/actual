@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -34,6 +34,7 @@ import type {
   GraphLayer,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import { useReport } from '#components/reports/useReport';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useLocale } from '#hooks/useLocale';
 import { useResizeObserver } from '#hooks/useResizeObserver';
@@ -160,15 +161,15 @@ export function SankeyCard({
   ]);
 
   const baseGraph = useReport('sankey', baseGraphParams ?? defaultGetBaseGraph);
-  const baseGraphRef = useRef(baseGraph);
+  const [lastBaseGraph, setLastBaseGraph] = useState(baseGraph);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (baseGraph) {
-      baseGraphRef.current = baseGraph;
+      setLastBaseGraph(baseGraph);
     }
   }, [baseGraph]);
 
-  const displayBaseGraph = baseGraph || baseGraphRef.current;
+  const displayBaseGraph = baseGraph || lastBaseGraph;
   const compactData = useMemo(() => {
     if (!displayBaseGraph) {
       return null;

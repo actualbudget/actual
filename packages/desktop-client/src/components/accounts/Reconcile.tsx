@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans } from 'react-i18next';
@@ -18,6 +18,7 @@ import type { TransObjectLiteral } from '@actual-app/core/types/util';
 import { format as formatDate } from 'date-fns';
 import { t } from 'i18next';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
@@ -153,15 +154,17 @@ export function ReconcileMenu({
   const [inputValue, setInputValue] = useState<string | null>();
   // The exact amount the text shows until the user types. The text can be
   // rounded (hidden decimals), so parsing it would lose a stored fraction
-  const exactAmount = useRef<IntegerAmount | null>(null);
-  // useEffect is needed here. clearedBalance does not work as a default value for inputValue and
-  // to use a button to update inputValue we can't use defaultValue in the input form below
-  useEffect(() => {
-    if (clearedBalance != null) {
-      exactAmount.current = clearedBalance;
-      setInputValue(format(clearedBalance, 'financial'));
+  const [exactAmount, setExactAmount] = useState<IntegerAmount | null>(null);
+  const clearedBalanceText =
+    clearedBalance == null ? null : format(clearedBalance, 'financial');
+  // clearedBalance is not known yet on the first render, so it can't be the
+  // initial value of inputValue
+  useAdjustStateOnChange(() => {
+    if (clearedBalanceText != null) {
+      setExactAmount(clearedBalance);
+      setInputValue(clearedBalanceText);
     }
-  }, [clearedBalance, format]);
+  }, [clearedBalance, clearedBalanceText]);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -173,7 +176,7 @@ export function ReconcileMenu({
     const amount =
       inputValue == null
         ? clearedBalance
-        : (exactAmount.current ?? format.fromEdit(inputValue, clearedBalance));
+        : (exactAmount ?? format.fromEdit(inputValue, clearedBalance));
 
     onReconcile(amount);
     onClose();
@@ -193,7 +196,7 @@ export function ReconcileMenu({
             <Input
               value={inputValue}
               onChangeValue={value => {
-                exactAmount.current = null;
+                setExactAmount(null);
                 setInputValue(value);
               }}
               style={{ margin: '7px 0', textAlign: 'right' }}
@@ -208,7 +211,7 @@ export function ReconcileMenu({
             </Text>
             <Button
               onPress={() => {
-                exactAmount.current = lastSyncedBalance;
+                setExactAmount(lastSyncedBalance);
                 setInputValue(format(lastSyncedBalance, 'financial'));
               }}
               style={{ marginBottom: 7 }}

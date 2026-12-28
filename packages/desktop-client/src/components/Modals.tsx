@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { Fragment, useEffect, useEffectEvent } from 'react';
+import React, { Fragment } from 'react';
 import { useLocation } from 'react-router';
 
 import { send } from '@actual-app/core/platform/client/connection';
@@ -8,6 +8,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useModalState } from '#hooks/useModalState';
 import { SheetNameProvider } from '#hooks/useSheetName';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { closeModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
@@ -106,7 +107,7 @@ export function Modals() {
   const { modalStack } = useModalState();
   const [budgetId] = useMetadataPref('id');
 
-  const onCloseModal = useEffectEvent(() => {
+  const onCloseModal = () => {
     // A budget that failed to move is reported while the app is still
     // settling on its first page, which must not dismiss the report
     const isReportingFailedMove =
@@ -114,11 +115,9 @@ export function Modals() {
     if (modalStack.length > 0 && !isReportingFailedMove) {
       dispatch(closeModal());
     }
-  });
+  };
 
-  useEffect(() => {
-    onCloseModal();
-  }, [location]);
+  useTriggeredEffect(onCloseModal, [location]);
 
   const modals = modalStack
     .map((modal, idx) => {

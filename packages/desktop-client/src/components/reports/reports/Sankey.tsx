@@ -57,6 +57,7 @@ import type {
   SankeyTransactionScope,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import { useReport } from '#components/reports/useReport';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
 import { useLocale } from '#hooks/useLocale';
@@ -733,7 +734,7 @@ function SankeyInner({ widget }: SankeyInnerProps) {
   const layerFrom = layerRange.from;
   const layerTo = layerRange.to;
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     setLayerRange(prev => normalizeLayerRange(graphMode, prev));
   }, [graphMode]);
 
@@ -844,15 +845,15 @@ function SankeyInner({ widget }: SankeyInnerProps) {
   ) => setData(new Map());
 
   const baseGraph = useReport('sankey', baseGraphParams ?? defaultGetBaseGraph);
-  const baseGraphRef = useRef(baseGraph);
+  const [lastBaseGraph, setLastBaseGraph] = useState(baseGraph);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (baseGraph) {
-      baseGraphRef.current = baseGraph;
+      setLastBaseGraph(baseGraph);
     }
   }, [baseGraph]);
 
-  const displayBaseGraph = baseGraph || baseGraphRef.current;
+  const displayBaseGraph = baseGraph || lastBaseGraph;
   const displayData: SankeyData | null = useMemo(() => {
     if (!displayBaseGraph) {
       return null;

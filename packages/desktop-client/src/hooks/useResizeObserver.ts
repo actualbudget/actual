@@ -1,5 +1,7 @@
 import { useCallback, useRef } from 'react';
 
+import { useLatestRef } from './useLatestRef';
+
 type UseResizeObserverOptions = {
   // Measure synchronously on attach so the first paint uses the real size
   measureOnAttach?: boolean;
@@ -27,25 +29,24 @@ export function useResizeObserver<T extends Element>(
   func: (contentRect: DOMRectReadOnly) => void,
   { measureOnAttach = false }: UseResizeObserverOptions = {},
 ): (el: T | null) => void {
+  const onResizeRef = useLatestRef(func);
   const observer = useRef<ResizeObserver | undefined>(undefined);
-  const measure = useRef<((el: T) => void) | undefined>(undefined);
-  measure.current = measureOnAttach
-    ? el => func(getContentRect(el))
-    : undefined;
 
-  if (!observer.current) {
-    observer.current = new ResizeObserver(entries => {
-      func(entries[0].contentRect);
-    });
-  }
-
-  const elementRef = useCallback((el: T | null) => {
-    observer.current?.disconnect();
-    if (el) {
-      measure.current?.(el);
-      observer.current?.observe(el, { box: 'border-box' });
-    }
-  }, []);
+  const elementRef = useCallback(
+    (el: T | null) => {
+      observer.current ??= new ResizeObserver(entries => {
+        onResizeRef.current(entries[0].contentRect);
+      });
+      observer.current.disconnect();
+      if (el) {
+        if (measureOnAttach) {
+          onResizeRef.current(getContentRect(el));
+        }
+        observer.current.observe(el, { box: 'border-box' });
+      }
+    },
+    [onResizeRef, measureOnAttach],
+  );
 
   return elementRef;
 }

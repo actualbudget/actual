@@ -19,6 +19,7 @@ import { Command } from 'cmdk';
 import { getSidebarMenuItemPath } from '#components/sidebar/sidebarMenu';
 import { useSidebarMenuItemDetails } from '#components/sidebar/useSidebarMenuItemDetails';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useDashboardPages } from '#hooks/useDashboardPages';
 import { useMetadataPref } from '#hooks/useMetadataPref';
 import { useModalState } from '#hooks/useModalState';
@@ -127,7 +128,7 @@ export function CommandBar() {
     [t, menuItems, menuItemDetails],
   );
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     // Reset search when closing
     if (!open) setSearch('');
   }, [open]);

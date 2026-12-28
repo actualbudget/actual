@@ -10,6 +10,7 @@ import type {
   TransactionEntity,
 } from '@actual-app/core/types/models';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
 import { useCachedSchedules } from './useCachedSchedules';
 import { useSyncedPref } from './useSyncedPref';
 import { calculateRunningBalancesBottomUp } from './useTransactions';
@@ -86,18 +87,21 @@ export function usePreviewTransactions({
     );
   }, [filter, isSchedulesLoading, schedules, statuses, upcomingLength]);
 
+  useAdjustStateOnChange(() => {
+    const hasTransactions = scheduleTransactions.length > 0;
+    setError(undefined);
+    setIsLoading(hasTransactions);
+    if (!hasTransactions) {
+      setPreviewTransactions([]);
+    }
+  }, [scheduleTransactions, schedules, statuses]);
+
   useEffect(() => {
     let isUnmounted = false;
 
-    setError(undefined);
-
     if (scheduleTransactions.length === 0) {
-      setIsLoading(false);
-      setPreviewTransactions([]);
       return;
     }
-
-    setIsLoading(true);
 
     Promise.all(
       scheduleTransactions.map(transaction =>
@@ -144,7 +148,7 @@ export function usePreviewTransactions({
     return () => {
       isUnmounted = true;
     };
-  }, [scheduleTransactions, schedules, statuses, upcomingLength]);
+  }, [scheduleTransactions, schedules, statuses]);
 
   const runningBalances = useMemo(() => {
     if (!options?.calculateRunningBalances) {

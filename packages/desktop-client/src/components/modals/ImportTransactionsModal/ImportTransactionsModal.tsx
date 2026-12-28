@@ -5,13 +5,7 @@ import type {
   ReactNode,
   SetStateAction,
 } from 'react';
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button, ButtonWithLoading } from '@actual-app/components/button';
@@ -35,9 +29,11 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { SectionLabel } from '#components/forms';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import { TableHeader, TableWithNavigator } from '#components/table';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useSyncedPrefs } from '#hooks/useSyncedPrefs';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { payeeQueries } from '#payees';
 
 import { DateFormatSelect } from './DateFormatSelect';
@@ -232,11 +228,11 @@ export function ImportTransactionsModal({
     message: string;
   } | null>(null);
   const [filename, setFilename] = useState(originalFileName);
+  const filetype = getFileType(filename);
   const [transactions, setTransactions] = useState<ImportTransaction[]>([]);
   const [parsedTransactions, setParsedTransactions] = useState<
     ImportTransaction[]
   >([]);
-  const [filetype, setFileType] = useState('unknown');
   const [fieldMappings, setFieldMappings] = useState<FieldMapping | null>(null);
   const [splitMode, setSplitMode] = useState(false);
   const [flipAmount, setFlipAmount] = useState(false);
@@ -387,94 +383,86 @@ export function ImportTransactionsModal({
   );
 
   const parse = useCallback(
-    async (
+    (
       filename: string,
       options: ParseFileOptions,
       { preserveImportSettings = false } = {},
     ) => {
-      setLoadingState('parsing');
-
       const filetype = getFileType(filename);
-      setFilename(filename);
-      setFileType(filetype);
-
-      const { errors, transactions: parsedTransactions = [] } = await send(
-        'transactions-parse-file',
-        {
-          filepath: filename,
-          options,
-        },
-      );
-
-      let index = 0;
-      const transactions = parsedTransactions.map(trans => {
-        // Add a transient transaction id to match preview with imported transactions
-        // @ts-expect-error - trans is unknown type, adding properties dynamically
-        trans.trx_id = String(index++);
-        // Select all parsed transactions before first preview run
-        // @ts-expect-error - trans is unknown type, adding properties dynamically
-        trans.selected = true;
-        return trans;
-      });
-
-      setError(null);
-
-      /// Do fine grained reporting between the old and new OFX importers.
-      if (errors.length > 0) {
-        setError({
-          parsed: true,
-          message: errors[0].message || 'Internal error',
+      return send('transactions-parse-file', {
+        filepath: filename,
+        options,
+      }).then(({ errors, transactions: parsedTransactions = [] }) => {
+        let index = 0;
+        const transactions = parsedTransactions.map(trans => {
+          // Add a transient transaction id to match preview with imported transactions
+          // @ts-expect-error - trans is unknown type, adding properties dynamically
+          trans.trx_id = String(index++);
+          // Select all parsed transactions before first preview run
+          // @ts-expect-error - trans is unknown type, adding properties dynamically
+          trans.selected = true;
+          return trans;
         });
-      } else {
-        if (
-          !preserveImportSettings &&
-          (filetype === 'csv' || filetype === 'qif')
-        ) {
-          const flipAmount =
-            String(prefs[`flip-amount-${accountId}-${filetype}`]) === 'true';
-          setFlipAmount(flipAmount);
-        }
 
-        if (filetype === 'csv') {
-          if (!preserveImportSettings) {
-            let mappings = prefs[`csv-mappings-${accountId}`];
-            mappings = mappings
-              ? JSON.parse(mappings)
-              : getInitialMappings(transactions);
+        setError(null);
 
-            // @ts-expect-error - mappings might not have outflow/inflow properties
-            setFieldMappings(mappings);
-
-            // Set initial split mode based on any saved mapping
-            // @ts-expect-error - mappings might not have outflow/inflow properties
-            const splitMode = !!(mappings.outflow || mappings.inflow);
-            setSplitMode(splitMode);
-
-            const parseDateFormat =
-              prefs[getDateFormatPrefKey(accountId, filename)] ||
-              getInitialDateFormat(transactions, mappings);
-            setParseDateFormat(
-              isDateFormat(parseDateFormat) ? parseDateFormat : null,
-            );
-          }
-        } else if (filetype === 'qif') {
-          if (!preserveImportSettings) {
-            const parseDateFormat =
-              prefs[`parse-date-${accountId}-${filetype}`] ||
-              getInitialDateFormat(transactions, { date: 'date' });
-            setParseDateFormat(
-              isDateFormat(parseDateFormat) ? parseDateFormat : null,
-            );
-          }
+        /// Do fine grained reporting between the old and new OFX importers.
+        if (errors.length > 0) {
+          setError({
+            parsed: true,
+            message: errors[0].message || 'Internal error',
+          });
         } else {
-          setFieldMappings(null);
-          setParseDateFormat(null);
+          if (
+            !preserveImportSettings &&
+            (filetype === 'csv' || filetype === 'qif')
+          ) {
+            const flipAmount =
+              String(prefs[`flip-amount-${accountId}-${filetype}`]) === 'true';
+            setFlipAmount(flipAmount);
+          }
+
+          if (filetype === 'csv') {
+            if (!preserveImportSettings) {
+              let mappings = prefs[`csv-mappings-${accountId}`];
+              mappings = mappings
+                ? JSON.parse(mappings)
+                : getInitialMappings(transactions);
+
+              // @ts-expect-error - mappings might not have outflow/inflow properties
+              setFieldMappings(mappings);
+
+              // Set initial split mode based on any saved mapping
+              // @ts-expect-error - mappings might not have outflow/inflow properties
+              const splitMode = !!(mappings.outflow || mappings.inflow);
+              setSplitMode(splitMode);
+
+              const parseDateFormat =
+                prefs[getDateFormatPrefKey(accountId, filename)] ||
+                getInitialDateFormat(transactions, mappings);
+              setParseDateFormat(
+                isDateFormat(parseDateFormat) ? parseDateFormat : null,
+              );
+            }
+          } else if (filetype === 'qif') {
+            if (!preserveImportSettings) {
+              const parseDateFormat =
+                prefs[`parse-date-${accountId}-${filetype}`] ||
+                getInitialDateFormat(transactions, { date: 'date' });
+              setParseDateFormat(
+                isDateFormat(parseDateFormat) ? parseDateFormat : null,
+              );
+            }
+          } else {
+            setFieldMappings(null);
+            setParseDateFormat(null);
+          }
+
+          setParsedTransactions(transactions as ImportTransaction[]);
         }
 
-        setParsedTransactions(transactions as ImportTransaction[]);
-      }
-
-      setLoadingState(null);
+        setLoadingState(null);
+      });
     },
     // We use some state variables from the component, but do not want to re-parse when they change
     [accountId, prefs],
@@ -486,6 +474,23 @@ export function ImportTransactionsModal({
       setMultiplierAmount(amt);
     }
   }
+
+  useAdjustStateOnChange(() => {
+    setLoadingState('parsing');
+  }, [
+    filename,
+    delimiter,
+    csvEncoding,
+    hasHeaderRow,
+    skipStartLines,
+    skipEndLines,
+    fallbackMissingPayeeToMemo,
+    importNotes,
+    ofxSwapPayeeAndMemo,
+    qifSwapPayeeAndMemo,
+    camtSwapPayeeAndMemo,
+    parse,
+  ]);
 
   useEffect(() => {
     const fileType = getFileType(filename);
@@ -591,6 +596,7 @@ export function ImportTransactionsModal({
             camtSwapPayeeAndMemo,
           ),
         });
+        setLoadingState('parsing');
         void parse(nextFilename, options, {
           preserveImportSettings: false,
         });
@@ -822,7 +828,7 @@ export function ImportTransactionsModal({
 
   const importPreviewTransactions = useImportPreviewTransactionsMutation();
 
-  const onImportPreview = useEffectEvent(async () => {
+  const onImportPreview = async () => {
     // Filter by start date before preview and deduplication
     const isPreParsed = isOfxFile(filetype) || isCamtFile(filetype);
     const filteredTransactions = filterByStartDate(
@@ -904,9 +910,9 @@ export function ImportTransactionsModal({
         },
       },
     );
-  });
+  };
 
-  useEffect(() => {
+  useTriggeredEffect(() => {
     if (parsedTransactions.length === 0 || loadingState === 'parsing') {
       return;
     }

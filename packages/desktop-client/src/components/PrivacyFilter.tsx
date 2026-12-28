@@ -1,4 +1,4 @@
-import { Children, useLayoutEffect, useRef } from 'react';
+import { Children, useRef } from 'react';
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
@@ -6,6 +6,7 @@ import { View } from '@actual-app/components/view';
 import { css } from '@emotion/css';
 
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
+import { useTriggeredLayoutEffect } from '#hooks/useTriggeredEffect';
 
 type ConditionalPrivacyFilterProps = {
   children: ReactNode;
@@ -73,7 +74,7 @@ type RedactedContentProps = {
 function RedactedContent({ children }: RedactedContentProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => {
+  useTriggeredLayoutEffect(() => {
     if (containerRef.current) {
       // Walk all text nodes and replace non-alphanumeric characters
       const walker = document.createTreeWalker(

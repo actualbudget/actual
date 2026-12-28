@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -9,6 +9,8 @@ import { View } from '@actual-app/components/view';
 import { sendCatch } from '@actual-app/core/platform/client/connection';
 import type { ApiKey } from '@actual-app/core/server/auth/api-keys';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
@@ -22,9 +24,10 @@ export function ApiKeys({ fileId }: { fileId: string }) {
   const [reload, setReload] = useState(0);
   const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  useAdjustStateOnChange(() => setFailed(false), [fileId, reload]);
+
+  useTriggeredEffect(() => {
     let active = true;
-    setFailed(false);
     void sendCatch('api-keys-list').then(result => {
       if (!active) return;
       if (result.error) setFailed(true);

@@ -102,7 +102,7 @@ export function ScheduleLink({
               {node => (
                 <Search
                   ref={r => {
-                    node.current = r;
+                    node(r);
                     searchInput.current = r;
                   }}
                   isInModal

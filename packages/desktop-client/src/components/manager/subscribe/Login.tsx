@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
@@ -24,6 +24,7 @@ import {
   useLoginMethod,
 } from '#components/ServerContext';
 import { useNavigate } from '#hooks/useNavigate';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { useDispatch } from '#redux';
 import { loggedIn } from '#users/usersSlice';
 
@@ -133,7 +134,7 @@ function OpenIdLogin({ setError }) {
     }
   }
 
-  useEffect(() => {
+  useTriggeredEffect(() => {
     // The user may switch to another login method while the check is running.
     let isActive = true;
     async function loadFirstLoginState() {
@@ -374,7 +375,7 @@ export function Login() {
   const loginMethodRef = useRef<HTMLButtonElement>(null);
   const [loginMethodMenuOpen, setLoginMethodMenuOpen] = useState(false);
 
-  useEffect(() => {
+  useTriggeredEffect(() => {
     if (checked && !searchParams.has('error')) {
       void (async () => {
         if (method === 'header') {

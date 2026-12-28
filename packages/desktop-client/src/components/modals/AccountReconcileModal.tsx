@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -43,14 +43,14 @@ export function AccountReconcileModal({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const locale = useLocale();
 
-  const [amount, setAmount] = useState<number | null>(null);
+  const [editedAmount, setAmount] = useState<number | null>(null);
+  // Stays at the first known balance, even if a sync changes it meanwhile
+  const [initialAmount, setInitialAmount] = useState(clearedBalance);
+  if (initialAmount == null && clearedBalance != null) {
+    setInitialAmount(clearedBalance);
+  }
+  const amount = editedAmount ?? initialAmount;
   const [amountInputKey, setAmountInputKey] = useState(0);
-
-  useEffect(() => {
-    if (amount == null && clearedBalance != null) {
-      setAmount(clearedBalance);
-    }
-  }, [amount, clearedBalance]);
 
   const lastSyncedBalance = account?.balance_current;
 

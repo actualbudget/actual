@@ -118,7 +118,9 @@ export function ElectronServerConfig({
   };
 
   useEffect(() => {
-    void initElectronSyncServerRunningStatus();
+    void window.globalThis.Actual.isSyncServerRunning().then(
+      setElectronSyncServerRunning,
+    );
   }, []);
 
   async function dontUseSyncServer() {

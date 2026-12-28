@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
 import { Trans } from 'react-i18next';
 
@@ -23,7 +22,6 @@ export const ProtectedRoute = ({
   validateOwner,
 }: ProtectedRouteProps) => {
   const { hasPermission } = useAuth();
-  const [permissionGranted, setPermissionGranted] = useState(false);
   const [cloudFileId] = useMetadataPref('cloudFileId');
   const allFiles = useSelector(state => state.budgetfiles.allFiles || []);
   const remoteFiles = allFiles.filter(
@@ -33,25 +31,10 @@ export const ProtectedRoute = ({
   const currentFile = remoteFiles.find(f => f.cloudFileId === cloudFileId);
   const userData = useSelector(state => state.user.data);
 
-  useEffect(() => {
-    const hasRequiredPermission = hasPermission(permission);
-    setPermissionGranted(hasRequiredPermission);
-
-    if (!hasRequiredPermission && validateOwner) {
-      if (currentFile) {
-        setPermissionGranted(
-          currentFile.usersWithAccess.some(u => u.userId === userData?.userId),
-        );
-      }
-    }
-  }, [
-    cloudFileId,
-    permission,
-    validateOwner,
-    hasPermission,
-    currentFile,
-    userData,
-  ]);
+  const isOwner =
+    !!validateOwner &&
+    !!currentFile?.usersWithAccess.some(u => u.userId === userData?.userId);
+  const permissionGranted = hasPermission(permission) || isOwner;
 
   return permissionGranted ? (
     element

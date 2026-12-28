@@ -142,6 +142,17 @@ type BudgetAnalysisInternalProps = {
   widget?: BudgetAnalysisWidget;
 };
 
+// Normalize in case a persisted timeFrame still holds `yyyy-MM-dd` values.
+function calculateIsConcise(start: string, end: string) {
+  const startMonth = monthUtils.getMonth(start);
+  const endMonth = monthUtils.getMonth(end);
+  const numDays = d.differenceInCalendarDays(
+    d.parseISO(endMonth + '-01'),
+    d.parseISO(startMonth + '-01'),
+  );
+  return numDays > 31 * 3;
+}
+
 function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
   const locale = useLocale();
   const dispatch = useDispatch();
@@ -191,17 +202,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
   const [_firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
   const firstDayOfWeekIdx = _firstDayOfWeekIdx || '0';
 
-  // Normalize in case a persisted timeFrame still holds `yyyy-MM-dd` values.
-  const calculateIsConcise = (start: string, end: string) => {
-    const startMonth = monthUtils.getMonth(start);
-    const endMonth = monthUtils.getMonth(end);
-    const numDays = d.differenceInCalendarDays(
-      d.parseISO(endMonth + '-01'),
-      d.parseISO(startMonth + '-01'),
-    );
-    return numDays > 31 * 3;
-  };
-
+  const timeFrame = widget?.meta?.timeFrame;
   useEffect(() => {
     async function run() {
       const earliestTrans = await send('get-earliest-transaction');
@@ -244,15 +245,15 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
 
       setAllMonths(allMonthsData);
 
-      if (widget?.meta?.timeFrame) {
+      if (timeFrame) {
         const [calculatedStart, calculatedEnd] = calculateTimeRange(
-          widget.meta.timeFrame,
+          timeFrame,
           undefined,
           latestTransDate,
         );
         setStart(calculatedStart);
         setEnd(calculatedEnd);
-        setMode(widget.meta.timeFrame.mode);
+        setMode(timeFrame.mode);
 
         setIsConcise(calculateIsConcise(calculatedStart, calculatedEnd));
       } else {
@@ -268,7 +269,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
       }
     }
     void run();
-  }, [locale, widget?.meta?.timeFrame]);
+  }, [locale, timeFrame]);
 
   // `start`/`end` may be `yyyy-MM` or `yyyy-MM-dd`; collapse to months first.
   const startDate = `${monthUtils.getMonth(start)}-01`;

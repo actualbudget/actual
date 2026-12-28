@@ -20,6 +20,7 @@ import { useDrag } from '@use-gesture/react';
 
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
 import { useScrollListener } from '#hooks/useScrollListener';
+import { useTriggeredEffect } from '#hooks/useTriggeredEffect';
 import { setNotificationInset } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 
@@ -95,9 +96,9 @@ export function MobileNavTabs() {
   // navbar isn't remounted when navigating between them. Reset it on every
   // route change so a navbar hidden by scrolling doesn't stay hidden.
   const { pathname } = useLocation();
-  useEffect(() => {
+  useTriggeredEffect(() => {
     openDefault();
-  }, [pathname, openDefault]);
+  }, [pathname]);
 
   useEffect(() => {
     if (!isNarrowWidth) {

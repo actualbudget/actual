@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -52,15 +52,7 @@ export function UpcomingLength() {
   const [useCustomLength, setUseCustomLength] = useState(
     nonCustomUpcomingLengthValues(tempUpcomingLength),
   );
-  const [saveActive, setSaveActive] = useState(false);
-
-  useEffect(() => {
-    if (tempUpcomingLength !== upcomingLength) {
-      setSaveActive(true);
-    } else {
-      setSaveActive(false);
-    }
-  }, [tempUpcomingLength, upcomingLength]);
+  const saveActive = tempUpcomingLength !== upcomingLength;
 
   return (
     <Modal

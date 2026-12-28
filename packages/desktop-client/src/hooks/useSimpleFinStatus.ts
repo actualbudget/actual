@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { send } from '@actual-app/core/platform/client/connection';
 import type { BankSyncProviderStatus } from '@actual-app/core/types/models';
 
+import { useAdjustStateOnChange } from './useAdjustStateOnChange';
 import { useSyncServerStatus } from './useSyncServerStatus';
 
 export function useSimpleFinStatus() {
@@ -11,23 +12,22 @@ export function useSimpleFinStatus() {
   const [isLoading, setIsLoading] = useState(false);
   const status = useSyncServerStatus();
 
+  const isOnline = status === 'online';
+  useAdjustStateOnChange(() => {
+    setSimpleFinStatus({});
+    setIsLoading(isOnline);
+  }, [isOnline]);
+
   useEffect(() => {
-    async function fetch() {
-      setIsLoading(true);
-
-      const results = await send('simplefin-status');
-
-      setSimpleFinStatus(results);
-      setIsLoading(false);
-    }
-
-    if (status !== 'online') {
-      setSimpleFinStatus({});
+    if (!isOnline) {
       return;
     }
 
-    void fetch();
-  }, [status]);
+    void send('simplefin-status').then(results => {
+      setSimpleFinStatus(results);
+      setIsLoading(false);
+    });
+  }, [isOnline]);
 
   return {
     simpleFinStatus,

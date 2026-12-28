@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
@@ -8,6 +8,7 @@ import { styles } from '@actual-app/components/styles';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useFormat } from '#hooks/useFormat';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
@@ -57,11 +58,12 @@ export function FinancialInput({
   const [isFocused, setIsFocused] = useState(false);
   const isEdited = useRef(false);
 
-  useEffect(() => {
+  const displayValue = format(integerValue, 'financial');
+  useAdjustStateOnChange(() => {
     if (!isFocused) {
-      setInternalValue(format(integerValue, 'financial'));
+      setInternalValue(displayValue);
     }
-  }, [integerValue, format, isFocused]);
+  }, [integerValue, displayValue, isFocused]);
 
   // Highlight the whole value on focus so typing replaces it. Focusing
   // swaps the text to its edit form, which would collapse a selection

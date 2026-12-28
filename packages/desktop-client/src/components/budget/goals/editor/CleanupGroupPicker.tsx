@@ -27,7 +27,7 @@ export function CleanupGroupPicker({
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
-  const [highlight, setHighlight] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const trimmed = query.trim();
@@ -44,9 +44,8 @@ export function CleanupGroupPicker({
     ...(showCreate ? [{ kind: 'create' as const }] : []),
   ];
 
-  useEffect(() => {
-    if (highlight >= items.length) setHighlight(Math.max(0, items.length - 1));
-  }, [items.length, highlight]);
+  // Filtering can leave fewer items than the index that was highlighted
+  const highlight = Math.max(0, Math.min(selectedIndex, items.length - 1));
 
   useEffect(() => {
     if (!open) return;
@@ -80,17 +79,17 @@ export function CleanupGroupPicker({
         onChangeValue={value => {
           setQuery(value);
           setOpen(true);
-          setHighlight(0);
+          setSelectedIndex(0);
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={e => {
           if (!open) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setHighlight(h => Math.min(items.length - 1, h + 1));
+            setSelectedIndex(Math.min(items.length - 1, highlight + 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setHighlight(h => Math.max(0, h - 1));
+            setSelectedIndex(Math.max(0, highlight - 1));
           } else if (e.key === 'Enter' && items[highlight]) {
             e.preventDefault();
             void pick(items[highlight]);
@@ -124,7 +123,7 @@ export function CleanupGroupPicker({
               <View
                 key={item.kind === 'group' ? item.group.id : '__create__'}
                 onClick={() => void pick(item)}
-                onMouseEnter={() => setHighlight(i)}
+                onMouseEnter={() => setSelectedIndex(i)}
                 style={{
                   padding: '8px 10px',
                   cursor: 'pointer',

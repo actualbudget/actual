@@ -50,6 +50,7 @@ import { addDays, format, isValid, parse, parseISO, subDays } from 'date-fns';
 
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import { InputField } from '#components/mobile/MobileForms';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useLanguage } from '#hooks/useLocale';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useSyncedPref } from '#hooks/useSyncedPref';
@@ -328,6 +329,33 @@ type DateSelectProps = {
   onTransferDateSyncChange?: (checked: boolean) => void;
 };
 
+/** The date that the user has typed so far, if it is a complete one. */
+function parseTypedDate(
+  value: string,
+  dateFormat: string,
+): { date: string; text: string } | null {
+  // Support only entering the month and day (4/5). This is complex
+  // because of the various date formats - we need to derive
+  // the right day/month format from it
+  const isDayMonth = getDayMonthRegex(dateFormat).test(value);
+  // Support entering the year as only two digits (4/5/19)
+  const isShortYear = !isDayMonth && getShortYearRegex(dateFormat).test(value);
+  const typedFormat = isDayMonth
+    ? getDayMonthFormat(dateFormat)
+    : isShortYear
+      ? getShortYearFormat(dateFormat)
+      : dateFormat;
+
+  const date = parse(value, typedFormat, new Date());
+  if (!isValid(date)) {
+    return null;
+  }
+  return {
+    date: format(date, 'yyyy-MM-dd'),
+    text: isDayMonth || isShortYear ? format(date, dateFormat) : value,
+  };
+}
+
 function DateSelectDesktop({
   id,
   containerProps,
@@ -370,38 +398,27 @@ function DateSelectDesktop({
 
   const locale = useLanguage();
 
-  useEffect(() => setValue(parsedDefaultValue), [parsedDefaultValue]);
+  useAdjustStateOnChange(
+    () => setValue(parsedDefaultValue),
+    [parsedDefaultValue],
+  );
 
-  const onUpdateEffect = useEffectEvent((newValue: string) => {
-    if (getDayMonthRegex(dateFormat).test(newValue)) {
-      // Support only entering the month and day (4/5). This is complex
-      // because of the various date formats - we need to derive
-      // the right day/month format from it
-      const test = parse(newValue, getDayMonthFormat(dateFormat), new Date());
-      if (isValid(test)) {
-        onUpdate?.(format(test, 'yyyy-MM-dd'));
-        setSelectedValue(format(test, dateFormat));
-      }
-    } else if (getShortYearRegex(dateFormat).test(newValue)) {
-      // Support entering the year as only two digits (4/5/19)
-      const test = parse(newValue, getShortYearFormat(dateFormat), new Date());
-      if (isValid(test)) {
-        onUpdate?.(format(test, 'yyyy-MM-dd'));
-        setSelectedValue(format(test, dateFormat));
-      }
-    } else {
-      const test = parse(newValue, dateFormat, new Date());
-      if (isValid(test)) {
-        const date = format(test, 'yyyy-MM-dd');
-        onUpdate?.(date);
-        setSelectedValue(newValue);
-      }
+  const typedDate = parseTypedDate(value, dateFormat);
+
+  const onUpdateEffect = useEffectEvent((date: string) => onUpdate?.(date));
+
+  useAdjustStateOnChange(() => {
+    if (typedDate) {
+      setSelectedValue(typedDate.text);
     }
-  });
+  }, [value]);
 
   useEffect(() => {
-    onUpdateEffect(value);
-  }, [value]);
+    const typedDate = parseTypedDate(value, dateFormat);
+    if (typedDate) {
+      onUpdateEffect(typedDate.date);
+    }
+  }, [value, dateFormat]);
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (

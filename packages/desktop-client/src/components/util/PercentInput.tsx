@@ -4,6 +4,7 @@ import type { CSSProperties, FocusEvent, FocusEventHandler, Ref } from 'react';
 import { Input } from '@actual-app/components/input';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useFormat } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 
@@ -44,14 +45,21 @@ export function PercentInput({
     format(clampToPercent(initialValue, max), 'percentage'),
   );
 
+  const clampedValue = clampToPercent(initialValue, max);
+  // drop the symbol while editing so the value can be edited freely
+  const displayValue = isFocused
+    ? String(clampedValue)
+    : format(clampedValue, 'percentage');
+  useAdjustStateOnChange(
+    () => setValue(displayValue),
+    [initialValue, isFocused, displayValue],
+  );
+
   useEffect(() => {
-    const clamped = clampToPercent(initialValue, max);
-    if (clamped !== initialValue) {
-      onUpdatePercent?.(clamped);
+    if (clampedValue !== initialValue) {
+      onUpdatePercent?.(clampedValue);
     }
-    // drop the symbol while editing so the value can be edited freely
-    setValue(isFocused ? String(clamped) : format(clamped, 'percentage'));
-  }, [initialValue, max, isFocused, onUpdatePercent, format]);
+  }, [clampedValue, initialValue, onUpdatePercent]);
 
   const ref = useRef<HTMLInputElement>(null);
   const mergedRef = useMergedRefs<HTMLInputElement>(inputRef, ref);

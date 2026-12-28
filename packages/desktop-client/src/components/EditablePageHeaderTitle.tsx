@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 
 import { Button } from '@actual-app/components/button';
 import { SvgPencil1 } from '@actual-app/components/icons/v2';
@@ -6,6 +6,8 @@ import { InitialFocus } from '@actual-app/components/initial-focus';
 import { Input } from '@actual-app/components/input';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 
 type EditablePageHeaderTitleProps = {
   title: string;
@@ -19,7 +21,7 @@ export function EditablePageHeaderTitle({
   const [isEditing, setIsEditing] = useState(false);
   const [title, setTitle] = useState(initialTitle);
 
-  useEffect(() => setTitle(initialTitle), [initialTitle]);
+  useAdjustStateOnChange(() => setTitle(initialTitle), [initialTitle]);
 
   const onSaveValue = useCallback(
     (newValue: string) => {

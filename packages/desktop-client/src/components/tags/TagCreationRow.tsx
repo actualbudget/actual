@@ -1,4 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -10,7 +16,6 @@ import { View } from '@actual-app/components/view';
 import type { TagEntity } from '@actual-app/core/types/models';
 
 import { InputCell, Row, useTableNavigator } from '#components/table';
-import { useInitialMount } from '#hooks/useInitialMount';
 import { useProperFocus } from '#hooks/useProperFocus';
 import { useTagCSS } from '#hooks/useTagCSS';
 import { useCreateTagMutation } from '#tags';
@@ -84,13 +89,12 @@ export const TagCreationRow = ({ onClose, tags }: TagCreationRowProps) => {
     }
   }
 
-  const isInitialMount = useInitialMount();
-
+  const onMount = useEffectEvent(() => {
+    tableNavigator.onEdit('new-tag', 'tag');
+  });
   useEffect(() => {
-    if (isInitialMount) {
-      tableNavigator.onEdit('new-tag', 'tag');
-    }
-  }, [isInitialMount, tableNavigator]);
+    onMount();
+  }, []);
 
   return (
     <View

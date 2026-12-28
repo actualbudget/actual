@@ -26,6 +26,7 @@ import {
   validatePercentageAllocation,
   validateSchedulePriorities,
 } from '#components/budget/goals/validateAutomation';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCleanupGroups } from '#hooks/useCleanupGroups';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -223,9 +224,15 @@ export function useBudgetAutomationsEditor({
     ),
   );
 
+  const hasTemplates = templates.length > 0;
+  useAdjustStateOnChange(() => {
+    if (!hasTemplates) {
+      setDryRun({ budgeted: 0, perTemplate: [] });
+    }
+  }, [hasTemplates]);
+
   useEffect(() => {
     if (templates.length === 0) {
-      setDryRun({ budgeted: 0, perTemplate: [] });
       return;
     }
     let cancelled = false;

@@ -82,7 +82,7 @@ export function FormulaEditor({
     useState<TimeframePickerState | null>(null);
   const [categoryPicker, setCategoryPicker] =
     useState<CategoryPickerState | null>(null);
-  const suppressBadgePickerUntilRef = useRef(0);
+  const [suppressBadgePickerUntil, setSuppressBadgePickerUntil] = useState(0);
   const badgePickerPopoverRef = useRef<HTMLDivElement | null>(null);
 
   const isDarkTheme = useMemo(() => {
@@ -104,7 +104,7 @@ export function FormulaEditor({
 
   const openBadgePicker = useCallback(
     (details: FormulaBadgeClick) => {
-      if (Date.now() < suppressBadgePickerUntilRef.current) {
+      if (Date.now() < suppressBadgePickerUntil) {
         return;
       }
 
@@ -146,7 +146,7 @@ export function FormulaEditor({
         });
       }
     },
-    [closeBadgePickers],
+    [closeBadgePickers, suppressBadgePickerUntil],
   );
 
   const replaceBadgeValue = useCallback(
@@ -160,7 +160,7 @@ export function FormulaEditor({
         },
         selection: { anchor: picker.from + replacement.length },
       });
-      suppressBadgePickerUntilRef.current = Date.now() + 300;
+      setSuppressBadgePickerUntil(Date.now() + 300);
       picker.view.focus();
       closeBadgePickers();
     },

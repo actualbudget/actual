@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { Input } from '@actual-app/components/input';
 import { css } from '@emotion/css';
+
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 
 // Plain numeric text input - no browser spin buttons
 const NUMBER_INPUT_CLASS = css({
@@ -63,7 +65,7 @@ export function MonteCarloNumberInput({
 
   // Reflect outside changes (e.g. an allocation preset auto-fill) while the
   // field isn't being edited
-  useEffect(() => {
+  useAdjustStateOnChange(() => {
     if (!isFocused) {
       setText(toDisplayText(value, scale));
     }

@@ -92,6 +92,7 @@ import {
   trackClearedField,
 } from '#components/transactions/table/utils';
 import { useAccounts } from '#hooks/useAccounts';
+import { useAdjustStateOnChange } from '#hooks/useAdjustStateOnChange';
 import { useCategories } from '#hooks/useCategories';
 import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocalPref } from '#hooks/useLocalPref';
@@ -1625,7 +1626,7 @@ function TransactionEditUnconnected({
   useLayoutEffect(() => {
     transactionsRef.current = transactions;
   }, [transactions]);
-  const isAdding = useRef(false);
+  const isAdding = transactionId === 'new';
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
 
@@ -1650,7 +1651,8 @@ function TransactionEditUnconnected({
   const { data: nearbyPayees = [] } = useNearbyPayees({
     enabled: isLocationGranted,
   });
-  const [shouldShowSaveLocation, setShouldShowSaveLocation] = useState(false);
+  const [isSaveLocationOffered, setShouldShowSaveLocation] = useState(false);
+  const shouldShowSaveLocation = isLocationGranted && isSaveLocationOffered;
   const nearestPayee = nearbyPayees[0]?.payee ?? null;
 
   useEffect(() => {
@@ -1681,8 +1683,6 @@ function TransactionEditUnconnected({
     }
     if (transactionId !== 'new') {
       void fetchTransaction();
-    } else {
-      isAdding.current = true;
     }
 
     return () => {
@@ -1690,14 +1690,8 @@ function TransactionEditUnconnected({
     };
   }, [transactionId]);
 
-  useEffect(() => {
-    if (!isLocationGranted) {
-      setShouldShowSaveLocation(false);
-    }
-  }, [isLocationGranted]);
-
-  useEffect(() => {
-    if (isAdding.current) {
+  useAdjustStateOnChange(() => {
+    if (isAdding) {
       setTransactions([
         {
           id: 'temp',
@@ -1926,20 +1920,20 @@ function TransactionEditUnconnected({
         // }
       }
 
-      if (isAdding.current) {
+      if (isAdding) {
         // The first one is always the "parent" and the only one we care
         // about
         dispatch(setLastTransaction({ transaction: newTransactions[0] }));
       }
     },
-    [dispatch, fetchedTransactions, isLearnCategoriesEnabled],
+    [dispatch, fetchedTransactions, isAdding, isLearnCategoriesEnabled],
   );
 
   const onDelete = useCallback(
     async (id: TransactionEntity['id']) => {
       const changes = deleteTransaction(transactions, id);
 
-      if (!isAdding.current) {
+      if (!isAdding) {
         const _remoteUpdates = await send('transactions-batch-update', {
           deleted: changes.diff.deleted,
         });
@@ -1951,7 +1945,7 @@ function TransactionEditUnconnected({
 
       setTransactions(changes.data);
     },
-    [transactions],
+    [isAdding, transactions],
   );
 
   const onAddSplit = useCallback(
@@ -2123,7 +2117,7 @@ function TransactionEditUnconnected({
     >
       <TransactionEditInner
         transactions={transactions}
-        isAdding={isAdding.current}
+        isAdding={isAdding}
         categories={categories}
         accounts={accounts}
         payees={payees}
