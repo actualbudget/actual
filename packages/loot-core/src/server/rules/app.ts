@@ -186,8 +186,10 @@ async function getRules() {
 
 async function runRules({
   transaction,
+  scheduleOnly,
 }: {
   transaction: TransactionEntity;
+  scheduleOnly?: boolean;
 }): Promise<TransactionEntity> {
-  return rules.runRules(transaction);
+  return rules.runRules(transaction, null, { scheduleOnly });
 }

@@ -343,9 +343,11 @@ async function allowAutoPostingToRunAgainToday(postsTransaction: boolean) {
 export async function createSchedule({
   schedule = null,
   conditions = [],
+  actions = [],
 }: {
   schedule?: Partial<ScheduleEntity> | null;
   conditions?: RuleConditionEntity[];
+  actions?: RuleActionEntity[];
 } = {}): Promise<ScheduleEntity['id']> {
   const scheduleId = schedule?.id || uuidv4();
 
@@ -376,7 +378,10 @@ export async function createSchedule({
     stage: null,
     conditionsOp: 'and',
     conditions,
-    actions: [{ op: 'link-schedule', value: scheduleId }],
+    actions: [
+      { op: 'link-schedule', value: scheduleId },
+      ...actions.filter(action => action.op !== 'link-schedule'),
+    ],
   });
 
   const now = Date.now();

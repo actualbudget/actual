@@ -10,7 +10,6 @@ vi.mock(
 );
 
 const createSchedule = vi.fn();
-const updateRule = vi.fn();
 
 function makeTransaction(
   payees: TransactionEntity['payee'][],
@@ -39,17 +38,9 @@ describe('createSingleTimeScheduleFromTransaction', () => {
   beforeEach(() => {
     createSchedule.mockReset();
     createSchedule.mockResolvedValue('schedule');
-    updateRule.mockReset();
 
     initServer({
       'schedule/create': createSchedule,
-      query: () => ({ data: [{ rule: 'rule' }] }),
-      'rule-get': () => ({
-        id: 'rule',
-        conditions: [],
-        actions: [{ op: 'link-schedule', value: 'schedule' }],
-      }),
-      'rule-update': updateRule,
     });
   });
 
@@ -59,8 +50,8 @@ describe('createSingleTimeScheduleFromTransaction', () => {
   ])('preserves %s when creating a schedule', async (_, payees, expected) => {
     await createSingleTimeScheduleFromTransaction(makeTransaction(payees));
 
-    expect(updateRule).toHaveBeenCalledOnce();
-    expect(updateRule).toHaveBeenCalledWith(
+    expect(createSchedule).toHaveBeenCalledOnce();
+    expect(createSchedule).toHaveBeenCalledWith(
       expect.objectContaining({
         actions: expect.arrayContaining(
           expected.map((payee, index) => ({

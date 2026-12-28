@@ -334,6 +334,7 @@ const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
+  { scheduleOnly = false }: { scheduleOnly?: boolean } = {},
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -371,6 +372,24 @@ export async function runRules(
     accountsMap,
     { includeBalance: false },
   );
+  const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
+  if (scheduleOnly) {
+    // The editor can preserve fields that pre-rules would overwrite. Match
+    // against those saved values without applying any other rule actions.
+    let schedule: TransactionEntity['schedule'];
+    for (const rule of rules) {
+      const link = rule.actions.find(action => action.op === 'link-schedule');
+      if (
+        link &&
+        !completedScheduleRuleIds.has(rule.id) &&
+        rule.evalConditions(finalTrans)
+      ) {
+        schedule = link.value;
+      }
+    }
+    return { ...trans, schedule };
+  }
+
   let lastCategoryIdForGroup: string | null = finalTrans.category ?? null;
   let lastAccountIdForGroup: string | null = finalTrans.account ?? null;
 
@@ -400,10 +419,6 @@ export async function runRules(
 
   const RuleIdsLinkedToSchedules =
     await getAllRuleIdsFromSchedules(scheduleRuleID);
-
-  // Completed schedules are kept around for reference, so their rules must
-  // not link new transactions that happen to match.
-  const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
 
   const formulaStrings = rules.flatMap(rule =>
     collectFormulasFromActions(rule.actions),
