@@ -6,6 +6,7 @@ export type FeatureFlag =
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
+  | 'customizeKeyboardShortcuts'
   | 'nativeAppFeatures';
 
 /**
@@ -92,10 +93,17 @@ export type MetadataPrefs = Partial<{
   isLocalOnly: boolean;
 }>;
 
+export type BudgetShortcuts = {
+  Enter: 'category' | 'month' | 'finish';
+  Tab: 'category' | 'month' | 'finish';
+  arrowKeys: boolean;
+};
+
 /**
  * Local preferences applicable to a single device. Stored in local storage.
  */
 export type LocalPrefs = Partial<{
+  'budget.shortcuts': BudgetShortcuts;
   'ui.showClosedAccounts': boolean;
   'sidebar.accountsOpenState': Record<string, boolean>;
   'expand-splits': boolean;

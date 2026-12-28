@@ -51,6 +51,122 @@ test.describe('Budget', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
+  test('budget shortcuts use the original bindings until customized and can be reset', async () => {
+    const navigation = new Navigation(page);
+    const settings = await navigation.goToSettingsPage();
+    await settings.enableExperimentalFeature('Customize keyboard shortcuts');
+    const arrows = page.getByRole('checkbox', {
+      name: 'Navigate with arrow keys',
+    });
+    await expect(arrows).not.toBeChecked();
+    await navigation.goToBudgetPage();
+    const cell = budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Entertainment' })
+      .getByTestId('budget')
+      .first();
+    const next = budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Clothing' })
+      .getByTestId('budget')
+      .first();
+    await cell.click();
+    await page.keyboard.press('Tab');
+    await expect(next.locator('input')).toBeFocused();
+    await navigation.goToSettingsPage();
+    await settings.goToSection('Experimental');
+    await page
+      .getByRole('button', { name: 'Use spreadsheet shortcuts' })
+      .click();
+    await expect(arrows).toBeChecked();
+    await page
+      .getByRole('button', { name: /Enter Move to next category/ })
+      .click();
+    await page.getByText('Save and stop editing', { exact: true }).click();
+    await navigation.goToBudgetPage();
+    await cell.click();
+    await page.keyboard.type('125');
+    await page.keyboard.press('Enter');
+    await expect(cell).toHaveText('125.00');
+    await expect(next.locator('input')).toHaveCount(0);
+    await navigation.goToSettingsPage();
+    await settings.goToSection('Experimental');
+    await page.getByRole('button', { name: 'Restore defaults' }).click();
+    await expect(arrows).not.toBeChecked();
+    await expect(
+      page.getByRole('button', { name: /Move to next category/ }),
+    ).toHaveCount(2);
+  });
+
+  test('spreadsheet shortcuts keep the category selected across month changes', async () => {
+    const navigation = new Navigation(page);
+    const settings = await navigation.goToSettingsPage();
+    await settings.enableExperimentalFeature('Customize keyboard shortcuts');
+    await page
+      .getByRole('button', { name: 'Use spreadsheet shortcuts' })
+      .click();
+    await navigation.goToBudgetPage();
+    const originalMonth = await budgetPage.getSelectedMonth();
+    const cell = budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Entertainment' })
+      .getByTestId('budget')
+      .first();
+    const input = cell.locator('input');
+    await cell.click();
+    await page.keyboard.type('2*350+100');
+    await page.keyboard.press('Tab');
+    await expect
+      .poll(() => budgetPage.getSelectedMonth())
+      .not.toBe(originalMonth);
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toHaveValue('800.00');
+    await page.keyboard.type('999');
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveValue('800.00');
+    await expect
+      .poll(() =>
+        input.evaluate(
+          el =>
+            el instanceof HTMLInputElement &&
+            el.selectionStart === 0 &&
+            el.selectionEnd === el.value.length,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: 'Clothing' })
+        .locator('input'),
+    ).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(input).toBeFocused();
+    await expect(budgetPage.selectedMonthButton).toHaveAttribute(
+      'data-month',
+      originalMonth,
+    );
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() =>
+        input.evaluate(
+          el => el instanceof HTMLInputElement && el.selectionStart === 0,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(
+      budgetPage.budgetTable.getByTestId('budget').first().locator('input'),
+    ).toBeFocused();
+  });
+
   test('budget table is rendered', async () => {
     await expect(budgetPage.budgetTable).toBeVisible();
     expect(await budgetPage.getTableTotals()).toEqual({

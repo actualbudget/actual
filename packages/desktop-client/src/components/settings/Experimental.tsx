@@ -200,6 +200,9 @@ export function ExperimentalFeatures() {
       >
         <Trans>Budget Analysis Report</Trans>
       </FeatureToggle>
+      <FeatureToggle flag="customizeKeyboardShortcuts">
+        <Trans>Customize keyboard shortcuts</Trans>
+      </FeatureToggle>
       {isNativeMobileApp && (
         <FeatureToggle flag="nativeAppFeatures">
           <Trans>Native app features (app lock)</Trans>

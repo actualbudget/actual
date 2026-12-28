@@ -10,6 +10,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   balanceForecastReport: false,
   customThemes: false,
   budgetAnalysisReport: false,
+  customizeKeyboardShortcuts: false,
   nativeAppFeatures: false,
 };
 

@@ -149,6 +149,10 @@ function makeSpreadsheet() {
       return cleanup;
     }
 
+    async waitForBoundCell(sheetName: string, name: string) {
+      await cellCache[`${sheetName}!${name}`];
+    }
+
     get(sheetName: string, name: string) {
       return send('get-cell', { sheetName, name });
     }

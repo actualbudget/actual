@@ -13,6 +13,7 @@ import * as Platform from '@actual-app/core/shared/platform';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { Search } from '#components/common/Search';
+import { useBudgetShortcuts } from '#hooks/useBudgetShortcuts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 
 type KeyIconProps = {
@@ -156,6 +157,7 @@ export function KeyboardShortcutModal() {
     null,
   );
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
+  const budgetShortcuts = useBudgetShortcuts();
 
   // In future, we may move this to state and pull overrides from config/db
   // This would allow us to drive our shortcuts from state instead of hardcoding them
@@ -208,17 +210,56 @@ export function KeyboardShortcutModal() {
         id: 'budget-page',
         name: t('Budget page'),
         items: [
-          {
-            id: 'budget-down',
-            shortcut: 'Enter',
-            description: t('Move down to next category'),
-          },
-          {
-            id: 'budget-up',
-            shortcut: 'Enter',
-            shift: true,
-            description: t('Move up to next category'),
-          },
+          ...(['Enter', 'Tab'] as const).flatMap(shortcut => {
+            const action = budgetShortcuts[shortcut];
+            if (action === 'finish') {
+              return [
+                {
+                  id: `budget-${shortcut}`,
+                  shortcut,
+                  description: t('Save and stop editing'),
+                },
+              ];
+            }
+            return [
+              {
+                id: `budget-${shortcut}`,
+                shortcut,
+                description:
+                  action === 'month'
+                    ? t('Move to next month')
+                    : t('Move down to next category'),
+              },
+              {
+                id: `budget-shift-${shortcut}`,
+                shortcut,
+                shift: true,
+                description:
+                  action === 'month'
+                    ? t('Move to previous month')
+                    : t('Move to previous category'),
+              },
+            ];
+          }),
+          ...(budgetShortcuts.arrowKeys
+            ? [
+                {
+                  id: 'budget-arrows',
+                  shortcut: '← ↑ ↓ →',
+                  description: t('Move between selected budget amounts'),
+                },
+                {
+                  id: 'budget-edit',
+                  shortcut: 'F2',
+                  description: t('Edit selected amount'),
+                },
+                {
+                  id: 'budget-cancel',
+                  shortcut: 'Esc',
+                  description: t('Cancel edit and select amount'),
+                },
+              ]
+            : []),
           {
             id: 'current-month',
             shortcut: '0',
@@ -439,7 +480,7 @@ export function KeyboardShortcutModal() {
         ],
       },
     ],
-    [t, ctrl, isGoalTemplatesEnabled],
+    [t, ctrl, isGoalTemplatesEnabled, budgetShortcuts],
   );
 
   const { isSearching, isInCategory, currentCategory, itemsToShow } =
