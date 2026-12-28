@@ -73,6 +73,8 @@ describe('utility functions', () => {
     expect(looselyParseAmount('3,45−')).toBe(-3.45);
     expect(looselyParseAmount('12,50- EUR')).toBe(-12.5);
     expect(looselyParseAmount('12,50-€')).toBe(-12.5);
+    expect(looselyParseAmount('12- kr.')).toBe(-12);
+    expect(looselyParseAmount('12,50- kr.')).toBe(-12.5);
     // "50,-" means no cents in some notations, not negative
     expect(looselyParseAmount('50,-')).toBe(50);
     expect(looselyParseAmount('50.-')).toBe(50);
