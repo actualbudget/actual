@@ -29,11 +29,11 @@ The username matches a user only the first time they log in. Actual then remembe
 
 If someone gets a new account at the provider and sees the error `openid-identity-mismatch`, an admin can let them back in:
 
-1. If their new account already has its own user in Actual, delete that user. Its budgets move to the server owner.
+1. If their new account already has its own user in Actual, delete that user. Its budgets move to the server owner. The server owner cannot be deleted, so change their username instead.
 2. Edit the user, change the username to a different value and save.
 3. Edit the user again, set the username they have at the provider and save.
 
-The next login with that username is then remembered instead. If you switch to another provider or client ID, everyone is matched by username again on their next login.
+The next login with that username is then remembered instead. If you switch to another provider or client ID, everyone is matched by username again the first time they log in there. If you switch back, users who have not logged in since are still remembered from before.
 
 ### Roles
 

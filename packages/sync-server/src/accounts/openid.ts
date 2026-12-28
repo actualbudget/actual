@@ -242,12 +242,13 @@ function getSubject(userInfo): string | null {
 }
 
 // A subject only identifies a person within one provider and client. Manually
-// configured issuers only have a display name, so use an endpoint for those.
+// configured issuers only have a display name, so use the endpoint that the
+// subject comes from for those.
 function getProviderId(settings, client): string {
   const issuer =
     typeof settings.issuer === 'string'
       ? client.issuer.metadata.issuer
-      : settings.issuer.token_endpoint;
+      : settings.issuer.userinfo_endpoint;
   return JSON.stringify([issuer, settings.client_id]);
 }
 

@@ -35,15 +35,16 @@ vi.mock('openid-client', async importOriginal => {
   }
   return {
     ...actual,
-    Issuer: {
-      discover: async () => {
+    Issuer: class {
+      Client = Client;
+      static async discover() {
         await provider.discover();
         return {
           Client: class extends Client {
             issuer = { metadata: { issuer: provider.issuer() } };
           },
         };
-      },
+      }
     },
   };
 });
@@ -470,6 +471,28 @@ describe('matching a login to a user', () => {
     expect(await login({ sub: 'sub-2', preferred_username: 'alice' })).toEqual({
       userId: 'alice-id',
     });
+  });
+
+  it('tells manually configured providers apart by where the id comes from', async () => {
+    const useEndpoint = (userinfo_endpoint: string) =>
+      getAccountDb().mutate(
+        "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+        [
+          JSON.stringify({
+            issuer: { name: 'Provider', userinfo_endpoint },
+            client_id: 'client',
+            client_secret: 'secret',
+            server_hostname: 'https://actual.example',
+          }),
+        ],
+      );
+    insertUser('bob-id', 'bob', 'Bob', 1, 'BASIC');
+    useEndpoint('https://identity.example/user');
+    await login({ id: 1, login: 'alice' });
+
+    useEndpoint('https://new-identity.example/user');
+
+    expect(await login({ id: 1, login: 'bob' })).toEqual({ userId: 'bob-id' });
   });
 
   it('matches by username again when the client changes', async () => {
