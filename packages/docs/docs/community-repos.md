@@ -22,6 +22,8 @@ The following are implementations of bank syncing using the Actual API, or conve
 - **ANZ Plus bank PDF to OFX converter** - [PDFtoOFX](https://github.com/spydisec/PDFtoOFX/)
 - **German DKB and Comdirect banks importer** - https://github.com/FridoE/actual-bank-importer
 - **Indian bank statement converter (CSV, Excel, HTML and PDF) to Actual-ready CSV** - https://github.com/emilgeo/india2actual
+- **Bank CSV checker: see which amounts Actual would misread before you import a CSV** - https://github.com/benjibeeptan/bank-csv-checker
+  - _Runs in the browser (nothing is uploaded). Previews what Actual's CSV parser would import row by row, flags long decimals, scientific notation and unclear separators, and copies a cleaned CSV._
 
 ## Other Importers
 

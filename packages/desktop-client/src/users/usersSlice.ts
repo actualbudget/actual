@@ -10,10 +10,21 @@ import { createAppAsyncThunk } from '#redux';
 
 const sliceName = 'user';
 
+type GetUserDataArguments = {
+  // How long the server is given to answer, in milliseconds. Past that the
+  // request to it is dropped and it is taken to be out of reach. Left out,
+  // the server is waited on for as long as it takes
+  timeout?: number;
+};
+
 export const getUserData = createAppAsyncThunk(
   `${sliceName}/getUserData`,
-  async (_, { dispatch }) => {
-    const data = await send('subscribe-get-user');
+  async (userDataArguments: GetUserDataArguments | void, { dispatch }) => {
+    const timeout = userDataArguments ? userDataArguments.timeout : undefined;
+    const data =
+      timeout != null
+        ? await send('subscribe-get-user', { timeout })
+        : await send('subscribe-get-user');
     dispatch(loadUserData({ data }));
     return data;
   },

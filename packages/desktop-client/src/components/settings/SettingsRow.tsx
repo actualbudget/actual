@@ -11,6 +11,8 @@ type SettingsRowProps = {
   description?: ReactNode;
   control?: ReactNode;
   htmlFor?: string;
+  // For a control that is named by the title together with something else
+  titleId?: string;
   children?: ReactNode;
 };
 
@@ -19,6 +21,7 @@ export function SettingsRow({
   description,
   control,
   htmlFor,
+  titleId,
   children,
 }: SettingsRowProps) {
   const titleStyle = { ...styles.smallText, fontWeight: 500 };
@@ -41,11 +44,13 @@ export function SettingsRow({
       >
         <View style={{ flex: '1 1 160px', minWidth: 0, gap: spacing.xxs }}>
           {htmlFor != null ? (
-            <label htmlFor={htmlFor} style={titleStyle}>
+            <label id={titleId} htmlFor={htmlFor} style={titleStyle}>
               {title}
             </label>
           ) : (
-            <Text style={titleStyle}>{title}</Text>
+            <Text id={titleId} style={titleStyle}>
+              {title}
+            </Text>
           )}
           {description && (
             <Text

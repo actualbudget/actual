@@ -112,6 +112,7 @@ type AllTransactionsProps = {
   balancesTotal: IntegerAmount | null;
   showBalances?: boolean | undefined;
   filtered?: boolean | undefined;
+  isDateAscending: boolean;
   children: (
     transactions: TransactionEntity[],
     balances: Record<TransactionEntity['id'], IntegerAmount> | null,
@@ -125,6 +126,7 @@ function AllTransactions({
   balancesTotal,
   showBalances,
   filtered,
+  isDateAscending,
   children,
 }: AllTransactionsProps) {
   const accountId = account?.id;
@@ -164,12 +166,26 @@ function AllTransactions({
   }, [showBalances, previewTransactions, runningBalance]);
 
   const allTransactions = useMemo(() => {
-    // Don't prepend scheduled transactions if we are filtering
-    if (!filtered && previewTransactions.length > 0) {
-      return previewTransactions.concat(transactions);
+    if (filtered || previewTransactions.length === 0) {
+      return transactions;
     }
-    return transactions;
-  }, [filtered, previewTransactions, transactions]);
+
+    const groups: [TransactionEntity, ...TransactionEntity[]][] = [];
+    for (const transaction of previewTransactions) {
+      const group = groups.at(-1);
+      if (transaction.is_child && group) {
+        group.push(transaction);
+      } else {
+        groups.push([transaction]);
+      }
+    }
+
+    // Keep split children with their parent and schedules above posted rows.
+    if (isDateAscending) {
+      groups.reverse();
+    }
+    return groups.flat().concat(transactions);
+  }, [filtered, isDateAscending, previewTransactions, transactions]);
 
   const allBalances = useMemo(() => {
     // Don't prepend scheduled transactions if we are filtering
@@ -745,21 +761,20 @@ class AccountInternal extends PureComponent<
     }
   };
 
-  onTransactionsChange = (updatedTransaction: TransactionEntity) => {
+  onTransactionsChange = (
+    id: TransactionEntity['id'],
+    update: (current: TransactionEntity) => TransactionEntity,
+  ) => {
     // Apply changes to pagedQuery data optimistically. Set the flag so that
     // onData skips the expensive aggregate DB queries for this update.
     this._isOptimisticUpdate = true;
-    this.paged?.optimisticUpdate(data => {
-      if (updatedTransaction._deleted) {
-        return data.filter(t => t.id !== updatedTransaction.id);
-      } else {
-        return data.map(t => {
-          return t.id === updatedTransaction.id ? updatedTransaction : t;
-        });
-      }
-    });
+    this.paged?.optimisticUpdate(data =>
+      data.map(transaction =>
+        transaction.id === id ? update(transaction) : transaction,
+      ),
+    );
 
-    this.props.dispatch(updateNewTransactions({ id: updatedTransaction.id }));
+    this.props.dispatch(updateNewTransactions({ id }));
   };
 
   canCalculateBalance = () => {
@@ -1940,6 +1955,9 @@ class AccountInternal extends PureComponent<
         balancesTotal={balancesTotal}
         showBalances={showBalances}
         filtered={transactionsFiltered}
+        isDateAscending={
+          this.state.sort?.field === 'date' && this.state.sort.ascDesc === 'asc'
+        }
       >
         {(allTransactions, allBalances) => (
           <SelectedProviderWithItems

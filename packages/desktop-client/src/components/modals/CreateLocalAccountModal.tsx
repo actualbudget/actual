@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -40,7 +40,6 @@ import { CALCULATOR_KEYBOARD_HEIGHT } from '#components/mobile/transactions/Calc
 import { validateAccountName } from '#components/util/accountValidation';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 import { useAccounts } from '#hooks/useAccounts';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { closeModal } from '#modals/modalsSlice';
@@ -67,9 +66,8 @@ export function CreateLocalAccountModal({
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(initialOffBudget);
   const [balance, setBalance] = useState('0');
+  const balanceId = useId();
   const { isNarrowWidth } = useResponsive();
-  const isCalculatorEnabled =
-    useFeatureFlag('mobileCalculator') && isNarrowWidth;
   const [accountGroupId, setAccountGroupId] = useState(
     initialAccountGroupId ?? null,
   );
@@ -136,7 +134,7 @@ export function CreateLocalAccountModal({
       name="add-local-account"
       wrapperProps={{
         // Keeps the whole form, down to its buttons, above the open keypad
-        style: isCalculatorEnabled
+        style: isNarrowWidth
           ? { paddingBottom: CALCULATOR_KEYBOARD_HEIGHT }
           : undefined,
       }}
@@ -291,9 +289,14 @@ export function CreateLocalAccountModal({
                 </View>
               </InlineField>
 
-              <InlineField label={t('Balance')} width="100%">
-                {isCalculatorEnabled ? (
+              <InlineField
+                label={t('Balance')}
+                width="100%"
+                htmlFor={balanceId}
+              >
+                {isNarrowWidth ? (
                   <CalculatorAmountInput
+                    id={balanceId}
                     variant="signed"
                     value={toRelaxedNumber(balance)}
                     // Whole cents with two decimals read the same in every
@@ -307,6 +310,7 @@ export function CreateLocalAccountModal({
                   />
                 ) : (
                   <Input
+                    id={balanceId}
                     name="balance"
                     inputMode="decimal"
                     value={balance}

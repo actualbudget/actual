@@ -820,6 +820,26 @@ describe('sankey-spreadsheet', () => {
       expect(graph.get('c_refund__NEGATIVE')?.to.get('a_checking')).toBe(25);
     });
 
+    it('links income without a payee to (No payee)', () => {
+      const graph = createTransactionsGraph([
+        {
+          categoryGroup: 'Income',
+          categoryGroupId: 'income',
+          category: 'Salary',
+          categoryId: 'salary',
+          value: 1000,
+          isIncome: true,
+          isNegative: false,
+          accountName: 'Checking',
+          accountId: 'checking',
+        },
+      ]);
+
+      const payee = graph.get('salary__NO_PAYEE');
+      expect(payee?.name).toBe('translated: (No payee)');
+      expect(payee?.to.get('salary')).toBe(1000);
+    });
+
     it('includes refunds without a payee in the category value', () => {
       const graph = createTransactionsGraph([
         {
@@ -1442,6 +1462,24 @@ describe('sankey-spreadsheet', () => {
 
       expect(graph.get('income-a')?.percentageLabel).toBe('50.0%');
       expect(graph.get('income-b')?.percentageLabel).toBe('50.0%');
+    });
+
+    it('uses the larger flow for each account percentage', () => {
+      const graph: Graph = new Map();
+      addNode(graph, 'salary', GraphLayers.IncomeCategory);
+      addNode(graph, 'refund', GraphLayers.IncomeCategory);
+      addNode(graph, 'checking', GraphLayers.Account);
+      addNode(graph, 'card', GraphLayers.Account);
+      addNode(graph, 'food', GraphLayers.CategoryGroup);
+      addValueToLink(graph, 'salary', 'checking', 1000);
+      addValueToLink(graph, 'refund', 'card', 2);
+      addValueToLink(graph, 'checking', 'food', 20);
+      addValueToLink(graph, 'card', 'food', 20);
+
+      addPercentageLabels(graph);
+
+      expect(graph.get('checking')?.percentageLabel).toBe('98.0%');
+      expect(graph.get('card')?.percentageLabel).toBe('2.0%');
     });
 
     it('includes accounts masked by hidden alignment nodes', () => {

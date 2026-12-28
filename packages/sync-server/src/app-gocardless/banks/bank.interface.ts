@@ -15,7 +15,7 @@ type TransactionExtended = Transaction & {
   remittanceInformationStructuredArrayString?: string;
 };
 
-type NormalizedTransaction = Transaction & {
+export type NormalizedTransaction = Transaction & {
   date: string;
   payeeName: string;
   notes: string;

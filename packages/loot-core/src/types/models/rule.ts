@@ -119,6 +119,7 @@ export type RuleConditionEntity =
       | 'matches'
       | 'hasTags'
       | 'hasAnyTag'
+      | 'hasNoneOfTags'
     >
   | BaseConditionEntity<
       'payee',

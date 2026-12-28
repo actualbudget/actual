@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 
 import { theme } from '@actual-app/components/theme';
@@ -7,7 +7,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 
 import { SheetNameProvider } from '#hooks/useSheetName';
 
-import { MonthsContext } from './MonthsContext';
+import { useMonths } from './MonthsContext';
 
 type RenderMonthsProps = {
   children: ReactNode | (({ month }: { month: string }) => ReactNode);
@@ -15,7 +15,7 @@ type RenderMonthsProps = {
 };
 
 export function RenderMonths({ children, style }: RenderMonthsProps) {
-  const { months } = useContext(MonthsContext);
+  const { months } = useMonths();
 
   return months.map((month, index) => (
     <SheetNameProvider key={index} name={monthUtils.sheetForMonth(month)}>

@@ -7,6 +7,7 @@ WORKDIR /app
 
 COPY .yarn ./.yarn
 COPY yarn.lock package.json .yarnrc.yml ./
+COPY bin/remove-node-gyp.mts ./bin/remove-node-gyp.mts
 COPY packages ./packages
 
 # Alpine's Node.js package does not include Corepack, so expose the vendored
@@ -35,10 +36,14 @@ RUN find node_modules/@actual-app -maxdepth 2 -type d \
     \( -name src -o -name e2e -o -name __tests__ -o -name __mocks__ -o -name tests -o -name test -o -name build-stats \) \
     -exec rm -rf {} +
 
+# Yarn installs node-gyp, and everything it depends on, next to the native
+# modules. Nothing uses it once they are built.
+RUN node bin/remove-node-gyp.mts packages/sync-server node_modules
+
 FROM alpine:3.23 AS prod
 
-# Minimal runtime dependencies
-RUN apk add --no-cache nodejs tini
+# Bring the base image's packages up to date, then add the minimal runtime dependencies
+RUN apk upgrade --no-cache && apk add --no-cache nodejs tini
 
 # Create a non-root user
 ARG USERNAME=actual
