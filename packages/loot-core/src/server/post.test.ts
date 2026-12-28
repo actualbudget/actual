@@ -3,7 +3,7 @@ import { fetch } from '#platform/server/fetch';
 import { PostError } from './errors';
 import { del, patch, post, postBinary } from './post';
 
-vi.unmock('#server/post');
+vi.unmock('./post');
 vi.mock('#platform/server/fetch', () => ({
   fetch: vi.fn(),
 }));
