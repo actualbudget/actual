@@ -2,10 +2,10 @@ import {
   initServer,
   serverPush,
 } from '@actual-app/core/platform/client/connection';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 
 import { useSheetValue } from '#hooks/useSheetValue';
-import { SpreadsheetProvider } from '#hooks/useSpreadsheet';
+import { SpreadsheetProvider, useSpreadsheet } from '#hooks/useSpreadsheet';
 import { uncategorizedCount } from '#spreadsheet/bindings';
 
 vi.mock(
@@ -57,6 +57,36 @@ function UncategorizedCount() {
 }
 
 describe('useSpreadsheet', () => {
+  it('only reports a cell ready after a successful read while still bound', async () => {
+    const error = new Error('Failed to read cell');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    initServer({
+      'get-cell': async () => {
+        throw error;
+      },
+    });
+    const { result } = renderHook(useSpreadsheet, {
+      wrapper: SpreadsheetProvider,
+    });
+    const sheet = result.current;
+    const ready = () => sheet.waitForBoundCell('budget', 'amount');
+    expect(await ready()).toBe(false);
+    const unbind = sheet.bind('budget', 'amount', vi.fn());
+    expect(await ready()).toBe(false);
+    expect(log).toHaveBeenCalledWith('Error loading spreadsheet cell:', error);
+    log.mockRestore();
+    unbind();
+
+    createFakeBackend();
+    const cancel = sheet.bind('budget', 'amount', vi.fn());
+    const waiting = ready();
+    cancel();
+    expect(await waiting).toBe(false);
+    const cleanup = sheet.bind('budget', 'amount', vi.fn());
+    expect(await ready()).toBe(true);
+    cleanup();
+  });
+
   it('keeps query cells live after the backend is replaced', async () => {
     const backend = createFakeBackend();
 

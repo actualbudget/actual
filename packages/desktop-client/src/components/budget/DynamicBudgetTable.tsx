@@ -145,7 +145,7 @@ const DynamicBudgetTable = ({
   useHotkeys(
     'shift+t',
     () => {
-      onBudgetAction(startMonth, 'overwrite-goal-template', null);
+      void onBudgetAction(startMonth, 'overwrite-goal-template', null);
     },
     {
       preventDefault: true,

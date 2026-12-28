@@ -61,7 +61,12 @@ type BudgetTableProps = {
     targetId: CategoryEntity['id'] | null;
   }) => void;
   onShowActivity: (id: CategoryEntity['id'], month?: string) => void;
-  onBudgetAction: (month: string, type: string, args: unknown) => void;
+  onBudgetAction: (
+    month: string,
+    type: string,
+    args: unknown,
+    undoMessage?: string,
+  ) => Promise<boolean> | void;
 };
 
 export function BudgetTable(props: BudgetTableProps) {
@@ -99,36 +104,49 @@ export function BudgetTable(props: BudgetTableProps) {
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
-  const shortcuts = useBudgetShortcuts();
+  const { shortcuts, enabled } = useBudgetShortcuts();
   const spreadsheet = useSpreadsheet();
   const pendingCell = useRef<typeof editing>(null);
+  const amountSave = useRef<Promise<boolean> | null>(null);
+  const leavingInput = useRef<HTMLInputElement | null>(null);
   const editedInput = useRef<HTMLInputElement | null>(null);
 
   // SheetCell closes an open editor when the new month's initial value arrives.
   useLayoutEffect(() => {
     const target = pendingCell.current;
+    leavingInput.current = null;
+    if (!target) {
+      return;
+    }
     if (
-      !target ||
       target.cell < startMonth ||
       target.cell > addMonths(startMonth, numMonths - 1)
     ) {
+      pendingCell.current = null;
       return;
     }
+    const grid = scrollContainerRef.current;
+    grid?.focus({ preventScroll: true });
     const budget = type === 'tracking' ? trackingBudget : envelopeBudget;
     void spreadsheet
       .waitForBoundCell(
         sheetForMonth(target.cell),
         budget.catBudgeted(target.id),
       )
-      .then(() => {
+      .then(ready => {
         if (pendingCell.current !== target) {
           return;
         }
         pendingCell.current = null;
-        if (document.activeElement === document.body) {
+        if (ready && document.activeElement === grid) {
           setEditing(target);
         }
       });
+    return () => {
+      if (pendingCell.current === target) {
+        pendingCell.current = null;
+      }
+    };
   }, [startMonth, numMonths, spreadsheet, type]);
 
   useLayoutEffect(() => {
@@ -142,10 +160,16 @@ export function BudgetTable(props: BudgetTableProps) {
   }, []);
 
   const onEditMonth = (id: string, month: string) => {
+    if (id) {
+      pendingCell.current = null;
+      leavingInput.current = null;
+    }
     setEditing(id ? { id, cell: month } : null);
   };
 
   const onEditName = (id: string) => {
+    pendingCell.current = null;
+    leavingInput.current = null;
     setEditing(id ? { id, cell: 'name' } : null);
   };
 
@@ -236,7 +260,7 @@ export function BudgetTable(props: BudgetTableProps) {
     }
   };
 
-  function moveHorizontally(dir: 1 | -1) {
+  async function moveHorizontally(dir: 1 | -1, input: HTMLInputElement) {
     if (!editing) {
       return;
     }
@@ -245,6 +269,21 @@ export function BudgetTable(props: BudgetTableProps) {
       return;
     }
     if (cell < startMonth || cell > addMonths(startMonth, numMonths - 1)) {
+      // InputValue submits on keydown before the event bubbles to the table.
+      const save = amountSave.current;
+      if (save) {
+        leavingInput.current = input;
+        input.readOnly = true;
+        const saved = await save;
+        input.readOnly = false;
+        if (leavingInput.current !== input || !scrollContainerRef.current) {
+          return;
+        }
+        leavingInput.current = null;
+        if (!saved) {
+          return;
+        }
+      }
       pendingCell.current = { id: editing.id, cell };
       setEditing(null);
       onScrollMonth(addMonths(startMonth, dir));
@@ -255,7 +294,17 @@ export function BudgetTable(props: BudgetTableProps) {
 
   function onKeyDownCapture(e: KeyboardEvent) {
     const input = e.target;
+    amountSave.current = null;
     if (
+      leavingInput.current === input &&
+      (e.key === 'Enter' || e.key === 'Tab')
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (
+      !shortcuts.arrowKeys ||
       !editing ||
       editing.cell === 'name' ||
       !(input instanceof HTMLInputElement) ||
@@ -293,7 +342,7 @@ export function BudgetTable(props: BudgetTableProps) {
     e.preventDefault();
     e.stopPropagation();
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      moveHorizontally(e.key === 'ArrowLeft' ? -1 : 1);
+      void moveHorizontally(e.key === 'ArrowLeft' ? -1 : 1, input);
     } else {
       moveVertically(e.key === 'ArrowUp' ? -1 : 1);
     }
@@ -327,8 +376,8 @@ export function BudgetTable(props: BudgetTableProps) {
       const action = editing.cell === 'name' ? 'category' : shortcuts[e.key];
       if (action === 'finish') {
         setEditing(null);
-      } else if (action === 'month') {
-        moveHorizontally(e.shiftKey ? -1 : 1);
+      } else if (action === 'month' && e.target instanceof HTMLInputElement) {
+        void moveHorizontally(e.shiftKey ? -1 : 1, e.target);
       } else {
         moveVertically(e.shiftKey ? -1 : 1);
       }
@@ -420,13 +469,29 @@ export function BudgetTable(props: BudgetTableProps) {
         <View
           ref={scrollContainerRef}
           data-testid="budget-table-scroll-container"
-          tabIndex={shortcuts.arrowKeys ? 0 : undefined}
+          tabIndex={enabled ? (shortcuts.arrowKeys ? 0 : -1) : undefined}
+          onBlur={e => {
+            if (e.target === e.currentTarget) {
+              pendingCell.current = null;
+            }
+            if (e.target === leavingInput.current) {
+              leavingInput.current = null;
+            }
+          }}
           aria-label={
             shortcuts.arrowKeys
               ? t('Budget amounts. Press Enter to select the first amount.')
               : undefined
           }
           onKeyDown={e => {
+            if (pendingCell.current && e.target === e.currentTarget) {
+              if (e.key === 'Tab' || e.key === 'Enter') {
+                e.preventDefault();
+              } else if (e.key === 'Escape') {
+                pendingCell.current = null;
+              }
+              return;
+            }
             if (
               shortcuts.arrowKeys &&
               e.target === e.currentTarget &&
@@ -454,9 +519,7 @@ export function BudgetTable(props: BudgetTableProps) {
                 editedInput.current = e.target;
               }
             }}
-            onKeyDownCapture={
-              shortcuts.arrowKeys ? onKeyDownCapture : undefined
-            }
+            onKeyDownCapture={enabled ? onKeyDownCapture : undefined}
             onKeyUpCapture={shortcuts.arrowKeys ? onKeyUpCapture : undefined}
           >
             <SchedulesProvider query={schedulesQuery}>
@@ -471,7 +534,17 @@ export function BudgetTable(props: BudgetTableProps) {
                 onDeleteGroup={onDeleteGroup}
                 onReorderCategory={_onReorderCategory}
                 onReorderGroup={_onReorderGroup}
-                onBudgetAction={onBudgetAction}
+                onBudgetAction={(month, action, args, undoMessage?: string) => {
+                  const result = onBudgetAction(
+                    month,
+                    action,
+                    args,
+                    undoMessage,
+                  );
+                  if (action === 'budget-amount' && result) {
+                    amountSave.current = result;
+                  }
+                }}
                 onShowActivity={_onShowActivity}
                 onApplyBudgetTemplatesInGroup={onApplyBudgetTemplatesInGroup}
                 onSortCategories={onSortCategories}

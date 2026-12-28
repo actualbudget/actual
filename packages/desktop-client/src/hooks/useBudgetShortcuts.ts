@@ -18,5 +18,8 @@ export const spreadsheetShortcuts: BudgetShortcuts = {
 export function useBudgetShortcuts() {
   const enabled = useFeatureFlag('customizeKeyboardShortcuts');
   const [shortcuts] = useLocalPref('budget.shortcuts');
-  return enabled && shortcuts ? shortcuts : defaultBudgetShortcuts;
+  return {
+    enabled,
+    shortcuts: enabled && shortcuts ? shortcuts : defaultBudgetShortcuts,
+  };
 }

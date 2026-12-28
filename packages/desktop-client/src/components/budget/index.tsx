@@ -168,6 +168,15 @@ export function Budget() {
   const applyBudgetAction = useBudgetActions();
 
   const onBudgetAction = (month, type, args, undoMessage?: string) => {
+    if (type === 'budget-amount') {
+      // The mutation reports errors. Navigation also needs to know whether to leave the editor.
+      return applyBudgetAction
+        .mutateAsync({ month, type, args, undoMessage })
+        .then(
+          () => true,
+          () => false,
+        );
+    }
     applyBudgetAction.mutate({ month, type, args, undoMessage });
   };
 

@@ -157,7 +157,8 @@ export function KeyboardShortcutModal() {
     null,
   );
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
-  const budgetShortcuts = useBudgetShortcuts();
+  const { shortcuts: budgetShortcuts, enabled: customizeShortcuts } =
+    useBudgetShortcuts();
 
   // In future, we may move this to state and pull overrides from config/db
   // This would allow us to drive our shortcuts from state instead of hardcoding them
@@ -211,6 +212,9 @@ export function KeyboardShortcutModal() {
         name: t('Budget page'),
         items: [
           ...(['Enter', 'Tab'] as const).flatMap(shortcut => {
+            if (shortcut === 'Tab' && !customizeShortcuts) {
+              return [];
+            }
             const action = budgetShortcuts[shortcut];
             if (action === 'finish') {
               return [
@@ -256,7 +260,9 @@ export function KeyboardShortcutModal() {
                 {
                   id: 'budget-cancel',
                   shortcut: 'Esc',
-                  description: t('Cancel edit and select amount'),
+                  description: t(
+                    'Cancel the edit or leave the selected amount',
+                  ),
                 },
               ]
             : []),
@@ -480,7 +486,7 @@ export function KeyboardShortcutModal() {
         ],
       },
     ],
-    [t, ctrl, isGoalTemplatesEnabled, budgetShortcuts],
+    [t, ctrl, isGoalTemplatesEnabled, budgetShortcuts, customizeShortcuts],
   );
 
   const { isSearching, isInCategory, currentCategory, itemsToShow } =
