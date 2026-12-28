@@ -514,7 +514,12 @@ function QueryItem({
   function handleImport() {
     try {
       const config = JSON.parse(importJsonText);
-      if (config.conditions && config.conditionsOp && config.timeFrame) {
+      if (
+        config.conditions &&
+        config.conditionsOp &&
+        config.timeFrame &&
+        Object.hasOwn(timeRangeLabels, config.timeFrame.mode)
+      ) {
         // Update refs
         conditionsRef.current = config.conditions;
         conditionsOpRef.current = config.conditionsOp;
@@ -576,8 +581,14 @@ function QueryItem({
   } satisfies Record<TimeFrame['mode'], string>;
   const timeRangeLabel = timeRangeLabels[timeRangeMode];
 
-  const startMonthLabel = monthUtils.format(startDate, 'MMM yyyy', locale);
-  const endMonthLabel = monthUtils.format(endDate, 'MMM yyyy', locale);
+  // The range the query runs with now, so a Live range doesn't show the month it was opened in.
+  const [summaryStart, summaryEnd] = resolveQueryTimeFrameDates({
+    start: startDate,
+    end: endDate,
+    mode: timeRangeMode,
+  });
+  const startMonthLabel = monthUtils.format(summaryStart, 'MMM yyyy', locale);
+  const endMonthLabel = monthUtils.format(summaryEnd, 'MMM yyyy', locale);
   const summary = [
     timeRangeLabel,
     startMonthLabel === endMonthLabel
