@@ -127,6 +127,12 @@ describe('validateAuthHeader', () => {
     expect(validateAuthHeader(createRequest('10.0.0.1'))).toBe(true);
   });
 
+  it('preserves CIDR matching for IPv4-mapped IPv6 subnets shorter than /96', () => {
+    configureTrustedProxies([], ['::ffff:10.0.0.0/80']);
+
+    expect(validateAuthHeader(createRequest('::1'))).toBe(true);
+  });
+
   it('does not match native IPv6 candidates against IPv4-mapped IPv6 subnets', () => {
     configureTrustedProxies([], ['::ffff:10.0.0.0/104']);
 
