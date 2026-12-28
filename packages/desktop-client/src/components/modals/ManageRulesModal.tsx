@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,7 +22,11 @@ export function ManageRulesModal({ payeeId }: ManageRulesModalProps) {
             title={t('Rules')}
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
-          <ManageRules isModal payeeId={payeeId} setLoading={setLoading} />
+          <ManageRules
+            isModal
+            payeeId={payeeId ?? null}
+            setLoading={setLoading}
+          />
         </>
       )}
     </Modal>

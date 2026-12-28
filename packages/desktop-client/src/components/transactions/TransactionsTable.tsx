@@ -525,16 +525,14 @@ function StatusCell({
           backgroundColor: 'transparent',
           border: '1px solid transparent',
           borderRadius: 50,
-          ':focus': {
-            ...(isPreview
-              ? {
-                  boxShadow: 'none',
-                }
-              : {
-                  border: '1px solid ' + theme.formInputBorderSelected,
-                  boxShadow: '0 1px 2px ' + theme.formInputBorderSelected,
-                }),
-          },
+          ':focus': isPreview
+            ? {
+                boxShadow: 'none',
+              }
+            : {
+                border: '1px solid ' + theme.formInputBorderSelected,
+                boxShadow: '0 1px 2px ' + theme.formInputBorderSelected,
+              },
           cursor: isClearedField ? 'pointer' : 'default',
           ...(isChild && { visibility: 'hidden' }),
         }}

@@ -2,7 +2,7 @@ import type { ScheduleEntity } from '@actual-app/core/types/models';
 import { enUS } from 'date-fns/locale';
 import i18next from 'i18next';
 
-import { getRecurringDescription, getSkipScheduleLabel } from '#util/schedule';
+import { getRecurringDescription, getSkipScheduleLabel } from './schedule';
 
 // getRecurringDescription uses the full English sentence as the translation
 // key, so with no resources i18next echoes the key back with interpolation

@@ -344,7 +344,7 @@ async function computeTemplates(
     return { contexts: templateContexts, errors, orphanGoals, warnings };
   }
 
-  const priorities = new Int32Array([...prioritiesSet]).sort((a, b) => a - b);
+  const priorities = new Int32Array(prioritiesSet).sort((a, b) => a - b);
   // run each priority level
   for (const priority of priorities) {
     const availStart = availBudget;

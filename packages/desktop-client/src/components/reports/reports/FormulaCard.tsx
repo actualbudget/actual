@@ -104,7 +104,7 @@ export function FormulaCard({
               isEditing={nameMenuOpen}
               onChange={newName => {
                 onMetaChange({
-                  ...(meta ?? {}),
+                  ...meta,
                   name: newName,
                 });
                 setNameMenuOpen(false);

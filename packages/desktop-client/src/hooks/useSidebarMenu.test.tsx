@@ -3,18 +3,18 @@ import { MemoryRouter } from 'react-router';
 
 import { act, renderHook } from '@testing-library/react';
 
-import { useIsTestEnv } from '#hooks/useIsTestEnv';
-import { useNavigate } from '#hooks/useNavigate';
-import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
 import { createTestAppStore, TestProviders } from '#mocks';
 import { mergeSyncedPrefs } from '#prefs/prefsSlice';
 
+import { useIsTestEnv } from './useIsTestEnv';
+import { useNavigate } from './useNavigate';
 import { useSidebarMenu } from './useSidebarMenu';
+import { useSyncServerStatus } from './useSyncServerStatus';
 
-vi.mock('#hooks/useSyncServerStatus', () => ({
+vi.mock('./useSyncServerStatus', () => ({
   useSyncServerStatus: vi.fn(),
 }));
-vi.mock('#hooks/useIsTestEnv', () => ({
+vi.mock('./useIsTestEnv', () => ({
   useIsTestEnv: vi.fn(),
 }));
 
