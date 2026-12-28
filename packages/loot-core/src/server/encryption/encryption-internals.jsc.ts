@@ -1,5 +1,7 @@
 import { getNativeHost } from '#platform/server/jsc/native';
 
+import type { EncryptionMeta } from './encryption-internals';
+
 // Encryption for the backend running in JavaScriptCore inside the iOS app.
 // A bare JavaScriptCore context has no Web Crypto, so the native host does
 // the work with the system's crypto. Keys are raw bytes, as in the desktop
@@ -11,13 +13,6 @@ const AUTH_TAG_LENGTH = 16;
 type MasterKey = {
   getId(): string;
   getValue(): { raw: Uint8Array };
-};
-
-type EncryptionMeta = {
-  keyId: string;
-  algorithm: string;
-  iv: string;
-  authTag: string;
 };
 
 export function randomBytes(n: number): Buffer {

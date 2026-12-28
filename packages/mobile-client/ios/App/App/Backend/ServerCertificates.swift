@@ -48,13 +48,9 @@ enum ServerCertificates {
             return nil
         }
         let server = serverKey(host: space.host, port: space.port)
-        let isAccepted = trustedFingerprints[server] == fingerprint
         lock.lock()
-        if !isAccepted {
-            rejectedFingerprints[server] = fingerprint
-        } else if rejectedFingerprints[server] == fingerprint {
-            rejectedFingerprints[server] = nil
-        }
+        let isAccepted = trustedFingerprints[server] == fingerprint
+        rejectedFingerprints[server] = isAccepted ? nil : fingerprint
         lock.unlock()
         guard isAccepted else {
             return nil
@@ -81,18 +77,18 @@ enum ServerCertificates {
     // Only a certificate the server actually presented can be trusted, so
     // the fingerprint has to be the one that was refused
     static func trust(fingerprint: String?, forURL url: String?) -> Bool {
-        guard let server = serverKey(url: url), let fingerprint = fingerprint,
-              rejectedFingerprint(forURL: url) == fingerprint else {
+        guard let server = serverKey(url: url), let fingerprint = fingerprint else {
             return false
         }
-        trustedFingerprints[server] = fingerprint
+        lock.lock()
+        defer { lock.unlock() }
+        guard rejectedFingerprints[server] == fingerprint else {
+            return false
+        }
         // It is no longer refused. A connection that still fails is then not
         // put down to the certificate again.
-        lock.lock()
-        if rejectedFingerprints[server] == fingerprint {
-            rejectedFingerprints[server] = nil
-        }
-        lock.unlock()
+        rejectedFingerprints[server] = nil
+        trustedFingerprints[server] = fingerprint
         return true
     }
 

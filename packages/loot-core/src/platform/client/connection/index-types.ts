@@ -1,11 +1,20 @@
 import type { Handlers } from '#types/handlers';
 import type { ServerEvents } from '#types/server-events';
+// The part of a Worker the connection uses. The iOS app hands over one of
+// these: its backend runs natively, not in a worker.
+export type ServerSocket = {
+  onmessage: ((event: Pick<MessageEvent, 'data'>) => void) | null;
+  postMessage(message: unknown): void;
+};
+
+/** A backend to connect to: a worker, a port to one, or a native backend. */
+export type Socket = Worker | MessagePort | ServerSocket;
 
 /**
  * Connect to the backend. Reads the socket from
  * `global.Actual.getServerSocket()` unless one is passed directly.
  */
-export declare function init(socket?: Worker | MessagePort): Promise<unknown>;
+export declare function init(socket?: Socket): Promise<unknown>;
 export type Init = typeof init;
 
 /** Error shape posted by the backend when a handler rejects. */

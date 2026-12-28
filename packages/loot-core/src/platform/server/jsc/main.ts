@@ -43,7 +43,7 @@ const channel = {
 // reload, and a background sync can start the backend with no page at all.
 // So every client that attaches is told where the backend stands.
 let state: 'starting' | 'ready' | 'failed' = 'starting';
-let early: unknown[] = [];
+const early: unknown[] = [];
 
 function announce() {
   if (state === 'ready') {
@@ -64,31 +64,23 @@ function announce() {
     announce();
     return;
   }
+  handle(data);
+};
+
+function handle(data: unknown) {
   if (state === 'starting') {
     // Native code (a background sync) can ask before the backend listens
     early.push(data);
-  } else if (state === 'failed') {
-    refuse(data);
-  } else {
-    deliver(data);
-  }
-};
-
-// Nothing listens when the backend failed to start, and a request left
-// unanswered would keep its caller (a background sync) waiting
-function refuse(data: unknown) {
-  if (data !== null && typeof data === 'object' && 'id' in data) {
+  } else if (state === 'ready') {
+    listeners.forEach(listener => listener({ data }));
+  } else if (data !== null && typeof data === 'object' && 'id' in data) {
+    // Nothing listens when the backend failed to start, and a request left
+    // unanswered would keep its caller (a background sync) waiting
     channel.postMessage({
       type: 'error',
       id: data.id,
       error: { type: 'InternalError', message: 'The backend failed to start' },
     });
-  }
-}
-
-function deliver(data: unknown) {
-  for (const listener of listeners) {
-    listener({ data });
   }
 }
 
@@ -102,13 +94,10 @@ export async function start(): Promise<void> {
       isSharedArrayBufferOverrideEnabled: true,
     });
     state = 'ready';
-    early.forEach(deliver);
-    early = [];
   } catch (error) {
     logger.error('Failed initializing backend:', error);
     state = 'failed';
-    early.forEach(refuse);
-    early = [];
   }
+  early.splice(0).forEach(handle);
   announce();
 }

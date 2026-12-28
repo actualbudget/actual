@@ -161,11 +161,13 @@ async function revertStorage({
 
 // Every budget folder, for `storage-export-budget`
 async function exportBudgetIds(): Promise<string[]> {
-  const names = await fs.listDir(fs.getDocumentDir());
-  const isBudget = await Promise.all(
-    names.map(name => fs.exists(fs.join(fs.getBudgetDir(name), 'db.sqlite'))),
-  );
-  return names.filter((_, index) => isBudget[index]);
+  const ids: string[] = [];
+  for (const name of await fs.listDir(fs.getDocumentDir())) {
+    if (await fs.exists(fs.join(fs.getBudgetDir(name), 'db.sqlite'))) {
+      ids.push(name);
+    }
+  }
+  return ids;
 }
 
 // The files of a budget exactly as stored, for moving it to another

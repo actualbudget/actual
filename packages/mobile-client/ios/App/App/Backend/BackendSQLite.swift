@@ -20,12 +20,6 @@ private func jsText(_ context: JSContextRef, _ text: UnsafePointer<UInt8>, count
     }
 }
 
-// Text handed to sqlite with its length, so that a NUL inside it is kept
-private func withUTF8<T>(_ text: String, _ body: (UnsafePointer<CChar>, Int32) -> T) -> T {
-    let chars = Array(text.utf8CString)
-    return body(chars, Int32(chars.count - 1))
-}
-
 // Whole numbers are stored as integers, as the other engines do
 private func wholeNumber(_ number: Double) -> Int64? {
     return number.rounded() == number && abs(number) < 9.007199254740992e15 ? Int64(number) : nil
@@ -44,7 +38,6 @@ final class BackendSQLite {
     private var databases: [Int: OpaquePointer] = [:]
     private var statements: [Int: OpaquePointer] = [:]
     private var nextHandle = 1
-
 
     func install(_ context: JSContextRef, on host: JSObjectRef) {
         let sqlite = JSObjectMake(context, nil, nil)!
@@ -260,7 +253,9 @@ final class BackendSQLite {
                     sqlite3_bind_double(statement, position, number)
                 }
             case kJSTypeString:
-                withUTF8(JS.toString(context, value)) { sqlite3_bind_text(statement, position, $0, $1, sqliteTransient) }
+                // With its length, so that a NUL inside the text is kept
+                let text = JS.toString(context, value)
+                sqlite3_bind_text(statement, position, text, Int32(text.utf8.count), sqliteTransient)
             case kJSTypeNull, kJSTypeUndefined:
                 sqlite3_bind_null(statement, position)
             default:
@@ -353,7 +348,8 @@ private final class UserFunction {
         case kJSTypeBoolean:
             sqlite3_result_int(sqliteContext, JSValueToBoolean(context, result) ? 1 : 0)
         case kJSTypeString:
-            withUTF8(JS.toString(context, result)) { sqlite3_result_text(sqliteContext, $0, $1, sqliteTransient) }
+            let text = JS.toString(context, result)
+            sqlite3_result_text(sqliteContext, text, Int32(text.utf8.count), sqliteTransient)
         default:
             sqlite3_result_null(sqliteContext)
         }

@@ -102,10 +102,7 @@ export async function removeFile(filepath: string): Promise<undefined> {
   return undefined;
 }
 
-export async function removeDir(dirpath: string): Promise<undefined> {
-  getNativeHost().fs.remove(resolve(dirpath));
-  return undefined;
-}
+export const removeDir = removeFile;
 
 export async function removeDirRecursively(dirpath: string): Promise<void> {
   const { fs } = getNativeHost();

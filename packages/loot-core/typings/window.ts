@@ -1,16 +1,13 @@
 import type EventEmitter from 'events';
 
+import type { ServerSocket } from '#platform/client/connection/index-types';
+
 export type IpcClient = {
   on: EventEmitter['on'];
   emit: (name: string, data: unknown) => void;
 };
 
-// The part of a Worker the client's connection uses. The iOS app hands over
-// one of these: its backend runs natively, not in a worker.
-export type ServerSocket = {
-  onmessage: ((event: Pick<MessageEvent, 'data'>) => void) | null;
-  postMessage(message: unknown): void;
-};
+export type { ServerSocket };
 
 type FileDialogOptions = {
   properties?: Array<'openFile' | 'openDirectory'>;

@@ -26,12 +26,10 @@ final class AppUITests: XCTestCase {
         // Creating a budget goes through the backend, which runs natively,
         // outside the web view: it has to start, create the budget's
         // database file and answer the page's queries for this to appear.
-        app.webViews.buttons["Start budgeting"].tap()
-        XCTAssertTrue(
-            app.webViews.buttons["Create budget"].waitForExistence(timeout: 30),
-            "The new budget form did not appear"
-        )
-        app.webViews.buttons["Create budget"].tap()
+        start.tap()
+        let create = app.webViews.buttons["Create budget"]
+        XCTAssertTrue(create.waitForExistence(timeout: 30), "The new budget form did not appear")
+        create.tap()
         XCTAssertTrue(
             category.waitForExistence(timeout: 120),
             "The new budget did not open"

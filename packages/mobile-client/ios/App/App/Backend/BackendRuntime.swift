@@ -60,10 +60,12 @@ final class BackendRuntime {
         }
     }
 
-    // A message from a client, as JSON
-    func send(_ json: String) {
+    // A message from a client, as JSON. A backend that failed to load
+    // receives nothing: `ifNotLoaded` is called instead.
+    func send(_ json: String, ifNotLoaded: (() -> Void)? = nil) {
         thread.enqueue { [self] in
             guard let context = context, let receive = receive else {
+                ifNotLoaded?()
                 return
             }
             JS.call(context, receive, [JS.string(context, json)])
@@ -96,7 +98,9 @@ final class BackendRuntime {
             finishRequest(id, .failure(BackendError("The request could not be encoded")))
             return
         }
-        send(json)
+        send(json) { [self] in
+            finishRequest(id, .failure(BackendError("The backend did not start")))
+        }
     }
 
     // MARK: - On the backend thread

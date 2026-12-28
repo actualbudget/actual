@@ -312,15 +312,8 @@ class ResponsePolyfill {
   readonly redirected = false;
   private body: ArrayBuffer;
 
-  constructor(
-    response: NativeFetchResponse,
-    redirect: 'follow' | 'manual' = 'follow',
-  ) {
-    // A redirect only arrives here when it was not to be followed
-    this.type =
-      redirect === 'manual' && response.status >= 300 && response.status < 400
-        ? 'opaqueredirect'
-        : 'basic';
+  constructor(response: NativeFetchResponse, isRedirect = false) {
+    this.type = isRedirect ? 'opaqueredirect' : 'basic';
     this.status = response.status;
     this.statusText = response.statusText;
     this.ok = response.status >= 200 && response.status < 300;
@@ -339,6 +332,8 @@ class ResponsePolyfill {
     return JSON.parse(await this.text());
   }
 }
+
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 
 type FetchInit = {
   method?: string;
@@ -403,7 +398,13 @@ scope.fetch = (
           // What a browser's fetch rejects with when the network fails
           reject(new TypeError(error ?? 'Network request failed'));
         } else {
-          resolve(new ResponsePolyfill(response, redirect));
+          resolve(
+            new ResponsePolyfill(
+              response,
+              redirect === 'manual' &&
+                REDIRECT_STATUSES.includes(response.status),
+            ),
+          );
         }
       },
     );

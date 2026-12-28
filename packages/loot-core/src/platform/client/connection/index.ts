@@ -28,11 +28,7 @@ const listeners = new Map<string, T.PushListener[]>();
 // Null once the backend is connected, so later sends post directly
 let messageQueue: HandlerRequest[] | null = [];
 
-type Socket =
-  | MessagePort
-  | NonNullable<Awaited<ReturnType<typeof global.Actual.getServerSocket>>>;
-
-let globalWorker: Socket | null = null;
+let globalWorker: T.Socket | null = null;
 
 class ReconstructedError extends Error {
   url?: string;
@@ -119,7 +115,7 @@ function handleMessage(msg: Exclude<WorkerMessage, { type: 'connect' }>) {
 // dies, it will permanently be disconnected. That should be OK since
 // I don't think a worker should ever die due to a system error.
 function connectWorker(
-  worker: Socket,
+  worker: T.Socket,
   onOpen: (value?: unknown) => void,
   onError: (failure: unknown) => void,
 ) {
