@@ -76,6 +76,8 @@ convict.addFormat({
       .filter(Boolean),
 });
 
+const defaultTrustedAuthProxies: string[] = [];
+
 // Main config schema
 const configSchema = convict({
   env: {
@@ -155,7 +157,7 @@ const configSchema = convict({
     env: 'ACTUAL_SIMPLEFIN_ALLOWED_NETWORKS',
   },
   trustedProxies: {
-    doc: 'List of trusted proxies.',
+    doc: 'List of trusted proxies used by Express.',
     format: Array,
     default: [
       '10.0.0.0/8',
@@ -167,9 +169,9 @@ const configSchema = convict({
     env: 'ACTUAL_TRUSTED_PROXIES',
   },
   trustedAuthProxies: {
-    doc: 'List of trusted auth proxies.',
+    doc: 'List of trusted proxies allowed for header authentication. Supports CIDR ranges including /0.',
     format: Array,
-    default: [] as string[],
+    default: defaultTrustedAuthProxies,
     env: 'ACTUAL_TRUSTED_AUTH_PROXIES',
   },
 
