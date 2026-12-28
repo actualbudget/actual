@@ -7,11 +7,8 @@ import { enableBankingService } from '#app-enablebanking/services/enablebanking-
 vi.mock('../../util/middlewares', () => ({
   requestLoggerMiddleware: (_req: unknown, _res: unknown, next: () => void) =>
     next(),
-  validateSessionMiddleware: (
-    _req: unknown,
-    _res: unknown,
-    next: () => void,
-  ) => next(),
+  validateSessionMiddleware: (_req: unknown, _res: unknown, next: () => void) =>
+    next(),
 }));
 
 const session = { session_id: 'session', accounts: [] };
