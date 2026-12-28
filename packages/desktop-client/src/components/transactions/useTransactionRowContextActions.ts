@@ -73,13 +73,10 @@ export function useTransactionRowContextActions({
       .select('*');
   }, [scheduleIds]);
 
-  const {
-    schedules: selectedSchedules,
-    isLoading: isLoadingSchedules,
-    statuses: scheduleStatuses,
-  } = useSchedules({
-    query: scheduleQuery,
-  });
+  const { schedules: selectedSchedules, statuses: scheduleStatuses } =
+    useSchedules({
+      query: scheduleQuery,
+    });
 
   const types = useMemo(() => {
     const items = selectedIds;
@@ -243,9 +240,5 @@ export function useTransactionRowContextActions({
   useContextMenu({
     triggerRef: rowRef,
     items: types.trans ? transactionActions : scheduleActions,
-    // The open menu keeps its label, so "Skip this scheduled date" would skip
-    // another date once a sync moves the schedule on
-    closeOnChange: selectedSchedules.map(s => s.next_date).join(),
-    isLoading: isLoadingSchedules,
   });
 }
