@@ -157,7 +157,8 @@ function isTrustedProxy(
     } else if (
       address instanceof ipaddr.IPv6 &&
       subnet.address instanceof ipaddr.IPv6 &&
-      subnet.address.isIPv4MappedAddress()
+      subnet.address.isIPv4MappedAddress() &&
+      subnet.prefix >= 96
     ) {
       // Native IPv6 candidates must not match mapped IPv6 subnets.
       return false;
