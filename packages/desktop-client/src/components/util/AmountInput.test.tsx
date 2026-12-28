@@ -52,34 +52,34 @@ describe('AmountInput', () => {
     { typed: '-(10+5)+3', negative: -1200, positive: -1200 },
     { typed: '+50', negative: 5000, positive: 5000 },
     { typed: '+50-20', negative: 3000, positive: 3000 },
-  ])('reads $typed with either sign', ({ typed, negative, positive }) => {
-    const enter = (zeroSign: '-' | '+') => {
+  ])('reads $typed with either sign', async ({ typed, negative, positive }) => {
+    const enter = async (zeroSign: '-' | '+') => {
       const onUpdate = vi.fn();
       const { unmount } = render(
         <AmountInput value={0} zeroSign={zeroSign} onUpdate={onUpdate} />,
       );
       const input = screen.getByRole('textbox');
-      fireEvent.focus(input);
-      fireEvent.change(input, { target: { value: typed } });
-      fireEvent.blur(input);
+      await userEvent.clear(input);
+      await userEvent.type(input, typed);
+      await userEvent.tab();
       unmount();
       return onUpdate.mock.calls;
     };
 
-    expect(enter('-')).toEqual([[negative]]);
-    expect(enter('+')).toEqual([[positive]]);
+    expect(await enter('-')).toEqual([[negative]]);
+    expect(await enter('+')).toEqual([[positive]]);
   });
 
   it.each(['50', '-50', '50-100', '+50-100'])(
     'keeps a fixed sign when %s is typed',
-    typed => {
+    async typed => {
       const onUpdate = vi.fn();
       render(<AmountInput value={0} sign="+" onUpdate={onUpdate} />);
       const input = screen.getByRole('textbox');
 
-      fireEvent.focus(input);
-      fireEvent.change(input, { target: { value: typed } });
-      fireEvent.blur(input);
+      await userEvent.clear(input);
+      await userEvent.type(input, typed);
+      await userEvent.tab();
 
       expect(onUpdate.mock.calls).toEqual([[5000]]);
     },
