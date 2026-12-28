@@ -51,12 +51,7 @@ type TrustedSubnet = {
 const TRUSTED_PROXY_RANGES: Record<string, string[]> = {
   loopback: ['127.0.0.0/8', '::1/128'],
   linklocal: ['169.254.0.0/16', 'fe80::/10'],
-  uniquelocal: [
-    '10.0.0.0/8',
-    '172.16.0.0/12',
-    '192.168.0.0/16',
-    'fc00::/7',
-  ],
+  uniquelocal: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'],
 };
 
 function parseTrustedSubnet(notation: string): TrustedSubnet {
@@ -71,10 +66,7 @@ function parseTrustedSubnet(notation: string): TrustedSubnet {
   let address = ipaddr.parse(addressString);
 
   if (separator === -1) {
-    if (
-      address instanceof ipaddr.IPv6 &&
-      address.isIPv4MappedAddress()
-    ) {
+    if (address instanceof ipaddr.IPv6 && address.isIPv4MappedAddress()) {
       address = address.toIPv4Address();
     }
 
@@ -93,9 +85,7 @@ function parseTrustedSubnet(notation: string): TrustedSubnet {
   } else if (address.kind() === 'ipv4' && ipaddr.isValid(range)) {
     const netmask = ipaddr.parse(range);
     prefix =
-      netmask.kind() === 'ipv4'
-        ? netmask.prefixLengthFromSubnetMask()
-        : null;
+      netmask.kind() === 'ipv4' ? netmask.prefixLengthFromSubnetMask() : null;
   } else {
     prefix = null;
   }
@@ -131,10 +121,7 @@ function isTrustedProxy(
   let address = ipaddr.parse(candidate);
 
   // Normalize IPv4-mapped IPv6 candidates to IPv4.
-  if (
-    address instanceof ipaddr.IPv6 &&
-    address.isIPv4MappedAddress()
-  ) {
+  if (address instanceof ipaddr.IPv6 && address.isIPv4MappedAddress()) {
     address = address.toIPv4Address();
   }
 
