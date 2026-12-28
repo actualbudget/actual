@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -66,6 +66,7 @@ export function CreateLocalAccountModal({
   const [name, setName] = useState('');
   const [offbudget, setOffbudget] = useState(initialOffBudget);
   const [balance, setBalance] = useState('0');
+  const balanceId = useId();
   const { isNarrowWidth } = useResponsive();
   const [accountGroupId, setAccountGroupId] = useState(
     initialAccountGroupId ?? null,
@@ -288,9 +289,14 @@ export function CreateLocalAccountModal({
                 </View>
               </InlineField>
 
-              <InlineField label={t('Balance')} width="100%">
+              <InlineField
+                label={t('Balance')}
+                width="100%"
+                htmlFor={balanceId}
+              >
                 {isNarrowWidth ? (
                   <CalculatorAmountInput
+                    id={balanceId}
                     variant="signed"
                     value={toRelaxedNumber(balance)}
                     // Whole cents with two decimals read the same in every
@@ -304,6 +310,7 @@ export function CreateLocalAccountModal({
                   />
                 ) : (
                   <Input
+                    id={balanceId}
                     name="balance"
                     inputMode="decimal"
                     value={balance}

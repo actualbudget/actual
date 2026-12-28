@@ -196,6 +196,10 @@ When implementing changes:
 
 1. Read relevant files to understand current implementation
 2. Make focused, incremental changes
+3. Solve one problem per PR and leave unrelated code alone
+4. Prefer the simplest solution; extract hard-to-follow logic into a well-named
+   function or hook
+5. Avoid new dependencies; if one is needed, justify it in the PR description
 
 ### 2. Testing Strategy
 
@@ -236,6 +240,8 @@ yarn workspace @actual-app/web e2e
 **Testing Best Practices:**
 
 - Minimize mocked dependencies - prefer real implementations
+- Cover a bug fix with a test that fails without the fix
+- Prefer unit or integration tests over e2e tests for small UI quirks
 - Use descriptive test names
 - Vitest globals are available: `describe`, `it`, `expect`, `beforeEach`, etc.
 - For sync-server tests, globals are explicitly defined in config

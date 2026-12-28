@@ -213,12 +213,12 @@ budgetTypes.forEach(budgetType => {
     test('announces the budgeted group amount and confirms copying the group budget', async () => {
       await navigation.goToBudgetPage();
       const trigger = page.getByRole('button', {
-        name: /^Open budget menu for Usual Expenses group/,
+        name: 'open budget menu for Usual Expenses group',
       });
       const amount = (await trigger.innerText()).trim();
       expect(amount).toMatch(/\d/);
       await expect(trigger).toHaveAccessibleName(
-        `Open budget menu for Usual Expenses group, budgeted ${amount}`,
+        `Budgeted ${amount}, open budget menu for Usual Expenses group`,
       );
       await trigger.click();
       await page
@@ -230,6 +230,21 @@ budgetTypes.forEach(budgetType => {
           "Usual Expenses budgets have been set to last month's budgeted amounts.",
         ),
       ).toBeVisible();
+    });
+
+    test('announces the amounts of a category before what its buttons do', async () => {
+      const budgetPage = await navigation.goToBudgetPage();
+      const categoryName = await budgetPage.getCategoryNameForRow(0);
+
+      const budgeted = await budgetPage.getButtonForBudgeted(categoryName);
+      await expect(budgeted).toHaveAccessibleName(
+        `Budgeted ${await budgeted.innerText()}, open budget menu for ${categoryName} category`,
+      );
+
+      const spent = await budgetPage.getButtonForSpent(categoryName);
+      await expect(spent).toHaveAccessibleName(
+        `Spent ${await spent.innerText()}, show transactions for ${categoryName} category`,
+      );
     });
 
     // Page Header Tests
