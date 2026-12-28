@@ -61,3 +61,65 @@ describe('ofx2json investment statements', () => {
     expect(transactions.map(t => t.fitId)).toEqual(['fit-0', 'fit-1']);
   });
 });
+
+describe('ofx2json encodings', () => {
+  const sgmlHeader = (charset: string, encoding = 'USASCII') =>
+    `OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nENCODING:${encoding}\nCHARSET:${charset}\n\n`;
+  const xmlHeader = (encoding: string) =>
+    `<?xml version="1.0" encoding="${encoding}"?>\n<?OFX OFXHEADER="200" VERSION="211"?>\n`;
+
+  async function readPayee(header: string, payee: Buffer) {
+    const { transactions } = await ofx2json(
+      Buffer.concat([
+        Buffer.from(
+          `${header}<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST><STMTTRN><NAME>`,
+        ),
+        payee,
+        Buffer.from(
+          '</NAME></STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>',
+        ),
+      ]),
+    );
+    return transactions[0].name;
+  }
+
+  test.each([
+    [sgmlHeader('1250'), 'af61626b6120a3f3649f', 'Żabka Łódź'],
+    [sgmlHeader('1251'), 'cce0e3e0e7e8ed', 'Магазин'],
+    [sgmlHeader('WINDOWS-1251'), 'cce0e3e0e7e8ed', 'Магазин'],
+    [sgmlHeader('cp1251'), 'cce0e3e0e7e8ed', 'Магазин'],
+    [sgmlHeader('1252'), '436166e9', 'Café'],
+    [sgmlHeader('8859-1'), '436166e9', 'Café'],
+    [sgmlHeader('ISO-8859-1'), '436166e9', 'Café'],
+    [sgmlHeader('8859-2'), 'a3b16b61', 'Łąka'],
+    [xmlHeader('windows-1251'), 'cce0e3e0e7e8ed', 'Магазин'],
+    [xmlHeader('windows-1252'), '436166e9', 'Café'],
+    [xmlHeader('ISO-8859-1'), '436166e9', 'Café'],
+  ])('decodes the declared code page: %j', async (header, bytes, payee) => {
+    expect(await readPayee(header, Buffer.from(bytes, 'hex'))).toBe(payee);
+  });
+
+  test.each([
+    sgmlHeader('NONE', 'UTF-8'),
+    sgmlHeader('NONE'),
+    sgmlHeader('1251'),
+    '\uFEFF' + sgmlHeader('1251'),
+    xmlHeader('UTF-8'),
+    xmlHeader('windows-1251'),
+    '\uFEFF' + xmlHeader('windows-1251'),
+  ])('keeps reading UTF-8 files as UTF-8: %j', async header => {
+    expect(await readPayee(header, Buffer.from('Магазин'))).toBe('Магазин');
+  });
+
+  test.each([
+    sgmlHeader('NONE'),
+    sgmlHeader('not-a-charset'),
+    sgmlHeader('CSUNICODE', 'UNICODE'),
+    xmlHeader('not-a-charset'),
+    xmlHeader('utf-16'),
+  ])('falls back to UTF-8 for unusable labels: %j', async header => {
+    expect(await readPayee(header, Buffer.from('436166e9', 'hex'))).toBe(
+      'Caf\uFFFD',
+    );
+  });
+});
