@@ -97,6 +97,21 @@ describe('utility functions', () => {
     expect(looselyParseAmount('1.500 €')).toBe(1500);
   });
 
+  test('looseParseAmount ignores the dot of a currency abbreviation', () => {
+    expect(looselyParseAmount('1.234,56 kr.')).toBe(1234.56);
+    expect(looselyParseAmount('-45,5kr.')).toBe(-45.5);
+    expect(looselyParseAmount('(1.234,56 kr.)')).toBe(-1234.56);
+    expect(looselyParseAmount('1 234,56 kr.')).toBe(1234.56);
+    expect(looselyParseAmount('120 kr.')).toBe(120);
+    expect(looselyParseAmount('Rs.50')).toBe(50);
+    expect(looselyParseAmount('Rs. 1,234.50')).toBe(1234.5);
+    expect(looselyParseAmount('S/.50')).toBe(50);
+    expect(looselyParseAmount('1,234.50 रु.')).toBe(1234.5);
+    expect(looselyParseAmount('$1,234.56 M.N.')).toBe(1234.56);
+    // three places are still ambiguous, same as without an abbreviation
+    expect(looselyParseAmount('1.500 kr.')).toBe(1500);
+  });
+
   test('number formatting works with comma-dot format', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     let formatter = getNumberFormat().formatter;
