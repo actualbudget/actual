@@ -61,11 +61,6 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   const accountDb = getAccountDb();
   try {
     accountDb.transaction(() => {
-      // Another provider or client identifies the same people differently. The
-      // server applies its config on every start, so keep the links otherwise.
-      if (!isSameClient(getStoredOpenIdSettings(), configParameter)) {
-        accountDb.mutate('UPDATE users SET openid_subject = NULL');
-      }
       accountDb.mutate('DELETE FROM auth WHERE method = ?', ['openid']);
       accountDb.mutate('UPDATE auth SET active = 0');
       accountDb.mutate(
@@ -80,24 +75,6 @@ export async function bootstrapOpenId(configParameter: ConfigParameter) {
   }
 
   return {};
-}
-
-function getStoredOpenIdSettings(): ConfigParameter | null {
-  const auth = getAccountDb().first(
-    "SELECT extra_data FROM auth WHERE method = 'openid'",
-  );
-  try {
-    return JSON.parse(auth?.extra_data);
-  } catch {
-    return null;
-  }
-}
-
-function isSameClient(a: ConfigParameter | null, b: ConfigParameter) {
-  return (
-    a?.client_id === b.client_id &&
-    JSON.stringify(a?.issuer) === JSON.stringify(b.issuer)
-  );
 }
 
 const PROVIDER_UNREACHABLE = 'openid-provider-unreachable';
@@ -264,13 +241,30 @@ function getSubject(userInfo): string | null {
   return subject == null || subject === '' ? null : String(subject);
 }
 
+// A subject only identifies a person within one provider and client. Manually
+// configured issuers only have a display name, so use an endpoint for those.
+function getProviderId(settings, client): string {
+  const issuer =
+    typeof settings.issuer === 'string'
+      ? client.issuer.metadata.issuer
+      : settings.issuer.token_endpoint;
+  return JSON.stringify([issuer, settings.client_id]);
+}
+
 // Usernames and emails can pass to someone else at the provider, so they only
-// find users that are not yet linked to a subject.
-function findUser(identity: unknown, subject: string | null) {
+// find users that are not yet linked to an account at the current provider.
+function findUser(
+  identity: unknown,
+  providerId: string,
+  subject: string | null,
+) {
   const accountDb = getAccountDb();
   const linkedUser =
     subject &&
-    accountDb.first('SELECT * FROM users WHERE openid_subject = ?', [subject]);
+    accountDb.first(
+      'SELECT * FROM users WHERE openid_provider = ? AND openid_subject = ?',
+      [providerId, subject],
+    );
   if (linkedUser) {
     return linkedUser;
   }
@@ -279,7 +273,7 @@ function findUser(identity: unknown, subject: string | null) {
     'SELECT * FROM users WHERE user_name = ? ORDER BY enabled DESC',
     [identity],
   );
-  if (user?.openid_subject) {
+  if (user?.openid_subject && user.openid_provider === providerId) {
     throw new Error(IDENTITY_MISMATCH);
   }
   return user;
@@ -294,11 +288,12 @@ async function finalizeOpenIdLogin(body) {
   }
 
   const accountDb = getAccountDb();
-  const { error, client, settings } = await connectToProvider(
+  const getActiveAuth = () =>
     accountDb.first(
       "SELECT extra_data FROM auth WHERE method = 'openid' AND active = 1",
-    ),
-  );
+    );
+  const auth = getActiveAuth();
+  const { error, client, settings } = await connectToProvider(auth);
   if (error) {
     return { error };
   }
@@ -349,6 +344,12 @@ async function finalizeOpenIdLogin(body) {
       return { error: 'openid-grant-failed: no identification was found' };
     }
 
+    // The settings may have changed while waiting for the provider.
+    if (getActiveAuth()?.extra_data !== auth.extra_data) {
+      return { error: 'invalid-or-expired-state' };
+    }
+
+    const providerId = getProviderId(settings, client);
     const subject = getSubject(userInfo);
 
     let userId = null;
@@ -360,7 +361,7 @@ async function finalizeOpenIdLogin(body) {
         );
 
         // Check if user was created by another transaction
-        const existingUser = findUser(identity, subject);
+        const existingUser = findUser(identity, providerId, subject);
 
         if (
           !existingUser &&
@@ -369,13 +370,14 @@ async function finalizeOpenIdLogin(body) {
         ) {
           userId = uuidv4();
           accountDb.mutate(
-            'INSERT INTO users (id, user_name, display_name, enabled, owner, role, openid_subject) VALUES (?, ?, ?, 1, ?, ?, ?)',
+            'INSERT INTO users (id, user_name, display_name, enabled, owner, role, openid_provider, openid_subject) VALUES (?, ?, ?, 1, ?, ?, ?, ?)',
             [
               userId,
               identity,
               userInfo.name ?? userInfo.email ?? identity,
               countUsersWithUserName === 0 ? '1' : '0',
               countUsersWithUserName === 0 ? 'ADMIN' : 'BASIC',
+              providerId,
               subject,
             ],
           );
@@ -391,10 +393,10 @@ async function finalizeOpenIdLogin(body) {
             throw new Error('openid-grant-failed');
           }
 
-          if (subject && !existingUser.openid_subject) {
+          if (subject) {
             accountDb.mutate(
-              'UPDATE users SET openid_subject = ? WHERE id = ?',
-              [subject, existingUser.id],
+              'UPDATE users SET openid_provider = ?, openid_subject = ? WHERE id = ?',
+              [providerId, subject, existingUser.id],
             );
           }
 

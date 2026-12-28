@@ -20,6 +20,7 @@ const provider = vi.hoisted(() => ({
   discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
+  issuer: vi.fn(),
 }));
 
 vi.mock('openid-client', async importOriginal => {
@@ -37,7 +38,11 @@ vi.mock('openid-client', async importOriginal => {
     Issuer: {
       discover: async () => {
         await provider.discover();
-        return { Client };
+        return {
+          Client: class extends Client {
+            issuer = { metadata: { issuer: provider.issuer() } };
+          },
+        };
       },
     },
   };
@@ -57,6 +62,7 @@ beforeEach(() => {
       }),
     ],
   );
+  provider.issuer.mockReset().mockReturnValue('https://identity.example');
   provider.discover.mockReset();
   provider.callback.mockReset().mockResolvedValue({
     access_token: 'provider-token',
@@ -450,23 +456,51 @@ describe('matching a login to a user', () => {
     expect(getUser('alice-id').openid_subject).toBe('sub-1');
   });
 
-  it.each([
-    { discoveryURL: 'https://new-identity.example', client_id: 'client' },
-    { discoveryURL: 'https://identity.example', client_id: 'new-client' },
-  ])(
-    'unlinks users when the provider or client changes (%o)',
-    async changed => {
-      await login({ sub: 'sub-1', preferred_username: 'alice' });
+  it('matches by username again when the provider changes', async () => {
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+    insertUser('bob-id', 'bob', 'Bob', 1, 'BASIC');
 
+    // The same discovery URL can start to serve another provider.
+    provider.issuer.mockReturnValue('https://new-identity.example');
+
+    // A subject that the previous provider gave to Alice.
+    expect(await login({ sub: 'sub-1', preferred_username: 'bob' })).toEqual({
+      userId: 'bob-id',
+    });
+    expect(await login({ sub: 'sub-2', preferred_username: 'alice' })).toEqual({
+      userId: 'alice-id',
+    });
+  });
+
+  it('matches by username again when the client changes', async () => {
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+
+    await bootstrapOpenId({
+      discoveryURL: 'https://identity.example',
+      client_id: 'new-client',
+      client_secret: 'secret',
+      server_hostname: 'https://actual.example',
+    });
+
+    expect(await login({ sub: 'sub-2', preferred_username: 'alice' })).toEqual({
+      userId: 'alice-id',
+    });
+  });
+
+  it('refuses a login that was in progress when the settings changed', async () => {
+    provider.callback.mockImplementation(async () => {
       await bootstrapOpenId({
+        discoveryURL: 'https://new-identity.example',
+        client_id: 'client',
         client_secret: 'secret',
         server_hostname: 'https://actual.example',
-        ...changed,
       });
+      return { access_token: 'provider-token' };
+    });
 
-      expect(
-        await login({ sub: 'sub-2', preferred_username: 'alice' }),
-      ).toEqual({ userId: 'alice-id' });
-    },
-  );
+    expect(await login({ sub: 'sub-1', preferred_username: 'alice' })).toEqual({
+      error: 'invalid-or-expired-state',
+    });
+    expect(getUser('alice-id').openid_subject).toBeNull();
+  });
 });
