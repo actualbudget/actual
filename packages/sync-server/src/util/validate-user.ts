@@ -172,8 +172,10 @@ function isTrustedProxy(
 
 export function validateAuthHeader(req: Request) {
   // fallback to trustedProxies when trustedAuthProxies not set
-  const configuredTrustedAuthProxies: string[] =
-    config.get('trustedAuthProxies');
+  const configuredTrustedAuthProxies: string[] = config
+    .get('trustedAuthProxies')
+    .map(entry => entry.trim())
+    .filter(Boolean);
 
   const trustedAuthProxies: string[] =
     configuredTrustedAuthProxies.length > 0
