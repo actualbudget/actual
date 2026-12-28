@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 
 import { MobileAccountPage } from './mobile-account-page';
@@ -26,15 +27,11 @@ export class MobileTransactionEntryPage {
   }
 
   async fillAmount(value: string) {
+    // Tapping first keeps the caret move on focus from undoing fill's selection
+    await this.amountField.click();
     await this.amountField.fill(value);
-    await this.amountField.evaluate(el => (el as HTMLInputElement).blur());
-    // TransactionEdit.onUpdate runs an async rules-run before setTransactions,
-    // so wait for the outer display button (reads props.value) to reflect the
-    // committed amount before the next fillField snapshots the transaction.
-    await this.transactionForm
-      .getByRole('button')
-      .filter({ hasText: value })
-      .waitFor();
+    await this.amountField.blur();
+    await expect(this.amountField).toHaveValue(value);
   }
 
   async fillField(fieldLocator: Locator, content: string) {

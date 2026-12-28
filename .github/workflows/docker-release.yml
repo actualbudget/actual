@@ -109,6 +109,7 @@ jobs:
         with:
           context: .
           push: true
+          sbom: true
           file: packages/sync-server/docker/ubuntu.Dockerfile
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
@@ -135,6 +136,7 @@ jobs:
         with:
           context: .
           push: true
+          sbom: true
           file: packages/sync-server/docker/alpine.Dockerfile
           platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6
           tags: ${{ steps.alpine-meta.outputs.tags }}

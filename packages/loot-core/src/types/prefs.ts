@@ -6,7 +6,6 @@ export type FeatureFlag =
   | 'balanceForecastReport'
   | 'customThemes'
   | 'budgetAnalysisReport'
-  | 'mobileCalculator'
   | 'nativeAppFeatures';
 
 /**
@@ -25,7 +24,6 @@ export type SyncedPrefs = Partial<
     | 'currencySpaceBetweenAmountAndSymbol'
     | 'defaultCurrencyCode'
     | `show-account-${string}-net-worth-chart`
-    | `side-nav.show-balance-history-${string}`
     // @deprecated: superseded by `transaction-table-columns-${string}`; only
     // read as a fallback for budgets that never used the column manager
     | `show-balances-${string}`
@@ -78,11 +76,12 @@ export type SyncedPrefs = Partial<
 export type MetadataPrefs = Partial<{
   budgetName: string;
   id: string;
-  lastUploaded: string;
+  // `null` after a sync reset or after loading a backup
+  lastUploaded: string | null;
   cloudFileId: string;
-  groupId: string;
+  groupId: string | null;
   encryptKeyId: string;
-  lastSyncedTimestamp: string;
+  lastSyncedTimestamp: string | null;
   resetClock: boolean;
   lastScheduleRun: string;
   userId: string; // TODO: delete this (unused)

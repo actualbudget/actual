@@ -1,7 +1,7 @@
 import { enUS } from 'date-fns/locale';
 import i18next from 'i18next';
 
-import { getRecurringDescription } from '#util/schedule';
+import { getRecurringDescription } from './schedule';
 
 // getRecurringDescription uses the full English sentence as the translation
 // key, so with no resources i18next echoes the key back with interpolation

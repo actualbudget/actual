@@ -3,10 +3,11 @@ import type { TransactionEntity } from '@actual-app/core/types/models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initServer } from '#mocks/connection';
+
 import {
   canConvertToSchedule,
   createSingleTimeScheduleFromTransaction,
-} from '#util/schedule-actions';
+} from './schedule-actions';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',

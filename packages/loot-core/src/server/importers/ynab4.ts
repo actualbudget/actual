@@ -2,6 +2,7 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import { logger } from '#platform/server/log';
+import { setBuffer } from '#server/budget/actions';
 import { send } from '#server/main-app';
 import { safeUnzip } from '#server/util/zip';
 import * as monthUtils from '#shared/months';
@@ -323,6 +324,34 @@ export function getBudgetNotes(
   return notes;
 }
 
+function getDeferredIncomeByMonth(data: YNAB4.YFull) {
+  const accounts = new Set(
+    data.accounts
+      .filter(account => account.onBudget && !account.isTombstone)
+      .map(account => account.entityId),
+  );
+  const totals = new Map<string, number>();
+
+  for (const transaction of data.transactions) {
+    if (transaction.isTombstone || !accounts.has(transaction.accountId)) {
+      continue;
+    }
+
+    // Split lines use the parent's date and replace its amount.
+    const splits = transaction.subTransactions?.filter(t => !t.isTombstone);
+    for (const line of splits?.length ? splits : [transaction]) {
+      if (line.categoryId === 'Category/__DeferredIncome__') {
+        const month = monthUtils.monthFromDate(transaction.date);
+        totals.set(
+          month,
+          (totals.get(month) ?? 0) + amountToInteger(line.amount),
+        );
+      }
+    }
+  }
+  return totals;
+}
+
 async function importBudgets(
   data: YNAB4.YFull,
   entityIdMap: Map<string, string>,
@@ -373,6 +402,14 @@ async function importBudgets(
         }),
       );
       tick();
+    }
+
+    // The interactive hold action checks available funds, but the spreadsheet
+    // is only recalculated after import. Restore each month's hold directly.
+    for (const [month, amount] of getDeferredIncomeByMonth(data)) {
+      if (amount > 0) {
+        await setBuffer(month, amount);
+      }
     }
   } finally {
     await send('api/batch-budget-end');

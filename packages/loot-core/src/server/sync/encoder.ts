@@ -111,8 +111,8 @@ export async function decode(
         decrypted = await encryption.decrypt(coerceBuffer(binary.data), {
           keyId: encryptKeyId,
           algorithm: 'aes-256-gcm',
-          iv: coerceBuffer(binary.iv),
-          authTag: coerceBuffer(binary.authTag),
+          iv: coerceBuffer(binary.iv).toString('base64'),
+          authTag: coerceBuffer(binary.authTag).toString('base64'),
         });
       } catch (e) {
         logger.log(e);

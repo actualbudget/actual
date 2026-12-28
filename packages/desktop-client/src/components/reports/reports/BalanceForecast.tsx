@@ -1,4 +1,3 @@
-// oxlint-disable typescript-paths/absolute-parent-import
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -34,6 +33,7 @@ import {
 } from 'recharts';
 import { v4 as uuidv4 } from 'uuid';
 
+import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { FinancialText } from '#components/FinancialText';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
@@ -55,6 +55,7 @@ import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
+import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 
 import {
   buildBalanceForecastChartData,
@@ -97,11 +98,13 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { isNarrowWidth } = useResponsive();
+  const updateDashboardWidgetMutation = useUpdateDashboardWidgetMutation();
   const format = useFormat();
   const privacyMode = usePrivacyMode();
   const locale = useLocale();
   const dispatch = useDispatch();
   const { data: accounts = [] } = useAccounts();
+  const [firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
   const [budgetTypePref] = useSyncedPref('budgetType');
   const budgetType = budgetTypePref === 'tracking' ? 'tracking' : 'envelope';
 
@@ -208,6 +211,24 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const normalizedForecastData = forecastData ?? null;
   const hasFilters = !isTrackingBudgetForecast && conditions.length > 0;
   const committedChartRange = useRef({ start, end });
+
+  const defaultTitle = t('Balance Forecast');
+  const title = widget?.meta?.name || defaultTitle;
+  function onSaveWidgetName(newName: string) {
+    if (!widget) {
+      throw new Error('No widget that could be saved.');
+    }
+
+    updateDashboardWidgetMutation.mutate({
+      widget: {
+        id: widget.id,
+        meta: {
+          ...widget.meta,
+          name: newName || defaultTitle,
+        },
+      },
+    });
+  }
 
   async function onSaveWidget() {
     if (!widget) {
@@ -499,7 +520,6 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
       )}
     </>
   );
-  const title = <Trans>Balance Forecast</Trans>;
   const headerChildren = widget ? (
     <Button variant="primary" onPress={onSaveWidget}>
       <Trans>Save widget</Trans>
@@ -517,7 +537,18 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
             }
           />
         ) : (
-          <PageHeader title={title} />
+          <PageHeader
+            title={
+              widget ? (
+                <EditablePageHeaderTitle
+                  title={title}
+                  onSave={onSaveWidgetName}
+                />
+              ) : (
+                title
+              )
+            }
+          />
         )
       }
       padding={0}
@@ -534,6 +565,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
               : (allMonths[0]?.name ?? monthUtils.addMonths(currentMonth, 24))
           }
           mode={mode}
+          firstDayOfWeekIdx={firstDayOfWeekIdx}
           onChangeDates={onChangeDates}
           showFutureRange
           granularities={
@@ -559,6 +591,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           granularities={['month', 'day']}
           dateRangePresets={dateRangePresets}
           mode={mode}
+          firstDayOfWeekIdx={firstDayOfWeekIdx}
           onChangeDates={onChangeDates}
           filters={conditions}
           onApply={onApplyFilter}

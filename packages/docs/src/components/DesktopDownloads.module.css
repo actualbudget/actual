@@ -16,25 +16,11 @@
     var(--ifm-font-color-base) 14%,
     transparent
   );
-  --download-button-background: var(--ifm-color-primary);
-  --download-button-background-hover: color-mix(
-    in srgb,
-    var(--ifm-color-primary) 86%,
-    black
-  );
-  --download-button-text: #ffffff;
+  --download-button-background: var(--site-button);
+  --download-button-background-hover: var(--site-button-hover);
+  --download-button-text: var(--site-on-button);
 
   margin-block: 1.75rem 2rem;
-}
-
-/* The dark theme's primary is a light lilac, which white text cannot sit on. */
-[data-theme='dark'] .downloads {
-  --download-button-background-hover: color-mix(
-    in srgb,
-    var(--ifm-color-primary) 86%,
-    white
-  );
-  --download-button-text: #1b1b1d;
 }
 
 .downloads ::selection {

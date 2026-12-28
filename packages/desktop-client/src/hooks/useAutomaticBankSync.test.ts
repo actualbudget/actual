@@ -3,14 +3,13 @@ import type { AccountEntity } from '@actual-app/core/types/models';
 import { renderHook, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
-import { useAccounts } from '#hooks/useAccounts';
-import { useSyncServerStatus } from '#hooks/useSyncServerStatus';
-
+import { useAccounts } from './useAccounts';
 import {
   isAutomaticSyncDue,
   parseBankSyncInterval,
   useAutomaticBankSync,
 } from './useAutomaticBankSync';
+import { useSyncServerStatus } from './useSyncServerStatus';
 
 const mutate = vi.fn();
 const syncBudget = vi.fn();
@@ -27,12 +26,12 @@ vi.mock('#redux', () => ({
 vi.mock('#accounts', () => ({
   useSyncAndDownloadMutation: () => ({ mutate }),
 }));
-vi.mock('#hooks/useAccounts', () => ({ useAccounts: vi.fn() }));
-vi.mock('#hooks/useLocalPref', () => ({
+vi.mock('./useAccounts', () => ({ useAccounts: vi.fn() }));
+vi.mock('./useLocalPref', () => ({
   useLocalPref: () => [undefined, setLastAutomaticRun],
 }));
-vi.mock('#hooks/useSyncedPref', () => ({ useSyncedPref: () => ['60'] }));
-vi.mock('#hooks/useSyncServerStatus', () => ({
+vi.mock('./useSyncedPref', () => ({ useSyncedPref: () => ['60'] }));
+vi.mock('./useSyncServerStatus', () => ({
   useSyncServerStatus: vi.fn(),
 }));
 

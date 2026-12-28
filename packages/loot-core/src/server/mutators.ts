@@ -27,7 +27,7 @@ async function flushRunningMethods() {
 
   while (runningMethods.size > 0) {
     // Wait for all of them; rejections already went to their callers.
-    await Promise.allSettled([...runningMethods.values()]);
+    await Promise.allSettled(runningMethods.values());
 
     // We give clients more time to make other requests. This lets them continue
     // to do an async workflow
@@ -121,7 +121,7 @@ export async function flushRunningMutators(): Promise<void> {
   // A settling mutator can queue another, e.g. a sync error queues a
   // schedule run, so wait until none are left
   while (runningMutators.size > 0) {
-    await Promise.allSettled([...runningMutators]);
+    await Promise.allSettled(runningMutators);
   }
 }
 

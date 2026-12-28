@@ -525,16 +525,14 @@ function StatusCell({
           backgroundColor: 'transparent',
           border: '1px solid transparent',
           borderRadius: 50,
-          ':focus': {
-            ...(isPreview
-              ? {
-                  boxShadow: 'none',
-                }
-              : {
-                  border: '1px solid ' + theme.formInputBorderSelected,
-                  boxShadow: '0 1px 2px ' + theme.formInputBorderSelected,
-                }),
-          },
+          ':focus': isPreview
+            ? {
+                boxShadow: 'none',
+              }
+            : {
+                border: '1px solid ' + theme.formInputBorderSelected,
+                boxShadow: '0 1px 2px ' + theme.formInputBorderSelected,
+              },
           cursor: isClearedField ? 'pointer' : 'default',
           ...(isChild && { visibility: 'hidden' }),
         }}
@@ -3105,7 +3103,10 @@ export type TransactionTableProps = {
     clearedFields?: ClearedFieldsByTransaction,
   ) => Promise<TransactionEntity>;
   onSplit: (id: TransactionEntity['id']) => TransactionEntity['id'];
-  onAddSplit: (id: TransactionEntity['id']) => TransactionEntity['id'];
+  onAddSplit: (
+    id: TransactionEntity['id'],
+    onlyIfLastChildWithRemainder?: boolean,
+  ) => TransactionEntity['id'] | undefined;
   onCloseAddTransaction: () => void;
   onAdd: (transactions: TransactionEntity[]) => void;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
@@ -3719,24 +3720,16 @@ export const TransactionTable = forwardRef(
     function onCheckEnter(e: KeyboardEvent) {
       if (e.key === 'Enter' && !e.shiftKey) {
         const { editingId: id, focusedField } = tableNavigator;
+        const { transactions } = latestState.current;
+        const index = transactions.findIndex(t => t.id === id);
 
-        afterSave(() => {
-          const transactions = latestState.current.transactions;
-          const idx = transactions.findIndex(t => t.id === id);
-          const parent = transactions.find(
-            t => t.id === transactions[idx]?.parent_id,
-          );
-
-          if (
-            isLastChild(transactions, idx) &&
-            parent &&
-            parent.error &&
-            focusedField !== 'select'
-          ) {
-            e.stopPropagation();
-            onAddSplit(id);
-          }
-        });
+        if (
+          focusedField !== 'select' &&
+          isLastChild(transactions, index) &&
+          onAddSplit(id, true)
+        ) {
+          e.stopPropagation();
+        }
       }
     }
 
@@ -3941,7 +3934,7 @@ export const TransactionTable = forwardRef(
     const { onAddSplit: onAddSplitProp } = props;
 
     const onAddSplit = useCallback(
-      (id: TransactionEntity['id']) => {
+      (id: TransactionEntity['id'], onlyIfLastChildWithRemainder = false) => {
         const {
           tableNavigator,
           newNavigator,
@@ -3956,11 +3949,14 @@ export const TransactionTable = forwardRef(
             latestState.current.newNavigator.focusedField,
           );
         } else {
-          const newId = onAddSplitProp(id);
-          tableNavigator.onEdit(
-            newId,
-            latestState.current.tableNavigator.focusedField,
-          );
+          const newId = onAddSplitProp(id, onlyIfLastChildWithRemainder);
+          if (newId) {
+            tableNavigator.onEdit(
+              newId,
+              latestState.current.tableNavigator.focusedField,
+            );
+          }
+          return newId;
         }
       },
       [latestState, onAddSplitProp],

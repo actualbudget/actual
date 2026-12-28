@@ -145,6 +145,8 @@ The first user to log in with OpenID/OAuth2 will be granted admin permissions an
 - **Purpose:** The public URL of your Actual Server, which the provider redirects to after authentication.
   **Example Value:** `https://<actual.myserver.com>`
 
+  If you set up OpenID from the UI, the URL you used at the time is saved with the settings. This variable takes precedence over the saved URL, so you can use it to change the URL later, for example after moving from `http://localhost:5006` to your own domain. It must start with `https://` or `http://`.
+
 #### `ACTUAL_OPENID_AUTHORIZATION_ENDPOINT`
 
 - **Purpose:** Provider's authorization endpoint (for providers that don't support discovery).
@@ -175,6 +177,10 @@ Use `oauth2` for providers like GitHub that don't fully support OpenID discovery
 
 - **Purpose:** Forces OpenID/OAuth2 authentication as the only allowed login method when set to `true`.
   **Example Value:** `true` or `false` (default is `false`)
+
+When this is `false`, the server password keeps working as a login method after OpenID is enabled. When it is `true` and OpenID is enabled, logging in with the server password is refused, including from scripts that use the [API](../api/index.md), which then need an API key.
+
+In any case, the first OpenID login on a server that has a password will always prompt for it.
 
 #### `ACTUAL_TOKEN_EXPIRATION`
 
