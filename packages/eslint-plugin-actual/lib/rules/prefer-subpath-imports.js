@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
@@ -9,6 +10,40 @@ const VI_MODULE_METHODS = new Set([
   'importActual',
   'importMock',
 ]);
+
+const importMaps = new Map();
+
+function getImportMap(packageDir) {
+  if (!importMaps.has(packageDir)) {
+    const manifest = path.join(packageDir, 'package.json');
+    importMaps.set(
+      packageDir,
+      fs.existsSync(manifest)
+        ? (JSON.parse(fs.readFileSync(manifest, 'utf8')).imports ?? {})
+        : {},
+    );
+  }
+  return importMaps.get(packageDir);
+}
+
+function resolveSubpath(importMap, specifier) {
+  let target = importMap[specifier];
+  let wildcard = '';
+
+  if (target === undefined) {
+    const prefix = Object.keys(importMap)
+      .filter(key => key.endsWith('*'))
+      .map(key => key.slice(0, -1))
+      .filter(prefix => specifier.startsWith(prefix))
+      .sort((a, b) => b.length - a.length)[0];
+    if (prefix === undefined) return null;
+    target = importMap[prefix + '*'];
+    wildcard = specifier.slice(prefix.length);
+  }
+
+  // Conditional entries resolve per platform, which a relative path can't do
+  return typeof target === 'string' ? target.replaceAll('*', wildcard) : null;
+}
 
 /** @type {import('eslint').Rule.RuleModule} */
 module.exports = {
@@ -72,14 +107,18 @@ module.exports = {
         return null;
       }
 
-      const target = srcDir + importSource.slice(1);
-      if (
-        path.posix.dirname(target) !== path.posix.dirname(normalizedFilename)
-      ) {
-        return null;
-      }
+      const packageDir = path.posix.dirname(srcDir);
+      const resolved = resolveSubpath(getImportMap(packageDir), importSource);
+      if (!resolved) return null;
 
-      return './' + path.posix.basename(target);
+      const testDir = path.posix.dirname(normalizedFilename);
+      const target = path.posix
+        .relative(testDir, path.posix.join(packageDir, resolved))
+        .replace(/\.[jt]sx?$/, '')
+        // A sibling folder's index is imported by the folder's name
+        .replace(/(?<=.)\/index$/, '');
+
+      return target.includes('/') || target === '..' ? null : './' + target;
     }
 
     function replaceSource(fixer, source, replacement) {
@@ -150,6 +189,7 @@ module.exports = {
         const { callee } = node;
         if (
           callee.type === 'MemberExpression' &&
+          !callee.computed &&
           callee.object.type === 'Identifier' &&
           callee.object.name === 'vi' &&
           callee.property.type === 'Identifier' &&
