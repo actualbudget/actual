@@ -223,8 +223,7 @@ async function exchangeCode(
     const result = await buildSessionResult(session, psuHeaders);
 
     // Always cache the result so retries within TTL can read it
-    completedAuths.set(state, result);
-    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+    cacheCompletedAuth(state, result);
 
     const pending = pendingAuths.get(state);
     if (pending) {
@@ -236,8 +235,7 @@ async function exchangeCode(
       error: error instanceof Error ? error.message : 'unknown error',
     };
 
-    completedAuths.set(state, errorResult);
-    setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+    cacheCompletedAuth(state, errorResult);
 
     const pending = pendingAuths.get(state);
     if (pending) {
@@ -286,6 +284,16 @@ const COMPLETED_AUTH_TTL_MS = 30 * 1000; // 30 seconds
 
 // How long a short poll stays open. Reverse proxies commonly close requests
 // after 60 seconds, so this stays well below that.
+function cacheCompletedAuth(state: string, result: unknown) {
+  completedAuths.set(state, result);
+  setTimeout(() => {
+    // A retry may have replaced this entry, which has its own expiry.
+    if (completedAuths.get(state) === result) {
+      completedAuths.delete(state);
+    }
+  }, COMPLETED_AUTH_TTL_MS);
+}
+
 const SHORT_POLL_WAIT_MS = 25 * 1000; // 25 seconds
 
 // What a short poll gets when the bank has not redirected back yet. The
@@ -480,8 +488,7 @@ app.post(
 
       // Always cache so retries within TTL can read the result
       if (state) {
-        completedAuths.set(state, result);
-        setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+        cacheCompletedAuth(state, result);
 
         const pending = pendingAuths.get(state);
         if (pending) {
@@ -500,8 +507,7 @@ app.post(
       };
 
       if (state) {
-        completedAuths.set(state, errorResult);
-        setTimeout(() => completedAuths.delete(state), COMPLETED_AUTH_TTL_MS);
+        cacheCompletedAuth(state, errorResult);
 
         const pending = pendingAuths.get(state);
         if (pending) {

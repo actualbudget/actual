@@ -4,6 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handlers } from '#app-enablebanking/app-enablebanking';
 import { enableBankingService } from '#app-enablebanking/services/enablebanking-service';
 
+vi.mock('../../util/middlewares', () => ({
+  requestLoggerMiddleware: (_req: unknown, _res: unknown, next: () => void) =>
+    next(),
+  validateSessionMiddleware: (
+    _req: unknown,
+    _res: unknown,
+    next: () => void,
+  ) => next(),
+}));
+
 const session = { session_id: 'session', accounts: [] };
 
 function callback(query: { code: string; state: string }) {
@@ -60,5 +70,33 @@ describe('repeated /auth_callback requests', () => {
     await callback(query).expect(200);
 
     expect(createSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a successful retry when the failed attempt expires', async () => {
+    vi.spyOn(enableBankingService, 'createSession')
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce(session);
+    const query = { code: 'expiry-code', state: 'expiry-state' };
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+      shouldAdvanceTime: true,
+    });
+
+    try {
+      await callback(query).expect(500);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await callback(query).expect(200);
+      await vi.advanceTimersByTimeAsync(15_000);
+
+      const poll = request(handlers)
+        .post('/poll-auth')
+        .send({ state: query.state, shortPoll: true })
+        .then(res => res.body.data);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(await poll).not.toHaveProperty('pending');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
