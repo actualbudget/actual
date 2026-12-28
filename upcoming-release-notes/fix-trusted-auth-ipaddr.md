@@ -3,4 +3,4 @@ category: Maintenance
 authors: [John-CFO]
 ---
 
-Replace proxy-addr with the existing ipaddr.js dependency when validating trusted authentication proxies.
+Add address and subnet parsing and matching support for trusted authentication proxy validation.
