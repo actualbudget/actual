@@ -12,8 +12,10 @@ type RetryOptions = {
   factor?: number;
 };
 
-class RetrySignal {
-  constructor(readonly error: unknown) {}
+class RetrySignal extends Error {
+  constructor(readonly error: unknown) {
+    super('Retry requested');
+  }
 }
 
 export function retry<T>(

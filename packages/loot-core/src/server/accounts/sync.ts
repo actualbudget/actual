@@ -39,7 +39,12 @@ import { getStartingBalancePayee } from './payees';
 import { title } from './title';
 
 function BankSyncError(type: string, code: string, details?: object) {
-  return { type: 'BankSyncError', category: type, code, details };
+  return Object.assign(new Error(`BankSyncError: ${type} (${code})`), {
+    type: 'BankSyncError' as const,
+    category: type,
+    code,
+    details,
+  });
 }
 
 function makeSplitTransaction(trans, subtransactions) {

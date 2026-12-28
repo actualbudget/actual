@@ -186,7 +186,9 @@ describe('Sync', () => {
     expect(mockSyncServer.getMessages().length).toBe(0);
 
     const result = await fullSync();
-    if (isError(result)) throw result.error;
+    if (isError(result)) {
+      throw new Error('Full sync failed', { cause: result.error });
+    }
     expect(result.messages.length).toBe(0);
     expect(mockSyncServer.getMessages().length).toBe(2);
   });
@@ -258,7 +260,9 @@ describe('Sync', () => {
 
     try {
       const result = await fullSync();
-      if (isError(result)) throw result.error;
+      if (isError(result)) {
+        throw new Error('Full sync failed', { cause: result.error });
+      }
 
       expect(result.messages.map(msg => msg.row)).toEqual(['other', 'later']);
     } finally {
@@ -318,7 +322,9 @@ describe('Sync', () => {
     ]);
 
     const result = await fullSync();
-    if (isError(result)) throw result.error;
+    if (isError(result)) {
+      throw new Error('Full sync failed', { cause: result.error });
+    }
     expect(result.messages.length).toBe(2);
     expect(mockSyncServer.getMessages().length).toBe(3);
   });

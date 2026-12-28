@@ -1,3 +1,4 @@
+import type { sendCatch } from '@actual-app/core/platform/client/connection';
 import {
   getUnsafeZipMeta,
   isDatabaseSchemaMismatch,
@@ -6,10 +7,19 @@ import {
 import type { UnsafeZipMeta } from '@actual-app/core/shared/errors';
 import { t } from 'i18next';
 
+type ConnectionError = NonNullable<
+  Awaited<ReturnType<typeof sendCatch>>['error']
+>;
+
 type ErrorWithMeta = {
   reason: string;
   meta?: unknown;
 };
+
+/** Turns the plain error shape a backend reply carries into a real `Error`. */
+export function toError({ message, cause, code }: ConnectionError) {
+  return Object.assign(new Error(message, { cause }), { code });
+}
 
 export function getUnsafeZipError({
   zipReason,

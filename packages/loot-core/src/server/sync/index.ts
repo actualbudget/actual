@@ -839,7 +839,7 @@ export function scheduleFullSync(): Promise<
     if (process.env.NODE_ENV === 'test') {
       return fullSync().then(res => {
         if (isError(res)) {
-          throw res.error;
+          throw new Error('Full sync failed', { cause: res.error });
         }
         return res;
       });

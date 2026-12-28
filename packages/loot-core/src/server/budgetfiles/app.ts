@@ -22,6 +22,7 @@ import * as budget from '#server/budget/base';
 import * as cloudStorage from '#server/cloud-storage';
 import * as db from '#server/db';
 import * as mappings from '#server/db/mappings';
+import { serializeFileError } from '#server/errors';
 import { resetFormulaPreferencesCache } from '#server/formulas/bootstrap';
 import { handleBudgetImport } from '#server/importers';
 import type { ImportableBudgetType } from '#server/importers';
@@ -234,7 +235,7 @@ async function uploadBudget({ id }: { id?: Budget['id'] } = {}): Promise<{
   } catch (e) {
     logger.log(e);
     if (e.type === 'FileUploadError') {
-      return { error: e };
+      return { error: serializeFileError(e) };
     }
     captureException(e);
     return { error: { reason: 'internal' } };
@@ -263,7 +264,7 @@ async function startSyncingBudget(): Promise<{
     setSyncingMode(previousMode);
     logger.log(e);
     if (e.type === 'FileUploadError') {
-      return { error: e };
+      return { error: serializeFileError(e) };
     }
     captureException(e);
     return { error: { reason: 'internal' } };
@@ -303,7 +304,7 @@ async function downloadBudget({
         e.meta = { ...e.meta, name };
       }
 
-      return { error: e };
+      return { error: serializeFileError(e) };
     } else {
       captureException(e);
       return { error: { reason: 'internal' } };
@@ -552,7 +553,9 @@ async function duplicateBudget({
     if (unreachable) {
       throw unreachable;
     }
-    throw new Error(`Failed to duplicate budget file: ${error.message}`);
+    throw new Error(`Failed to duplicate budget file: ${error.message}`, {
+      cause: error,
+    });
   }
 
   // load in and validate

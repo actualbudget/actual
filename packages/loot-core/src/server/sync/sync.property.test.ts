@@ -285,7 +285,7 @@ async function run(msgs: Message[]) {
   const result = await syncPromise;
   if (isError(result)) {
     console.log(result.error);
-    throw result.error;
+    throw new Error('Full sync failed', { cause: result.error });
   }
 
   const serverMerkle = mockSyncServer.getClock().merkle;

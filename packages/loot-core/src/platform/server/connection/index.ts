@@ -3,7 +3,7 @@ import { logger } from '#platform/server/log';
 import { APIError } from '#server/errors';
 import { isMutating, runHandler } from '#server/mutators';
 
-import { postErrorReply } from './errors';
+import { coerceError, postErrorReply } from './errors';
 import type * as T from './index-types';
 import { safePost } from './shared';
 import type { Message } from './shared';
@@ -84,7 +84,9 @@ export const init: T.Init = function (serverChn, handlers) {
       } else {
         logger.error('Unknown server method: ' + name);
         captureException(new Error('Unknown server method: ' + name));
-        const unknownMethodError = APIError('Unknown server method: ' + name);
+        const unknownMethodError = coerceError(
+          APIError('Unknown server method: ' + name),
+        );
 
         if (catchErrors) {
           post({

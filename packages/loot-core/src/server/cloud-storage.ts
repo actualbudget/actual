@@ -218,9 +218,9 @@ export async function importBuffer(fileData, buffer, localId?: string) {
     entries = safeUnzip(buffer);
   } catch (e) {
     if (e instanceof UnsafeZipError) {
-      throw FileDownloadError('zip-too-large', e.meta);
+      throw FileDownloadError('zip-too-large', e.meta, { cause: e });
     }
-    throw FileDownloadError('not-zip-file');
+    throw FileDownloadError('not-zip-file', undefined, { cause: e });
   }
   const entryNames = Object.keys(entries);
   const dbDirs = entryNames
@@ -252,8 +252,8 @@ export async function importBuffer(fileData, buffer, localId?: string) {
   let meta;
   try {
     meta = JSON.parse(metaContent.toString('utf8'));
-  } catch {
-    throw FileDownloadError('invalid-meta-file');
+  } catch (e) {
+    throw FileDownloadError('invalid-meta-file', undefined, { cause: e });
   }
 
   // Only local selection can authorize replacement. Archive IDs are never

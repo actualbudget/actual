@@ -12,6 +12,7 @@ import { sendCatch } from '@actual-app/core/platform/client/connection';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import type { Modal as ModalType } from '#modals/modalsSlice';
+import { toError } from '#util/error';
 
 type ApiKeyModalProps = Extract<ModalType, { name: 'api-key' }>['options'];
 
@@ -29,7 +30,7 @@ export function ApiKeyModal({ fileId, apiKey, onChange }: ApiKeyModalProps) {
     try {
       if (apiKey) {
         const result = await sendCatch('api-keys-revoke', { id: apiKey.id });
-        if (result.error) throw result.error;
+        if (result.error) throw toError(result.error);
         close();
       } else {
         const result = await sendCatch('api-keys-create', {
@@ -37,7 +38,7 @@ export function ApiKeyModal({ fileId, apiKey, onChange }: ApiKeyModalProps) {
           name: name.trim(),
           permissions: sharedBankSync ? ['bank-sync-global'] : [],
         });
-        if (result.error) throw result.error;
+        if (result.error) throw toError(result.error);
         setSecret(result.data.key);
       }
       onChange();

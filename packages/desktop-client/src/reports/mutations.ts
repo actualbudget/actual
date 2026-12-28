@@ -18,13 +18,14 @@ import { v4 as uuidv4 } from 'uuid';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 import type { AppDispatch } from '#redux/store';
+import { toError } from '#util/error';
 
 import { dashboardQueries, reportQueries } from './queries';
 
 const sendThrow: typeof send = async (name, args) => {
   const { error, data } = await sendCatch(name, args);
   if (error) {
-    throw error;
+    throw toError(error);
   }
   return data;
 };

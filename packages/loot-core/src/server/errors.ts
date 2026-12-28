@@ -116,7 +116,7 @@ export function APIError(
     actionErrors: string[];
   },
 ) {
-  return { type: 'APIError', message: msg, meta };
+  return Object.assign(new Error(msg), { type: 'APIError' as const, meta });
 }
 
 /**
@@ -141,8 +141,13 @@ export function FileDownloadError(
     name?: string;
     id?: string;
   } & Partial<UnsafeZipMeta>,
+  options?: ErrorOptions,
 ) {
-  return { type: 'FileDownloadError', reason, meta };
+  return Object.assign(new Error('FileDownloadError: ' + reason, options), {
+    type: 'FileDownloadError' as const,
+    reason,
+    meta,
+  });
 }
 
 export function isFileDownloadError(
@@ -156,9 +161,26 @@ export function isFileDownloadError(
   );
 }
 
+/**
+ * A plain copy of a file transfer error. Structured cloning drops custom
+ * properties from `Error` instances, so handlers must not return them as is.
+ */
+export function serializeFileError({
+  type,
+  reason,
+  meta,
+}: ReturnType<typeof FileDownloadError | typeof FileUploadError>) {
+  return { type, reason, meta };
+}
+
 export function FileUploadError(
   reason: string,
   meta?: { isMissingKey: boolean },
+  options?: ErrorOptions,
 ) {
-  return { type: 'FileUploadError', reason, meta };
+  return Object.assign(new Error('FileUploadError: ' + reason, options), {
+    type: 'FileUploadError' as const,
+    reason,
+    meta,
+  });
 }

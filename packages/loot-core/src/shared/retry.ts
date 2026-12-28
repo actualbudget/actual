@@ -9,8 +9,10 @@ type RetryOptions = {
 
 // Thrown by the `retry` callback to signal that `fn` should run again. Kept
 // private so it can be distinguished from genuine errors by identity.
-class RetrySignal {
-  constructor(readonly error: unknown) {}
+class RetrySignal extends Error {
+  constructor(readonly error: unknown) {
+    super('Retry requested');
+  }
 }
 
 /**
