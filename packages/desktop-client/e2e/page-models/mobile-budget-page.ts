@@ -367,6 +367,17 @@ export class MobileBudgetPage {
     );
   }
 
+  /** Waits until every category's values are in; only then are counts shown. */
+  async waitForCategoryValues() {
+    await this.categoryFilterButton.click();
+    const menu = this.page.getByRole('dialog');
+    await expect(
+      menu.getByRole('button', { name: /^Available \(\d+\)$/ }),
+    ).toBeVisible();
+    await this.page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
+
   /**
    * The name and balance, in cents, of every expense category row on screen.
    * Income rows are left out: they show the amount received, not a balance.
@@ -396,6 +407,8 @@ export class MobileBudgetPage {
    * on screen has loaded.
    */
   async getLoadedCategoryBalances() {
+    // A balance that has not loaded yet reads as 0.00
+    await this.waitForCategoryValues();
     let rows: Array<{ name: string; balance: number }> = [];
     await expect
       .poll(async () => {
