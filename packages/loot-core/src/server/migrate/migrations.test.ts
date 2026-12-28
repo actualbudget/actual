@@ -1,7 +1,7 @@
 // @ts-strict-ignore
-import * as nativeFs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
+import * as nativeFs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 import * as db from '#server/db';
 

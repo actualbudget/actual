@@ -1,5 +1,5 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const VI_MODULE_METHODS = new Set([

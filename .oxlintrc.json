@@ -217,6 +217,7 @@
     "promise/no-callback-in-promise": "off",
 
     // Unicorn rules
+    "unicorn/prefer-node-protocol": "error",
     // `new Array(n).fill(x)` is intentional in hot simulation code
     "unicorn/no-new-array": "off",
 

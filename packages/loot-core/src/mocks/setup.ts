@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import * as nativeFs from 'fs';
+import * as nativeFs from 'node:fs';
 
 import type { v5 as uuidv5 } from 'uuid';
 

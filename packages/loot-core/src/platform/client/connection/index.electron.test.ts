@@ -1,4 +1,4 @@
-import { EventEmitter } from 'events';
+import { EventEmitter } from 'node:events';
 
 import type { HandlerRequest } from '#platform/server/connection/index-types';
 

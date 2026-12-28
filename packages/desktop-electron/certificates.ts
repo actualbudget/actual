@@ -1,5 +1,5 @@
-import fs from 'fs';
-import tls from 'tls';
+import fs from 'node:fs';
+import tls from 'node:tls';
 
 /** The CA certificates Node trusts by default, plus the one in that file. */
 export function readCaCertificatesWith(certificatePath: string) {

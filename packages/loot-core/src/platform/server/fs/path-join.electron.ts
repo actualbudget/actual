@@ -1,1 +1,1 @@
-export { join } from 'path';
+export { join } from 'node:path';

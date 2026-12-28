@@ -1,4 +1,4 @@
-import path from 'path';
+import path from 'node:path';
 
 function indexTemplate(filePaths: { path: string }[]) {
   const exportEntries = filePaths.map(({ path: filePath }) => {

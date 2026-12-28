@@ -1,6 +1,6 @@
-import fs from 'fs';
-import { createServer } from 'http';
-import type { Server } from 'http';
+import fs from 'node:fs';
+import { createServer } from 'node:http';
+import type { Server } from 'node:http';
 import {
   cp,
   mkdir,
@@ -10,7 +10,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import path from 'path';
+import path from 'node:path';
 
 import type { GlobalPrefsJson } from '@actual-app/core/types/prefs';
 import {

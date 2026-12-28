@@ -1,7 +1,7 @@
-import fs from 'fs';
-import net from 'net';
-import path from 'path';
-import tls from 'tls';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import tls from 'node:tls';
 
 import { readCaCertificatesWith } from './certificates';
 

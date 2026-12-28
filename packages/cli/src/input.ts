@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { readFileSync } from 'node:fs';
 
 export function readJsonInput(cmdOpts: {
   data?: string;

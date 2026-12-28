@@ -14,10 +14,10 @@
 //
 // See https://actualbudget.org/docs/contributing/project-details/migrations
 
-import { spawnSync } from 'child_process';
-import { readFileSync, writeFileSync } from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   findAddedMigrations,

@@ -1,4 +1,4 @@
-import fs from 'fs/promises';
+import fs from 'node:fs/promises';
 import { stripVTControlCharacters } from 'node:util';
 
 import { diff } from 'jest-diff';

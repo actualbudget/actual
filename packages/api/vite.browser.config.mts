@@ -1,4 +1,4 @@
-import path from 'path';
+import path from 'node:path';
 
 import { collectEmbeddedAssets } from '@actual-app/core/default-filesystem';
 import { peggyLoader } from '@actual-app/vite-plugin-peggy';

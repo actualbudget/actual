@@ -1,5 +1,5 @@
-import * as nativeFs from 'fs';
-import * as path from 'path';
+import * as nativeFs from 'node:fs';
+import * as path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 

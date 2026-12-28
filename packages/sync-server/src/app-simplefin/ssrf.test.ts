@@ -1,4 +1,4 @@
-import dns from 'dns';
+import dns from 'node:dns';
 
 import request from 'supertest';
 import { fetch, Response } from 'undici';

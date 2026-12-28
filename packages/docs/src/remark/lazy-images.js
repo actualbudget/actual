@@ -1,5 +1,5 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const { imageSize } = require('image-size');
 const { visitParents } = require('unist-util-visit-parents');

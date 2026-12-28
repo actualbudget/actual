@@ -1,5 +1,5 @@
-import * as fs from 'fs/promises';
-import * as path from 'path';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 
 import type { RuleEntity } from '@actual-app/core/types/models';
 import { vi } from 'vitest';
@@ -17,7 +17,7 @@ vi.mock(
   '../loot-core/src/platform/server/fs/index.api',
   async importOriginal => {
     const actual = (await importOriginal()) as Record<string, unknown>;
-    const pathMod = await import('path');
+    const pathMod = await import('node:path');
     const lootCoreRoot = pathMod.join(__dirname, '..', 'loot-core');
     return {
       ...actual,

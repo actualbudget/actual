@@ -1,5 +1,5 @@
-import * as fs from 'fs';
-import { join } from 'path';
+import * as fs from 'node:fs';
+import { join } from 'node:path';
 
 import * as lootFs from '#platform/server/fs';
 import { logger } from '#platform/server/log';
