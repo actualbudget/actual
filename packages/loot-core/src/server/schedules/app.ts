@@ -43,6 +43,8 @@ import type {
 } from '#types/models';
 
 import { findSchedules } from './find-schedules';
+import { insertSchedule } from './insert-schedule';
+import { createInstallments } from './installments';
 
 // Utilities
 
@@ -358,7 +360,6 @@ export async function createSchedule({
   }
 
   const nextDate = getNextDateFrom(dateCond, parseDate(currentDay()));
-  const nextDateRepr = nextDate ? toDateRepr(nextDate) : null;
   const scheduleFields = schedule && {
     ...schedule,
     name: normalizeScheduleName(schedule.name),
@@ -371,27 +372,10 @@ export async function createSchedule({
     }
   }
 
-  // Create the rule here based on the info
-  const ruleId = await insertRule({
-    stage: null,
-    conditionsOp: 'and',
+  await insertSchedule({
+    schedule: { ...scheduleFields, id: scheduleId },
     conditions,
-    actions: [{ op: 'link-schedule', value: scheduleId }],
-  });
-
-  const now = Date.now();
-  await db.insertWithUUID('schedules_next_date', {
-    schedule_id: scheduleId,
-    local_next_date: nextDateRepr,
-    local_next_date_ts: now,
-    base_next_date: nextDateRepr,
-    base_next_date_ts: now,
-  });
-
-  await db.insertWithSchema('schedules', {
-    ...scheduleFields,
-    id: scheduleId,
-    rule: ruleId,
+    nextDate,
   });
 
   await allowAutoPostingToRunAgainToday(scheduleFields?.posts_transaction);
@@ -851,6 +835,7 @@ export async function advanceSchedulesService(syncSuccess) {
 
 export type SchedulesHandlers = {
   'schedule/create': typeof createSchedule;
+  'schedule/create-installments': typeof createInstallments;
   'schedule/update': typeof updateSchedule;
   'schedule/delete': typeof deleteSchedule;
   'schedule/move': typeof moveSchedule;
@@ -865,6 +850,10 @@ export type SchedulesHandlers = {
 export const app = createApp<SchedulesHandlers>();
 
 app.method('schedule/create', mutator(undoable(createSchedule)));
+app.method(
+  'schedule/create-installments',
+  mutator(undoable(createInstallments)),
+);
 app.method('schedule/update', mutator(undoable(updateSchedule)));
 app.method('schedule/delete', mutator(undoable(deleteSchedule)));
 app.method('schedule/move', mutator(undoable(moveSchedule)));

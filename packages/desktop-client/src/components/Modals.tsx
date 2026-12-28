@@ -58,6 +58,7 @@ import { GoCardlessExternalMsgModal } from './modals/GoCardlessExternalMsgModal'
 import { GoCardlessInitialiseModal } from './modals/GoCardlessInitialiseModal';
 import { HoldBufferModal } from './modals/HoldBufferModal';
 import { ImportTransactionsModal } from './modals/ImportTransactionsModal';
+import { InstallmentsModal } from './modals/InstallmentsModal';
 import { KeyboardShortcutModal } from './modals/KeyboardShortcutModal';
 import { LoadBackupModal } from './modals/LoadBackupModal';
 import { ConfirmChangeDocumentDirModal } from './modals/manager/ConfirmChangeDocumentDir';
@@ -186,6 +187,9 @@ export function Modals() {
 
         case 'convert-to-schedule':
           return <ConvertToScheduleModal key={key} {...modal.options} />;
+
+        case 'installments':
+          return <InstallmentsModal key={key} {...modal.options} />;
 
         case 'confirm-delete':
           return <ConfirmDeleteModal key={key} {...modal.options} />;

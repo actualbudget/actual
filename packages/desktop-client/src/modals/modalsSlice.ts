@@ -673,6 +673,13 @@ export type Modal =
       };
     }
   | {
+      name: 'installments';
+      options: {
+        transaction: TransactionEntity;
+        onSuccess: () => void;
+      };
+    }
+  | {
       name: 'convert-to-schedule';
       options: {
         onConfirm: () => void;

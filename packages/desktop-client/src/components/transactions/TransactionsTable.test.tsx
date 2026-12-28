@@ -171,6 +171,8 @@ type LiveTransactionTableProps = {
   isAdding: boolean;
   onTransactionsChange?: (newTrans: TransactionEntity[]) => void;
   onCloseAddTransaction?: () => void;
+  onRefetch?: () => void;
+  onCreatePayee?: (name: string) => Promise<PayeeEntity['id']>;
   onApplyRules?: (
     transaction: TransactionEntity,
     updatedFieldName?: string | null,
@@ -239,7 +241,7 @@ function LiveTransactionTable(props: LiveTransactionTableProps) {
                   onSplit={onSplit}
                   onAdd={onAdd}
                   onAddSplit={onAddSplit}
-                  onCreatePayee={onCreatePayee}
+                  onCreatePayee={props.onCreatePayee ?? onCreatePayee}
                   showSelection
                   allowSplitTransaction
                 />
@@ -328,6 +330,7 @@ function renderTransactions(extraProps?: Partial<LiveTransactionTableProps>) {
     showCategory: true,
     showCleared: true,
     isAdding: false,
+    onRefetch: vi.fn(),
     onTransactionsChange: t => {
       transactions = t;
     },
@@ -1461,6 +1464,120 @@ describe('Transactions', () => {
     expect(container.querySelector('[data-testid="new-transaction"]')).toBe(
       null,
     );
+  });
+
+  describe('Installments for new transactions', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    test('waits for the active payment and rules, then resets only after success', async () => {
+      const pushModal = vi.spyOn(modalsSlice, 'pushModal');
+      const onRefetch = vi.fn();
+      let finishRules!: () => void;
+      const rules = new Promise<void>(resolve => {
+        finishRules = resolve;
+      });
+      const { container, getTransactions, updateProps } = renderTransactions({
+        onRefetch,
+        onApplyRules: async (transaction, field) => {
+          if (field !== 'amount') {
+            return transaction;
+          }
+          await rules;
+          return { ...transaction, payee: 'bob-id' };
+        },
+      });
+      updateProps({ isAdding: true });
+      expect(screen.queryByTestId('installments-button')).toBeNull();
+      const input = await editNewField(container, 'debit');
+      await userEvent.clear(input);
+      await userEvent.type(input, '42.75');
+      await userEvent.click(screen.getByTestId('installments-button'));
+      expect(pushModal).not.toHaveBeenCalled();
+
+      await act(async () => finishRules());
+      expect(pushModal).toHaveBeenCalledTimes(1);
+      const { modal } = pushModal.mock.calls[0][0];
+      if (modal.name !== 'installments') {
+        throw new Error('Expected installments modal');
+      }
+      expect(modal.options.transaction).toMatchObject({
+        amount: -4275,
+        account: accounts[0].id,
+        payee: 'bob-id',
+      });
+      expect(screen.getByTestId('installments-button')).toBeInTheDocument();
+      expect(onRefetch).not.toHaveBeenCalled();
+
+      act(() => modal.options.onSuccess());
+      expect(onRefetch).toHaveBeenCalledTimes(1);
+      expect(getTransactions()).toHaveLength(5);
+      expect(screen.queryByTestId('installments-button')).toBeNull();
+      expect(queryNewField(container, 'date', 'input')).toHaveFocus();
+    });
+
+    test('waits for the newly created payee id', async () => {
+      const pushModal = vi.spyOn(modalsSlice, 'pushModal');
+      let finishCreation!: (id: string) => void;
+      const newPayee = new Promise<string>(resolve => {
+        finishCreation = resolve;
+      });
+      const onCreatePayee = vi.fn(() => newPayee);
+      const { container, updateProps } = renderTransactions({
+        onCreatePayee,
+        onApplyRules: async transaction => transaction,
+      });
+      updateProps({ isAdding: true });
+      const input = await editNewField(container, 'debit');
+      await userEvent.clear(input);
+      await userEvent.type(input, '45[Tab]');
+      const payee = await editNewField(container, 'payee');
+      await userEvent.type(payee, 'New shop');
+      await userEvent.click(screen.getByTestId('create-payee-button'));
+      expect(onCreatePayee).toHaveBeenCalledWith('New shop');
+      await userEvent.click(screen.getByTestId('installments-button'));
+      expect(pushModal).not.toHaveBeenCalled();
+      await act(async () => finishCreation('new-shop-id'));
+      expect(pushModal).toHaveBeenCalledTimes(1);
+      expect(pushModal.mock.calls[0][0].modal).toMatchObject({
+        name: 'installments',
+        options: { transaction: { payee: 'new-shop-id', amount: -4500 } },
+      });
+    });
+
+    test('tab and enter open installments without adding the full expense', async () => {
+      const pushModal = vi.spyOn(modalsSlice, 'pushModal');
+      const { container, getTransactions, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+      const input = await editNewField(container, 'debit');
+      await userEvent.clear(input);
+      await userEvent.type(input, '99[Tab][Tab][Tab][Tab]');
+      expect(screen.getByTestId('installments-button')).toHaveFocus();
+      await userEvent.keyboard('[Enter]');
+      expect(pushModal).toHaveBeenCalledWith({
+        modal: expect.objectContaining({ name: 'installments' }),
+      });
+      expect(getTransactions()).toHaveLength(5);
+      expect(queryNewField(container, 'debit')).toHaveTextContent('99.00');
+    });
+
+    test('does not offer installments on a deposit or split', async () => {
+      const { container, updateProps } = renderTransactions();
+      updateProps({ isAdding: true });
+      const input = await editNewField(container, 'credit');
+      await userEvent.type(input, '10[Tab]');
+      expect(screen.queryByTestId('installments-button')).toBeNull();
+
+      const payment = await editNewField(container, 'debit');
+      await userEvent.type(payment, '55[Tab]');
+      expect(screen.getByTestId('installments-button')).toBeInTheDocument();
+      await editNewField(container, 'category');
+      await userEvent.click(screen.getByTestId('split-transaction-button'));
+      await waitFor(() =>
+        expect(screen.queryByTestId('installments-button')).toBeNull(),
+      );
+    });
   });
 
   describe('Schedule button for future-dated new transactions', () => {

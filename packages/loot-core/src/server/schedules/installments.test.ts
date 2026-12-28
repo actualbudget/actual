@@ -1,0 +1,258 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { reconcileTransactions } from '#server/accounts/sync';
+import { aqlQuery } from '#server/aql';
+import * as db from '#server/db';
+import { loadMappings } from '#server/db/mappings';
+import { runHandler, runMutator } from '#server/mutators';
+import { getRules, loadRules } from '#server/transactions/transaction-rules';
+import { clearUndo, redo, undo } from '#server/undo';
+import type { InstallmentOptions } from '#shared/installments';
+import * as months from '#shared/months';
+import { q } from '#shared/query';
+import type { ScheduleEntity, TransactionEntity } from '#types/models';
+
+import { advanceSchedulesService, app } from './app';
+import { getScheduleDates } from './occurrences';
+
+const purchase: TransactionEntity = {
+  id: 'purchase',
+  account: 'card',
+  payee: 'store',
+  category: 'electronics',
+  notes: 'Headphones',
+  date: '2024-01-31',
+  amount: -10000,
+};
+
+function create(
+  fields: Partial<TransactionEntity> = {},
+  options: Partial<InstallmentOptions> = {},
+) {
+  return runHandler(app.handlers['schedule/create-installments'], {
+    transaction: { ...purchase, ...fields },
+    options: { firstMonth: 'current', count: 3, day: 31, ...options },
+  });
+}
+
+async function transactions(): Promise<TransactionEntity[]> {
+  return (
+    await aqlQuery(q('transactions').select('*').orderBy({ date: 'asc' }))
+  ).data;
+}
+
+async function schedules(): Promise<ScheduleEntity[]> {
+  return (
+    await aqlQuery(q('schedules').select('*').orderBy({ next_date: 'asc' }))
+  ).data;
+}
+
+describe('schedule/create-installments', () => {
+  beforeEach(async () => {
+    vi.spyOn(months, 'currentDay').mockReturnValue('2024-01-31');
+    await global.emptyDatabase()();
+    await loadMappings();
+    await loadRules();
+    app.startServices();
+    clearUndo();
+    await db.insertAccount({ id: 'card', name: 'Credit card' });
+    await db.insertPayee({ id: 'store', name: 'Store' });
+    await db.insertCategoryGroup({ id: 'expenses', name: 'Expenses' });
+    await db.insertCategory({
+      id: 'electronics',
+      name: 'Electronics',
+      cat_group: 'expenses',
+    });
+  });
+
+  afterEach(async () => {
+    await app.stopServices();
+    vi.restoreAllMocks();
+    clearUndo();
+  });
+
+  it('posts only the due amount and catches up future payments exactly once', async () => {
+    await create();
+    expect(await transactions()).toMatchObject([
+      { id: purchase.id, date: '2024-01-31', amount: -3334 },
+    ]);
+    const pending = await schedules();
+    expect(pending).toMatchObject([
+      {
+        next_date: '2024-02-29',
+        posts_transaction: true,
+        _amount: -3333,
+        _date: {
+          frequency: 'monthly',
+          patterns: [{ type: 'day', value: 31 }],
+          endMode: 'after_n_occurrences',
+          endOccurrences: 2,
+        },
+      },
+    ]);
+
+    vi.mocked(months.currentDay).mockReturnValue('2024-05-01');
+    await advanceSchedulesService(true);
+    await advanceSchedulesService(true);
+    const posted = await transactions();
+    expect(posted).toMatchObject([
+      { date: '2024-01-31', amount: -3334 },
+      { date: '2024-02-29', amount: -3333, schedule: pending[0].id },
+      { date: '2024-03-31', amount: -3333, schedule: pending[0].id },
+    ]);
+    for (const transaction of posted) {
+      expect(transaction).toMatchObject({
+        account: purchase.account,
+        payee: purchase.payee,
+        category: purchase.category,
+        notes: purchase.notes,
+      });
+    }
+  });
+
+  it('groups future installments by amount and ignores a second confirmation', async () => {
+    const submit = () => create({}, { firstMonth: 'next' });
+    await Promise.all([submit(), submit()]);
+    expect(await transactions()).toEqual([]);
+    const pending = await schedules();
+    expect(pending).toMatchObject([
+      { id: purchase.id, _date: '2024-02-29', _amount: -3334 },
+      { next_date: '2024-03-31', _amount: -3333 },
+    ]);
+    expect(
+      getScheduleDates(pending[1]._date, { start: purchase.date }),
+    ).toEqual(['2024-03-31', '2024-04-30']);
+  });
+
+  it('posts overlapping purchases independently, including the one-cent change', async () => {
+    const options = {
+      firstMonth: 'next',
+      count: 4,
+    } satisfies Partial<InstallmentOptions>;
+    for (const item of ['Headphones', 'Speakers']) {
+      await create({ id: item, notes: item, amount: -10002 }, options);
+    }
+    expect(await schedules()).toHaveLength(4);
+
+    vi.mocked(months.currentDay).mockReturnValue('2024-06-01');
+    await advanceSchedulesService(true);
+    await advanceSchedulesService(true);
+    const posted = await transactions();
+    expect(posted).toHaveLength(8);
+    for (const item of ['Headphones', 'Speakers']) {
+      expect(posted.filter(t => t.notes === item)).toMatchObject([
+        { date: '2024-02-29', amount: -2501 },
+        { date: '2024-03-31', amount: -2501 },
+        { date: '2024-04-30', amount: -2500 },
+        { date: '2024-05-31', amount: -2500 },
+      ]);
+    }
+  });
+
+  it('keeps a first payment delayed until the purchase separate from its regular day', async () => {
+    await create({ date: '2024-02-25', amount: -9000 }, { day: 5 });
+    expect(await transactions()).toEqual([]);
+    expect(await schedules()).toMatchObject([
+      { _date: '2024-02-25' },
+      { next_date: '2024-03-05', _date: { endOccurrences: 2 } },
+    ]);
+  });
+
+  it('does not auto-post a payment already matched by an import', async () => {
+    await create({}, { count: 2 });
+    const [schedule] = await schedules();
+    vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+    await reconcileTransactions('card', [
+      {
+        date: '2024-02-29',
+        amount: -5000,
+        payee: 'store',
+        imported_id: 'bank',
+      },
+    ]);
+    await advanceSchedulesService(true);
+    expect(await transactions()).toMatchObject([
+      { id: purchase.id },
+      { imported_id: 'bank', schedule: schedule.id, category: 'electronics' },
+    ]);
+  });
+
+  it('keeps an unrelated import separate from an installment without a payee', async () => {
+    await create({ payee: null }, { count: 2 });
+    const [schedule] = await schedules();
+    vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+    await reconcileTransactions('card', [
+      {
+        date: '2024-02-29',
+        amount: -5000,
+        payee: 'store',
+        imported_id: 'unrelated',
+      },
+    ]);
+    await advanceSchedulesService(true);
+    const posted = await transactions();
+    expect(posted).toHaveLength(3);
+    expect(
+      posted.find(t => t.imported_id === 'unrelated')?.schedule,
+    ).toBeFalsy();
+    expect(posted.find(t => t.schedule === schedule.id)).toMatchObject({
+      date: '2024-02-29',
+      amount: -5000,
+      notes: 'Headphones',
+    });
+  });
+
+  it('undoes and redoes past payments, schedules and rules together', async () => {
+    vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+    await create();
+    const posted = await transactions();
+    const pending = await schedules();
+    expect(posted).toHaveLength(2);
+    expect(pending).toMatchObject([{ _date: '2024-03-31' }]);
+    await runMutator(undo);
+    expect(await transactions()).toEqual([]);
+    expect(await schedules()).toEqual([]);
+    expect(getRules()).toEqual([]);
+    await runMutator(redo);
+    expect(await transactions()).toEqual(posted);
+    expect(await schedules()).toEqual(pending);
+    expect(getRules()).toHaveLength(1);
+  });
+
+  it('rolls back due payments and rules if the schedule cannot be saved', async () => {
+    db.execQuery(`CREATE TRIGGER fail_schedule BEFORE INSERT ON schedules
+      BEGIN SELECT RAISE(ABORT, 'failed schedule'); END;`);
+    await expect(create()).rejects.toThrow();
+    expect(await transactions()).toEqual([]);
+    expect(await schedules()).toEqual([]);
+    expect(await db.all('SELECT id FROM rules')).toEqual([]);
+    expect(await db.all('SELECT id FROM schedules_next_date')).toEqual([]);
+  });
+
+  it('rejects invalid purchases before creating any records', async () => {
+    await db.insertAccount({ id: 'savings', name: 'Savings', offbudget: 1 });
+    await db.insertPayee({
+      id: 'transfer',
+      name: 'Transfer',
+      transfer_acct: 'savings',
+    });
+    for (const fields of [
+      { id: 'temp' },
+      { amount: 100 },
+      { is_parent: true },
+      { is_child: true },
+      { reconciled: true },
+      { schedule: 'existing' },
+      { transfer_id: 'other' },
+      { payee: 'transfer' },
+      { account: 'savings' },
+      { account: 'missing' },
+    ]) {
+      await expect(create(fields)).rejects.toThrow();
+    }
+    await expect(create({}, { count: 0 })).rejects.toThrow();
+    expect(await transactions()).toEqual([]);
+    expect(await schedules()).toEqual([]);
+    expect(getRules()).toEqual([]);
+  });
+});

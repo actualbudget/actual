@@ -139,6 +139,7 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { getPayeesById } from '#payees';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch } from '#redux';
+import { canPayInInstallments } from '#util/installments';
 import { getStatusLabel } from '#util/schedule';
 import {
   calculateFutureTransactionInfo,
@@ -991,6 +992,7 @@ function PayeeIcons({
 
 type TransactionProps = {
   onDatePicked?: () => void;
+  onAmountInput?: (amount: IntegerAmount) => void;
   allTransactions?: TransactionEntity[];
   transaction: TransactionEntity;
   subtransactions: TransactionEntity[] | null;
@@ -1063,6 +1065,7 @@ type TransactionProps = {
 
 const Transaction = memo(function Transaction({
   onDatePicked,
+  onAmountInput,
   allTransactions,
   transaction: originalTransaction,
   subtransactions,
@@ -1245,6 +1248,15 @@ const Transaction = memo(function Transaction({
       );
     }
   };
+
+  function previewAmount(debit: string, credit: string) {
+    onAmountInput?.(
+      deserializeTransaction(
+        { ...transaction, debit, credit },
+        originalTransaction,
+      ).amount,
+    );
+  }
 
   const onUpdateAfterConfirm: TransactionUpdateFunction = (name, value) => {
     const newTransaction = { ...transaction, [name]: value };
@@ -2039,6 +2051,7 @@ const Transaction = memo(function Transaction({
               value:
                 debit === '' && credit === '' ? amountToCurrency(0) : debit,
               onUpdate: onUpdate.bind(null, 'debit'),
+              onChange: e => previewAmount(e.currentTarget.value, ''),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2073,6 +2086,7 @@ const Transaction = memo(function Transaction({
             inputProps={{
               value: credit,
               onUpdate: onUpdate.bind(null, 'credit'),
+              onChange: e => previewAmount('', e.currentTarget.value),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2459,6 +2473,7 @@ type NewTransactionProps = {
   editingTransaction: TransactionEntity['id'];
   focusedField: string;
   hideFraction: boolean;
+  onInstallments: () => void;
   onSchedule: () => void;
   onAdd: () => void;
   onAddAndClose: () => void;
@@ -2507,6 +2522,7 @@ function NewTransaction({
   onEdit,
   onDelete,
   onSave,
+  onInstallments,
   onSchedule,
   onAdd,
   onAddAndClose,
@@ -2520,20 +2536,45 @@ function NewTransaction({
   balance,
   showHiddenCategories,
 }: NewTransactionProps) {
-  const error = transactions[0].error;
-  const isDeposit = transactions[0].amount > 0;
-  const isFuture = isFutureTransaction(transactions[0]);
+  const draft = transactions[0];
+  const error = draft.error;
+  const isDeposit = draft.amount > 0;
+  const isFuture = isFutureTransaction(draft);
 
-  const childTransactions = transactions.filter(
-    t => t.parent_id === transactions[0].id,
+  // Amount cells commit on blur. Preview only the action's visibility while
+  // typing, then open it from the committed draft after rules have run.
+  const [amountPreview, setAmountPreview] = useState<{
+    source: TransactionEntity;
+    amount: IntegerAmount;
+  }>();
+  const showInstallments = canPayInInstallments(
+    amountPreview?.source === draft
+      ? { ...draft, amount: amountPreview.amount }
+      : draft,
+    accounts,
+    payees,
   );
+  const creatingPayee = useRef<ReturnType<typeof onCreatePayee> | null>(null);
+
+  const childTransactions = transactions.filter(t => t.parent_id === draft.id);
 
   const addButtonRef = useRef(null);
   useProperFocus(addButtonRef, focusedField === 'add');
+  const installmentsButtonRef = useRef(null);
+  useProperFocus(installmentsButtonRef, focusedField === 'installments');
   const scheduleButtonRef = useRef(null);
   useProperFocus(scheduleButtonRef, focusedField === 'schedule');
   const cancelButtonRef = useRef(null);
   useProperFocus(cancelButtonRef, focusedField === 'cancel');
+
+  // The payee cell replaces a temporary "new:" value with the created id
+  // before running rules. Let that save start before opening installments.
+  function createPayee(name: string) {
+    creatingPayee.current = onCreatePayee(name).finally(() => {
+      creatingPayee.current = null;
+    });
+    return creatingPayee.current;
+  }
 
   const handleAddClick = (e: { ctrlKey?: boolean; metaKey?: boolean }) => {
     if (e.ctrlKey || e.metaKey) {
@@ -2583,7 +2624,12 @@ function NewTransaction({
           onToggleSplit={onToggleSplit}
           onDelete={onDelete}
           onManagePayees={onManagePayees}
-          onCreatePayee={onCreatePayee}
+          onCreatePayee={createPayee}
+          onAmountInput={
+            index === 0
+              ? amount => setAmountPreview({ source: transaction, amount })
+              : undefined
+          }
           style={{ marginTop: -1 }}
           onNavigateToTransferAccount={onNavigateToTransferAccount}
           onNavigateToSchedule={onNavigateToSchedule}
@@ -2611,6 +2657,21 @@ function NewTransaction({
         >
           <Trans>Cancel</Trans>
         </Button>
+        {showInstallments && (
+          <Button
+            style={{ marginRight: 10, padding: '4px 10px' }}
+            onPress={async () => {
+              if (creatingPayee.current) {
+                await creatingPayee.current;
+              }
+              onInstallments();
+            }}
+            data-testid="installments-button"
+            ref={installmentsButtonRef}
+          >
+            <Trans>Installments</Trans>
+          </Button>
+        )}
         {isFuture && (
           <Button
             style={{ marginRight: 10, padding: '4px 10px' }}
@@ -2713,6 +2774,7 @@ type TransactionTableInnerProps = {
   onBatchUnlinkSchedule: (ids: TransactionEntity['id'][]) => void;
   onCheckNewEnter: (e: KeyboardEvent) => void;
   onCheckEnter: (e: KeyboardEvent) => void;
+  onInstallments: () => void;
   onScheduleTemporary: (id?: TransactionEntity['id']) => void;
   onAddTemporary: (id?: TransactionEntity['id']) => void;
   onAddAndCloseTemporary: () => void;
@@ -3003,6 +3065,7 @@ function TransactionTableInner({
               dateFormat={dateFormat}
               hideFraction={props.hideFraction}
               onClose={props.onCloseAddTransaction}
+              onInstallments={props.onInstallments}
               onSchedule={props.onScheduleTemporary}
               onAdd={props.onAddTemporary}
               onAddAndClose={props.onAddAndCloseTemporary}
@@ -3110,6 +3173,7 @@ export type TransactionTableProps = {
     onlyIfLastChildWithRemainder?: boolean,
   ) => TransactionEntity['id'] | undefined;
   onCloseAddTransaction: () => void;
+  onRefetch: () => void;
   onAdd: (transactions: TransactionEntity[]) => void;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
   style?: CSSProperties;
@@ -3437,6 +3501,18 @@ export const TransactionTable = forwardRef(
       setPrevIsAdding(props.isAdding);
     }
 
+    function resetNewTransaction(lastDate?: string) {
+      clearedFields.current.clear();
+      setNewTransactions(
+        makeTemporaryTransactions(
+          props.currentAccountId,
+          props.currentCategoryId,
+          lastDate,
+        ),
+      );
+      newNavigator.onEdit('temp', 'date');
+    }
+
     if (shouldAdd.current || shouldAddAndClose.current) {
       if (newTransactions?.[0] && newTransactions[0].account == null) {
         dispatch(
@@ -3455,17 +3531,7 @@ export const TransactionTable = forwardRef(
           props.onAdd(transactions);
           props.onCloseAddTransaction();
         } else {
-          const lastDate =
-            transactions.length > 0 ? transactions[0].date : null;
-          clearedFields.current.clear();
-          setNewTransactions(
-            makeTemporaryTransactions(
-              props.currentAccountId,
-              props.currentCategoryId,
-              lastDate,
-            ),
-          );
-          newNavigator.onEdit('temp', 'date');
+          resetNewTransaction(transactions[0]?.date);
           props.onAdd(transactions);
         }
       }
@@ -3509,15 +3575,7 @@ export const TransactionTable = forwardRef(
                   },
                 }),
               );
-              // Reset form like onAddTemporary does
-              clearedFields.current.clear();
-              setNewTransactions(
-                makeTemporaryTransactions(
-                  props.currentAccountId,
-                  props.currentCategoryId,
-                ),
-              );
-              newNavigator.onEdit('temp', 'date');
+              resetNewTransaction();
             } catch {
               dispatch(
                 addNotification({
@@ -3596,12 +3654,19 @@ export const TransactionTable = forwardRef(
       const fields = [
         'select',
         ...getFocusableFields(),
-        ...(hasSplitChildren ? [] : ['cancel', 'schedule', 'add']),
+        ...(hasSplitChildren
+          ? []
+          : ['cancel', 'installments', 'schedule', 'add']),
       ];
 
-      const resolved = getFields(item, fields).filter(
-        f => f !== 'schedule' || (item ? isFutureTransaction(item) : false),
-      );
+      const resolved = getFields(item, fields).filter(field => {
+        if (field === 'installments') {
+          return (
+            item && canPayInInstallments(item, props.accounts, props.payees)
+          );
+        }
+        return field !== 'schedule' || (item && isFutureTransaction(item));
+      });
 
       const isLastSplitChild =
         item?.is_child === true && rows[rows.length - 1]?.id === item.id;
@@ -3733,6 +3798,32 @@ export const TransactionTable = forwardRef(
           e.stopPropagation();
         }
       }
+    }
+
+    function onInstallments() {
+      afterSave(() => {
+        const [transaction] = latestState.current.newTransactions;
+        if (
+          !transaction ||
+          !canPayInInstallments(transaction, props.accounts, props.payees)
+        ) {
+          return;
+        }
+        dispatch(
+          pushModal({
+            modal: {
+              name: 'installments',
+              options: {
+                transaction,
+                onSuccess: () => {
+                  resetNewTransaction(transaction.date);
+                  props.onRefetch();
+                },
+              },
+            },
+          }),
+        );
+      });
     }
 
     const onScheduleTemporary = () => {
@@ -4146,6 +4237,7 @@ export const TransactionTable = forwardRef(
             onSplit={onSplit}
             onCheckNewEnter={onCheckNewEnter}
             onCheckEnter={onCheckEnter}
+            onInstallments={onInstallments}
             onScheduleTemporary={onScheduleTemporary}
             onAddTemporary={onAddTemporary}
             onAddAndCloseTemporary={onAddAndCloseTemporary}
