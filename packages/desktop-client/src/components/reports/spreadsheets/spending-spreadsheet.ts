@@ -212,19 +212,17 @@ export function createSpendingSpreadsheet({
       conditions,
       conditionsOp,
     });
-    const [budgets] = await Promise.all([
-      aqlQuery(
-        q(budgetTable)
-          .filter({
-            $and: [{ month: { $eq: budgetMonth } }, ...budgetFilters],
-          })
-          .groupBy([{ $id: '$category' }])
-          .select([
-            { category: { $id: '$category' } },
-            { amount: { $sum: '$amount' } },
-          ]),
-      ).then(({ data }) => data),
-    ]);
+    const { data: budgets } = await aqlQuery(
+      q(budgetTable)
+        .filter({
+          $and: [{ month: { $eq: budgetMonth } }, ...budgetFilters],
+        })
+        .groupBy([{ $id: '$category' }])
+        .select([
+          { category: { $id: '$category' } },
+          { amount: { $sum: '$amount' } },
+        ]),
+    );
 
     const dailyBudget =
       budgets &&

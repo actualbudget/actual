@@ -34,5 +34,4 @@ const config: CapacitorConfig =
   process.env.NODE_ENV === 'production' ? baseConfig : devConfig;
 
 // https://capacitorjs.com/docs/config
-// eslint-disable-next-line import/no-default-export
 export default config;

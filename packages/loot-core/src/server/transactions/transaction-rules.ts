@@ -350,9 +350,18 @@ export function getExactScheduleRules(ids: Iterable<string>): Rule[] {
 // Runner
 const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 
+export type RunRulesOptions = {
+  /**
+   * When true, `payee_name` actions resolve to a fake payee id instead of
+   * creating the payee, so previews do not write to the database.
+   */
+  isPreview?: boolean;
+};
+
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
+  { isPreview = false }: RunRulesOptions = {},
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -443,7 +452,7 @@ export async function runRules(
         await ensureBalanceFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
         finalTrans = Object.assign({}, finalTrans, changes);
-        await resolvePayeeNameForRules(finalTrans);
+        await resolvePayeeNameForRules(finalTrans, isPreview);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
@@ -466,7 +475,7 @@ export async function runRules(
             rules[i].execActions(finalTrans),
           );
         }
-        await resolvePayeeNameForRules(finalTrans);
+        await resolvePayeeNameForRules(finalTrans, isPreview);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
@@ -509,7 +518,7 @@ export async function runRules(
           rules[i].execActions(finalTrans),
         );
       }
-      await resolvePayeeNameForRules(finalTrans);
+      await resolvePayeeNameForRules(finalTrans, isPreview);
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
         finalTrans,
         lastCategoryIdForGroup,
@@ -522,7 +531,7 @@ export async function runRules(
     }
   }
 
-  const result = await finalizeTransactionForRules(finalTrans);
+  const result = await finalizeTransactionForRules(finalTrans, { isPreview });
   for (const field of missingNullableFields) {
     if (result[field] === null) {
       delete result[field];
@@ -1458,8 +1467,13 @@ export async function prepareTransactionForRules(
   return r;
 }
 
+function generateFakePayeeId(name: string): string {
+  return `preview-payee-${name.toLowerCase()}`;
+}
+
 async function resolvePayeeNameForRules(
   trans: TransactionEntity | TransactionForRules,
+  isPreview = false,
 ): Promise<void> {
   if (!('payee_name' in trans) || trans.payee !== 'new') {
     return;
@@ -1467,9 +1481,11 @@ async function resolvePayeeNameForRules(
 
   if (trans.payee_name) {
     let payee_id = (await getPayeeByName(trans.payee_name))?.id;
-    payee_id ??= await insertPayee({
-      name: trans.payee_name,
-    });
+    payee_id ??= isPreview
+      ? generateFakePayeeId(trans.payee_name)
+      : await insertPayee({
+          name: trans.payee_name,
+        });
 
     trans.payee = payee_id;
   } else {
@@ -1528,9 +1544,10 @@ async function refreshAccountGroupIfChanged(
 
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
+  { isPreview = false }: RunRulesOptions = {},
 ): Promise<TransactionEntity> {
   if ('payee_name' in trans) {
-    await resolvePayeeNameForRules(trans);
+    await resolvePayeeNameForRules(trans, isPreview);
     delete trans.payee_name;
   }
 
