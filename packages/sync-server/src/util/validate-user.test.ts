@@ -155,4 +155,22 @@ describe('validateAuthHeader', () => {
 
     expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(false);
   });
+
+  it('falls back to trustedProxies when trustedAuthProxies contains an empty entry', () => {
+    configureTrustedProxies(['192.168.1.10'], ['']);
+
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
+  });
+
+  it('falls back to trustedProxies when trustedAuthProxies contains only whitespace', () => {
+    configureTrustedProxies(['192.168.1.10'], [' ', '  ']);
+
+    expect(validateAuthHeader(createRequest('192.168.1.10'))).toBe(true);
+  });
+
+  it('trims whitespace from trustedAuthProxies entries', () => {
+    configureTrustedProxies([], ['  10.0.0.1  ']);
+
+    expect(validateAuthHeader(createRequest('10.0.0.1'))).toBe(true);
+  });
 });
