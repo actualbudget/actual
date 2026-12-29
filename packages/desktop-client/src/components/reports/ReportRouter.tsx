@@ -13,6 +13,7 @@ import { CashFlow } from './reports/CashFlow';
 import { Crossover } from './reports/Crossover';
 import { CustomReport } from './reports/CustomReport';
 import { Formula } from './reports/Formula';
+import { FormulaReport } from './reports/formula/FormulaReport';
 import { MonteCarlo } from './reports/monte-carlo/MonteCarlo';
 import { NetWorth } from './reports/NetWorth';
 import { Sankey } from './reports/Sankey';
@@ -33,11 +34,23 @@ function ReportBoundary({ children }: { children: ReactNode }) {
 }
 
 export function ReportRouter() {
+  const formulaMode = useFeatureFlag('formulaMode');
+  const formulaReports = useFeatureFlag('formulaReports');
   const balanceForecastReportEnabled = useFeatureFlag('balanceForecastReport');
   const budgetAnalysisReportEnabled = useFeatureFlag('budgetAnalysisReport');
 
   return (
     <Routes>
+      {formulaMode && formulaReports && (
+        <Route
+          path="/formula-report/:id"
+          element={
+            <ReportBoundary>
+              <FormulaReport />
+            </ReportBoundary>
+          }
+        />
+      )}
       <Route path="/" element={<ReportsDashboardRouter />} />
       <Route path="/:dashboardId" element={<ReportsDashboardRouter />} />
       <Route

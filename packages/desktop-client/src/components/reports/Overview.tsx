@@ -62,6 +62,8 @@ import { CalendarCard } from './reports/CalendarCard';
 import { CashFlowCard } from './reports/CashFlowCard';
 import { CrossoverCard } from './reports/CrossoverCard';
 import { CustomReportListCards } from './reports/CustomReportListCards';
+import { defaultFormulaReport } from './reports/formula/defaultFormulaReport';
+import { FormulaReportCard } from './reports/formula/FormulaReportCard';
 import { FormulaCard } from './reports/FormulaCard';
 import { MarkdownCard } from './reports/MarkdownCard';
 import { MissingReportCard } from './reports/MissingReportCard';
@@ -77,6 +79,7 @@ function getWidgetMinHeight(widget: DashboardWidgetEntity) {
     case 'markdown-card':
     case 'formula-card':
       return 1;
+    case 'formula-report':
     case 'sankey-card':
       return 3;
     default:
@@ -110,6 +113,7 @@ export function Overview({ dashboard }: OverviewProps) {
   const budgetAnalysisReportEnabled = useFeatureFlag('budgetAnalysisReport');
   const balanceForecastReportEnabled = useFeatureFlag('balanceForecastReport');
 
+  const formulaReports = useFeatureFlag('formulaReports');
   const formulaMode = useFeatureFlag('formulaMode');
 
   const [isImporting, setIsImporting] = useState(false);
@@ -315,7 +319,7 @@ export function Overview({ dashboard }: OverviewProps) {
       widget: {
         type,
         width: 4,
-        height: type === 'sankey-card' ? 3 : 2,
+        height: type === 'sankey-card' || type === 'formula-report' ? 3 : 2,
         meta,
         dashboard_page_id: dashboard.id,
       },
@@ -596,6 +600,10 @@ export function Overview({ dashboard }: OverviewProps) {
                               return;
                             }
 
+                            if (item === 'formula-report') {
+                              onAddWidget(item, defaultFormulaReport(t));
+                              return;
+                            }
                             if (item === 'markdown-card') {
                               onAddWidget<MarkdownWidget>(item, {
                                 content: `### ${t('Text Widget')}\n\n${t('Edit this widget to change the **markdown** content.')}`,
@@ -669,6 +677,14 @@ export function Overview({ dashboard }: OverviewProps) {
                               name: 'calendar-card' as const,
                               text: t('Calendar card'),
                             },
+                            ...(formulaMode && formulaReports
+                              ? [
+                                  {
+                                    name: 'formula-report' as const,
+                                    text: t('Formula report'),
+                                  },
+                                ]
+                              : []),
                             ...(formulaMode
                               ? [
                                   {
@@ -952,6 +968,16 @@ export function Overview({ dashboard }: OverviewProps) {
                             widgetId={item.i}
                             isEditing={isEditing}
                             meta={widget.meta}
+                            onMetaChange={newMeta =>
+                              onMetaChange(item, newMeta)
+                            }
+                          />
+                        ) : widget.type === 'formula-report' &&
+                          formulaMode &&
+                          formulaReports ? (
+                          <FormulaReportCard
+                            widget={widget}
+                            isEditing={isEditing}
                             onMetaChange={newMeta =>
                               onMetaChange(item, newMeta)
                             }

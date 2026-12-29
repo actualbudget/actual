@@ -146,6 +146,7 @@ function ServerFeatureToggle({
 }
 
 export function ExperimentalFeatures() {
+  const formulaMode = useFeatureFlag('formulaMode');
   const { t } = useTranslation();
 
   const showServerPrefs =
@@ -182,6 +183,13 @@ export function ExperimentalFeatures() {
       >
         <Trans>Excel formula mode (Formula cards & Rule formulas)</Trans>
       </FeatureToggle>
+      {formulaMode && (
+        <div style={{ paddingInlineStart: 24 }}>
+          <FeatureToggle flag="formulaReports">
+            <Trans>Formula reports</Trans>
+          </FeatureToggle>
+        </div>
+      )}
       <FeatureToggle
         flag="currency"
         feedbackLink="https://github.com/actualbudget/actual/issues/5191"

@@ -2,6 +2,7 @@ export type FeatureFlag =
   | 'goalTemplatesEnabled'
   | 'actionTemplating'
   | 'formulaMode'
+  | 'formulaReports'
   | 'currency'
   | 'balanceForecastReport'
   | 'customThemes'
