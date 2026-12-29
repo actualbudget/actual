@@ -4,13 +4,13 @@ import type {
   CategoryGroupEntity,
   FormulaReportGrouping as Grouping,
 } from '@actual-app/core/types/models';
-import { DetailedCellError } from 'hyperformula';
 import type { CellValue } from 'hyperformula';
 import type { TFunction } from 'i18next';
 
 import {
-  createFormulaEngine,
   createFormulaQueryContext,
+  createNamedFormulaEvaluator,
+  isHyperFormulaError,
 } from '#components/formula/formulaEngine';
 import {
   buildFilteredTransactionsQuery,
@@ -324,11 +324,10 @@ export function evaluatePreview(
   budget?: BudgetPreview,
 ): ReportDataset[] {
   const context = budget?.context ?? createFormulaQueryContext();
-  const engine = createFormulaEngine(context, language);
+  const evaluator = createNamedFormulaEvaluator(context, language);
   try {
-    engine.addSheet('Preview');
     for (const { expression, line } of assignments) {
-      if (!engine.validateFormula(expression)) {
+      if (!evaluator.validateFormula(expression)) {
         throw calculationError(
           line,
           t('Invalid formula on line {{line}}.', { line }),
@@ -340,7 +339,11 @@ export function evaluatePreview(
       assignments.map(item => item.expression).join('\n'),
       data,
     );
-    const expressions = expression.split('\n');
+    const bound = expression.split('\n');
+    const expressions = assignments.map(({ internalName }, index) => ({
+      name: internalName,
+      expression: bound[index],
+    }));
     if (invalid) throw new Error(t('Use an integer month offset.'));
     if (balances.size && grouping !== 'month') {
       throw new Error(t('BALANCE_OF requires grouping by month.'));
@@ -410,17 +413,9 @@ export function evaluatePreview(
         context.balanceOfPrefetch.set(alias, balance);
         inputs['balance:' + alias] = balance;
       }
-      const results: FormulaCell[] = [];
-      for (const [index, { internalName }] of assignments.entries()) {
-        engine.addNamedExpression(internalName, expressions[index]);
-        results.push(
-          numericCell(engine.getNamedExpressionValue(internalName), t),
-        );
-      }
-      // Query functions read mutable observation context outside the dependency graph.
-      for (let i = assignments.length - 1; i >= 0; i--) {
-        engine.removeNamedExpression(assignments[i].internalName);
-      }
+      const results = evaluator
+        .evaluate(expressions)
+        .map(value => numericCell(value, t));
       for (const [key, request] of context.budgetQueryRequests) {
         requests.set(key, request);
         const amount = context.budgetQueryPrefetch.get(key);
@@ -552,7 +547,7 @@ export function evaluatePreview(
       })),
     }));
   } finally {
-    engine.destroy();
+    evaluator.destroy();
   }
 }
 
@@ -561,9 +556,8 @@ function numericCell(value: CellValue | undefined, t: TFunction): FormulaCell {
     ? { value, error: null }
     : {
         value: null,
-        error:
-          value instanceof DetailedCellError
-            ? { code: value.type, message: value.value }
-            : { code: 'NON_NUMERIC', message: t('Expected a number') },
+        error: isHyperFormulaError(value)
+          ? { code: value.type, message: value.value }
+          : { code: 'NON_NUMERIC', message: t('Expected a number') },
       };
 }
