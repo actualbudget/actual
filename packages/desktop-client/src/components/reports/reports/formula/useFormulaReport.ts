@@ -31,6 +31,7 @@ import {
   loadPreviewData,
   previewBounds,
 } from './formulaPreview';
+import { plotLabel } from './formulaUnits';
 
 function readCalculations(
   source: string,
@@ -59,18 +60,18 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
   const { data: categories } = useCategories();
   const { assignments, error: parseError } = readCalculations(source, t);
   const expression = assignments.map(item => item.expression).join('\n');
-  const series = assignments.map(({ name }) => ({
-    id: name.toUpperCase(),
-    name,
-    ...(options[name.toUpperCase()] ?? {
+  const series = assignments.map(({ name }) => {
+    const id = name.toUpperCase();
+    const plot: PlotOptions = options[id] ?? {
       visible: true,
       chartTypes: {
         month: 'line',
         category: 'bar',
         categoryGroup: 'bar',
-      } satisfies PlotOptions['chartTypes'],
-    }),
-  }));
+      },
+    };
+    return { id, name, ...plot, ...plotLabel(plot.label, plot.unit) };
+  });
   const selected = Math.max(
     0,
     series.findIndex(item => item.id === shareId),
@@ -207,6 +208,7 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
     id: item.id,
     key: 'series' + item.id,
     name: choices[i],
+    unit: item.unit?.trim(),
     color: colors[i % colors.length],
     chartType: item.chartTypes[grouping],
     visible: item.visible,

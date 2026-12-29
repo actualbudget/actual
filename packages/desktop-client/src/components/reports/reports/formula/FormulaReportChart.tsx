@@ -64,6 +64,7 @@ export function FormulaReportChart({
           compact={compact}
           entrance={entrance}
           dataset={preview}
+          unit={plots[result.selected]?.unit}
           parents={parents}
           type={share}
           number={number}

@@ -68,7 +68,9 @@ Write one named calculation per line. You can use earlier names in later lines. 
 
 If spending rises from $200 to $250, the change is $50 and the bar shows 25%. A negative bar means spending fell. When the previous amount is zero, the percentage is undefined and the chart leaves a gap. A month still in progress can look unusually low compared with a full month.
 
-Under **Plot settings**, clear **Plot** to keep a calculation in the table and hide it from the chart. All visible series in a combined chart use the same vertical scale. Plotting amounts and percentages separately makes them easier to compare.
+Under **Plot settings**, enter a **Unit** for each calculation. Units only affect how values appear. For example, entering `%` displays `25` as `25%`. If your formula returns `0.25`, multiply it by 100 first. When you plot one calculation, its display name labels the vertical axis.
+
+Clear **Plot** to keep a calculation in the table and hide it from the chart. All visible series in a combined chart use the same vertical scale. Plotting amounts and percentages separately makes them easier to compare.
 
 ### Find the Average Purchase by Category
 

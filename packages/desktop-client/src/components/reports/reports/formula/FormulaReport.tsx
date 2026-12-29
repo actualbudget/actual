@@ -38,6 +38,7 @@ import type { FormulaChartType } from './FormulaGraph';
 import type { Grouping } from './formulaPreview';
 import { FormulaReportChart } from './FormulaReportChart';
 import { assignAxis } from './formulaScatter';
+import { formatValue } from './formulaUnits';
 import { useFormulaReport } from './useFormulaReport';
 
 export function FormulaReport() {
@@ -116,10 +117,10 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
     message,
   } = result;
   function update(patch: Partial<PlotOptions>, index: number) {
-    const { id, visible, label, chartTypes } = series[index];
+    const { id, visible, label, unit, chartTypes } = series[index];
     setOptions(previous => ({
       ...previous,
-      [id]: { visible, label, chartTypes, ...patch },
+      [id]: { visible, label, unit, chartTypes, ...patch },
     }));
   }
   const earliest =
@@ -176,9 +177,9 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
       ...config,
       view,
       plots: Object.fromEntries(
-        series.map(({ id, visible, label, chartTypes }) => [
+        series.map(({ id, visible, label, unit, chartTypes }) => [
           id,
-          { visible, label, chartTypes },
+          { visible, label, unit, chartTypes },
         ]),
       ),
     };
@@ -397,6 +398,9 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                       <th>
                         <Trans>Display name</Trans>
                       </th>
+                      <th>
+                        <Trans>Unit</Trans>
+                      </th>
                       {view === 'combined' && (
                         <th id="plot-type">
                           <Trans>Type</Trans>
@@ -406,7 +410,7 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                   </thead>
                   <tbody>
                     {plots.map((plot, i) => {
-                      const { name, label, chartTypes } = series[i];
+                      const { name, label, unit, chartTypes } = series[i];
                       return (
                         <tr key={plot.key}>
                           {view === 'scatter' ? (
@@ -457,6 +461,16 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                                 update({ label: event.target.value }, i)
                               }
                               style={{ width: '100%', minWidth: 100 }}
+                            />
+                          </td>
+                          <td>
+                            <Input
+                              aria-label={t('Unit for {{name}}', { name })}
+                              value={unit ?? ''}
+                              onChange={event =>
+                                update({ unit: event.target.value }, i)
+                              }
+                              style={{ width: 60 }}
                             />
                           </td>
                           {view === 'combined' && (
@@ -576,7 +590,7 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                             {result
                               ? result.error
                                 ? result.error.message
-                                : number.format(result.value)
+                                : formatValue(number, result.value, plot.unit)
                               : '—'}
                           </FinancialText>
                         );

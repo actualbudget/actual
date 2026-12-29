@@ -10,12 +10,14 @@ import { renderCustomLabel } from '#components/reports/graphs/renderCustomLabel'
 
 import type { ReportDataset } from './formulaPreview';
 import { formulaShares } from './formulaShares';
+import { formatValue } from './formulaUnits';
 import type { FormulaChartEntrance } from './useFormulaChartEntrance';
 
 export type ShareType = 'pie' | 'donut' | 'treemap';
 
 export function FormulaShareGraph({
   compact,
+  unit,
   entrance,
   dataset,
   parents,
@@ -26,6 +28,7 @@ export function FormulaShareGraph({
   parents: Map<string, { id: string; name: string }>;
   type: ShareType;
   compact: boolean;
+  unit?: string;
   entrance: FormulaChartEntrance;
   number: Intl.NumberFormat;
 }) {
@@ -66,7 +69,12 @@ export function FormulaShareGraph({
     maximumFractionDigits: 2,
   });
   function detail(value: number) {
-    return number.format(value) + ' (' + percent.format(value / total) + ')';
+    return (
+      formatValue(number, value, unit) +
+      ' (' +
+      percent.format(value / total) +
+      ')'
+    );
   }
   const slices = items.map(({ name, parent, value, groupIndex }, i) => ({
     name: parent ? parent.name + ' → ' + name : name,

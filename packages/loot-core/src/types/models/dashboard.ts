@@ -506,6 +506,7 @@ export type FormulaWidget = AbstractWidget<
 
 export type FormulaReportGrouping = 'month' | 'category' | 'categoryGroup';
 export type FormulaReportPlot = {
+  unit?: string;
   label?: string;
   visible: boolean;
   chartTypes: Record<FormulaReportGrouping, 'line' | 'points' | 'area' | 'bar'>;

@@ -17,9 +17,15 @@ import { FinancialText } from '#components/FinancialText';
 import { FormulaLegend } from './FormulaLegend';
 import type { ReportDataset } from './formulaPreview';
 import { scatterPoints } from './formulaScatter';
+import { formatValue } from './formulaUnits';
 import type { FormulaChartEntrance } from './useFormulaChartEntrance';
 
-type Axis = { color: string; name: string; dataset?: ReportDataset };
+type Axis = {
+  unit?: string;
+  color: string;
+  name: string;
+  dataset?: ReportDataset;
+};
 
 export function FormulaScatterGraph({
   compact,
@@ -96,7 +102,7 @@ export function FormulaScatterGraph({
                 name={x.name}
                 domain={domain}
                 stroke={theme.pageText}
-                tickFormatter={number.format}
+                tickFormatter={value => formatValue(number, value, x.unit)}
                 label={{
                   value: x.name,
                   position: 'bottom',
@@ -110,7 +116,7 @@ export function FormulaScatterGraph({
                 domain={domain}
                 stroke={theme.pageText}
                 width="auto"
-                tickFormatter={number.format}
+                tickFormatter={value => formatValue(number, value, y.unit)}
                 label={{
                   value: y.name,
                   angle: -90,
@@ -150,11 +156,15 @@ export function FormulaScatterGraph({
                       <strong>{labels.join(', ')}</strong>
                       <div>
                         {x.name}{' '}
-                        <FinancialText>{number.format(point.x)}</FinancialText>
+                        <FinancialText>
+                          {formatValue(number, point.x, x.unit)}
+                        </FinancialText>
                       </div>
                       <div>
                         {y.name}{' '}
-                        <FinancialText>{number.format(point.y)}</FinancialText>
+                        <FinancialText>
+                          {formatValue(number, point.y, y.unit)}
+                        </FinancialText>
                       </div>
                     </div>
                   );

@@ -14,11 +14,13 @@ import {
 
 import { FormulaLegend } from './FormulaLegend';
 import type { ReportDataset } from './formulaPreview';
+import { formatValue, sharedUnit } from './formulaUnits';
 import type { FormulaChartEntrance } from './useFormulaChartEntrance';
 
 export type FormulaChartType = 'line' | 'points' | 'area' | 'bar';
 
 type Plot = {
+  unit?: string;
   key: string;
   name: string;
   visible: boolean;
@@ -59,13 +61,20 @@ export function FormulaGraph({
   );
   if (!dataset) return null;
 
+  const unit = sharedUnit(visible);
+  const title = visible.length === 1 ? visible[0].name : undefined;
+  const legend = visible.map(plot =>
+    plot.unit && !unit
+      ? { ...plot, name: plot.name + ' (' + plot.unit + ')' }
+      : plot,
+  );
   const layers = { bar: 0, area: 1, line: 2, points: 3 };
   const ordered = visible
     .slice()
     .sort((a, b) => layers[a.chartType] - layers[b.chartType]);
   return (
     <>
-      <FormulaLegend plots={visible} />
+      {!title && <FormulaLegend plots={legend} />}
       <div
         ref={entrance.observe}
         style={{
@@ -80,14 +89,25 @@ export function FormulaGraph({
             <ComposedChart
               stackOffset="sign"
               data={points}
-              margin={{ top: 10, right: 24 }}
+              margin={{ top: 10, right: 24, left: title ? 24 : 0 }}
             >
               <CartesianGrid vertical={false} stroke={theme.tableBorder} />
               <XAxis dataKey="label" stroke={theme.pageText} minTickGap={20} />
               <YAxis
                 width="auto"
                 stroke={theme.pageText}
-                tickFormatter={number.format}
+                tickFormatter={value => formatValue(number, value, unit)}
+                label={
+                  title
+                    ? {
+                        value: title,
+                        angle: -90,
+                        position: 'left',
+                        fill: theme.pageText,
+                        style: { textAnchor: 'middle' },
+                      }
+                    : undefined
+                }
               />
               <Tooltip
                 isAnimationActive={false}
@@ -97,7 +117,13 @@ export function FormulaGraph({
                   color: theme.menuItemText,
                 }}
                 itemStyle={{ color: theme.menuItemText }}
-                formatter={value => number.format(Number(value))}
+                formatter={(value, _name, item) =>
+                  formatValue(
+                    number,
+                    Number(value),
+                    visible.find(plot => plot.key === item.dataKey)?.unit,
+                  )
+                }
               />
               {negative && <ReferenceLine y={0} stroke={theme.pageTextLight} />}
               {ordered.map(({ key, name, color, chartType }) => {
