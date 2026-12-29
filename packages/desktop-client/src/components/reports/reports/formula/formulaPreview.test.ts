@@ -10,7 +10,13 @@ import { clearServer, initServer } from '#mocks/connection';
 import { defaultFormulaReport } from './defaultFormulaReport';
 import { earlierCalculations, parseAssignments } from './formulaAssignments';
 import { loadBalanceHistory } from './formulaBalances';
-import { formulaExamples } from './formulaExamples.fixtures';
+import {
+  balanceChange,
+  cashFlow,
+  monthlyBudget,
+  purchases,
+  savingsRate,
+} from './formulaExamples.fixtures';
 import {
   balanceRequest,
   categoryRows,
@@ -138,8 +144,8 @@ it('keeps errors out of numeric data and preserves group identity', () => {
   });
 });
 
-it.each(formulaExamples(i18n.t))(
-  'loads $label with its own queries and grouping',
+it.each([cashFlow, savingsRate, purchases])(
+  'loads $source with its own queries and grouping',
   async example => {
     const aggregates: PreviewData = new Map(
       Object.keys(example.queries).map(name => [name, new Map()]),
@@ -482,13 +488,7 @@ Actual ${budget('spent').replace('"spent"', 'IF(Planned>0,"spent","goal")')}`;
     expect(budgetMonth).toHaveBeenCalledTimes(1);
   });
   it('mixes signed activity and the budget for that category month by month', async () => {
-    const example = formulaExamples(i18n.t, undefined, undefined, {
-      id: 'food',
-      name: 'Food',
-    }).find(item => item.source.includes('BUDGET_QUERY'));
-    if (!example) {
-      throw new Error('Missing monthly budget example');
-    }
+    const example = monthlyBudget;
     const groups = ['2026-01', '2026-02', '2026-03'].map(key => ({
       key,
       label: key,
@@ -522,13 +522,7 @@ Actual ${budget('spent').replace('"spent"', 'IF(Planned>0,"spent","goal")')}`;
     expect(budgetMonth).toHaveBeenCalledTimes(3);
   });
   it('plots monthly budget and spending separately with positive expenses', async () => {
-    const example = formulaExamples(i18n.t, undefined, undefined, {
-      id: 'food',
-      name: 'Food',
-    }).find(item => item.source.includes('BUDGET_QUERY'));
-    if (!example) {
-      throw new Error('Missing monthly budget example');
-    }
+    const example = monthlyBudget;
     const groups = ['2026-01', '2026-02', '2026-03'].map(key => ({
       key,
       label: key,
@@ -718,12 +712,7 @@ Net = (
 });
 
 describe('Report example calculations', () => {
-  const examples = formulaExamples(i18n.t, { id: 's', name: 'Savings' }, [
-    { id: 's', name: 'Savings' },
-  ]);
-  async function run(label: string) {
-    const example = examples.find(item => item.label === label);
-    if (!example) throw new Error(label);
+  async function run(example: typeof cashFlow) {
     const aggregates: PreviewData = new Map([
       ...data,
       ['inflows', data.get('income') ?? new Map()],
@@ -744,27 +733,26 @@ describe('Report example calculations', () => {
   }
 
   it('plots net flow with the correct spending sign', async () => {
-    const reports = await run('Monthly cash flow');
+    const reports = await run(cashFlow);
     expect(reports.map(report => report.rows[0].result.value)).toEqual([
       25000, 20000, 5000,
     ]);
   });
   it('keeps an undefined savings rate separate from zero savings', async () => {
-    const reports = await run('Spending vs income');
+    const reports = await run(savingsRate);
     expect(reports.map(report => report.rows[0].result.value)).toEqual([
       25000, 20000, 5000, 20,
     ]);
     expect(reports[3].rows[1].result.error?.message).toBe('#N/A');
   });
   it('compares transaction counts, totals and average payments', async () => {
-    const reports = await run('Where the money goes');
+    const reports = await run(purchases);
     expect(reports.map(report => report.rows[0].result.value)).toEqual([
       20000, 4, 5000,
     ]);
   });
   it('computes change from both unplotted balances', async () => {
-    const example = examples.find(item => item.plots?.Change === 'points');
-    if (!example) throw new Error('Missing balance example');
+    const example = balanceChange;
     const reports = await evaluateBudgetPreview(
       parseAssignments(example.source, i18n.t),
       new Map(),

@@ -83,7 +83,7 @@ describe('dashboard-update', () => {
     );
   }
 
-  it('imports a formula report and edits a copy independently', async () => {
+  async function importFormulaReport(plots: Record<string, object>) {
     const filePath = join(
       mkdtempSync(join(tmpdir(), 'actual-formula-')),
       'dashboard.json',
@@ -95,16 +95,8 @@ describe('dashboard-update', () => {
       timeFrame: { mode: 'static', start: '2026-01', end: '2026-05' },
       grouping: 'month',
       view: 'combined',
-      plots: {},
+      plots,
     };
-    const handlers = dashboardApp.handlers;
-    for (const id of ['first', 'second']) {
-      await db.insertWithSchema('dashboard_pages', {
-        id,
-        name: id,
-        sort_order: 1,
-      });
-    }
     await fs.writeFile(
       filePath,
       JSON.stringify({
@@ -116,11 +108,38 @@ describe('dashboard-update', () => {
     );
     try {
       await runMutator(() =>
-        handlers['dashboard-import']({ filePath, dashboardPageId: 'first' }),
+        dashboardApp.handlers['dashboard-import']({
+          filePath,
+          dashboardPageId: 'first',
+        }),
       );
     } finally {
       await fs.removeFile(filePath);
     }
+    return meta;
+  }
+
+  it('rejects imported formula plots without chart types', async () => {
+    await expect(
+      importFormulaReport({ AMOUNT: { visible: true } }),
+    ).rejects.toThrow('Invalid formula report configuration');
+  });
+
+  it('imports a formula report and edits a copy independently', async () => {
+    const handlers = dashboardApp.handlers;
+    for (const id of ['first', 'second']) {
+      await db.insertWithSchema('dashboard_pages', {
+        id,
+        name: id,
+        sort_order: 1,
+      });
+    }
+    const meta = await importFormulaReport({
+      AMOUNT: {
+        visible: true,
+        chartTypes: { month: 'line', category: 'bar', categoryGroup: 'bar' },
+      },
+    });
     const [original] = await handlers['dashboard-get-widgets']({
       pageId: 'first',
     });

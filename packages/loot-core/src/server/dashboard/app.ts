@@ -21,6 +21,7 @@ import type {
   ExportImportCustomReportWidget,
   ExportImportDashboard,
   ExportImportDashboardWidget,
+  FormulaReportPlot,
   FormulaReportWidget,
 } from '#types/models';
 import type { EverythingButIdOptional, WithOptional } from '#types/util';
@@ -35,6 +36,20 @@ function isExportedFormulaReport(
   widget: ExportImportDashboardWidget,
 ): widget is Omit<FormulaReportWidget, 'tombstone'> {
   return widget.type === 'formula-report';
+}
+
+function isValidFormulaPlot(plot: FormulaReportPlot) {
+  return (
+    typeof plot?.visible === 'boolean' &&
+    (plot.label === undefined || typeof plot.label === 'string') &&
+    (plot.unit === undefined || typeof plot.unit === 'string') &&
+    (plot.showPoints === undefined || typeof plot.showPoints === 'boolean') &&
+    [
+      plot.chartTypes?.month,
+      plot.chartTypes?.category,
+      plot.chartTypes?.categoryGroup,
+    ].every(type => ['line', 'points', 'area', 'bar'].includes(type))
+  );
 }
 
 export function isWidgetType(
@@ -120,6 +135,8 @@ const exportModel = {
           typeof meta.queries !== 'object' ||
           !meta.plots ||
           typeof meta.plots !== 'object' ||
+          Array.isArray(meta.plots) ||
+          !Object.values(meta.plots).every(isValidFormulaPlot) ||
           !meta.timeFrame?.start ||
           !meta.timeFrame.end ||
           !['month', 'category', 'categoryGroup'].includes(meta.grouping) ||

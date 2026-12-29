@@ -31,7 +31,6 @@ import {
   loadPreviewData,
   previewBounds,
 } from './formulaPreview';
-import { plotLabel } from './formulaUnits';
 
 function readCalculations(
   source: string,
@@ -62,15 +61,17 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
   const expression = assignments.map(item => item.expression).join('\n');
   const series = assignments.map(({ name }) => {
     const id = name.toUpperCase();
-    const plot: PlotOptions = options[id] ?? {
-      visible: true,
+    const saved = options[id];
+    const plot: PlotOptions = {
+      ...saved,
+      visible: saved?.visible ?? true,
       chartTypes: {
-        month: 'line',
-        category: 'bar',
-        categoryGroup: 'bar',
+        month: saved?.chartTypes?.month ?? 'line',
+        category: saved?.chartTypes?.category ?? 'bar',
+        categoryGroup: saved?.chartTypes?.categoryGroup ?? 'bar',
       },
     };
-    return { id, name, ...plot, ...plotLabel(plot.label, plot.unit) };
+    return { id, name, ...plot };
   });
   const selected = Math.max(
     0,
@@ -209,6 +210,7 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
     key: 'series' + item.id,
     name: choices[i],
     unit: item.unit?.trim(),
+    showPoints: item.showPoints,
     color: colors[i % colors.length],
     chartType: item.chartTypes[grouping],
     visible: item.visible,
@@ -244,7 +246,6 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
     canStack,
     parents,
     number,
-    valid,
     isFetching,
     budgetFormula,
     message,

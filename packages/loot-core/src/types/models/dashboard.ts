@@ -506,6 +506,7 @@ export type FormulaWidget = AbstractWidget<
 
 export type FormulaReportGrouping = 'month' | 'category' | 'categoryGroup';
 export type FormulaReportPlot = {
+  showPoints?: boolean;
   unit?: string;
   label?: string;
   visible: boolean;
@@ -524,6 +525,10 @@ export type FormulaReportWidget = AbstractWidget<
     shareId?: string;
     axes?: { x?: string; y?: string };
     guide?: boolean;
+    showGrid?: boolean;
+    showLegend?: boolean;
+    showPercentages?: boolean;
+    showCategoryLabels?: boolean;
     stack?: boolean;
   }
 >;

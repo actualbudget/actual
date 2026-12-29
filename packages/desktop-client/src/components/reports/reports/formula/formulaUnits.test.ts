@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { formatValue, plotLabel, sharedUnit } from './formulaUnits';
+import { formatValue, sharedUnit } from './formulaUnits';
 
 it('adds a unit without rescaling or changing the report precision', () => {
   const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
@@ -13,10 +13,4 @@ it('only labels a shared scale when every plotted unit agrees', () => {
   expect(sharedUnit([{ unit: '%' }, { unit: '%' }])).toBe('%');
   expect(sharedUnit([{ unit: '%' }, {}])).toBeUndefined();
   expect(sharedUnit([{ unit: '%' }, { unit: 'USD' }])).toBeUndefined();
-});
-it('recognizes the earlier percentage label without duplicating the unit', () => {
-  expect(plotLabel('Spending change (%)')).toEqual({
-    label: 'Spending change',
-    unit: '%',
-  });
 });

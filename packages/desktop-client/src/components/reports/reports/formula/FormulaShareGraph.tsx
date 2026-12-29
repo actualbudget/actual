@@ -4,21 +4,23 @@ import { theme } from '@actual-app/components/theme';
 import { Pie, PieChart, ResponsiveContainer, Tooltip, Treemap } from 'recharts';
 import type { PieLabelRenderProps, TreemapNode } from 'recharts';
 
-import { FinancialText } from '#components/FinancialText';
-import { getColorScale } from '#components/reports/chart-theme';
+import {
+  getColorScale,
+  useRechartsAnimation,
+} from '#components/reports/chart-theme';
 import { renderCustomLabel } from '#components/reports/graphs/renderCustomLabel';
 
 import type { ReportDataset } from './formulaPreview';
 import { formulaShares } from './formulaShares';
 import { formatValue } from './formulaUnits';
-import type { FormulaChartEntrance } from './useFormulaChartEntrance';
 
 export type ShareType = 'pie' | 'donut' | 'treemap';
 
 export function FormulaShareGraph({
+  showPercentages,
+  showCategoryLabels,
   compact,
   unit,
-  entrance,
   dataset,
   parents,
   type,
@@ -27,11 +29,13 @@ export function FormulaShareGraph({
   dataset: ReportDataset;
   parents: Map<string, { id: string; name: string }>;
   type: ShareType;
+  showPercentages: boolean;
+  showCategoryLabels: boolean;
   compact: boolean;
   unit?: string;
-  entrance: FormulaChartEntrance;
   number: Intl.NumberFormat;
 }) {
+  const animation = useRechartsAnimation();
   const shares = formulaShares(dataset.rows, parents);
   if (shares === 'error') {
     return (
@@ -79,7 +83,7 @@ export function FormulaShareGraph({
   const slices = items.map(({ name, parent, value, groupIndex }, i) => ({
     name: parent ? parent.name + ' → ' + name : name,
     category: name,
-    percentage: percent.format(value / total),
+    percentage: showPercentages ? percent.format(value / total) : undefined,
     parentName: parent?.name,
     value,
     fill: colors[(type === 'treemap' ? groupIndex : i) % colors.length],
@@ -132,58 +136,57 @@ export function FormulaShareGraph({
         </div>
       )}
       <div
-        ref={entrance.observe}
         style={{
           height: compact ? undefined : 260,
           flex: compact ? 1 : undefined,
           minHeight: 170,
         }}
       >
-        {entrance.ready && (
-          <ResponsiveContainer width="100%" height="100%">
-            {type === 'treemap' ? (
-              <Treemap
-                data={tree}
+        <ResponsiveContainer width="100%" height="100%">
+          {type === 'treemap' ? (
+            <Treemap
+              data={tree}
+              dataKey="value"
+              nodeGap={3}
+              nodeInset={2}
+              content={tile}
+              {...animation}
+              isUpdateAnimationActive={false}
+            >
+              {tooltip}
+            </Treemap>
+          ) : (
+            <PieChart>
+              <Pie
+                data={slices}
                 dataKey="value"
-                nodeGap={3}
-                nodeInset={2}
-                content={tile}
-                {...entrance.animation}
-                isUpdateAnimationActive={false}
-              >
-                {tooltip}
-              </Treemap>
-            ) : (
-              <PieChart>
-                <Pie
-                  data={slices}
-                  dataKey="value"
-                  nameKey="name"
-                  innerRadius={type === 'donut' ? '40%' : 0}
-                  outerRadius="78%"
-                  stroke={theme.tableBackground}
-                  labelLine={false}
-                  label={(props: PieLabelRenderProps) => {
-                    const index = props.index;
-                    const position = positions.get(index);
-                    const slice = slices[index];
-                    if (!position || !slice) return null;
-                    const { cx, cy, outerRadius } = props;
-                    const { side, x, y, offset } = position;
-                    const radius = props.innerRadius
-                      ? (props.innerRadius + outerRadius) / 2
-                      : outerRadius * 0.7;
-                    const fraction = slice.value / total;
-                    const elbow = cx + side * (outerRadius + 14);
-                    const length = Math.floor((cx - outerRadius - 24) / 7);
-                    const title = slice.category;
-                    const label =
-                      title.length > length
-                        ? title.slice(0, length - 1) + '…'
-                        : title;
-                    return (
-                      <g pointerEvents="none">
-                        {renderCustomLabel(
+                nameKey="name"
+                innerRadius={type === 'donut' ? '40%' : 0}
+                outerRadius="78%"
+                stroke={theme.tableBackground}
+                labelLine={false}
+                label={(props: PieLabelRenderProps) => {
+                  const index = props.index;
+                  const position = positions.get(index);
+                  const slice = slices[index];
+                  if (!position || !slice) return null;
+                  const { cx, cy, outerRadius } = props;
+                  const { side, x, y, offset } = position;
+                  const radius = props.innerRadius
+                    ? (props.innerRadius + outerRadius) / 2
+                    : outerRadius * 0.7;
+                  const fraction = slice.value / total;
+                  const elbow = cx + side * (outerRadius + 14);
+                  const length = Math.floor((cx - outerRadius - 24) / 7);
+                  const title = slice.category;
+                  const label =
+                    title.length > length
+                      ? title.slice(0, length - 1) + '…'
+                      : title;
+                  return (
+                    <g pointerEvents="none">
+                      {showPercentages &&
+                        renderCustomLabel(
                           cx + x * radius,
                           cy + y * radius,
                           'middle',
@@ -193,56 +196,34 @@ export function FormulaShareGraph({
                           0.05,
                           theme.reportsInnerLabel,
                         )}
-                        {length >= 4 && (
-                          <>
-                            <path
-                              d={`M${cx + x * outerRadius},${cy + y * outerRadius} L${elbow},${cy + offset} h${side * 5}`}
-                              fill="none"
-                              stroke={theme.pageTextLight}
-                            />
-                            <text
-                              x={elbow + side * 9}
-                              y={cy + offset}
-                              textAnchor={side === 1 ? 'start' : 'end'}
-                              dominantBaseline="middle"
-                              fill={theme.pageText}
-                              fontSize={12}
-                            >
-                              {label}
-                            </text>
-                          </>
-                        )}
-                      </g>
-                    );
-                  }}
-                  {...entrance.animation}
-                />
-                {tooltip}
-              </PieChart>
-            )}
-          </ResponsiveContainer>
-        )}
-      </div>
-      <div style={{ maxHeight: 105, overflowY: 'auto' }}>
-        {slices.map(({ name, value, fill }, i) => (
-          <div
-            key={i}
-            style={{
-              display: 'flex',
-              gap: 6,
-              alignItems: 'center',
-              paddingBlock: 3,
-            }}
-          >
-            <span
-              style={{ background: fill, width: 10, height: 10, flexShrink: 0 }}
-            />
-            {name}
-            <FinancialText style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}>
-              {detail(value)}
-            </FinancialText>
-          </div>
-        ))}
+                      {showCategoryLabels && length >= 4 && (
+                        <>
+                          <path
+                            d={`M${cx + x * outerRadius},${cy + y * outerRadius} L${elbow},${cy + offset} h${side * 5}`}
+                            fill="none"
+                            stroke={theme.pageTextLight}
+                          />
+                          <text
+                            x={elbow + side * 9}
+                            y={cy + offset}
+                            textAnchor={side === 1 ? 'start' : 'end'}
+                            dominantBaseline="middle"
+                            fill={theme.pageText}
+                            fontSize={12}
+                          >
+                            {label}
+                          </text>
+                        </>
+                      )}
+                    </g>
+                  );
+                }}
+                {...animation}
+              />
+              {tooltip}
+            </PieChart>
+          )}
+        </ResponsiveContainer>
       </div>
     </div>
   );

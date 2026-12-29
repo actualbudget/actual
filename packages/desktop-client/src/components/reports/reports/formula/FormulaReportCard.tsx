@@ -49,12 +49,5 @@ function CardChart({ widget }: { widget: FormulaReportWidget }) {
     return <div role="alert">{result.issue?.message ?? result.message}</div>;
   }
   if (result.report.isPending) return <LoadingIndicator />;
-  return (
-    <FormulaReportChart
-      result={result}
-      config={widget.meta}
-      widgetId={widget.id}
-      compact
-    />
-  );
+  return <FormulaReportChart result={result} config={widget.meta} compact />;
 }

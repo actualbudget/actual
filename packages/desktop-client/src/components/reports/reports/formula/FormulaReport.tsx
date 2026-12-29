@@ -4,6 +4,7 @@ import { Navigate, useParams } from 'react-router';
 
 import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
+import { SvgCheveronRight } from '@actual-app/components/icons/v1';
 import { Input } from '@actual-app/components/input';
 import { Select } from '@actual-app/components/select';
 import { theme } from '@actual-app/components/theme';
@@ -37,7 +38,7 @@ import type { ChartView } from './FormulaChartPicker';
 import type { FormulaChartType } from './FormulaGraph';
 import type { Grouping } from './formulaPreview';
 import { FormulaReportChart } from './FormulaReportChart';
-import { assignAxis } from './formulaScatter';
+import { assignAxis, hasValidAxes } from './formulaScatter';
 import { formatValue } from './formulaUnits';
 import { useFormulaReport } from './useFormulaReport';
 
@@ -67,8 +68,15 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
   const [axes, setAxes] = useState<{ x?: string; y?: string }>(
     loaded.axes ?? {},
   );
-  const [guide, setGuide] = useState(loaded.guide ?? false);
-  const [stack, setStack] = useState(loaded.stack ?? false);
+  const [expanded, setExpanded] = useState<string>();
+  const [settings, setSettings] = useState({
+    guide: loaded.guide ?? false,
+    stack: loaded.stack ?? false,
+    showGrid: loaded.showGrid ?? true,
+    showLegend: loaded.showLegend ?? true,
+    showPercentages: loaded.showPercentages ?? true,
+    showCategoryLabels: loaded.showCategoryLabels ?? true,
+  });
   const [grouping, setGrouping] = useState<Grouping>(loaded.grouping);
   const [firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
   const [timeFrame, setRange] = useState<TimeFrame>(loaded.timeFrame);
@@ -88,8 +96,7 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
     timeFrame,
     view: requestedView,
     axes,
-    stack,
-    guide,
+    ...settings,
     shareId,
     plots: options,
   };
@@ -111,16 +118,15 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
     plots,
     canStack,
     number,
-    valid,
     isFetching,
     budgetFormula,
     message,
   } = result;
   function update(patch: Partial<PlotOptions>, index: number) {
-    const { id, visible, label, unit, chartTypes } = series[index];
+    const { id, visible, label, unit, showPoints, chartTypes } = series[index];
     setOptions(previous => ({
       ...previous,
-      [id]: { visible, label, unit, chartTypes, ...patch },
+      [id]: { visible, label, unit, showPoints, chartTypes, ...patch },
     }));
   }
   const earliest =
@@ -155,7 +161,6 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
           .join(' → '),
       ]),
   );
-  const multipleCategories = grouping !== 'month' && series.length > 1;
   const labelStyle = { display: 'flex', alignItems: 'center', gap: 8 };
   const noteStyle = {
     padding: '12px 14px',
@@ -172,14 +177,45 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
     whiteSpace: 'nowrap' as const,
   };
 
+  function graphSetting(key: keyof typeof settings, label: string) {
+    return (
+      <label style={labelStyle}>
+        <input
+          type="checkbox"
+          checked={settings[key]}
+          onChange={() =>
+            setSettings(previous => ({ ...previous, [key]: !previous[key] }))
+          }
+        />
+        {label}
+      </label>
+    );
+  }
+
+  function unitField(index: number) {
+    const { id, name, unit } = series[index];
+    return (
+      <label htmlFor={'unit-' + id} style={labelStyle}>
+        <Trans>Unit</Trans>
+        <Input
+          id={'unit-' + id}
+          aria-label={t('Unit for {{name}}', { name })}
+          value={unit ?? ''}
+          onChange={event => update({ unit: event.target.value }, index)}
+          style={{ width: 60 }}
+        />
+      </label>
+    );
+  }
+
   function save() {
     const meta = {
       ...config,
       view,
       plots: Object.fromEntries(
-        series.map(({ id, visible, label, unit, chartTypes }) => [
+        series.map(({ id, visible, label, unit, showPoints, chartTypes }) => [
           id,
-          { visible, label, unit, chartTypes },
+          { visible, label, unit, showPoints, chartTypes },
         ]),
       ),
     };
@@ -256,7 +292,11 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
         <Button
           variant="primary"
           isDisabled={
-            mutation.isPending || draft !== source || !valid || Boolean(issue)
+            mutation.isPending ||
+            draft !== source ||
+            Boolean(message) ||
+            Boolean(issue) ||
+            (view === 'scatter' && !hasValidAxes(axes, series))
           }
           onPress={save}
         >
@@ -328,41 +368,44 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                 setView(next);
               }}
             />
-            {view === 'scatter' ? (
-              <label style={labelStyle}>
-                <input
-                  type="checkbox"
-                  checked={guide}
-                  onChange={() => setGuide(!guide)}
+            {share && series.length > 1 && (
+              <label style={labelStyle} htmlFor="share-series">
+                <Trans>Show series</Trans>
+                <Select<string>
+                  id="share-series"
+                  value={series[selected].id}
+                  options={series.map((item, i) => [item.id, choices[i]])}
+                  onChange={setSelected}
                 />
-                <Trans>Show y = x</Trans>
-              </label>
-            ) : share ? (
-              multipleCategories ? (
-                <label style={labelStyle} htmlFor="share-series">
-                  <Trans>Show series</Trans>
-                  <Select<string>
-                    id="share-series"
-                    value={series[selected].id}
-                    options={series.map((item, i) => [item.id, choices[i]])}
-                    onChange={setSelected}
-                  />
-                </label>
-              ) : (
-                choices[selected]
-              )
-            ) : null}
-            {view === 'combined' && canStack && (
-              <label style={labelStyle}>
-                <input
-                  type="checkbox"
-                  checked={stack}
-                  onChange={() => setStack(!stack)}
-                />
-                <Trans>Stack bars</Trans>
               </label>
             )}
           </div>
+          <details style={{ flexShrink: 0 }}>
+            <summary style={{ cursor: 'pointer' }}>
+              <Trans>Graph settings</Trans>
+            </summary>
+            <div
+              style={{
+                ...labelStyle,
+                gap: 16,
+                flexWrap: 'wrap',
+                padding: '8px 0 0 12px',
+              }}
+            >
+              {!share && graphSetting('showGrid', t('Show gridlines'))}
+              {!share &&
+                (view === 'scatter' ||
+                  plots.filter(plot => plot.visible).length > 1) &&
+                graphSetting('showLegend', t('Show legend'))}
+              {view === 'scatter' && graphSetting('guide', t('Show y = x'))}
+              {view === 'combined' &&
+                canStack &&
+                graphSetting('stack', t('Stack bars'))}
+              {share && graphSetting('showPercentages', t('Show percentages'))}
+              {(share === 'pie' || share === 'donut') &&
+                graphSetting('showCategoryLabels', t('Show category labels'))}
+            </div>
+          </details>
           {!share && plots.length > 0 && (
             <details open style={{ flexShrink: 0 }}>
               <summary style={{ cursor: 'pointer', paddingBottom: 6 }}>
@@ -398,9 +441,6 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                       <th>
                         <Trans>Display name</Trans>
                       </th>
-                      <th>
-                        <Trans>Unit</Trans>
-                      </th>
                       {view === 'combined' && (
                         <th id="plot-type">
                           <Trans>Type</Trans>
@@ -408,11 +448,13 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                       )}
                     </tr>
                   </thead>
-                  <tbody>
-                    {plots.map((plot, i) => {
-                      const { name, label, unit, chartTypes } = series[i];
-                      return (
-                        <tr key={plot.key}>
+                  {plots.map((plot, i) => {
+                    const { name, label, unit, showPoints, chartTypes } =
+                      series[i];
+                    const open = expanded === plot.id;
+                    return (
+                      <tbody key={plot.id}>
+                        <tr>
                           {view === 'scatter' ? (
                             (['x', 'y'] as const).map(axis => (
                               <td key={axis}>
@@ -444,11 +486,37 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                               />
                             </td>
                           )}
-                          <td
-                            id={plot.key}
-                            style={{ overflowWrap: 'anywhere' }}
-                          >
-                            {name}
+                          <td id={plot.key}>
+                            <Button
+                              variant="bare"
+                              aria-expanded={open}
+                              aria-label={t('Settings for {{name}}', {
+                                name,
+                              })}
+                              onPress={() =>
+                                setExpanded(open ? undefined : plot.id)
+                              }
+                              style={{
+                                gap: 4,
+                                paddingInline: 2,
+                                overflowWrap: 'anywhere',
+                                whiteSpace: 'normal',
+                                textAlign: 'left',
+                              }}
+                            >
+                              <SvgCheveronRight
+                                width={14}
+                                height={14}
+                                style={{
+                                  flexShrink: 0,
+                                  transform: open ? 'rotate(90deg)' : undefined,
+                                }}
+                              />
+                              <span>
+                                {name}
+                                {unit && ' (' + unit + ')'}
+                              </span>
+                            </Button>
                           </td>
                           <td>
                             <Input
@@ -460,17 +528,7 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                               onChange={event =>
                                 update({ label: event.target.value }, i)
                               }
-                              style={{ width: '100%', minWidth: 100 }}
-                            />
-                          </td>
-                          <td>
-                            <Input
-                              aria-label={t('Unit for {{name}}', { name })}
-                              value={unit ?? ''}
-                              onChange={event =>
-                                update({ unit: event.target.value }, i)
-                              }
-                              style={{ width: 60 }}
+                              style={{ width: '100%', minWidth: 90 }}
                             />
                           </td>
                           {view === 'combined' && (
@@ -499,20 +557,55 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                             </td>
                           )}
                         </tr>
-                      );
-                    })}
-                  </tbody>
+                        {open && (
+                          <tr>
+                            <td
+                              aria-hidden="true"
+                              colSpan={view === 'scatter' ? 2 : 1}
+                            />
+                            <td colSpan={view === 'combined' ? 3 : 2}>
+                              <div
+                                style={{
+                                  ...labelStyle,
+                                  flexWrap: 'wrap',
+                                  gap: 16,
+                                  padding: '0 0 6px 20px',
+                                }}
+                              >
+                                {unitField(i)}
+                                {view === 'combined' &&
+                                  (plot.chartType === 'line' ||
+                                    plot.chartType === 'area') && (
+                                    <label style={labelStyle}>
+                                      <input
+                                        type="checkbox"
+                                        checked={showPoints ?? true}
+                                        onChange={event =>
+                                          update(
+                                            {
+                                              showPoints: event.target.checked,
+                                            },
+                                            i,
+                                          )
+                                        }
+                                      />
+                                      <Trans>Show data points</Trans>
+                                    </label>
+                                  )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    );
+                  })}
                 </table>
               </div>
             </details>
           )}
           {(isFetching || report.isFetching) && <Trans>Loading…</Trans>}
           <div style={{ overflow: 'auto', background: theme.tableBackground }}>
-            <FormulaReportChart
-              result={result}
-              config={config}
-              widgetId={widget.id}
-            />
+            <FormulaReportChart result={result} config={config} />
             {preview && (
               <table
                 style={{
@@ -534,6 +627,7 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
                         key={column.id}
                         style={{
                           ...cell,
+                          overflowWrap: 'anywhere',
                           whiteSpace: 'normal',
                           textAlign:
                             column.source === 'group' ? 'left' : 'right',

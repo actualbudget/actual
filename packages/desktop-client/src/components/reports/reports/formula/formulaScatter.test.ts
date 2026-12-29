@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import type { ReportDataset } from './formulaPreview';
-import { assignAxis, scatterPoints } from './formulaScatter';
+import { assignAxis, hasValidAxes, scatterPoints } from './formulaScatter';
 
 function dataset(...entries: [string, number | null][]): ReportDataset {
   return {
@@ -42,4 +42,11 @@ it('preserves the opposite mapping unless the selected series needs to swap axes
   expect(assignAxis({ x: 3, y: 7 }, 'x', 8)).toEqual({ x: 8, y: 7 });
   expect(assignAxis({ x: 3, y: 7 }, 'y', 3)).toEqual({ x: 7, y: 3 });
   expect(assignAxis({ x: 0 }, 'y', 0)).toEqual({ x: undefined, y: 0 });
+});
+
+it('requires distinct scatter calculations that still exist after a rename', () => {
+  const series = [{ id: 'RENAMED' }, { id: 'PREVIOUS' }];
+  expect(hasValidAxes({ x: 'CURRENT', y: 'PREVIOUS' }, series)).toBe(false);
+  expect(hasValidAxes({ x: 'PREVIOUS', y: 'PREVIOUS' }, series)).toBe(false);
+  expect(hasValidAxes({ x: 'RENAMED', y: 'PREVIOUS' }, series)).toBe(true);
 });

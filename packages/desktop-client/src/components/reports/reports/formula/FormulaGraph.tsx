@@ -12,14 +12,16 @@ import {
   YAxis,
 } from 'recharts';
 
+import { useRechartsAnimation } from '#components/reports/chart-theme';
+
 import { FormulaLegend } from './FormulaLegend';
 import type { ReportDataset } from './formulaPreview';
 import { formatValue, sharedUnit } from './formulaUnits';
-import type { FormulaChartEntrance } from './useFormulaChartEntrance';
 
 export type FormulaChartType = 'line' | 'points' | 'area' | 'bar';
 
 type Plot = {
+  showPoints?: boolean;
   unit?: string;
   key: string;
   name: string;
@@ -30,19 +32,22 @@ type Plot = {
 };
 type Props = {
   compact: boolean;
-  entrance: FormulaChartEntrance;
   plots: Plot[];
+  showLegend: boolean;
+  showGrid: boolean;
   stack: boolean;
   number: Intl.NumberFormat;
 };
 
 export function FormulaGraph({
   compact,
-  entrance,
   plots,
+  showLegend,
+  showGrid,
   stack,
   number,
 }: Props) {
+  const animation = useRechartsAnimation();
   const visible = plots.filter(plot => plot.visible);
   const dataset = visible.find(plot =>
     plot.dataset?.rows.some(row => row.result.value !== null),
@@ -74,9 +79,8 @@ export function FormulaGraph({
     .sort((a, b) => layers[a.chartType] - layers[b.chartType]);
   return (
     <>
-      {!title && <FormulaLegend plots={legend} />}
+      {showLegend && !title && <FormulaLegend plots={legend} />}
       <div
-        ref={entrance.observe}
         style={{
           height: compact ? undefined : 220,
           flex: compact ? 1 : undefined,
@@ -84,53 +88,55 @@ export function FormulaGraph({
           margin: '12px 0',
         }}
       >
-        {entrance.ready && (
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart
-              stackOffset="sign"
-              data={points}
-              margin={{ top: 10, right: 24, left: title ? 24 : 0 }}
-            >
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            stackOffset="sign"
+            data={points}
+            margin={{ top: 10, right: 24, left: title ? 24 : 0 }}
+          >
+            {showGrid && (
               <CartesianGrid vertical={false} stroke={theme.tableBorder} />
-              <XAxis dataKey="label" stroke={theme.pageText} minTickGap={20} />
-              <YAxis
-                width="auto"
-                stroke={theme.pageText}
-                tickFormatter={value => formatValue(number, value, unit)}
-                label={
-                  title
-                    ? {
-                        value: title,
-                        angle: -90,
-                        position: 'left',
-                        fill: theme.pageText,
-                        style: { textAnchor: 'middle' },
-                      }
-                    : undefined
-                }
-              />
-              <Tooltip
-                isAnimationActive={false}
-                contentStyle={{
-                  background: theme.menuBackground,
-                  borderColor: theme.tableBorder,
-                  color: theme.menuItemText,
-                }}
-                itemStyle={{ color: theme.menuItemText }}
-                formatter={(value, _name, item) =>
-                  formatValue(
-                    number,
-                    Number(value),
-                    visible.find(plot => plot.key === item.dataKey)?.unit,
-                  )
-                }
-              />
-              {negative && <ReferenceLine y={0} stroke={theme.pageTextLight} />}
-              {ordered.map(({ key, name, color, chartType }) => {
+            )}
+            <XAxis dataKey="label" stroke={theme.pageText} minTickGap={20} />
+            <YAxis
+              width="auto"
+              stroke={theme.pageText}
+              tickFormatter={value => formatValue(number, value, unit)}
+              label={
+                title
+                  ? {
+                      value: title,
+                      angle: -90,
+                      position: 'left',
+                      fill: theme.pageText,
+                      style: { textAnchor: 'middle' },
+                    }
+                  : undefined
+              }
+            />
+            <Tooltip
+              isAnimationActive={false}
+              contentStyle={{
+                background: theme.menuBackground,
+                borderColor: theme.tableBorder,
+                color: theme.menuItemText,
+              }}
+              itemStyle={{ color: theme.menuItemText }}
+              formatter={(value, _name, item) =>
+                formatValue(
+                  number,
+                  Number(value),
+                  visible.find(plot => plot.key === item.dataKey)?.unit,
+                )
+              }
+            />
+            {negative && <ReferenceLine y={0} stroke={theme.pageTextLight} />}
+            {ordered.map(
+              ({ key, name, color, chartType, showPoints = true }) => {
                 const props = {
                   dataKey: key,
                   name,
-                  ...entrance.animation,
+                  ...animation,
                 };
                 if (chartType === 'bar') {
                   return (
@@ -147,7 +153,7 @@ export function FormulaGraph({
                   ...props,
                   stroke: color,
                   strokeWidth: 2,
-                  dot: { r: 3 },
+                  dot: showPoints ? { r: 3 } : false,
                   connectNulls: false,
                 };
                 if (chartType === 'area') {
@@ -173,10 +179,10 @@ export function FormulaGraph({
                   );
                 }
                 return <Line key={key} {...curve} />;
-              })}
-            </ComposedChart>
-          </ResponsiveContainer>
-        )}
+              },
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
       </div>
     </>
   );
