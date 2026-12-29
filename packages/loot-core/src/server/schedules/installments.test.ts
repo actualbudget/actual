@@ -515,37 +515,55 @@ describe('schedule/create-installments', () => {
     ).toHaveLength(1);
   });
 
-  it('excludes a paid final occurrence when another purchase is due on the same date', async () => {
-    for (const notes of ['Headphones', 'Speakers']) {
-      await create({ id: notes, notes, amount: -9000 });
-    }
-    vi.mocked(months.currentDay).mockReturnValue('2024-03-01');
-    await advanceSchedulesService(true);
-    const [first, second] = await schedules();
-    expect(first.next_date).toBe('2024-03-31');
-    vi.mocked(months.currentDay).mockReturnValue('2024-03-31');
-    await runHandler(app.handlers['schedule/post-transaction'], {
-      id: first.id,
-    });
-    expect(
-      (await schedules()).find(s => s.id === first.id)?.completed,
-    ).toBeFalsy();
-    await reconcileTransactions('card', [
-      {
-        date: '2024-03-31',
+  it.each(['standalone', 'split child'])(
+    'excludes a paid final occurrence linked to a %s when another purchase is due',
+    async link => {
+      for (const notes of ['Headphones', 'Speakers']) {
+        await create({ id: notes, notes, amount: -9000 });
+      }
+      vi.mocked(months.currentDay).mockReturnValue('2024-03-01');
+      await advanceSchedulesService(true);
+      const [first, second] = await schedules();
+      expect(first.next_date).toBe('2024-03-31');
+      vi.mocked(months.currentDay).mockReturnValue('2024-03-31');
+      if (link === 'split child') {
+        const payment = { ...purchase, date: '2024-03-31', amount: -5000 };
+        await db.insertTransaction(payment);
+        const { diff } = splitTransaction([payment], payment.id, parent => [
+          makeChild(parent, { amount: -3000, schedule: first.id }),
+          makeChild(parent, { amount: -2000 }),
+        ]);
+        await batchUpdateTransactions(diff);
+      } else {
+        await runHandler(app.handlers['schedule/post-transaction'], {
+          id: first.id,
+        });
+      }
+      expect(
+        (await schedules()).find(s => s.id === first.id)?.completed,
+      ).toBeFalsy();
+      await reconcileTransactions('card', [
+        {
+          date: '2024-03-31',
+          amount: -3000,
+          payee: 'store',
+          imported_id: 'bank',
+        },
+      ]);
+      await advanceSchedulesService(true);
+      const march = (await transactions()).filter(t => t.date === '2024-03-31');
+      expect(march).toHaveLength(link === 'split child' ? 3 : 2);
+      const paid = march.find(t => t.schedule === first.id);
+      expect(paid).toMatchObject({
         amount: -3000,
-        payee: 'store',
+        is_child: link === 'split child',
+      });
+      expect(paid?.imported_id).toBeFalsy();
+      expect(march.find(t => t.schedule === second.id)).toMatchObject({
         imported_id: 'bank',
-      },
-    ]);
-    await advanceSchedulesService(true);
-    const march = (await transactions()).filter(t => t.date === '2024-03-31');
-    expect(march).toHaveLength(2);
-    expect(march.find(t => t.schedule === first.id)?.imported_id).toBeFalsy();
-    expect(march.find(t => t.schedule === second.id)).toMatchObject({
-      imported_id: 'bank',
-    });
-  });
+      });
+    },
+  );
 
   it('keeps an unrelated import separate from an installment without a payee', async () => {
     await create({ payee: null }, { count: 2 });

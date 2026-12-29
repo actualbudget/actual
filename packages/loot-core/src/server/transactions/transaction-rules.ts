@@ -384,13 +384,12 @@ export async function getExactScheduleMatches(
   }
 
   // Like getHasTransactionsQuery, the final occurrence has no upper bound.
-  const { data: paid } = await aqlQuery(
+  const { data: groups } = await aqlQuery(
     q('transactions')
       .options({ splits: 'grouped' })
       .filter({
         'schedule.rule': { $oneof: matches.map(rule => rule.id) },
         date: { $gte: payment.date },
-        parent_id: null,
       })
       .select([
         'id',
@@ -401,6 +400,11 @@ export async function getExactScheduleMatches(
         'payee',
       ]),
   );
+  // A schedule can be linked to the parent or to an individual split.
+  // Grouped queries also return relatives that did not match the filter.
+  const paid = groups
+    .flatMap(row => [row, ...row.subtransactions])
+    .filter(row => !row._unmatched);
   // Check the entire group before removing paid final occurrences. A final
   // and a recurring payment may both be present in the same bank statement.
   if (

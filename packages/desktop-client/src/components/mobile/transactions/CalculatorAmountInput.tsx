@@ -81,6 +81,8 @@ export type CalculatorAmountInputProps = {
    */
   variant?: 'normal' | 'large' | 'signed';
   negate?: boolean;
+  /** Keep the active expression when an earlier submission updates value. */
+  preserveExpressionOnFocus?: boolean;
   style?: CSSProperties;
   inputRef?: RefObject<HTMLInputElement | null>;
   keyboardHeader?: ReactNode;
@@ -143,6 +145,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   onFocus,
   onBlur,
   discardOnBlur = false,
+  preserveExpressionOnFocus = false,
   negate = false,
   autoFocus = false,
   autoFocusDelay,
@@ -211,7 +214,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     !!keyboardRef.current?.contains(target);
   const [focused, setFocused] = useState(false);
   const isKeepingFocusRef = useRef(false);
-  const isApplyingRef = useRef(false);
+  const blurAction = useRef<'apply' | 'dismiss' | null>(null);
   const keepFocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -279,7 +282,10 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     }
 
     setFocused(false);
-    if (discardOnBlur && !isApplyingRef.current) {
+    if (
+      blurAction.current === 'dismiss' ||
+      (discardOnBlur && blurAction.current !== 'apply')
+    ) {
       revertToValue();
     } else {
       evaluate();
@@ -386,7 +392,11 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
   const valueRef = useRef(value);
   if (value !== valueRef.current) {
     valueRef.current = value;
-    revertToValue();
+    // A previous submission can settle while the next expression is being
+    // typed. Dismiss already restores the latest value.
+    if (!preserveExpressionOnFocus || !focused) {
+      revertToValue();
+    }
   }
 
   const toggleSign = () => {
@@ -402,12 +412,15 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
     followAmountSign();
   };
 
-  const apply = () => {
+  const endEdit = (action: 'apply' | 'dismiss') => {
     stopKeepFocus();
-    // Moving focus away ends the edit, which saves the amount
-    isApplyingRef.current = true;
+    blurAction.current = action;
     blurRef.current?.focus();
-    isApplyingRef.current = false;
+    blurAction.current = null;
+  };
+
+  const apply = () => {
+    endEdit('apply');
     onEnter?.(liveValue);
   };
 
@@ -619,13 +632,7 @@ export const CalculatorAmountInput = memo(function CalculatorAmountInput({
         }}
         onToggleSign={toggleSign}
         onReset={revertToValue}
-        onDismiss={() => {
-          stopKeepFocus();
-          revertToValue();
-          setTimeout(() => {
-            blurRef.current?.focus();
-          }, 0);
-        }}
+        onDismiss={() => endEdit('dismiss')}
         onApply={apply}
         onBlur={onEditBlur}
       />

@@ -8,7 +8,13 @@ import {
 } from '@actual-app/core/mocks';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { TransactionEntity } from '@actual-app/core/types/models';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { accountQueries } from '#accounts';
@@ -132,7 +138,7 @@ async function startOverlappingAmountEdit() {
     .fn()
     .mockImplementationOnce(async ({ transaction }) => {
       await first;
-      return transaction;
+      return { ...transaction, category: category.id, notes: 'From rules' };
     })
     .mockImplementation(({ transaction }) => transaction);
   const store = renderTransaction(
@@ -153,6 +159,46 @@ async function startOverlappingAmountEdit() {
     failFirst: () => rejectFirst(new Error('Rule failure')),
   };
 }
+
+test.each(['before', 'while', 'after'])(
+  'keeps the submitted amount when rules finish %s dismissing the next edit',
+  async timing => {
+    const { input, store, button, finishFirst } =
+      await startOverlappingAmountEdit();
+    if (timing === 'before') {
+      await act(async () => finishFirst());
+      expect(input).toHaveFocus();
+      expect(input).toHaveValue('32.00');
+    }
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    if (timing === 'while') {
+      // Resolve immediately, before any deferred blur can run.
+      fireEvent.click(dismiss);
+      await act(async () => finishFirst());
+    } else {
+      await userEvent.click(dismiss);
+    }
+    await waitFor(() => expect(input).not.toHaveFocus());
+    if (timing === 'after') {
+      expect(button).toBeDisabled();
+      await act(async () => finishFirst());
+    }
+
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(input).toHaveValue('42.75');
+    await userEvent.click(button);
+    expect(store.getState().modals.modalStack[0]).toMatchObject({
+      name: 'installments',
+      options: {
+        transaction: {
+          amount: -4275,
+          category: category.id,
+          notes: 'From rules',
+        },
+      },
+    });
+  },
+);
 
 test('uses the latest amount when rules finish out of order', async () => {
   const { input, store, button, finishFirst } =

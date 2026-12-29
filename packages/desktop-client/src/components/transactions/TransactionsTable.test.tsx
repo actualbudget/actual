@@ -235,7 +235,6 @@ function LiveTransactionTable(props: LiveTransactionTableProps) {
                   loadMoreTransactions={vi.fn()}
                   // @ts-expect-error TODO: fix me
                   commonPayees={[]}
-                  payees={payees}
                   addNotification={console.log}
                   onSave={onSave}
                   onSplit={onSplit}
@@ -1332,7 +1331,7 @@ describe('Transactions', () => {
     expect(getTransactions()[2].amount).toBe(-1000);
   });
 
-  test('keeps both payees when split rows create them concurrently', async () => {
+  async function startSplitPayeeCreations() {
     const finishCreation: Array<(id: string) => void> = [];
     const { container, getTransactions, updateProps } = renderTransactions({
       onCreatePayee: () =>
@@ -1353,6 +1352,36 @@ describe('Transactions', () => {
       await userEvent.click(screen.getByTestId('create-payee-button'));
     }
     expect(finishCreation).toHaveLength(2);
+    return { container, getTransactions, finishCreation };
+  }
+
+  test('ignores a payee created after its split row was deleted', async () => {
+    const { container, getTransactions, finishCreation } =
+      await startSplitPayeeCreations();
+    await userEvent.click(queryNewField(container, 'delete'));
+    await act(async () => {
+      finishCreation[1]('second-shop');
+    });
+
+    const amount = await editNewField(container, 'debit', 1);
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '55');
+    await userEvent.tab();
+    await act(async () => {
+      finishCreation[0]('first-shop');
+    });
+
+    await userEvent.click(screen.getByTestId('add-button'));
+    expect(getTransactions()).toHaveLength(7);
+    expect(getTransactions()[1]).toMatchObject({
+      payee: 'second-shop',
+      amount: -5500,
+    });
+  });
+
+  test('keeps both payees when split rows create them concurrently', async () => {
+    const { container, getTransactions, finishCreation } =
+      await startSplitPayeeCreations();
     await act(async () => {
       finishCreation[0]('first-shop');
       finishCreation[1]('second-shop');
@@ -1745,6 +1774,37 @@ describe('Transactions', () => {
       });
       expect(getTransactions()).toHaveLength(5);
       expect(queryNewField(container, 'debit')).toHaveTextContent('99.00');
+    });
+
+    test('restores installments when a regular payee replaces a transfer', async () => {
+      const savings = generateAccount('Savings');
+      const { container, updateProps } = renderTransactions({
+        accounts: [...accounts, savings],
+        payees: [
+          ...payees,
+          {
+            id: 'transfer-id',
+            name: savings.name,
+            transfer_acct: savings.id,
+            favorite: false,
+          },
+        ],
+      });
+      updateProps({ isAdding: true });
+      const payment = await editNewField(container, 'debit');
+      await userEvent.clear(payment);
+      await userEvent.type(payment, '55[Tab]');
+      expect(screen.getByTestId('installments-button')).toBeInTheDocument();
+
+      await editNewField(container, 'payee');
+      await userEvent.click(screen.getByTestId('Savings-payee-item'));
+      expect(screen.queryByTestId('installments-button')).toBeNull();
+
+      const payee = await editNewField(container, 'payee');
+      await userEvent.clear(payee);
+      await userEvent.type(payee, 'Alice');
+      await userEvent.click(screen.getByTestId('Alice-payee-item'));
+      expect(screen.getByTestId('installments-button')).toBeInTheDocument();
     });
 
     test('does not offer installments on a deposit or split', async () => {

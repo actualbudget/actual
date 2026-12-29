@@ -2649,7 +2649,10 @@ function NewTransaction({
           onSave={onSave}
           onSplit={onSplit}
           onToggleSplit={onToggleSplit}
-          onDelete={onDelete}
+          onDelete={id => {
+            pendingPayees.current.delete(id);
+            onDelete(id);
+          }}
           onManagePayees={onManagePayees}
           onCreatePayee={name => createPayee(transaction.id, name)}
           onAmountInput={

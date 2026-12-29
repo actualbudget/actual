@@ -642,7 +642,7 @@ type TransactionEditInnerProps = {
   isAdding: boolean;
   isApplyingRules: boolean;
   amountInputKey: number;
-  onAmountFocus: () => void;
+  onAmountFocusChange: (focused: boolean) => void;
   accounts: AccountEntity[];
   categories: CategoryEntity[];
   payees: PayeeEntity[];
@@ -669,7 +669,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     isAdding,
     isApplyingRules,
     amountInputKey,
-    onAmountFocus,
+    onAmountFocusChange,
     accounts,
     categories,
     payees,
@@ -1303,6 +1303,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             <FieldLabel title={t('Amount')} flush style={{ marginBottom: 0 }} />
             <CalculatorAmountInput
               key={amountInputKey}
+              preserveExpressionOnFocus
               value={transaction.amount}
               negate
               disabled={
@@ -1312,10 +1313,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               autoFocus={isAdding && amountInputKey === 0}
               autoFocusIndirect
               onFocus={() => {
-                onAmountFocus();
+                onAmountFocusChange(true);
                 onRequestActiveEdit(getFieldName(transaction.id, 'amount'));
               }}
-              onBlur={() => onClearActiveEdit()}
+              onBlur={() => {
+                onAmountFocusChange(false);
+                onClearActiveEdit();
+              }}
               onChange={onTotalAmountUpdate}
               variant="large"
             />
@@ -1675,6 +1679,7 @@ function TransactionEditUnconnected({
   const [pendingRules, setPendingRules] = useState(0);
   const [amountInputKey, setAmountInputKey] = useState(0);
   const amountEditVersion = useRef(0);
+  const amountFocused = useRef(false);
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
   >([]);
@@ -1842,7 +1847,10 @@ function TransactionEditUnconnected({
             return;
           }
         } catch {
-          if (isTotalAmount && version !== amountEditVersion.current) {
+          if (
+            isTotalAmount &&
+            (version !== amountEditVersion.current || amountFocused.current)
+          ) {
             return;
           }
           // The calculator keeps its own expression. Restore the saved amount
@@ -2215,9 +2223,8 @@ function TransactionEditUnconnected({
         isAdding={isAdding.current}
         isApplyingRules={pendingRules > 0}
         amountInputKey={amountInputKey}
-        onAmountFocus={() => {
-          // Invalidate pending results before the calculator commits on blur.
-          amountEditVersion.current++;
+        onAmountFocusChange={focused => {
+          amountFocused.current = focused;
         }}
         categories={categories}
         accounts={accounts}
