@@ -26,6 +26,9 @@ import {
   getUserAccessErrors,
 } from '#util/error';
 
+import { rememberBudgetToReopen, takeBudgetToReopen } from './budgetToReopen';
+import type { BudgetToReopen } from './budgetToReopen';
+
 const sliceName = 'budgetfiles';
 
 // For a budget the browser keeps out of reach, with what the browser said
@@ -135,9 +138,18 @@ export const loadBudget = createAppAsyncThunk(
   },
 );
 
+type CloseBudgetPayload = {
+  // The budget to open next, also when closing this one reloads the page
+  reopen: BudgetToReopen;
+};
+
+// Resolves to whether the page is about to reload
 export const closeBudget = createAppAsyncThunk(
   `${sliceName}/closeBudget`,
-  async (_, { dispatch, getState, extra: { queryClient } }) => {
+  async (
+    payload: CloseBudgetPayload | void,
+    { dispatch, getState, extra: { queryClient } },
+  ): Promise<boolean> => {
     const prefs = getState().prefs.local;
     if (prefs && prefs.id) {
       dispatch(resetApp());
@@ -146,9 +158,14 @@ export const closeBudget = createAppAsyncThunk(
       await send('close-budget');
       dispatch(setAppState({ loadingText: null }));
       if (localStorage.getItem('SharedArrayBufferOverride')) {
+        if (payload) {
+          rememberBudgetToReopen(payload.reopen);
+        }
         window.location.reload();
+        return true;
       }
     }
+    return false;
   },
 );
 
@@ -668,8 +685,12 @@ type CloseAndLoadBudgetPayload = {
 export const closeAndLoadBudget = createAppAsyncThunk(
   `${sliceName}/closeAndLoadBudget`,
   async ({ fileId }: CloseAndLoadBudgetPayload, { dispatch }) => {
-    await dispatch(closeBudget());
-    await dispatch(loadBudget({ id: fileId }));
+    const { payload: isReloading } = await dispatch(
+      closeBudget({ reopen: { type: 'load', fileId } }),
+    );
+    if (!isReloading) {
+      await dispatch(loadBudget({ id: fileId }));
+    }
   },
 );
 
@@ -684,8 +705,31 @@ export const closeAndDownloadBudget = createAppAsyncThunk(
     { cloudFileId, localId }: CloseAndDownloadBudgetPayload,
     { dispatch },
   ) => {
-    await dispatch(closeBudget());
-    await dispatch(downloadBudget({ cloudFileId, localId, replace: true }));
+    const { payload: isReloading } = await dispatch(
+      closeBudget({ reopen: { type: 'download', cloudFileId, localId } }),
+    );
+    if (!isReloading) {
+      await dispatch(downloadBudget({ cloudFileId, localId, replace: true }));
+    }
+  },
+);
+
+// Resolves to whether there was a budget to reopen
+export const reopenBudgetAfterReload = createAppAsyncThunk(
+  `${sliceName}/reopenBudgetAfterReload`,
+  async (_, { dispatch }): Promise<boolean> => {
+    const budget = takeBudgetToReopen();
+    if (!budget) {
+      return false;
+    }
+
+    if (budget.type === 'load') {
+      await dispatch(loadBudget({ id: budget.fileId }));
+    } else {
+      const { cloudFileId, localId } = budget;
+      await dispatch(downloadBudget({ cloudFileId, localId, replace: true }));
+    }
+    return true;
   },
 );
 
