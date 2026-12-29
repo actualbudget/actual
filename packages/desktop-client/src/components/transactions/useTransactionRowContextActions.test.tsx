@@ -5,7 +5,8 @@ import type {
   ScheduleEntity,
   TransactionEntity,
 } from '@actual-app/core/types/models';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useSchedules } from '#hooks/useSchedules';
@@ -58,7 +59,7 @@ describe('useTransactionRowContextActions', () => {
   it.each([
     ['2026-12-01', 'Skip this scheduled date'],
     ['2026-12-08', 'Skip first missed scheduled date'],
-  ])('says which date the row for %s skips', (date, label) => {
+  ])('says which date the row for %s skips', async (date, label) => {
     vi.mocked(useSchedules).mockReturnValue({
       isLoading: false,
       schedules: [schedule],
@@ -75,7 +76,10 @@ describe('useTransactionRowContextActions', () => {
       </TestProviders>,
     );
 
-    fireEvent.contextMenu(screen.getByText(id));
+    await userEvent.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByText(id),
+    });
 
     expect(store.getState().contextMenu.items).toContainEqual(
       expect.objectContaining({ name: 'skip', text: label }),
