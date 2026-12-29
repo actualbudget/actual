@@ -36,7 +36,9 @@ async function getTransactionsByIds(
 }
 
 // The ids are bound, not written into the SQL: a transfer id is caller input
-function getTransactionsByBoundIds(ids: string[]): Promise<TransactionEntity[]> {
+function getTransactionsByBoundIds(
+  ids: string[],
+): Promise<TransactionEntity[]> {
   return db.selectWithSchema(
     'transactions',
     'SELECT * FROM v_transactions_internal WHERE id IN (SELECT value FROM json_each(?))',
