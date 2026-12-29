@@ -10,7 +10,6 @@ import {
 
 import { enableBankingService } from '#app-enablebanking/services/enablebanking-service';
 import { EnableBankingError } from '#app-enablebanking/utils/errors';
-import { config } from '#load-config';
 import { secretsService } from '#services/secrets-service';
 
 import {
@@ -274,32 +273,40 @@ describe('enableBankingService', () => {
       expect(diffDays).toBeLessThanOrEqual(91);
     });
 
-    it.each([true, false])(
-      'sets access.transactions_extended_history to %s',
-      async enabled => {
-        const originalValue = config.get(
-          'enableBankingTransactionsExtendedHistory',
-        );
+    it.each([
+      'Webank',
+      'Raiffeisenkasse Lana',
+      'Raiffeisenkasse Meran',
+      'Raiffeisenkasse Prad-Taufers',
+    ])('skips extended history consent for %s in Italy', async name => {
+      mockFetchResponse(mockAuthResponse);
 
-        try {
-          config.set('enableBankingTransactionsExtendedHistory', enabled);
+      await enableBankingService.startAuth(
+        { name, country: 'IT' },
+        'https://app.example.com/callback',
+        'test-state-uuid',
+      );
 
-          mockFetchResponse(mockAuthResponse);
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+      expect(body.access.transactions_extended_history).toBe(false);
+    });
 
-          await enableBankingService.startAuth(
-            { name: 'Nordea', country: 'FI' },
-            'https://app.example.com/callback',
-            'test-state-uuid',
-          );
+    it.each([
+      { name: 'Nordea', country: 'FI' },
+      { name: 'ING', country: 'IT' },
+      { name: 'Webank', country: 'FR' },
+    ])('keeps the provider default for $name in $country', async aspsp => {
+      mockFetchResponse(mockAuthResponse);
 
-          const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+      await enableBankingService.startAuth(
+        aspsp,
+        'https://app.example.com/callback',
+        'test-state-uuid',
+      );
 
-          expect(body.access.transactions_extended_history).toBe(enabled);
-        } finally {
-          config.set('enableBankingTransactionsExtendedHistory', originalValue);
-        }
-      },
-    );
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+      expect(body.access).not.toHaveProperty('transactions_extended_history');
+    });
   });
 
   describe('#createSession', () => {

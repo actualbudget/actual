@@ -320,12 +320,6 @@ const configSchema = convict({
       env: 'ACTUAL_CORS_PROXY_ENABLED',
     },
   },
-  enableBankingTransactionsExtendedHistory: {
-    doc: 'Request additional consent for extended Enable Banking transaction history.',
-    format: Boolean,
-    default: true,
-    env: 'ACTUAL_ENABLEBANKING_TRANSACTIONS_EXTENDED_HISTORY',
-  },
 });
 
 let configPath: string;

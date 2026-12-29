@@ -11,7 +11,6 @@ import {
   handleEnableBankingError,
 } from '#app-enablebanking/utils/errors';
 import { getJWT } from '#app-enablebanking/utils/jwt';
-import { config } from '#load-config';
 import { SecretName, secretsService } from '#services/secrets-service';
 
 const debugSensitive = createDebug('actual-sensitive:enable-banking');
@@ -431,9 +430,8 @@ export const enableBankingService = {
           valid_until: validUntil.toISOString(),
           balances: true,
           transactions: true,
-          transactions_extended_history: config.get(
-            'enableBankingTransactionsExtendedHistory',
-          ),
+          transactions_extended_history:
+            BankFactory(aspsp).transactionsExtendedHistory,
         },
         psu_type: psuType,
       },
