@@ -22,6 +22,7 @@ type IncomeCategoryProps = {
   onEditMonth?: (id: CategoryEntity['id'], month: string) => void;
   onSave: ComponentProps<typeof SidebarCategory>['onSave'];
   onDelete: ComponentProps<typeof SidebarCategory>['onDelete'];
+  canReorder: boolean;
   onDragChange: OnDragChangeCallback<CategoryEntity>;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onReorder: OnDropCallback;
@@ -36,6 +37,7 @@ export function IncomeCategory({
   onEditMonth,
   onSave,
   onDelete,
+  canReorder,
   onDragChange,
   onBudgetAction,
   onReorder,
@@ -45,7 +47,7 @@ export function IncomeCategory({
     type: 'income-category',
     onDragChange,
     item: cat,
-    canDrag: editingCell === null,
+    canDrag: canReorder && editingCell === null,
   });
   const handleDragRef = useDragRef(dragRef);
 

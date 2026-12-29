@@ -32,6 +32,7 @@ type ExpenseCategoryProps = {
   onEditMonth?: (id: CategoryEntity['id'], month: string) => void;
   onSave?: ComponentProps<typeof SidebarCategory>['onSave'];
   onDelete?: ComponentProps<typeof SidebarCategory>['onDelete'];
+  canReorder: boolean;
   onDragChange: OnDragChangeCallback<CategoryEntity>;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month: string) => void;
@@ -49,6 +50,7 @@ export function ExpenseCategory({
   onDelete,
   onBudgetAction,
   onShowActivity,
+  canReorder,
   onDragChange,
   onReorder,
 }: ExpenseCategoryProps) {
@@ -62,7 +64,7 @@ export function ExpenseCategory({
     type: 'category',
     onDragChange,
     item: cat,
-    canDrag: editingCell === null,
+    canDrag: canReorder && editingCell === null,
   });
   const handleDragRef = useDragRef(dragRef);
 

@@ -104,7 +104,7 @@ export function BudgetTable(props: BudgetTableProps) {
     categoryGroups,
     showHiddenCategories: !!showHiddenCategories,
   });
-  const { filteredCategoryIds } = categoryFilter;
+  const { filteredCategoryIds, isLoading: isFilterLoading } = categoryFilter;
 
   const [editing, setEditing] = useState<{ id: string; cell: string } | null>(
     null,
@@ -113,6 +113,10 @@ export function BudgetTable(props: BudgetTableProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
+    // Without its rows the table is too short to scroll
+    if (isFilterLoading) {
+      return;
+    }
     const savedScrollPosition = sessionStorage.getItem(
       'budget-scroll-position',
     );
@@ -120,7 +124,7 @@ export function BudgetTable(props: BudgetTableProps) {
       scrollContainerRef.current.scrollTop = Number(savedScrollPosition);
       sessionStorage.removeItem('budget-scroll-position');
     }
-  }, []);
+  }, [isFilterLoading]);
 
   const onEditMonth = (id: string, month: string) => {
     setEditing(id ? { id, cell: month } : null);
@@ -340,7 +344,8 @@ export function BudgetTable(props: BudgetTableProps) {
               <BudgetCategories
                 categoryGroups={categoryGroups}
                 filteredCategoryIds={filteredCategoryIds}
-                isFilterLoading={categoryFilter.isLoading}
+                addedGroupIds={categoryFilter.addedGroupIds}
+                isFilterLoading={isFilterLoading}
                 editingCell={editing}
                 onEditMonth={onEditMonth}
                 onEditName={onEditName}

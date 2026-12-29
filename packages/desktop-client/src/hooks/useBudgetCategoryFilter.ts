@@ -32,6 +32,8 @@ export type UseBudgetCategoryFilterResult = {
   setFilter: (filter: BudgetCategoryFilter) => void;
   /** The categories to show; null shows every category. */
   filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
+  /** Groups added under this filter, shown even without a matching category. */
+  addedGroupIds: ReadonlySet<CategoryGroupEntity['id']>;
   /** How many categories match right now, not counting kept rows. */
   count: number;
   /** The filter's values are still loading, so nothing is known to match. */
@@ -110,18 +112,51 @@ export function useBudgetCategoryFilter({
   const [shown, setShown] = useState<{
     key: string;
     ids: ReadonlySet<CategoryEntity['id']>;
+    /** Every category and group there was when the filter was applied. */
+    initialIds: ReadonlySet<string>;
   } | null>(null);
-  const previousShownIds = shown?.key === shownKey ? shown.ids : null;
-  const nextShownIds = matchingCategoryIds
-    ? keepShownCategories(previousShownIds, matchingCategoryIds)
-    : previousShownIds;
+  const previousShown = shown?.key === shownKey ? shown : null;
+  const previousShownIds = previousShown?.ids ?? null;
+  const isAdded = ({ id }: { id: string }) =>
+    previousShown != null && !previousShown.initialIds.has(id);
+  // A category just added matches nothing yet, but hiding it would look as if
+  // it was not saved
+  const addedCategoryIds = shownCategories
+    .filter(isAdded)
+    .map(category => category.id);
+  const addedGroupIds = new Set(
+    categoryGroups.filter(isAdded).map(group => group.id),
+  );
+  const nextShownIds =
+    matchingCategoryIds || previousShownIds
+      ? keepShownCategories(
+          previousShownIds,
+          new Set([...(matchingCategoryIds ?? []), ...addedCategoryIds]),
+        )
+      : null;
   // Adjusting state while rendering, as React recommends over an effect
   if (shown && (!isFiltering || shown.key !== shownKey)) {
     // Forget the kept rows once the filter or month changes, even while the
     // new month loads, so coming back to a month starts afresh
     setShown(null);
-  } else if (nextShownIds && nextShownIds !== previousShownIds) {
-    setShown({ key: shownKey, ids: nextShownIds });
+  } else if (
+    nextShownIds &&
+    nextShownIds !== previousShownIds &&
+    // Before the categories load, all of them would later count as added
+    categoryGroups.length > 0
+  ) {
+    setShown({
+      key: shownKey,
+      ids: nextShownIds,
+      initialIds:
+        previousShown?.initialIds ??
+        new Set(
+          categoryGroups.flatMap(group => [
+            group.id,
+            ...(group.categories ?? []).map(category => category.id),
+          ]),
+        ),
+    });
   }
 
   const filteredCategoryIds = isFiltering
@@ -133,6 +168,7 @@ export function useBudgetCategoryFilter({
     filters,
     setFilter,
     filteredCategoryIds,
+    addedGroupIds,
     count:
       matchingCategoryIds?.size ??
       filteredCategoryIds?.size ??

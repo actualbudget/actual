@@ -262,6 +262,8 @@ type BudgetGroupsProps = {
   showHiddenCategories: boolean;
   /** Only these categories are shown; null shows every category. */
   filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
+  /** Groups to show even when the filter leaves them empty. */
+  addedGroupIds: ReadonlySet<CategoryGroupEntity['id']>;
   isFilterLoading: boolean;
 };
 
@@ -275,6 +277,7 @@ function BudgetGroups({
   show3Columns,
   showHiddenCategories,
   filteredCategoryIds,
+  addedGroupIds,
   isFilterLoading,
 }: BudgetGroupsProps) {
   const { incomeGroup, expenseGroups } = useMemo(() => {
@@ -287,6 +290,7 @@ function BudgetGroups({
       .filter(
         group =>
           !filteredCategoryIds ||
+          addedGroupIds.has(group.id) ||
           (group.categories ?? []).some(
             category =>
               filteredCategoryIds.has(category.id) &&
@@ -297,7 +301,12 @@ function BudgetGroups({
       incomeGroup: categoryGroupsToDisplay.find(group => group.is_income),
       expenseGroups: categoryGroupsToDisplay.filter(group => !group.is_income),
     };
-  }, [categoryGroups, filteredCategoryIds, showHiddenCategories]);
+  }, [
+    categoryGroups,
+    filteredCategoryIds,
+    addedGroupIds,
+    showHiddenCategories,
+  ]);
 
   const [collapsedGroupIds = [], setCollapsedGroupIdsPref] =
     useLocalPref('budget.collapsed');
@@ -444,6 +453,7 @@ export function BudgetTable({
               show3Columns={show3Columns}
               showHiddenCategories={showHiddenCategories}
               filteredCategoryIds={categoryFilter.filteredCategoryIds}
+              addedGroupIds={categoryFilter.addedGroupIds}
               isFilterLoading={categoryFilter.isLoading}
               month={month}
               onEditCategoryGroup={onEditCategoryGroup}

@@ -48,6 +48,8 @@ export function ExpenseGroupList({
   const moveCategoryGroup = useMoveCategoryGroupMutation();
 
   const { dragAndDropHooks } = useDragAndDrop({
+    // Rows left out by the filter would make a drop land in the wrong place
+    isDisabled: filteredCategoryIds != null,
     getItems: keys =>
       [...keys].map(
         key =>

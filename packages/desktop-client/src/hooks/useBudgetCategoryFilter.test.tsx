@@ -43,16 +43,16 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 
-function renderFilter() {
+function renderFilter(initialGroups: CategoryGroupEntity[] = categoryGroups) {
   return renderHook(
-    () =>
+    ({ categoryGroups }) =>
       useBudgetCategoryFilter({
         type: 'envelope',
         month: '2026-12',
         categoryGroups,
         showHiddenCategories: false,
       }),
-    { wrapper },
+    { wrapper, initialProps: { categoryGroups: initialGroups } },
   );
 }
 
@@ -99,5 +99,48 @@ describe('useBudgetCategoryFilter', () => {
     // Opening the menu does not filter the budget
     expect(result.current.filteredCategoryIds).toBeNull();
     expect(result.current.isLoading).toBe(false);
+  });
+
+  describe('with categories added while filtering', () => {
+    const newGroup = {
+      id: 'new-group',
+      name: 'New group',
+      categories: [{ id: 'new', name: 'New', group: 'new-group' }],
+    } satisfies CategoryGroupEntity;
+
+    it('shows them until the filter changes', async () => {
+      const { result, rerender } = renderFilter();
+      act(() => result.current.setFilter('available'));
+      await waitFor(() =>
+        expect(result.current.filteredCategoryIds).toEqual(new Set(['food'])),
+      );
+
+      rerender({ categoryGroups: [...categoryGroups, newGroup] });
+
+      expect(result.current.filteredCategoryIds).toEqual(
+        new Set(['food', 'new']),
+      );
+      expect(result.current.addedGroupIds).toEqual(new Set(['new-group']));
+      // Shown, but not a match
+      await waitFor(() => expect(result.current.count).toBe(1));
+
+      act(() => result.current.setFilter('overspent'));
+      await waitFor(() =>
+        expect(result.current.filteredCategoryIds).toEqual(new Set(['fun'])),
+      );
+      expect(result.current.addedGroupIds).toEqual(new Set());
+    });
+
+    it('does not take categories that finish loading for new ones', async () => {
+      const { result, rerender } = renderFilter([]);
+      act(() => result.current.setFilter('available'));
+
+      rerender({ categoryGroups });
+
+      await waitFor(() =>
+        expect(result.current.filteredCategoryIds).toEqual(new Set(['food'])),
+      );
+      expect(result.current.addedGroupIds).toEqual(new Set());
+    });
   });
 });

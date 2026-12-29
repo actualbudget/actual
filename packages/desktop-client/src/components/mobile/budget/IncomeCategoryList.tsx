@@ -12,6 +12,7 @@ import { IncomeCategoryListItem } from './IncomeCategoryListItem';
 
 type IncomeCategoryListProps = {
   categories: CategoryEntity[];
+  canReorder: boolean;
   month: string;
   onEditCategory: (id: string) => void;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
@@ -19,6 +20,7 @@ type IncomeCategoryListProps = {
 
 export function IncomeCategoryList({
   categories,
+  canReorder,
   month,
   onEditCategory,
   onBudgetAction,
@@ -27,6 +29,8 @@ export function IncomeCategoryList({
   const moveCategory = useMoveCategoryMutation();
 
   const { dragAndDropHooks } = useDragAndDrop({
+    // Rows left out by the filter would make a drop land in the wrong place
+    isDisabled: !canReorder,
     getItems: keys =>
       [...keys].map(
         key =>

@@ -36,6 +36,7 @@ type ExpenseGroupProps = {
     typeof SidebarGroup
   >['onApplyBudgetTemplatesInGroup'];
   onSortCategories?: ComponentProps<typeof SidebarGroup>['onSortCategories'];
+  canReorder: boolean;
   onDragChange: OnDragChangeCallback<
     ComponentProps<typeof SidebarGroup>['group']
   >;
@@ -56,6 +57,7 @@ export function ExpenseGroup({
   onDelete,
   onApplyBudgetTemplatesInGroup,
   onSortCategories,
+  canReorder,
   onDragChange,
   onReorderGroup,
   onReorderCategory,
@@ -69,7 +71,7 @@ export function ExpenseGroup({
     type: 'group',
     onDragChange,
     item: group,
-    canDrag: editingCell === null,
+    canDrag: canReorder && editingCell === null,
   });
   const handleDragRef = useDragRef(dragRef);
 

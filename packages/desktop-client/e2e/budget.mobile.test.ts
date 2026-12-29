@@ -426,6 +426,11 @@ budgetTypes.forEach(budgetType => {
       // Worked out from the data, which differs between budget types
       const withMoney = allCategories.filter(({ balance }) => balance > 0);
 
+      const draggable = page
+        .getByTestId('budget-table')
+        .locator('[draggable="true"]');
+      await expect(draggable).not.toHaveCount(0);
+
       await budgetPage.setCategoryFilter('Available');
 
       await expect
@@ -434,6 +439,8 @@ budgetTypes.forEach(budgetType => {
       await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
         `Filter categories: Available, ${withMoney.length} shown`,
       );
+      // Reordering is off while some rows are left out
+      await expect(draggable).toHaveCount(0);
       const shown = await budgetPage.getVisibleCategoryBalances();
       await expect(
         page.getByText('No categories match this filter.'),

@@ -104,6 +104,7 @@ export function IncomeGroup({
         />
         <IncomeCategoryList
           categories={categories}
+          canReorder={!filteredCategoryIds}
           month={month}
           onEditCategory={onEditCategory}
           onBudgetAction={onBudgetAction}

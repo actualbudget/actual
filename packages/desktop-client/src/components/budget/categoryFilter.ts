@@ -79,7 +79,8 @@ export type CategoryBudgetValues = {
  * above budget overspent.)
  *
  * Funding is compared as the goal indicator does: against the balance for a
- * long-term goal, against the budgeted amount otherwise, rounded as displayed.
+ * long-term goal, against the budgeted amount otherwise. Every amount is
+ * rounded as displayed first.
  */
 export function matchesCategoryFilter(
   filter: BudgetCategoryFilter,
@@ -100,10 +101,10 @@ export function matchesCategoryFilter(
     return false;
   }
   if (filter === 'available') {
-    return balance > 0;
+    return getGoalDifference(balance, 0, decimalPlaces) > 0;
   }
   if (filter === 'overspent') {
-    return balance < 0;
+    return getGoalDifference(balance, 0, decimalPlaces) < 0;
   }
 
   if (values.goal == null) {

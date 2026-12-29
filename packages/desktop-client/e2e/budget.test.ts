@@ -225,6 +225,43 @@ test.describe('Budget', () => {
       }
     });
 
+    test('keeps a group and category added while filtering on screen', async () => {
+      await budgetPage.setCategoryFilter('Available');
+
+      await budgetPage.budgetTable
+        .getByRole('button', { name: 'Add group' })
+        .click();
+      await page.keyboard.type('Added group');
+      await page.keyboard.press('Enter');
+      const group = budgetPage.budgetTable.getByText('Added group', {
+        exact: true,
+      });
+      await expect(group).toBeVisible();
+
+      await budgetPage.rightClickCategoryGroup('Added group');
+      await page.getByRole('button', { name: 'Add category' }).click();
+      await page.keyboard.type('Added category');
+      await page.keyboard.press('Enter');
+      await expect(
+        budgetPage.budgetTable.getByText('Added category', { exact: true }),
+      ).toBeVisible();
+
+      await budgetPage.setCategoryFilter('Overspent');
+      await expect(group).toBeHidden();
+    });
+
+    test('turns off reordering while filtering', async () => {
+      const draggable = budgetPage.budgetTable.locator('[draggable="true"]');
+      await expect(draggable).not.toHaveCount(0);
+
+      await budgetPage.setCategoryFilter('Available');
+      await budgetPage.getLoadedCategoryBalances();
+      await expect(draggable).toHaveCount(0);
+
+      await budgetPage.setCategoryFilter('All');
+      await expect(draggable).not.toHaveCount(0);
+    });
+
     test('offers goal-based filters only while goal templates are on', async () => {
       expect(await budgetPage.getCategoryFilterOptions()).toEqual([
         'All',
@@ -317,5 +354,34 @@ test.describe('Budget scroll position', () => {
 
     const scrollTopAfterReturningFromSpent = await budgetPage.getScrollTop();
     expect(scrollTopAfterReturningFromSpent).toBe(scrollTopBeforeViewingSpent);
+  });
+
+  test('scroll position is restored when a category filter is on', async () => {
+    // Give the added categories money, so enough of them match to scroll
+    await page.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const $send = (window as any).$send;
+      const { list } = await $send('get-categories');
+      const month = new Date().toISOString().slice(0, 7);
+      for (const { id, name } of list) {
+        if (/^Category \d+$/.test(name)) {
+          await $send('budget/budget-amount', {
+            category: id,
+            month,
+            amount: 1000,
+          });
+        }
+      }
+    });
+    await budgetPage.setCategoryFilter('Available');
+    await budgetPage.scrollToBottom();
+    const scrollTop = await budgetPage.getScrollTop();
+    expect(scrollTop).toBeGreaterThan(0);
+
+    await budgetPage.clickOnSpentAmountForLastVisibleRow();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await budgetPage.waitFor();
+
+    await expect.poll(() => budgetPage.getScrollTop()).toBe(scrollTop);
   });
 });

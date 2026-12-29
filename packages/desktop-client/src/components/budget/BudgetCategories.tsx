@@ -45,6 +45,8 @@ type BudgetCategoriesProps = {
   categoryGroups: CategoryGroupEntity[];
   /** Only these categories are shown; null shows every category. */
   filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
+  /** Groups to show even when the filter leaves them empty. */
+  addedGroupIds: ReadonlySet<CategoryGroupEntity['id']>;
   /** The filter's values are still loading, so an empty result means nothing yet. */
   isFilterLoading?: boolean;
   editingCell: { id: string; cell: string } | null;
@@ -69,6 +71,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
   ({
     categoryGroups,
     filteredCategoryIds,
+    addedGroupIds,
     isFilterLoading = false,
     editingCell,
     onBudgetAction,
@@ -118,6 +121,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
           if (
             filteredCategoryIds &&
             !groupCategories?.length &&
+            !addedGroupIds.has(group.id) &&
             newCategoryForGroup !== group.id
           ) {
             return [];
@@ -188,12 +192,15 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     }, [
       categoryGroups,
       filteredCategoryIds,
+      addedGroupIds,
       collapsedGroupIds,
       newCategoryForGroup,
       isAddingGroup,
       showHiddenCategories,
     ]);
 
+    // Rows left out by the filter would make a drop land in the wrong place
+    const canReorder = !filteredCategoryIds;
     const [dragState, setDragState] = useState<LocalDragState>(null);
     const [savedCollapsed, setSavedCollapsed] = useState<Array<
       CategoryGroupEntity['id']
@@ -343,6 +350,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
                   onEditName={onEditName}
                   onSave={_onSaveGroup}
                   onDelete={onDeleteGroup}
+                  canReorder={canReorder}
                   onDragChange={onDragChange}
                   onReorderGroup={onReorderGroup}
                   onReorderCategory={onReorderCategory}
@@ -365,6 +373,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
                   onEditMonth={onEditMonth}
                   onSave={_onSaveCategory}
                   onDelete={onDeleteCategory}
+                  canReorder={canReorder}
                   onDragChange={onDragChange}
                   onReorder={onReorderCategory}
                   onBudgetAction={onBudgetAction}
@@ -409,6 +418,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
                   onEditMonth={onEditMonth}
                   onSave={_onSaveCategory}
                   onDelete={onDeleteCategory}
+                  canReorder={canReorder}
                   onDragChange={onDragChange}
                   onReorder={onReorderCategory}
                   onBudgetAction={onBudgetAction}

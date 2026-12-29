@@ -32,6 +32,16 @@ describe('matchesCategoryFilter', () => {
     expect(matchesCategoryFilter('overspent', undefined)).toBe(false);
   });
 
+  it('matches no balance that is displayed as zero', () => {
+    const matches = (filter: 'available' | 'overspent', balance: number) =>
+      matchesCategoryFilter(filter, values({ balance }), 0);
+
+    expect(matches('available', 40)).toBe(false);
+    expect(matches('overspent', -40)).toBe(false);
+    expect(matches('available', 60)).toBe(true);
+    expect(matches('overspent', -60)).toBe(true);
+  });
+
   describe('available', () => {
     it('matches a positive balance', () => {
       expect(matchesCategoryFilter('available', values({ balance: 1 }))).toBe(
