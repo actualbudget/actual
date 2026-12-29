@@ -1,6 +1,6 @@
 ---
-category: Bugfix
+category: Bugfixes
 authors: [pouyashahrdami]
 ---
 
-Fix payee autocomplete keyboard selection picking the wrong payee when a transfer payee is highlighted
+Fix Tab saving a different payee than the highlighted one after typing, and highlight an exact name match first

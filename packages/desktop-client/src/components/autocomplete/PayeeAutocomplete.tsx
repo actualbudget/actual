@@ -168,10 +168,8 @@ function determineItemType(
   }
 }
 
-// Downshift's highlightedIndex follows PayeeList's grouped render order, and
-// Autocomplete resolves keyboard updates by indexing into the suggestions, so
-// the suggestions must be in that same order (stable sort keeps fzf ranking
-// within each group).
+// The highlight follows PayeeList's grouped order, but Autocomplete looks it up
+// in the suggestions while typing, so they must be in that same order.
 const RENDER_ORDER: PayeeAutocompleteItem['itemType'][] = [
   'common_payee',
   'payee',
@@ -535,9 +533,8 @@ export function PayeeAutocomplete({
     const newItem = suggestions.find(s => s.id === 'new');
     const realSuggestions = suggestions.filter(s => s.id !== 'new');
 
-    // With nearby payees, PayeeList prepends them and the highlight is pinned
-    // to 0, so keep the unsorted order. Gate on the unfiltered list: the
-    // filtered one is a stale closure when called from onInputValueChange.
+    // Nearby payees are drawn first and take the highlight, so don't sort then.
+    // The filtered list is stale when called from onInputValueChange.
     const maybeSort = (items: PayeeAutocompleteItem[]) =>
       nearbyPayeesWithType.length > 0 ? items : sortByRenderOrder(items);
 

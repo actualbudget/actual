@@ -554,12 +554,11 @@ describe('PayeeAutocomplete keyboard selection with transfer payees', () => {
     vi.mocked(useNearbyPayees).mockReturnValue(mockNearbyPayeesResult([]));
   });
 
-  // The transfer is highlighted via ArrowDown; Tab/Enter must pick it, not
-  // whichever payee sits at the same index in fzf order.
   async function pickHighlighted(
     transferName: string,
     key: '{Tab}' | '{Enter}',
     arrowDowns: number,
+    typed = 'Test',
   ) {
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(payeeQueries.listCommon().queryKey, []);
@@ -594,7 +593,7 @@ describe('PayeeAutocomplete keyboard selection with transfer payees', () => {
 
     const input = screen.getByLabelText('Payee');
     await userEvent.click(input);
-    await userEvent.type(input, 'Test');
+    await userEvent.type(input, typed);
     await waitForAutocomplete();
     for (let i = 0; i < arrowDowns; i++) {
       await userEvent.keyboard('{ArrowDown}');
@@ -608,9 +607,22 @@ describe('PayeeAutocomplete keyboard selection with transfer payees', () => {
   }
 
   test.each(['{Tab}', '{Enter}'] as const)(
-    '%s picks a transfer that fzf ranks above regular payees',
+    '%s right after typing picks the highlighted payee, not a transfer that fzf ranks first',
     async key => {
-      // An exact name match starts highlighted, so no arrow keys are needed.
+      expect(await pickHighlighted('Test', key, 0, 'Tes')).toBe('test a-id');
+    },
+  );
+
+  test.each(['{Tab}', '{Enter}'] as const)(
+    '%s after the arrow keys picks a transfer that fzf ranks first',
+    async key => {
+      expect(await pickHighlighted('Test', key, 2, 'Tes')).toBe(TRANSFER_ID);
+    },
+  );
+
+  test.each(['{Tab}', '{Enter}'] as const)(
+    '%s right after typing the exact name of a transfer picks the transfer',
+    async key => {
       expect(await pickHighlighted('Test', key, 0)).toBe(TRANSFER_ID);
     },
   );
@@ -733,6 +745,8 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
     return mock.mock.calls.at(-1)?.[0];
   }
 
+  // Tab and Enter still differ when there are nearby payees. The two tests
+  // below record that known mismatch.
   test.each([
     ['{Tab}', 'zed ba-id'],
     ['{Enter}', 'zed bar-id'],
@@ -741,6 +755,7 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
     async (key, expected) => {
       const zedBarFee = makePayee('Zed Bar Fee', { favorite: true });
       const zedBa = makePayee('Zed Ba');
+      const account = generateAccount('acct', false, false);
       expect(
         await typeAndCommit({
           typed: 'Zed Bax',
@@ -753,10 +768,10 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
               id: 'zed-transfer-id',
               name: 'Zed Ba',
               favorite: false,
-              transfer_acct: generateAccount('acct', false, false).id,
+              transfer_acct: account.id,
             },
           ],
-          accounts: [generateAccount('acct', false, false)],
+          accounts: [account],
           common: [zedBarFee],
           nearby: [makeNearbyPayee('Zed Bar', 10)],
         }),
