@@ -22,7 +22,7 @@ import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
-import { useFormulaExecution } from '#hooks/useFormulaExecution';
+import { useFormulaCardExecution } from '#hooks/useFormulaCardExecution';
 import { useNavigate } from '#hooks/useNavigate';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
@@ -99,7 +99,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
     colorResult: customColor,
     isLoading: isExecuting,
     error,
-  } = useFormulaExecution(
+  } = useFormulaCardExecution(
     formula,
     queriesRef.current,
     queriesVersion,

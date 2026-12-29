@@ -23,7 +23,12 @@ import {
   calculateTimeRange,
 } from '#components/reports/reportRanges';
 
-import type { BudgetMonthData, FormulaExecutionContext } from './formulaEngine';
+import { isHyperFormulaError } from './formulaEngine';
+import type {
+  BudgetMonthData,
+  createCardFormulaEvaluator,
+  FormulaExecutionContext,
+} from './formulaEngine';
 
 type QueryConfig = {
   conditions?: RuleConditionEntity[];
@@ -34,6 +39,34 @@ type QueryConfig = {
 export type QueriesMap = Record<string, QueryConfig>;
 
 export type SimpleAccount = { id: string; name: string };
+
+export async function evaluateFormulaWithQueries(
+  evaluator: ReturnType<typeof createCardFormulaEvaluator>,
+  expression: string,
+  {
+    queries,
+    accounts,
+    signal,
+  }: { queries: QueriesMap; accounts: SimpleAccount[]; signal: AbortSignal },
+) {
+  const { context } = evaluator;
+  evaluator.evaluate(expression);
+  await prefetchFormulaQueries(context, queries);
+  await prefetchAccountBalances(context, accounts);
+  if (signal.aborted) return null;
+
+  // Budget requests can depend on categories and dates resolved in the first pass.
+  context.budgetQueryRequests.clear();
+  evaluator.evaluate(expression);
+  await prefetchBudgetQueries(context);
+  if (signal.aborted) return null;
+
+  const value = evaluator.evaluate(expression);
+  if (isHyperFormulaError(value)) {
+    throw new Error(`Formula error: ${value.type}`);
+  }
+  return value;
+}
 
 export async function prefetchFormulaQueries(
   formulaQueryContext: Required<FormulaQueryContext>,

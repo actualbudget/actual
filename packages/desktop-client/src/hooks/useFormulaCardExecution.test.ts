@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildFilteredTransactionsQuery } from '#components/formula/formulaQueries';
 import { TestProviders } from '#mocks';
 
-import { useFormulaExecution } from './useFormulaExecution';
+import { useFormulaCardExecution } from './useFormulaCardExecution';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -147,7 +147,7 @@ describe('formula query timeframes', () => {
   it('shares a query with the colour formula and refreshes it on the next run', async () => {
     const { result, rerender } = renderHook(
       (version: number) =>
-        useFormulaExecution(
+        useFormulaCardExecution(
           '=QUERY("Income")',
           formulaQueries,
           version,
@@ -205,7 +205,7 @@ describe('formula query timeframes', () => {
 
       const { result, unmount } = renderHook(
         () =>
-          useFormulaExecution(
+          useFormulaCardExecution(
             '=QUERY("Income") + QUERY("Expenses")',
             formulaQueries,
             0,
@@ -273,7 +273,7 @@ describe('BALANCE_OF in query mode', () => {
   it('resolves an account by id and queries its balance', async () => {
     const { result } = renderHook(
       () =>
-        useFormulaExecution('=BALANCE_OF("acc1")', {}, 0, undefined, [
+        useFormulaCardExecution('=BALANCE_OF("acc1")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -292,7 +292,7 @@ describe('BALANCE_OF in query mode', () => {
   it('resolves an account by exact name', async () => {
     const { result } = renderHook(
       () =>
-        useFormulaExecution('=BALANCE_OF("Checking")', {}, 0, undefined, [
+        useFormulaCardExecution('=BALANCE_OF("Checking")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -311,7 +311,7 @@ describe('BALANCE_OF in query mode', () => {
   it('returns 0 for an unknown account', async () => {
     const { result } = renderHook(
       () =>
-        useFormulaExecution('=BALANCE_OF("nope")', {}, 0, undefined, [
+        useFormulaCardExecution('=BALANCE_OF("nope")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -354,7 +354,7 @@ describe('formula execution stability', () => {
     try {
       const { result } = renderHook(
         () =>
-          useFormulaExecution(
+          useFormulaCardExecution(
             '="ready"',
             {},
             0,
@@ -375,7 +375,8 @@ describe('formula execution stability', () => {
 
   it('preserves the zero fallback for RESULT when the value fails', async () => {
     const { result } = renderHook(
-      () => useFormulaExecution('=1/0', {}, 0, '=IF(RESULT=0,"red","green")'),
+      () =>
+        useFormulaCardExecution('=1/0', {}, 0, '=IF(RESULT=0,"red","green")'),
       { wrapper: TestProviders },
     );
     await waitFor(() => expect(result.current.colorResult).toBe('red'));
@@ -385,7 +386,7 @@ describe('formula execution stability', () => {
 
   it('keeps the value when a replacement colour formula fails', async () => {
     const { result, rerender } = renderHook(
-      (color: string) => useFormulaExecution('=2+3', {}, 0, color),
+      (color: string) => useFormulaCardExecution('=2+3', {}, 0, color),
       { wrapper: TestProviders, initialProps: '="green"' },
     );
     await waitFor(() => expect(result.current.colorResult).toBe('green'));
@@ -406,7 +407,7 @@ describe('formula execution stability', () => {
     // skeleton.
     const { result, rerender } = renderHook(
       () =>
-        useFormulaExecution('=SUM(1, 2, 3)', {}, undefined, '=RESULT', [
+        useFormulaCardExecution('=SUM(1, 2, 3)', {}, undefined, '=RESULT', [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -426,7 +427,7 @@ describe('formula execution stability', () => {
   it('re-executes when the queries contents actually change', async () => {
     const { result, rerender } = renderHook(
       ({ conditionValue }: { conditionValue: string }) =>
-        useFormulaExecution('=SUM(1, 2, 3)', {
+        useFormulaCardExecution('=SUM(1, 2, 3)', {
           Income: { conditions: [categoryCondition(conditionValue)] },
         }),
       {
@@ -445,7 +446,7 @@ describe('formula execution stability', () => {
 
   it('clears the loading state for a formula that does not start with =', async () => {
     const { result } = renderHook(
-      () => useFormulaExecution('SUM(1, 2, 3)', {}),
+      () => useFormulaCardExecution('SUM(1, 2, 3)', {}),
       { wrapper: TestProviders },
     );
 

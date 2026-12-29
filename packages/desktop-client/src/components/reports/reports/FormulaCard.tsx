@@ -11,7 +11,7 @@ import { FormulaResult } from '#components/reports/FormulaResult';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
 import { useAccounts } from '#hooks/useAccounts';
-import { useFormulaExecution } from '#hooks/useFormulaExecution';
+import { useFormulaCardExecution } from '#hooks/useFormulaCardExecution';
 
 type FormulaCardProps = {
   widgetId: string;
@@ -21,7 +21,7 @@ type FormulaCardProps = {
 };
 
 // Stable identities so a card without named queries, or one rendered before
-// accounts have loaded, doesn't hand `useFormulaExecution` a fresh object on
+// accounts have loaded, doesn't hand `useFormulaCardExecution` a fresh object on
 // every render.
 const EMPTY_QUERIES = {};
 const EMPTY_ACCOUNTS: AccountEntity[] = [];
@@ -36,7 +36,7 @@ export function FormulaCard({
   const [nameMenuOpen, setNameMenuOpen] = useState(false);
   // Not `const { data: accounts = [] }` — a default inside a destructuring
   // pattern makes React Compiler bail out of the whole component, which leaves
-  // the objects handed to `useFormulaExecution` unmemoized.
+  // the objects handed to `useFormulaCardExecution` unmemoized.
   const accounts = useAccounts().data ?? EMPTY_ACCOUNTS;
 
   const formula = meta?.formula || '=SUM(1, 2, 3)';
@@ -58,7 +58,7 @@ export function FormulaCard({
     isLoading,
     error,
     colorResult: customColor,
-  } = useFormulaExecution(
+  } = useFormulaCardExecution(
     formula,
     meta?.queries ?? EMPTY_QUERIES,
     meta?.queriesVersion,

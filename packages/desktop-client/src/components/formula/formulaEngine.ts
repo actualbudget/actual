@@ -57,10 +57,8 @@ function createFormulaEngine(
   });
 }
 
-export function createCardFormulaEvaluator(
-  context: FormulaQueryContext,
-  locale: string,
-) {
+export function createCardFormulaEvaluator(locale: string) {
+  const context = createFormulaQueryContext();
   const engine = createFormulaEngine(context, locale);
   const sheet = engine.getSheetId(engine.addSheet('Sheet1'));
   if (sheet === undefined) {
@@ -69,6 +67,7 @@ export function createCardFormulaEvaluator(
   }
   const cell = { sheet, col: 0, row: 0 };
   return {
+    context,
     addVariables(variables: Record<string, number | string>) {
       for (const [name, value] of Object.entries(variables)) {
         engine.addNamedExpression(

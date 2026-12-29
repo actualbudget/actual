@@ -3,16 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { send } from '@actual-app/core/platform/client/connection';
 import { setCachedUserPreferences } from '@actual-app/core/shared/formulas/customFunctions';
 
-import {
-  createCardFormulaEvaluator,
-  createFormulaQueryContext,
-  isHyperFormulaError,
-} from '#components/formula/formulaEngine';
-import {
-  prefetchAccountBalances,
-  prefetchBudgetQueries,
-  prefetchFormulaQueries,
-} from '#components/formula/formulaQueries';
+import { createCardFormulaEvaluator } from '#components/formula/formulaEngine';
+import { evaluateFormulaWithQueries } from '#components/formula/formulaQueries';
 import type {
   QueriesMap,
   SimpleAccount,
@@ -22,7 +14,7 @@ import { useGlobalPref } from './useGlobalPref';
 import { useLocale } from './useLocale';
 import { useThemeColors } from './useThemeColors';
 
-export function useFormulaExecution(
+export function useFormulaCardExecution(
   formula: string,
   queries: QueriesMap,
   queriesVersion?: number,
@@ -62,7 +54,8 @@ export function useFormulaExecution(
   accountsRef.current = accounts;
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     async function executeFormula() {
       setColorResult(null);
@@ -95,12 +88,10 @@ export function useFormulaExecution(
         console.error('Error loading formula preferences:', err);
       }
 
-      if (cancelled) return;
-      const context = createFormulaQueryContext();
+      if (signal.aborted) return;
       let evaluator: ReturnType<typeof createCardFormulaEvaluator>;
       try {
         evaluator = createCardFormulaEvaluator(
-          context,
           typeof formulaLocale === 'string' ? formulaLocale : 'en-US',
         );
       } catch (err) {
@@ -110,32 +101,26 @@ export function useFormulaExecution(
         return;
       }
 
-      async function evaluate(expression: string) {
-        evaluator.evaluate(expression);
-        await prefetchFormulaQueries(context, currentQueries);
-        await prefetchAccountBalances(context, currentAccounts ?? []);
-        if (cancelled) return null;
-        context.budgetQueryRequests.clear();
-        evaluator.evaluate(expression);
-        await prefetchBudgetQueries(context);
-        if (cancelled) return null;
-        const value = evaluator.evaluate(expression);
-        if (isHyperFormulaError(value)) {
-          throw new Error(`Formula error: ${value.type}`);
-        }
-        return value;
-      }
+      const inputs = {
+        queries: currentQueries,
+        accounts: currentAccounts ?? [],
+        signal,
+      };
 
       try {
         let result: number | string | null = null;
         if (validStart) {
           try {
-            const value = await evaluate(formula);
-            if (cancelled) return;
+            const value = await evaluateFormulaWithQueries(
+              evaluator,
+              formula,
+              inputs,
+            );
+            if (signal.aborted) return;
             result = typeof value === 'boolean' ? String(value) : value;
             setResult(result);
           } catch (err) {
-            if (cancelled) return;
+            if (signal.aborted) return;
             setError(err instanceof Error ? err.message : 'Unknown error');
             setResult(null);
           }
@@ -145,8 +130,12 @@ export function useFormulaExecution(
         if (!colorFormula.startsWith('=')) return;
         try {
           evaluator.addVariables({ RESULT: result ?? 0, ...themeVariables });
-          const color = await evaluate(colorFormula);
-          if (!cancelled && color) setColorResult(String(color));
+          const color = await evaluateFormulaWithQueries(
+            evaluator,
+            colorFormula,
+            inputs,
+          );
+          if (!signal.aborted && color) setColorResult(String(color));
         } catch (err) {
           console.error('Color formula execution error:', err);
         }
@@ -158,7 +147,7 @@ export function useFormulaExecution(
     void executeFormula();
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [
     formula,
