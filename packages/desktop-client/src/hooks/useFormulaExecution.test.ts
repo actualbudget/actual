@@ -8,6 +8,7 @@ import type {
   TimeFrame,
 } from '@actual-app/core/types/models';
 import { renderHook, waitFor } from '@testing-library/react';
+import { HyperFormula } from 'hyperformula';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildFilteredTransactionsQuery } from '#components/formula/formulaQueries';
@@ -141,6 +142,26 @@ describe('formula query timeframes', () => {
   afterEach(async () => {
     global.currentMonth = previousCurrentMonth;
     await clearServer();
+  });
+
+  it('shares a query with the colour formula and refreshes it on the next run', async () => {
+    const { result, rerender } = renderHook(
+      (version: number) =>
+        useFormulaExecution(
+          '=QUERY("Income")',
+          formulaQueries,
+          version,
+          '=IF(RESULT=QUERY("Income"),"green","red")',
+        ),
+      { wrapper: TestProviders, initialProps: 0 },
+    );
+    await waitFor(() => expect(result.current.colorResult).toBe('green'));
+    expect(result.current.result).toBe(1);
+    expect(queryPayloads).toHaveLength(1);
+    rerender(1);
+    await waitFor(() => expect(result.current.result).toBe(2));
+    expect(result.current.colorResult).toBe('green');
+    expect(queryPayloads).toHaveLength(2);
   });
 
   it('applies default bounds for partial static query timeframes', async () => {
@@ -327,6 +348,57 @@ describe('formula execution stability', () => {
     await clearServer();
   });
 
+  it('uses one engine for an unnamed expression and its colour, then releases it', async () => {
+    const build = vi.spyOn(HyperFormula, 'buildEmpty');
+    const destroy = vi.spyOn(HyperFormula.prototype, 'destroy');
+    try {
+      const { result } = renderHook(
+        () =>
+          useFormulaExecution(
+            '="ready"',
+            {},
+            0,
+            '=IF(RESULT="ready","green","red")',
+          ),
+        { wrapper: TestProviders },
+      );
+      await waitFor(() => expect(result.current.colorResult).toBe('green'));
+      expect(result.current.result).toBe('ready');
+      expect(executionCount).toBe(1);
+      expect(build).toHaveBeenCalledTimes(1);
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      build.mockRestore();
+      destroy.mockRestore();
+    }
+  });
+
+  it('preserves the zero fallback for RESULT when the value fails', async () => {
+    const { result } = renderHook(
+      () => useFormulaExecution('=1/0', {}, 0, '=IF(RESULT=0,"red","green")'),
+      { wrapper: TestProviders },
+    );
+    await waitFor(() => expect(result.current.colorResult).toBe('red'));
+    expect(result.current.error).toBe('Formula error: DIV_BY_ZERO');
+    expect(result.current.result).toBeNull();
+  });
+
+  it('keeps the value when a replacement colour formula fails', async () => {
+    const { result, rerender } = renderHook(
+      (color: string) => useFormulaExecution('=2+3', {}, 0, color),
+      { wrapper: TestProviders, initialProps: '="green"' },
+    );
+    await waitFor(() => expect(result.current.colorResult).toBe('green'));
+    rerender('=1/0');
+    await waitFor(() => expect(executionCount).toBe(2));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({
+      result: 5,
+      error: null,
+      colorResult: null,
+    });
+  });
+
   it('does not re-execute when callers pass new objects each render', async () => {
     // Callers such as FormulaCard build `queries`/`accounts` inline, so those
     // objects have a fresh identity on every render. Keying the effect on
@@ -334,7 +406,7 @@ describe('formula execution stability', () => {
     // skeleton.
     const { result, rerender } = renderHook(
       () =>
-        useFormulaExecution('=SUM(1, 2, 3)', {}, undefined, { RESULT: 0 }, [
+        useFormulaExecution('=SUM(1, 2, 3)', {}, undefined, '=RESULT', [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },

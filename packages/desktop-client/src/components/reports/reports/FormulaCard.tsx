@@ -12,7 +12,6 @@ import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
 import { useAccounts } from '#hooks/useAccounts';
 import { useFormulaExecution } from '#hooks/useFormulaExecution';
-import { useThemeColors } from '#hooks/useThemeColors';
 
 type FormulaCardProps = {
   widgetId: string;
@@ -35,7 +34,6 @@ export function FormulaCard({
 }: FormulaCardProps) {
   const { t } = useTranslation();
   const [nameMenuOpen, setNameMenuOpen] = useState(false);
-  const themeColors = useThemeColors();
   // Not `const { data: accounts = [] }` — a default inside a destructuring
   // pattern makes React Compiler bail out of the whole component, which leaves
   // the objects handed to `useFormulaExecution` unmemoized.
@@ -55,38 +53,18 @@ export function FormulaCard({
     [accounts],
   );
 
-  const { result, isLoading, error } = useFormulaExecution(
+  const {
+    result,
+    isLoading,
+    error,
+    colorResult: customColor,
+  } = useFormulaExecution(
     formula,
     meta?.queries ?? EMPTY_QUERIES,
     meta?.queriesVersion,
-    undefined,
-    simpleAccounts,
-  );
-
-  const colorVariables = useMemo(
-    () => ({
-      RESULT: result ?? 0,
-      ...Object.entries(themeColors).reduce(
-        (acc, [key, value]) => {
-          acc[`theme_${key}`] = value;
-          return acc;
-        },
-        {} as Record<string, string>,
-      ),
-    }),
-    [result, themeColors],
-  );
-  const { result: colorResult, error: colorError } = useFormulaExecution(
     colorFormula,
-    meta?.queries ?? EMPTY_QUERIES,
-    meta?.queriesVersion,
-    colorVariables,
     simpleAccounts,
   );
-
-  // Determine the custom color from color formula result
-  const customColor =
-    colorFormula && !colorError && colorResult ? String(colorResult) : null;
 
   return (
     <ReportCard
