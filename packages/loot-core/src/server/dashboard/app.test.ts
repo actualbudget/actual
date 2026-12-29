@@ -1,5 +1,10 @@
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import * as fs from '#platform/server/fs';
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
@@ -27,6 +32,7 @@ const ALL_WIDGET_TYPES = allWidgetTypes(
   'summary-card',
   'calendar-card',
   'formula-card',
+  'formula-report',
   'custom-report',
   'sankey-card',
   'balance-forecast-card',
@@ -76,6 +82,72 @@ describe('dashboard-update', () => {
       a.id.localeCompare(b.id),
     );
   }
+
+  it('imports a formula report and edits a copy independently', async () => {
+    const filePath = join(
+      mkdtempSync(join(tmpdir(), 'actual-formula-')),
+      'dashboard.json',
+    );
+    const meta = {
+      name: 'Spending',
+      source: 'Amount = QUERY("expenses")',
+      queries: { expenses: { conditions: [] } },
+      timeFrame: { mode: 'static', start: '2026-01', end: '2026-05' },
+      grouping: 'month',
+      view: 'combined',
+      plots: {},
+    };
+    const handlers = dashboardApp.handlers;
+    for (const id of ['first', 'second']) {
+      await db.insertWithSchema('dashboard_pages', {
+        id,
+        name: id,
+        sort_order: 1,
+      });
+    }
+    await fs.writeFile(
+      filePath,
+      JSON.stringify({
+        version: 1,
+        widgets: [
+          { type: 'formula-report', width: 4, height: 3, x: 0, y: 0, meta },
+        ],
+      }),
+    );
+    try {
+      await runMutator(() =>
+        handlers['dashboard-import']({ filePath, dashboardPageId: 'first' }),
+      );
+    } finally {
+      await fs.removeFile(filePath);
+    }
+    const [original] = await handlers['dashboard-get-widgets']({
+      pageId: 'first',
+    });
+    expect(original.meta).toEqual(meta);
+    await runMutator(() =>
+      handlers['dashboard-copy-widget']({
+        id: original.id,
+        targetDashboardPageId: 'second',
+      }),
+    );
+    const [copy] = await handlers['dashboard-get-widgets']({
+      pageId: 'second',
+    });
+    expect(copy.id).not.toBe(original.id);
+    expect(copy.meta).toEqual(meta);
+    await runMutator(() =>
+      handlers['dashboard-update']([
+        { id: copy.id, meta: { ...meta, source: 'Amount = 10' } },
+      ]),
+    );
+    expect(
+      (await handlers['dashboard-get-widgets']({ pageId: 'first' }))[0].meta,
+    ).toEqual(meta);
+    expect(
+      (await handlers['dashboard-get-widgets']({ pageId: 'second' }))[0].meta,
+    ).toMatchObject({ source: 'Amount = 10' });
+  });
 
   it('persists every widget in a layout change', async () => {
     await addWidget('widget-1', 0);

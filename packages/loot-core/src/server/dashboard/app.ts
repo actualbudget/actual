@@ -21,6 +21,7 @@ import type {
   ExportImportCustomReportWidget,
   ExportImportDashboard,
   ExportImportDashboardWidget,
+  FormulaReportWidget,
 } from '#types/models';
 import type { EverythingButIdOptional, WithOptional } from '#types/util';
 
@@ -28,6 +29,12 @@ function isExportedCustomReportWidget(
   widget: ExportImportDashboardWidget,
 ): widget is ExportImportCustomReportWidget {
   return widget.type === 'custom-report';
+}
+
+function isExportedFormulaReport(
+  widget: ExportImportDashboardWidget,
+): widget is Omit<FormulaReportWidget, 'tombstone'> {
+  return widget.type === 'formula-report';
 }
 
 export function isWidgetType(
@@ -43,6 +50,7 @@ export function isWidgetType(
     'summary-card',
     'calendar-card',
     'formula-card',
+    'formula-report',
     'custom-report',
     'sankey-card',
     'balance-forecast-card',
@@ -68,7 +76,10 @@ const exportModel = {
         'y',
         'width',
         'height',
-        ...(isExportedCustomReportWidget(widget) ? ['meta' as const] : []),
+        ...(isExportedCustomReportWidget(widget) ||
+        widget.type === 'formula-report'
+          ? ['meta' as const]
+          : []),
       ]);
 
       if (!Number.isInteger(widget.x)) {
@@ -99,6 +110,27 @@ const exportModel = {
         throw new ValidationError(
           `Invalid widget.${idx}.type value ${String(widget.type)}.`,
         );
+      }
+
+      if (isExportedFormulaReport(widget)) {
+        const { meta } = widget;
+        if (
+          typeof meta.source !== 'string' ||
+          !meta.queries ||
+          typeof meta.queries !== 'object' ||
+          !meta.plots ||
+          typeof meta.plots !== 'object' ||
+          !meta.timeFrame?.start ||
+          !meta.timeFrame.end ||
+          !['month', 'category', 'categoryGroup'].includes(meta.grouping) ||
+          !['combined', 'scatter', 'pie', 'donut', 'treemap'].includes(
+            meta.view,
+          )
+        ) {
+          throw new ValidationError(
+            `Invalid formula report configuration for widget #${idx}.`,
+          );
+        }
       }
 
       if (isExportedCustomReportWidget(widget)) {
