@@ -272,6 +272,15 @@ export function TransactionList({
         <Loading
           aria-label={t('Loading more transactions...')}
           style={{
+            // Overlay the list instead of shrinking it. The virtualizer drops its
+            // measured heights on resize, which makes rows jump on scroll.
+            position: 'absolute',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            // Keep the rows underneath readable and scrollable.
+            backgroundColor: 'transparent',
+            pointerEvents: 'none',
             // Same height as transaction list item
             height: ROW_HEIGHT,
           }}
