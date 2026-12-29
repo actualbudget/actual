@@ -26,7 +26,6 @@ const EXPENSE_CATEGORY_DRAG_TYPE = 'application/x-actual-expense-category';
 type ExpenseCategoryListProps = {
   categoryGroup: CategoryGroupEntity;
   categories: CategoryEntity[];
-  canReorder: boolean;
   shouldHideCategory: (category: CategoryEntity) => boolean;
   month: string;
   onEditCategory: (id: string) => void;
@@ -38,7 +37,6 @@ type ExpenseCategoryListProps = {
 export function ExpenseCategoryList({
   categoryGroup,
   categories,
-  canReorder,
   month,
   onEditCategory,
   onBudgetAction,
@@ -58,8 +56,9 @@ export function ExpenseCategoryList({
     reorderCategory.mutate({
       id: categoryId,
       groupId: categoryGroup.id,
+      // Not only the listed ones, so a drop keeps its place among the others
       ...findSortDown(
-        categories,
+        categoryGroup.categories ?? [],
         dropPosition === 'before' ? 'top' : 'bottom',
         String(targetKey),
       ),
@@ -68,8 +67,6 @@ export function ExpenseCategoryList({
 
   const { dragAndDropHooks } = useDragAndDrop({
     acceptedDragTypes: [EXPENSE_CATEGORY_DRAG_TYPE],
-    // Rows left out by the filter would make a drop land in the wrong place
-    isDisabled: !canReorder,
     getItems: keys =>
       [...keys].map(key => ({ [EXPENSE_CATEGORY_DRAG_TYPE]: String(key) })),
     renderDropIndicator: target => {

@@ -18,6 +18,8 @@ import {
 
 type ExpenseGroupListProps = {
   categoryGroups: CategoryGroupEntity[];
+  /** Includes groups that are not listed, so a drop keeps its place among them. */
+  allCategoryGroups: CategoryGroupEntity[];
   show3Columns: boolean;
   showBudgetedColumn: boolean;
   month: string;
@@ -33,6 +35,7 @@ type ExpenseGroupListProps = {
 
 export function ExpenseGroupList({
   categoryGroups,
+  allCategoryGroups,
   show3Columns,
   showBudgetedColumn,
   month,
@@ -48,8 +51,6 @@ export function ExpenseGroupList({
   const moveCategoryGroup = useMoveCategoryGroupMutation();
 
   const { dragAndDropHooks } = useDragAndDrop({
-    // Rows left out by the filter would make a drop land in the wrong place
-    isDisabled: filteredCategoryIds != null,
     getItems: keys =>
       [...keys].map(
         key =>
@@ -112,7 +113,8 @@ export function ExpenseGroupList({
           targetId: targetGroupId,
         });
       } else if (e.target.dropPosition === 'after') {
-        const targetGroupIndex = categoryGroups.findIndex(
+        const allExpenseGroups = allCategoryGroups.filter(g => !g.is_income);
+        const targetGroupIndex = allExpenseGroups.findIndex(
           c => c.id === targetGroupId,
         );
 
@@ -122,7 +124,7 @@ export function ExpenseGroupList({
           );
         }
 
-        const nextToTargetCategory = categoryGroups[targetGroupIndex + 1];
+        const nextToTargetCategory = allExpenseGroups[targetGroupIndex + 1];
 
         moveCategoryGroup.mutate({
           id: groupToMove.id,

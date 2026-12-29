@@ -108,7 +108,6 @@ export function ExpenseGroupListItem({
         <ExpenseCategoryList
           categoryGroup={categoryGroup}
           categories={categories}
-          canReorder={!filteredCategoryIds}
           month={month}
           onEditCategory={onEditCategory}
           onBudgetAction={onBudgetAction}

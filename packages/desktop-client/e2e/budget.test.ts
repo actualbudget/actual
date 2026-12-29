@@ -4,6 +4,12 @@ import { expect, test } from './fixtures';
 import type { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
+import {
+  addReorderFixture,
+  dragToEdge,
+  getExpenseGroupNames,
+  getReorderFixture,
+} from './reorder-fixture';
 
 test.describe('Budget', () => {
   let page: Page;
@@ -250,16 +256,40 @@ test.describe('Budget', () => {
       await expect(group).toBeHidden();
     });
 
-    test('turns off reordering while filtering', async () => {
-      const draggable = budgetPage.budgetTable.locator('[draggable="true"]');
-      await expect(draggable).not.toHaveCount(0);
-
+    test('reorders around the rows it leaves out', async () => {
+      // Keep every row on screen, so a drag does not scroll the table midway
+      await page.setViewportSize({ width: 1280, height: 1400 });
+      const before = await addReorderFixture(page);
+      expect(before).toEqual(['One: a, b, c', 'Two: d', 'Three: e, f']);
       await budgetPage.setCategoryFilter('Available');
-      await budgetPage.getLoadedCategoryBalances();
-      await expect(draggable).toHaveCount(0);
+      const row = (name: string) =>
+        budgetPage.budgetTable
+          .getByTestId('row')
+          .filter({ has: page.getByText(name, { exact: true }) });
+      const name = (text: string) =>
+        budgetPage.budgetTable.getByText(text, { exact: true });
+      // Only a, b, e are listed, so group Two is not
+      await expect(row('e')).toBeVisible();
+      await expect(row('Two')).toBeHidden();
 
-      await budgetPage.setCategoryFilter('All');
-      await expect(draggable).not.toHaveCount(0);
+      // Onto the top edge of Three: the end of One, the group seen above it
+      await dragToEdge(name('e'), row('Three'), 'top');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['One: a, b, c, e', 'Two: d', 'Three: f']);
+
+      // Below b, ahead of the unlisted c
+      await dragToEdge(name('a'), row('b'), 'bottom');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['One: b, a, c, e', 'Two: d', 'Three: f']);
+
+      // Three has nothing left to list; Bills goes below One, ahead of Two
+      await expect(row('Three')).toBeHidden();
+      await dragToEdge(name('Bills'), row('e'), 'bottom');
+      await expect
+        .poll(() => getExpenseGroupNames(page))
+        .toEqual(['Usual Expenses', 'One', 'Bills', 'Two', 'Three']);
     });
 
     test('offers goal-based filters only while goal templates are on', async () => {
@@ -362,7 +392,8 @@ test.describe('Budget scroll position', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const $send = (window as any).$send;
       const { list } = await $send('get-categories');
-      const month = new Date().toISOString().slice(0, 7);
+      // The month the app takes for the current one under Playwright
+      const month = '2017-01';
       for (const { id, name } of list) {
         if (/^Category \d+$/.test(name)) {
           await $send('budget/budget-amount', {

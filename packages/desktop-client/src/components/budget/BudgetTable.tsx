@@ -21,6 +21,7 @@ import { useLocalPref } from '#hooks/useLocalPref';
 import { BudgetCategories } from './BudgetCategories';
 import { BudgetSummaries } from './BudgetSummaries';
 import { BudgetTotals } from './BudgetTotals';
+import { isGroupShown } from './categoryFilter';
 import { MonthsProvider } from './MonthsContext';
 import type { MonthBounds } from './MonthsContext';
 import {
@@ -142,8 +143,18 @@ export function BudgetTable(props: BudgetTableProps) {
     const isGroup = !!categoryGroups.find(g => g.id === targetId);
 
     if (isGroup) {
+      // Dropping above a group means the end of the one seen above it
+      const groupsOnScreen = categoryGroups.filter(
+        group =>
+          group.id === targetId ||
+          isGroupShown(group, {
+            filteredCategoryIds,
+            addedGroupIds: categoryFilter.addedGroupIds,
+            showHiddenCategories: !!showHiddenCategories,
+          }),
+      );
       const { targetId: groupId } = findSortUp(
-        categoryGroups,
+        groupsOnScreen,
         dropPos,
         targetId,
       );

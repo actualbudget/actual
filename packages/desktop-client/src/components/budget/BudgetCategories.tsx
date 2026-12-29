@@ -14,6 +14,7 @@ import type { DragState, OnDropCallback } from '#components/sort';
 import { Row } from '#components/table';
 import { useLocalPref } from '#hooks/useLocalPref';
 
+import { isGroupShown } from './categoryFilter';
 import { ExpenseCategory } from './ExpenseCategory';
 import { ExpenseGroup } from './ExpenseGroup';
 import { IncomeCategory } from './IncomeCategory';
@@ -26,7 +27,11 @@ import { separateGroups } from './util';
 type BudgetItem =
   | { type: 'new-group' }
   | { type: 'new-category' }
-  | { type: 'expense-group'; value: CategoryGroupEntity }
+  | {
+      type: 'expense-group';
+      value: CategoryGroupEntity;
+      shownCategoryCount: number;
+    }
   | {
       type: 'expense-category';
       value: CategoryEntity;
@@ -111,24 +116,25 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
       let items: BudgetItem[] = Array.prototype.concat.apply(
         [],
         expenseGroups.map(group => {
-          if (group.hidden && !showHiddenCategories) {
-            return [];
-          }
-
-          const groupCategories = group.categories?.filter(isShown);
-
-          // While filtering, a group with no matching category is left out
           if (
-            filteredCategoryIds &&
-            !groupCategories?.length &&
-            !addedGroupIds.has(group.id) &&
-            newCategoryForGroup !== group.id
+            newCategoryForGroup !== group.id &&
+            !isGroupShown(group, {
+              filteredCategoryIds,
+              addedGroupIds,
+              showHiddenCategories: !!showHiddenCategories,
+            })
           ) {
             return [];
           }
 
+          const groupCategories = group.categories?.filter(isShown) ?? [];
+
           const items: BudgetItem[] = [
-            { type: 'expense-group', value: { ...group } },
+            {
+              type: 'expense-group',
+              value: { ...group },
+              shownCategoryCount: groupCategories.length,
+            },
           ];
 
           if (newCategoryForGroup === group.id) {
@@ -139,7 +145,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
             ...items,
             ...(collapsedGroupIds.includes(group.id)
               ? []
-              : groupCategories || []
+              : groupCategories
             ).map((cat): BudgetItem => ({
               type: 'expense-category',
               value: cat,
@@ -199,8 +205,6 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
       showHiddenCategories,
     ]);
 
-    // Rows left out by the filter would make a drop land in the wrong place
-    const canReorder = !filteredCategoryIds;
     const [dragState, setDragState] = useState<LocalDragState>(null);
     const [savedCollapsed, setSavedCollapsed] = useState<Array<
       CategoryGroupEntity['id']
@@ -344,13 +348,13 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
               content = (
                 <ExpenseGroup
                   group={item.value}
+                  shownCategoryCount={item.shownCategoryCount}
                   editingCell={editingCell}
                   collapsed={collapsedGroupIds.includes(item.value.id)}
                   dragState={dragState}
                   onEditName={onEditName}
                   onSave={_onSaveGroup}
                   onDelete={onDeleteGroup}
-                  canReorder={canReorder}
                   onDragChange={onDragChange}
                   onReorderGroup={onReorderGroup}
                   onReorderCategory={onReorderCategory}
@@ -373,7 +377,6 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
                   onEditMonth={onEditMonth}
                   onSave={_onSaveCategory}
                   onDelete={onDeleteCategory}
-                  canReorder={canReorder}
                   onDragChange={onDragChange}
                   onReorder={onReorderCategory}
                   onBudgetAction={onBudgetAction}
@@ -418,7 +421,6 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
                   onEditMonth={onEditMonth}
                   onSave={_onSaveCategory}
                   onDelete={onDeleteCategory}
-                  canReorder={canReorder}
                   onDragChange={onDragChange}
                   onReorder={onReorderCategory}
                   onBudgetAction={onBudgetAction}

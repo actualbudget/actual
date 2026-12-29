@@ -1,3 +1,7 @@
+import type {
+  CategoryEntity,
+  CategoryGroupEntity,
+} from '@actual-app/core/types/models';
 import type { LocalPrefs } from '@actual-app/core/types/prefs';
 
 import { getGoalDifference } from './util';
@@ -55,6 +59,37 @@ export function keepShownCategories<Id>(
     }
   }
   return shown;
+}
+
+/**
+ * Whether a group is on screen. While filtering, a group is left out unless
+ * it lists a matching category or was added under the filter. A match can be
+ * one the user has since hidden, which is not listed.
+ */
+export function isGroupShown(
+  group: CategoryGroupEntity,
+  {
+    filteredCategoryIds,
+    addedGroupIds,
+    showHiddenCategories,
+  }: {
+    filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
+    addedGroupIds: ReadonlySet<CategoryGroupEntity['id']>;
+    showHiddenCategories: boolean;
+  },
+): boolean {
+  if (group.hidden && !showHiddenCategories) {
+    return false;
+  }
+  return (
+    !filteredCategoryIds ||
+    addedGroupIds.has(group.id) ||
+    (group.categories ?? []).some(
+      category =>
+        filteredCategoryIds.has(category.id) &&
+        (!category.hidden || showHiddenCategories),
+    )
+  );
 }
 
 /** The spreadsheet values of one category for one month. */

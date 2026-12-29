@@ -20,6 +20,7 @@ import type {
 import { AutoTextSize } from 'auto-text-size';
 
 import { BudgetCategoryFilterButton } from '#components/budget/BudgetCategoryFilterButton';
+import { isGroupShown } from '#components/budget/categoryFilter';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -283,20 +284,13 @@ function BudgetGroups({
   const { incomeGroup, expenseGroups } = useMemo(() => {
     // Groups stay whole, so group actions such as applying templates still
     // cover every category; only the listed rows are filtered
-    const categoryGroupsToDisplay = categoryGroups
-      .filter(group => !group.hidden || showHiddenCategories)
-      // While filtering, a group without a match it would list is left out.
-      // A kept row can be one the user has since hidden, which is not listed
-      .filter(
-        group =>
-          !filteredCategoryIds ||
-          addedGroupIds.has(group.id) ||
-          (group.categories ?? []).some(
-            category =>
-              filteredCategoryIds.has(category.id) &&
-              (!category.hidden || showHiddenCategories),
-          ),
-      );
+    const categoryGroupsToDisplay = categoryGroups.filter(group =>
+      isGroupShown(group, {
+        filteredCategoryIds,
+        addedGroupIds,
+        showHiddenCategories,
+      }),
+    );
     return {
       incomeGroup: categoryGroupsToDisplay.find(group => group.is_income),
       expenseGroups: categoryGroupsToDisplay.filter(group => !group.is_income),
@@ -350,6 +344,7 @@ function BudgetGroups({
         )}
       <ExpenseGroupList
         categoryGroups={expenseGroups}
+        allCategoryGroups={categoryGroups}
         showBudgetedColumn={showBudgetedColumn}
         month={month}
         onEditCategoryGroup={onEditCategoryGroup}
