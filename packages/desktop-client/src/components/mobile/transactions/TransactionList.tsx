@@ -278,6 +278,9 @@ export function TransactionList({
             bottom: 0,
             left: 0,
             right: 0,
+            // Keep the rows underneath readable and scrollable.
+            backgroundColor: 'transparent',
+            pointerEvents: 'none',
             // Same height as transaction list item
             height: ROW_HEIGHT,
           }}
