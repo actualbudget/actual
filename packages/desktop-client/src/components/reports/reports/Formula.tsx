@@ -22,9 +22,8 @@ import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategories } from '#hooks/useCategories';
 import { useDashboardWidget } from '#hooks/useDashboardWidget';
-import { useFormulaExecution } from '#hooks/useFormulaExecution';
+import { useFormulaCardExecution } from '#hooks/useFormulaCardExecution';
 import { useNavigate } from '#hooks/useNavigate';
-import { useThemeColors } from '#hooks/useThemeColors';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
@@ -58,7 +57,6 @@ function FormulaInner({ widget }: FormulaInnerProps) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { isNarrowWidth } = useResponsive();
-  const themeColors = useThemeColors();
 
   const queriesRef = useRef(widget?.meta?.queries || {});
   const [queriesVersion, setQueriesVersion] = useState(0);
@@ -97,29 +95,18 @@ function FormulaInner({ widget }: FormulaInnerProps) {
 
   const {
     result,
+    colorVariables,
+    colorResult: customColor,
     isLoading: isExecuting,
     error,
-  } = useFormulaExecution(
+  } = useFormulaCardExecution(
     formula,
     queriesRef.current,
     queriesVersion,
-    undefined,
+    colorFormula,
     simpleAccounts,
   );
 
-  const colorVariables = useMemo(
-    () => ({
-      RESULT: result ?? 0,
-      ...Object.entries(themeColors).reduce(
-        (acc, [key, value]) => {
-          acc[`theme_${key}`] = value;
-          return acc;
-        },
-        {} as Record<string, string>,
-      ),
-    }),
-    [result, themeColors],
-  );
   const categoryBadges = useMemo(() => {
     const categoryGroupNames = Object.fromEntries(
       categoryGroups.map(group => [group.id, group.name]),
@@ -137,14 +124,6 @@ function FormulaInner({ widget }: FormulaInnerProps) {
         }),
     );
   }, [categories, categoryGroups]);
-  const { result: colorResult, error: colorError } = useFormulaExecution(
-    colorFormula,
-    queriesRef.current,
-    queriesVersion,
-    colorVariables,
-    simpleAccounts,
-  );
-
   const handleQueriesChange = useCallback(
     (newQueries: typeof queriesRef.current) => {
       queriesRef.current = newQueries;
@@ -228,10 +207,6 @@ function FormulaInner({ widget }: FormulaInnerProps) {
       },
     );
   }
-
-  // Determine the custom color from color formula result
-  const customColor =
-    colorFormula && !colorError && colorResult ? String(colorResult) : null;
 
   return (
     <Page

@@ -23,7 +23,12 @@ import {
   calculateTimeRange,
 } from '#components/reports/reportRanges';
 
-import type { BudgetMonthData, FormulaExecutionContext } from './formulaEngine';
+import { isHyperFormulaError } from './formulaEngine';
+import type {
+  BudgetMonthData,
+  createCardFormulaEvaluator,
+  FormulaExecutionContext,
+} from './formulaEngine';
 
 type QueryConfig = {
   conditions?: RuleConditionEntity[];
@@ -35,11 +40,40 @@ export type QueriesMap = Record<string, QueryConfig>;
 
 export type SimpleAccount = { id: string; name: string };
 
+export async function evaluateFormulaWithQueries(
+  evaluator: ReturnType<typeof createCardFormulaEvaluator>,
+  expression: string,
+  {
+    queries,
+    accounts,
+    signal,
+  }: { queries: QueriesMap; accounts: SimpleAccount[]; signal: AbortSignal },
+) {
+  const { context } = evaluator;
+  evaluator.evaluate(expression);
+  await prefetchFormulaQueries(context, queries);
+  await prefetchAccountBalances(context, accounts);
+  if (signal.aborted) return null;
+
+  // Budget requests can depend on categories and dates resolved in the first pass.
+  context.budgetQueryRequests.clear();
+  evaluator.evaluate(expression);
+  await prefetchBudgetQueries(context);
+  if (signal.aborted) return null;
+
+  const value = evaluator.evaluate(expression);
+  if (isHyperFormulaError(value)) {
+    throw new Error(`Formula error: ${value.type}`);
+  }
+  return value;
+}
+
 export async function prefetchFormulaQueries(
   formulaQueryContext: Required<FormulaQueryContext>,
   queries: QueriesMap,
 ) {
   for (const queryName of formulaQueryContext.queryNames) {
+    if (formulaQueryContext.querySumPrefetch.has(queryName)) continue;
     const queryConfig = queries[queryName];
 
     if (!queryConfig) {
@@ -56,6 +90,7 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryCountNames) {
+    if (formulaQueryContext.queryCountPrefetch.has(queryName)) continue;
     const queryConfig = queries[queryName];
 
     if (!queryConfig) {
@@ -71,6 +106,9 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryExtractCategoryNames) {
+    if (formulaQueryContext.queryExtractCategoriesPrefetch.has(queryName)) {
+      continue;
+    }
     formulaQueryContext.queryExtractCategoriesPrefetch.set(
       queryName,
       await extractQueryCategories(queryName, queries),
@@ -78,6 +116,9 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryExtractTimeframeStartNames) {
+    if (formulaQueryContext.queryExtractTimeframeStartPrefetch.has(queryName)) {
+      continue;
+    }
     formulaQueryContext.queryExtractTimeframeStartPrefetch.set(
       queryName,
       await extractQueryTimeframeStart(queryName, queries),
@@ -85,6 +126,9 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryExtractTimeframeEndNames) {
+    if (formulaQueryContext.queryExtractTimeframeEndPrefetch.has(queryName)) {
+      continue;
+    }
     formulaQueryContext.queryExtractTimeframeEndPrefetch.set(
       queryName,
       await extractQueryTimeframeEnd(queryName, queries),
@@ -97,6 +141,7 @@ export async function prefetchAccountBalances(
   accounts: SimpleAccount[],
 ) {
   for (const literal of formulaQueryContext.balanceOfNames) {
+    if (formulaQueryContext.balanceOfPrefetch.has(literal)) continue;
     const account =
       accounts.find(candidate => candidate.id === literal) ??
       accounts.find(candidate => candidate.name === literal);

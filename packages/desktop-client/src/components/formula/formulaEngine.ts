@@ -6,8 +6,6 @@ import { bootstrapHyperFormula } from '#util/bootstrapHyperFormula';
 
 bootstrapHyperFormula();
 
-type FormulaCellValue = number | string | boolean | null;
-
 export type BudgetMonthData = Array<{
   name: string;
   value: string | number | boolean;
@@ -59,62 +57,35 @@ function createFormulaEngine(
   });
 }
 
-export function evaluateFormulaWithContext({
-  formula,
-  formulaQueryContext,
-  locale,
-  namedExpressions,
-  throwOnCellError = true,
-}: {
-  formula: string;
-  formulaQueryContext: FormulaQueryContext;
-  locale: unknown;
-  namedExpressions?: Record<string, number | string>;
-  throwOnCellError?: boolean;
-}): FormulaCellValue {
-  let hfInstance: ReturnType<typeof HyperFormula.buildEmpty> | null = null;
-
-  try {
-    hfInstance = createFormulaEngine(
-      formulaQueryContext,
-      typeof locale === 'string' ? locale : 'en-US',
-    );
-
-    const sheetName = hfInstance.addSheet('Sheet1');
-    const sheetId = hfInstance.getSheetId(sheetName);
-
-    if (sheetId === undefined) {
-      throw new Error('Failed to create sheet');
-    }
-
-    if (namedExpressions) {
-      for (const [name, value] of Object.entries(namedExpressions)) {
-        hfInstance.addNamedExpression(
+export function createCardFormulaEvaluator(locale: string) {
+  const context = createFormulaQueryContext();
+  const engine = createFormulaEngine(context, locale);
+  const sheet = engine.getSheetId(engine.addSheet('Sheet1'));
+  if (sheet === undefined) {
+    engine.destroy();
+    throw new Error('Failed to create sheet');
+  }
+  const cell = { sheet, col: 0, row: 0 };
+  return {
+    context,
+    addVariables(variables: Record<string, number | string>) {
+      for (const [name, value] of Object.entries(variables)) {
+        engine.addNamedExpression(
           name,
           typeof value === 'number' ? value : String(value),
         );
       }
-    }
-
-    hfInstance.setCellContents({ sheet: sheetId, col: 0, row: 0 }, [[formula]]);
-
-    const cellValue = hfInstance.getCellValue({
-      sheet: sheetId,
-      col: 0,
-      row: 0,
-    });
-
-    if (isHyperFormulaError(cellValue)) {
-      if (throwOnCellError) {
-        throw new Error(`Formula error: ${cellValue.type}`);
-      }
-      return null;
-    }
-
-    return cellValue;
-  } finally {
-    hfInstance?.destroy();
-  }
+    },
+    evaluate(formula: string): CellValue {
+      // Clear A1 so identical formulas read newly prefetched data on each pass.
+      engine.setCellContents(cell, [[null]]);
+      engine.setCellContents(cell, [[formula]]);
+      return engine.getCellValue(cell);
+    },
+    destroy() {
+      engine.destroy();
+    },
+  };
 }
 
 export function createNamedFormulaEvaluator(
