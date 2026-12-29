@@ -5,9 +5,10 @@ import request from 'supertest';
 import * as undici from 'undici';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { validateSession } from '#util/validate-user';
+
 import { handlers as app, clearAllowlistCache } from './app-cors-proxy';
 import { config } from './load-config';
-import { validateSession } from '#util/validate-user';
 
 type proxyResponse = {
   ok?: boolean;
