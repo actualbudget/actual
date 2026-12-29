@@ -490,6 +490,14 @@ budgetTypes.forEach(budgetType => {
       await expect
         .poll(() => getReorderFixture(page))
         .toEqual(['Three: e, f', 'One: b, a, c', 'Two: d']);
+      // The order is saved before the screen shows it
+      await expect
+        .poll(async () => {
+          const three = await group('Three').boundingBox();
+          const one = await group('One').boundingBox();
+          return three && one && three.y < one.y;
+        })
+        .toBe(true);
 
       // Below One, now the last one listed, but ahead of the unlisted Two.
       // Collapsed, as an expanded group's categories take the drop instead

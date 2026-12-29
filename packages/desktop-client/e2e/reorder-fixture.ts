@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { expect } from './fixtures';
+
 /** Adds groups in which only a, b and e have money available. */
 export async function addReorderFixture(page: Page) {
   await page.evaluate(async () => {
@@ -51,20 +53,35 @@ export async function getReorderFixture(page: Page) {
   });
 }
 
-/** Drags a row and drops it just inside the top or bottom edge of another. */
+/** Where a row is once it has stopped moving, as rows animate into place. */
+async function getSettledBox(locator: Locator) {
+  let box = await locator.boundingBox();
+  await expect(async () => {
+    const previous = box;
+    await locator.page().waitForTimeout(100);
+    box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box).toEqual(previous);
+  }).toPass({ timeout: 10_000 });
+  return box!;
+}
+
+/**
+ * Drags a row and drops it just inside the top or bottom edge of another.
+ * Both have to be on screen. Moves the mouse itself, as `hover` and `dragTo`
+ * can scroll the page after the drop point is measured.
+ */
 export async function dragToEdge(
   source: Locator,
   target: Locator,
   edge: 'top' | 'bottom',
 ) {
-  const box = await target.boundingBox();
-  if (!box) {
-    throw new Error('The drop target is not on screen');
-  }
-  const x = box.x + 40;
-  const y = edge === 'top' ? box.y + 3 : box.y + box.height - 3;
+  const from = await getSettledBox(source);
+  const to = await getSettledBox(target);
+  const x = to.x + 40;
+  const y = edge === 'top' ? to.y + 3 : to.y + to.height - 3;
   const { mouse } = source.page();
-  await source.hover();
+  await mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await mouse.down();
   await mouse.move(x, y, { steps: 10 });
   // The app takes the drop position from the last drag-over it has rendered,
