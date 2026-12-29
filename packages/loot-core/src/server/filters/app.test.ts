@@ -83,6 +83,13 @@ describe('filters app', () => {
           filters: [],
         }),
       ).rejects.toThrow('Conditions are required');
+
+      await expect(
+        app.handlers['filter-create']({
+          state: { name: 'Groceries' },
+          filters: [],
+        }),
+      ).rejects.toThrow('Conditions are required');
     });
 
     it('rejects a name that is already taken', async () => {
@@ -158,6 +165,21 @@ describe('filters app', () => {
       });
 
       expect(await getFilterRow(id)).toMatchObject({ name: 'Food' });
+    });
+
+    it('requires conditions', async () => {
+      const id = await app.handlers['filter-create']({
+        state: { name: 'Groceries', conditions: [payeeCondition] },
+        filters: [],
+      });
+
+      await expect(
+        app.handlers['filter-update']({
+          state: { id, name: 'Food' },
+          filters: [],
+        }),
+      ).rejects.toThrow('Conditions are required');
+      expect(await getFilterRow(id)).toMatchObject({ name: 'Groceries' });
     });
 
     it('rejects the name of another filter', async () => {
