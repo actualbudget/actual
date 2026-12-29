@@ -111,7 +111,10 @@ public class StorageMovePlugin extends Plugin {
     @PluginMethod
     public void finish(PluginCall call) {
         step(call, () -> {
-            if (!preferences(getContext()).edit().putBoolean(DONE_KEY, true).commit()) {
+            SharedPreferences preferences = preferences(getContext());
+            if (!preferences.edit().putBoolean(DONE_KEY, true).commit()) {
+                // A write that failed still changed the copy in memory
+                preferences.edit().putBoolean(DONE_KEY, false).apply();
                 throw new IOException("Could not record that the storage was moved");
             }
         });

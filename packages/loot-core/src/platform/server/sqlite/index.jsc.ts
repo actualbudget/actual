@@ -32,14 +32,19 @@ function asNative(handle: Database | Statement): number {
   return handle as unknown as number;
 }
 
+// Which database each prepared statement belongs to. The backend drops its
+// cache of statements when a budget closes without finalizing them, and one
+// left behind keeps its connection open for good.
+const statementDatabases = new Map<number, number>();
+
 export function prepare(db: Database, sql: string): Statement {
-  return getNativeHost().sqlite.prepare(
-    asNative(db),
-    sql,
-  ) as unknown as Statement;
+  const statement = getNativeHost().sqlite.prepare(asNative(db), sql);
+  statementDatabases.set(statement, asNative(db));
+  return statement as unknown as Statement;
 }
 
 export function finalizeStatement(statement: Statement) {
+  statementDatabases.delete(asNative(statement));
   getNativeHost().sqlite.finalize(asNative(statement));
 }
 
@@ -139,7 +144,14 @@ function asText(value: string | number | null): string | null {
 }
 
 export function closeDatabase(db: Database) {
-  getNativeHost().sqlite.close(asNative(db));
+  const { sqlite } = getNativeHost();
+  for (const [statement, database] of statementDatabases) {
+    if (database === asNative(db)) {
+      statementDatabases.delete(statement);
+      sqlite.finalize(statement);
+    }
+  }
+  sqlite.close(asNative(db));
 }
 
 export async function exportDatabase(db: Database): Promise<Uint8Array> {

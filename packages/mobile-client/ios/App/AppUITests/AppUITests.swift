@@ -29,6 +29,10 @@ final class AppUITests: XCTestCase {
         start.tap()
         let create = app.webViews.buttons["Create budget"]
         XCTAssertTrue(create.waitForExistence(timeout: 30), "The new budget form did not appear")
+        // The form asks the backend for a name, and does nothing without one
+        let name = app.webViews.textFields.firstMatch
+        expectation(for: NSPredicate(format: "value != nil AND value != ''"), evaluatedWith: name)
+        waitForExpectations(timeout: 60)
         create.tap()
         XCTAssertTrue(
             category.waitForExistence(timeout: 120),
