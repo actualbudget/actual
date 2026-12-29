@@ -54,6 +54,9 @@ const StorageMove = registerPlugin<{
 const LEFT_BEHIND_PREFS = ['document-dir'];
 
 const BACKEND_START_TIMEOUT_MS = 60_000;
+// Long enough to export the largest budget, short enough that a backend
+// which stopped answering does not hold the app on its loading screen
+const BACKEND_REPLY_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * Moves what the web view stores to the native backend, if that has not
@@ -178,7 +181,20 @@ function connect(worker: Worker): Promise<Call> {
     const call: Call = (name, args) =>
       new Promise((resolve, reject) => {
         const id = `move-storage-${nextId++}`;
-        pending.set(id, { resolve, reject });
+        const deadline = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error('The previous backend stopped answering'));
+        }, BACKEND_REPLY_TIMEOUT_MS);
+        pending.set(id, {
+          resolve: value => {
+            clearTimeout(deadline);
+            resolve(value);
+          },
+          reject: reason => {
+            clearTimeout(deadline);
+            reject(reason);
+          },
+        });
         worker.postMessage({ id, name, args });
       });
 
