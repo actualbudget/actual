@@ -428,6 +428,8 @@ async function importDashboard({
       err.message = 'Error importing file: ' + err.message;
       captureException(err);
     }
+    // The client picks its message from these cause codes
+    /* oxlint-disable eslint/preserve-caught-error */
     if (err instanceof SyntaxError) {
       throw new Error('Invalid JSON file.', { cause: 'json-parse-error' });
     }
@@ -437,6 +439,7 @@ async function importDashboard({
     throw new Error('Internal error occurred during import.', {
       cause: 'internal-error',
     });
+    /* oxlint-enable eslint/preserve-caught-error */
   }
 }
 

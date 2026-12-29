@@ -540,7 +540,7 @@ export function parseFile(buffer: Buffer): YNAB4.YFull {
     zipped = safeUnzip(buffer);
   } catch (e) {
     logger.log(e);
-    throw new Error('Error reading zip file');
+    throw new Error('Error reading zip file', { cause: e });
   }
   const entries = Object.keys(zipped);
 
@@ -567,7 +567,7 @@ export function parseFile(buffer: Buffer): YNAB4.YFull {
     );
   } catch (e) {
     logger.log(e);
-    throw new Error('Error reading Budget.yfull file');
+    throw new Error('Error reading Budget.yfull file', { cause: e });
   }
 
   try {

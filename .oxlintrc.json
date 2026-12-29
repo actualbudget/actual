@@ -262,6 +262,7 @@
       }
     ],
     "eslint/eqeqeq": ["error", "smart"],
+    "eslint/preserve-caught-error": "error",
     "eslint/no-array-constructor": "error",
     "eslint/no-caller": "error",
     "eslint/no-cond-assign": ["error", "except-parens"],

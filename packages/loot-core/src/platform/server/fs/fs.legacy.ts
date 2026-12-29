@@ -405,6 +405,7 @@ const _copyFile = async function (
       } catch (secondError) {
         throw new Error(
           `Failed to copy SQL file from ${frompath} to ${topath}: ${secondError.message}`,
+          { cause: secondError },
         );
       }
     } else {

@@ -244,7 +244,7 @@ export async function loadBackup(id: string, backupId: string) {
       entries = safeUnzip(zipContent);
     } catch (e) {
       logger.log(e);
-      throw new Error('Error reading backup zip file');
+      throw new Error('Error reading backup zip file', { cause: e });
     }
     if (!entries['db.sqlite'] || !entries['metadata.json']) {
       throw new Error('Backup zip file is missing db.sqlite or metadata.json');
