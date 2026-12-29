@@ -246,5 +246,8 @@ export function getSkipScheduleLabel(
       return t('Skip first missed scheduled date');
     }
   }
+  if (selectedIds.length > 1) {
+    return t('Skip next scheduled dates');
+  }
   return t('Skip next scheduled date');
 }

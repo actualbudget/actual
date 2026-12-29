@@ -393,12 +393,12 @@ describe('getSkipScheduleLabel', () => {
     );
   });
 
-  it('does not single out a date when several are selected', () => {
+  it('says that several dates are skipped when several are selected', () => {
     expect(
       getLabel(
         ['preview/schedule-1/2026-12-01', 'preview/schedule-1/2026-12-08'],
         'missed',
       ),
-    ).toBe('Skip next scheduled date');
+    ).toBe('Skip next scheduled dates');
   });
 });
