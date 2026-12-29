@@ -10,7 +10,11 @@ import { View } from '@actual-app/components/view';
 import { setAppState } from '#app/appSlice';
 import { ProtectedRoute } from '#auth/ProtectedRoute';
 import { Permissions } from '#auth/types';
-import { loadAllFiles, loadBudgets } from '#budgetfiles/budgetfilesSlice';
+import {
+  loadAllFiles,
+  loadAllFilesInTime,
+  loadBudgets,
+} from '#budgetfiles/budgetfilesSlice';
 import {
   BackToFileListButton,
   UserDirectoryPage,
@@ -41,9 +45,6 @@ import { WelcomeScreen } from './WelcomeScreen';
 // How long the server gets to say who is signed in before it is taken to be
 // out of reach, in milliseconds
 const USER_LOOKUP_WAIT = 10_000;
-// How long the server gets to give its part of the list of files before the
-// manager is shown without it, in milliseconds
-const FILE_LIST_WAIT = 5_000;
 
 function Version() {
   const version = useServerVersion();
@@ -124,19 +125,7 @@ export function ManagementApp() {
         // Not waited for without end: a server that never gives its part of
         // the list would keep every page away, the one to change the server
         // on among them
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-        const hasFileList = await Promise.race([
-          dispatch(loadAllFiles()).then(() => true),
-          new Promise<boolean>(resolve => {
-            timeoutId = setTimeout(() => resolve(false), FILE_LIST_WAIT);
-          }),
-        ]);
-        clearTimeout(timeoutId);
-        if (!hasFileList) {
-          // What is on this device is listed meanwhile. The server's part
-          // joins it when it comes
-          await dispatch(loadBudgets());
-        }
+        await dispatch(loadAllFilesInTime());
       }
       dispatch(setAppState({ managerHasInitialized: true }));
     }

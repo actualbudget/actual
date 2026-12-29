@@ -74,6 +74,11 @@ export async function runHandler<T extends Handlers[keyof Handlers]>(
   }
 
   const promise = handler(args);
+  if (name === 'get-remote-files') {
+    // Asks the server only and uses nothing of the open file, so closing the
+    // file does not wait for it: a server may take long, or never answer
+    return promise as Promise<ReturnType<T>>;
+  }
   runningMethods.add(promise);
   // Remove on rejection too — a stale promise poisons every later flush.
   const remove = () => runningMethods.delete(promise);

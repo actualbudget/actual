@@ -21,3 +21,19 @@ export function normalizeServerUrl(url: string): string {
 
   return `https://${trimmed}`;
 }
+
+/**
+ * Whether two server URLs lead to the same server: the case of the host, a
+ * default port and trailing slashes make no difference.
+ */
+export function isSameServerUrl(a: string | null, b: string | null): boolean {
+  const [first, second] = [a, b].map(url => {
+    try {
+      return new URL(url ?? '').href.replace(/\/+$/, '');
+    } catch {
+      return null;
+    }
+  });
+
+  return first !== null && first === second;
+}
