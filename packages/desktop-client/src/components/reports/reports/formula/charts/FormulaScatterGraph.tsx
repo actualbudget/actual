@@ -14,9 +14,9 @@ import {
 
 import { FinancialText } from '#components/FinancialText';
 import { useRechartsAnimation } from '#components/reports/chart-theme';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
 
 import { FormulaLegend } from './FormulaLegend';
-import type { ReportDataset } from './formulaPreview';
 import { scatterPoints } from './formulaScatter';
 import { formatValue } from './formulaUnits';
 

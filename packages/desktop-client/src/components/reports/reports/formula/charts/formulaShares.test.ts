@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
-import type { ReportDataset } from './formulaPreview';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
+
 import { formulaShares } from './formulaShares';
 
 function row(key: string, value: number): ReportDataset['rows'][number] {

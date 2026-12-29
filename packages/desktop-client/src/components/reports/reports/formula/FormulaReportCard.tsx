@@ -8,7 +8,7 @@ import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { ReportCard } from '#components/reports/ReportCard';
 import { ReportCardName } from '#components/reports/ReportCardName';
 
-import { FormulaReportChart } from './FormulaReportChart';
+import { FormulaReportChart } from './charts/FormulaReportChart';
 import { useFormulaReport } from './useFormulaReport';
 
 type Props = {
@@ -49,5 +49,5 @@ function CardChart({ widget }: { widget: FormulaReportWidget }) {
     return <div role="alert">{result.issue?.message ?? result.message}</div>;
   }
   if (result.report.isPending) return <LoadingIndicator />;
-  return <FormulaReportChart result={result} config={widget.meta} compact />;
+  return <FormulaReportChart result={result} compact />;
 }

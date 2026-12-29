@@ -1,4 +1,4 @@
-import type { ReportDataset } from './formulaPreview';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
 
 export function scatterPoints(x: ReportDataset, y: ReportDataset) {
   const values = new Map(y.rows.map(row => [row.group.key, row.result.value]));

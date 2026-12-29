@@ -1,25 +1,31 @@
 import { Trans } from 'react-i18next';
 
-import type { FormulaReportWidget } from '@actual-app/core/types/models';
+import type { useFormulaReport } from '#components/reports/reports/formula/useFormulaReport';
 
 import { FormulaGraph } from './FormulaGraph';
 import { FormulaScatterGraph } from './FormulaScatterGraph';
 import { FormulaShareGraph } from './FormulaShareGraph';
-import type { useFormulaReport } from './useFormulaReport';
 
 export function FormulaReportChart({
   result,
-  config,
   compact = false,
 }: {
   result: ReturnType<typeof useFormulaReport>;
-  config: FormulaReportWidget['meta'];
   compact?: boolean;
 }) {
-  const { view, share, series, plots, number, parents, canStack, preview } =
-    result;
-  const { axes = {}, guide = false, stack = false } = config;
-  const { showLegend = true, showGrid = true } = config;
+  const {
+    view,
+    share,
+    series,
+    plots,
+    number,
+    parents,
+    canStack,
+    preview,
+    axes,
+    settings,
+  } = result;
+  const { guide, stack, showLegend, showGrid } = settings;
   if (
     compact &&
     view === 'combined' &&
@@ -55,8 +61,8 @@ export function FormulaReportChart({
           unit={plots[result.selected]?.unit}
           parents={parents}
           type={share}
-          showPercentages={config.showPercentages ?? true}
-          showCategoryLabels={config.showCategoryLabels ?? true}
+          showPercentages={settings.showPercentages}
+          showCategoryLabels={settings.showCategoryLabels}
           number={number}
         />
       )}

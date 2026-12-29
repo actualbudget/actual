@@ -13,9 +13,9 @@ import {
 } from 'recharts';
 
 import { useRechartsAnimation } from '#components/reports/chart-theme';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
 
 import { FormulaLegend } from './FormulaLegend';
-import type { ReportDataset } from './formulaPreview';
 import { formatValue, sharedUnit } from './formulaUnits';
 
 export type FormulaChartType = 'line' | 'points' | 'area' | 'bar';

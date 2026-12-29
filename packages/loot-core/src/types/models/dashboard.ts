@@ -520,16 +520,20 @@ export type FormulaReportWidget = AbstractWidget<
     queries: NonNullable<NonNullable<FormulaWidget['meta']>['queries']>;
     timeFrame: TimeFrame;
     grouping: FormulaReportGrouping;
-    plots: Record<string, FormulaReportPlot>;
-    view: 'combined' | 'scatter' | 'pie' | 'donut' | 'treemap';
-    shareId?: string;
-    axes?: { x?: string; y?: string };
-    guide?: boolean;
-    showGrid?: boolean;
-    showLegend?: boolean;
-    showPercentages?: boolean;
-    showCategoryLabels?: boolean;
-    stack?: boolean;
+    visualization: {
+      plots: Record<string, FormulaReportPlot>;
+      view: 'combined' | 'scatter' | 'pie' | 'donut' | 'treemap';
+      shareId?: string;
+      axes?: { x?: string; y?: string };
+      settings?: {
+        guide?: boolean;
+        showGrid?: boolean;
+        showLegend?: boolean;
+        showPercentages?: boolean;
+        showCategoryLabels?: boolean;
+        stack?: boolean;
+      };
+    };
   }
 >;
 

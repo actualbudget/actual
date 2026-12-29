@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 
-import type { ReportDataset } from './formulaPreview';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
+
 import { assignAxis, hasValidAxes, scatterPoints } from './formulaScatter';
 
 function dataset(...entries: [string, number | null][]): ReportDataset {

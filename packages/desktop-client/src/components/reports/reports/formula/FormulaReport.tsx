@@ -32,14 +32,15 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
 import { useUpdateDashboardWidgetMutation } from '#reports/mutations';
 
-import { earlierCalculations } from './formulaAssignments';
-import { FormulaChartPicker } from './FormulaChartPicker';
-import type { ChartView } from './FormulaChartPicker';
-import type { FormulaChartType } from './FormulaGraph';
-import type { Grouping } from './formulaPreview';
-import { FormulaReportChart } from './FormulaReportChart';
-import { assignAxis, hasValidAxes } from './formulaScatter';
-import { formatValue } from './formulaUnits';
+import { earlierCalculations } from './calculations/formulaAssignments';
+import type { Grouping } from './calculations/formulaPreview';
+import { FormulaChartPicker } from './charts/FormulaChartPicker';
+import type { ChartView } from './charts/FormulaChartPicker';
+import type { FormulaChartType } from './charts/FormulaGraph';
+import { FormulaReportChart } from './charts/FormulaReportChart';
+import { assignAxis, hasValidAxes } from './charts/formulaScatter';
+import { formatValue } from './charts/formulaUnits';
+import { defaultGraphSettings } from './defaultFormulaReport';
 import { useFormulaReport } from './useFormulaReport';
 
 export function FormulaReport() {
@@ -62,20 +63,19 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
   const { t } = useTranslation();
   const [source, setSource] = useState(loaded.source);
   const [draft, setDraft] = useState(loaded.source);
-  const [options, setOptions] = useState(loaded.plots);
-  const [shareId, setSelected] = useState(loaded.shareId ?? '');
-  const [requestedView, setView] = useState<ChartView>(loaded.view);
+  const visualization = loaded.visualization;
+  const [options, setOptions] = useState(visualization?.plots ?? {});
+  const [shareId, setSelected] = useState(visualization?.shareId ?? '');
+  const [requestedView, setView] = useState<ChartView>(
+    visualization?.view ?? 'combined',
+  );
   const [axes, setAxes] = useState<{ x?: string; y?: string }>(
-    loaded.axes ?? {},
+    visualization?.axes ?? {},
   );
   const [expanded, setExpanded] = useState<string>();
   const [settings, setSettings] = useState({
-    guide: loaded.guide ?? false,
-    stack: loaded.stack ?? false,
-    showGrid: loaded.showGrid ?? true,
-    showLegend: loaded.showLegend ?? true,
-    showPercentages: loaded.showPercentages ?? true,
-    showCategoryLabels: loaded.showCategoryLabels ?? true,
+    ...defaultGraphSettings,
+    ...visualization?.settings,
   });
   const [grouping, setGrouping] = useState<Grouping>(loaded.grouping);
   const [firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
@@ -89,16 +89,18 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
   }, [draft]);
 
   const config = {
-    ...loaded,
+    name: loaded.name,
     source,
     queries,
     grouping,
     timeFrame,
-    view: requestedView,
-    axes,
-    ...settings,
-    shareId,
-    plots: options,
+    visualization: {
+      view: requestedView,
+      axes,
+      settings,
+      shareId,
+      plots: options,
+    },
   };
   const result = useFormulaReport(config);
   const {
@@ -211,13 +213,16 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
   function save() {
     const meta = {
       ...config,
-      view,
-      plots: Object.fromEntries(
-        series.map(({ id, visible, label, unit, showPoints, chartTypes }) => [
-          id,
-          { visible, label, unit, showPoints, chartTypes },
-        ]),
-      ),
+      visualization: {
+        ...config.visualization,
+        view,
+        plots: Object.fromEntries(
+          series.map(({ id, visible, label, unit, showPoints, chartTypes }) => [
+            id,
+            { visible, label, unit, showPoints, chartTypes },
+          ]),
+        ),
+      },
     };
     mutation.mutate(
       { widget: { id: widget.id, meta } },
@@ -605,7 +610,7 @@ function FormulaReportContent({ widget }: { widget: FormulaReportWidget }) {
           )}
           {(isFetching || report.isFetching) && <Trans>Loading…</Trans>}
           <div style={{ overflow: 'auto', background: theme.tableBackground }}>
-            <FormulaReportChart result={result} config={config} />
+            <FormulaReportChart result={result} />
             {preview && (
               <table
                 style={{

@@ -1,4 +1,4 @@
-import type { ReportDataset } from './formulaPreview';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
 
 export function formulaShares(
   rows: ReportDataset['rows'],

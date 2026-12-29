@@ -22,15 +22,16 @@ import { useCategories } from '#hooks/useCategories';
 import { useLanguage } from '#hooks/useLocale';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 
-import { parseAssignments } from './formulaAssignments';
-import { loadBalanceHistory } from './formulaBalances';
+import { parseAssignments } from './calculations/formulaAssignments';
+import { loadBalanceHistory } from './calculations/formulaBalances';
 import {
   balanceRequest,
   categoryRows,
   evaluateBudgetPreview,
   loadPreviewData,
   previewBounds,
-} from './formulaPreview';
+} from './calculations/formulaPreview';
+import { defaultGraphSettings } from './defaultFormulaReport';
 
 function readCalculations(
   source: string,
@@ -45,15 +46,14 @@ function readCalculations(
 }
 
 export function useFormulaReport(config: FormulaReportWidget['meta']) {
+  const { source, queries, grouping, timeFrame, visualization } = config;
   const {
-    source,
-    queries,
-    grouping,
-    timeFrame,
-    view: requestedView,
+    view: requestedView = 'combined',
     shareId,
-    plots: options,
-  } = config;
+    plots: options = {},
+    axes = {},
+    settings,
+  } = visualization ?? {};
   const { t } = useTranslation();
   const language = useLanguage();
   const { data: categories } = useCategories();
@@ -244,6 +244,8 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
     preview,
     plots,
     canStack,
+    axes,
+    settings: { ...defaultGraphSettings, ...settings },
     parents,
     number,
     isFetching,

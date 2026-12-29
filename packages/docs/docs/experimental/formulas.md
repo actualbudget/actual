@@ -66,19 +66,7 @@ ChangePct = IF(Previous = 0, NA(), Change / Previous * 100)
 
 Write one named calculation per line. You can use earlier names in later lines. The `-1` asks for the previous month, even for the first month on the chart.
 
-If spending rises from $200 to $250, the change is $50 and the bar shows 25%. A negative bar means spending fell. When the previous amount is zero, the percentage is undefined and the chart leaves a gap. A month still in progress can look unusually low compared with a full month.
-
-Open **Graph settings** to adjust the selected chart.
-
-- **Combined** charts let you hide gridlines, hide the legend for multiple series, and stack bars when at least two bar series are visible.
-- **Scatter** plots let you hide gridlines or the legend and show the **y = x** reference line.
-- **Pie**, **Donut**, and **Treemap** charts let you hide percentages. Pie and donut charts also let you hide category labels. Hover over a slice or tile to see its value and percentage.
-
-Under **Plot settings**, select a calculation name to expand its settings and enter a **Unit**. For lines and areas, you can also turn off **Show data points**.
-
-Units only affect how values appear. For example, entering `%` displays `25` as `25%`. If your formula returns `0.25`, multiply it by 100 first. When you plot one calculation, its display name labels the vertical axis.
-
-Clear **Plot** to keep a calculation in the table and hide it from the chart. All visible series in a combined chart use the same vertical scale. Plotting amounts and percentages separately makes them easier to compare.
+A zero baseline leaves a gap in the chart. The `%` unit only changes how the result appears, so the formula multiplies the ratio by 100.
 
 ### Find the Average Purchase by Category
 

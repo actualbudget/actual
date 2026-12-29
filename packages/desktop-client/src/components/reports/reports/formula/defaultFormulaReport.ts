@@ -28,17 +28,28 @@ ChangePct = IF(Previous = 0, NA(), Change / Previous * 100)`,
     },
     timeFrame: { start, end, mode },
     grouping: 'month',
-    view: 'combined',
-    plots: Object.fromEntries(
-      ['CURRENT', 'PREVIOUS', 'CHANGE', 'CHANGEPCT'].map(id => [
-        id,
-        {
-          visible: id === 'CHANGEPCT',
-          label: id === 'CHANGEPCT' ? t('Spending change') : undefined,
-          unit: id === 'CHANGEPCT' ? '%' : undefined,
-          chartTypes,
-        },
-      ]),
-    ),
+    visualization: {
+      view: 'combined',
+      plots: Object.fromEntries(
+        ['CURRENT', 'PREVIOUS', 'CHANGE', 'CHANGEPCT'].map(id => [
+          id,
+          {
+            visible: id === 'CHANGEPCT',
+            label: id === 'CHANGEPCT' ? t('Spending change') : undefined,
+            unit: id === 'CHANGEPCT' ? '%' : undefined,
+            chartTypes,
+          },
+        ]),
+      ),
+    },
   };
 }
+
+export const defaultGraphSettings = {
+  guide: false,
+  stack: false,
+  showGrid: true,
+  showLegend: true,
+  showPercentages: true,
+  showCategoryLabels: true,
+};

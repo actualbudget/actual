@@ -9,8 +9,8 @@ import {
   useRechartsAnimation,
 } from '#components/reports/chart-theme';
 import { renderCustomLabel } from '#components/reports/graphs/renderCustomLabel';
+import type { ReportDataset } from '#components/reports/reports/formula/calculations/formulaPreview';
 
-import type { ReportDataset } from './formulaPreview';
 import { formulaShares } from './formulaShares';
 import { formatValue } from './formulaUnits';
 
