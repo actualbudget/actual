@@ -172,7 +172,7 @@ module.exports = {
         style: 'dark',
         links: [
           {
-            title: 'Product',
+            title: 'Actual',
             items: [
               { label: 'Download', to: '/download' },
               { label: 'Try the Demo', href: 'https://demo.actualbudget.org/' },
