@@ -7,7 +7,7 @@ import type {
   RuleConditionEntity,
   TimeFrame,
 } from '@actual-app/core/types/models';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { HyperFormula } from 'hyperformula';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -243,8 +243,10 @@ describe('formula query timeframes', () => {
 
 describe('BALANCE_OF in query mode', () => {
   let queryPayloads: SerializedQuery[];
+  let pendingQuery: Promise<void> | undefined;
 
   beforeEach(() => {
+    pendingQuery = undefined;
     queryPayloads = [];
     initServer({
       'formula-load-user-preferences': async () => ({
@@ -259,6 +261,7 @@ describe('BALANCE_OF in query mode', () => {
       }),
       query: async payload => {
         queryPayloads.push(payload as unknown as SerializedQuery);
+        await pendingQuery;
         return { data: 12345, dependencies: [] };
       },
     });
@@ -266,6 +269,30 @@ describe('BALANCE_OF in query mode', () => {
 
   afterEach(async () => {
     await clearServer();
+  });
+
+  it('releases the engine once on unmount while a balance is pending', async () => {
+    let finishQuery: () => void;
+    pendingQuery = new Promise(resolve => {
+      finishQuery = resolve;
+    });
+    const destroy = vi.spyOn(HyperFormula.prototype, 'destroy');
+    try {
+      const { unmount } = renderHook(
+        () =>
+          useFormulaExecution('=BALANCE_OF("acc1")', {}, 0, undefined, [
+            { id: 'acc1', name: 'Checking' },
+          ]),
+        { wrapper: TestProviders },
+      );
+      await waitFor(() => expect(queryPayloads).toHaveLength(1));
+      unmount();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      await act(async () => finishQuery());
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      destroy.mockRestore();
+    }
   });
 
   it('resolves an account by id and queries its balance', async () => {

@@ -46,6 +46,12 @@ export function useFormulaExecution(
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    let evaluator: ReturnType<typeof createCardFormulaEvaluator> | undefined;
+
+    function releaseEvaluator() {
+      evaluator?.destroy();
+      evaluator = undefined;
+    }
 
     async function executeFormula() {
       if (!formula || !formula.startsWith('=')) {
@@ -79,7 +85,7 @@ export function useFormulaExecution(
         }
 
         if (signal.aborted) return;
-        const evaluator = createCardFormulaEvaluator(
+        evaluator = createCardFormulaEvaluator(
           typeof formulaLocale === 'string' ? formulaLocale : 'en-US',
         );
         try {
@@ -94,7 +100,7 @@ export function useFormulaExecution(
           if (signal.aborted) return;
           setResult(typeof value === 'boolean' ? String(value) : value);
         } finally {
-          evaluator.destroy();
+          releaseEvaluator();
         }
       } catch (err) {
         if (signal.aborted) return;
@@ -112,6 +118,7 @@ export function useFormulaExecution(
 
     return () => {
       controller.abort();
+      releaseEvaluator();
     };
   }, [
     formula,
