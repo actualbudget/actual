@@ -1,5 +1,5 @@
 // Messages between the client in the web view and the backend running
-// natively in the iOS app travel as JSON text, which cannot carry bytes
+// natively in a mobile app travel as JSON text, which cannot carry bytes
 // the way a worker's `postMessage` does. Bytes are sent as base64 under a
 // marker key and turned back into a Uint8Array on the other side.
 //

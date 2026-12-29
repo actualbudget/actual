@@ -238,7 +238,7 @@ const lootCoreBackend = (): Plugin => ({
   },
 });
 
-// Puts the backend bundle the iOS app runs natively next to the web app, so
+// Puts the backend bundle the mobile apps run natively next to the web app, so
 // the native project takes everything it ships from this build. It is not
 // staged in `public/`, where a later browser build would pick it up too.
 const nativeBackendBundle = (): Plugin => ({
@@ -314,7 +314,7 @@ export default defineConfig(async ({ mode, command }) => {
         stagePublicData(),
         stagePluginsService(),
         stageKcab,
-        // The iOS app runs the backend natively, from a bundle of its own;
+        // The mobile apps run the backend natively, from a bundle of their own;
         // `nativeBackendBundle` adds it to the build
         mode === 'mobile' &&
           build({

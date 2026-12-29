@@ -171,7 +171,7 @@ async function exportBudgetIds(): Promise<string[]> {
 }
 
 // The files of a budget exactly as stored, for moving it to another
-// storage: the iOS app asks its previous backend, in the web view, for
+// storage: a mobile app asks its previous backend, in the web view, for
 // these and writes them where the native one keeps budgets. The spreadsheet
 // cache is left out, since it is rebuilt when missing; so are folders
 // (backups, which the web does not keep).

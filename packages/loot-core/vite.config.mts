@@ -51,8 +51,8 @@ function sqliteWasmAssets(): Plugin {
   };
 }
 
-// Node modules the backend's dependencies expect; shared with the iOS
-// backend bundle (vite.jsc.config.mts)
+// Node modules the backend's dependencies expect; shared with the mobile
+// apps' backend bundle (vite.jsc.config.mts)
 export const nodePolyfillOptions = {
   include: [
     'process',

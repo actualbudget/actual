@@ -337,7 +337,7 @@ export function AdvancedSettings() {
         <ResetSync />
         <RepairTransactions />
         {/* Only the web app has a choice of storage engine */}
-        {!Platform.isElectron && !Platform.isNativeIOSApp && (
+        {!Platform.isElectron && !Platform.isNativeMobileApp && (
           <StorageBackendToggle />
         )}
       </SettingsGroup>

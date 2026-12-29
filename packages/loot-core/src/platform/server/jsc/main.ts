@@ -1,5 +1,5 @@
-// Entry point of the backend bundle the iOS app runs in a JavaScriptCore
-// context of its own, outside the web view (built by the mobile web build,
+// Entry point of the backend bundle the mobile apps run in a JavaScript
+// engine of their own, outside the web view (built by the mobile web build,
 // see vite.jsc.config.mts). The native host evaluates the bundle and calls
 // `backend.start()`; from then on it passes the client's messages to
 // `__actualReceive` and receives the backend's through `post`.

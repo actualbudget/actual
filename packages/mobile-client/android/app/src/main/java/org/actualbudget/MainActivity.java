@@ -23,6 +23,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ActualHapticsPlugin.class);
         registerPlugin(AppLockPlugin.class);
         registerPlugin(ServerCertificatePlugin.class);
+        registerPlugin(BackendPlugin.class);
+        registerPlugin(StorageMovePlugin.class);
+        // While the page loads, so that the backend is ready sooner
+        BackendPlugin.start(this);
+        BackgroundSync.schedule(this);
         super.onCreate(savedInstanceState);
         // There is no bridge when the device has no web view to show the app in.
         if (getBridge() != null) {

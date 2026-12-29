@@ -23,7 +23,7 @@ export {
 } from './storage/errors';
 export * from './native-storage';
 
-// sqlite for the backend running in JavaScriptCore inside the iOS app: the
+// sqlite for the backend running natively inside the mobile apps: the
 // sqlite3 bundled with the app, on plain files in the app's container, reached through
 // synchronous functions the native host provides. The opaque `Database`
 // and `Statement` handles are the host's pointers.

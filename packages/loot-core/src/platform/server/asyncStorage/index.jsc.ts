@@ -4,8 +4,8 @@ import type { GlobalPrefsJson } from '#types/prefs';
 
 import type * as T from './index-types';
 
-// Global preferences for the backend running in JavaScriptCore inside the
-// iOS app: one JSON file in the app's container, as in the desktop app. It
+// Global preferences for the backend running natively inside the mobile
+// apps: one JSON file in the app's container, as in the desktop app. It
 // is held in memory and written whole on every change; the host replaces
 // the file in one step, so a write that is cut short leaves the old one.
 

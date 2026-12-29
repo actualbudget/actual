@@ -3,6 +3,57 @@ apply plugin: 'com.android.application'
 def mobilePackage = new groovy.json.JsonSlurper().parse(file('../../package.json'))
 def releaseVersionCode = System.getenv('ANDROID_VERSION_CODE')
 
+// What the backend needs besides its Maven dependencies, fetched once and
+// checked against a known hash: the sqlite source it is compiled with (the
+// version the iOS app gets from its pod), and the data file V8 needs for
+// number and date formatting, which its package does not include. It is the
+// file of the ICU commit that V8 version (15.8.62.52) builds with, and has
+// to change along with the V8 package.
+def backendDownloadDir = layout.buildDirectory.dir('backend-downloads')
+def sqliteVersion = '3520000'
+def backendFiles = [
+    [
+        url: "https://www.sqlite.org/2026/sqlite-amalgamation-${sqliteVersion}.zip",
+        sha256: '45d0fea15971dd1300e5b509f48ca134621e10d9297713b64618fbca21b325fa',
+        name: 'sqlite.zip',
+    ],
+    [
+        // Served base64 encoded
+        url: 'https://chromium.googlesource.com/chromium/deps/icu/+/2a51536dfb3b448bdf3dae70c782ea2879c90904/android/icudtl.dat?format=TEXT',
+        sha256: 'a2f7c5ff314b3a15ca6951708356aedd041d4d3c0b4e5d916888fc59d2dfc4dd',
+        name: 'icudtl.dat.b64',
+    ],
+]
+
+tasks.register('downloadBackendFiles') {
+    def dir = backendDownloadDir
+    outputs.dir(dir)
+    inputs.property('files', backendFiles.collect { it.sha256 })
+    doLast {
+        def root = dir.get().asFile
+        root.mkdirs()
+        backendFiles.each { wanted ->
+            def target = new File(root, wanted.name)
+            new URL(wanted.url).withInputStream { input -> target.withOutputStream { it << input } }
+            def actual = java.security.MessageDigest.getInstance('SHA-256').digest(target.bytes).encodeHex().toString()
+            if (actual != wanted.sha256) {
+                target.delete()
+                throw new GradleException("${wanted.url} is not the file expected (sha256 ${actual})")
+            }
+        }
+        copy {
+            from zipTree(new File(root, 'sqlite.zip'))
+            into root
+        }
+        def assets = new File(root, 'assets')
+        assets.mkdirs()
+        // Not under the name the web view's own copy has: the app's assets
+        // include the web view's, and its copy would be found first
+        new File(assets, 'v8-icudtl.dat').bytes = new File(root, 'icudtl.dat.b64').text.decodeBase64()
+    }
+}
+preBuild.dependsOn 'downloadBackendFiles'
+
 android {
     namespace = "org.actualbudget"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -13,10 +64,26 @@ android {
         versionCode releaseVersionCode ? releaseVersionCode.toInteger() : 1
         versionName mobilePackage.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        externalNativeBuild {
+            cmake {
+                arguments "-DSQLITE_DIR=${backendDownloadDir.get().asFile}/sqlite-amalgamation-${sqliteVersion}"
+            }
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // The backend's sqlite (src/main/cpp)
+    externalNativeBuild {
+        cmake {
+            path 'src/main/cpp/CMakeLists.txt'
+        }
+    }
+    sourceSets {
+        main {
+            assets.srcDirs += [backendDownloadDir.map { it.dir('assets') }]
         }
     }
     buildTypes {
@@ -43,6 +110,9 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // V8, which runs the backend outside the web view (see BackendRuntime).
+    // The i18n build has Intl, which the backend formats numbers with.
+    implementation 'com.caoccao.javet:javet-v8-android-i18n:6.0.4'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

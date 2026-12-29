@@ -20,12 +20,9 @@ function joinURL(base: string | URL, ...paths: string[]): string {
   return url.toString();
 }
 
-// A server is only ever reached over http(s). The iOS app's own origin
-// (capacitor://localhost), which the client offers as a first guess, is not
-// one.
 export function isValidBaseURL(base: string): boolean {
   try {
-    return ['http:', 'https:'].includes(new URL(base).protocol);
+    return Boolean(new URL(base));
   } catch {
     return false;
   }

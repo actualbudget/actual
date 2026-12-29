@@ -6,8 +6,8 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills';
 
 import { nodePolyfillOptions } from './vite.config.mts';
 
-// The backend as one classic script for the iOS app, which runs it in a
-// JavaScriptCore context outside the web view (see
+// The backend as one classic script for the mobile apps, which run it in a
+// JavaScript engine of their own outside the web view (see
 // src/platform/server/jsc/main.ts). It is the browser build with the `jsc`
 // condition: sqlite, the filesystem, preferences and encryption go to the
 // native host instead of wasm, OPFS, IndexedDB and Web Crypto.

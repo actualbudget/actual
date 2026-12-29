@@ -2,7 +2,7 @@ import type { FileStoreKind } from './storage/types';
 import type { StorageBackend } from './types';
 
 // The storage layouts and their migrations only exist for sqlite in the
-// browser. Native sqlite (desktop, iOS) works on plain files, so these are
+// browser. Native sqlite (desktop, mobile apps) works on plain files, so these are
 // the parts of the module's interface that have nothing to do there.
 
 export async function init(_options?: {

@@ -18,8 +18,9 @@ public class AppLoadsTest {
     @Rule
     public ActivityScenarioRule<MainActivity> activity = new ActivityScenarioRule<>(MainActivity.class);
 
-    // Launches the app and waits for the first screen of the web app to
-    // render, which fails if the native shell or the web bundle does not start.
+    // Launches the app, waits for the first screen of the web app to render
+    // and creates a budget, which fails if the native shell, the web bundle
+    // or the backend (which runs outside the web view) does not start.
     @Test
     public void appLoads() {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
@@ -27,6 +28,16 @@ public class AppLoadsTest {
         assertTrue(
             "The welcome screen did not appear",
             device.wait(Until.hasObject(By.text("Start budgeting")), 120_000)
+        );
+        device.findObject(By.text("Start budgeting")).click();
+        assertTrue(
+            "The new budget form did not appear",
+            device.wait(Until.hasObject(By.text("Create budget")), 30_000)
+        );
+        device.findObject(By.text("Create budget")).click();
+        assertTrue(
+            "The new budget did not open",
+            device.wait(Until.hasObject(By.text("Usual Expenses")), 60_000)
         );
     }
 }

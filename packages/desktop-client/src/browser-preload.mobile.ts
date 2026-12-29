@@ -13,11 +13,11 @@ import { saveFileInNativeApp } from './util/saveFileInNativeApp';
 
 window.Actual.saveFile = saveFileInNativeApp;
 
-// On iOS the backend runs natively, outside the web view, so the browser
-// preload started no worker. Budgets an earlier version kept in the web view
-// are moved over first; if that fails the app runs on the worker as before
-// and the move is tried again on the next launch.
-if (Platform.isNativeIOSApp) {
+// In the apps the backend runs natively, outside the web view, so the
+// browser preload started no worker. Budgets an earlier version kept in the
+// web view are moved over first; if that fails the app runs on the worker as
+// before and the move is tried again on the next launch.
+if (Platform.isNativeMobileApp) {
   const socket = connectBackend();
   window.Actual.getServerSocket = () => socket;
 }

@@ -72,7 +72,7 @@
       "entry": [
         "src/**/index-types.ts",
         "src/mocks/**",
-        // The iOS app's backend bundle, built by the mobile web build
+        // The mobile apps' backend bundle, built by the mobile web build
         "vite.jsc.config.mts",
         "src/platform/server/jsc/main.ts",
       ],
@@ -93,6 +93,7 @@
       "ignoreBinaries": ["jarsigner"],
       "ignore": [
         "android/app/src/main/assets/**",
+        "android/app/src/androidTest/assets/**",
         "ios/App/App/public/**",
         "ios/DerivedData/**",
       ],

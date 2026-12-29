@@ -1,7 +1,7 @@
 import type { Handlers } from '#types/handlers';
 import type { ServerEvents } from '#types/server-events';
-// The part of a Worker the connection uses. The iOS app hands over one of
-// these: its backend runs natively, not in a worker.
+// The part of a Worker the connection uses. The mobile apps hand over one
+// of these: their backend runs natively, not in a worker.
 export type ServerSocket = {
   onmessage: ((event: Pick<MessageEvent, 'data'>) => void) | null;
   postMessage(message: unknown): void;

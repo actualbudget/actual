@@ -5,8 +5,8 @@ import { join } from './path-join';
 export { getDocumentDir, getBudgetDir, _setDocumentDir } from './shared';
 export { join };
 
-// The filesystem for the backend running in JavaScriptCore inside the iOS
-// app: real files in the app's container, through the native host's
+// The filesystem for the backend running natively inside the mobile
+// apps: real files in the app's container, through the native host's
 // synchronous file functions.
 
 export async function init() {

@@ -74,16 +74,17 @@ export function startWorkerBackend() {
       Platform.isPlaywright ||
       Platform.isIOS ||
       // An iPad does not say it is iOS
-      Platform.isNativeIOSApp ||
+      Platform.isNativeMobileApp ||
       Platform.isAndroid ||
       isOpenIdCallback,
   });
 }
 
-// The iOS app runs the backend natively, outside the web view, and its own
-// preload (browser-preload.mobile.ts) connects to that instead; it starts
-// this worker only to move over budgets an earlier version left here.
-const worker = Platform.isNativeIOSApp ? null : startWorkerBackend();
+// The iOS and Android apps run the backend natively, outside the web view,
+// and their own preload (browser-preload.mobile.ts) connects to that
+// instead; it starts this worker only to move over budgets an earlier
+// version left here.
+const worker = Platform.isNativeMobileApp ? null : startWorkerBackend();
 
 // Ask the browser to exclude this origin's storage (the local budget database
 // in IndexedDB) from automatic eviction under storage pressure. Without this,

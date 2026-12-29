@@ -7,9 +7,10 @@ import type { ServerSocket } from '@actual-app/core/typings/window';
 import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
-// In the iOS app the backend does not run in a worker of this page: it runs
-// natively, outside the web view, on a database file in the app's storage
-// (packages/mobile-client/ios/App/App/Backend). This is the page's end of
+// In the iOS and Android apps the backend does not run in a worker of this
+// page: it runs natively, outside the web view, on a database file in the
+// app's storage (see BackendRuntime in packages/mobile-client, in Swift for
+// iOS and in Java for Android). This is the page's end of
 // the connection. To the rest of the app it looks like the worker it
 // replaces: messages are posted to it and arrive through `onmessage`.
 
@@ -23,7 +24,7 @@ type BackendPlugin = {
   ): Promise<PluginListenerHandle>;
 };
 
-// Implemented natively in the iOS app. Nothing else registers the plugin.
+// Implemented natively in each app. Nothing else registers the plugin.
 const NativeBackend = registerPlugin<BackendPlugin>('Backend');
 
 export async function connectNativeBackend(): Promise<ServerSocket> {

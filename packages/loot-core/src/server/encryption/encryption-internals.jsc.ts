@@ -2,8 +2,8 @@ import { getNativeHost } from '#platform/server/jsc/native';
 
 import type { EncryptionMeta } from './encryption-internals';
 
-// Encryption for the backend running in JavaScriptCore inside the iOS app.
-// A bare JavaScriptCore context has no Web Crypto, so the native host does
+// Encryption for the backend running natively inside the mobile apps. A
+// bare JavaScript engine has no Web Crypto, so the native host does
 // the work with the system's crypto. Keys are raw bytes, as in the desktop
 // app.
 

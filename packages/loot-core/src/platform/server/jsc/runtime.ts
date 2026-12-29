@@ -1,5 +1,5 @@
-// The web APIs the backend relies on that a bare JavaScriptCore context
-// lacks: it has the language (Promise, Intl, typed arrays) but none of what
+// The web APIs the backend relies on that a bare JavaScript engine
+// (JavaScriptCore, V8) lacks: it has the language (Promise, Intl, typed arrays) but none of what
 // a browser or a worker adds on top. Imported first by the entry point, so
 // everything is in place before any other module runs.
 //

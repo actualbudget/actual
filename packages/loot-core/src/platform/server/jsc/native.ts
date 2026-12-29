@@ -1,9 +1,11 @@
-// What the native host (the iOS app) hands to the backend when it runs in a
-// bare JavaScriptCore context instead of a web view worker. Everything here
-// is synchronous unless it takes a callback: the host runs the backend on a
-// thread of its own, so blocking calls block nothing else.
+// What the native host (the iOS or Android app) hands to the backend when it
+// runs in a bare JavaScript engine (JavaScriptCore on iOS, V8 on Android)
+// instead of a web view worker. Everything here is synchronous unless it
+// takes a callback: the host runs the backend on a thread of its own, so
+// blocking calls block nothing else.
 //
-// The Swift side lives in packages/mobile-client/ios/App/App/Backend.
+// The hosts live in packages/mobile-client: ios/App/App/Backend (Swift) and
+// android/app/src/main/java/org/actualbudget/Backend*.java.
 
 type NativeDatabase = number;
 type NativeStatement = number;
@@ -114,7 +116,7 @@ export type NativeHost = {
 export function getNativeHost(): NativeHost {
   const host = (globalThis as { __actualNative?: NativeHost }).__actualNative;
   if (!host) {
-    throw new Error('The native host is missing: not running in the iOS app');
+    throw new Error('The native host is missing: not running in a mobile app');
   }
   return host;
 }

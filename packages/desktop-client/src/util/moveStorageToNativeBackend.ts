@@ -1,7 +1,7 @@
 import { bytesToBase64 } from '@actual-app/core/shared/native-bridge';
 import { registerPlugin } from '@capacitor/core';
 
-// Before the iOS app ran its backend natively, budgets and preferences were
+// Before the iOS and Android apps ran their backend natively, budgets and preferences were
 // kept by the web view (in its private file system and IndexedDB), where
 // only a backend running in this page can read them. The first launch with
 // the native backend therefore starts the previous one once more, asks it
@@ -18,7 +18,7 @@ import { registerPlugin } from '@capacitor/core';
 //   - this file, and its use in browser-preload.mobile.ts (which then only
 //     calls `connectNativeBackend`)
 //   - in browser-preload.js: the `export` of `startWorkerBackend`, the
-//     `isNativeIOSApp` line of `forceDirectWorker`, and the end of the
+//     `isNativeMobileApp` line of `forceDirectWorker`, and the end of the
 //     comment above `const worker`
 //   - the `export` of `bytesToBase64` in loot-core's shared/native-bridge.ts
 //   - the `storage-export-*` handlers in loot-core (server/storage/app.ts)
@@ -26,10 +26,13 @@ import { registerPlugin } from '@capacitor/core';
 //     project.pbxproj entries go too), its registration in
 //     MainViewController.swift and the `StorageMove.isDone` guard in
 //     `BackendStorage.start`
-//   - the worker backend's files from the iOS app's web folder
+//   - in the Android app: StorageMovePlugin.java, its registration in
+//     MainActivity.java and the `StorageMovePlugin.isDone` guard in
+//     `BackendPlugin.start`, and the wait for it in BackendHostTest.java
+//   - the worker backend's files from the apps' web folder
 //     (mobile-client/bin/stage-www.mjs), which only this fallback still uses
 
-// Implemented natively in the iOS app (Backend/StorageMove.swift)
+// Implemented natively in each app (StorageMove.swift, StorageMovePlugin.java)
 const StorageMove = registerPlugin<{
   /** False until everything the web view stored has been moved over. */
   getState(): Promise<{ isDone: boolean }>;
