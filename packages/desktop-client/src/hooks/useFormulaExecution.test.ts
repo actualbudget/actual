@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildFilteredTransactionsQuery } from '#components/formula/formulaQueries';
 import { TestProviders } from '#mocks';
 
-import { useFormulaCardExecution } from './useFormulaCardExecution';
+import { useFormulaExecution } from './useFormulaExecution';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -144,24 +144,22 @@ describe('formula query timeframes', () => {
     await clearServer();
   });
 
-  it('shares a query with the colour formula and refreshes it on the next run', async () => {
+  it('does not refetch the value when only the colour changes', async () => {
     const { result, rerender } = renderHook(
-      (version: number) =>
-        useFormulaCardExecution(
-          '=QUERY("Income")',
-          formulaQueries,
-          version,
-          '=IF(RESULT=QUERY("Income"),"green","red")',
-        ),
-      { wrapper: TestProviders, initialProps: 0 },
+      (color: string) => {
+        const value = useFormulaExecution('=QUERY("Income")', formulaQueries);
+        const colour = useFormulaExecution(color, formulaQueries, 0, {
+          RESULT: value.result ?? 0,
+        });
+        return { result: value.result, colorResult: colour.result };
+      },
+      { wrapper: TestProviders, initialProps: '=IF(RESULT=1,"green","red")' },
     );
     await waitFor(() => expect(result.current.colorResult).toBe('green'));
-    expect(result.current.result).toBe(1);
+    rerender('="blue"');
+    await waitFor(() => expect(result.current.colorResult).toBe('blue'));
     expect(queryPayloads).toHaveLength(1);
-    rerender(1);
-    await waitFor(() => expect(result.current.result).toBe(2));
-    expect(result.current.colorResult).toBe('green');
-    expect(queryPayloads).toHaveLength(2);
+    expect(result.current.result).toBe(1);
   });
 
   it('applies default bounds for partial static query timeframes', async () => {
@@ -205,7 +203,7 @@ describe('formula query timeframes', () => {
 
       const { result, unmount } = renderHook(
         () =>
-          useFormulaCardExecution(
+          useFormulaExecution(
             '=QUERY("Income") + QUERY("Expenses")',
             formulaQueries,
             0,
@@ -273,7 +271,7 @@ describe('BALANCE_OF in query mode', () => {
   it('resolves an account by id and queries its balance', async () => {
     const { result } = renderHook(
       () =>
-        useFormulaCardExecution('=BALANCE_OF("acc1")', {}, 0, undefined, [
+        useFormulaExecution('=BALANCE_OF("acc1")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -292,7 +290,7 @@ describe('BALANCE_OF in query mode', () => {
   it('resolves an account by exact name', async () => {
     const { result } = renderHook(
       () =>
-        useFormulaCardExecution('=BALANCE_OF("Checking")', {}, 0, undefined, [
+        useFormulaExecution('=BALANCE_OF("Checking")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -311,7 +309,7 @@ describe('BALANCE_OF in query mode', () => {
   it('returns 0 for an unknown account', async () => {
     const { result } = renderHook(
       () =>
-        useFormulaCardExecution('=BALANCE_OF("nope")', {}, 0, undefined, [
+        useFormulaExecution('=BALANCE_OF("nope")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -348,22 +346,14 @@ describe('formula execution stability', () => {
     await clearServer();
   });
 
-  it('uses one engine for an unnamed expression and its colour, then releases it', async () => {
+  it('reuses one engine across all three passes and releases it', async () => {
     const build = vi.spyOn(HyperFormula, 'buildEmpty');
     const destroy = vi.spyOn(HyperFormula.prototype, 'destroy');
     try {
-      const { result } = renderHook(
-        () =>
-          useFormulaCardExecution(
-            '="ready"',
-            {},
-            0,
-            '=IF(RESULT="ready","green","red")',
-          ),
-        { wrapper: TestProviders },
-      );
-      await waitFor(() => expect(result.current.colorResult).toBe('green'));
-      expect(result.current.result).toBe('ready');
+      const { result } = renderHook(() => useFormulaExecution('="ready"', {}), {
+        wrapper: TestProviders,
+      });
+      await waitFor(() => expect(result.current.result).toBe('ready'));
       expect(executionCount).toBe(1);
       expect(build).toHaveBeenCalledTimes(1);
       expect(destroy).toHaveBeenCalledTimes(1);
@@ -373,31 +363,23 @@ describe('formula execution stability', () => {
     }
   });
 
-  it('preserves the zero fallback for RESULT when the value fails', async () => {
-    const { result } = renderHook(
-      () =>
-        useFormulaCardExecution('=1/0', {}, 0, '=IF(RESULT=0,"red","green")'),
-      { wrapper: TestProviders },
-    );
-    await waitFor(() => expect(result.current.colorResult).toBe('red'));
-    expect(result.current.error).toBe('Formula error: DIV_BY_ZERO');
-    expect(result.current.result).toBeNull();
-  });
-
   it('keeps the value when a replacement colour formula fails', async () => {
     const { result, rerender } = renderHook(
-      (color: string) => useFormulaCardExecution('=2+3', {}, 0, color),
-      { wrapper: TestProviders, initialProps: '="green"' },
+      (color: string) => {
+        const value = useFormulaExecution('=2+3', {});
+        const colour = useFormulaExecution(color, {}, 0, {
+          RESULT: value.result ?? 0,
+        });
+        return { value, colour };
+      },
+      { wrapper: TestProviders, initialProps: '=IF(RESULT=5,"green","red")' },
     );
-    await waitFor(() => expect(result.current.colorResult).toBe('green'));
+    await waitFor(() => expect(result.current.colour.result).toBe('green'));
     rerender('=1/0');
-    await waitFor(() => expect(executionCount).toBe(2));
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current).toMatchObject({
-      result: 5,
-      error: null,
-      colorResult: null,
-    });
+    await waitFor(() =>
+      expect(result.current.colour.error).toBe('Formula error: DIV_BY_ZERO'),
+    );
+    expect(result.current.value).toMatchObject({ result: 5, error: null });
   });
 
   it('does not re-execute when callers pass new objects each render', async () => {
@@ -407,7 +389,7 @@ describe('formula execution stability', () => {
     // skeleton.
     const { result, rerender } = renderHook(
       () =>
-        useFormulaCardExecution('=SUM(1, 2, 3)', {}, undefined, '=RESULT', [
+        useFormulaExecution('=SUM(1, 2, 3)', {}, undefined, { RESULT: 0 }, [
           { id: 'acc1', name: 'Checking' },
         ]),
       { wrapper: TestProviders },
@@ -427,7 +409,7 @@ describe('formula execution stability', () => {
   it('re-executes when the queries contents actually change', async () => {
     const { result, rerender } = renderHook(
       ({ conditionValue }: { conditionValue: string }) =>
-        useFormulaCardExecution('=SUM(1, 2, 3)', {
+        useFormulaExecution('=SUM(1, 2, 3)', {
           Income: { conditions: [categoryCondition(conditionValue)] },
         }),
       {
@@ -446,7 +428,7 @@ describe('formula execution stability', () => {
 
   it('clears the loading state for a formula that does not start with =', async () => {
     const { result } = renderHook(
-      () => useFormulaCardExecution('SUM(1, 2, 3)', {}),
+      () => useFormulaExecution('SUM(1, 2, 3)', {}),
       { wrapper: TestProviders },
     );
 
