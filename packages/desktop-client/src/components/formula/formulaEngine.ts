@@ -7,7 +7,16 @@ bootstrapHyperFormula();
 
 type FormulaCellValue = number | string | boolean | null;
 
-export function createFormulaQueryContext(): Required<FormulaQueryContext> {
+export type BudgetMonthData = Array<{
+  name: string;
+  value: string | number | boolean;
+}>;
+
+export type FormulaExecutionContext = Required<FormulaQueryContext> & {
+  budgetMonths: Map<string, BudgetMonthData>;
+};
+
+export function createFormulaQueryContext(): FormulaExecutionContext {
   return {
     queryNames: new Set(),
     queryCountNames: new Set(),
@@ -16,6 +25,7 @@ export function createFormulaQueryContext(): Required<FormulaQueryContext> {
     queryExtractTimeframeEndNames: new Set(),
     balanceOfNames: new Set(),
     budgetQueryRequests: new Map(),
+    budgetMonths: new Map(),
     querySumPrefetch: new Map(),
     queryCountPrefetch: new Map(),
     queryExtractCategoriesPrefetch: new Map(),
