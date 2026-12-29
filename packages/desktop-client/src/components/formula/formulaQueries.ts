@@ -1,6 +1,9 @@
 import { send } from '@actual-app/core/platform/client/connection';
 import { createBudgetQueryPrefetchKey } from '@actual-app/core/shared/formulas/customFunctions';
-import type { FormulaQueryContext } from '@actual-app/core/shared/formulas/customFunctions';
+import type {
+  BudgetQueryRequest,
+  FormulaQueryContext,
+} from '@actual-app/core/shared/formulas/customFunctions';
 import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import type { Query } from '@actual-app/core/shared/query';
@@ -19,6 +22,8 @@ import {
   asMonthSlidingTimeFrame,
   calculateTimeRange,
 } from '#components/reports/reportRanges';
+
+import type { BudgetMonthData, FormulaExecutionContext } from './formulaEngine';
 
 type QueryConfig = {
   conditions?: RuleConditionEntity[];
@@ -122,8 +127,7 @@ async function fetchAccountBalance(accountId: string): Promise<number> {
 }
 
 export async function prefetchBudgetQueries(
-  formulaQueryContext: Required<FormulaQueryContext>,
-  loadMonth = getMonthBudgetData,
+  formulaQueryContext: FormulaExecutionContext,
 ) {
   for (const request of formulaQueryContext.budgetQueryRequests.values()) {
     const key = createBudgetQueryPrefetchKey(request);
@@ -131,13 +135,7 @@ export async function prefetchBudgetQueries(
     try {
       formulaQueryContext.budgetQueryPrefetch.set(
         key,
-        await fetchBudgetDimensionValueDirect(
-          request.dimension,
-          request.categoryIds,
-          request.startMonth,
-          request.endMonth,
-          loadMonth,
-        ),
+        await fetchBudgetDimensionValueDirect(formulaQueryContext, request),
       );
       formulaQueryContext.budgetQueryErrors.delete(key);
     } catch (err) {
@@ -313,17 +311,20 @@ async function getCategoriesFromConditions(
   }
 }
 
-// Helper: Get month data from envelope-budget-month RPC
-export async function getMonthBudgetData(
+async function getMonthBudgetData(
+  context: FormulaExecutionContext,
   month: string,
-): Promise<Array<{ name: string; value: string | number | boolean }>> {
-  const monthData = await send('envelope-budget-month', { month });
-  return monthData || [];
+): Promise<BudgetMonthData> {
+  const cached = context.budgetMonths.get(month);
+  if (cached) return cached;
+  const data = (await send('envelope-budget-month', { month })) ?? [];
+  context.budgetMonths.set(month, data);
+  return data;
 }
 
 // Helper: Extract value from month data by field pattern
 function getMonthDataValue(
-  monthData: Array<{ name: string; value: string | number | boolean }>,
+  monthData: BudgetMonthData,
   pattern: string,
   catId: string,
 ): string | number | boolean {
@@ -394,11 +395,8 @@ async function extractQueryTimeframeEnd(
 
 // Helper: Evaluate budget dimension with already-extracted parameters (used by compositional BUDGET_QUERY)
 async function fetchBudgetDimensionValueDirect(
-  dimension: string,
-  categoryIds: string[],
-  startMonth: string,
-  endMonth: string,
-  loadMonth: typeof getMonthBudgetData,
+  context: FormulaExecutionContext,
+  { dimension, categoryIds, startMonth, endMonth }: BudgetQueryRequest,
 ): Promise<number> {
   const allowed = new Set([
     'budgeted',
@@ -418,7 +416,7 @@ async function fetchBudgetDimensionValueDirect(
   const sumDimension = async (fieldPattern: string): Promise<number> => {
     let total = 0;
     for (const month of intervals) {
-      const monthData = await loadMonth(month);
+      const monthData = await getMonthBudgetData(context, month);
       for (const catId of categoryIds) {
         total += getMonthDataValue(monthData, fieldPattern, catId) as number;
       }
@@ -442,7 +440,7 @@ async function fetchBudgetDimensionValueDirect(
   if (dim === 'balance_start' || dim === 'balance_end') {
     let runningBalance = 0;
     const monthBeforeStart = monthUtils.subMonths(startMonth, 1);
-    const prevMonthData = await loadMonth(monthBeforeStart);
+    const prevMonthData = await getMonthBudgetData(context, monthBeforeStart);
 
     for (const catId of categoryIds) {
       const catBalance = getMonthDataValue(
@@ -461,7 +459,7 @@ async function fetchBudgetDimensionValueDirect(
     const balances: Record<string, { start: number; end: number }> = {};
 
     for (const month of intervals) {
-      const monthData = await loadMonth(month);
+      const monthData = await getMonthBudgetData(context, month);
       let budgeted = 0;
       let spent = 0;
       let carryoverToNextMonth = 0;

@@ -15,7 +15,6 @@ import {
 import {
   buildFilteredTransactionsQuery,
   extractQueryCategories,
-  getMonthBudgetData,
   prefetchBudgetQueries,
 } from '#components/formula/formulaQueries';
 import type { QueryConfig } from '#components/formula/QueryManager';
@@ -263,15 +262,6 @@ export async function evaluateBudgetPreview(
       history,
       budget,
     );
-  const cache = new Map<string, ReturnType<typeof getMonthBudgetData>>();
-  function loadMonth(month: string) {
-    let pending = cache.get(month);
-    if (!pending) {
-      pending = getMonthBudgetData(month);
-      cache.set(month, pending);
-    }
-    return pending;
-  }
   // A dependent formula can choose a different budget request after its inputs
   // resolve. Re-evaluate only while discovering new inputs. Bound volatile formulas.
   const calls = assignments.reduce(
@@ -316,7 +306,7 @@ export async function evaluateBudgetPreview(
         context.budgetQueryRequests.delete(key);
       }
     }
-    await prefetchBudgetQueries(context, loadMonth);
+    await prefetchBudgetQueries(context);
   }
   throw new Error(
     t('Budget inputs kept changing. Check the calculation dependencies.'),
