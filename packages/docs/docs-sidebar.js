@@ -13,16 +13,6 @@
 
 /** @type {import('@docusaurus/plugin-content-docs').SidebarsConfig} */
 const sidebars = {
-  tourSidebar: [
-    'tour/index',
-    'tour/user-interface',
-    'tour/budget',
-    'tour/accounts',
-    'tour/reports',
-    'tour/schedules',
-    'tour/payees',
-    'tour/rules',
-  ],
   docs: [
     'index',
     {
@@ -32,6 +22,23 @@ const sidebars = {
       className: 'no-indent section-header',
       items: [
         'getting-started/roadmap-for-new-users',
+        {
+          type: 'category',
+          label: 'A Tour of Actual',
+          link: {
+            type: 'doc',
+            id: 'tour/index',
+          },
+          items: [
+            'tour/user-interface',
+            'tour/budget',
+            'tour/accounts',
+            'tour/reports',
+            'tour/schedules',
+            'tour/payees',
+            'tour/rules',
+          ],
+        },
         {
           type: 'category',
           label: 'Installing Actual',
