@@ -61,3 +61,34 @@ describe('ofx2json investment statements', () => {
     expect(transactions.map(t => t.fitId)).toEqual(['fit-0', 'fit-1']);
   });
 });
+
+describe('ofx2json empty elements', () => {
+  const bankOfx = (acctType: string, memo: string) =>
+    [
+      'OFXHEADER:100',
+      'DATA:OFXSGML',
+      'VERSION:102',
+      'ENCODING:USASCII',
+      'CHARSET:1252',
+      '',
+      '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>',
+      `<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>${acctType}</BANKACCTFROM>`,
+      '<BANKTRANLIST>',
+      `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261220<TRNAMT>-1.00<FITID>1<MEMO>${memo}`,
+      '<NAME>First</STMTTRN>',
+      '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261221<TRNAMT>-2.00<FITID>2<MEMO>Second memo',
+      '<NAME>Second</STMTTRN>',
+      '</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>',
+    ].join('\n');
+
+  test.each([
+    ['an empty memo', 'CHECKING', ''],
+    ['an empty account type', '', 'First memo'],
+  ])('reads a statement with %s', async (_, acctType, memo) => {
+    const { transactions } = await ofx2json(bankOfx(acctType, memo));
+    expect(transactions).toMatchObject([
+      { amount: '-1.00', name: 'First', memo },
+      { amount: '-2.00', name: 'Second', memo: 'Second memo' },
+    ]);
+  });
+});
