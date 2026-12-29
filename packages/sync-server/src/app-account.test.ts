@@ -2,8 +2,9 @@ import * as bcrypt from 'bcrypt';
 import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
 
+import { bootstrapPassword, checkPassword } from '#accounts/password';
+
 import { getAccountDb, getLoginMethod, getServerPrefs } from './account-db';
-import { bootstrapPassword, checkPassword } from './accounts/password';
 import { handlers as app, authRateLimiter } from './app-account';
 import { config } from './load-config';
 
@@ -11,19 +12,29 @@ const ADMIN_ROLE = 'ADMIN';
 const BASIC_ROLE = 'BASIC';
 
 // Create user helper function
-const createUser = (userId, userName, role, owner = 0, enabled = 1) => {
+const createUser = (
+  userId: string,
+  userName: string,
+  role: string,
+  owner = 0,
+  enabled = 1,
+) => {
   getAccountDb().mutate(
     'INSERT INTO users (id, user_name, display_name, enabled, owner, role) VALUES (?, ?, ?, ?, ?, ?)',
     [userId, userName, `${userName} display`, enabled, owner, role],
   );
 };
 
-const deleteUser = userId => {
+const deleteUser = (userId: string) => {
   getAccountDb().mutate('DELETE FROM user_access WHERE user_id = ?', [userId]);
   getAccountDb().mutate('DELETE FROM users WHERE id = ?', [userId]);
 };
 
-const createSession = (userId, sessionToken, authMethod = null) => {
+const createSession = (
+  userId: string,
+  sessionToken: string,
+  authMethod: string | null = null,
+) => {
   getAccountDb().mutate(
     'INSERT INTO sessions (token, user_id, expires_at, auth_method) VALUES (?, ?, ?, ?)',
     [sessionToken, userId, Math.floor(Date.now() / 1000) + 60 * 60, authMethod], // Expire in 1 hour (stored in seconds)
@@ -36,7 +47,11 @@ const clearServerPrefs = () => {
   getAccountDb().mutate('DELETE FROM server_prefs');
 };
 
-const insertAuthRow = (method, active, extraData = null) => {
+const insertAuthRow = (
+  method: string,
+  active: number,
+  extraData: string | null = null,
+) => {
   getAccountDb().mutate(
     'INSERT INTO auth (method, display_name, extra_data, active) VALUES (?, ?, ?, ?)',
     [method, method, extraData, active],
@@ -49,7 +64,9 @@ const clearAuth = () => {
 
 const enforceOpenId = () => {
   config.set('enforceOpenId', true);
-  onTestFinished(() => config.set('enforceOpenId', false));
+  onTestFinished(() => {
+    config.set('enforceOpenId', false);
+  });
 };
 
 beforeEach(() => {
@@ -98,11 +115,11 @@ describe('auth rate limiting', () => {
 });
 
 describe('/change-password', () => {
-  let adminUserId,
-    basicUserId,
-    adminPasswordToken,
-    adminOpenidToken,
-    basicPasswordToken;
+  let adminUserId: string,
+    basicUserId: string,
+    adminPasswordToken: string,
+    adminOpenidToken: string,
+    basicPasswordToken: string;
 
   beforeEach(() => {
     adminUserId = uuidv4();
@@ -316,7 +333,9 @@ describe('/login', () => {
   it('should refuse header login when OpenID is enforced', async () => {
     enforceOpenId();
     config.set('loginMethod', 'header');
-    onTestFinished(() => config.set('loginMethod', 'password'));
+    onTestFinished(() => {
+      config.set('loginMethod', 'password');
+    });
     await bootstrapPassword('testpassword');
     insertAuthRow('openid', 1);
     getAccountDb().mutate(
@@ -350,7 +369,10 @@ describe('/login', () => {
 
 describe('/server-prefs', () => {
   describe('POST /server-prefs', () => {
-    let adminUserId, basicUserId, adminSessionToken, basicSessionToken;
+    let adminUserId: string,
+      basicUserId: string,
+      adminSessionToken: string,
+      basicSessionToken: string;
 
     beforeEach(() => {
       adminUserId = uuidv4();
@@ -510,7 +532,7 @@ describe('/server-prefs', () => {
 });
 
 describe('/validate', () => {
-  let userId, passwordToken, openidToken;
+  let userId: string, passwordToken: string, openidToken: string;
 
   beforeEach(() => {
     userId = uuidv4();
@@ -527,7 +549,7 @@ describe('/validate', () => {
     clearAuth();
   });
 
-  const validate = async token => {
+  const validate = async (token: string) => {
     const res = await request(app)
       .get('/validate')
       .set('x-actual-token', token);
