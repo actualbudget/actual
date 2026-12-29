@@ -53,7 +53,10 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func getState(_ call: CAPPluginCall) {
-        call.resolve(["isDone": StorageMove.isDone])
+        // Behind a `finish` that is still waiting, so it is not answered early
+        steps.async {
+            call.resolve(["isDone": StorageMove.isDone])
+        }
     }
 
     // Removes what an attempt that failed left behind, so that a budget
