@@ -77,10 +77,16 @@ class BackendPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func start(_ call: CAPPluginCall) {
-        if BackendStorage.start() {
-            call.resolve()
-        } else {
+        guard BackendStorage.start() else {
             call.reject("The backend could not be started")
+            return
+        }
+        BackendRuntime.shared.whenLoaded { isLoaded in
+            if isLoaded {
+                call.resolve()
+            } else {
+                call.reject("The backend failed to load")
+            }
         }
     }
 

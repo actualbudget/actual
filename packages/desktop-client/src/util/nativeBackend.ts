@@ -48,15 +48,24 @@ export async function connectNativeBackend(): Promise<ServerSocket> {
     },
   };
 
-  await NativeBackend.addListener('message', event => {
-    const data = decodeBridgeMessage(event.data);
+  function deliver(data: unknown) {
     if (handler) {
       handler({ data });
     } else {
       early.push(data);
     }
-  });
-  await NativeBackend.start();
-  channel.postMessage({ type: CLIENT_ATTACH });
+  }
+
+  await NativeBackend.addListener('message', event =>
+    deliver(decodeBridgeMessage(event.data)),
+  );
+  try {
+    await NativeBackend.start();
+    channel.postMessage({ type: CLIENT_ATTACH });
+  } catch {
+    // Nothing would ever answer, so the app is told what a backend that
+    // failed to start tells it
+    deliver({ type: 'app-init-failure', BackendInitFailure: true });
+  }
   return channel;
 }

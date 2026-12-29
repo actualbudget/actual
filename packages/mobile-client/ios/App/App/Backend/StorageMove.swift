@@ -42,8 +42,15 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("The storage has already been moved")
             return
         }
-        try? FileManager.default.removeItem(at: BackendStorage.documentDir)
-        call.resolve()
+        let leftover = BackendStorage.documentDir
+        do {
+            if FileManager.default.fileExists(atPath: leftover.path) {
+                try FileManager.default.removeItem(at: leftover)
+            }
+            call.resolve()
+        } catch {
+            call.reject("What an earlier attempt left behind could not be removed")
+        }
     }
 
     // Writes one file of what the web view stored: a budget's, or the global

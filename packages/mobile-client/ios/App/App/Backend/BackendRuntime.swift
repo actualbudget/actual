@@ -72,6 +72,14 @@ final class BackendRuntime {
         }
     }
 
+    // Reports, on the backend thread, whether the backend bundle loaded,
+    // once that has been tried
+    func whenLoaded(_ completion: @escaping (Bool) -> Void) {
+        thread.enqueue { [self] in
+            completion(receive != nil)
+        }
+    }
+
     // Every message the backend posts, as JSON, on the backend thread
     func addListener(_ listener: @escaping (String) -> Void) {
         lock.lock()
