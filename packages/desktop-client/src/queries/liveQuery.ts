@@ -1,5 +1,7 @@
-// @ts-strict-ignore
-import { listen } from '@actual-app/core/platform/client/connection';
+import {
+  isOwnRequest,
+  listen,
+} from '@actual-app/core/platform/client/connection';
 import type { Query } from '@actual-app/core/shared/query';
 
 import { aqlQuery } from './aqlQuery';
@@ -23,7 +25,7 @@ type Data<TResponse> = TResponse[];
 
 type Listener<TResponse = unknown> = (
   data: Data<TResponse>,
-  previousData: Data<TResponse>,
+  previousData: Data<TResponse> | null,
 ) => void;
 
 export type LiveQueryOptions = {
@@ -32,9 +34,9 @@ export type LiveQueryOptions = {
 
 // Subscribe and refetch
 export class LiveQuery<TResponse = unknown> {
-  private _unsubscribeSyncEvent: () => void | null;
-  private _data: Data<TResponse>;
-  private _dependencies: Set<string>;
+  private _unsubscribeSyncEvent: (() => void) | null = null;
+  private _data: Data<TResponse> | null = null;
+  private _dependencies: Set<string> | null = null;
   private _listeners: Array<Listener<TResponse>>;
   private _supportedSyncTypes: Set<'applied' | 'success'>;
   private _query: Query;
@@ -44,11 +46,11 @@ export class LiveQuery<TResponse = unknown> {
     return this._query;
   }
 
-  get data() {
+  get data(): Data<TResponse> | null {
     return this._data;
   }
 
-  private set data(data: Data<TResponse>) {
+  protected set data(data: Data<TResponse>) {
     this._data = data;
   }
 
@@ -57,25 +59,23 @@ export class LiveQuery<TResponse = unknown> {
   }
 
   // Async coordination
-  private _inflightRequestId: number | null;
+  private _inflightRequestId: number | null = null;
 
   protected get inflightRequestId() {
     return this._inflightRequestId;
   }
 
-  private set inflightRequestId(id: number) {
+  private set inflightRequestId(id: number | null) {
     this._inflightRequestId = id;
   }
 
   constructor(
     query: Query,
-    onData: Listener<TResponse>,
+    onData?: Listener<TResponse>,
     onError?: (error: Error) => void,
     options: LiveQueryOptions = {},
   ) {
     this._query = query;
-    this._data = null;
-    this._dependencies = null;
     this._listeners = [];
     this._onError = onError;
 
@@ -97,7 +97,10 @@ export class LiveQuery<TResponse = unknown> {
     };
   };
 
-  protected onData = (data: Data<TResponse>, prevData: Data<TResponse>) => {
+  protected onData = (
+    data: Data<TResponse>,
+    prevData: Data<TResponse> | null,
+  ) => {
     for (let i = 0; i < this._listeners.length; i++) {
       this._listeners[i](data, prevData);
     }
@@ -110,10 +113,8 @@ export class LiveQuery<TResponse = unknown> {
   protected onUpdate = (tables: string[]) => {
     // We might not know the dependencies if the first query result
     // hasn't come back yet
-    if (
-      this._dependencies == null ||
-      tables.find(table => this._dependencies.has(table))
-    ) {
+    const dependencies = this._dependencies;
+    if (dependencies == null || tables.some(table => dependencies.has(table))) {
       void this.run();
     }
   };
@@ -125,8 +126,8 @@ export class LiveQuery<TResponse = unknown> {
 
   static runLiveQuery = <TResponse>(
     query: Query,
-    onData: Listener<TResponse>,
-    onError: (error: Error) => void,
+    onData?: Listener<TResponse>,
+    onError?: (error: Error) => void,
     options: LiveQueryOptions = {},
   ) => {
     const liveQuery = new LiveQuery<TResponse>(query, onData, onError, options);
@@ -137,15 +138,16 @@ export class LiveQuery<TResponse = unknown> {
   protected subscribe = () => {
     if (this._unsubscribeSyncEvent == null) {
       this._unsubscribeSyncEvent = listen('sync-event', event => {
-        // If the user is doing optimistic updates, they don't want to
-        // always refetch whenever something changes because it would
-        // refetch all data after they've already updated the UI. This
-        // voids the perf benefits of optimistic updates. Allow querys
-        // to only react to remote syncs. By default, queries will
-        // always update to all changes.
+        // Optimistic updates should not trigger redundant refetches.
+        // Changes originating from another tab must still be fetched.
+        const isFromAnotherTab =
+          event.type === 'applied' &&
+          event.requestId != null &&
+          !isOwnRequest(event.requestId);
+
         if (
           (event.type === 'applied' || event.type === 'success') &&
-          this._supportedSyncTypes.has(event.type)
+          (this._supportedSyncTypes.has(event.type) || isFromAnotherTab)
         ) {
           this.onUpdate(event.tables);
         }
@@ -164,18 +166,16 @@ export class LiveQuery<TResponse = unknown> {
     updateFn: (data: Data<TResponse>) => Data<TResponse>,
   ) => {
     const previousData = this.data;
-    this.updateData(updateFn);
-    this.onData(this.data, previousData);
+    if (previousData == null) {
+      return;
+    }
+    const data = updateFn(previousData);
+    this.data = data;
+    this.onData(data, previousData);
   };
 
   optimisticUpdate = (dataFunc: (data: Data<TResponse>) => Data<TResponse>) => {
     this._optimisticUpdate(dataFunc);
-  };
-
-  protected updateData = (
-    updateFn: (data: Data<TResponse>) => Data<TResponse>,
-  ) => {
-    this.data = updateFn(this.data);
   };
 
   protected fetchData = async (
@@ -218,7 +218,9 @@ export class LiveQuery<TResponse = unknown> {
       }
     } catch (e) {
       console.log('Error fetching data', e);
-      this.onError(e);
+      this.onError(
+        e instanceof Error ? e : new Error('Error fetching data', { cause: e }),
+      );
     } finally {
       // always clear the request id, to prevent an infinite loop
       if (this.inflightRequestId === reqId) {

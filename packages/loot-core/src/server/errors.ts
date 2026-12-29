@@ -145,6 +145,17 @@ export function FileDownloadError(
   return { type: 'FileDownloadError', reason, meta };
 }
 
+export function isFileDownloadError(
+  error: unknown,
+): error is ReturnType<typeof FileDownloadError> {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    error.type === 'FileDownloadError'
+  );
+}
+
 export function FileUploadError(
   reason: string,
   meta?: { isMissingKey: boolean },

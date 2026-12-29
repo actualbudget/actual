@@ -1,0 +1,15 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font-size",
+        "value": "*",
+        "files": ["packages/docs/**"],
+        "createdAt": "2026-12-20T20:57:05.730Z",
+        "reason": "User confirmed: the website has its own type scale; DESIGN.md's ramp describes the app"
+      }
+    ]
+  }
+}

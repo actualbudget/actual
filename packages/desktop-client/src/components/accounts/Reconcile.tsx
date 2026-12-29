@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans } from 'react-i18next';
@@ -11,8 +11,8 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import type { Query } from '@actual-app/core/shared/query';
 import { tsToRelativeTime } from '@actual-app/core/shared/util';
+import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
 import type { TransObjectLiteral } from '@actual-app/core/types/util';
 import { format as formatDate } from 'date-fns';
@@ -25,27 +25,29 @@ import { useSheetValue } from '#hooks/useSheetValue';
 import * as bindings from '#spreadsheet/bindings';
 
 type ReconcilingMessageProps = {
-  balanceQuery: { name: `balance-query-${string}`; query: Query };
+  accountId: AccountEntity['id'];
   targetBalance: number;
   onDone: () => void;
+  onExit: () => void;
   onCreateTransaction: (targetDiff: number) => void;
 };
 
 export function ReconcilingMessage({
-  balanceQuery,
+  accountId,
   targetBalance,
   onDone,
+  onExit,
   onCreateTransaction,
 }: ReconcilingMessageProps) {
   const cleared =
-    useSheetValue<'balance', `balance-query-${string}-cleared`>({
-      name: (balanceQuery.name +
-        '-cleared') as `balance-query-${string}-cleared`,
-      value: 0,
-      query: balanceQuery.query.filter({ cleared: true }),
-    }) ?? 0;
+    useSheetValue<'account', 'balanceCleared'>(
+      bindings.accountBalanceCleared(accountId),
+    ) ?? 0;
   const format = useFormat();
   const targetDiff = targetBalance - cleared;
+  const transactionsToLock = useSheetValue<'account', 'transactionsToLock'>(
+    bindings.accountTransactionsToLock(accountId),
+  );
 
   const clearedBalance = format(cleared, 'financial');
   const bankBalance = format(targetBalance, 'financial');
@@ -103,10 +105,15 @@ export function ReconcilingMessage({
           </View>
         )}
         <View style={{ marginLeft: 15 }}>
-          <Button variant="primary" onPress={onDone}>
-            {targetDiff === 0
-              ? t('Lock transactions')
-              : t('Exit reconciliation')}
+          <Button
+            variant="primary"
+            onPress={targetDiff === 0 ? onDone : onExit}
+          >
+            {targetDiff !== 0
+              ? t('Exit reconciliation')
+              : transactionsToLock === 0
+                ? t('Done')
+                : t('Lock transactions')}
           </Button>
         </View>
         {targetDiff !== 0 && (
@@ -144,10 +151,14 @@ export function ReconcileMenu({
   const locale = useLocale();
 
   const [inputValue, setInputValue] = useState<string | null>();
+  // The exact amount the text shows until the user types. The text can be
+  // rounded (hidden decimals), so parsing it would lose a stored fraction
+  const exactAmount = useRef<IntegerAmount | null>(null);
   // useEffect is needed here. clearedBalance does not work as a default value for inputValue and
   // to use a button to update inputValue we can't use defaultValue in the input form below
   useEffect(() => {
     if (clearedBalance != null) {
+      exactAmount.current = clearedBalance;
       setInputValue(format(clearedBalance, 'financial'));
     }
   }, [clearedBalance, format]);
@@ -160,9 +171,9 @@ export function ReconcileMenu({
     }
 
     const amount =
-      inputValue != null
-        ? format.fromEdit(inputValue, clearedBalance)
-        : clearedBalance;
+      inputValue == null
+        ? clearedBalance
+        : (exactAmount.current ?? format.fromEdit(inputValue, clearedBalance));
 
     onReconcile(amount);
     onClose();
@@ -181,7 +192,10 @@ export function ReconcileMenu({
           <InitialFocus>
             <Input
               value={inputValue}
-              onChangeValue={setInputValue}
+              onChangeValue={value => {
+                exactAmount.current = null;
+                setInputValue(value);
+              }}
               style={{ margin: '7px 0', textAlign: 'right' }}
             />
           </InitialFocus>
@@ -193,9 +207,10 @@ export function ReconcileMenu({
               {format(lastSyncedBalance, 'financial')}
             </Text>
             <Button
-              onPress={() =>
-                setInputValue(format(lastSyncedBalance, 'financial'))
-              }
+              onPress={() => {
+                exactAmount.current = lastSyncedBalance;
+                setInputValue(format(lastSyncedBalance, 'financial'));
+              }}
               style={{ marginBottom: 7 }}
             >
               <Trans>Use last synced total</Trans>

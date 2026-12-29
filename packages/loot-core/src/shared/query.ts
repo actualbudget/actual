@@ -174,3 +174,13 @@ export function getPrimaryOrderBy(
 export function q(table: QueryState['table']) {
   return new Query({ table });
 }
+
+export function escapeAqlString(value: string) {
+  return value
+    .replace(/\\(?=[$:])/g, '\\\\')
+    .replace(/^[$:]/, match => '\\' + match);
+}
+
+export function unescapeAqlString(value: string) {
+  return value.replace(/\\([$:])/g, '$1');
+}

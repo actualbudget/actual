@@ -166,4 +166,21 @@ describe('listenForSyncEvent', () => {
       expect(dispatch).not.toHaveBeenCalledWith(getUserDataAction);
     },
   );
+
+  it('offers to register a budget that is not on the server', () => {
+    const { dispatch } = setup();
+
+    publishSyncEvent({ type: 'error', subtype: 'file-not-found' });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: {
+          notification: expect.objectContaining({
+            id: 'register-file',
+            button: expect.objectContaining({ title: 'Register' }),
+          }),
+        },
+      }),
+    );
+  });
 });

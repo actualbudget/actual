@@ -70,6 +70,23 @@ function useGetUserDirectoryErrors() {
   return { getUserDirectoryErrors };
 }
 
+type FilterableUser = {
+  displayName: string | null;
+  userName: string | null;
+  role: string | null;
+};
+
+// The server can return users with a null display name or role (e.g. created
+// without touching the role dropdown), so every field is null-guarded here.
+export function userMatchesFilter(user: FilterableUser, filter: string) {
+  const query = filter.toLowerCase();
+  return (
+    (user.displayName ?? '').toLowerCase().includes(query) ||
+    (user.userName ?? '').toLowerCase().includes(query) ||
+    (user.role ?? '').toLowerCase().includes(query)
+  );
+}
+
 function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
   const { t } = useTranslation();
 
@@ -84,12 +101,7 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
     return (
       filter === ''
         ? allUsers
-        : allUsers.filter(
-            user =>
-              user.displayName.toLowerCase().includes(filter.toLowerCase()) ||
-              user.userName.toLowerCase().includes(filter.toLowerCase()) ||
-              user.role.toLowerCase().includes(filter.toLowerCase()),
-          )
+        : allUsers.filter(user => userMatchesFilter(user, filter))
     ).slice(0, 100 + page * 50);
   }, [allUsers, filter, page]);
   const selectedInst = useSelected('manage-users', allUsers, []);

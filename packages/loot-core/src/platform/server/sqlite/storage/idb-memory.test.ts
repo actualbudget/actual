@@ -12,7 +12,12 @@ import {
 } from '#platform/server/sqlite';
 
 import * as absurdMigration from './absurd-migration';
-import { BudgetInUseError, StorageUnavailableError } from './errors';
+import {
+  BudgetInUseError,
+  OpfsUnavailableError,
+  StorageMigrationError,
+  StorageUnavailableError,
+} from './errors';
 import {
   getSqliteFileRow,
   putSqliteFileRow,
@@ -21,11 +26,13 @@ import {
 import { createMemoryIdbStore, isByteContents } from './idb-memory';
 import { legacyDatabaseName } from './paths';
 import {
+  holdLegacyConnection,
   initWasmEngine,
   listIndexedDbNames,
   resetIndexedDb,
   seedLegacyDatabase,
   sleep,
+  writeToLegacyDatabase,
 } from './test-helpers';
 
 import { getSqliteStore, setSqliteStore } from './index';
@@ -199,6 +206,86 @@ describe('IndexedDB in-memory store', () => {
     expect(row?.storage).toBe('memory-idb');
     expect(ArrayBuffer.isView(row?.contents)).toBe(true);
   });
+
+  it('keeps the absurd-sql copy when what was read differs from it', async () => {
+    const source = await openDatabase();
+    execQuery(source, SCHEMA);
+    runQuery(source, "INSERT INTO t (v) VALUES ('from legacy')");
+    const bytes = await exportDatabase(source);
+    closeDatabase(source);
+    const name = legacyDatabaseName(PATH);
+    await seedLegacyDatabase(name, bytes);
+    await putSqliteFileRow({ filepath: PATH, contents: '' });
+    const comparison = vi
+      .spyOn(absurdMigration, 'matchesLegacyDatabase')
+      .mockResolvedValueOnce(false);
+    try {
+      await expect(openDatabase(PATH)).rejects.toBeInstanceOf(
+        StorageMigrationError,
+      );
+    } finally {
+      comparison.mockRestore();
+    }
+    // Nothing was taken over, and the copy is still the budget
+    expect(await listIndexedDbNames()).toContain(name);
+    expect((await getSqliteFileRow(PATH))?.storage).toBeUndefined();
+
+    // The next open moves it
+    const db = await openDatabase(PATH);
+    expect(runQuery(db, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'from legacy' },
+    ]);
+    closeDatabase(db);
+    await sleep(10);
+    expect(await listIndexedDbNames()).not.toContain(name);
+  });
+
+  it.each([
+    [
+      'holds on to the copy',
+      (name: string) => holdLegacyConnection(name, { stubborn: true }),
+    ],
+    [
+      'writes to the copy',
+      async (name: string) => {
+        await writeToLegacyDatabase(name);
+        return undefined;
+      },
+    ],
+  ])(
+    'reports the budget in use when a tab on the previous engine %s during the move',
+    async (_what, interfere) => {
+      const source = await openDatabase();
+      execQuery(source, SCHEMA);
+      runQuery(source, "INSERT INTO t (v) VALUES ('from legacy')");
+      const bytes = await exportDatabase(source);
+      closeDatabase(source);
+      const name = legacyDatabaseName(PATH);
+      await seedLegacyDatabase(name, bytes);
+      await putSqliteFileRow({ filepath: PATH, contents: '' });
+      // The tab comes back once the copy has been read
+      const readLegacy = absurdMigration.readLegacyDatabaseBytes;
+      let other: IDBDatabase | undefined;
+      const read = vi
+        .spyOn(absurdMigration, 'readLegacyDatabaseBytes')
+        .mockImplementationOnce(async (...args) => {
+          const result = await readLegacy(...args);
+          other = await interfere(name);
+          return result;
+        });
+      try {
+        await expect(openDatabase(PATH)).rejects.toBeInstanceOf(
+          BudgetInUseError,
+        );
+      } finally {
+        read.mockRestore();
+        other?.close();
+      }
+      // Nothing was taken over, and the copy is still the budget
+      expect(await listIndexedDbNames()).toContain(name);
+      expect((await getSqliteFileRow(PATH))?.storage).toBeUndefined();
+    },
+  );
 
   it('keeps a snapshot whose write on close failed for the next open', async () => {
     await strandSnapshot('rescued');
@@ -728,6 +815,31 @@ describe('IndexedDB in-memory store', () => {
       storage: 'opfs',
       contents: '',
     });
+  });
+
+  it('tells a database held in OPFS apart from storage a reload brings back', async () => {
+    await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
+    const error = await openDatabase(PATH).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(OpfsUnavailableError);
+    // What the client is sent to recognise it by
+    expect(error).toMatchObject({ code: 'opfs-unavailable' });
+  });
+
+  it('gives up a database held in OPFS when asked to, and nothing else', async () => {
+    const own = '/documents/Actual/budget-two/db.sqlite';
+    const store = getSqliteStore();
+    await store.writeFile(own, new Uint8Array([1]));
+    await putSqliteFileRow({ filepath: PATH, contents: '', storage: 'opfs' });
+
+    await store.forgetUnreachableFiles?.([PATH, own]);
+
+    // Only the marker went: a file the store holds itself is not given up
+    expect(await getSqliteFileRow(PATH)).toBeUndefined();
+    expect(Array.from((await rowBytes(own)) ?? [])).toEqual([1]);
+    // The path is free again, to be removed and written like any other
+    await store.removeFile(PATH);
+    await store.writeFile(PATH, new Uint8Array([2]));
+    expect(Array.from((await rowBytes(PATH)) ?? [])).toEqual([2]);
   });
 
   it('keeps transactions working through the facade on file databases', async () => {

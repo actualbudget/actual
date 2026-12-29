@@ -1,0 +1,53 @@
+name: PR preview deployments
+
+###########################################################################################
+# Records each ready Netlify deploy preview as a GitHub deployment, so the PR shows a     #
+# "View deployment" link per preview. The 'status' event always runs the DEFAULT branch's #
+# copy of this workflow. It does NOT check out or execute any code from the PR - it only  #
+# reads the status event and creates deployments through the API. Keep it that way: do   #
+# not check out the PR head.                                                              #
+###########################################################################################
+
+on:
+  # Netlify reports each preview deploy as a commit status
+  # (e.g. `netlify/actualbudget/deploy-preview`).
+  status:
+
+permissions: {}
+
+jobs:
+  create-preview-deployment:
+    name: Create preview deployment
+    # Netlify posts a pending and a final status per site on every push. Only
+    # a ready preview links to the preview itself; canceled or failed deploys
+    # link to app.netlify.com. Everything else is skipped without a runner.
+    if: >-
+      github.event.state == 'success'
+      && startsWith(github.event.context, 'netlify/')
+      && endsWith(github.event.context, '/deploy-preview')
+      && startsWith(github.event.target_url, 'https://deploy-preview-')
+    runs-on: depot-ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: packages/ci-actions
+
+      - name: Create preview deployment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { createPreviewDeployment } = await import(
+              `${process.env.GITHUB_WORKSPACE}/packages/ci-actions/src/preview-deployments/update.mjs`
+            );
+            await createPreviewDeployment({
+              github,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              status: context.payload,
+              log: message => core.info(message),
+            });

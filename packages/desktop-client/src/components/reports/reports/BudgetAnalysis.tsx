@@ -126,12 +126,12 @@ function OptionsButton({
 
 export function BudgetAnalysis() {
   const params = useParams();
-  const { data: widget, isPending } = useDashboardWidget<BudgetAnalysisWidget>({
+  const { data: widget, isLoading } = useDashboardWidget<BudgetAnalysisWidget>({
     id: params.id,
     type: 'budget-analysis-card',
   });
 
-  if (isPending) {
+  if (isLoading) {
     return <LoadingIndicator />;
   }
 
@@ -311,7 +311,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             timeFrame: {
@@ -384,7 +384,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },

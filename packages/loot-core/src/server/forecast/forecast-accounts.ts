@@ -4,6 +4,10 @@ import { q } from '#shared/query';
 import type { AccountEntity, RuleConditionEntity } from '#types/models';
 
 type AccountCondition = Extract<RuleConditionEntity, { field: 'account' }>;
+type AccountGroupCondition = Extract<
+  RuleConditionEntity,
+  { field: 'account_group' }
+>;
 type AccountMatchable = Pick<AccountEntity, 'id' | 'name' | 'offbudget'>;
 
 export type DbAccountForRules = Awaited<
@@ -59,6 +63,65 @@ export function matchesAccountCondition(
     default:
       return false;
   }
+}
+
+function matchesAccountGroupCondition(
+  groupId: string | null,
+  groupName: string,
+  condition: AccountGroupCondition,
+) {
+  switch (condition.op) {
+    case 'is':
+      return groupId === (condition.value ?? null);
+    case 'isNot':
+      return groupId !== (condition.value ?? null);
+    case 'oneOf':
+      return groupId != null && condition.value.includes(groupId);
+    case 'notOneOf':
+      return groupId == null || !condition.value.includes(groupId);
+    case 'contains':
+      return groupName.includes(String(condition.value).toLowerCase());
+    case 'doesNotContain':
+      return !groupName.includes(String(condition.value).toLowerCase());
+    case 'matches': {
+      try {
+        return new RegExp(String(condition.value)).test(groupName);
+      } catch {
+        return false;
+      }
+    }
+    default:
+      return false;
+  }
+}
+
+export async function expandAccountGroupConditions(
+  conditions: RuleConditionEntity[] | undefined,
+): Promise<RuleConditionEntity[] | undefined> {
+  if (!conditions?.some(condition => condition.field === 'account_group')) {
+    return conditions;
+  }
+
+  const accounts = await db.getAccounts();
+  const groups = await db.getAccountGroups();
+  const groupNames = new Map(
+    groups.map(group => [group.id, group.name.toLowerCase()]),
+  );
+
+  return conditions.map(condition => {
+    if (condition.field !== 'account_group') {
+      return condition;
+    }
+    const accountIds = accounts
+      .filter(account => {
+        const groupId = account.account_group_id ?? null;
+        const groupName =
+          groupId == null ? '' : (groupNames.get(groupId) ?? '');
+        return matchesAccountGroupCondition(groupId, groupName, condition);
+      })
+      .map(account => account.id);
+    return { ...condition, field: 'account', op: 'oneOf', value: accountIds };
+  });
 }
 
 export async function resolveAccountIdsFromConditions(

@@ -1,10 +1,16 @@
 import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { Button } from '@actual-app/components/button';
+
+import { pushModal } from '#modals/modalsSlice';
+import { useDispatch } from '#redux';
+
 import { SettingsRow } from './SettingsRow';
 
 export function Backups() {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const BACKUP_FREQUENCY_MINS = 15;
   const MAX_BACKUPS = 10;
 
@@ -20,6 +26,15 @@ export function Backups() {
           </span>
           . Actual retains a maximum of {{ MAX_BACKUPS }} backups at any time.
         </Trans>
+      }
+      control={
+        <Button
+          onPress={() =>
+            dispatch(pushModal({ modal: { name: 'load-backup', options: {} } }))
+          }
+        >
+          <Trans>Load backup</Trans>
+        </Button>
       }
     />
   );

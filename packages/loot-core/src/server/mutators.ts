@@ -27,7 +27,7 @@ async function flushRunningMethods() {
 
   while (runningMethods.size > 0) {
     // Wait for all of them; rejections already went to their callers.
-    await Promise.allSettled([...runningMethods.values()]);
+    await Promise.allSettled(runningMethods.values());
 
     // We give clients more time to make other requests. This lets them continue
     // to do an async workflow
@@ -42,7 +42,15 @@ function wait(time) {
 export async function runHandler<T extends Handlers[keyof Handlers]>(
   handler: T,
   args?: Parameters<T>[0],
-  { undoTag, name }: { undoTag?; name? } = {},
+  {
+    undoTag,
+    name,
+    requestId,
+  }: {
+    undoTag?;
+    name?;
+    requestId?: string;
+  } = {},
 ): Promise<ReturnType<T>> {
   // For debug reasons, track the latest handlers that have been
   // called
@@ -52,7 +60,7 @@ export async function runHandler<T extends Handlers[keyof Handlers]>(
   }
 
   if (mutatingMethods.has(handler)) {
-    return runMutator(() => handler(args), { undoTag }) as Promise<
+    return runMutator(() => handler(args), { undoTag, requestId }) as Promise<
       ReturnType<T>
     >;
   }
@@ -113,7 +121,7 @@ export async function flushRunningMutators(): Promise<void> {
   // A settling mutator can queue another, e.g. a sync error queues a
   // schedule run, so wait until none are left
   while (runningMutators.size > 0) {
-    await Promise.allSettled([...runningMutators]);
+    await Promise.allSettled(runningMutators);
   }
 }
 
@@ -135,6 +143,10 @@ export function withMutatorContext<T>(
   return func().finally(() => {
     currentContext = prevContext;
   });
+}
+
+export function getCurrentMutatorRequestId(): string | undefined {
+  return currentContext?.requestId;
 }
 
 export function getMutatorContext() {

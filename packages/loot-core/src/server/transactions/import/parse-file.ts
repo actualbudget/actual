@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { parse as csv2json } from 'csv-parse/sync';
 
 import * as fs from '#platform/server/fs';
@@ -7,6 +6,7 @@ import { looselyParseAmount } from '#shared/util';
 
 import { ofx2json } from './ofx2json';
 import { qif2json } from './qif2json';
+import { xlsx2csv } from './xlsx2csv';
 import { xmlCAMT2json } from './xmlcamt2json';
 
 /**
@@ -53,11 +53,20 @@ function parseOfxAmount(amount: string): number | null {
 type StructuredTransaction = {
   amount: number;
   date: string;
-  payee_name: string;
-  imported_payee: string;
-  notes: string;
+  payee_name?: string | null;
+  imported_payee?: string | null;
+  notes: string | null;
   category?: string | null;
+  imported_id?: string;
 };
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function errorStack(err: unknown): string {
+  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+}
 
 /**
  * Decode raw CSV file bytes into a string. A user-provided encoding always
@@ -122,6 +131,8 @@ export async function parseFile(
       case '.csv':
       case '.tsv':
         return parseCSV(filepath, options);
+      case '.xlsx':
+        return parseXLSX(filepath, options);
       case '.ofx':
       case '.qfx':
         return parseOFX(filepath, options);
@@ -150,12 +161,53 @@ async function parseCSV(
     contents = decodeCsvBytes(bytes, options.encoding);
   } catch (err) {
     errors.push({
-      message: 'Failed parsing: ' + err.message,
-      internal: err.message,
+      message: 'Failed parsing: ' + errorMessage(err),
+      internal: errorMessage(err),
     });
     return { errors, transactions: [] };
   }
 
+  return parseCSVContents(contents, options);
+}
+
+async function parseXLSX(
+  filepath: string,
+  options: ParseFileOptions,
+): Promise<ParseFileResult> {
+  const bytes = await fs.readFile(filepath, 'binary');
+
+  let contents: string;
+  try {
+    contents = await xlsx2csv(
+      bytes,
+      Math.max(0, options.skipStartLines || 0),
+      Math.max(0, options.skipEndLines || 0),
+    );
+  } catch (err) {
+    return {
+      errors: [
+        {
+          message: 'Failed parsing: ' + errorMessage(err),
+          internal: errorStack(err),
+        },
+      ],
+      transactions: [],
+    };
+  }
+
+  return parseCSVContents(contents, {
+    ...options,
+    delimiter: ',',
+    skipStartLines: 0,
+    skipEndLines: 0,
+  });
+}
+
+function parseCSVContents(
+  contents: string,
+  options: ParseFileOptions,
+): ParseFileResult {
+  const errors = Array<ParseError>();
   const skipStart = Math.max(0, options.skipStartLines || 0);
   const skipEnd = Math.max(0, options.skipEndLines || 0);
 
@@ -189,8 +241,8 @@ async function parseCSV(
     });
   } catch (err) {
     errors.push({
-      message: 'Failed parsing: ' + err.message,
-      internal: err.message,
+      message: 'Failed parsing: ' + errorMessage(err),
+      internal: errorMessage(err),
     });
     return { errors, transactions: [] };
   }
@@ -211,7 +263,7 @@ async function parseQIF(
   } catch (err) {
     errors.push({
       message: "Failed parsing: doesn't look like a valid QIF file.",
-      internal: err.stack,
+      internal: errorStack(err),
     });
     return { errors, transactions: [] };
   }
@@ -220,24 +272,29 @@ async function parseQIF(
 
   return {
     errors: [],
-    transactions: data.transactions
-      .map(trans => {
-        const payeeSource = swap ? trans.memo : trans.payee;
-        const memoSource = swap ? trans.payee : trans.memo;
-        const fallbackUsed = !payeeSource && swap;
+    transactions: data.transactions.flatMap(trans => {
+      const amount =
+        trans.amount != null ? looselyParseAmount(trans.amount) : null;
+      if (trans.date == null || amount == null) {
+        return [];
+      }
 
-        return {
-          amount:
-            trans.amount != null ? looselyParseAmount(trans.amount) : null,
+      const payeeSource = swap ? trans.memo : trans.payee;
+      const memoSource = swap ? trans.payee : trans.memo;
+      const fallbackUsed = !payeeSource && swap;
+
+      return [
+        {
+          amount,
           date: trans.date,
           payee_name: payeeSource || (fallbackUsed ? memoSource : null),
           imported_payee: payeeSource || (fallbackUsed ? memoSource : null),
           category: trans.subcategory || trans.category || null,
           notes:
             options.importNotes && !fallbackUsed ? memoSource || null : null,
-        };
-      })
-      .filter(trans => trans.date != null && trans.amount != null),
+        },
+      ];
+    }),
   };
 }
 
@@ -254,7 +311,7 @@ async function parseOFX(
   } catch (err) {
     errors.push({
       message: 'Failed importing file',
-      internal: err.stack,
+      internal: errorStack(err),
     });
     return { errors };
   }
@@ -307,7 +364,7 @@ async function parseCAMT(
     logger.error(err);
     errors.push({
       message: 'Failed importing file',
-      internal: err.stack,
+      internal: errorStack(err),
     });
     return { errors };
   }

@@ -24,6 +24,7 @@ type SyncEvent = {
   | {
       type: 'applied';
       tables: string[];
+      requestId?: string;
       data?: Map<string, unknown>;
       prevData?: Map<string, unknown>;
     }
@@ -54,6 +55,8 @@ type SyncEvent = {
       type: 'dropped-messages';
     }
 );
+
+type BackendReconnectedEvent = { budgetId: string };
 
 type BackupUpdatedEvent = Backup[];
 
@@ -115,6 +118,7 @@ type StartLoadEvent = undefined;
 type ApiFetchRedirectedEvent = undefined;
 
 export type ServerEvents = {
+  'backend-reconnected': BackendReconnectedEvent;
   'backups-updated': BackupUpdatedEvent;
   'cells-changed': CellsChangedEvent;
   'fallback-write-error': FallbackWriteErrorEvent;

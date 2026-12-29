@@ -4,6 +4,7 @@ import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { File } from '@actual-app/core/types/file';
 import type {
   AccountEntity,
+  AccountGroupEntity,
   BankSyncCredentialSource,
   CategoryEntity,
   CategoryGroupEntity,
@@ -59,16 +60,38 @@ export type Modal =
       name: 'add-account';
       options: {
         upgradingAccountId?: string;
+        accountGroupId?: AccountGroupEntity['id'];
+        offBudget?: boolean;
       };
     }
   | {
       name: 'add-local-account';
+      options?: {
+        accountGroupId?: AccountGroupEntity['id'];
+        offBudget?: boolean;
+      };
+    }
+  | {
+      name: 'new-account-group';
+      options?: {
+        accountId?: AccountEntity['id'];
+      };
     }
   | {
       name: 'account-groups';
       options: {
         accountId: AccountEntity['id'];
       };
+    }
+  | {
+      name: 'account-group-menu';
+      options: {
+        groupId: AccountGroupEntity['id'];
+        isOffBudget?: boolean;
+      };
+    }
+  | {
+      name: 'add-account-menu';
     }
   | {
       name: 'close-account';
@@ -243,6 +266,17 @@ export type Modal =
       name: 'out-of-sync-migrations';
     }
   | {
+      name: 'storage-migration-failed';
+      options: {
+        budgetId: string;
+        // What went wrong, naming the budget
+        message: string;
+        // Whether the budget could be opened on the previous storage
+        // engine instead, or null where that could not be found out
+        canKeepPreviousStorage: boolean | null;
+      };
+    }
+  | {
       name: 'files-settings';
     }
   | {
@@ -307,6 +341,13 @@ export type Modal =
         showHiddenCategories?: boolean;
         closeOnSelect?: boolean;
         clearOnSelect?: boolean;
+        onClose?: () => void;
+      };
+    }
+  | {
+      name: 'account-group-autocomplete';
+      options: {
+        onSelect: (accountGroupId: string, accountGroupName: string) => void;
         onClose?: () => void;
       };
     }
@@ -422,6 +463,27 @@ export type Modal =
         onApplyBudgetTemplate: () => void;
         onCopyUntilYearEnd: () => void;
         onEditNotes: (id: NoteEntity['id'], month: string) => void;
+      };
+    }
+  | {
+      name: 'envelope-group-budget-menu';
+      options: {
+        groupId: CategoryGroupEntity['id'];
+        month: string;
+        onCopyLastMonthAverage: () => void;
+        onSetMonthsAverage: (numberOfMonths: number) => void;
+        onApplyBudgetTemplate: () => void;
+      };
+    }
+  | {
+      name: 'tracking-group-budget-menu';
+      options: {
+        groupId: CategoryGroupEntity['id'];
+        month: string;
+        onCopyLastMonthAverage: () => void;
+        onSetMonthsAverage: (numberOfMonths: number) => void;
+        onApplyBudgetTemplate: () => void;
+        onCopyUntilYearEnd: () => void;
       };
     }
   | {

@@ -41,6 +41,11 @@ import {
 import { getMenu } from './menu';
 import { retry as promiseRetry } from './retry';
 import type { AppInitFailurePayload } from './server';
+import {
+  getRejectedServerCertificate,
+  getTrustedCertificatesPath,
+  trustServerCertificate,
+} from './server-certificates';
 import { isInternalUrl } from './trusted-url';
 import {
   get as getWindowState,
@@ -541,12 +546,15 @@ async function createWindow() {
   if (isPlaywrightTest) {
     // Append a 'playwright' marker to the default Electron userAgent so
     // navigator.userAgent-based checks in the renderer (Platform.isPlaywright,
-    // environment.isElectron) both light up. Replacing the UA with bare
+    // Platform.isElectron) both light up. Replacing the UA with bare
     // 'playwright' (as playwright.config.ts does for chromium launches) would
-    // strip the 'Electron' substring that isElectron() relies on.
+    // strip the 'Electron' substring that Platform.isElectron relies on.
     win.webContents.setUserAgent(
       `${win.webContents.getUserAgent()} playwright`,
     );
+    if (!process.env.PWDEBUG) {
+      win.setIgnoreMouseEvents(true);
+    }
   }
 
   if (isDev) {
@@ -755,6 +763,25 @@ ipcMain.handle('restart-server', () => {
 
   void createBackgroundProcess();
 });
+
+ipcMain.handle(
+  'get-rejected-server-certificate',
+  async (_event, url: string) => {
+    const globalPrefs = await loadGlobalPrefs();
+    return getRejectedServerCertificate(
+      getTrustedCertificatesPath(),
+      url,
+      globalPrefs['server-self-signed-cert'],
+    );
+  },
+);
+
+ipcMain.handle(
+  'trust-server-certificate',
+  (_event, url: string, fingerprint: string) => {
+    trustServerCertificate(getTrustedCertificatesPath(), url, fingerprint);
+  },
+);
 
 // Lets the user pick a new budget data folder from the startup error screen,
 // when the backend (which normally owns the global preferences) is not

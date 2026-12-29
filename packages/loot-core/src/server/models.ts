@@ -196,7 +196,7 @@ export const payeeModel = {
         : convertForInsert(schema, schemaConfig, 'payees', payee)
     ) as DbPayee;
   },
-  fromDb(payee: DbPayee): PayeeEntity {
+  fromDb(payee: Pick<DbPayee, 'id' | 'name'> & Partial<DbPayee>): PayeeEntity {
     return convertFromSelect(
       schema,
       schemaConfig,

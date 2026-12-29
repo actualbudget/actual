@@ -1,7 +1,8 @@
-import { app } from '#server/account-groups/app';
 import { app as accountsApp } from '#server/accounts/app';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
+
+import { app } from './app';
 
 beforeEach(async () => {
   await global.emptyDatabase()();
@@ -161,6 +162,76 @@ describe('account groups app', () => {
       });
       accounts = await accountsApp.handlers['accounts-get']();
       expect(accounts[0].account_group_id).toBeNull();
+    });
+  });
+
+  describe('account-create', () => {
+    it('assigns the account group when one is given', async () => {
+      const groupId = await app.handlers['account-group-create']({
+        name: 'Savings',
+      });
+
+      const groupedId = await accountsApp.handlers['account-create']({
+        name: 'Marcus',
+        accountGroupId: groupId,
+      });
+      const ungroupedId = await accountsApp.handlers['account-create']({
+        name: 'Checking',
+      });
+
+      const accounts = await accountsApp.handlers['accounts-get']();
+      expect(
+        accounts.find(account => account.id === groupedId)?.account_group_id,
+      ).toBe(groupId);
+      expect(
+        accounts.find(account => account.id === ungroupedId)?.account_group_id,
+      ).toBeNull();
+    });
+
+    it('creates a new group and assigns it when a group name is given', async () => {
+      const accountId = await accountsApp.handlers['account-create']({
+        name: 'Marcus',
+        newAccountGroupName: '  Savings  ',
+      });
+
+      const groups = await app.handlers['account-groups-get']();
+      expect(groups.map(group => group.name)).toEqual(['Savings']);
+      const accounts = await accountsApp.handlers['accounts-get']();
+      expect(
+        accounts.find(account => account.id === accountId)?.account_group_id,
+      ).toBe(groups[0].id);
+    });
+
+    it('creates neither the group nor the account when the group name is taken', async () => {
+      await app.handlers['account-group-create']({ name: 'Savings' });
+
+      await expect(
+        accountsApp.handlers['account-create']({
+          name: 'Marcus',
+          newAccountGroupName: 'savings',
+        }),
+      ).rejects.toThrow(/already exists/);
+
+      expect(await app.handlers['account-groups-get']()).toHaveLength(1);
+      expect(await accountsApp.handlers['accounts-get']()).toHaveLength(0);
+    });
+
+    it('creates neither the group nor the account when a later write fails', async () => {
+      const insertPayee = vi
+        .spyOn(db, 'insertPayee')
+        .mockRejectedValueOnce(new Error('write failed'));
+
+      await expect(
+        accountsApp.handlers['account-create']({
+          name: 'Rainy day',
+          balance: 100,
+          newAccountGroupName: 'Savings',
+        }),
+      ).rejects.toThrow('write failed');
+      insertPayee.mockRestore();
+
+      expect(await app.handlers['account-groups-get']()).toEqual([]);
+      expect(await db.getAccounts()).toEqual([]);
     });
   });
 

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import { Trans } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -9,8 +8,9 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
 import { useNavigate } from '#hooks/useNavigate';
+import { canReloadFromServer, reloadFromServer } from '#util/reloadFromServer';
 
-function getErrorMessage(reason) {
+function getErrorMessage(reason: string | undefined) {
   switch (reason) {
     case 'network-failure':
       return 'Unable to access server. Make sure the configured URL for the server is accessible.';
@@ -22,9 +22,13 @@ function getErrorMessage(reason) {
 export function Error() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { error } = (location.state || {}) as { error? };
+  const { error } = (location.state || {}) as { error?: string };
 
   function onTryAgain() {
+    if (error === 'network-failure' && canReloadFromServer()) {
+      reloadFromServer();
+      return;
+    }
     void navigate('/');
   }
 

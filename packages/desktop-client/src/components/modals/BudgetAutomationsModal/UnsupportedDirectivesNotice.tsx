@@ -7,8 +7,10 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
 export function UnsupportedDirectivesNotice({
+  lines,
   onClose,
 }: {
+  lines: string[];
   onClose: () => void;
 }) {
   return (
@@ -34,7 +36,7 @@ export function UnsupportedDirectivesNotice({
           color: theme.pageText,
         }}
       >
-        <Trans>This category isn&rsquo;t supported in the UI yet</Trans>
+        <Trans>Some template lines could not be read</Trans>
       </Text>
       <Text
         style={{
@@ -45,11 +47,25 @@ export function UnsupportedDirectivesNotice({
         }}
       >
         <Trans>
-          One or more <code>#template</code> lines in this category&rsquo;s
-          notes couldn&rsquo;t be parsed. Fix them as text first, then re-open
-          this modal to migrate.
+          This category keeps running from its notes until these lines are
+          fixed. Correct them in the category notes, then open this window
+          again.
         </Trans>
       </Text>
+      <View
+        style={{
+          maxWidth: 480,
+          maxHeight: 160,
+          overflowY: 'auto',
+          color: theme.pageText,
+          fontFamily: 'monospace',
+          fontSize: 12,
+          textAlign: 'left',
+          whiteSpace: 'pre-wrap',
+        }}
+      >
+        {lines.join('\n')}
+      </View>
       <Button onPress={onClose}>
         <Trans>Close</Trans>
       </Button>

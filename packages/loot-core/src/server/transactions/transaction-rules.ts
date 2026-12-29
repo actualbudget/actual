@@ -37,10 +37,11 @@ import {
   parseDate,
   subDays,
 } from '#shared/months';
-import { q } from '#shared/query';
+import { escapeAqlString, q } from '#shared/query';
 import { getApproxNumberThreshold, sortNumbers } from '#shared/rules';
 import { extractTagsForFilter, makeTagAqlRegex } from '#shared/tags';
 import { ungroupTransaction } from '#shared/transactions';
+import { escapeLikePattern } from '#shared/unicodeLike';
 import { fastSetMerge, partitionByField } from '#shared/util';
 import type {
   RuleActionEntity,
@@ -330,9 +331,18 @@ export async function getCompletedScheduleRuleIds(): Promise<Set<string>> {
 // Runner
 const NULLABLE_RULE_FIELDS = ['payee', 'category'] as const;
 
+export type RunRulesOptions = {
+  /**
+   * When true, `payee_name` actions resolve to a fake payee id instead of
+   * creating the payee, so previews do not write to the database.
+   */
+  isPreview?: boolean;
+};
+
 export async function runRules(
   trans,
   accounts: Map<string, db.DbAccount> | null = null,
+  { isPreview = false }: RunRulesOptions = {},
 ) {
   await ensureFormulaPreferencesLoaded();
 
@@ -371,6 +381,7 @@ export async function runRules(
     { includeBalance: false },
   );
   let lastCategoryIdForGroup: string | null = finalTrans.category ?? null;
+  let lastAccountIdForGroup: string | null = finalTrans.account ?? null;
 
   // The running balance is a query over every earlier transaction in
   // the account, so fetch it at most once, and only for a rule that is
@@ -420,10 +431,15 @@ export async function runRules(
         await ensureBalanceFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
         finalTrans = Object.assign({}, finalTrans, changes);
-        await resolvePayeeNameForRules(finalTrans);
+        await resolvePayeeNameForRules(finalTrans, isPreview);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
+        );
+        lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+          finalTrans,
+          lastAccountIdForGroup,
+          accountsMap,
         );
       } else if (RuleIdsLinkedToSchedules.includes(rules[i].id)) {
         // skip all other rules that are linked to other schedules.
@@ -438,10 +454,15 @@ export async function runRules(
             rules[i].execActions(finalTrans),
           );
         }
-        await resolvePayeeNameForRules(finalTrans);
+        await resolvePayeeNameForRules(finalTrans, isPreview);
         lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
           finalTrans,
           lastCategoryIdForGroup,
+        );
+        lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+          finalTrans,
+          lastAccountIdForGroup,
+          accountsMap,
         );
       }
     } else if (completedScheduleRuleIds.has(rules[i].id)) {
@@ -457,15 +478,20 @@ export async function runRules(
           rules[i].execActions(finalTrans),
         );
       }
-      await resolvePayeeNameForRules(finalTrans);
+      await resolvePayeeNameForRules(finalTrans, isPreview);
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
         finalTrans,
         lastCategoryIdForGroup,
       );
+      lastAccountIdForGroup = await refreshAccountGroupIfChanged(
+        finalTrans,
+        lastAccountIdForGroup,
+        accountsMap,
+      );
     }
   }
 
-  const result = await finalizeTransactionForRules(finalTrans);
+  const result = await finalizeTransactionForRules(finalTrans, { isPreview });
   for (const field of missingNullableFields) {
     if (result[field] === null) {
       delete result[field];
@@ -559,6 +585,21 @@ export function conditionsToAQL(
       }
     } else if (field === 'category_group') {
       field = 'category.group';
+    } else if (field === 'account_group') {
+      field = 'account.account_group_id';
+    }
+
+    if (
+      ['contains', 'doesNotContain'].includes(op) &&
+      typeof value === 'string'
+    ) {
+      value = escapeLikePattern(value);
+    }
+
+    // Tag conditions build their own regex from the value.
+    if (!['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)) {
+      const escape = v => (typeof v === 'string' ? escapeAqlString(v) : v);
+      value = Array.isArray(value) ? value.map(escape) : escape(value);
     }
 
     const apply = (field, aqlOp, value) => {
@@ -582,7 +623,7 @@ export function conditionsToAQL(
       } else if (type === 'string') {
         return {
           [field]: {
-            $transform: !['hasTags', 'hasAnyTag'].includes(op)
+            $transform: !['hasTags', 'hasAnyTag', 'hasNoneOfTags'].includes(op)
               ? '$lower'
               : undefined,
             [aqlOp]: value,
@@ -593,6 +634,125 @@ export function conditionsToAQL(
       }
       return { [field]: { [aqlOp]: value } };
     };
+
+    // A split child matches whatever its parent's note matches: note
+    // conditions are checked against the row's own note and its parent's,
+    // combined the way the operator demands (OR for matches, AND for
+    // exclusions). Display is untouched - only filters see this (#4381).
+    if (
+      field === 'notes' &&
+      [
+        'is',
+        'contains',
+        'matches',
+        'doesNotContain',
+        'hasTags',
+        'hasAnyTag',
+        'hasNoneOfTags',
+      ].includes(op)
+    ) {
+      const onSelf = (transform, aqlOp, val) => ({
+        notes: { $transform: transform, [aqlOp]: val },
+      });
+      // Only rows that actually have a parent inherit anything. The guard is
+      // dropped for negative matches: a row without a parent must still pass
+      // a "does not contain" filter.
+      const onParent = (transform, aqlOp, val, guarded = true) => {
+        const pred = {
+          notes: {
+            $transform: transform
+              ? { [transform]: { $parentNotes: '$' } }
+              : { $parentNotes: '$' },
+            [aqlOp]: val,
+          },
+        };
+        return guarded ? { $and: [{ parent_id: { $ne: null } }, pred] } : pred;
+      };
+
+      switch (op) {
+        case 'is':
+          // An empty note means "null or empty string" upstream; keep that
+          // shape for the row itself. A parent's note only widens a non-empty
+          // value.
+          if (value === '') {
+            return {
+              $or: [onSelf('$lower', '$eq', null), onSelf('$lower', '$eq', '')],
+            };
+          }
+          return {
+            $or: [
+              onSelf('$lower', '$eq', value),
+              onParent('$lower', '$eq', value),
+            ],
+          };
+        case 'contains':
+          return {
+            $or: [
+              onSelf('$lower', '$like', '%' + value + '%'),
+              onParent('$lower', '$like', '%' + value + '%'),
+            ],
+          };
+        case 'matches':
+          return {
+            $or: [
+              onSelf('$lower', '$regexp', value),
+              onParent('$lower', '$regexp', value),
+            ],
+          };
+        case 'doesNotContain':
+          return {
+            $and: [
+              onSelf('$lower', '$notlike', '%' + value + '%'),
+              onParent('$lower', '$notlike', '%' + value + '%', false),
+            ],
+          };
+        case 'hasTags': {
+          const tags = extractTagsForFilter(value);
+          if (tags.length === 0) {
+            return { id: null };
+          }
+          return {
+            $and: tags.map(tag => ({
+              $or: [
+                onSelf(undefined, '$regexp', makeTagAqlRegex(tag)),
+                onParent(undefined, '$regexp', makeTagAqlRegex(tag)),
+              ],
+            })),
+          };
+        }
+        case 'hasAnyTag': {
+          const tags = extractTagsForFilter(value);
+          if (tags.length === 0) {
+            return { id: null };
+          }
+          return {
+            $or: tags.flatMap(tag => [
+              onSelf(undefined, '$regexp', makeTagAqlRegex(tag)),
+              onParent(undefined, '$regexp', makeTagAqlRegex(tag)),
+            ]),
+          };
+        }
+        case 'hasNoneOfTags': {
+          const tags = extractTagsForFilter(value);
+          if (tags.length === 0) {
+            return { id: null };
+          }
+          return {
+            $and: [
+              // Check a split's children, not its parent row: the parent's own
+              // note can be untagged even when every child is tagged.
+              { is_parent: false },
+              ...tags.flatMap(tag => [
+                onSelf(undefined, '$notregexp', makeTagAqlRegex(tag)),
+                onParent(undefined, '$notregexp', makeTagAqlRegex(tag), false),
+              ]),
+            ],
+          };
+        }
+        default:
+          break;
+      }
+    }
 
     switch (op) {
       case 'isapprox':
@@ -672,13 +832,40 @@ export function conditionsToAQL(
       case 'isNot':
         return apply(field, '$ne', value);
 
-      case 'isbetween':
-        // This operator is only applicable to the specific `between`
-        // number type so we don't use `apply`
+      case 'isbetween': {
         const [low, high] = sortNumbers(value.num1, value.num2);
+        if (type === 'number') {
+          // The sign handling mirrors `Condition.eval`, which only rejects
+          // the opposite sign and so keeps a zero amount inside either an
+          // outflow or an inflow range. Outflows are negated first, so both
+          // bounds read as positive magnitudes.
+          if (options?.outflow) {
+            return {
+              $and: [
+                { amount: { $lte: 0 } },
+                { [field]: { $transform: '$neg', $gte: low } },
+                { [field]: { $transform: '$neg', $lte: high } },
+              ],
+            };
+          }
+          if (options?.inflow) {
+            return {
+              $and: [
+                { amount: { $gte: 0 } },
+                { [field]: { $gte: low } },
+                { [field]: { $lte: high } },
+              ],
+            };
+          }
+          return {
+            $and: [{ amount: { $gte: low } }, { amount: { $lte: high } }],
+          };
+        }
+        // Dates carry plain `YYYY-MM-DD` bounds, which compare directly
         return {
           [field]: [{ $gte: low }, { $lte: high }],
         };
+      }
       case 'contains':
         // Running contains with id will automatically reach into
         // the `name` of the referenced table and do a string match
@@ -728,6 +915,18 @@ export function conditionsToAQL(
         }
         return {
           $or: tagValues.map(v => apply(field, '$regexp', makeTagAqlRegex(v))),
+        };
+      }
+
+      case 'hasNoneOfTags': {
+        const tagValues = extractTagsForFilter(value);
+        if (tagValues.length === 0) {
+          return { id: null };
+        }
+        return {
+          $and: tagValues.map(v =>
+            apply(field, '$notregexp', makeTagAqlRegex(v)),
+          ),
         };
       }
 
@@ -1071,6 +1270,8 @@ export type TransactionForRules = TransactionEntity & {
   _account_name?: string;
   /** The transaction's category's group id; see prepareTransactionForRules */
   category_group?: string;
+  /** The transaction's account's group id; see prepareTransactionForRules */
+  account_group?: string | null;
   parent_amount?: number;
   parent_notes?: string;
   parent_imported_payee?: string;
@@ -1221,11 +1422,18 @@ export async function prepareTransactionForRules(
     }
   }
 
+  r.account_group = r._account?.account_group_id ?? null;
+
   return r;
+}
+
+function generateFakePayeeId(name: string): string {
+  return `preview-payee-${name.toLowerCase()}`;
 }
 
 async function resolvePayeeNameForRules(
   trans: TransactionEntity | TransactionForRules,
+  isPreview = false,
 ): Promise<void> {
   if (!('payee_name' in trans) || trans.payee !== 'new') {
     return;
@@ -1233,9 +1441,11 @@ async function resolvePayeeNameForRules(
 
   if (trans.payee_name) {
     let payee_id = (await getPayeeByName(trans.payee_name))?.id;
-    payee_id ??= await insertPayee({
-      name: trans.payee_name,
-    });
+    payee_id ??= isPreview
+      ? generateFakePayeeId(trans.payee_name)
+      : await insertPayee({
+          name: trans.payee_name,
+        });
 
     trans.payee = payee_id;
   } else {
@@ -1272,11 +1482,32 @@ async function refreshCategoryGroupIfChanged(
   return currentCategoryId;
 }
 
+async function refreshAccountGroupIfChanged(
+  trans: TransactionForRules,
+  lastAccountId: string | null,
+  accounts: Map<string, db.DbAccount>,
+): Promise<string | null> {
+  const currentAccountId = trans.account ?? null;
+  if (currentAccountId === lastAccountId) {
+    return lastAccountId;
+  }
+
+  const account =
+    currentAccountId == null
+      ? null
+      : (accounts.get(currentAccountId) ??
+        (await getAccount(currentAccountId)));
+  trans.account_group = account?.account_group_id ?? null;
+
+  return currentAccountId;
+}
+
 export async function finalizeTransactionForRules(
   trans: TransactionEntity | TransactionForRules,
+  { isPreview = false }: RunRulesOptions = {},
 ): Promise<TransactionEntity> {
   if ('payee_name' in trans) {
-    await resolvePayeeNameForRules(trans);
+    await resolvePayeeNameForRules(trans, isPreview);
     delete trans.payee_name;
   }
 
@@ -1289,6 +1520,10 @@ export async function finalizeTransactionForRules(
   // transaction is returned/persisted.
   if ('category_group' in trans) {
     delete trans.category_group;
+  }
+
+  if ('account_group' in trans) {
+    delete trans.account_group;
   }
 
   if ('_balanceOfPrefetched' in trans) {

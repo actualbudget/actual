@@ -22,7 +22,7 @@ import type { Action } from '#components/budget/goals/actions';
 import { TWO_UP_FIELD_FLEX } from '#components/budget/goals/editor/fieldLayout';
 import { FormField, FormLabel } from '#components/forms';
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
-import { AmountInput } from '#components/util/AmountInput';
+import { AmountInputWithMobileCalculator } from '#components/util/AmountInputWithMobileCalculator';
 import { useDaysOfWeek } from '#hooks/useDaysOfWeek';
 import { useFormat } from '#hooks/useFormat';
 
@@ -80,7 +80,7 @@ export const LimitAutomation = ({
   const amountField = (
     <FormField key="amount-field" style={{ flex: TWO_UP_FIELD_FLEX }}>
       <FormLabel title={t('Amount')} htmlFor="amount-field" />
-      <AmountInput
+      <AmountInputWithMobileCalculator
         id="amount-field"
         value={amount}
         zeroSign="+"

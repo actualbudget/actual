@@ -9,7 +9,8 @@ import { send } from '@actual-app/core/platform/client/connection';
 import type { CleanupTemplate } from '@actual-app/core/types/models/cleanup-templates';
 import type { Template } from '@actual-app/core/types/models/templates';
 
-import { cleanupToNotes } from '#components/budget/goals/cleanupModel';
+import { Error as ErrorAlert } from '#components/alerts';
+import { cleanupToNotes } from '#components/budget/goals/cleanupToNotes';
 import { Link } from '#components/common/Link';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { Notes } from '#components/Notes';
@@ -17,6 +18,8 @@ import { useCategories } from '#hooks/useCategories';
 import { useCategory } from '#hooks/useCategory';
 import { useCleanupGroups } from '#hooks/useCleanupGroups';
 import { useNotes } from '#hooks/useNotes';
+import { collapseModals } from '#modals/modalsSlice';
+import { useDispatch } from '#redux';
 
 // The UI's CategoryAutocomplete stores the income category id on a
 // percentage template, but text-template grammar addresses categories by
@@ -44,17 +47,20 @@ export function UnmigrateBudgetAutomationsModal({
   cleanup: CleanupTemplate[];
 }) {
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const { data: category } = useCategory(categoryId);
   const { data: categoryData } = useCategories();
-  const { groups: cleanupGroups } = useCleanupGroups();
+  const { groups: cleanupGroups, loading: cleanupGroupsLoading } =
+    useCleanupGroups();
   const existingNotes = useNotes(categoryId) || '';
   const [editedNotes, setEditedNotes] = useState<string>('');
 
   const [rendered, setRendered] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [unreadableLines, setUnreadableLines] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!categoryData?.list) return;
+    if (!categoryData?.list || cleanupGroupsLoading) return;
     const idToName = new Map<string, string>();
     for (const cat of categoryData.list) {
       idToName.set(cat.id, cat.name);
@@ -79,7 +85,7 @@ export function UnmigrateBudgetAutomationsModal({
     return () => {
       mounted = false;
     };
-  }, [templates, cleanup, categoryData, cleanupGroups]);
+  }, [templates, cleanup, categoryData, cleanupGroups, cleanupGroupsLoading]);
 
   // Seed editable notes once templates rendered
   useEffect(() => {
@@ -108,35 +114,23 @@ export function UnmigrateBudgetAutomationsModal({
       if (newLines.length === 0) {
         setEditedNotes(base);
       } else {
-        const separator = base ? (base.endsWith('\n') ? '\n' : '\n\n') : '';
-        setEditedNotes(
-          base +
-            separator +
-            t('Export from automations UI:') +
-            '\n' +
-            newLines.join('\n'),
-        );
+        const separator = base ? '\n\n' : '';
+        setEditedNotes(base + separator + newLines.join('\n'));
       }
     }
-  }, [rendered, existingNotes, t]);
+  }, [rendered, existingNotes]);
 
   async function onSave(close: () => void) {
     setSaving(true);
     try {
-      await send('notes-save-undoable', { id: categoryId, note: editedNotes });
-      // Hand control back to the notes parser: clear the UI-managed goal_def
-      // and mark notes as the source of truth. `storeNoteTemplates` will
-      // re-derive goal_def from the notes the next time it runs (e.g. on
-      // modal open or when applying templates).
-      await send('budget/set-category-automations', {
-        categoriesWithTemplates: [
-          { id: categoryId, templates: [], cleanup: [] },
-        ],
-        source: 'notes',
+      const { errors } = await send('budget/unmigrate-category-automations', {
+        categoryId,
+        note: editedNotes,
       });
-      await send('budget/store-note-templates');
-      await send('budget/store-note-cleanups');
-      close();
+      setUnreadableLines(errors);
+      if (errors.length === 0) {
+        close();
+      }
     } finally {
       setSaving(false);
     }
@@ -174,12 +168,12 @@ export function UnmigrateBudgetAutomationsModal({
             >
               <View style={{ display: 'inline-block', minHeight: 'unset' }}>
                 <Trans>
-                  If the automation UI isn&apos;t working for you, you can
-                  temporarily switch back to notes-based automations. Please let
-                  us know your feedback about what&apos;s not working on the{' '}
+                  Text-based templates are deprecated and will be removed in a
+                  future release. If something is not working in automations,
+                  please let us know on the{' '}
                   <Link
                     variant="external"
-                    to="https://github.com/actualbudget/actual/issues/"
+                    to="https://github.com/actualbudget/actual/issues/7692"
                   >
                     feedback issue
                   </Link>
@@ -205,6 +199,16 @@ export function UnmigrateBudgetAutomationsModal({
                 })}
                 onChange={setEditedNotes}
               />
+              {unreadableLines.length > 0 && (
+                <ErrorAlert style={{ whiteSpace: 'pre-wrap' }}>
+                  {t(
+                    '{{count}} lines could not be read. Fix them to switch this category back to notes.',
+                    { count: unreadableLines.length },
+                  )}
+                  {'\n'}
+                  {unreadableLines.join('\n')}
+                </ErrorAlert>
+              )}
             </SpaceBetween>
           )}
           <SpaceBetween gap={10} style={{ justifyContent: 'flex-end' }}>
@@ -213,7 +217,15 @@ export function UnmigrateBudgetAutomationsModal({
             </Button>
             <Button
               variant="primary"
-              onPress={() => onSave(() => state.close())}
+              onPress={() =>
+                onSave(() =>
+                  dispatch(
+                    collapseModals({
+                      rootModalName: 'category-automations-edit',
+                    }),
+                  ),
+                )
+              }
               isDisabled={saving}
             >
               {saving && (

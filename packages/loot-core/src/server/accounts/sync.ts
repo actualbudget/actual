@@ -357,9 +357,18 @@ async function downloadAkahuTransactions(
   return retVal;
 }
 
+function getImportPending(id: string): Promise<boolean> {
+  return aqlQuery(
+    q('preferences')
+      .filter({ id: `sync-import-pending-${id}` })
+      .select('value'),
+  ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+}
+
 async function downloadEnableBankingTransactions(
   acctId: string,
   since: string,
+  importPending: boolean,
   aspspName?: string,
 ) {
   const userToken = await asyncStorage.getItem('user-token');
@@ -373,6 +382,7 @@ async function downloadEnableBankingTransactions(
       accountId: acctId,
       startDate: since,
       aspspName,
+      importPending,
     },
     {
       'X-ACTUAL-TOKEN': userToken,
@@ -522,11 +532,7 @@ async function normalizeBankSyncTransactions(transactions, acctId) {
         .filter({ id: `custom-sync-mappings-${acctId}` })
         .select('value'),
     ).then(data => data?.data?.[0]?.value),
-    aqlQuery(
-      q('preferences')
-        .filter({ id: `sync-import-pending-${acctId}` })
-        .select('value'),
-    ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true'),
+    getImportPending(acctId),
     aqlQuery(
       q('preferences')
         .filter({ id: `sync-import-notes-${acctId}` })
@@ -619,6 +625,7 @@ export type MatchTransactionsOptions = {
   strictIdChecking?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  isPreview?: boolean;
 };
 
 export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
@@ -668,6 +675,7 @@ export async function reconcileTransactions(
     strictIdChecking,
     reimportDeleted,
     payeeNameNormalization,
+    isPreview,
   });
 
   // Finally, generate & commit the changes
@@ -695,7 +703,7 @@ export async function reconcileTransactions(
 
       // Update the transaction
       const updates = {
-        imported_id: trans.imported_id || null,
+        imported_id: trans.imported_id || existing.imported_id || null,
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
         imported_payee: trans.imported_payee || null,
@@ -842,6 +850,7 @@ export async function matchTransactions(
     strictIdChecking = true,
     reimportDeleted: reimportDeletedOverride,
     payeeNameNormalization,
+    isPreview = false,
   }: MatchTransactionsOptions = {},
 ) {
   logger.log('Performing transaction reconciliation matching');
@@ -875,10 +884,26 @@ export async function matchTransactions(
     subtransactions,
   } of normalized) {
     // Run the rules
-    const trans = await runRules(originalTrans, accountsMap);
+    const trans = await runRules(originalTrans, accountsMap, { isPreview });
 
-    let match = null;
-    let fuzzyDataset = null;
+    let match: db.DbViewTransaction | null = null;
+    let fuzzyDataset:
+      | Pick<
+          db.DbViewTransaction,
+          | 'id'
+          | 'is_parent'
+          | 'parent_id'
+          | 'date'
+          | 'imported_id'
+          | 'payee'
+          | 'imported_payee'
+          | 'category'
+          | 'notes'
+          | 'reconciled'
+          | 'cleared'
+          | 'amount'
+        >[]
+      | null = null;
 
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
@@ -887,7 +912,7 @@ export async function matchTransactions(
       const table = reimportDeleted
         ? 'v_transactions'
         : 'v_transactions_internal';
-      match = await db.first<db.DbTransaction>(
+      match = await db.first<db.DbViewTransaction>(
         `SELECT * FROM ${table} WHERE imported_id = ? AND account = ?`,
         [trans.imported_id, acctId],
       );
@@ -1145,9 +1170,7 @@ async function processBankSyncDownload(
       balanceToUse = customStartingBalance;
     } else if (acctRow.account_sync_source === 'simpleFin') {
       const previousBalance = transactions.reduce((total, trans) => {
-        return (
-          total - parseInt(trans.transactionAmount.amount.replace('.', ''))
-        );
+        return total - amountToInteger(trans.transactionAmount.amount);
       }, currentBalance);
       balanceToUse = previousBalance;
     } else if (acctRow.account_sync_source === 'pluggyai') {
@@ -1161,11 +1184,7 @@ async function processBankSyncDownload(
       acctRow.account_sync_source === 'enableBanking' &&
       currentBalance !== null
     ) {
-      const importPending = await aqlQuery(
-        q('preferences')
-          .filter({ id: `sync-import-pending-${id}` })
-          .select('value'),
-      ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
+      const importPending = await getImportPending(id);
       const importable = importPending
         ? transactions
         : transactions.filter(trans => Boolean(trans.booked));
@@ -1295,6 +1314,7 @@ export async function syncAccount(
     download = await downloadEnableBankingTransactions(
       acctId,
       syncStartDate,
+      await getImportPending(id),
       bankRow?.name,
     );
   } else {

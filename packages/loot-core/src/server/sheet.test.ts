@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { generateTransaction } from '#mocks';
 
 import * as db from './db';

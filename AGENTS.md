@@ -42,11 +42,6 @@ yarn start:desktop
 - Use `yarn workspace <workspace-name> run <command>` for workspace-specific tasks
 - Tests run once and exit by default (using `vitest --run`)
 
-### ⚠️ PR titles must start with `[AI]`
-
-Every pull request title must be prefixed with `[AI]` — you have to apply it
-yourself. See [PR and Commit Rules](.github/agents/pr-and-commit-rules.md).
-
 ### Task Orchestration with Lage
 
 The project uses **[lage](https://microsoft.github.io/lage/)** (a task runner for JavaScript monorepos) to efficiently run tests and other tasks across multiple workspaces:
@@ -177,6 +172,8 @@ Custom ESLint rules specific to Actual.
 - `prefer-logger-over-console`: Enforces using logger instead of console in `packages/loot-core/`
 - `typography`: Typography rules
 - `prefer-if-statement`: Prefers explicit if statements
+- `no-color-literals`, `no-raw-color-variables`, `theme-token-roles`: Keep colors
+  on theme tokens used for their role
 
 #### 10. **docs** (`packages/docs/`)
 
@@ -199,6 +196,10 @@ When implementing changes:
 
 1. Read relevant files to understand current implementation
 2. Make focused, incremental changes
+3. Solve one problem per PR and leave unrelated code alone
+4. Prefer the simplest solution; extract hard-to-follow logic into a well-named
+   function or hook
+5. Avoid new dependencies; if one is needed, justify it in the PR description
 
 ### 2. Testing Strategy
 
@@ -239,6 +240,8 @@ yarn workspace @actual-app/web e2e
 **Testing Best Practices:**
 
 - Minimize mocked dependencies - prefer real implementations
+- Cover a bug fix with a test that fails without the fix
+- Prefer unit or integration tests over e2e tests for small UI quirks
 - Use descriptive test names
 - Vitest globals are available: `describe`, `it`, `expect`, `beforeEach`, etc.
 - For sync-server tests, globals are explicitly defined in config
@@ -293,6 +296,14 @@ directory (e.g. `.claude/skills/impeccable/`) is missing, install it with
 - Prefer iteration and modularization over code duplication
 - Structure files: exported component/page, helpers, static content, types
 - Create new components in their own files
+
+**Comments:**
+
+- Only comment to explain why the code is the way it is, when that isn't obvious
+- Keep a comment to one or two lines
+- Don't describe what the code does, what it used to do, or what your change
+  fixed; that belongs in the PR description
+- JSDoc on an exported API may describe its contract when the types can't
 
 **React Patterns:**
 
@@ -391,7 +402,6 @@ describe('ComponentName', () => {
 
 ### Key Source Directories
 
-- `packages/loot-core/src/client/` - Client-side core logic
 - `packages/loot-core/src/server/` - Server-side core logic
 - `packages/loot-core/src/shared/` - Shared utilities
 - `packages/loot-core/src/types/` - Type definitions
@@ -525,7 +535,10 @@ Before committing changes, ensure:
 
 ## Pull Request Guidelines
 
-See [PR and Commit Rules](.github/agents/pr-and-commit-rules.md) for complete PR creation rules, including title prefix requirements, labeling, the GitHub comment/review/issue 🤖 prefix, and PR template handling.
+See [PR and Commit Rules](.github/agents/pr-and-commit-rules.md) for complete PR creation rules, including the PR description format and the GitHub comment/review/issue 🤖 prefix.
+
+**Don't ask to be assigned to an issue or ask permission to work on it.** We
+don't assign issues. If you want to work on something, just send a PR.
 
 ## Code Review Guidelines
 
@@ -601,7 +614,7 @@ When running the app for manual testing or demos, use **"View demo"** on the ini
 
 ### Gotchas
 
-- The `engines` field requires **Node.js >=22** and **Yarn ^4.9.1**. The `.nvmrc` specifies `v24.22.1`.
+- The `engines` field requires **Node.js >=22** and **Yarn ^4.9.1**. The `.nvmrc` specifies `v24.24.0`.
 - Pre-commit hook runs `nano-staged` (oxfmt + oxlint, configured in `.nano-staged.json`) via Husky. Run `yarn prepare` once after install to set up hooks.
 - Lage caches test results in `.lage/`. If tests behave unexpectedly, clear with `rm -rf .lage`.
 - Native modules (`better-sqlite3`, `bcrypt`) require build tools (`gcc`, `make`, `python3`). These are pre-installed in the Cloud VM.

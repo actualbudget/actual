@@ -2,6 +2,10 @@
 
 <ExperimentalFeatureWarning />
 
+:::caution
+End of month cleanup is set up in a category's [budget automations](./budget-automation.md). `#cleanup` lines written in category notes are moved to automations when you open your budget. A category with a line that cannot be read keeps running from its notes. A `#cleanup` line added to the notes of a category that already uses automations is ignored, so edit the automation instead. Text-based templates are deprecated and will be removed in a future release.
+:::
+
 Create a template by adding a note to a category and adding a line that begins with `#cleanup`.
 
 <img width="724" alt="A category note with a #cleanup source line" src="/img/experimental/monthly-cleanup-note@2x.webp" />

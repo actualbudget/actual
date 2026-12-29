@@ -579,6 +579,104 @@ describe('runScheduleForecast against a real database', () => {
     expect(result.to_budget).toBe(10000);
   });
 
+  it('settles the first occurrence with a payment made shortly before it', async () => {
+    vi.mocked(monthUtils.currentDay).mockReturnValue('2024-10-26');
+    const { category, payRent, template } = await setUpRent('2024-11-01');
+    await payRent('2024-10-25');
+
+    const result = await runScheduleForecast(
+      [template],
+      '2024-11',
+      0,
+      0,
+      category,
+    );
+
+    expect(result.to_budget).toBe(5000);
+  });
+
+  describe('with a yearly bill whose previous linked payment predates its start', () => {
+    async function setUp() {
+      const account = await db.insertAccount({
+        name: 'Checking',
+        offbudget: 0,
+        closed: 0,
+      });
+      const group = await db.insertCategoryGroup({ name: 'Bills' });
+      const categoryId = await db.insertCategory({
+        name: 'Yearly',
+        cat_group: group,
+      });
+      const scheduleId = await createSchedule({
+        schedule: { name: 'Yearly bill' },
+        conditions: [
+          { op: 'is', field: 'account', value: account },
+          { op: 'is', field: 'amount', value: -12000 },
+          {
+            op: 'is',
+            field: 'date',
+            value: {
+              start: '2027-03-15',
+              frequency: 'yearly',
+              interval: 1,
+              patterns: [],
+              skipWeekend: false,
+              weekendSolveMode: 'after',
+              endMode: 'never',
+            },
+          },
+        ],
+      });
+      await db.insertTransaction({
+        account,
+        amount: -12000,
+        date: '2026-03-15',
+        category: categoryId,
+        schedule: scheduleId,
+      });
+      return {
+        category: { id: categoryId, name: 'Yearly' } as CategoryEntity,
+        template: {
+          type: 'schedule',
+          name: 'Yearly bill',
+          scheduleId,
+          priority: 0,
+          directive: 'template',
+        } as const,
+      };
+    }
+
+    it('still funds the bill in its due month when budgeting ahead', async () => {
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2026-12-05');
+      const { category, template } = await setUp();
+
+      const result = await runScheduleForecast(
+        [template],
+        '2027-03',
+        9000,
+        0,
+        category,
+      );
+
+      expect(result.to_budget).toBe(3000);
+    });
+
+    it('still funds the bill in its due month when budgeting the current month', async () => {
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2027-03-05');
+      const { category, template } = await setUp();
+
+      const result = await runScheduleForecast(
+        [template],
+        '2027-03',
+        9000,
+        0,
+        category,
+      );
+
+      expect(result.to_budget).toBe(3000);
+    });
+  });
+
   describe('with an unpaid full-flag bill when budgeting ahead', () => {
     // Oct 20, budgeting November. Rent ($100 on the 25th) is budgeted in
     // full; October's was funded and hasn't posted. Insurance ($1,200 a
@@ -649,6 +747,79 @@ describe('runScheduleForecast against a real database', () => {
       );
 
       expect(result.to_budget).toBe(20000);
+    });
+  });
+
+  describe('with a schedule whose rule has no amount condition', () => {
+    // Sep 15, budgeting September. Rent ($100 on the 25th) hasn't posted.
+    // Utilities lost its amount condition (it can be removed on the Rules
+    // page), so the Schedules page shows it as 0.
+    async function setUp() {
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2024-09-15');
+      const { account, category, template } = await setUpRent();
+      const utilitiesId = await createSchedule({
+        schedule: { name: 'Utilities' },
+        conditions: [
+          { op: 'is', field: 'account', value: account },
+          {
+            op: 'is',
+            field: 'date',
+            value: {
+              start: '2024-01-07',
+              frequency: 'monthly',
+              interval: 1,
+              patterns: [],
+              skipWeekend: false,
+              weekendSolveMode: 'after',
+              endMode: 'never',
+            },
+          },
+        ],
+      });
+      const utilities = {
+        type: 'schedule',
+        name: 'Utilities',
+        scheduleId: utilitiesId,
+        priority: 0,
+        directive: 'template',
+      } as const;
+      return { category, template, utilities };
+    }
+
+    it('budgets it as 0 instead of failing', async () => {
+      const { category, template, utilities } = await setUp();
+
+      const result = await runScheduleForecast(
+        [template, utilities],
+        '2024-09',
+        0,
+        0,
+        category,
+      );
+
+      expect(result.to_budget).toBe(10000);
+      expect(result.perScheduleMonthly.get(utilities)).toBe(0);
+    });
+
+    it('does not apply a fixed adjustment to it', async () => {
+      const { category, template, utilities } = await setUp();
+      const adjusted = {
+        ...utilities,
+        adjustment: 5,
+        adjustmentType: 'fixed',
+      } as const;
+
+      const result = await runScheduleForecast(
+        [template, adjusted],
+        '2024-09',
+        0,
+        0,
+        category,
+      );
+
+      expect(result.to_budget).toBe(10000);
+      expect(result.perScheduleMonthly.get(template)).toBe(10000);
+      expect(result.perScheduleMonthly.get(adjusted)).toBe(0);
     });
   });
 });

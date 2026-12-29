@@ -14,7 +14,6 @@ import { baseInputStyle, Input } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 import { css, cx } from '@emotion/css';
 
@@ -40,7 +39,6 @@ type AmountInputProps = {
   inputClassName?: string;
   focused?: boolean;
   disabled?: boolean;
-  autoDecimals?: boolean;
 };
 
 export function AmountInput({
@@ -59,7 +57,6 @@ export function AmountInput({
   inputClassName,
   focused,
   disabled = false,
-  autoDecimals = false,
 }: AmountInputProps) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -110,9 +107,16 @@ export function AmountInput({
       const absValue = Math.abs(exactAmount.current);
       return symbol === '-' ? -absValue : absValue;
     }
-    const signedValued = symbol === '-' ? symbol + value : value;
-    return format.fromEdit(signedValued, 0);
-  }, [symbol, value, format]);
+    // Text that starts with a sign, maybe after a currency, is the signed
+    // amount itself. Otherwise the chosen sign applies to the whole sum
+    const typedSign = value.match(/^[^\d(]*?([-+\u2212])/)?.[1];
+    const text = typedSign === '+' ? value.replace('+', '') : value;
+    const amount = format.fromEdit(text, 0) ?? 0;
+    if (sign) {
+      return sign === '-' ? -Math.abs(amount) : Math.abs(amount);
+    }
+    return symbol === '-' && !typedSign ? -amount : amount;
+  }, [sign, symbol, value, format]);
 
   useEffect(() => {
     if (innerRef.current) {
@@ -137,24 +141,9 @@ export function AmountInput({
   }
 
   function onInputTextChange(val) {
-    let newText = val;
-    if (autoDecimals) {
-      const digits = val.replace(/\D/g, '');
-      if (digits === '') {
-        newText = '';
-      } else {
-        // Typed digits are in the currency's smallest unit (cents, whole yen)
-        const amount = integerToAmount(
-          parseInt(digits, 10),
-          format.currency.decimalPlaces,
-        );
-        newText = format.forEdit(amountToInteger(amount));
-      }
-    }
-
     exactAmount.current = null;
-    setValue(newText || '');
-    onChangeValue?.(newText);
+    setValue(val || '');
+    onChangeValue?.(val);
   }
 
   function fireUpdate(amount) {
@@ -254,11 +243,14 @@ export function AmountInput({
 
 type BetweenAmountInputProps = {
   defaultValue: { num1: number; num2: number };
+  /** Which way an untouched zero amount is signed. Defaults to an outflow. */
+  zeroSign?: '-' | '+';
   onChange: (newValue: { num1: number; num2: number }) => void;
 };
 
 export function BetweenAmountInput({
   defaultValue,
+  zeroSign,
   onChange,
 }: BetweenAmountInputProps) {
   const { t } = useTranslation();
@@ -269,6 +261,7 @@ export function BetweenAmountInput({
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <AmountInput
         value={num1}
+        zeroSign={zeroSign}
         onUpdate={value => {
           setNum1(value);
           onChange({ num1: value, num2 });
@@ -278,6 +271,7 @@ export function BetweenAmountInput({
       <View style={{ margin: '0 5px' }}>{t('and')}</View>
       <AmountInput
         value={num2}
+        zeroSign={zeroSign}
         onUpdate={value => {
           setNum2(value);
           onChange({ num1, num2: value });

@@ -6,6 +6,8 @@ import { theme } from '@actual-app/components/theme';
 import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 
+import { SettingsCard } from './SettingsCard';
+
 type SettingsGroupProps = {
   title: ReactNode;
   description?: ReactNode;
@@ -35,19 +37,7 @@ export function SettingsGroup({
           </Text>
         )}
       </View>
-      <View
-        style={{
-          color: theme.settingsCardText,
-          backgroundColor: theme.settingsCardBackground,
-          border: `1px solid ${theme.settingsCardBorder}`,
-          borderRadius: 6,
-          '&& > * + *': {
-            borderTop: `1px solid ${theme.settingsCardBorder}`,
-          },
-        }}
-      >
-        {children}
-      </View>
+      <SettingsCard>{children}</SettingsCard>
     </View>
   );
 }

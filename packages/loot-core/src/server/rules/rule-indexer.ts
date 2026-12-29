@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { fastSetMerge } from '#shared/util';
 
 import type { Rule } from './rule';
@@ -14,11 +13,13 @@ export class RuleIndexer {
     this.rules = new Map();
   }
 
-  getIndex(key: string | null): Set<Rule> {
-    if (!this.rules.has(key)) {
-      this.rules.set(key, new Set());
+  getIndex(key: string): Set<Rule> {
+    let index = this.rules.get(key);
+    if (!index) {
+      index = new Set();
+      this.rules.set(key, index);
     }
-    return this.rules.get(key);
+    return index;
   }
 
   getIndexForValue(value: unknown): Set<Rule> {
@@ -37,7 +38,7 @@ export class RuleIndexer {
 
   getIndexes(rule: Rule): Set<Rule>[] {
     const cond = rule.conditions.find(cond => cond.field === this.field);
-    const indexes = [];
+    const indexes: Set<Rule>[] = [];
 
     if (
       cond &&
@@ -47,7 +48,9 @@ export class RuleIndexer {
         cond.op === 'notOneOf')
     ) {
       if (cond.op === 'oneOf' || cond.op === 'notOneOf') {
-        cond.value.forEach(val => indexes.push(this.getIndexForValue(val)));
+        cond.value.forEach((val: unknown) =>
+          indexes.push(this.getIndexForValue(val)),
+        );
       } else {
         indexes.push(this.getIndexForValue(cond.value));
       }
@@ -72,8 +75,8 @@ export class RuleIndexer {
     });
   }
 
-  getApplicableRules(object): Set<Rule> {
-    let indexedRules;
+  getApplicableRules(object: Record<string, unknown>): Set<Rule> {
+    let indexedRules: Set<Rule> | undefined;
     if (this.field in object) {
       const key = this.getKey(object[this.field]);
       if (key) {

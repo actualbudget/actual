@@ -2,7 +2,10 @@ import createDebug from 'debug';
 import { v4 as uuidv4 } from 'uuid';
 
 import { BankFactory } from '#app-gocardless/bank-factory';
-import type { IBank } from '#app-gocardless/banks/bank.interface';
+import type {
+  IBank,
+  NormalizedTransaction,
+} from '#app-gocardless/banks/bank.interface';
 import {
   AccessDeniedError,
   AccountNotLinkedToRequisition,
@@ -39,8 +42,8 @@ import type {
 } from '#app-gocardless/gocardless.types';
 import { SecretName, secretsService } from '#services/secrets-service';
 
-import type { AccountDetailsResponse, TokenResponse } from './gocardless-api';
 import { GoCardlessApi, GoCardlessApiError } from './gocardless-api';
+import type { AccountDetailsResponse, TokenResponse } from './gocardless-api';
 
 const debugSensitive = createDebug('actual-sensitive:gocardless');
 
@@ -107,6 +110,77 @@ export const handleGoCardlessError = (error: unknown): never => {
       throw new GenericGoCardlessError(error);
   }
 };
+
+/**
+ * Drops booked transactions the bank returned twice, so the starting balance
+ * matches the returned list. Without a transaction id, only copies whose raw
+ * timestamps differ are repeats (nth pairs with nth); identical ones may be
+ * genuine purchases. Midnight means "no time", so its offset is ignored. Every
+ * other field must match, except the internal id and `date`, which can depend on
+ * the server time zone.
+ */
+function dropRepeatedTransactions(
+  transactions: NormalizedTransaction[],
+): NormalizedTransaction[] {
+  const seen = new Set<string>();
+  const copies = new Map<string, number>();
+
+  const normalizeOffset = (timestamp?: string) =>
+    timestamp
+      ?.replace(/\+00:00$/, 'Z')
+      .replace(/(T00:00:00(\.0+)?)[+-]\d{2}:?\d{2}$/, '$1Z');
+
+  const sortFields = (_key: string, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))
+      : value;
+
+  function getKey(t: NormalizedTransaction) {
+    if (t.transactionId) {
+      return `${t.transactionId}|${t.date}|${t.transactionAmount.amount}`;
+    }
+
+    const content = JSON.stringify(
+      {
+        ...t,
+        internalTransactionId: undefined,
+        date: undefined,
+        bookingDateTime: normalizeOffset(t.bookingDateTime),
+        valueDateTime: normalizeOffset(t.valueDateTime),
+      },
+      sortFields,
+    );
+    const copyKey = `${t.bookingDateTime}|${t.valueDateTime}|${content}`;
+    const copy = (copies.get(copyKey) ?? 0) + 1;
+    copies.set(copyKey, copy);
+    return `${copy}|${content}`;
+  }
+
+  return transactions.filter(t => {
+    const key = getKey(t);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/**
+ * Tells whether a normalized transaction belongs to the requested period, as
+ * some banks ignore `dateFrom` and return older ones. The booking date counts
+ * too, because some bank handlers move `date` back to the purchase date.
+ *
+ * @param transaction the normalized transaction
+ * @param startDate first requested day (`yyyy-MM-dd`), if any
+ * @returns false only when both dates are before `startDate`
+ */
+function isInRequestedPeriod(
+  { date, bookingDate, bookingDateTime }: Transaction & { date: string },
+  startDate: string | undefined,
+): boolean {
+  if (!startDate) return true;
+  const bookedOn = bookingDate ?? bookingDateTime?.slice(0, 10) ?? '';
+  return date >= startDate || bookedOn >= startDate;
+}
 
 export const goCardlessService = {
   isConfigured: (): boolean => {
@@ -302,7 +376,7 @@ export const goCardlessService = {
 
   createRequisition: async ({
     institutionId,
-    host,
+    redirectUrl,
   }: CreateRequisitionParams): Promise<{
     link: string;
     requisitionId: GoCardlessRequisitionId;
@@ -317,8 +391,12 @@ export const goCardlessService = {
         'separate_continuous_history_consent',
       ) ?? false;
 
+    // ING Italy requisitions bound to an explicit agreement get stuck in `UA`
+    // https://github.com/actualbudget/actual/issues/8902
+    const skipEndUserAgreement = institutionId === 'ING_INGBITMM';
+
     const body = {
-      redirectUrl: host + '/gocardless/link',
+      redirectUrl,
       institutionId,
       referenceId: uuidv4(),
       accessValidForDays: institution.max_access_valid_for_days,
@@ -329,6 +407,7 @@ export const goCardlessService = {
       ssn: null,
       redirectImmediate: false,
       accountSelection,
+      skipEndUserAgreement,
     };
 
     console.log('GoCardless requisition request:', {
@@ -338,10 +417,15 @@ export const goCardlessService = {
       transactionTotalDays: institution.transaction_total_days,
       separateContinuousHistoryConsent,
       accountSelection,
+      skipEndUserAgreement,
       supportedFeatures: institution.supported_features,
     });
 
-    const response = await client.initSession(body).catch(async () => {
+    const response = await client.initSession(body).catch(async error => {
+      if (skipEndUserAgreement) {
+        return handleGoCardlessError(error);
+      }
+
       debugSensitive('Failed to link using: %O', body);
       console.log(
         'Falling back to accessValidForDays = 90 ' +
@@ -462,12 +546,16 @@ export const goCardlessService = {
       .catch(handleGoCardlessError);
 
     const bank: IBank = BankFactory(institutionId);
-    response.transactions.booked = response.transactions.booked
-      .map(transaction => bank.normalizeTransaction(transaction, true))
-      .filter(t => t != null);
+    response.transactions.booked = dropRepeatedTransactions(
+      response.transactions.booked
+        .map(transaction => bank.normalizeTransaction(transaction, true))
+        .filter(t => t != null)
+        .filter(t => isInRequestedPeriod(t, startDate)),
+    );
     response.transactions.pending = response.transactions.pending
       .map(transaction => bank.normalizeTransaction(transaction, false))
-      .filter(t => t != null);
+      .filter(t => t != null)
+      .filter(t => isInRequestedPeriod(t, startDate));
 
     return response;
   },
@@ -526,6 +614,7 @@ export const client = {
     ssn,
     redirectImmediate,
     accountSelection,
+    skipEndUserAgreement,
   }: {
     redirectUrl: string;
     institutionId: GoCardlessInstitutionId;
@@ -536,6 +625,7 @@ export const client = {
     ssn: string | null;
     redirectImmediate: boolean;
     accountSelection: boolean;
+    skipEndUserAgreement: boolean;
   }): Promise<Requisition> =>
     await getGocardlessClient().initSession({
       redirectUrl,
@@ -547,6 +637,7 @@ export const client = {
       ssn,
       redirectImmediate,
       accountSelection,
+      skipEndUserAgreement,
     }),
   generateToken: async (): Promise<TokenResponse> =>
     await getGocardlessClient().generateToken(),

@@ -77,6 +77,17 @@ describe('getSyncError', () => {
     );
   });
 
+  it('says when the browser keeps its private file system from Actual', () => {
+    const message = getSyncError('opfs-unavailable', 'budget-id');
+    expect(message).toContain('private file system');
+    expect(message).toContain('Nothing was deleted');
+    // A reload does not help here, unlike with storage that is only busy
+    expect(message).not.toContain('reload');
+    expect(getSyncError('storage-unavailable', 'budget-id')).toContain(
+      'reload',
+    );
+  });
+
   it('falls back to the generic message for unknown errors', () => {
     expect(getSyncError('something-else', 'budget-id')).toBe(
       'We had an unknown problem opening "budget-id".',

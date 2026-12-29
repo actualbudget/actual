@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { styles } from '@actual-app/components/styles';
 import * as Platform from '@actual-app/core/shared/platform';
 
@@ -18,7 +17,9 @@ function onScrollbarChange() {
       width: 7,
       borderRadius: 30,
       backgroundClip: 'padding-box',
+      // oxlint-disable-next-line actual/no-color-literals
       border: '2px solid rgba(0, 0, 0, 0)',
+      // oxlint-disable-next-line actual/no-color-literals
       backgroundColor: '#d0d0d0',
     },
   };
@@ -26,15 +27,18 @@ function onScrollbarChange() {
   styles.lightScrollbar = !hiddenScrollbars && {
     '& ::-webkit-scrollbar': {
       width: 11,
+      // oxlint-disable-next-line actual/no-color-literals
       backgroundColor: 'rgba(200, 200, 200, .2)',
     },
     '& ::-webkit-scrollbar-thumb': {
       width: 7,
       borderRadius: 30,
       backgroundClip: 'padding-box',
+      // oxlint-disable-next-line actual/no-color-literals
       border: '2px solid rgba(0, 0, 0, 0)',
     },
     '& ::-webkit-scrollbar-thumb:vertical': {
+      // oxlint-disable-next-line actual/no-color-literals
       backgroundColor: '#d0d0d0',
     },
   };
@@ -42,13 +46,16 @@ function onScrollbarChange() {
   styles.darkScrollbar = !hiddenScrollbars && {
     '& ::-webkit-scrollbar': {
       width: 11,
+      // oxlint-disable-next-line actual/no-color-literals
       backgroundColor: 'rgba(0, 0, 0, 0)',
     },
     '& ::-webkit-scrollbar-thumb:vertical': {
       width: 7,
       borderRadius: 30,
       backgroundClip: 'padding-box',
+      // oxlint-disable-next-line actual/no-color-literals
       backgroundColor: 'rgba(200, 200, 200, .5)',
+      // oxlint-disable-next-line actual/no-color-literals
       border: '2px solid rgba(0, 0, 0, 0)',
     },
   };
@@ -59,10 +66,11 @@ function onScrollbarChange() {
 if (Platform.env === 'web') {
   function testScrollbars() {
     const el = document.createElement('div');
-    el.innerHTML =
-      '<div style="width:100px;height:100px;overflow:scroll;position:absolute;top:-9999px;"/>';
+    const testNode = document.createElement('div');
+    testNode.style.cssText =
+      'width:100px;height:100px;overflow:scroll;position:absolute;top:-9999px;';
+    el.appendChild(testNode);
     document.body.appendChild(el);
-    const testNode = el.childNodes[0] as HTMLDivElement;
     if (testNode.offsetWidth === testNode.clientWidth) {
       return true;
     }

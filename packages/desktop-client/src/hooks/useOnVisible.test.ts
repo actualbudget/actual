@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import type * as Platform from '@actual-app/core/shared/platform';
 import { App as CapacitorApp } from '@capacitor/app';
 import { renderHook } from '@testing-library/react';
@@ -102,7 +101,7 @@ describe('useOnVisible', () => {
   });
 
   it('does not invoke callback again until previous async callback completes', async () => {
-    let resolve: () => void;
+    let resolve: (() => void) | undefined;
     const callback = vi.fn().mockImplementation(
       () =>
         new Promise<void>(r => {
@@ -115,7 +114,7 @@ describe('useOnVisible', () => {
     dispatchVisibilityChange();
     expect(callback).toHaveBeenCalledTimes(1);
 
-    resolve();
+    resolve?.();
     await Promise.resolve();
     dispatchVisibilityChange();
     expect(callback).toHaveBeenCalledTimes(2);

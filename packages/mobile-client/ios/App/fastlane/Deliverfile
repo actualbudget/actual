@@ -1,6 +1,7 @@
 # Publishes the App Store listing text (./metadata) and screenshots
-# (./screenshots) for the iOS app. Run by .github/workflows/publish-ios.yml on
-# a release; the binary is uploaded and submitted separately.
+# (./screenshots) for the iOS app. Run by the iOS job in
+# .github/workflows/publish-stores.yml on a release; the binary is uploaded
+# and submitted separately.
 #
 # Only files that exist are uploaded, so anything not in ./metadata (keywords,
 # support URL, ...) keeps its App Store Connect value. The app name, subtitle,

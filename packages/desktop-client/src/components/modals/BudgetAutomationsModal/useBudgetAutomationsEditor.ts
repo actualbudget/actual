@@ -172,7 +172,7 @@ export function useBudgetAutomationsEditor({
             cleanup: editorToCleanupDef(cleanup),
           },
         ],
-        source: 'ui',
+        settings: { source: 'ui' },
         month,
       });
       onClose();

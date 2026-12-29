@@ -71,6 +71,8 @@ export function DuplicateFileModal({
       setLoadingState(sync === 'cloudSync' ? 'cloud' : 'local');
 
       try {
+        // Unwrapped, so that a failure lands in the catch below; it is
+        // reported once, by the store, in the action's own words
         await dispatch(
           duplicateBudget({
             id: 'id' in file ? file.id : undefined,
@@ -80,7 +82,7 @@ export function DuplicateFileModal({
             managePage,
             loadBudget,
           }),
-        );
+        ).unwrap();
         dispatch(
           addNotification({
             notification: {
@@ -94,14 +96,6 @@ export function DuplicateFileModal({
         const newError = new Error(t('Failed to duplicate budget file'));
         if (onComplete) onComplete({ status: 'failed', error: newError });
         else console.error('Failed to duplicate budget file:', e);
-        dispatch(
-          addNotification({
-            notification: {
-              type: 'error',
-              message: t('Failed to duplicate budget file.'),
-            },
-          }),
-        );
       } finally {
         setLoadingState(null);
       }

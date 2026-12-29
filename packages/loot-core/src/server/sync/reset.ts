@@ -1,18 +1,38 @@
 import { captureException } from '#platform/exceptions';
-// @ts-strict-ignore
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
 import * as cloudStorage from '#server/cloud-storage';
 import * as db from '#server/db';
+import type { Key } from '#server/encryption';
 import { runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
 
 import { deleteStalePendingMessages } from './replay';
 import { notifyDroppedMessages } from './utils';
 
+// A new encryption key and what other devices need to check a password
+// against it
+type KeyState = {
+  key: Key;
+  salt: string;
+  testContent: string;
+};
+
+type ResetSyncError = { reason: string; meta?: unknown };
+
+function isResetSyncError(error: unknown): error is ResetSyncError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'reason' in error &&
+    typeof error.reason === 'string' &&
+    error.reason !== ''
+  );
+}
+
 export async function resetSync(
-  keyState?,
-): Promise<{ error?: { reason: string; meta?: unknown } }> {
+  keyState?: KeyState,
+): Promise<{ error?: ResetSyncError }> {
   if (!keyState) {
     // If we aren't resetting the key, make sure our key is up-to-date
     // so we don't accidentally upload a file encrypted with the wrong
@@ -78,6 +98,10 @@ export async function resetSync(
   if (keyState) {
     const { key } = keyState;
     const { cloudFileId } = prefs.getPrefs();
+    if (!cloudFileId) {
+      // Not reachable: resetting the file on the server above needs it
+      throw new Error('Cannot save the new key of a file without a cloud id');
+    }
 
     // The key has changed, we need to update our local data to
     // store the new key
@@ -98,10 +122,10 @@ export async function resetSync(
   try {
     await cloudStorage.upload();
   } catch (e) {
-    if (e.reason) {
+    if (isResetSyncError(e)) {
       return { error: e };
     }
-    captureException(e);
+    captureException(e instanceof Error ? e : new Error(String(e)));
     return { error: { reason: 'upload-failure' } };
   } finally {
     connection.send('prefs-updated');

@@ -114,12 +114,11 @@ import { setLastTransaction } from '#transactions/transactionsSlice';
 import { getStatusLabel } from '#util/schedule';
 import {
   calculateFutureTransactionInfo,
+  canConvertToSchedule,
   createSingleTimeScheduleFromTransaction,
-  isFutureTransaction,
 } from '#util/schedule-actions';
 
-import { AmountInput } from './AmountInput';
-import { SplitAmountInput } from './SplitAmountInput';
+import { CalculatorAmountInput } from './CalculatorAmountInput';
 
 function getFieldName(transactionId: TransactionEntity['id'], field: string) {
   return `${field}-${transactionId}`;
@@ -240,12 +239,11 @@ type FooterProps = {
   isAdding: boolean;
   onAdd: () => void;
   onSave: () => void;
-  onSchedule: () => void;
+  onSchedule?: () => void;
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onEmptySplitFound: (id: TransactionEntity['id']) => void;
   editingField?: string;
-  isFuture: boolean;
   onEditField: (
     id: TransactionEntity['id'],
     field: 'category' | 'payee' | 'account' | 'date' | 'amount' | 'notes',
@@ -263,7 +261,6 @@ function Footer({
   onEmptySplitFound,
   editingField,
   onEditField,
-  isFuture,
 }: FooterProps) {
   const [transaction, ...childTransactions] = transactions;
   const emptySplitTransaction = childTransactions.find(t => t.amount === 0);
@@ -293,7 +290,7 @@ function Footer({
         gap: 8,
       }}
     >
-      {isFuture && (
+      {onSchedule && (
         <Button
           variant="normal"
           style={{ height: styles.mobileMinHeight }}
@@ -504,7 +501,7 @@ const ChildTransactionEdit = forwardRef<
             }}
           >
             <FieldLabel title={t('Amount')} style={{ padding: 0 }} />
-            <SplitAmountInput
+            <CalculatorAmountInput
               keyboardHeader={keyboardHeader}
               disabled={
                 !!editingField &&
@@ -522,6 +519,12 @@ const ChildTransactionEdit = forwardRef<
               onBlur={() => onClearActiveEdit()}
               onChange={amount => {
                 onUpdate(transaction, 'amount', amount);
+              }}
+              style={{
+                ...styles.smallText,
+                marginRight: 8,
+                textAlign: 'right',
+                minWidth: 0,
               }}
             />
           </View>
@@ -677,9 +680,9 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
 
     const [transaction, ...childTransactions] = transactions;
 
-    const isFuture =
+    const canSchedule =
       unserializedTransactions.length > 0 &&
-      isFutureTransaction(unserializedTransactions[0]);
+      canConvertToSchedule(unserializedTransactions[0]);
 
     const { editingField, onRequestActiveEdit, onClearActiveEdit } =
       useSingleActiveEditForm()!;
@@ -1223,12 +1226,11 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             isAdding={isAdding}
             onAdd={onSaveInner}
             onSave={onSaveInner}
-            onSchedule={onSchedule}
+            onSchedule={canSchedule ? onSchedule : undefined}
             onSplit={onSplit}
             onAddSplit={onAddSplit}
             onEmptySplitFound={onEmptySplitFound}
             editingField={editingField}
-            isFuture={isFuture}
             onEditField={onEditFieldInner}
           />
         }
@@ -1244,7 +1246,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             }}
           >
             <FieldLabel title={t('Amount')} flush style={{ marginBottom: 0 }} />
-            <AmountInput
+            <CalculatorAmountInput
               value={transaction.amount}
               negate
               disabled={
@@ -1252,7 +1254,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                 editingField !== getFieldName(transaction.id, 'amount')
               }
               autoFocus={isAdding}
-              disableNativeAutoFocusOnIOS
+              autoFocusIndirect
               onFocus={() => {
                 onRequestActiveEdit(getFieldName(transaction.id, 'amount'));
               }}
@@ -1621,7 +1623,6 @@ function TransactionEditUnconnected({
     transactionsRef.current = transactions;
   }, [transactions]);
   const isAdding = useRef(false);
-  const isDeleted = useRef(false);
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
 
@@ -1901,10 +1902,6 @@ function TransactionEditUnconnected({
 
   const onSave = useCallback(
     async (newTransactions: TransactionEntity[]) => {
-      if (isDeleted.current) {
-        return;
-      }
-
       const changes = diffItems(fetchedTransactions || [], newTransactions);
       if (
         changes.added.length > 0 ||
@@ -1939,10 +1936,7 @@ function TransactionEditUnconnected({
     async (id: TransactionEntity['id']) => {
       const changes = deleteTransaction(transactions, id);
 
-      if (isAdding.current) {
-        // Adding a new transactions, this disables saving when the component unmounts
-        isDeleted.current = true;
-      } else {
+      if (!isAdding.current) {
         const _remoteUpdates = await send('transactions-batch-update', {
           deleted: changes.diff.deleted,
         });

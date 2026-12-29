@@ -22,15 +22,34 @@ import { extractTagsForFilter } from '#shared/tags';
 import {
   assert,
   parseBetweenAmount,
+  parseBetweenDate,
   parseDateString,
   parseRecurDate,
 } from './rule-utils';
 
+// `note` is expected to be lowercase already; rules ignore case
+function hasTag(note: string, tag: string): boolean {
+  const escapedTag = tag.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`).test(note);
+}
+
 export const CONDITION_TYPES = {
   date: {
-    ops: ['is', 'isapprox', 'gt', 'gte', 'lt', 'lte'],
+    ops: ['is', 'isapprox', 'isbetween', 'gt', 'gte', 'lt', 'lte'],
     nullable: false,
     parse(op, value, fieldName) {
+      // `isbetween` is the only op taking a pair of dates, and it only
+      // accepts exact dates (no months, years, or recurring schedules)
+      if (op === 'isbetween') {
+        const parsed = parseBetweenDate(value);
+        assert(
+          parsed,
+          'date-format',
+          `Invalid between date value for "${op}" (field: ${fieldName})`,
+        );
+        return parsed;
+      }
+
       const parsed =
         typeof value === 'string'
           ? parseDateString(value)
@@ -100,6 +119,7 @@ export const CONDITION_TYPES = {
       'notOneOf',
       'hasTags',
       'hasAnyTag',
+      'hasNoneOfTags',
     ],
     nullable: true,
     parse(op, value, fieldName) {
@@ -125,7 +145,8 @@ export const CONDITION_TYPES = {
         op === 'matches' ||
         op === 'doesNotContain' ||
         op === 'hasTags' ||
-        op === 'hasAnyTag'
+        op === 'hasAnyTag' ||
+        op === 'hasNoneOfTags'
       ) {
         assert(
           value.length > 0,
@@ -134,7 +155,7 @@ export const CONDITION_TYPES = {
         );
       }
 
-      if (op === 'hasTags' || op === 'hasAnyTag') {
+      if (op === 'hasTags' || op === 'hasAnyTag' || op === 'hasNoneOfTags') {
         return value;
       }
 
@@ -324,8 +345,9 @@ export class Condition {
       case 'isNot':
         return fieldValue !== this.value;
       case 'isbetween': {
-        // The parsing logic already checks that the value is of the
-        // right type (only numbers with high and low)
+        // The parsing logic already checks that the value is a pair of
+        // bounds of the right type. Numbers and `YYYY-MM-DD` dates both
+        // sort and compare correctly with the operators below.
         const [low, high] = sortNumbers(this.value.num1, this.value.num2);
         return fieldValue >= low && fieldValue <= high;
       }
@@ -345,33 +367,28 @@ export class Condition {
         }
         return this.value.indexOf(fieldValue) !== -1;
 
-      case 'hasTags':
+      case 'hasTags': {
         if (fieldValue === null) {
           return false;
         }
-        const normalizedFieldValue = String(fieldValue);
-        const tags = extractTagsForFilter(this.value);
-        return !tags.some(tag => {
-          const escapedTag = tag
-            .toLowerCase()
-            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const pattern = new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`);
-          return !pattern.test(normalizedFieldValue);
-        });
+        const note = String(fieldValue);
+        return extractTagsForFilter(this.value).every(tag => hasTag(note, tag));
+      }
 
       case 'hasAnyTag': {
         if (fieldValue === null) {
           return false;
         }
-        const normalizedFieldValue = String(fieldValue);
+        const note = String(fieldValue);
+        return extractTagsForFilter(this.value).some(tag => hasTag(note, tag));
+      }
+
+      case 'hasNoneOfTags': {
+        const note = String(fieldValue);
         const tags = extractTagsForFilter(this.value);
-        return tags.some(tag => {
-          const escapedTag = tag
-            .toLowerCase()
-            .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const pattern = new RegExp(`(?<!#)${escapedTag}([\\s#]|$)`);
-          return pattern.test(normalizedFieldValue);
-        });
+        // `some` is false for an empty list, so without this check a condition
+        // with no tags would match every transaction
+        return tags.length > 0 && !tags.some(tag => hasTag(note, tag));
       }
 
       case 'notOneOf':

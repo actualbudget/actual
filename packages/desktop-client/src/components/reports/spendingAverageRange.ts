@@ -1,6 +1,6 @@
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { SpendingAverageRange } from '@actual-app/core/types/models';
-
+import type { TFunction } from 'i18next';
 export type SpendingAverageRangeKey =
   | 'last-3-months'
   | 'last-6-months'
@@ -122,14 +122,9 @@ export function resolveSpendingAverageRange({
   };
 }
 
-type Translate = (
-  key: string,
-  options?: Record<string, string | number>,
-) => string;
-
 export function getSpendingAverageRangeLabel(
   averageRange: SpendingAverageRange | undefined,
-  t: Translate,
+  t: TFunction,
 ): string {
   const normalizedRange = normalizeSpendingAverageRange(averageRange);
 
@@ -152,7 +147,7 @@ export function getSpendingAverageSummaryLabel({
 }: {
   averageRange?: SpendingAverageRange;
   isCurrentMonth: boolean;
-  t: Translate;
+  t: TFunction;
 }): string {
   const rangeLabel = getSpendingAverageRangeLabel(averageRange, t);
 
@@ -162,7 +157,7 @@ export function getSpendingAverageSummaryLabel({
 }
 
 export function getSpendingAverageRangeOptions(
-  t: Translate,
+  t: TFunction,
 ): Array<readonly [SpendingAverageRangeKey, string]> {
   return [
     ['last-3-months', t('Last 3 months')],

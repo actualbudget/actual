@@ -75,12 +75,12 @@ const SUMMARY_HEIGHT = 140;
 export function Calendar() {
   const params = useParams();
   const [searchParams] = useSearchParams();
-  const { data: widget, isPending } = useDashboardWidget<CalendarWidget>({
+  const { data: widget, isLoading } = useDashboardWidget<CalendarWidget>({
     id: params.id,
     type: 'calendar-card',
   });
 
-  if (isPending) {
+  if (isLoading) {
     return <LoadingIndicator />;
   }
 
@@ -335,7 +335,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },
@@ -358,7 +358,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             timeFrame: {
@@ -814,7 +814,7 @@ function CalendarWithHeader({
       }}
       onClick={() =>
         onApplyFilter({
-          conditions: [...conditions.filter(f => f.field !== 'date')],
+          conditions: conditions.filter(f => f.field !== 'date'),
           conditionsOp,
           id: [],
         })
@@ -924,7 +924,7 @@ function CalendarWithHeader({
               });
             } else {
               onApplyFilter({
-                conditions: [...conditions.filter(f => f.field !== 'date')],
+                conditions: conditions.filter(f => f.field !== 'date'),
                 conditionsOp: 'and',
                 id: [],
               });

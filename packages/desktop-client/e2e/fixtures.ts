@@ -35,8 +35,8 @@ export const disableAnimationsInitScript = () => {
 
 /**
  * Storage engine the backend worker runs on. Set E2E_STORAGE_BACKEND to
- * `opfs` (or `memory-idb`) to run the suite on the sqlite-wasm storage;
- * unset means the app's default. The key mirrors
+ * `legacy` to run the suite on the previous engine (or `memory-idb` to force
+ * the sqlite-wasm fallback); unset means the app's default. The key mirrors
  * loot-core/src/platform/client/browser-preload/storage-backend.ts.
  */
 export const E2E_STORAGE_BACKEND = process.env.E2E_STORAGE_BACKEND;
@@ -96,7 +96,10 @@ export const test = process.env.VRT
     });
 
 export const expect = baseExpect.extend({
-  async toMatchThemeScreenshots(target: Locator | Page) {
+  async toMatchThemeScreenshots(
+    target: Locator | Page,
+    options?: { mask?: Locator[] },
+  ) {
     // Disable screenshot assertions in regular e2e tests;
     // only enable them when doing VRT tests
     if (!process.env.VRT) {
@@ -107,7 +110,10 @@ export const expect = baseExpect.extend({
     }
 
     const config = {
-      mask: [target.locator('[data-vrt-mask="true"]')],
+      mask: [
+        target.locator('[data-vrt-mask="true"]'),
+        ...(options?.mask ?? []),
+      ],
     };
 
     const page: Page = 'page' in target ? target.page() : target;

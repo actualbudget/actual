@@ -1,3 +1,5 @@
+import i18next from 'i18next';
+
 import {
   DEFAULT_SPENDING_AVERAGE_RANGE,
   getSpendingAverageSummaryLabel,
@@ -6,14 +8,14 @@ import {
   spendingAverageRangeToKey,
 } from './spendingAverageRange';
 
-const t = (key: string, options?: Record<string, string | number>) =>
-  options
-    ? Object.entries(options).reduce(
-        (message, [optionKey, value]) =>
-          message.replace(`{{${optionKey}}}`, String(value)),
-        key,
-      )
-    : key;
+const i18n = i18next.createInstance();
+void i18n.init({
+  lng: 'en',
+  initAsync: false,
+  resources: { en: { translation: {} } },
+  interpolation: { escapeValue: false },
+});
+const t = i18n.t;
 
 describe('spending average range metadata', () => {
   it('defaults missing metadata to the existing last 3 months behavior', () => {

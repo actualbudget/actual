@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { createHash } from 'node:crypto';
 
 import { makeViews, schema, schemaConfig } from './aql';
@@ -8,7 +7,11 @@ import * as migrations from './migrate/migrations';
 // Managing the init/update process
 
 async function runMigrations() {
-  await migrations.migrate(db.getDatabase());
+  const database = db.getDatabase();
+  if (!database) {
+    throw new Error('Cannot run migrations: no budget database is open');
+  }
+  await migrations.migrate(database);
 }
 
 async function updateViews() {

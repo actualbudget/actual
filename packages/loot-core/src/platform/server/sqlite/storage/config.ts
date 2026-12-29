@@ -9,11 +9,22 @@ export const MIN_SQLITE_VERSION = 3054000;
 // which the probe below leaves behind
 export const PROBE_DIRECTORY = 'actual';
 
+// What the browser answered when the last check asked for OPFS and was
+// refused, for the user to pass on: a budget held there stays out of reach
+// until this is sorted out. Null when the check passed, or the browser
+// simply has no OPFS for this page
+let opfsError: string | null = null;
+
+export function getOpfsError(): string | null {
+  return opfsError;
+}
+
 // Whether this worker can use OPFS sync access handles: present (dedicated
 // worker, secure context, Chrome 108, Firefox 111, Safari 16.4) and usable
 // (Safari private browsing throws from `getDirectory`), on a sqlite build
 // new enough to keep the pool directory when an install fails.
 export async function detectOpfsSyncAccess(): Promise<boolean> {
+  opfsError = null;
   if (
     typeof navigator === 'undefined' ||
     typeof navigator.storage?.getDirectory !== 'function'
@@ -40,6 +51,8 @@ export async function detectOpfsSyncAccess(): Promise<boolean> {
     }
   } catch (error) {
     logger.warn('sqlite storage: OPFS unavailable', error);
+    // An error reads as its name and message
+    opfsError = String(error);
     return false;
   }
 }

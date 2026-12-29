@@ -1,7 +1,126 @@
 import type { TokenDefinition } from './types';
 
 export const colors = {
-  pageBackground: { light: 'navy100', dark: 'gray900', midnight: 'gray600' },
+  accent: {
+    light: 'purple500',
+    dark: 'purple400',
+    midnight: 'purple400',
+    description:
+      'The one color a theme sets to restyle primary buttons, links, focus rings and selection.',
+  },
+  accentContrast: {
+    all: { derive: 'accentContrast' },
+    description: 'Text and icons on an accent fill.',
+  },
+  accentHover: {
+    all: { derive: 'accentHover' },
+    description: 'Hovered and pressed accent fill.',
+  },
+  accentText: {
+    all: { derive: 'accentText' },
+    description: 'The accent as text or an icon on the page and on tables.',
+  },
+  accentBorder: {
+    all: { derive: 'accentBorder' },
+    description: 'Selected outlines and focus rings.',
+  },
+  accentSubtle: {
+    all: { derive: 'accentSubtle' },
+    description: 'Tinted surface for selected rows and pills.',
+  },
+  accentSubtleText: {
+    all: { derive: 'accentSubtleText' },
+    description: 'Accent text on the tinted surface.',
+  },
+
+  backgroundPage: {
+    light: 'navy100',
+    dark: 'gray900',
+    midnight: 'gray600',
+    description: 'The page behind cards and tables.',
+  },
+  background: {
+    light: 'white',
+    dark: 'navy800',
+    midnight: 'gray800',
+    description: 'Tables, cards, inputs and other content surfaces.',
+  },
+  backgroundRaised: {
+    light: 'white',
+    dark: 'navy800',
+    midnight: 'gray700',
+    description: 'Menus, tooltips, modals and buttons.',
+  },
+  backgroundHover: {
+    light: 'navy50',
+    dark: 'navy700',
+    midnight: 'gray500',
+    description: 'A hovered row on a content surface.',
+  },
+  backgroundSelected: {
+    all: { ref: 'accentSubtle' },
+    description: 'A selected row on a content surface.',
+  },
+  border: {
+    light: 'navy100',
+    dark: 'navy600',
+    midnight: 'gray600',
+    description: 'Lines between rows and around menus and tooltips.',
+  },
+  borderStrong: {
+    light: 'navy300',
+    dark: 'navy400',
+    midnight: 'gray400',
+    description:
+      'Stronger lines, such as button and input outlines and dividers.',
+  },
+  text: {
+    light: { raw: '#272630' },
+    dark: 'navy150',
+    midnight: 'gray100',
+    description: 'Primary text.',
+  },
+  textSecondary: {
+    light: 'navy500',
+    dark: 'navy300',
+    midnight: 'gray200',
+    description: 'Supporting text such as descriptions and labels.',
+  },
+  textTertiary: {
+    light: 'navy300',
+    dark: 'navy400',
+    midnight: 'gray300',
+    description: 'The least prominent text, such as hints.',
+  },
+  success: {
+    light: 'green500',
+    dark: 'green400',
+    midnight: 'green400',
+    description:
+      'Success and notice messages. Their fills and text are worked out from it.',
+  },
+  warning: {
+    light: 'orange500',
+    dark: 'orange300',
+    midnight: 'orange300',
+    description:
+      'Warning messages. Their fills and text are worked out from it.',
+  },
+  error: {
+    light: 'red500',
+    dark: 'red500',
+    midnight: 'red500',
+    description: 'Error messages. Their fills and text are worked out from it.',
+  },
+  info: {
+    light: 'blue500',
+    dark: 'blue400',
+    midnight: 'blue400',
+    description:
+      'Informational messages. Their fill and text are worked out from it.',
+  },
+
+  pageBackground: { all: { ref: 'backgroundPage' } },
   pageBackgroundTopLeft: {
     light: 'navy100',
     dark: 'navy800',
@@ -27,96 +146,56 @@ export const colors = {
     dark: 'navy150',
     midnight: 'gray150',
   },
-  pageText: { light: { raw: '#272630' }, dark: 'navy150', midnight: 'gray100' },
-  pageTextLight: { light: 'navy500', dark: 'navy300', midnight: 'gray200' },
-  pageTextSubdued: { light: 'navy300', dark: 'navy500', midnight: 'gray400' },
-  pageTextDark: { light: 'navy800', dark: 'navy100', midnight: 'gray100' },
-  pageTextPositive: {
-    light: 'purple600',
-    dark: 'purple200',
-    midnight: 'purple200',
-  },
-  pageTextLink: { light: 'blue600', dark: 'purple400', midnight: 'purple300' },
-  pageTextLinkLight: {
-    light: 'blue300',
-    dark: 'purple200',
-    midnight: 'purple300',
-  },
+  pageText: { all: { ref: 'text' } },
+  pageTextLight: { all: { ref: 'textSecondary' } },
+  pageTextSubdued: { all: { ref: 'textTertiary' } },
+  pageTextDark: { all: { ref: 'text' } },
+  pageTextPositive: { all: { ref: 'accentText' } },
+  pageTextLink: { all: { ref: 'accentText' } },
+  pageTextLinkLight: { all: { ref: 'accentText' } },
 
-  cardBackground: { light: 'white', dark: 'gray800', midnight: 'gray800' },
-  cardBorder: { light: 'purple700', dark: 'purple400', midnight: 'purple300' },
+  cardBackground: { all: { ref: 'background' } },
+  cardBorder: { all: { ref: 'accentBorder' } },
   cardShadow: { light: 'navy700', dark: 'navy700', midnight: 'gray900' },
 
-  tableBackground: { light: 'white', dark: 'navy800', midnight: 'gray800' },
+  tableBackground: { all: { ref: 'background' } },
   tableRowBackgroundAlternate: {
     all: { ref: 'tableBackground' },
     fallback: 'tableBackground',
   },
-  tableRowBackgroundHover: {
-    light: 'navy50',
-    dark: 'navy700',
-    midnight: 'gray500',
-  },
-  tableText: {
-    light: { ref: 'pageText' },
-    dark: 'navy150',
-    midnight: 'gray150',
-  },
+  tableRowBackgroundHover: { all: { ref: 'backgroundHover' } },
+  tableText: { all: { ref: 'text' } },
   tableTextItemAdded: { all: { ref: 'tableText' } },
   tableTextLight: {
-    light: 'navy400',
+    light: 'navy500',
     dark: { ref: 'tableText' },
     midnight: { ref: 'tableText' },
   },
-  tableTextSubdued: { light: 'navy100', dark: 'navy500', midnight: 'gray500' },
-  tableTextSelected: { light: 'navy700', dark: 'navy150', midnight: 'gray800' },
-  tableTextInactive: { light: 'navy500', dark: 'navy500', midnight: 'gray400' },
-  tableHeaderText: { light: 'navy600', dark: 'navy300', midnight: 'gray200' },
+  tableTextSubdued: { all: { ref: 'textSecondary' } },
+  tableTextSelected: { all: { ref: 'tableText' } },
+  tableTextInactive: { light: 'navy500', dark: 'navy400', midnight: 'gray300' },
+  tableHeaderText: { light: 'navy600', dark: 'navy200', midnight: 'gray200' },
   tableHeaderBackground: {
     light: 'white',
     dark: 'navy700',
     midnight: 'gray900',
   },
-  tableBorder: { light: 'navy100', dark: 'navy600', midnight: 'gray600' },
-  tableBorderSelected: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple400',
-  },
-  tableBorderHover: {
-    light: 'purple400',
-    dark: 'purple300',
-    midnight: 'purple300',
-  },
-  tableBorderSeparator: {
-    light: 'navy400',
-    dark: 'navy400',
-    midnight: 'gray400',
-  },
-  tableRowBackgroundHighlight: {
-    light: 'blue150',
-    dark: 'purple800',
-    midnight: 'purple150',
-  },
-  tableRowBackgroundHighlightText: {
-    light: 'navy700',
-    dark: 'navy150',
-    midnight: 'gray800',
-  },
+  tableBorder: { all: { ref: 'border' } },
+  tableBorderSelected: { all: { ref: 'accentBorder' } },
+  tableBorderHover: { all: { ref: 'accentBorder' } },
+  tableBorderSeparator: { all: { ref: 'borderStrong' } },
+  tableRowBackgroundHighlight: { all: { ref: 'backgroundSelected' } },
+  tableRowBackgroundHighlightText: { all: { ref: 'tableText' } },
   tableRowHeaderBackground: {
     light: 'navy50',
     dark: 'navy700',
     midnight: 'gray700',
   },
-  tableRowHeaderText: {
-    light: 'navy800',
-    dark: 'navy150',
-    midnight: 'gray150',
-  },
+  tableRowHeaderText: { all: { ref: 'text' } },
 
   numberPositive: { light: 'green700', dark: 'green300', midnight: 'green300' },
   numberNegative: { light: 'red500', dark: 'red200', midnight: 'red200' },
-  numberNeutral: { light: 'navy100', dark: 'navy500', midnight: 'gray500' },
+  numberNeutral: { all: { ref: 'textSecondary' } },
   budgetNumberNegative: { all: { ref: 'numberNegative' } },
   budgetNumberZero: { all: { ref: 'tableTextSubdued' } },
   budgetNumberNeutral: { all: { ref: 'tableText' } },
@@ -144,29 +223,33 @@ export const colors = {
     dark: 'navy700',
     midnight: 'gray700',
   },
-  sidebarItemAccentSelected: { all: 'purple200' },
+  sidebarItemAccentSelected: {
+    all: { accentTextOn: 'sidebarBackground', contrast: 7 },
+  },
   sidebarItemBackgroundSelected: {
-    light: {
+    all: {
       raw: 'color-mix(in srgb, var(--color-sidebarItemAccentSelected) 22%, transparent)',
-    },
-    dark: {
-      raw: 'color-mix(in srgb, var(--color-sidebarItemAccentSelected) 22%, transparent)',
-    },
-    midnight: {
-      raw: 'color-mix(in srgb, var(--color-sidebarItemAccentSelected) 35%, transparent)',
     },
   },
   sidebarItemText: { light: 'navy150', dark: 'navy150', midnight: 'gray100' },
-  sidebarItemTextUpdated: { all: { ref: 'sidebarItemText' } },
-  sidebarItemTextSelected: { all: 'purple200' },
-  sidebarBudgetName: { light: 'navy150', dark: 'navy300', midnight: 'gray300' },
-  sidebarHeaderText: { light: 'white', dark: 'white', midnight: 'gray100' },
-  sidebarTextSubdued: {
-    light: 'navy300',
-    dark: 'navy300',
-    midnight: 'gray300',
+  sidebarItemTextSubdued: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 88%, var(--color-sidebarBackground))',
+    },
   },
-  sidebarTextMuted: { light: 'navy500', dark: 'navy500', midnight: 'gray500' },
+  sidebarItemTextUpdated: { all: { ref: 'sidebarItemText' } },
+  sidebarItemTextSelected: { all: { ref: 'sidebarItemAccentSelected' } },
+  sidebarBudgetName: { light: 'navy150', dark: 'navy300', midnight: 'gray300' },
+  sidebarTextSubdued: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 80%, var(--color-sidebarBackground))',
+    },
+  },
+  sidebarTextMuted: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 60%, var(--color-sidebarBackground))',
+    },
+  },
   sidebarTextPositive: { all: { ref: 'sidebarItemBackgroundPositive' } },
   sidebarTextFailed: { all: { ref: 'sidebarItemBackgroundFailed' } },
   sidebarBackgroundFailedSubtle: {
@@ -181,67 +264,31 @@ export const colors = {
   settingsCardBackground: { all: { ref: 'tableBackground' } },
   settingsCardBorder: { all: { ref: 'tableBorder' } },
   settingsCardText: { all: { ref: 'tableText' } },
-  settingsCardTextSubdued: {
-    light: 'navy600',
-    dark: 'navy300',
-    midnight: 'gray200',
-  },
+  settingsCardTextSubdued: { all: { ref: 'textSecondary' } },
   settingsNavItemText: { all: { ref: 'pageText' } },
   settingsNavItemBackgroundHover: {
     all: {
       raw: 'color-mix(in srgb, var(--color-settingsNavItemText) 8%, transparent)',
     },
   },
-  settingsNavItemAccentSelected: {
-    light: 'purple500',
-    dark: 'purple200',
-    midnight: 'purple200',
-  },
+  settingsNavItemAccentSelected: { all: { ref: 'accentSubtleText' } },
   settingsNavItemTextSelected: {
-    light: 'purple600',
-    dark: { ref: 'settingsNavItemAccentSelected' },
-    midnight: { ref: 'settingsNavItemAccentSelected' },
+    all: { ref: 'settingsNavItemAccentSelected' },
   },
-  settingsNavItemBackgroundSelected: {
-    light: {
-      raw: 'color-mix(in srgb, var(--color-settingsNavItemAccentSelected) 10%, transparent)',
-    },
-    dark: {
-      raw: 'color-mix(in srgb, var(--color-settingsNavItemAccentSelected) 22%, transparent)',
-    },
-    midnight: {
-      raw: 'color-mix(in srgb, var(--color-settingsNavItemAccentSelected) 22%, transparent)',
-    },
-  },
+  settingsNavItemBackgroundSelected: { all: { ref: 'accentSubtle' } },
 
-  menuBackground: { light: 'white', dark: 'navy800', midnight: 'gray700' },
+  menuBackground: { all: { ref: 'backgroundRaised' } },
   menuItemBackgroundHover: {
     light: 'navy100',
-    dark: 'navy500',
+    dark: 'navy600',
     midnight: 'gray500',
   },
-  menuItemText: { light: 'navy900', dark: 'navy100', midnight: 'gray100' },
-  menuItemTextHover: {
-    light: { ref: 'menuItemText' },
-    dark: 'navy50',
-    midnight: 'gray50',
-  },
-  menuItemTextSelected: {
-    light: 'purple300',
-    dark: 'purple400',
-    midnight: 'purple400',
-  },
-  menuItemTextHeader: {
-    light: 'navy400',
-    dark: 'purple200',
-    midnight: 'purple200',
-  },
-  menuBorder: { light: 'navy100', dark: 'navy900', midnight: 'gray800' },
-  menuKeybindingText: {
-    light: 'navy400',
-    dark: 'purple200',
-    midnight: 'purple200',
-  },
+  menuItemText: { all: { ref: 'text' } },
+  menuItemTextHover: { all: { ref: 'text' } },
+  menuItemTextSelected: { all: { ref: 'accentText' } },
+  menuItemTextHeader: { all: { accentTextOn: 'menuBackground' } },
+  menuBorder: { all: { ref: 'border' } },
+  menuKeybindingText: { all: { accentTextOn: 'menuBackground' } },
   menuAutoCompleteBackground: {
     light: 'navy900',
     dark: 'navy900',
@@ -260,12 +307,10 @@ export const colors = {
   menuAutoCompleteTextHover: {
     light: 'green150',
     dark: 'green150',
-    midnight: 'green400',
+    midnight: 'green150',
   },
   menuAutoCompleteTextHeader: {
-    light: 'orange150',
-    dark: 'purple200',
-    midnight: 'purple200',
+    all: { accentTextOn: 'menuAutoCompleteBackground', contrast: 7 },
   },
   menuAutoCompleteItemTextHover: {
     light: { ref: 'menuAutoCompleteText' },
@@ -278,53 +323,37 @@ export const colors = {
     midnight: { ref: 'menuItemText' },
   },
 
-  modalBackground: { light: 'white', dark: 'gray800', midnight: 'gray700' },
+  modalBackground: { all: { ref: 'backgroundRaised' } },
   modalBorder: { light: 'white', dark: 'navy600', midnight: 'gray200' },
-  mobileHeaderBackground: {
-    light: 'purple400',
-    dark: 'purple800',
-    midnight: 'gray900',
+  mobileHeaderBackground: { all: { ref: 'accent' } },
+  mobileHeaderText: { all: { ref: 'accentContrast' } },
+  mobileHeaderTextSubdued: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-mobileHeaderText) 75%, transparent)',
+    },
   },
-  mobileHeaderText: { light: 'navy50', dark: 'navy150', midnight: 'purple200' },
-  mobileHeaderTextSubdued: { all: 'gray200' },
   mobileHeaderTextHover: { all: { raw: 'rgba(200, 200, 200, 0.15)' } },
   mobilePageBackground: {
     light: 'navy50',
     dark: 'navy700',
     midnight: 'gray900',
   },
-  mobileNavBackground: { light: 'white', dark: 'navy800', midnight: 'gray600' },
-  mobileNavItem: { light: 'gray300', dark: 'navy150', midnight: 'gray150' },
-  mobileNavItemSelected: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple200',
-  },
-  mobileAccountText: { all: 'blue800' },
-  mobileTransactionSelected: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple300',
-  },
+  mobileNavBackground: { all: { ref: 'backgroundRaised' } },
+  mobileNavItem: { all: { ref: 'text' } },
+  mobileNavItemSelected: { all: { ref: 'accentText' } },
+  mobileAccountText: { all: { statusOf: 'info', part: 'text' } },
+  mobileTransactionSelected: { all: { ref: 'accentBorder' } },
 
   mobileViewTheme: { all: { ref: 'mobileHeaderBackground' } },
-  mobileConfigServerViewTheme: { all: 'purple500' },
+  mobileConfigServerViewTheme: { all: { ref: 'accent' } },
 
   markdownNormal: {
-    light: 'purple150',
-    dark: 'purple700',
-    midnight: 'purple700',
+    all: {
+      raw: 'color-mix(in srgb, var(--color-accent) 30%, transparent)',
+    },
   },
-  markdownDark: {
-    light: 'purple400',
-    dark: 'purple500',
-    midnight: 'purple500',
-  },
-  markdownLight: {
-    light: 'purple100',
-    dark: 'purple800',
-    midnight: 'purple800',
-  },
+  markdownDark: { all: { ref: 'accentBorder' } },
+  markdownLight: { all: { ref: 'accentSubtle' } },
 
   buttonMenuText: { light: 'navy100', dark: 'navy200', midnight: 'gray200' },
   buttonMenuTextHover: {
@@ -349,18 +378,10 @@ export const colors = {
   },
   buttonMenuSelectedBorder: { all: { ref: 'buttonMenuSelectedBackground' } },
 
-  buttonPrimaryText: { all: 'white' },
+  buttonPrimaryText: { all: { ref: 'accentContrast' } },
   buttonPrimaryTextHover: { all: { ref: 'buttonPrimaryText' } },
-  buttonPrimaryBackground: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple300',
-  },
-  buttonPrimaryBackgroundHover: {
-    light: 'purple300',
-    dark: 'purple600',
-    midnight: { ref: 'buttonPrimaryBackground' },
-  },
+  buttonPrimaryBackground: { all: { ref: 'accent' } },
+  buttonPrimaryBackgroundHover: { all: { ref: 'accentHover' } },
   buttonPrimaryBorder: { all: { ref: 'buttonPrimaryBackground' } },
   buttonPrimaryShadow: {
     light: { raw: 'rgba(0, 0, 0, 0.3)' },
@@ -381,50 +402,26 @@ export const colors = {
     all: { ref: 'buttonPrimaryDisabledBackground' },
   },
 
-  buttonNormalText: { light: 'navy900', dark: 'navy150', midnight: 'gray150' },
-  buttonNormalTextHover: {
-    light: { ref: 'buttonNormalText' },
-    dark: 'navy150',
-    midnight: 'gray150',
-  },
-  buttonNormalBackground: {
-    light: 'white',
-    dark: 'navy800',
-    midnight: 'gray600',
-  },
-  buttonNormalBackgroundHover: {
-    light: { ref: 'buttonNormalBackground' },
-    dark: 'navy600',
-    midnight: 'gray400',
-  },
-  buttonNormalBorder: {
-    light: 'navy150',
-    dark: 'navy300',
-    midnight: 'gray300',
-  },
+  buttonNormalText: { all: { ref: 'text' } },
+  buttonNormalTextHover: { all: { ref: 'text' } },
+  buttonNormalBackground: { all: { ref: 'backgroundRaised' } },
+  buttonNormalBackgroundHover: { all: { ref: 'backgroundHover' } },
+  buttonNormalBorder: { all: { ref: 'borderStrong' } },
   buttonNormalShadow: {
     light: { raw: 'rgba(0, 0, 0, 0.2)' },
     dark: { raw: 'rgba(0, 0, 0, 0.4)' },
     midnight: { raw: 'rgba(0, 0, 0, 0.4)' },
   },
-  buttonNormalSelectedText: { all: 'white' },
-  buttonNormalSelectedBackground: {
-    light: 'blue600',
-    dark: 'purple600',
-    midnight: 'purple500',
-  },
+  buttonNormalSelectedText: { all: { ref: 'accentContrast' } },
+  buttonNormalSelectedBackground: { all: { ref: 'accent' } },
   buttonNormalDisabledText: {
     light: 'navy300',
     dark: 'navy500',
     midnight: 'gray400',
   },
-  buttonNormalDisabledBackground: {
-    light: { ref: 'buttonNormalBackground' },
-    dark: 'navy800',
-    midnight: 'gray700',
-  },
+  buttonNormalDisabledBackground: { all: { ref: 'backgroundRaised' } },
   buttonNormalDisabledBorder: {
-    light: { ref: 'buttonNormalBorder' },
+    light: 'navy150',
     dark: 'navy500',
     midnight: 'gray500',
   },
@@ -435,26 +432,28 @@ export const colors = {
     dark: 'navy900',
     midnight: 'gray700',
   },
-  calendarItemText: { light: 'navy150', dark: 'navy150', midnight: 'gray150' },
+  calendarItemText: { all: 'white' },
   calendarItemBackground: {
     light: 'navy800',
     dark: 'navy800',
     midnight: 'gray500',
   },
-  calendarSelectedBackground: {
-    light: 'navy500',
-    dark: { ref: 'buttonNormalSelectedBackground' },
-    midnight: { ref: 'buttonNormalSelectedBackground' },
+  calendarSelectedBackground: { all: { ref: 'accent' } },
+  calendarSelectedText: {
+    all: {
+      contrastOn: 'calendarSelectedBackground',
+      over: 'calendarBackground',
+    },
   },
-  datePickerRangeBackground: {
-    light: 'purple150',
-    dark: 'purple600',
-    midnight: 'purple600',
-  },
+  datePickerRangeBackground: { all: { ref: 'accentSubtle' } },
 
   buttonBareText: { all: { ref: 'pageText' } },
   buttonBareTextHover: { all: { ref: 'pageText' } },
-  buttonBareDisabledText: { all: { ref: 'pageTextSubdued' } },
+  buttonBareDisabledText: {
+    light: { ref: 'pageTextSubdued' },
+    dark: 'navy500',
+    midnight: 'gray400',
+  },
   buttonBareBackground: { all: { raw: 'transparent' } },
   buttonBareDisabledBackground: { all: { ref: 'buttonBareBackground' } },
   buttonBareBackgroundHover: {
@@ -468,141 +467,63 @@ export const colors = {
     midnight: { raw: 'rgba(200, 200, 200, 0.5)' },
   },
 
-  noticeBackground: {
-    light: 'green150',
-    dark: 'green800',
-    midnight: 'green600',
-  },
-  noticeBackgroundLight: {
-    light: 'green100',
-    dark: 'green900',
-    midnight: 'green900',
-  },
-  noticeText: { light: 'green700', dark: 'green300', midnight: 'green300' },
-  noticeTextLight: {
-    light: 'green500',
-    dark: 'green500',
-    midnight: 'green400',
-  },
-  noticeTextDark: { light: 'green900', dark: 'green150', midnight: 'green150' },
+  noticeBackground: { all: { statusOf: 'success', part: 'fill' } },
+  noticeBackgroundLight: { all: { statusOf: 'success', part: 'fillSubtle' } },
+  noticeText: { all: { statusOf: 'success', part: 'text' } },
+  noticeTextLight: { all: { statusOf: 'success', part: 'textOnSubtle' } },
+  noticeTextDark: { all: { statusOf: 'success', part: 'textStrong' } },
   noticeTextMenu: { light: 'green200', dark: 'green500', midnight: 'green400' },
-  noticeBorder: { light: 'green500', dark: 'green800', midnight: 'green800' },
-  warningBackground: {
-    light: 'orange200',
-    dark: 'orange800',
-    midnight: 'orange800',
-  },
-  warningText: { light: 'orange700', dark: 'orange300', midnight: 'orange200' },
-  warningTextDark: {
-    light: 'orange900',
-    dark: 'orange100',
-    midnight: 'orange100',
-  },
-  warningBorder: { all: 'orange500' },
-  errorBackground: { light: 'red100', dark: 'red800', midnight: 'red800' },
-  errorText: { light: 'red500', dark: 'red200', midnight: 'red200' },
-  errorTextDark: { light: 'red700', dark: 'red150', midnight: 'red150' },
-  errorTextDarker: {
-    light: 'red900',
-    dark: { ref: 'errorTextDark' },
-    midnight: { ref: 'errorTextDark' },
-  },
+  noticeBorder: { all: { ref: 'success' } },
+  warningBackground: { all: { statusOf: 'warning', part: 'fill' } },
+  warningText: { all: { statusOf: 'warning', part: 'text' } },
+  warningTextDark: { all: { statusOf: 'warning', part: 'textStrong' } },
+  warningBorder: { all: { ref: 'warning' } },
+  errorBackground: { all: { statusOf: 'error', part: 'fill' } },
+  errorText: { all: { statusOf: 'error', part: 'text' } },
+  errorTextDark: { all: { statusOf: 'error', part: 'textStrong' } },
+  errorTextDarker: { all: { ref: 'errorTextDark' } },
   errorTextMenu: { all: 'red200' },
-  errorBorder: { all: 'red500' },
-  upcomingBackground: {
-    light: 'purple100',
-    dark: 'purple700',
-    midnight: 'purple800',
-  },
-  upcomingText: {
-    light: 'purple700',
-    dark: 'purple100',
-    midnight: 'purple200',
-  },
+  errorBorder: { all: { ref: 'error' } },
+  infoBackground: { all: { statusOf: 'info', part: 'fill' } },
+  infoText: { all: { statusOf: 'info', part: 'textStrong' } },
+  upcomingBackground: { all: { ref: 'accentSubtle' } },
+  upcomingText: { all: { ref: 'accentSubtleText' } },
 
-  formLabelText: { light: 'blue600', dark: 'purple150', midnight: 'purple150' },
-  formLabelBackground: {
-    light: 'blue200',
-    dark: 'blue900',
-    midnight: 'blue900',
-  },
-  formInputBackground: {
-    light: 'navy50',
-    dark: 'navy800',
-    midnight: 'gray800',
-  },
+  formLabelText: { all: { ref: 'accentText' } },
+  formLabelBackground: { all: { ref: 'tableBackground' } },
+  formInputBackground: { all: { ref: 'background' } },
   formInputBackgroundSelected: {
     light: 'white',
     dark: 'navy700',
     midnight: 'gray700',
   },
-  formInputBackgroundSelection: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple400',
-  },
-  formInputBorder: { light: 'navy150', dark: 'navy600', midnight: 'gray600' },
+  formInputBackgroundSelection: { all: { ref: 'accent' } },
+  formInputBorder: { all: { ref: 'borderStrong' } },
   formInputTextReadOnlySelection: {
     light: 'navy50',
     dark: 'navy800',
     midnight: 'gray800',
   },
-  formInputBorderSelected: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple300',
-  },
-  formInputText: { light: 'navy900', dark: 'navy150', midnight: 'gray150' },
-  formInputTextPlaceholder: {
-    light: 'navy300',
-    dark: 'navy150',
-    midnight: 'gray150',
-  },
+  formInputBorderSelected: { all: { ref: 'accentBorder' } },
+  formInputText: { all: { ref: 'text' } },
+  formInputTextPlaceholder: { all: { ref: 'textTertiary' } },
   formInputTextPlaceholderSelected: {
     light: 'navy200',
     dark: 'navy100',
     midnight: 'gray100',
   },
-  formInputShadowSelected: {
-    light: 'purple300',
-    dark: 'purple200',
-    midnight: 'purple400',
-  },
-  formInputTextHighlight: {
-    light: 'purple200',
-    dark: 'purple400',
-    midnight: 'purple200',
-  },
-  checkboxText: {
-    light: { ref: 'tableBackground' },
-    dark: { ref: 'tableText' },
-    midnight: { ref: 'tableText' },
-  },
-  checkboxBackgroundSelected: {
-    light: 'blue500',
-    dark: 'purple300',
-    midnight: 'purple300',
-  },
-  checkboxBorderSelected: {
-    light: 'blue500',
-    dark: 'purple300',
-    midnight: 'purple300',
-  },
-  checkboxShadowSelected: {
-    light: 'blue300',
-    dark: 'purple500',
-    midnight: 'purple500',
-  },
+  formInputShadowSelected: { all: { ref: 'accentBorder' } },
+  formInputTextHighlight: { all: { ref: 'accentText' } },
+  checkboxText: { all: { ref: 'accentContrast' } },
+  checkboxBackgroundSelected: { all: { ref: 'accent' } },
+  checkboxBorderSelected: { all: { ref: 'accent' } },
+  checkboxShadowSelected: { all: { ref: 'accentBorder' } },
   checkboxToggleBackground: {
     light: 'gray400',
     dark: 'gray700',
     midnight: 'gray400',
   },
-  checkboxToggleBackgroundSelected: {
-    light: 'purple600',
-    dark: 'purple300',
-    midnight: 'purple300',
-  },
+  checkboxToggleBackgroundSelected: { all: { ref: 'accent' } },
   checkboxToggleDisabled: {
     light: 'gray200',
     dark: 'gray400',
@@ -615,56 +536,34 @@ export const colors = {
     dark: 'navy900',
     midnight: 'gray900',
   },
-  pillText: { light: 'navy800', dark: 'navy200', midnight: 'gray200' },
+  pillText: { all: { ref: 'text' } },
   pillTextHighlighted: {
-    light: 'purple600',
-    dark: 'purple200',
-    midnight: 'purple200',
+    all: { accentTextOn: 'pillBackgroundLight', contrast: 7 },
   },
   pillBorder: { light: 'navy150', dark: 'navy700', midnight: 'gray500' },
-  pillBorderDark: {
-    light: 'navy300',
-    dark: { ref: 'pillBorder' },
-    midnight: { ref: 'pillBorder' },
-  },
-  pillBackgroundSelected: {
-    light: 'blue150',
-    dark: 'purple600',
-    midnight: 'purple600',
-  },
-  pillTextSelected: { light: 'blue900', dark: 'navy150', midnight: 'gray150' },
-  pillBorderSelected: {
-    light: 'purple500',
-    dark: 'purple400',
-    midnight: 'purple300',
-  },
+  pillBorderDark: { all: { ref: 'borderStrong' } },
+  pillBackgroundSelected: { all: { ref: 'accentSubtle' } },
+  pillTextSelected: { all: { ref: 'accentSubtleText' } },
+  pillBorderSelected: { all: { ref: 'accentBorder' } },
 
   reportsRed: { all: 'red300' },
   reportsBlue: { all: 'blue400' },
   reportsGreen: { all: 'green400' },
   reportsGray: { all: 'gray400' },
-  reportsLabel: {
-    light: 'navy900',
-    dark: { ref: 'pageText' },
-    midnight: { ref: 'pageText' },
-  },
+  reportsLabel: { all: { ref: 'text' } },
   reportsInnerLabel: { all: 'navy800' },
   reportsNumberPositive: { all: { ref: 'numberPositive' } },
   reportsNumberNegative: { all: { ref: 'numberNegative' } },
   reportsNumberNeutral: { all: { ref: 'numberNeutral' } },
   reportsChartFill: { all: { ref: 'reportsNumberPositive' } },
 
-  noteTagBackground: {
-    light: 'purple125',
-    dark: 'purple700',
-    midnight: 'purple800',
-  },
+  noteTagBackground: { all: { ref: 'accentSubtle' } },
   noteTagBackgroundHover: {
-    light: 'purple150',
-    dark: 'purple500',
-    midnight: 'purple600',
+    all: {
+      raw: 'color-mix(in srgb, var(--color-accentSubtle) 50%, var(--color-tableBackground))',
+    },
   },
-  noteTagText: { light: 'black', dark: 'purple100', midnight: 'purple100' },
+  noteTagText: { all: { ref: 'accentSubtleText' } },
 
   budgetCurrentMonth: { all: { ref: 'tableBackground' } },
   budgetOtherMonth: { light: 'gray50', dark: 'navy900', midnight: 'gray700' },
@@ -679,25 +578,15 @@ export const colors = {
     midnight: 'gray800',
   },
 
-  floatingActionBarBackground: {
-    light: 'purple400',
-    dark: 'purple800',
-    midnight: 'gray900',
-  },
+  floatingActionBarBackground: { all: { ref: 'accent' } },
   floatingActionBarBorder: {
-    light: { ref: 'floatingActionBarBackground' },
-    dark: { ref: 'floatingActionBarBackground' },
-    midnight: 'purple300',
+    all: { ref: 'floatingActionBarBackground' },
   },
-  floatingActionBarText: {
-    light: 'navy50',
-    dark: 'navy150',
-    midnight: 'purple200',
-  },
+  floatingActionBarText: { all: { ref: 'accentContrast' } },
 
-  tooltipText: { light: 'navy900', dark: 'navy100', midnight: 'gray100' },
-  tooltipBackground: { light: 'white', dark: 'navy800', midnight: 'gray800' },
-  tooltipBorder: { light: 'navy150', dark: 'navy700', midnight: 'gray600' },
+  tooltipText: { all: { ref: 'text' } },
+  tooltipBackground: { all: { ref: 'backgroundRaised' } },
+  tooltipBorder: { all: { ref: 'border' } },
 
   calendarCellBackground: {
     light: 'navy100',

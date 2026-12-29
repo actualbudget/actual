@@ -11,8 +11,8 @@ import { LRUCache } from 'lru-cache';
 import { v4 as uuidv4 } from 'uuid';
 
 import * as fs from '#platform/server/fs';
-import type { Database, Statement } from '#platform/server/sqlite';
 import * as sqlite from '#platform/server/sqlite';
+import type { Database, Statement } from '#platform/server/sqlite';
 import {
   convertForInsert,
   convertForUpdate,
@@ -641,7 +641,7 @@ export async function mergePayees(
   await batchMessages(async () => {
     await Promise.all(
       ids.map(async id => {
-        const mappings = await all<DbPayeeMapping>(
+        const mappings = await all<Pick<DbPayeeMapping, 'id'>>(
           'SELECT id FROM payee_mapping WHERE targetId = ?',
           [id],
         );
@@ -679,7 +679,7 @@ export function getCommonPayees() {
   );
   const limit = 10;
   return all<
-    DbPayee & {
+    Pick<DbPayee, 'id' | 'name' | 'favorite' | 'category'> & {
       common: true;
       transfer_acct: null;
       c: number;

@@ -71,8 +71,7 @@ function SetActionExpression({
   return (
     <>
       <Text>{friendlyOp(op)}</Text>{' '}
-      <Text style={valueStyle}>{mapField(field, options)}</Text>{' '}
-      <Text>{t('to ')}</Text>
+      <Text style={valueStyle}>{mapField(field)}</Text> <Text>{t('to ')}</Text>
       {options?.formula ? (
         <>
           <Text>{t('formula ')}</Text>

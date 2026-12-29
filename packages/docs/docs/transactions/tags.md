@@ -17,11 +17,11 @@ An example would be to tag all transactions for a trip with `#Vacation2025`
 
 ## Filter Transactions
 
-To view transactions with a given tag, you can:
+To filter transactions by tag, you can:
 
 - Use the _View Transactions_ button in the Tag management page.
 - Click on a colored tag in the account register.
-- Use the `has all tags` or `has any tag` filter on the _Notes_ field:
+- Use the `has all tags`, `has any tag` or `has none of tags` filter on the _Notes_ field:
 
 <img width="299" alt="A Notes filter using has any tag with #Vacation2025 chosen" src="/img/transactions/tags-filter@2x.webp" />
 

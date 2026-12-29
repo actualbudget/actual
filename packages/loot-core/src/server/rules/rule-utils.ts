@@ -31,6 +31,7 @@ const OP_SCORES: Record<RuleConditionEntity['op'], number> = {
   matches: 0,
   hasTags: 0,
   hasAnyTag: 0,
+  hasNoneOfTags: 0,
   onBudget: 0,
   offBudget: 0,
 };
@@ -271,4 +272,21 @@ export function parseBetweenAmount(between) {
     return null;
   }
   return { type: 'between', num1, num2 };
+}
+
+export function parseBetweenDate(between) {
+  if (between == null || typeof between !== 'object') {
+    return null;
+  }
+
+  const { num1, num2 } = between;
+  const parsed1 = parseDateString(num1);
+  const parsed2 = parseDateString(num2);
+
+  // Only full `YYYY-MM-DD` dates make sense as range bounds
+  if (parsed1?.type !== 'date' || parsed2?.type !== 'date') {
+    return null;
+  }
+
+  return { type: 'between', num1: parsed1.date, num2: parsed2.date };
 }

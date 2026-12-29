@@ -70,6 +70,7 @@ const CustomTooltip = ({
           zIndex: 1000,
           pointerEvents: 'none',
           borderRadius: 2,
+          // oxlint-disable-next-line actual/no-color-literals
           boxShadow: '0 1px 6px rgba(0, 0, 0, .20)',
           backgroundColor: theme.menuBackground,
           color: theme.menuItemText,
@@ -258,7 +259,9 @@ export function AreaGraph({
 
   const off = gradientOffset();
 
-  const leftMargin = Math.abs(absDataMax) > 1000000 ? 20 : 0;
+  // The wide margin only makes room for the Y axis labels, which are not
+  // drawn in compact (dashboard) mode, so skip it there.
+  const leftMargin = !compact && Math.abs(absDataMax) > 1000000 ? 20 : 0;
   return (
     <Container
       style={{

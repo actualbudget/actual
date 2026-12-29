@@ -1,6 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -28,6 +29,7 @@ import {
 import { useAccount } from '#hooks/useAccount';
 import { useAccountGroups } from '#hooks/useAccountGroups';
 
+import { AccountGroupPickerSheet } from './AccountGroupPickerSheet';
 import { AccountGroupRow } from './AccountGroupRow';
 import { SelectedIndicator } from './SelectedIndicator';
 
@@ -36,6 +38,16 @@ type AccountGroupsModalProps = {
 };
 
 export function AccountGroupsModal({ accountId }: AccountGroupsModalProps) {
+  const { isNarrowWidth } = useResponsive();
+
+  return isNarrowWidth ? (
+    <AccountGroupPickerSheet accountId={accountId} />
+  ) : (
+    <AccountGroupsDialog accountId={accountId} />
+  );
+}
+
+function AccountGroupsDialog({ accountId }: AccountGroupsModalProps) {
   const { t } = useTranslation();
   const account = useAccount(accountId);
   const { data: groups = [], isPlaceholderData } = useAccountGroups();

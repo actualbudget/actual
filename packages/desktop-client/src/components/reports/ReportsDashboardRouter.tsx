@@ -9,6 +9,7 @@ import { useDashboardPages } from '#hooks/useDashboardPages';
 import { useNavigate } from '#hooks/useNavigate';
 
 import { LoadingIndicator } from './LoadingIndicator';
+import { MatchedFontSizeProvider } from './MatchedFontSize';
 import { Overview } from './Overview';
 
 export function ReportsDashboardRouter() {
@@ -33,7 +34,12 @@ export function ReportsDashboardRouter() {
   if (dashboardId) {
     const dashboard = dashboardPages.find(d => d.id === dashboardId);
     if (dashboard) {
-      return <Overview dashboard={dashboard} />;
+      return (
+        // Lets the summary cards on a dashboard share one number size
+        <MatchedFontSizeProvider>
+          <Overview dashboard={dashboard} />
+        </MatchedFontSizeProvider>
+      );
     } else {
       // Invalid dashboardId - show error
       return (

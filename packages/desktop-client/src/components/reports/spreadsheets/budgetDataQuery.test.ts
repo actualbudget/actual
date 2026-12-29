@@ -118,4 +118,42 @@ describe('filterCategoriesByConditions', () => {
 
     expect(result.map(category => category.id)).toEqual(['cat-dining']);
   });
+
+  it.each([
+    { op: 'contains', value: '50%', expected: ['cat-half'] },
+    { op: 'contains', value: '?', expected: ['cat-what'] },
+    { op: 'contains', value: '\\', expected: ['cat-path'] },
+    {
+      op: 'doesNotContain',
+      value: '50%',
+      expected: ['cat-five-hundred', 'cat-what', 'cat-path'],
+    },
+    {
+      op: 'doesNotContain',
+      value: '?',
+      expected: ['cat-half', 'cat-five-hundred', 'cat-path'],
+    },
+  ] as const)(
+    '$op treats $value in a category name as plain text',
+    ({ op, value, expected }) => {
+      const named = [
+        { id: 'cat-half', name: '50% off', group: 'group-fun' },
+        { id: 'cat-five-hundred', name: '500 off', group: 'group-fun' },
+        { id: 'cat-what', name: 'What?', group: 'group-fun' },
+        { id: 'cat-path', name: 'C:\\temp', group: 'group-fun' },
+      ];
+      const conditions: RuleConditionEntity[] = [
+        { field: 'category', op, value },
+      ];
+
+      const result = filterCategoriesByConditions(
+        named,
+        categoryGroups,
+        conditions,
+        'and',
+      );
+
+      expect(result.map(category => category.id)).toEqual(expected);
+    },
+  );
 });

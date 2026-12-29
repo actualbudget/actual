@@ -111,6 +111,7 @@ Example `.actualrc.json`:
 | ----------------- | ------------------------------ |
 | `accounts`        | Manage accounts                |
 | `budgets`         | Manage budgets and allocations |
+| `automations`     | Manage automations and cleanup |
 | `categories`      | Manage categories              |
 | `category-groups` | Manage category groups         |
 | `transactions`    | Manage transactions            |

@@ -7,6 +7,7 @@ import { logger } from '#platform/server/log';
 
 import { normalise } from './normalise';
 import { regexp } from './regexp';
+import type { FileStoreKind } from './storage/types';
 import type {
   Database,
   SqlParam,
@@ -25,6 +26,7 @@ export type {
 } from './types';
 export {
   BudgetInUseError,
+  OpfsUnavailableError,
   StorageLostError,
   StorageMigrationError,
   StorageUnavailableError,
@@ -71,8 +73,29 @@ export function resumeSqliteStorage(): void {
   // Nothing was released on native sqlite
 }
 
-export async function revertSqliteStorageToLegacy(): Promise<void> {
+export async function revertSqliteStorageToLegacy(
+  _onlyPath?: string,
+): Promise<void> {
   // Only the browser has a legacy storage layout
+}
+
+export function getOpfsError(): string | null {
+  // Only a browser can refuse its private file system
+  return null;
+}
+
+export async function forgetUnreachableSqliteFiles(
+  _paths: string[],
+): Promise<void> {
+  // Native sqlite files are always within reach
+}
+
+export async function hasMigratedSqliteFiles(
+  _kind?: FileStoreKind,
+  _exceptPath?: string,
+): Promise<boolean> {
+  // Only the browser moves files between storage layouts
+  return false;
 }
 
 // Parity with the browser sqlite backend (which instantiates sql.js from an

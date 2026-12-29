@@ -128,7 +128,7 @@ async function execTransactionsGrouped(
     return execQuery(queryState, compilerState, s, params, outputTypes);
   }
 
-  let rows;
+  let rows: { group_id: string; matched?: string }[];
   let matched = null;
 
   if (isHappyPathQuery(queryState)) {
@@ -143,7 +143,7 @@ async function execTransactionsGrouped(
       ${sqlPieces.limit != null ? `LIMIT ${sqlPieces.limit}` : ''}
       ${sqlPieces.offset != null ? `OFFSET ${sqlPieces.offset}` : ''}
     `;
-    rows = await db.all<db.DbViewTransactionInternal>(rowSql, params);
+    rows = await db.all<{ group_id: string }>(rowSql, params);
   } else {
     // TODO: phew, what a doozy. write docs why it works this way
     const rowSql = `
@@ -167,7 +167,7 @@ async function execTransactionsGrouped(
       ${sqlPieces.offset != null ? `OFFSET ${sqlPieces.offset}` : ''}
     `;
 
-    rows = await db.all<db.DbViewTransactionInternal>(rowSql, params);
+    rows = await db.all<{ group_id: string; matched: string }>(rowSql, params);
     matched = new Set(
       [].concat.apply(
         [],

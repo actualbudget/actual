@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as d from 'date-fns';
 
 import { reconcileTransactions } from '#server/accounts/sync';
@@ -40,9 +39,9 @@ async function getTransactions(accountId: string): Promise<Transaction[]> {
 }
 
 async function importFileWithRealTime(
-  accountId,
-  filepath,
-  dateFormat?: string,
+  accountId: string,
+  filepath: string,
+  dateFormat?: string | null,
   options?: { importNotes: boolean },
 ) {
   // Emscripten requires a real Date.now!
@@ -95,6 +94,32 @@ describe('File import', () => {
     expect(transactions).toMatchObject([
       { payee_name: 'Outlet', category: 'Shopping' },
       { payee_name: 'GroceriesYou', category: 'Groceries' },
+    ]);
+  });
+
+  test('qif import skips rows without a date or a valid amount', async () => {
+    const { errors, transactions } = await parseFile(
+      __dirname + '/../../../mocks/files/qif-skipped-rows.qif',
+    );
+
+    expect(errors.length).toBe(0);
+    expect(transactions).toEqual([
+      {
+        amount: -100.58,
+        date: '6/24/2024',
+        payee_name: 'Outlet',
+        imported_payee: 'Outlet',
+        category: null,
+        notes: null,
+      },
+      {
+        amount: 12,
+        date: '6/20/2024',
+        payee_name: 'Kept',
+        imported_payee: 'Kept',
+        category: null,
+        notes: null,
+      },
     ]);
   });
 
@@ -280,7 +305,7 @@ describe('File import', () => {
 
     expect(errors.length).toBe(0);
     expect(transactions).toHaveLength(2);
-    expect(transactions[0]).toMatchObject({
+    expect(transactions?.[0]).toMatchObject({
       'Könyvelés dátuma': '2025.12.04',
       Összeg: '100',
       Devizanem: 'HUF',
@@ -295,7 +320,7 @@ describe('File import', () => {
 
     expect(errors.length).toBe(0);
     expect(transactions).toHaveLength(2);
-    expect(transactions[0]).toMatchObject({
+    expect(transactions?.[0]).toMatchObject({
       'Könyvelés dátuma': '2025.12.04',
       Összeg: '100',
       Devizanem: 'HUF',
@@ -310,7 +335,7 @@ describe('File import', () => {
 
     expect(errors.length).toBe(0);
     expect(transactions).toHaveLength(2);
-    expect(transactions[0]).toMatchObject({
+    expect(transactions?.[0]).toMatchObject({
       'Könyvelés dátuma': '2025.12.04',
       Összeg: '100',
       Devizanem: 'HUF',
@@ -337,12 +362,12 @@ describe('File import', () => {
 
     expect(errors.length).toBe(0);
     expect(transactions).toHaveLength(2);
-    expect(transactions[0]).toMatchObject({
+    expect(transactions?.[0]).toMatchObject({
       Date: '2025.12.04',
       Payee: 'Café Rémy',
       Amount: '100.25',
     });
-    expect(transactions[1]).toMatchObject({
+    expect(transactions?.[1]).toMatchObject({
       Date: '2025.12.05',
       Payee: 'Boulangerie Müller',
       Amount: '-42.10',
@@ -360,7 +385,7 @@ describe('File import', () => {
 
     expect(errors.length).toBe(0);
     expect(transactions).toHaveLength(1);
-    expect(transactions[0]).toMatchObject({
+    expect(transactions?.[0]).toMatchObject({
       Date: '2025.12.04',
       Payee: 'Café €Rémy',
       Amount: '100.25',
@@ -375,11 +400,67 @@ describe('File import', () => {
 
     expect(errors.length).toBe(0);
     expect(transactions).toHaveLength(2);
-    expect(transactions[0]).toMatchObject({
+    expect(transactions?.[0]).toMatchObject({
       'Könyvelés dátuma': '2025.12.04',
       Összeg: '100',
       Devizanem: 'HUF',
     });
+  });
+
+  test('xlsx import reads the first sheet like a csv file', async () => {
+    const { errors, transactions } = await parseFile(
+      __dirname + '/../../../mocks/files/data.xlsx',
+      { hasHeaderRow: true, delimiter: ';' },
+    );
+
+    expect(errors.length).toBe(0);
+    expect(transactions).toEqual([
+      {
+        Date: '2026-01-05',
+        Payee: 'Fast Internet',
+        Notes: 'Monthly bill',
+        Amount: '-29.99',
+      },
+      {
+        Date: '2026-01-07',
+        Payee: 'Kovács, Éva',
+        Notes: 'Lunch',
+        Amount: '-12.5',
+      },
+      {
+        Date: '2026-01-12',
+        Payee: 'Employer Inc',
+        Notes: 'Salary',
+        Amount: '2500',
+      },
+      { Date: '2026-01-15', Payee: 'Coffee Shop', Notes: '', Amount: '-0.3' },
+    ]);
+  });
+
+  test('xlsx import skips worksheet rows, not lines of text', async () => {
+    const filepath = __dirname + '/../../../mocks/files/multi-line-cells.xlsx';
+    const options = { hasHeaderRow: true, skipStartLines: 1, skipEndLines: 1 };
+
+    const { errors, transactions } = await parseFile(filepath, options);
+    expect(errors).toEqual([]);
+    expect(transactions).toEqual([
+      { Date: '2026-01-05', Payee: 'Coffee Shop', Amount: '-3.5' },
+    ]);
+
+    const tooMany = await parseFile(filepath, { ...options, skipEndLines: 3 });
+    expect(tooMany.transactions).toEqual([]);
+    expect(tooMany.errors[0].message).toContain('Cannot skip more lines');
+  });
+
+  test('xlsx import rejects a file that is not a workbook', async () => {
+    const { errors, transactions } = await parseFile(
+      __dirname + '/../../../mocks/files/not-a-workbook.xlsx',
+      {},
+    );
+
+    expect(errors.length).toBe(1);
+    expect(transactions).toHaveLength(0);
+    expect(errors[0].message).toContain('Failed parsing');
   });
 
   test('csv import rejects an invalid encoding', async () => {
