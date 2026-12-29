@@ -130,12 +130,12 @@ export function CalendarCard({
 
   const [monthNameFormats, setMonthNameFormats] = useState<string[]>([]);
   const [selectedMonthNameFormat, setSelectedMonthNameFormat] =
-    useState<string>('MMMM yyyy');
+    useState<string>('LLLL yyyy');
 
   useEffect(() => {
     if (data) {
       setMonthNameFormats(
-        Array(data.calendarData.length).map(() => 'MMMM yyyy'),
+        Array(data.calendarData.length).map(() => 'LLLL yyyy'),
       );
     } else {
       setMonthNameFormats([]);
@@ -147,11 +147,11 @@ export function CalendarCard({
       setSelectedMonthNameFormat(
         monthNameFormats.reduce(
           (a, b) => ((a?.length ?? 0) <= (b?.length ?? 0) ? a : b),
-          'MMMM yyyy',
+          'LLLL yyyy',
         ),
       );
     } else {
-      setSelectedMonthNameFormat('MMMM yyyy');
+      setSelectedMonthNameFormat('LLLL yyyy');
     }
   }, [monthNameFormats]);
 
@@ -416,18 +416,18 @@ function CalendarCardInner({
 
   const monthFormats = [
     {
-      format: 'MMMM yyyy',
-      text: formatDate(calendar.start, 'MMMM yyyy', { locale }),
+      format: 'LLLL yyyy',
+      text: formatDate(calendar.start, 'LLLL yyyy', { locale }),
     },
     {
-      format: 'MMM yyyy',
-      text: formatDate(calendar.start, 'MMM yyyy', { locale }),
+      format: 'LLL yyyy',
+      text: formatDate(calendar.start, 'LLL yyyy', { locale }),
     },
     {
-      format: 'MMM yy',
-      text: formatDate(calendar.start, 'MMM yy', { locale }),
+      format: 'LLL yy',
+      text: formatDate(calendar.start, 'LLL yy', { locale }),
     },
-    { format: 'MMM', text: formatDate(calendar.start, 'MMM', { locale }) },
+    { format: 'LLL', text: formatDate(calendar.start, 'LLL', { locale }) },
     { format: '', text: '' },
   ];
 
