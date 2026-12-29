@@ -745,14 +745,9 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
     return mock.mock.calls.at(-1)?.[0];
   }
 
-  // Tab and Enter still differ when there are nearby payees. The two tests
-  // below record that known mismatch.
-  test.each([
-    ['{Tab}', 'zed ba-id'],
-    ['{Enter}', 'zed bar-id'],
-  ] as const)(
-    '%s keeps the nearby highlight when the last backspace makes a nearby payee match',
-    async (key, expected) => {
+  test.each(['{Tab}', '{Enter}'] as const)(
+    '%s takes the exact match over a nearby payee after a backspace',
+    async key => {
       const zedBarFee = makePayee('Zed Bar Fee', { favorite: true });
       const zedBa = makePayee('Zed Ba');
       const account = generateAccount('acct', false, false);
@@ -775,27 +770,41 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
           common: [zedBarFee],
           nearby: [makeNearbyPayee('Zed Bar', 10)],
         }),
-      ).toBe(expected);
+      ).toBe('zed ba-id');
     },
   );
 
   test.each([
-    ['{Tab}', 'test-id'],
-    // Enter commits the highlighted row, the first nearby payee.
-    ['{Enter}', 'test cafe-id'],
+    ['{Tab}', 'Test', 'test-id'],
+    ['{Enter}', 'Test', 'test-id'],
+    ['{Tab}', 'Tes', 'test cafe-id'],
+    ['{Enter}', 'Tes', 'test cafe-id'],
   ] as const)(
-    '%s with nearby payees present keeps the unsorted suggestion order',
-    async (key, expected) => {
+    '%s with nearby payees present takes the highlighted payee for "%s"',
+    async (key, typed, expected) => {
       const testStore = makePayee('Test Store', { favorite: true });
       expect(
         await typeAndCommit({
-          typed: 'Test',
+          typed,
           key,
           payees: [makePayee('Test'), testStore],
           common: [testStore],
           nearby: [makeNearbyPayee('Test Cafe', 10)],
         }),
       ).toBe(expected);
+    },
+  );
+
+  test.each(['{Tab}', '{Enter}'] as const)(
+    '%s takes the highlighted payee after a single character',
+    async key => {
+      expect(
+        await typeAndCommit({
+          typed: 'T',
+          key,
+          payees: [makePayee('Test A'), makePayee('Test B')],
+        }),
+      ).toBe('test a-id');
     },
   );
 

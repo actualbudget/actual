@@ -54,6 +54,15 @@ type PayeeAutocompleteItem = PayeeEntity &
 
 const MAX_AUTO_SUGGESTIONS = 5;
 
+const NEW_PAYEE = {
+  id: 'new',
+  favorite: false,
+  name: '',
+} as PayeeAutocompleteItem;
+
+// One shared array, so the suggestions keep their identity between renders.
+const NO_NEARBY_PAYEES: PayeeAutocompleteItem[] = [];
+
 function getPayeeSuggestions(
   commonPayees: PayeeEntity[],
   payees: PayeeEntity[],
@@ -171,6 +180,7 @@ function determineItemType(
 // The highlight follows PayeeList's grouped order, but Autocomplete looks it up
 // in the suggestions while typing, so they must be in that same order.
 const RENDER_ORDER: PayeeAutocompleteItem['itemType'][] = [
+  'nearby_payee',
   'common_payee',
   'payee',
   'account',
@@ -178,12 +188,25 @@ const RENDER_ORDER: PayeeAutocompleteItem['itemType'][] = [
 
 function sortByRenderOrder(items: PayeeAutocompleteItem[]) {
   const rank = (item: PayeeAutocompleteItem) =>
-    item.id === 'new'
-      ? -1
-      : RENDER_ORDER.includes(item.itemType)
-        ? RENDER_ORDER.indexOf(item.itemType)
-        : RENDER_ORDER.length;
+    item.id === 'new' ? -1 : RENDER_ORDER.indexOf(item.itemType);
   return [...items].sort((a, b) => rank(a) - rank(b));
+}
+
+function isSameName(name: string, typed: string) {
+  return getNormalisedString(name) === getNormalisedString(typed);
+}
+
+function searchByName(items: PayeeAutocompleteItem[], value: string) {
+  return new Fzf(items, {
+    selector: item => item.name ?? '',
+    limit: 100,
+    casing: 'case-insensitive',
+    // Prefer exact/shorter matches over longer ones that merely contain
+    // the query as a substring when fzf scores them equally.
+    tiebreakers: [byLengthAsc, byStartAsc],
+  })
+    .find(value)
+    .map(result => result.item);
 }
 
 function PayeeList({
@@ -429,6 +452,20 @@ export function PayeeAutocomplete({
   const [focusTransferPayees, setFocusTransferPayees] = useState(false);
   const [rawPayee, setRawPayee] = useState('');
   const hasPayeeInput = !!rawPayee;
+  const nearbyPayeesWithType: PayeeAutocompleteItem[] = useMemo(() => {
+    if (!nearbyPayees?.length) {
+      return NO_NEARBY_PAYEES;
+    }
+
+    const processed: PayeeAutocompleteItem[] = nearbyPayees.map(result => ({
+      ...result.payee,
+      itemType: 'nearby_payee' as const,
+      nearbyLocationId: result.location.id,
+      distance: result.location.distance,
+    }));
+    return processed;
+  }, [nearbyPayees]);
+
   const payeeSuggestions: PayeeAutocompleteItem[] = useMemo(() => {
     const suggestions = getPayeeSuggestions(commonPayees, payees);
 
@@ -442,14 +479,13 @@ export function PayeeAutocomplete({
       filteredSuggestions = filterTransferPayees(filteredSuggestions);
     }
 
+    filteredSuggestions = [...nearbyPayeesWithType, ...filteredSuggestions];
+
     if (!hasPayeeInput) {
       return filteredSuggestions;
     }
 
-    return [
-      { id: 'new', favorite: false, name: '' } as PayeeAutocompleteItem,
-      ...filteredSuggestions,
-    ];
+    return [NEW_PAYEE, ...filteredSuggestions];
   }, [
     commonPayees,
     payees,
@@ -457,40 +493,8 @@ export function PayeeAutocomplete({
     accounts,
     hasPayeeInput,
     showInactivePayees,
+    nearbyPayeesWithType,
   ]);
-
-  // Process nearby payees separately from suggestions
-  const nearbyPayeesWithType: PayeeAutocompleteItem[] = useMemo(() => {
-    if (!nearbyPayees?.length) {
-      return [];
-    }
-
-    const processed: PayeeAutocompleteItem[] = nearbyPayees.map(result => ({
-      ...result.payee,
-      itemType: 'nearby_payee' as const,
-      nearbyLocationId: result.location.id,
-      distance: result.location.distance,
-    }));
-    return processed;
-  }, [nearbyPayees]);
-
-  // Filter nearby payees based on input value (similar to regular payees)
-  const filteredNearbyPayees = useMemo(() => {
-    if (!nearbyPayeesWithType.length || !rawPayee) {
-      return nearbyPayeesWithType;
-    }
-
-    return new Fzf(nearbyPayeesWithType, {
-      selector: item => item.name ?? '',
-      limit: 100,
-      casing: 'case-insensitive',
-      // Prefer exact/shorter matches over longer ones that merely contain
-      // the query as a substring when fzf scores them equally.
-      tiebreakers: [byLengthAsc, byStartAsc],
-    })
-      .find(rawPayee)
-      .map(result => result.item);
-  }, [nearbyPayeesWithType, rawPayee]);
 
   const handleForgetLocation = useCallback(
     async (locationId: string) => {
@@ -529,47 +533,28 @@ export function PayeeAutocomplete({
     suggestions: PayeeAutocompleteItem[],
     value: string,
   ) => {
-    // Separate the 'new' sentinel from real payees
-    const newItem = suggestions.find(s => s.id === 'new');
-    const realSuggestions = suggestions.filter(s => s.id !== 'new');
+    const nearby = suggestions.filter(s => s.itemType === 'nearby_payee');
+    const realSuggestions = suggestions.filter(
+      s => s.id !== 'new' && s.itemType !== 'nearby_payee',
+    );
 
-    // Nearby payees are drawn first and take the highlight, so don't sort then.
-    // The filtered list is stale when called from onInputValueChange.
-    const maybeSort = (items: PayeeAutocompleteItem[]) =>
-      nearbyPayeesWithType.length > 0 ? items : sortByRenderOrder(items);
-
-    let filtered: PayeeAutocompleteItem[];
     if (!value) {
-      filtered = realSuggestions.slice(0, 100);
-    } else {
-      filtered = new Fzf(realSuggestions, {
-        selector: item => item.name ?? '',
-        limit: 100,
-        casing: 'case-insensitive',
-        // Prefer exact/shorter matches over longer ones that merely contain
-        // the query as a substring when fzf scores them equally.
-        tiebreakers: [byLengthAsc, byStartAsc],
-      })
-        .find(value)
-        .map(result => result.item);
+      return [...nearby, ...realSuggestions.slice(0, 100)];
     }
 
-    // Re-prepend 'new' when the user has typed something
-    const showNew = newItem && value && value !== '' && !focusTransferPayees;
-    const results = showNew ? [newItem, ...filtered] : filtered;
+    const filtered = searchByName(realSuggestions, value);
+    const hasExactMatch =
+      filtered.length > 0 &&
+      isSameName(filtered[0].name, value) &&
+      !filtered[0].transfer_acct;
 
-    if (results.length >= 2 && results[0].id === 'new') {
-      const firstFiltered = results[1];
-      if (
-        getNormalisedString(firstFiltered.name) ===
-          getNormalisedString(value) &&
-        !firstFiltered.transfer_acct
-      ) {
-        // Exact match found, remove the 'Create payee' option.
-        return maybeSort(results.slice(1));
-      }
+    const results = [...searchByName(nearby, value), ...filtered];
+    // Offer 'Create payee' unless the typed payee already exists. The
+    // suggestions don't have it yet when the first character is typed.
+    if (!focusTransferPayees && !hasExactMatch) {
+      results.push(NEW_PAYEE);
     }
-    return maybeSort(results);
+    return sortByRenderOrder(results);
   };
 
   return (
@@ -604,40 +589,24 @@ export function PayeeAutocomplete({
       onUpdate={(id, inputValue) => onUpdate?.(id, makeNew(id, inputValue))}
       onSelect={handleSelect}
       getHighlightedIndex={(suggestions, value) => {
-        // If we have nearby payees, highlight the first nearby payee
-        if (filteredNearbyPayees.length > 0) {
-          return 0;
-        }
-
-        // Otherwise use original logic for suggestions
         if (suggestions.length === 0) {
           return null;
         }
 
-        // Highlight the exact name match (first in render order, so a regular
-        // payee wins over a same-named transfer) wherever the sort put it.
-        const exactIndex =
-          nearbyPayeesWithType.length > 0
-            ? -1
-            : suggestions.findIndex(
-                s =>
-                  s.id !== 'new' &&
-                  getNormalisedString(s.name) === getNormalisedString(value),
-              );
+        const exactIndex = suggestions.findIndex(
+          s => s.id !== 'new' && isSameName(s.name, value),
+        );
         if (exactIndex !== -1) {
           return exactIndex;
         }
 
-        if (suggestions[0].id === 'new') {
-          // Highlight the first payee since the create payee option is at index 0.
-          return suggestions.length > 1 ? 1 : 0;
-        }
-        return 0;
+        // Highlight the first payee, after the create payee option if there is one.
+        return suggestions[0].id === 'new' && suggestions.length > 1 ? 1 : 0;
       }}
       filterSuggestions={filterSuggestions}
       renderItems={(items, getItemProps, highlightedIndex, inputValue) => (
         <PayeeList
-          items={[...filteredNearbyPayees, ...items]}
+          items={items}
           commonPayees={commonPayees}
           getItemProps={getItemProps}
           highlightedIndex={highlightedIndex}
