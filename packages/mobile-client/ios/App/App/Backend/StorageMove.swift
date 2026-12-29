@@ -31,6 +31,27 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise)
     ]
 
+    // One step at a time, in the order asked for: a write left over from an
+    // attempt the page abandoned then runs before the next attempt's reset,
+    // never after it
+    private let steps = DispatchQueue(label: "org.actualbudget.storage-move")
+
+    // Runs a step unless the move has finished, which it then rejects
+    private func step(_ call: CAPPluginCall, _ work: @escaping () throws -> Void) {
+        steps.async {
+            guard !StorageMove.isDone else {
+                call.reject("The storage has already been moved")
+                return
+            }
+            do {
+                try work()
+                call.resolve()
+            } catch {
+                call.reject("The storage could not be changed", nil, error)
+            }
+        }
+    }
+
     @objc func getState(_ call: CAPPluginCall) {
         call.resolve(["isDone": StorageMove.isDone])
     }
@@ -38,28 +59,17 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
     // Removes what an attempt that failed left behind, so that a budget
     // deleted since does not come back
     @objc func reset(_ call: CAPPluginCall) {
-        guard !StorageMove.isDone else {
-            call.reject("The storage has already been moved")
-            return
-        }
-        let leftover = BackendStorage.documentDir
-        do {
+        step(call) {
+            let leftover = BackendStorage.documentDir
             if FileManager.default.fileExists(atPath: leftover.path) {
                 try FileManager.default.removeItem(at: leftover)
             }
-            call.resolve()
-        } catch {
-            call.reject("What an earlier attempt left behind could not be removed")
         }
     }
 
     // Writes one file of what the web view stored: a budget's, or the global
     // preferences when no budget is named
     @objc func importFile(_ call: CAPPluginCall) {
-        guard !StorageMove.isDone else {
-            call.reject("The storage has already been moved")
-            return
-        }
         guard let name = call.getString("name"), Self.isPlainName(name),
               let text = call.getString("data") else {
             call.reject("\"name\" and \"data\" are required")
@@ -81,20 +91,16 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("\"data\" is not base64")
             return
         }
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try contents.write(to: folder.appendingPathComponent(name), options: .atomic)
-                call.resolve()
-            } catch {
-                call.reject("The file could not be written", nil, error)
-            }
+        step(call) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try contents.write(to: folder.appendingPathComponent(name), options: .atomic)
         }
     }
 
     @objc func finish(_ call: CAPPluginCall) {
-        StorageMove.isDone = true
-        call.resolve()
+        step(call) {
+            StorageMove.isDone = true
+        }
     }
 
     // A single path component: the page names files, and must not be able
