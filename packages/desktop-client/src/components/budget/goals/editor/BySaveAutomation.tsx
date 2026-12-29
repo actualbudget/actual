@@ -190,6 +190,7 @@ export const BySaveAutomation = ({
               {/* tooltip lives inside the checkbox label; stop the click
                   from also toggling the checkbox */}
               <span
+                role="presentation"
                 onClick={e => {
                   e.preventDefault();
                   e.stopPropagation();

@@ -401,6 +401,90 @@ describe('Account sync', () => {
     expect(payees[0].id).toBe(payeeId);
   });
 
+  test('reconcile preview does not create payees from rules', async () => {
+    const { id: acctId } = await prepareDatabase();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'New Payee' }],
+    });
+
+    const transactions = [
+      { date: '2020-01-02', payee_name: 'bakkerij', amount: 4133 },
+    ];
+
+    const preview = await reconcileTransactions(acctId, transactions, {
+      isPreview: true,
+    });
+
+    expect(preview.added).toHaveLength(1);
+    expect(preview.updated).toHaveLength(0);
+    // A preview must not persist the payee that the rule resolved.
+    expect(await getAllPayees()).toEqual([]);
+    expect(await getAllTransactions()).toEqual([]);
+
+    // Repeated previews stay side-effect free too.
+    await reconcileTransactions(acctId, transactions, { isPreview: true });
+    expect(await getAllPayees()).toEqual([]);
+    expect(await getAllTransactions()).toEqual([]);
+
+    // The real import still creates and assigns the payee.
+    await reconcileTransactions(acctId, transactions);
+    const payees = await getAllPayees();
+    expect(payees.map(p => p.name)).toEqual(['New Payee']);
+    const imported = await getAllTransactions();
+    expect(imported).toHaveLength(1);
+    expect(imported[0].payee).toBe(payees[0].id);
+  });
+
+  test('reconcile preview keeps payee-based follow-up rules working', async () => {
+    const { id: acctId } = await prepareDatabase();
+    await db.insertCategoryGroup({ id: 'group2', name: 'group2' });
+    const catId = await db.insertCategory({
+      name: 'Food',
+      cat_group: 'group2',
+    });
+    const payeeId = await db.insertPayee({ name: 'Existing Payee' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'Existing Payee' }],
+    });
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: payeeId }],
+      actions: [{ op: 'set', field: 'category', value: catId }],
+    });
+
+    await db.insertTransaction({
+      id: 'existing',
+      account: acctId,
+      amount: 4133,
+      date: '2020-01-02',
+    });
+
+    const preview = await reconcileTransactions(
+      acctId,
+      [{ date: '2020-01-02', payee_name: 'bakkerij', amount: 4133 }],
+      { isPreview: true },
+    );
+
+    // The payee resolved by the first rule is visible to the second one.
+    expect(preview.updated).toEqual(['existing']);
+    expect(preview.updatedPreview[0].transaction.category).toBe(catId);
+
+    // And the preview persisted nothing.
+    expect((await getAllPayees()).map(p => p.id)).toEqual([payeeId]);
+    const transactions = await getAllTransactions();
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0].id).toBe('existing');
+  });
+
   test('reconcile avoids creating blank payees', async () => {
     const { id: acctId } = await prepareDatabase();
 

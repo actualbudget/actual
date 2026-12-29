@@ -3,7 +3,7 @@ import { fetch } from '#platform/server/fetch';
 import { PostError } from './errors';
 import { del, patch, post, postBinary } from './post';
 
-vi.unmock('#server/post');
+vi.unmock('./post');
 vi.mock('#platform/server/fetch', () => ({
   fetch: vi.fn(),
 }));
@@ -40,6 +40,15 @@ describe('postBinary', () => {
       'Content-Type': 'application/actual-sync',
       'X-ACTUAL-TOKEN': 'token',
     });
+  });
+
+  it('leaves connection reuse to Electron for desktop sync', async () => {
+    mockedFetch.mockResolvedValue(new Response('ok'));
+
+    await postBinary('https://test.env/sync/sync', new Uint8Array([1]), {});
+
+    const options = mockedFetch.mock.calls[0][1];
+    expect(new Headers(options?.headers).has('Connection')).toBe(false);
   });
 
   it('preserves the underlying fetch error as cause on network failure', async () => {

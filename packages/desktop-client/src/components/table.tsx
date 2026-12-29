@@ -788,7 +788,7 @@ export function SheetCell<
               }
             }}
             {...inputProps}
-            style={{ textAlign, ...(inputProps?.style || {}) }}
+            style={{ textAlign, ...inputProps?.style }}
           />
         );
       }}

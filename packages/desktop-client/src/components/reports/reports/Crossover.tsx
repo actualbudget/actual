@@ -299,7 +299,7 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             expenseCategoryIds: selectedExpenseCategories.map(c => c.id),
             incomeAccountIds: selectedIncomeAccountIds,
             safeWithdrawalRate: swr,
@@ -423,7 +423,7 @@ function CrossoverInner({ widget }: CrossoverInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },

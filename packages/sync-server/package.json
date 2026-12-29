@@ -22,7 +22,7 @@
     "#account-db": "./src/account-db.js",
     "#load-config": "./src/load-config.ts",
     "#migrations": "./src/migrations.ts",
-    "#accounts/*": "./src/accounts/*.js",
+    "#accounts/*": "./src/accounts/*.ts",
     "#app-enablebanking/services/*": "./src/app-enablebanking/services/*.ts",
     "#app-enablebanking/banks/*": "./src/app-enablebanking/banks/*.ts",
     "#app-enablebanking/utils/*": "./src/app-enablebanking/utils/*.ts",

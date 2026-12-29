@@ -1,26 +1,50 @@
-// @ts-strict-ignore
 import { v4 as uuidv4 } from 'uuid';
 
 import * as undo from '#platform/client/undo';
 import { captureBreadcrumb, captureException } from '#platform/exceptions';
+import type { HandlerRequest } from '#platform/server/connection/index-types';
 
 import type * as T from './index-types';
 
-const replyHandlers = new Map();
-const listeners = new Map();
-let messageQueue = [];
+// What the worker posts: the backend's messages, plus its own
+type WorkerMessage =
+  | T.BackendMessage
+  | { type: 'connect' }
+  | {
+      type: 'capture-exception';
+      exc: Error;
+      message?: string;
+      stack?: string;
+      url?: string;
+      line?: string;
+      column?: string;
+    }
+  | { type: 'capture-breadcrumb'; data: unknown }
+  // Internal messages, ignored here
+  | { type: `__${string}` };
 
-let globalWorker = null;
+const replyHandlers = new Map<string, T.ReplyHandler>();
+const listeners = new Map<string, T.PushListener[]>();
+// Null once the backend is connected, so later sends post directly
+let messageQueue: HandlerRequest[] | null = [];
+
+let globalWorker: Worker | MessagePort | null = null;
 
 class ReconstructedError extends Error {
-  url: string;
-  line: string;
-  column: string;
+  url?: string;
+  line?: string;
+  column?: string;
 
-  constructor(message, stack, url, line, column) {
+  constructor(
+    message: string | undefined,
+    stack: string,
+    url?: string,
+    line?: string,
+    column?: string,
+  ) {
     super(message);
     this.name = this.constructor.name;
-    this.message = message;
+    this.message = message ?? '';
 
     Object.defineProperty(this, 'stack', {
       get: function () {
@@ -38,7 +62,7 @@ class ReconstructedError extends Error {
   }
 }
 
-function handleMessage(msg) {
+function handleMessage(msg: Exclude<WorkerMessage, { type: 'connect' }>) {
   if (msg.type === 'error') {
     // An error happened while handling a message so cleanup the
     // current reply handler and reject the promise. The error will
@@ -56,7 +80,7 @@ function handleMessage(msg) {
     if (handler) {
       replyHandlers.delete(id);
 
-      if (!mutated) {
+      if (!mutated && undoTag !== undefined) {
         undo.gc(undoTag);
       }
 
@@ -90,11 +114,15 @@ function handleMessage(msg) {
 // Note that this does not support retry. If the worker
 // dies, it will permanently be disconnected. That should be OK since
 // I don't think a worker should ever die due to a system error.
-function connectWorker(worker, onOpen, onError) {
+function connectWorker(
+  worker: Worker | MessagePort,
+  onOpen: (value?: unknown) => void,
+  onError: (failure: unknown) => void,
+) {
   globalWorker = worker;
 
-  worker.onmessage = event => {
-    const msg = event.data;
+  worker.onmessage = (event: MessageEvent) => {
+    const msg: WorkerMessage = event.data;
 
     // The worker implementation implements its own concept of a
     // 'connect' event because the worker is immediately
@@ -106,12 +134,12 @@ function connectWorker(worker, onOpen, onError) {
       messageQueue = null;
 
       // signal to the backend that we're connected to it
-      globalWorker.postMessage({
+      globalWorker?.postMessage({
         name: 'client-connected-to-backend',
       });
       onOpen();
     } else if (msg.type === 'app-init-failure') {
-      globalWorker.postMessage({
+      globalWorker?.postMessage({
         name: '__app-init-failure-acknowledged',
       });
       onError(msg);
@@ -151,6 +179,9 @@ function connectWorker(worker, onOpen, onError) {
 
 export const init: T.Init = async function (socket) {
   const worker = socket ?? (await global.Actual.getServerSocket());
+  if (!worker) {
+    throw new Error('Could not get the backend worker');
+  }
   return new Promise((resolve, reject) =>
     connectWorker(worker, resolve, reject),
   );
@@ -173,8 +204,11 @@ export const send: T.Send = function (
     };
     if (messageQueue) {
       messageQueue.push(message);
-    } else {
+    } else if (globalWorker) {
       globalWorker.postMessage(message);
+    } else {
+      // The queue is only dropped once a worker has connected
+      throw new Error('Not connected to the backend');
     }
   });
 };
@@ -184,17 +218,22 @@ export const sendCatch: T.SendCatch = function (name, args) {
 };
 
 export const listen: T.Listen = function (name, cb) {
-  if (!listeners.get(name)) {
-    listeners.set(name, []);
+  const listener = cb as T.PushListener;
+  let listens = listeners.get(name);
+  if (!listens) {
+    listens = [];
+    listeners.set(name, listens);
   }
-  listeners.get(name).push(cb);
+  listens.push(listener);
 
   return () => {
     const arr = listeners.get(name);
-    listeners.set(
-      name,
-      arr.filter(cb_ => cb_ !== cb),
-    );
+    if (arr) {
+      listeners.set(
+        name,
+        arr.filter(cb_ => cb_ !== listener),
+      );
+    }
   };
 };
 
