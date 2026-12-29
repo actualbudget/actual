@@ -991,6 +991,336 @@ describe('Account sync', () => {
     ).toBe('child-provider-id');
   });
 
+  async function seedSplitTransaction(
+    accountId: string,
+    {
+      parentImportedId,
+      reconciled,
+      parentPayee,
+      childPayee,
+    }: {
+      parentImportedId?: string;
+      reconciled?: boolean;
+      parentPayee?: string;
+      childPayee?: string;
+    } = {},
+  ) {
+    await db.insertTransaction({
+      id: 'split-parent',
+      account: accountId,
+      amount: -1800,
+      date: '2024-04-05',
+      ...(parentImportedId ? { imported_id: parentImportedId } : {}),
+      ...(reconciled ? { reconciled: true } : {}),
+      ...(parentPayee ? { payee: parentPayee } : {}),
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      id: 'split-child-1',
+      account: accountId,
+      amount: -900,
+      date: '2024-04-05',
+      ...(reconciled ? { reconciled: true } : {}),
+      ...(childPayee ? { payee: childPayee } : {}),
+      is_child: true,
+      parent_id: 'split-parent',
+    });
+    await db.insertTransaction({
+      id: 'split-child-2',
+      account: accountId,
+      amount: -900,
+      date: '2024-04-05',
+      ...(reconciled ? { reconciled: true } : {}),
+      ...(childPayee ? { payee: childPayee } : {}),
+      is_child: true,
+      parent_id: 'split-parent',
+    });
+  }
+
+  test('strict import does not fuzzy-match children of an already-imported split', async () => {
+    const { id } = await prepareDatabase();
+    await seedSplitTransaction(id, { parentImportedId: 'A' });
+
+    const result = await reconcileTransactions(id, [
+      {
+        date: '2024-04-07',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(1);
+    const transactions = await getAllTransactions();
+    expect(
+      transactions.find(t => t.id === 'split-child-1').imported_id,
+    ).toBeNull();
+    expect(transactions.find(t => t.imported_id === 'B')).toMatchObject({
+      amount: -900,
+      parent_id: null,
+    });
+  });
+
+  test('strict import can fuzzy-match children of an unimported manual split', async () => {
+    const { id } = await prepareDatabase();
+    await seedSplitTransaction(id);
+
+    const result = await reconcileTransactions(id, [
+      {
+        date: '2024-04-07',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'split-child-1').imported_id).toBe(
+      'B',
+    );
+  });
+
+  test('bank sync does not fuzzy-match children of a split imported in an earlier batch', async () => {
+    const { id } = await prepareDatabase();
+    await seedSplitTransaction(id, { parentImportedId: 'parent-provider-id' });
+
+    const result = await reconcileTransactions(
+      id,
+      [
+        {
+          transactionId: 'new-provider-id',
+          transactionAmount: { amount: '-9.00' },
+          date: '2024-04-07',
+          payeeName: 'New merchant',
+          booked: true,
+        },
+      ],
+      { isBankSyncAccount: true, strictIdChecking: false },
+    );
+
+    expect(result.added).toHaveLength(1);
+    const transactions = await getAllTransactions();
+    expect(
+      transactions.find(t => t.id === 'split-child-1').imported_id,
+    ).toBeNull();
+  });
+
+  test.each([
+    ['parent before child', false],
+    ['child before parent', true],
+  ])(
+    'same-batch import excludes children once their manual split parent gets an imported_id (%s)',
+    async (_label, reverse) => {
+      const { id } = await prepareDatabase();
+      await seedSplitTransaction(id);
+
+      const parentRow = {
+        date: '2024-04-05',
+        amount: -1800,
+        payee_name: 'Store',
+        imported_id: 'A',
+      };
+      const childAmountRow = {
+        date: '2024-04-07',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      };
+
+      const result = await reconcileTransactions(
+        id,
+        reverse ? [childAmountRow, parentRow] : [parentRow, childAmountRow],
+      );
+
+      expect(result.added).toHaveLength(1);
+      const transactions = await getAllTransactions();
+      expect(transactions.find(t => t.id === 'split-parent').imported_id).toBe(
+        'A',
+      );
+      expect(
+        transactions.find(t => t.id === 'split-child-1').imported_id,
+      ).toBeNull();
+      expect(transactions.find(t => t.imported_id === 'B')).toMatchObject({
+        amount: -900,
+        parent_id: null,
+      });
+    },
+  );
+
+  test('same-batch import without parent imported_id still allows matching a manual split child', async () => {
+    const { id } = await prepareDatabase();
+    await seedSplitTransaction(id);
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-05', amount: -1800, payee_name: 'Store' },
+      {
+        date: '2024-04-07',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'split-child-1').imported_id).toBe(
+      'B',
+    );
+  });
+
+  test('same-batch import does not treat a locked manual split parent as receiving an imported_id', async () => {
+    const { id } = await prepareDatabase();
+    await seedSplitTransaction(id, { reconciled: true });
+
+    const result = await reconcileTransactions(id, [
+      {
+        date: '2024-04-05',
+        amount: -1800,
+        payee_name: 'Store',
+        imported_id: 'A',
+      },
+      {
+        date: '2024-04-05',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'B',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+    expect(result.updated).toHaveLength(0);
+  });
+
+  test('same-batch re-match preserves payee priority over amount-only fallback matches', async () => {
+    const { id } = await prepareDatabase();
+    const storePayee = await db.insertPayee({ name: 'Store' });
+    const cafePayee = await db.insertPayee({ name: 'Cafe' });
+    await seedSplitTransaction(id, {
+      parentPayee: storePayee,
+      childPayee: cafePayee,
+    });
+    await db.insertTransaction({
+      id: 'standalone-cafe',
+      account: id,
+      amount: -900,
+      date: '2024-04-06',
+      payee: cafePayee,
+    });
+
+    const result = await reconcileTransactions(id, [
+      {
+        date: '2024-04-05',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'A',
+      },
+      {
+        date: '2024-04-05',
+        amount: -1800,
+        payee_name: 'Store',
+        imported_id: 'P',
+      },
+      {
+        date: '2024-04-06',
+        amount: -900,
+        payee_name: 'Other',
+        imported_id: 'B',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(1);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'split-parent').imported_id).toBe(
+      'P',
+    );
+    expect(
+      transactions.find(t => t.id === 'split-child-1').imported_id,
+    ).toBeNull();
+    expect(transactions.find(t => t.id === 'standalone-cafe').imported_id).toBe(
+      'A',
+    );
+    expect(transactions.find(t => t.imported_id === 'B')).toMatchObject({
+      amount: -900,
+      parent_id: null,
+    });
+  });
+
+  test('same-batch re-match drops stale parent exclusion in mixed batches without imported_id', async () => {
+    const { id } = await prepareDatabase();
+    const storePayee = await db.insertPayee({ name: 'Store' });
+    const cafePayee = await db.insertPayee({ name: 'Cafe' });
+    const bakeryPayee = await db.insertPayee({ name: 'Bakery' });
+    await seedSplitTransaction(id, {
+      parentPayee: storePayee,
+      childPayee: cafePayee,
+    });
+    await db.insertTransaction({
+      id: 'split-parent-2',
+      account: id,
+      amount: -900,
+      date: '2024-04-06',
+      payee: cafePayee,
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      id: 'split-child-2a',
+      account: id,
+      amount: -450,
+      date: '2024-04-06',
+      payee: bakeryPayee,
+      is_child: true,
+      parent_id: 'split-parent-2',
+    });
+    await db.insertTransaction({
+      id: 'split-child-2b',
+      account: id,
+      amount: -450,
+      date: '2024-04-06',
+      payee: bakeryPayee,
+      is_child: true,
+      parent_id: 'split-parent-2',
+    });
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-05', amount: -900, payee_name: 'Cafe' },
+      {
+        date: '2024-04-06',
+        amount: -900,
+        payee_name: 'Cafe',
+        imported_id: 'ID-1',
+      },
+      {
+        date: '2024-04-05',
+        amount: -1800,
+        payee_name: 'Store',
+        imported_id: 'ID-2',
+      },
+      {
+        date: '2024-04-06',
+        amount: -450,
+        payee_name: 'Bakery',
+        imported_id: 'ID-3',
+      },
+    ]);
+
+    expect(result.added).toHaveLength(1);
+    const transactions = await getAllTransactions();
+    expect(transactions.find(t => t.id === 'split-parent').imported_id).toBe(
+      'ID-2',
+    );
+    expect(
+      transactions.find(t => t.id === 'split-parent-2').imported_id,
+    ).toBeNull();
+    expect(transactions.find(t => t.id === 'split-child-2a').imported_id).toBe(
+      'ID-3',
+    );
+    expect(transactions.find(t => t.imported_id === 'ID-1')).toMatchObject({
+      amount: -900,
+      parent_id: null,
+    });
+  });
+
   test(
     'given an imported tx with no imported_id, ' +
       'when using fuzzy search V2, existing transaction has an imported_id, matches amount, and is within 7 days of imported tx, ' +

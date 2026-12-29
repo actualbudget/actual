@@ -864,8 +864,23 @@ export async function matchTransactions(
             .select('value'),
         ).then(data => String(data?.data?.[0]?.value ?? 'true') === 'true');
 
-  const hasMatched = new Set();
-  const exactMatchedParentIds = new Set<db.DbViewTransaction['id']>();
+  type FuzzyCandidate = Pick<
+    db.DbViewTransaction,
+    | 'id'
+    | 'is_parent'
+    | 'parent_id'
+    | 'date'
+    | 'imported_id'
+    | 'payee'
+    | 'imported_payee'
+    | 'category'
+    | 'notes'
+    | 'reconciled'
+    | 'cleared'
+    | 'amount'
+  >;
+
+  const exactMatchedIds = new Set<string>();
 
   const { normalized, payeesToCreate } = isBankSyncAccount
     ? await normalizeBankSyncTransactions(transactions, acctId)
@@ -887,23 +902,7 @@ export async function matchTransactions(
     const trans = await runRules(originalTrans, accountsMap, { isPreview });
 
     let match: db.DbViewTransaction | null = null;
-    let fuzzyDataset:
-      | Pick<
-          db.DbViewTransaction,
-          | 'id'
-          | 'is_parent'
-          | 'parent_id'
-          | 'date'
-          | 'imported_id'
-          | 'payee'
-          | 'imported_payee'
-          | 'category'
-          | 'notes'
-          | 'reconciled'
-          | 'cleared'
-          | 'amount'
-        >[]
-      | null = null;
+    let fuzzyDataset: FuzzyCandidate[] | null = null;
 
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
@@ -918,11 +917,7 @@ export async function matchTransactions(
       );
 
       if (match) {
-        hasMatched.add(match.id);
-
-        if (isBankSyncAccount && match.is_parent) {
-          exactMatchedParentIds.add(match.id);
-        }
+        exactMatchedIds.add(match.id);
       }
     }
 
@@ -934,65 +929,33 @@ export async function matchTransactions(
       // fields.
       const sevenDaysBefore = db.toDateRepr(monthUtils.subDays(trans.date, 7));
       const sevenDaysAfter = db.toDateRepr(monthUtils.addDays(trans.date, 7));
-      // strictIdChecking has the added behaviour of only matching on transactions with no import ID
-      // if the transaction being imported has an import ID.
-      if (strictIdChecking) {
-        fuzzyDataset = await db.all<
-          Pick<
-            db.DbViewTransaction,
-            | 'id'
-            | 'is_parent'
-            | 'parent_id'
-            | 'date'
-            | 'imported_id'
-            | 'payee'
-            | 'imported_payee'
-            | 'category'
-            | 'notes'
-            | 'reconciled'
-            | 'cleared'
-            | 'amount'
-          >
-        >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
-          FROM v_transactions
-          WHERE
-            -- If both ids are set, and we didn't match earlier then skip dedup
-            (imported_id IS NULL OR ? IS NULL)
-            AND date >= ? AND date <= ? AND amount = ?
-            AND account = ?`,
-          [
+      // strictIdChecking only matches existing rows without an imported_id when
+      // the incoming row has one. Both modes exclude split children whose parent
+      // already has an imported_id (financial_id).
+      const strictIdFilter = strictIdChecking
+        ? '(t.imported_id IS NULL OR ? IS NULL) AND'
+        : '';
+      const fuzzyParams = strictIdChecking
+        ? [
             trans.imported_id || null,
             sevenDaysBefore,
             sevenDaysAfter,
             trans.amount || 0,
             acctId,
-          ],
-        );
-      } else {
-        fuzzyDataset = await db.all<
-          Pick<
-            db.DbViewTransaction,
-            | 'id'
-            | 'is_parent'
-            | 'parent_id'
-            | 'date'
-            | 'imported_id'
-            | 'payee'
-            | 'imported_payee'
-            | 'category'
-            | 'notes'
-            | 'reconciled'
-            | 'cleared'
-            | 'amount'
-          >
-        >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
-          FROM v_transactions
-          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?`,
-          [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId],
-        );
-      }
+          ]
+        : [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId];
+
+      fuzzyDataset = await db.all<FuzzyCandidate>(
+        `SELECT t.id, t.is_parent, t.parent_id, t.date, t.imported_id, t.payee, t.imported_payee, t.category, t.notes, t.reconciled, t.cleared, t.amount
+        FROM v_transactions t
+        LEFT JOIN transactions p ON p.id = t.parent_id
+        WHERE
+          ${strictIdFilter}
+          (p.financial_id IS NULL OR p.financial_id = '')
+          AND t.date >= ? AND t.date <= ? AND t.amount = ?
+          AND t.account = ?`,
+        fuzzyParams,
+      );
 
       // Sort the matched transactions according to the distance from the original
       // transactions date. i.e. if the original transaction is in 21-02-2024 and
@@ -1016,42 +979,100 @@ export async function matchTransactions(
   // payee id. We do this in multiple passes so that higher fidelity
   // matching always happens first, i.e. a transaction should match
   // match with low fidelity if a later transaction is going to match
-  // the same one with high fidelity.
-  const transactionsStep2 = transactionsStep1.map(data => {
-    if (!data.match && data.fuzzyDataset) {
-      // Try to find one where the payees match.
-      const match = data.fuzzyDataset.find(
-        row =>
-          !hasMatched.has(row.id) &&
-          !exactMatchedParentIds.has(row.parent_id) &&
-          data.trans.payee === row.payee,
-      );
+  // the same one with high fidelity. Re-run if a newly matched unlocked
+  // parent invalidates an earlier child match (or if a previously excluded
+  // parent no longer receives an imported_id on re-run), preserving payee
+  // priority.
+  let excludedParentIds = new Set<string>();
+  const seenExcludedStates = new Set<string>(['']);
+  let monotonicOnly = false;
+  let transactionsStep2: typeof transactionsStep1;
+  let transactionsStep3: typeof transactionsStep1;
 
-      if (match) {
-        hasMatched.add(match.id);
-        return { ...data, match };
+  for (;;) {
+    const hasMatched = new Set(exactMatchedIds);
+    const passImportedParentIds = new Set<string>();
+    const isEligibleCandidate = (row: FuzzyCandidate) =>
+      !hasMatched.has(row.id) &&
+      (!row.parent_id ||
+        (!excludedParentIds.has(row.parent_id) &&
+          !passImportedParentIds.has(row.parent_id)));
+    const recordMatch = (match: FuzzyCandidate, importedId?: string | null) => {
+      hasMatched.add(match.id);
+      if (match.is_parent && !match.reconciled && importedId) {
+        passImportedParentIds.add(match.id);
+      }
+    };
+
+    transactionsStep2 = transactionsStep1.map(data => {
+      if (!data.match && data.fuzzyDataset) {
+        // Try to find one where the payees match.
+        const match = data.fuzzyDataset.find(
+          row => isEligibleCandidate(row) && data.trans.payee === row.payee,
+        );
+
+        if (match) {
+          recordMatch(match, data.trans.imported_id);
+          return { ...data, match };
+        }
+      }
+      return data;
+    });
+
+    // The final fuzzy matching pass. This is the lowest fidelity
+    // matching: it just find the first transaction that hasn't been
+    // matched yet. Remember the dataset only contains transactions
+    // around the same date with the same amount.
+    transactionsStep3 = transactionsStep2.map(data => {
+      if (!data.match && data.fuzzyDataset) {
+        const match = data.fuzzyDataset.find(isEligibleCandidate);
+        if (match) {
+          recordMatch(match, data.trans.imported_id);
+          return { ...data, match };
+        }
+      }
+      return data;
+    });
+
+    const hasInvalidatedChild =
+      passImportedParentIds.size > 0 &&
+      transactionsStep3.some(
+        data =>
+          data.fuzzyDataset &&
+          data.match?.parent_id &&
+          passImportedParentIds.has(data.match.parent_id),
+      );
+    let hasStaleExclusion = false;
+    if (!monotonicOnly) {
+      for (const id of excludedParentIds) {
+        if (!passImportedParentIds.has(id)) {
+          hasStaleExclusion = true;
+          break;
+        }
       }
     }
-    return data;
-  });
-
-  // The final fuzzy matching pass. This is the lowest fidelity
-  // matching: it just find the first transaction that hasn't been
-  // matched yet. Remember the dataset only contains transactions
-  // around the same date with the same amount.
-  const transactionsStep3 = transactionsStep2.map(data => {
-    if (!data.match && data.fuzzyDataset) {
-      const match = data.fuzzyDataset.find(
-        row =>
-          !hasMatched.has(row.id) && !exactMatchedParentIds.has(row.parent_id),
-      );
-      if (match) {
-        hasMatched.add(match.id);
-        return { ...data, match };
-      }
+    if (!hasInvalidatedChild && !hasStaleExclusion) {
+      break;
     }
-    return data;
-  });
+
+    if (!monotonicOnly) {
+      const nextKey = [...passImportedParentIds].sort().join('\0');
+      if (!seenExcludedStates.has(nextKey) && seenExcludedStates.size < 16) {
+        excludedParentIds = passImportedParentIds;
+        seenExcludedStates.add(nextKey);
+        continue;
+      }
+      if (!hasInvalidatedChild) {
+        break;
+      }
+      monotonicOnly = true;
+    }
+
+    excludedParentIds = new Set([
+      ...excludedParentIds,
+      ...passImportedParentIds,
+    ]);
+  }
 
   return {
     payeesToCreate,
