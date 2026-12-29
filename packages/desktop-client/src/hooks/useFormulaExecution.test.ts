@@ -10,12 +10,10 @@ import type {
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildFilteredTransactionsQuery } from '#components/formula/formulaQueries';
 import { TestProviders } from '#mocks';
 
-import {
-  buildFilteredTransactionsQuery,
-  useFormulaExecution,
-} from './useFormulaExecution';
+import { useFormulaExecution } from './useFormulaExecution';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
