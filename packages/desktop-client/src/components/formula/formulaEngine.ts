@@ -1,5 +1,6 @@
 import type { FormulaQueryContext } from '@actual-app/core/shared/formulas/customFunctions';
 import { HyperFormula } from 'hyperformula';
+import type { CellValue, DetailedCellError } from 'hyperformula';
 
 import { bootstrapHyperFormula } from '#util/bootstrapHyperFormula';
 
@@ -37,15 +38,13 @@ export function createFormulaQueryContext(): FormulaExecutionContext {
   };
 }
 
-function isHyperFormulaError(
-  cellValue: unknown,
-): cellValue is { type: string; message?: string } {
-  return Boolean(
-    cellValue && typeof cellValue === 'object' && 'type' in cellValue,
-  );
+export function isHyperFormulaError(
+  value: CellValue | undefined,
+): value is DetailedCellError {
+  return value !== null && typeof value === 'object';
 }
 
-export function createFormulaEngine(
+function createFormulaEngine(
   formulaQueryContext: FormulaQueryContext,
   locale: string,
 ) {
@@ -112,8 +111,40 @@ export function evaluateFormulaWithContext({
       return null;
     }
 
-    return cellValue as FormulaCellValue;
+    return cellValue;
   } finally {
     hfInstance?.destroy();
   }
+}
+
+export function createNamedFormulaEvaluator(
+  context: FormulaQueryContext,
+  locale: string,
+) {
+  const engine = createFormulaEngine(context, locale);
+  engine.addSheet('Preview');
+
+  return {
+    validateFormula(expression: string) {
+      return engine.validateFormula(expression);
+    },
+    evaluate(expressions: readonly { name: string; expression: string }[]) {
+      const names: string[] = [];
+      try {
+        return expressions.map(({ name, expression }) => {
+          engine.addNamedExpression(name, expression);
+          names.push(name);
+          return engine.getNamedExpressionValue(name);
+        });
+      } finally {
+        // Query inputs can change between evaluations outside the dependency graph.
+        for (const name of names.reverse()) {
+          engine.removeNamedExpression(name);
+        }
+      }
+    },
+    destroy() {
+      engine.destroy();
+    },
+  };
 }
