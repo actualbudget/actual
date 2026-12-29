@@ -226,3 +226,28 @@ export function describeSchedule(
     return `${t('Next:')} ${schedule.next_date}`;
   }
 }
+
+/**
+ * Skipping always moves a schedule past its earliest date, whichever of its
+ * dates was picked, so the label says which date that is.
+ */
+export function getSkipScheduleLabel(
+  selectedIds: string[],
+  schedules: readonly ScheduleEntity[],
+  statuses: ReadonlyMap<ScheduleEntity['id'], string>,
+) {
+  if (selectedIds.length === 1) {
+    const [, scheduleId, date] = selectedIds[0].split('/');
+    const schedule = schedules.find(({ id }) => id === scheduleId);
+    if (schedule && schedule.next_date === date) {
+      return t('Skip this scheduled date');
+    }
+    if (schedule && statuses.get(scheduleId) === 'missed') {
+      return t('Skip first missed scheduled date');
+    }
+  }
+  if (selectedIds.length > 1) {
+    return t('Skip next scheduled dates');
+  }
+  return t('Skip next scheduled date');
+}

@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { BankFactory } from '#app-enablebanking/bank-factory';
+import { BankFactory, banks } from '#app-enablebanking/bank-factory';
+import IngCountryFallbackBank from '#app-enablebanking/banks/ing_country_fallback';
 import IngItalyBank, {
   extractIngItalyPayee,
   isIngItaly,
@@ -23,7 +24,7 @@ const fixtureTransactions: EnableBankingTransaction[] = JSON.parse(
 
 const typedFixtureTransactions = fixtureTransactions;
 
-describe('ING Italy adapter (ing-it)', () => {
+describe('ING Italy adapter', () => {
   describe('isIngItaly', () => {
     it('returns true for ING Italy with exact uppercase', () => {
       expect(isIngItaly({ name: 'ING', country: 'IT' })).toBe(true);
@@ -184,6 +185,14 @@ describe('ING Italy adapter (ing-it)', () => {
       expect(normalized.transactionAmount.amount).toBe('-150.00');
     });
 
+    it('extracts Italian payees when the country is unavailable', () => {
+      const tx = typedFixtureTransactions[0];
+      const normalized = normalizeTransaction(tx, { name: 'ING' });
+
+      expect(normalized.payeeName).toBe('MARIO ROSSI');
+      expect(normalized.notes).toBe(tx.remittance_information?.[0]);
+    });
+
     it('normalizes all fixture transactions in batch', () => {
       const normalizedList = normalizeTransactions(
         typedFixtureTransactions,
@@ -243,12 +252,15 @@ describe('ING Italy adapter (ing-it)', () => {
   });
 
   describe('BankFactory', () => {
-    it('returns IngItalyBank when aspsp matches ING Italy', () => {
+    it('returns the country-specific adapter when the country is known', () => {
+      expect(banks).toContain(IngItalyBank);
+      expect(banks).toContain(IngCountryFallbackBank);
       expect(BankFactory({ name: 'ING', country: 'IT' })).toBe(IngItalyBank);
       expect(BankFactory({ name: 'ing', country: 'it' })).toBe(IngItalyBank);
+      expect(BankFactory({ name: 'ING' })).toBe(IngCountryFallbackBank);
     });
 
-    it('returns IntegrationBank when aspsp is not ING Italy or missing', () => {
+    it('returns IntegrationBank when the bank is not a supported ING country or missing', () => {
       expect(BankFactory({ name: 'UniCredit', country: 'IT' })).toBe(
         IntegrationBank,
       );

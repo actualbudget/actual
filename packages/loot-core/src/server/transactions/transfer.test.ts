@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { expectSnapshotWithDiffer } from '#mocks/util';
 import * as db from '#server/db';
 
@@ -14,6 +13,17 @@ function getAllTransactions() {
        ORDER BY date DESC, amount DESC, id
      `,
   );
+}
+
+async function getTransferPayee(accountId: string): Promise<db.DbPayee> {
+  const payee = await db.first<db.DbPayee>(
+    'SELECT * FROM payees WHERE transfer_acct = ?',
+    [accountId],
+  );
+  if (!payee) {
+    throw new Error(`No transfer payee for account ${accountId}`);
+  }
+  return payee;
 }
 
 async function prepareDatabase() {
@@ -49,6 +59,15 @@ type Transaction = {
   parent_id?: string;
 };
 
+async function reloadTransaction(
+  transaction: Transaction,
+): Promise<Transaction> {
+  if (!transaction.id) {
+    throw new Error('Transaction has no id to reload');
+  }
+  return db.getTransaction(transaction.id);
+}
+
 describe('Transfer', () => {
   test('transfers are properly inserted/updated/deleted', async () => {
     await prepareDatabase();
@@ -64,12 +83,8 @@ describe('Transfer', () => {
 
     const differ = expectSnapshotWithDiffer(await getAllTransactions());
 
-    const transferTwo = await db.first<db.DbPayee>(
-      "SELECT * FROM payees WHERE transfer_acct = 'two'",
-    );
-    const transferThree = await db.first<db.DbPayee>(
-      "SELECT * FROM payees WHERE transfer_acct = 'three'",
-    );
+    const transferTwo = await getTransferPayee('two');
+    const transferThree = await getTransferPayee('three');
 
     transaction = {
       account: 'one',
@@ -82,7 +97,7 @@ describe('Transfer', () => {
     differ.expectToMatchDiff(await getAllTransactions());
 
     // Fill the transaction out
-    transaction = await db.getTransaction(transaction.id);
+    transaction = await reloadTransaction(transaction);
     expect(transaction.transfer_id).toBeDefined();
 
     transaction = {
@@ -111,7 +126,7 @@ describe('Transfer', () => {
     differ.expectToMatchDiff(await getAllTransactions());
 
     // Make sure it's not a linked transaction anymore
-    transaction = await db.getTransaction(transaction.id);
+    transaction = await reloadTransaction(transaction);
     expect(transaction.transfer_id).toBeNull();
 
     // Re-transfer it
@@ -123,7 +138,7 @@ describe('Transfer', () => {
     await transfer.onUpdate(transaction);
     differ.expectToMatchDiff(await getAllTransactions());
 
-    transaction = await db.getTransaction(transaction.id);
+    transaction = await reloadTransaction(transaction);
     expect(transaction.transfer_id).toBeDefined();
 
     await db.deleteTransaction(transaction);
@@ -134,12 +149,8 @@ describe('Transfer', () => {
   test('transfers are properly de-categorized', async () => {
     await prepareDatabase();
 
-    const transferTwo = await db.first<db.DbPayee>(
-      "SELECT * FROM payees WHERE transfer_acct = 'two'",
-    );
-    const transferThree = await db.first<db.DbPayee>(
-      "SELECT * FROM payees WHERE transfer_acct = 'three'",
-    );
+    const transferTwo = await getTransferPayee('two');
+    const transferThree = await getTransferPayee('three');
 
     let transaction: Transaction = {
       account: 'one',
@@ -154,7 +165,7 @@ describe('Transfer', () => {
     const differ = expectSnapshotWithDiffer(await getAllTransactions());
 
     transaction = {
-      ...(await db.getTransaction(transaction.id)),
+      ...(await reloadTransaction(transaction)),
       payee: transferThree.id,
       notes: 'hi',
     };
@@ -163,7 +174,7 @@ describe('Transfer', () => {
     differ.expectToMatchDiff(await getAllTransactions());
 
     transaction = {
-      ...(await db.getTransaction(transaction.id)),
+      ...(await reloadTransaction(transaction)),
       payee: transferTwo.id,
     };
     await db.updateTransaction(transaction);
@@ -179,8 +190,8 @@ describe('Transfer', () => {
     await prepareDatabase();
 
     const [transferOne, transferTwo] = await Promise.all([
-      db.first<db.DbPayee>("SELECT * FROM payees WHERE transfer_acct = 'one'"),
-      db.first<db.DbPayee>("SELECT * FROM payees WHERE transfer_acct = 'two'"),
+      getTransferPayee('one'),
+      getTransferPayee('two'),
     ]);
 
     let parent: Transaction = {
@@ -191,7 +202,7 @@ describe('Transfer', () => {
     };
     parent.id = await db.insertTransaction(parent);
     await transfer.onInsert(parent);
-    parent = await db.getTransaction(parent.id);
+    parent = await reloadTransaction(parent);
 
     const differ = expectSnapshotWithDiffer(await getAllTransactions());
 
@@ -214,7 +225,7 @@ describe('Transfer', () => {
     differ.expectToMatchDiff(await getAllTransactions());
 
     // ensure that the child txn has the correct transfer acct payee
-    child = await db.getTransaction(child.id);
+    child = await reloadTransaction(child);
     expect(child.transfer_id).not.toBe(parent.transfer_id);
     expect(child.payee).toBe(transferOne.id);
   });

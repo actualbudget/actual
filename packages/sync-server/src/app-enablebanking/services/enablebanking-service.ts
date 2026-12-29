@@ -430,6 +430,8 @@ export const enableBankingService = {
           valid_until: validUntil.toISOString(),
           balances: true,
           transactions: true,
+          transactions_extended_history:
+            BankFactory(aspsp).transactionsExtendedHistory,
         },
         psu_type: psuType,
       },

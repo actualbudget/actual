@@ -1,7 +1,8 @@
+import type { ScheduleEntity } from '@actual-app/core/types/models';
 import { enUS } from 'date-fns/locale';
 import i18next from 'i18next';
 
-import { getRecurringDescription } from '#util/schedule';
+import { getRecurringDescription, getSkipScheduleLabel } from './schedule';
 
 // getRecurringDescription uses the full English sentence as the translation
 // key, so with no resources i18next echoes the key back with interpolation
@@ -346,5 +347,58 @@ describe('getRecurringDescription', () => {
         enUS,
       ),
     ).toBe('Every 2 weeks on Monday, 2 times (before weekend)');
+  });
+});
+
+describe('getSkipScheduleLabel', () => {
+  const schedule: ScheduleEntity = {
+    id: 'schedule-1',
+    rule: 'rule-1',
+    next_date: '2026-12-01',
+    completed: false,
+    posts_transaction: false,
+    tombstone: false,
+    _payee: 'payee-1',
+    _account: 'account-1',
+    _amount: -1000,
+    _amountOp: 'is',
+    _date: { start: '2026-12-01', frequency: 'weekly' },
+    _conditions: [],
+    _actions: [],
+  };
+
+  function getLabel(selectedIds: string[], status: string) {
+    return getSkipScheduleLabel(
+      selectedIds,
+      [schedule],
+      new Map([[schedule.id, status]]),
+    );
+  }
+
+  it('says that the selected date is the one that gets skipped', () => {
+    expect(getLabel(['preview/schedule-1/2026-12-01'], 'missed')).toBe(
+      'Skip this scheduled date',
+    );
+  });
+
+  it('points to the missed date when a later date is selected', () => {
+    expect(getLabel(['preview/schedule-1/2026-12-08'], 'missed')).toBe(
+      'Skip first missed scheduled date',
+    );
+  });
+
+  it('points to the next date when a later upcoming date is selected', () => {
+    expect(getLabel(['preview/schedule-1/2026-12-08'], 'upcoming')).toBe(
+      'Skip next scheduled date',
+    );
+  });
+
+  it('says that several dates are skipped when several are selected', () => {
+    expect(
+      getLabel(
+        ['preview/schedule-1/2026-12-01', 'preview/schedule-1/2026-12-08'],
+        'missed',
+      ),
+    ).toBe('Skip next scheduled dates');
   });
 });

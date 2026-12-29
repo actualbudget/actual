@@ -101,3 +101,63 @@ describe('xmlCAMT2json batch entries', () => {
     expect(transactions).toEqual([]);
   });
 });
+
+describe('xmlCAMT2json single entries', () => {
+  test('reads the detail, the value date time and the bank reference', async () => {
+    const transactions = await xmlCAMT2json(
+      camt(`<Ntry>
+        <Amt Ccy="EUR">12.50</Amt>
+        <CdtDbtInd>CRDT</CdtDbtInd>
+        <BookgDt><Dt>2026-03-02</Dt></BookgDt>
+        <ValDt><DtTm>2026-03-03T08:15:00</DtTm></ValDt>
+        <AcctSvcrRef>REF-1</AcctSvcrRef>
+        <NtryDtls><TxDtls>
+          <RltdPties><Dbtr><Nm>Carol</Nm></Dbtr></RltdPties>
+          <RmtInf><Ustrd>Refund</Ustrd><Ustrd>March</Ustrd></RmtInf>
+        </TxDtls></NtryDtls>
+      </Ntry>`),
+    );
+
+    expect(transactions).toEqual([
+      {
+        amount: 12.5,
+        date: '2026-03-03',
+        payee_name: 'Carol',
+        imported_payee: 'Carol',
+        notes: 'Refund March',
+        imported_id: 'REF-1',
+      },
+    ]);
+  });
+
+  test('falls back to the entry info when the debit has no creditor', async () => {
+    const transactions = await xmlCAMT2json(
+      camt(
+        entry({
+          amount: '20.00',
+          indicator: 'DBIT',
+          info: 'Card payment',
+          details: `<TxDtls>
+            <RltdPties><Dbtr><Nm>Me</Nm></Dbtr></RltdPties>
+          </TxDtls>`,
+        }),
+      ),
+    );
+
+    expect(transactions.map(t => [t.payee_name, t.amount, t.notes])).toEqual([
+      ['Card payment', -20, null],
+    ]);
+  });
+
+  test('skips an entry without a booking or value date', async () => {
+    const transactions = await xmlCAMT2json(
+      camt(`<Ntry>
+        <Amt Ccy="EUR">5.00</Amt>
+        <CdtDbtInd>DBIT</CdtDbtInd>
+        <AddtlNtryInf>No date</AddtlNtryInf>
+      </Ntry>`),
+    );
+
+    expect(transactions).toEqual([]);
+  });
+});

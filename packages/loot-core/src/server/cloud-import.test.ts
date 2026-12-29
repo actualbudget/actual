@@ -13,7 +13,7 @@ import * as prefs from './prefs';
 import { safeZip } from './util/zip';
 
 // Install only the handlers used here rather than bootstrapping the whole app.
-vi.mock('#server/main', () => ({ handlers: {} }));
+vi.mock('./main', () => ({ handlers: {} }));
 
 let directory: string;
 let databaseBytes: Buffer;
