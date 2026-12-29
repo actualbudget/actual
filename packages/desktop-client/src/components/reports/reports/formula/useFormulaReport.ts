@@ -138,7 +138,7 @@ export function useFormulaReport(config: FormulaReportWidget['meta']) {
         ? months.rangeInclusive(start, end).map(key => ({ key, label: key }))
         : []
       : categoryRows(grouping, categories?.grouped ?? [], t);
-  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 6 });
+  const number = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const budgetFormula = /\b(BUDGET_QUERY|QUERY_EXTRACT_\w+)\s*\(/i.test(
     expression,
   );
