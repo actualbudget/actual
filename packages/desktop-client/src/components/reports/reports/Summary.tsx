@@ -127,11 +127,17 @@ function SummaryInner({ widget }: SummaryInnerProps) {
       : 'and',
   );
 
+  // The date presets only carry months, but this one ends on a day
+  const queryEnd =
+    mode === 'priorYearToDate'
+      ? calculateTimeRange({ start, end, mode })[1]
+      : end;
+
   const params = useMemo(
     () =>
       summarySpreadsheet(
         start,
-        end,
+        queryEnd,
         dividendFilters.conditions,
         dividendFilters.conditionsOp,
         content,
@@ -139,7 +145,7 @@ function SummaryInner({ widget }: SummaryInnerProps) {
       ),
     [
       start,
-      end,
+      queryEnd,
       dividendFilters.conditions,
       dividendFilters.conditionsOp,
       content,
