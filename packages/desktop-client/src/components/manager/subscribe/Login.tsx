@@ -18,7 +18,6 @@ import { send } from '@actual-app/core/platform/client/connection';
 import * as Platform from '@actual-app/core/shared/platform';
 import type { OpenIdConfig } from '@actual-app/core/types/models';
 
-import { Link } from '#components/common/Link';
 import {
   useAvailableLoginMethods,
   useLoginMethod,
@@ -326,7 +325,7 @@ function OpenIdLogin({ setError }) {
   );
 }
 
-function HeaderLogin({ error }) {
+function HeaderLogin({ error, onPasswordLogin }) {
   return (
     <View
       style={{
@@ -336,14 +335,9 @@ function HeaderLogin({ error }) {
       }}
     >
       {error ? (
-        <Link
-          variant="button"
-          type="button"
-          style={{ fontSize: 15 }}
-          to={'/login/password?error=' + error}
-        >
+        <Button style={{ fontSize: 15 }} onPress={onPasswordLogin}>
           <Trans>Log in with password</Trans>
-        </Link>
+        </Button>
       ) : (
         <span>
           <Trans>Checking Header Token Login ...</Trans>{' '}
@@ -462,7 +456,15 @@ export function Login() {
 
       {method === 'openid' && <OpenIdLogin setError={setError} />}
 
-      {method === 'header' && <HeaderLogin error={error} />}
+      {method === 'header' && (
+        <HeaderLogin
+          error={error}
+          onPasswordLogin={() => {
+            setError(null);
+            setMethod('password');
+          }}
+        />
+      )}
 
       {loginMethods?.length > 1 && (
         <View style={{ marginTop: 10 }}>
