@@ -15,6 +15,9 @@ export type IEnableBankingBank = {
    */
   matches: (aspsp?: EnableBankingAspsp) => boolean;
 
+  /** Overrides whether authorization requests consent for extended transaction history. */
+  transactionsExtendedHistory?: boolean;
+
   /** Called only when no closing available or booked balance is present. */
   getFallbackBalance: (
     balances: readonly BankSyncBalance[],
