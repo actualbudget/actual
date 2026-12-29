@@ -127,7 +127,7 @@ test('restores the amount if rules fail and opens installments with the retried 
   });
 });
 
-async function startOverlappingAmountEdit() {
+async function startOverlappingAmountEdit(nextAmount = '3200') {
   let finishFirst!: () => void;
   let rejectFirst!: (error: Error) => void;
   const first = new Promise<void>((resolve, reject) => {
@@ -150,10 +150,11 @@ async function startOverlappingAmountEdit() {
   await userEvent.type(input, '4275[Enter]');
   expect(runRules).toHaveBeenCalledTimes(1);
   await userEvent.clear(input);
-  await userEvent.type(input, '3200');
+  await userEvent.type(input, nextAmount);
   return {
     input,
     store,
+    runRules,
     button: screen.getByRole('button', { name: 'Installments' }),
     finishFirst,
     failFirst: () => rejectFirst(new Error('Rule failure')),
@@ -214,6 +215,33 @@ test('uses the latest amount when rules finish out of order', async () => {
     options: { transaction: { amount: -3200 } },
   });
 });
+
+test.each([
+  { action: 'Apply', result: 'success' },
+  { action: 'Enter', result: 'failure' },
+])(
+  'ignores a late rule $result when $action restores the original amount',
+  async ({ action, result }) => {
+    const { input, store, button, runRules, finishFirst, failFirst } =
+      await startOverlappingAmountEdit('5500');
+    if (action === 'Apply') {
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    } else {
+      await userEvent.keyboard('[Enter]');
+    }
+    await act(async () => (result === 'success' ? finishFirst() : failFirst()));
+
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(runRules).toHaveBeenCalledTimes(1);
+    expect(store.getState().notifications.notifications).toEqual([]);
+    expect(input).toHaveValue('55.00');
+    await userEvent.click(button);
+    expect(store.getState().modals.modalStack[0]).toMatchObject({
+      name: 'installments',
+      options: { transaction: { amount: -5500, category: null, notes: '' } },
+    });
+  },
+);
 
 test('keeps the active amount edit when an earlier rules request fails', async () => {
   const { input, button, failFirst, store } =

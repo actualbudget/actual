@@ -643,6 +643,7 @@ type TransactionEditInnerProps = {
   isApplyingRules: boolean;
   amountInputKey: number;
   onAmountFocusChange: (focused: boolean) => void;
+  onReapplyAmount: () => void;
   accounts: AccountEntity[];
   categories: CategoryEntity[];
   payees: PayeeEntity[];
@@ -670,6 +671,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     isApplyingRules,
     amountInputKey,
     onAmountFocusChange,
+    onReapplyAmount,
     accounts,
     categories,
     payees,
@@ -1321,6 +1323,13 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
                 onClearActiveEdit();
               }}
               onChange={onTotalAmountUpdate}
+              onEnter={amount => {
+                // Applying the stored amount skips onChange, but still
+                // supersedes any earlier submission waiting for rules.
+                if (amount === transaction.amount) {
+                  onReapplyAmount();
+                }
+              }}
               variant="large"
             />
           </View>
@@ -2225,6 +2234,9 @@ function TransactionEditUnconnected({
         amountInputKey={amountInputKey}
         onAmountFocusChange={focused => {
           amountFocused.current = focused;
+        }}
+        onReapplyAmount={() => {
+          amountEditVersion.current++;
         }}
         categories={categories}
         accounts={accounts}
