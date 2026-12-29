@@ -73,7 +73,6 @@ export async function prefetchFormulaQueries(
   queries: QueriesMap,
 ) {
   for (const queryName of formulaQueryContext.queryNames) {
-    if (formulaQueryContext.querySumPrefetch.has(queryName)) continue;
     const queryConfig = queries[queryName];
 
     if (!queryConfig) {
@@ -90,7 +89,6 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryCountNames) {
-    if (formulaQueryContext.queryCountPrefetch.has(queryName)) continue;
     const queryConfig = queries[queryName];
 
     if (!queryConfig) {
@@ -106,9 +104,6 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryExtractCategoryNames) {
-    if (formulaQueryContext.queryExtractCategoriesPrefetch.has(queryName)) {
-      continue;
-    }
     formulaQueryContext.queryExtractCategoriesPrefetch.set(
       queryName,
       await extractQueryCategories(queryName, queries),
@@ -116,9 +111,6 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryExtractTimeframeStartNames) {
-    if (formulaQueryContext.queryExtractTimeframeStartPrefetch.has(queryName)) {
-      continue;
-    }
     formulaQueryContext.queryExtractTimeframeStartPrefetch.set(
       queryName,
       await extractQueryTimeframeStart(queryName, queries),
@@ -126,9 +118,6 @@ export async function prefetchFormulaQueries(
   }
 
   for (const queryName of formulaQueryContext.queryExtractTimeframeEndNames) {
-    if (formulaQueryContext.queryExtractTimeframeEndPrefetch.has(queryName)) {
-      continue;
-    }
     formulaQueryContext.queryExtractTimeframeEndPrefetch.set(
       queryName,
       await extractQueryTimeframeEnd(queryName, queries),
@@ -141,7 +130,6 @@ export async function prefetchAccountBalances(
   accounts: SimpleAccount[],
 ) {
   for (const literal of formulaQueryContext.balanceOfNames) {
-    if (formulaQueryContext.balanceOfPrefetch.has(literal)) continue;
     const account =
       accounts.find(candidate => candidate.id === literal) ??
       accounts.find(candidate => candidate.name === literal);

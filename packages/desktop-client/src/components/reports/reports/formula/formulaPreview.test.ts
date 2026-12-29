@@ -3,7 +3,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useFormulaCardExecution } from '#hooks/useFormulaCardExecution';
+import { useFormulaExecution } from '#hooks/useFormulaExecution';
 import { TestProviders } from '#mocks';
 import { clearServer, initServer } from '#mocks/connection';
 
@@ -367,7 +367,7 @@ describe('Formula card parity', () => {
       conditions: [{ field: 'category', type: 'id', op: 'is', value: 'food' }],
       timeFrame: { mode: 'static', start: '2026-01', end: '2026-01' },
     },
-  } satisfies Parameters<typeof useFormulaCardExecution>[1];
+  } satisfies Parameters<typeof useFormulaExecution>[1];
   const budgetMonth = vi.fn((args: unknown) => {
     if (!args || typeof args !== 'object' || !('month' in args)) {
       throw new Error('Missing month');
@@ -441,7 +441,7 @@ describe('Formula card parity', () => {
     async (dimension, expected) => {
       const formula = budget(dimension);
       const { result } = renderHook(
-        () => useFormulaCardExecution(formula, queries),
+        () => useFormulaExecution(formula, queries),
         { wrapper: TestProviders },
       );
       await waitFor(() => expect(result.current.result).toBe(expected));
@@ -456,7 +456,7 @@ describe('Formula card parity', () => {
     ['=LEN(FORMATNUMBER(12.5,2))', 5],
     ['=LEN(FORMATCURRENCY(12.5))', 6],
   ] as const)('matches a card for %s', async (formula, expected) => {
-    const { result } = renderHook(() => useFormulaCardExecution(formula, {}), {
+    const { result } = renderHook(() => useFormulaExecution(formula, {}), {
       wrapper: TestProviders,
     });
     await waitFor(() => expect(result.current.result).toBe(expected));
