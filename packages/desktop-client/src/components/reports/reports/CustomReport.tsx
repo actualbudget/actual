@@ -36,6 +36,7 @@ import {
   disabledLegendLabel,
   disabledList,
 } from '#components/reports/disabledList';
+import { getCategoryCondition } from '#components/reports/getCategoryCondition';
 import { getLiveRange } from '#components/reports/getLiveRange';
 import { LoadingIndicator } from '#components/reports/LoadingIndicator';
 import { ReportLegend } from '#components/reports/ReportLegend';
@@ -220,51 +221,22 @@ function CustomReportInner({
     conditions.filter(({ field }) => field === 'category_group').length >= 1;
 
   const setSelectedCategories = (newCategories: CategoryEntity[]) => {
-    const newCategoryIdSet = new Set(newCategories.map(({ id }) => id));
-    const allCategoryIds = categories.list.map(({ id }) => id);
-    const allCategoriesSelected = !allCategoryIds.find(
-      id => !newCategoryIdSet.has(id),
-    );
-    const newCondition = {
-      field: 'category',
-      op: 'oneOf',
-      value: newCategories.map(({ id }) => id),
-      type: 'id',
-    } satisfies RuleConditionEntity;
-
     const existingCategoryCondition = conditions.find(
       ({ field }) => field === 'category',
     );
+    const newCondition = getCategoryCondition(
+      newCategories.map(({ id }) => id),
+      categories.list.map(({ id }) => id),
+      existingCategoryCondition,
+    );
 
-    // If the existing conditions already have one for "category" - replace it
-    if (existingCategoryCondition) {
-      // If we selected all categories - remove the filter (default state)
-      if (allCategoriesSelected) {
-        onDeleteFilter(existingCategoryCondition);
-        return;
-      }
-
-      // Update the "notOneOf" condition if it's already set
-      if (existingCategoryCondition.op === 'notOneOf') {
-        onUpdateFilter(existingCategoryCondition, {
-          ...existingCategoryCondition,
-          value: allCategoryIds.filter(id => !newCategoryIdSet.has(id)),
-        });
-        return;
-      }
-
-      // Otherwise use `oneOf` condition
+    if (existingCategoryCondition && newCondition) {
       onUpdateFilter(existingCategoryCondition, newCondition);
-      return;
+    } else if (existingCategoryCondition) {
+      onDeleteFilter(existingCategoryCondition);
+    } else if (newCondition) {
+      onApplyFilter(newCondition);
     }
-
-    // Don't add a new filter if all categories are selected (default state)
-    if (allCategoriesSelected) {
-      return;
-    }
-
-    // If the existing conditions does not have a "category" - append a new one
-    onApplyFilter(newCondition);
   };
 
   const selectedCategories = useSelectedCategories(conditions, categories.list);
