@@ -686,13 +686,23 @@ async function hasAmbiguousPayment(schedule: ScheduleEntity, rules: Rule[]) {
   }
   const { data } = await aqlQuery(
     q('transactions')
-      // Each split is one payment for the amount on its parent.
-      .options({ splits: 'none' })
-      .filter({ ...payment, schedule: null })
-      .select('id')
-      .limit(1),
+      .options({ splits: 'grouped' })
+      .filter({
+        account: payment.account,
+        date: payment.date,
+        amount: payment.amount,
+        schedule: null,
+        parent_id: null,
+      })
+      .select(['id', 'payee']),
   );
-  return data.length > 0;
+  // Splitting a payment leaves its total on the parent and moves its
+  // payee to the children. A single matching line isn't a whole payment.
+  return data.some(({ payee, subtransactions }) =>
+    subtransactions.length
+      ? subtransactions.every(child => child.payee === payment.payee)
+      : payee === payment.payee,
+  );
 }
 
 // TODO: make this sequential

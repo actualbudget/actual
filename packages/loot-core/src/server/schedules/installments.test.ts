@@ -5,14 +5,24 @@ import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { runHandler, runMutator } from '#server/mutators';
-import { getRules, loadRules } from '#server/transactions/transaction-rules';
+import {
+  getRules,
+  insertRule,
+  loadRules,
+  runRules,
+} from '#server/transactions/transaction-rules';
 import { clearUndo, redo, undo } from '#server/undo';
 import type { InstallmentOptions } from '#shared/installments';
 import * as months from '#shared/months';
 import { q } from '#shared/query';
-import type { ScheduleEntity, TransactionEntity } from '#types/models';
+import type {
+  RuleConditionEntity,
+  ScheduleEntity,
+  TransactionEntity,
+} from '#types/models';
 
 import { advanceSchedulesService, app } from './app';
+import { insertSchedule } from './insert-schedule';
 import { getScheduleDates } from './occurrences';
 
 const purchase: TransactionEntity = {
@@ -294,6 +304,71 @@ describe('schedule/create-installments', () => {
       expect(imported?.schedule).toBeFalsy();
     },
   );
+
+  it.each([2, 3])(
+    'reconciles both posted installments of %i-payment plans without adding expenses',
+    async count => {
+      for (const notes of ['Headphones', 'Speakers']) {
+        await create({ id: notes, notes, amount: -3000 * count }, { count });
+      }
+      vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
+      await advanceSchedulesService(true);
+      const before = await transactions();
+      expect(before).toHaveLength(4);
+      const payments = ['bank-1', 'bank-2'].map(imported_id => ({
+        date: '2024-02-29',
+        amount: -3000,
+        payee: 'store',
+        imported_id,
+      }));
+      await reconcileTransactions('card', payments);
+      await advanceSchedulesService(true);
+
+      const after = await transactions();
+      expect(after).toHaveLength(4);
+      for (const { id, schedule, notes } of before) {
+        expect(after.find(t => t.id === id)).toMatchObject({ schedule, notes });
+      }
+      expect(
+        after
+          .filter(t => t.schedule)
+          .map(t => t.imported_id)
+          .sort(),
+      ).toEqual(['bank-1', 'bank-2']);
+    },
+  );
+
+  it('rechecks schedule matches when an intervening rule changes the payment', async () => {
+    const conditions = (amount: number): RuleConditionEntity[] => [
+      { op: 'is', field: 'account', value: 'card' },
+      { op: 'is', field: 'payee', value: 'store' },
+      { op: 'is', field: 'date', value: purchase.date },
+      { op: 'is', field: 'amount', value: amount },
+    ];
+    // Four "is" conditions give these rules the same rank, ordered by ID.
+    for (const id of ['a', 'b', 'd']) {
+      await insertSchedule({
+        schedule: { id, posts_transaction: true },
+        ruleId: id,
+        conditions: conditions(id === 'd' ? -4000 : -3000),
+        nextDate: purchase.date,
+      });
+    }
+    await insertRule({
+      id: 'c',
+      stage: null,
+      conditionsOp: 'and',
+      conditions: conditions(-3000),
+      actions: [{ op: 'set', field: 'amount', value: -4000 }],
+    });
+
+    const ambiguous = vi.fn();
+    const result = await runRules({ ...purchase, amount: -3000 }, null, {
+      onAmbiguousScheduleMatch: ambiguous,
+    });
+    expect(result).toMatchObject({ amount: -4000, schedule: 'd' });
+    expect(ambiguous).not.toHaveBeenCalled();
+  });
 
   it('links a deferred import by ID when the competing schedule is removed', async () => {
     for (const notes of ['Headphones', 'Speakers']) {

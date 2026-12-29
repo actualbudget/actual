@@ -669,6 +669,8 @@ function PayeeCell({
   onNavigateToSchedule,
 }: PayeeCellProps) {
   const isCreatingPayee = useRef(false);
+  const latestUpdate = useRef(onUpdate);
+  latestUpdate.current = onUpdate;
   const { t } = useTranslation();
 
   const dispatch = useDispatch();
@@ -796,9 +798,10 @@ function PayeeCell({
         if (value && value.startsWith('new:') && !isCreatingPayee.current) {
           isCreatingPayee.current = true;
           const id = await onCreatePayee(value.slice('new:'.length));
-          // An undefined result belongs to a draft that has been replaced.
+          // Apply the result to the latest edits in this draft. An undefined
+          // result belongs to a draft that has been replaced.
           if (id !== undefined) {
-            onUpdate('payee', id ?? undefined);
+            latestUpdate.current('payee', id ?? undefined);
           }
           isCreatingPayee.current = false;
         }
@@ -2560,17 +2563,14 @@ function NewTransaction({
     accounts,
     payees,
   );
-  const creatingPayee = useRef<{
-    draft: TransactionEntity;
-    request: ReturnType<PayeeCellProps['onCreatePayee']>;
-  } | null>(null);
+  const creatingPayee = useRef<ReturnType<
+    PayeeCellProps['onCreatePayee']
+  > | null>(null);
   useLayoutEffect(() => {
     return () => {
-      if (creatingPayee.current?.draft === draft) {
-        creatingPayee.current = null;
-      }
+      creatingPayee.current = null;
     };
-  }, [draft]);
+  }, []);
 
   const childTransactions = transactions.filter(t => t.parent_id === draft.id);
 
@@ -2589,13 +2589,13 @@ function NewTransaction({
     const request = onCreatePayee(name)
       .catch(() => null)
       .then(id => {
-        if (creatingPayee.current?.request !== request) {
+        if (creatingPayee.current !== request) {
           return undefined;
         }
         creatingPayee.current = null;
         return id;
       });
-    creatingPayee.current = { draft, request };
+    creatingPayee.current = request;
     return request;
   }
 
@@ -2686,7 +2686,7 @@ function NewTransaction({
             onPress={async () => {
               if (
                 creatingPayee.current &&
-                (await creatingPayee.current.request) == null
+                (await creatingPayee.current) == null
               ) {
                 return;
               }
@@ -2734,6 +2734,7 @@ function NewTransaction({
 }
 
 type TransactionTableInnerProps = {
+  draftVersion: number;
   tableRef: Ref<TableHandleRef<TransactionEntity>>;
   listContainerRef: RefObject<HTMLDivElement>;
   tableNavigator: TableNavigator<TransactionEntity>;
@@ -3077,6 +3078,7 @@ function TransactionTableInner({
             })}
           >
             <NewTransaction
+              key={props.draftVersion}
               transactions={props.newTransactions}
               amountColumnWidths={amountColumnWidths}
               transferAccountsByTransaction={
@@ -3247,6 +3249,9 @@ export const TransactionTable = forwardRef(
     const [newTransactions, setNewTransactions] = useState<TransactionEntity[]>(
       [],
     );
+    // Drafts reuse the same temporary row ids. Reset their local state only
+    // when starting a new draft, not on ordinary edits.
+    const [draftVersion, setDraftVersion] = useState(0);
 
     // The ordered list of columns to render. The show* flags control which
     // of the account/category/balance/cleared columns are available in the
@@ -3533,6 +3538,7 @@ export const TransactionTable = forwardRef(
 
     function resetNewTransaction(lastDate?: string) {
       clearedFields.current.clear();
+      setDraftVersion(version => version + 1);
       setNewTransactions(
         makeTemporaryTransactions(
           props.currentAccountId,
@@ -4262,6 +4268,7 @@ export const TransactionTable = forwardRef(
 
     function onCloseAddTransaction() {
       clearedFields.current.clear();
+      setDraftVersion(version => version + 1);
       setNewTransactions(
         makeTemporaryTransactions(
           props.currentAccountId,
@@ -4319,6 +4326,7 @@ export const TransactionTable = forwardRef(
             onCloseAddTransaction={onCloseAddTransaction}
             onToggleSplit={onToggleSplit}
             newTransactions={newTransactions ?? []}
+            draftVersion={draftVersion}
             tableNavigator={tableNavigator}
             newNavigator={newNavigator}
             showSelection={props.showSelection}

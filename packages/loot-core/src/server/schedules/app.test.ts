@@ -1763,8 +1763,17 @@ describe('schedule app', () => {
       await runMutator(() => Promise.resolve());
     }
 
-    async function importPaymentWithOverlappingPlans(amount: number) {
+    async function importPaymentWithOverlappingPlans(
+      amount: number,
+      planPayee: string | null = null,
+      paymentPayee = planPayee,
+    ) {
       vi.mocked(monthUtils.currentDay).mockReturnValue('2016-12-01');
+      for (const id of new Set([planPayee, paymentPayee])) {
+        if (id) {
+          await db.insertPayee({ id, name: id });
+        }
+      }
       for (const id of ['first', 'second']) {
         await runHandler(
           schedulesApp.handlers['schedule/create-installments'],
@@ -1774,7 +1783,7 @@ describe('schedule app', () => {
               account: accountId,
               date: '2016-12-01',
               amount: -10000,
-              payee: null,
+              payee: planPayee,
             },
             options: { firstMonth: 'next', count: 2, day: 1 },
           },
@@ -1782,7 +1791,12 @@ describe('schedule app', () => {
       }
       vi.mocked(monthUtils.currentDay).mockReturnValue('2017-01-01');
       await reconcileTransactions(accountId, [
-        { date: '2017-01-01', amount, imported_id: 'bank' },
+        {
+          date: '2017-01-01',
+          amount,
+          payee: paymentPayee,
+          imported_id: 'bank',
+        },
       ]);
       const [payment] = await db.getTransactions(accountId);
       expect(payment.schedule).toBeFalsy();
@@ -1790,15 +1804,37 @@ describe('schedule app', () => {
     }
 
     it.each([
-      { amount: -5000, firstPart: -2000, posted: [] },
-      { amount: -8000, firstPart: -5000, posted: ['2017-01-01'] },
+      { planPayee: null, paymentPayee: null, amount: -5000, posted: [] },
+      { planPayee: 'store', paymentPayee: 'store', amount: -5000, posted: [] },
+      {
+        planPayee: null,
+        paymentPayee: null,
+        amount: -8000,
+        posted: ['2017-01-01'],
+      },
+      {
+        planPayee: 'store',
+        paymentPayee: 'other',
+        amount: -5000,
+        posted: ['2017-01-01'],
+      },
+      {
+        planPayee: null,
+        paymentPayee: 'other',
+        amount: -5000,
+        posted: ['2017-01-01'],
+      },
     ])(
-      'checks for ambiguous payments using the full split amount ($amount)',
-      async ({ amount, firstPart, posted }) => {
-        const payment = await importPaymentWithOverlappingPlans(amount);
+      'checks split totals ($amount) and payees ($paymentPayee) against $planPayee plans',
+      async ({ planPayee, paymentPayee, amount, posted }) => {
+        const payment = await importPaymentWithOverlappingPlans(
+          amount,
+          planPayee,
+          paymentPayee,
+        );
         const { diff } = splitTransaction([payment], payment.id, parent => [
-          makeChild(parent, { amount: firstPart }),
-          makeChild(parent, { amount: amount - firstPart }),
+          makeChild(parent, { amount: amount + 3000 }),
+          makeChild(parent, { amount: -3000 }),
         ]);
         await batchUpdateTransactions(diff);
 

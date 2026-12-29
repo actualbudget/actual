@@ -331,14 +331,16 @@ export async function getCompletedScheduleRuleIds(): Promise<Set<string>> {
 
 // Exact schedule matches use the same four fields for imported payments and
 // automatic posting. Keep the usual rule ordering for other kinds of rules.
+const exactScheduleFields = ['account', 'payee', 'amount', 'date'] as const;
+
 export function getExactScheduleRules(ids: Iterable<string>): Rule[] {
   const result: Rule[] = [];
   for (const id of ids) {
     const rule: Rule | undefined = allRules.get(id);
     if (
       rule?.conditionsOp === 'and' &&
-      rule.conditions.length === 4 &&
-      ['account', 'payee', 'amount', 'date'].every(field =>
+      rule.conditions.length === exactScheduleFields.length &&
+      exactScheduleFields.every(field =>
         rule.conditions.some(c => c.field === field && c.op === 'is'),
       )
     ) {
@@ -353,7 +355,7 @@ export function getExactScheduleRules(ids: Iterable<string>): Rule[] {
 // was posted in advance.
 export async function getExactScheduleMatches(
   rules: Rule[],
-  payment: Pick<TransactionEntity, 'account' | 'payee' | 'amount' | 'date'>,
+  payment: Pick<TransactionEntity, (typeof exactScheduleFields)[number]>,
 ): Promise<Rule[]> {
   const matches = rules.filter(rule => rule.evalConditions(payment));
   const finalRules = matches.filter(rule => {
@@ -367,18 +369,40 @@ export async function getExactScheduleMatches(
       getNextDateAfter(date, payment.date) == null
     );
   });
-  if (finalRules.length === 0) {
+  if (finalRules.length === 0 && matches.length < 2) {
     return matches;
   }
 
   // Like getHasTransactionsQuery, the final occurrence has no upper bound.
-  const paid = await db.all<Pick<db.DbSchedule, 'rule'>>(
-    `SELECT DISTINCT s.rule FROM schedules s
+  const date = toDateRepr(payment.date);
+  const paid = await db.all<{ rule: string; exact: number }>(
+    `SELECT DISTINCT s.rule,
+       (t.date = ? AND t.account = ? AND t.payee IS ? AND t.amount = ?) AS exact
+     FROM schedules s
      JOIN v_transactions t ON t.schedule = s.id
-     WHERE s.rule IN (${finalRules.map(() => '?').join(',')}) AND t.date >= ?`,
-    [...finalRules.map(rule => rule.id), toDateRepr(payment.date)],
+     WHERE s.rule IN (${matches.map(() => '?').join(',')}) AND t.date >= ?`,
+    [
+      date,
+      payment.account,
+      payment.payee ?? null,
+      payment.amount,
+      ...matches.map(rule => rule.id),
+      date,
+    ],
   );
-  return matches.filter(rule => !paid.some(row => row.rule === rule.id));
+  const remaining = matches.filter(
+    rule =>
+      !finalRules.includes(rule) || !paid.some(row => row.rule === rule.id),
+  );
+  // If every candidate already has this occurrence, let reconciliation
+  // match those rows without applying either purchase's rule to the import.
+  if (
+    remaining.length > 1 &&
+    remaining.every(rule => paid.some(row => row.rule === rule.id && row.exact))
+  ) {
+    return [];
+  }
+  return remaining;
 }
 
 // Runner
@@ -540,26 +564,24 @@ export async function runRules(
               ),
           );
           if (exactSchedules.includes(rules[i])) {
-            if (!exactMatches) {
-              exactMatches = await getExactScheduleMatches(
-                exactSchedules,
-                finalTrans,
-              );
-              if (exactMatches.length > 1) {
-                onAmbiguousScheduleMatch?.();
-              }
-            }
+            exactMatches ??= await getExactScheduleMatches(
+              exactSchedules,
+              finalTrans,
+            );
             if (exactMatches.length !== 1 || exactMatches[0] !== rules[i]) {
               continue;
             }
           }
         }
         await ensureBalanceFor(rules[i]);
-        finalTrans = Object.assign(
-          {},
-          finalTrans,
-          rules[i].execActions(finalTrans),
-        );
+        const changes = rules[i].execActions(finalTrans);
+        if (
+          exactMatches &&
+          exactScheduleFields.some(field => field in changes)
+        ) {
+          exactMatches = undefined;
+        }
+        finalTrans = Object.assign({}, finalTrans, changes);
       }
       await resolvePayeeNameForRules(finalTrans, isPreview);
       lastCategoryIdForGroup = await refreshCategoryGroupIfChanged(
@@ -574,6 +596,9 @@ export async function runRules(
     }
   }
 
+  if (exactMatches && exactMatches.length > 1) {
+    onAmbiguousScheduleMatch?.();
+  }
   const result = await finalizeTransactionForRules(finalTrans, { isPreview });
   for (const field of missingNullableFields) {
     if (result[field] === null) {

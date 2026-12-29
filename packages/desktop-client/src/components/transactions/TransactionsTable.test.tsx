@@ -1613,34 +1613,47 @@ describe('Transactions', () => {
       },
     );
 
-    test('waits for the newly created payee id', async () => {
-      const pushModal = vi.spyOn(modalsSlice, 'pushModal');
-      let finishCreation!: (id: string) => void;
-      const newPayee = new Promise<string>(resolve => {
-        finishCreation = resolve;
-      });
-      const onCreatePayee = vi.fn(() => newPayee);
-      const { container, updateProps } = renderTransactions({
-        onCreatePayee,
-        onApplyRules: async transaction => transaction,
-      });
-      updateProps({ isAdding: true });
-      const input = await editNewField(container, 'debit');
-      await userEvent.clear(input);
-      await userEvent.type(input, '45[Tab]');
-      const payee = await editNewField(container, 'payee');
-      await userEvent.type(payee, 'New shop');
-      await userEvent.click(screen.getByTestId('create-payee-button'));
-      expect(onCreatePayee).toHaveBeenCalledWith('New shop');
-      await userEvent.click(screen.getByTestId('installments-button'));
-      expect(pushModal).not.toHaveBeenCalled();
-      await act(async () => finishCreation('new-shop-id'));
-      expect(pushModal).toHaveBeenCalledTimes(1);
-      expect(pushModal.mock.calls[0][0].modal).toMatchObject({
-        name: 'installments',
-        options: { transaction: { payee: 'new-shop-id', amount: -4500 } },
-      });
-    });
+    test.each([false, true])(
+      'waits for the newly created payee id (edit amount while waiting: %s)',
+      async editAmount => {
+        const pushModal = vi.spyOn(modalsSlice, 'pushModal');
+        let finishCreation!: (id: string) => void;
+        const newPayee = new Promise<string>(resolve => {
+          finishCreation = resolve;
+        });
+        const onCreatePayee = vi.fn(() => newPayee);
+        const { container, updateProps } = renderTransactions({
+          onCreatePayee,
+          onApplyRules: async transaction => transaction,
+        });
+        updateProps({ isAdding: true });
+        const input = await editNewField(container, 'debit');
+        await userEvent.clear(input);
+        await userEvent.type(input, '45[Tab]');
+        const payee = await editNewField(container, 'payee');
+        await userEvent.type(payee, 'New shop');
+        await userEvent.click(screen.getByTestId('create-payee-button'));
+        expect(onCreatePayee).toHaveBeenCalledWith('New shop');
+        if (editAmount) {
+          const amount = await editNewField(container, 'debit');
+          await userEvent.clear(amount);
+          await userEvent.type(amount, '88[Tab]');
+        }
+        await userEvent.click(screen.getByTestId('installments-button'));
+        expect(pushModal).not.toHaveBeenCalled();
+        await act(async () => finishCreation('new-shop-id'));
+        expect(pushModal).toHaveBeenCalledTimes(1);
+        expect(pushModal.mock.calls[0][0].modal).toMatchObject({
+          name: 'installments',
+          options: {
+            transaction: {
+              payee: 'new-shop-id',
+              amount: editAmount ? -8800 : -4500,
+            },
+          },
+        });
+      },
+    );
 
     test.each(['cancel', 'add'])(
       'ignores pending payee and installment callbacks after %s replaces the draft',

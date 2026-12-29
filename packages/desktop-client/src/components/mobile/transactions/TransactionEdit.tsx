@@ -641,6 +641,7 @@ ChildTransactionEdit.displayName = 'ChildTransactionEdit';
 type TransactionEditInnerProps = {
   isAdding: boolean;
   isApplyingRules: boolean;
+  amountInputKey: number;
   accounts: AccountEntity[];
   categories: CategoryEntity[];
   payees: PayeeEntity[];
@@ -666,6 +667,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
   function TransactionEditInner({
     isAdding,
     isApplyingRules,
+    amountInputKey,
     accounts,
     categories,
     payees,
@@ -1298,13 +1300,14 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           >
             <FieldLabel title={t('Amount')} flush style={{ marginBottom: 0 }} />
             <CalculatorAmountInput
+              key={amountInputKey}
               value={transaction.amount}
               negate
               disabled={
                 !!editingField &&
                 editingField !== getFieldName(transaction.id, 'amount')
               }
-              autoFocus={isAdding}
+              autoFocus={isAdding && amountInputKey === 0}
               autoFocusIndirect
               onFocus={() => {
                 onRequestActiveEdit(getFieldName(transaction.id, 'amount'));
@@ -1667,6 +1670,7 @@ function TransactionEditUnconnected({
   const navigate = useNavigate();
   const [transactions, setTransactions] = useState<TransactionEntity[]>([]);
   const [pendingRules, setPendingRules] = useState(0);
+  const [amountInputKey, setAmountInputKey] = useState(0);
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
   >([]);
@@ -1827,6 +1831,21 @@ function TransactionEditUnconnected({
           afterRules = await send('rules-run', {
             transaction: transactionForRules,
           });
+        } catch {
+          // The calculator keeps its own expression. Restore the saved amount
+          // before enabling Installments if this edit never reached the draft.
+          if (updatedField === 'amount' && !newTransaction.is_child) {
+            setAmountInputKey(key => key + 1);
+          }
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t('Failed to apply rules to the transaction.'),
+              },
+            }),
+          );
+          return;
         } finally {
           setPendingRules(pending => pending - 1);
         }
@@ -1957,7 +1976,7 @@ function TransactionEditUnconnected({
         }
       }
     },
-    [dateFormat, isLocationGranted],
+    [dateFormat, dispatch, isLocationGranted, t],
   );
 
   const onSave = useCallback(
@@ -2182,6 +2201,7 @@ function TransactionEditUnconnected({
         transactions={transactions}
         isAdding={isAdding.current}
         isApplyingRules={pendingRules > 0}
+        amountInputKey={amountInputKey}
         categories={categories}
         accounts={accounts}
         payees={payees}
