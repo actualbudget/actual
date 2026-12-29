@@ -5,6 +5,7 @@ import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { runHandler, runMutator } from '#server/mutators';
+import { batchUpdateTransactions } from '#server/transactions';
 import {
   getRules,
   insertRule,
@@ -15,6 +16,7 @@ import { clearUndo, redo, undo } from '#server/undo';
 import type { InstallmentOptions } from '#shared/installments';
 import * as months from '#shared/months';
 import { q } from '#shared/query';
+import { makeChild, splitTransaction } from '#shared/transactions';
 import type {
   RuleConditionEntity,
   ScheduleEntity,
@@ -305,16 +307,32 @@ describe('schedule/create-installments', () => {
     },
   );
 
-  it.each([2, 3])(
-    'reconciles both posted installments of %i-payment plans without adding expenses',
-    async count => {
-      for (const notes of ['Headphones', 'Speakers']) {
+  it.each([
+    { counts: [2, 2], split: false },
+    { counts: [3, 3], split: false },
+    { counts: [2, 3], split: false },
+    { counts: [3, 3], split: true },
+    { counts: [3, 2], split: true },
+  ])(
+    'reconciles posted installments without adding expenses (counts $counts, split $split)',
+    async ({ counts, split }) => {
+      for (const [index, notes] of ['Headphones', 'Speakers'].entries()) {
+        const count = counts[index];
         await create({ id: notes, notes, amount: -3000 * count }, { count });
       }
       vi.mocked(months.currentDay).mockReturnValue('2024-02-29');
       await advanceSchedulesService(true);
       const before = await transactions();
       expect(before).toHaveLength(4);
+      if (split) {
+        for (const payment of before.filter(t => t.schedule)) {
+          const { diff } = splitTransaction(before, payment.id, parent => [
+            makeChild(parent, { amount: -1000 }),
+            makeChild(parent, { amount: -2000 }),
+          ]);
+          await batchUpdateTransactions(diff);
+        }
+      }
       const payments = ['bank-1', 'bank-2'].map(imported_id => ({
         date: '2024-02-29',
         amount: -3000,
@@ -324,10 +342,19 @@ describe('schedule/create-installments', () => {
       await reconcileTransactions('card', payments);
       await advanceSchedulesService(true);
 
-      const after = await transactions();
+      const { data: after }: { data: TransactionEntity[] } = await aqlQuery(
+        q('transactions').options({ splits: 'grouped' }).select('*'),
+      );
       expect(after).toHaveLength(4);
       for (const { id, schedule, notes } of before) {
         expect(after.find(t => t.id === id)).toMatchObject({ schedule, notes });
+      }
+      if (split) {
+        for (const row of after.filter(t => t.schedule)) {
+          expect(
+            row.subtransactions?.map(t => t.amount).sort((a, b) => a - b),
+          ).toEqual([-2000, -1000]);
+        }
       }
       expect(
         after
@@ -338,30 +365,50 @@ describe('schedule/create-installments', () => {
     },
   );
 
-  it('rechecks schedule matches when an intervening rule changes the payment', async () => {
-    const conditions = (amount: number): RuleConditionEntity[] => [
+  async function setupAmountChange(stage: 'post' | null) {
+    const conditions = (
+      amount: number,
+      recurring = false,
+    ): RuleConditionEntity[] => [
       { op: 'is', field: 'account', value: 'card' },
       { op: 'is', field: 'payee', value: 'store' },
-      { op: 'is', field: 'date', value: purchase.date },
+      {
+        op: 'is',
+        field: 'date',
+        value: recurring
+          ? {
+              frequency: 'monthly',
+              start: purchase.date,
+              patterns: [{ type: 'day', value: 31 }],
+              endMode: 'after_n_occurrences',
+              endOccurrences: 2,
+            }
+          : purchase.date,
+      },
       { op: 'is', field: 'amount', value: amount },
     ];
-    // Four "is" conditions give these rules the same rank, ordered by ID.
-    for (const id of ['a', 'b', 'd']) {
+    // Four "is" conditions give rules in the same stage equal rank, ordered by ID.
+    const amounts = { a: -3000, b: -3000, d: -4000 };
+    const plans = stage === 'post' ? { ...amounts, e: -4000 } : amounts;
+    for (const [id, amount] of Object.entries(plans)) {
       await insertSchedule({
         schedule: { id, posts_transaction: true },
         ruleId: id,
-        conditions: conditions(id === 'd' ? -4000 : -3000),
+        conditions: conditions(amount, stage === 'post'),
         nextDate: purchase.date,
       });
     }
     await insertRule({
       id: 'c',
-      stage: null,
+      stage,
       conditionsOp: 'and',
       conditions: conditions(-3000),
       actions: [{ op: 'set', field: 'amount', value: -4000 }],
     });
+  }
 
+  it('rechecks schedule matches when an intervening rule changes the payment', async () => {
+    await setupAmountChange(null);
     const ambiguous = vi.fn();
     const result = await runRules({ ...purchase, amount: -3000 }, null, {
       onAmbiguousScheduleMatch: ambiguous,
@@ -369,6 +416,44 @@ describe('schedule/create-installments', () => {
     expect(result).toMatchObject({ amount: -4000, schedule: 'd' });
     expect(ambiguous).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'keeps an import separate after a post-stage amount change (initial matches: %s)',
+    async initialMatches => {
+      await setupAmountChange('post');
+      if (!initialMatches) {
+        for (const id of ['a', 'b']) {
+          await runHandler(app.handlers['schedule/delete'], { id });
+        }
+      }
+      await db.insertTransaction({ ...purchase, amount: -4000, schedule: 'd' });
+      const [posted] = await transactions();
+      const payment = {
+        date: purchase.date,
+        amount: -3000,
+        payee: purchase.payee,
+        imported_id: 'bank',
+        notes: 'Bank payment',
+      };
+      const ambiguous = vi.fn();
+      const result = await runRules(
+        { ...purchase, ...payment, id: 'bank' },
+        null,
+        { onAmbiguousScheduleMatch: ambiguous },
+      );
+      expect(result.amount).toBe(-4000);
+      expect(result.schedule).toBeFalsy();
+      expect.soft(ambiguous).toHaveBeenCalledOnce();
+
+      await reconcileTransactions('card', [payment]);
+      const rows = await transactions();
+      expect(rows).toHaveLength(2);
+      expect(rows).toContainEqual(posted);
+      const imported = rows.find(t => t.imported_id === 'bank');
+      expect(imported).toMatchObject({ ...payment, amount: -4000 });
+      expect(imported?.schedule).toBeFalsy();
+    },
+  );
 
   it('links a deferred import by ID when the competing schedule is removed', async () => {
     for (const notes of ['Headphones', 'Speakers']) {

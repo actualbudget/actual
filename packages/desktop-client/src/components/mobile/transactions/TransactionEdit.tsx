@@ -642,6 +642,7 @@ type TransactionEditInnerProps = {
   isAdding: boolean;
   isApplyingRules: boolean;
   amountInputKey: number;
+  onAmountFocus: () => void;
   accounts: AccountEntity[];
   categories: CategoryEntity[];
   payees: PayeeEntity[];
@@ -668,6 +669,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
     isAdding,
     isApplyingRules,
     amountInputKey,
+    onAmountFocus,
     accounts,
     categories,
     payees,
@@ -1310,6 +1312,7 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
               autoFocus={isAdding && amountInputKey === 0}
               autoFocusIndirect
               onFocus={() => {
+                onAmountFocus();
                 onRequestActiveEdit(getFieldName(transaction.id, 'amount'));
               }}
               onBlur={() => onClearActiveEdit()}
@@ -1671,6 +1674,7 @@ function TransactionEditUnconnected({
   const [transactions, setTransactions] = useState<TransactionEntity[]>([]);
   const [pendingRules, setPendingRules] = useState(0);
   const [amountInputKey, setAmountInputKey] = useState(0);
+  const amountEditVersion = useRef(0);
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
   >([]);
@@ -1826,15 +1830,24 @@ function TransactionEditUnconnected({
         // The installment preview takes a snapshot of the draft. Wait for
         // overlapping field edits to settle before allowing it to open.
         setPendingRules(pending => pending + 1);
+        const isTotalAmount =
+          updatedField === 'amount' && !newTransaction.is_child;
+        const version = isTotalAmount ? ++amountEditVersion.current : null;
         let afterRules;
         try {
           afterRules = await send('rules-run', {
             transaction: transactionForRules,
           });
+          if (isTotalAmount && version !== amountEditVersion.current) {
+            return;
+          }
         } catch {
+          if (isTotalAmount && version !== amountEditVersion.current) {
+            return;
+          }
           // The calculator keeps its own expression. Restore the saved amount
           // before enabling Installments if this edit never reached the draft.
-          if (updatedField === 'amount' && !newTransaction.is_child) {
+          if (isTotalAmount) {
             setAmountInputKey(key => key + 1);
           }
           dispatch(
@@ -2202,6 +2215,10 @@ function TransactionEditUnconnected({
         isAdding={isAdding.current}
         isApplyingRules={pendingRules > 0}
         amountInputKey={amountInputKey}
+        onAmountFocus={() => {
+          // Invalidate pending results before the calculator commits on blur.
+          amountEditVersion.current++;
+        }}
         categories={categories}
         accounts={accounts}
         payees={payees}

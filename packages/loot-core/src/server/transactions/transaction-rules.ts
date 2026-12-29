@@ -350,6 +350,16 @@ export function getExactScheduleRules(ids: Iterable<string>): Rule[] {
   return result;
 }
 
+// A split keeps its total on the parent and moves its payee to the children.
+export function matchesPaymentPayee(
+  row: Pick<TransactionEntity, 'payee' | 'subtransactions'>,
+  payee: TransactionEntity['payee'],
+) {
+  return row.subtransactions?.length
+    ? row.subtransactions.every(child => child.payee === payee)
+    : row.payee === payee;
+}
+
 // A paid schedule can stay on its final date without being marked completed.
 // Earlier occurrences still need manual disambiguation even if one purchase
 // was posted in advance.
@@ -374,35 +384,44 @@ export async function getExactScheduleMatches(
   }
 
   // Like getHasTransactionsQuery, the final occurrence has no upper bound.
-  const date = toDateRepr(payment.date);
-  const paid = await db.all<{ rule: string; exact: number }>(
-    `SELECT DISTINCT s.rule,
-       (t.date = ? AND t.account = ? AND t.payee IS ? AND t.amount = ?) AS exact
-     FROM schedules s
-     JOIN v_transactions t ON t.schedule = s.id
-     WHERE s.rule IN (${matches.map(() => '?').join(',')}) AND t.date >= ?`,
-    [
-      date,
-      payment.account,
-      payment.payee ?? null,
-      payment.amount,
-      ...matches.map(rule => rule.id),
-      date,
-    ],
+  const { data: paid } = await aqlQuery(
+    q('transactions')
+      .options({ splits: 'grouped' })
+      .filter({
+        'schedule.rule': { $oneof: matches.map(rule => rule.id) },
+        date: { $gte: payment.date },
+        parent_id: null,
+      })
+      .select([
+        'id',
+        { rule: 'schedule.rule' },
+        'account',
+        'date',
+        'amount',
+        'payee',
+      ]),
   );
-  const remaining = matches.filter(
-    rule =>
-      !finalRules.includes(rule) || !paid.some(row => row.rule === rule.id),
-  );
-  // If every candidate already has this occurrence, let reconciliation
-  // match those rows without applying either purchase's rule to the import.
+  // Check the entire group before removing paid final occurrences. A final
+  // and a recurring payment may both be present in the same bank statement.
   if (
-    remaining.length > 1 &&
-    remaining.every(rule => paid.some(row => row.rule === rule.id && row.exact))
+    matches.length > 1 &&
+    matches.every(rule =>
+      paid.some(
+        row =>
+          row.rule === rule.id &&
+          row.date === payment.date &&
+          row.account === payment.account &&
+          row.amount === payment.amount &&
+          matchesPaymentPayee(row, payment.payee ?? null),
+      ),
+    )
   ) {
     return [];
   }
-  return remaining;
+  return matches.filter(
+    rule =>
+      !finalRules.includes(rule) || !paid.some(row => row.rule === rule.id),
+  );
 }
 
 // Runner
@@ -495,6 +514,13 @@ export async function runRules(
   const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
   let exactSchedules: Rule[] | undefined;
   let exactMatches: Rule[] | undefined;
+  let paymentChanged = false;
+
+  function getActiveExactSchedules() {
+    return getExactScheduleRules(
+      [...scheduleRuleIds].filter(id => !completedScheduleRuleIds.has(id)),
+    );
+  }
 
   const formulaStrings = rules.flatMap(rule =>
     collectFormulasFromActions(rule.actions),
@@ -555,14 +581,7 @@ export async function runRules(
       // multiple schedules match. Leave the payment for manual linking.
       if (rules[i].evalConditions(finalTrans)) {
         if (scheduleRuleIds.has(rules[i].id)) {
-          exactSchedules ??= getExactScheduleRules(
-            rules
-              .map(rule => rule.id)
-              .filter(
-                id =>
-                  scheduleRuleIds.has(id) && !completedScheduleRuleIds.has(id),
-              ),
-          );
+          exactSchedules ??= getActiveExactSchedules();
           if (exactSchedules.includes(rules[i])) {
             exactMatches ??= await getExactScheduleMatches(
               exactSchedules,
@@ -575,11 +594,9 @@ export async function runRules(
         }
         await ensureBalanceFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
-        if (
-          exactMatches &&
-          exactScheduleFields.some(field => field in changes)
-        ) {
+        if (exactScheduleFields.some(field => field in changes)) {
           exactMatches = undefined;
+          paymentChanged = true;
         }
         finalTrans = Object.assign({}, finalTrans, changes);
       }
@@ -596,8 +613,22 @@ export async function runRules(
     }
   }
 
-  if (exactMatches && exactMatches.length > 1) {
-    onAmbiguousScheduleMatch?.();
+  if (
+    onAmbiguousScheduleMatch &&
+    !finalTrans.schedule &&
+    scheduleRuleIds.size > 1
+  ) {
+    // A post-stage action can change the payment after the last schedule
+    // rule, even if the original payment did not match any schedule.
+    if (!exactMatches && paymentChanged) {
+      exactMatches = await getExactScheduleMatches(
+        exactSchedules ?? getActiveExactSchedules(),
+        finalTrans,
+      );
+    }
+    if (exactMatches && exactMatches.length > 1) {
+      onAmbiguousScheduleMatch();
+    }
   }
   const result = await finalizeTransactionForRules(finalTrans, { isPreview });
   for (const field of missingNullableFields) {

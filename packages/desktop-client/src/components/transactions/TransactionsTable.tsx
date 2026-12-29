@@ -2563,12 +2563,16 @@ function NewTransaction({
     accounts,
     payees,
   );
-  const creatingPayee = useRef<ReturnType<
-    PayeeCellProps['onCreatePayee']
-  > | null>(null);
+  const pendingPayees = useRef(
+    new Map<
+      TransactionEntity['id'],
+      ReturnType<PayeeCellProps['onCreatePayee']>
+    >(),
+  );
   useLayoutEffect(() => {
+    const requests = pendingPayees.current;
     return () => {
-      creatingPayee.current = null;
+      requests.clear();
     };
   }, []);
 
@@ -2585,17 +2589,17 @@ function NewTransaction({
 
   // The payee cell replaces a temporary "new:" value with the created id
   // before running rules. Let that save start before opening installments.
-  function createPayee(name: string) {
+  function createPayee(transactionId: TransactionEntity['id'], name: string) {
     const request = onCreatePayee(name)
       .catch(() => null)
       .then(id => {
-        if (creatingPayee.current !== request) {
+        if (pendingPayees.current.get(transactionId) !== request) {
           return undefined;
         }
-        creatingPayee.current = null;
+        pendingPayees.current.delete(transactionId);
         return id;
       });
-    creatingPayee.current = request;
+    pendingPayees.current.set(transactionId, request);
     return request;
   }
 
@@ -2647,7 +2651,7 @@ function NewTransaction({
           onToggleSplit={onToggleSplit}
           onDelete={onDelete}
           onManagePayees={onManagePayees}
-          onCreatePayee={createPayee}
+          onCreatePayee={name => createPayee(transaction.id, name)}
           onAmountInput={
             index === 0
               ? amount => setAmountPreview({ source: transaction, amount })
@@ -2684,10 +2688,8 @@ function NewTransaction({
           <Button
             style={{ marginRight: 10, padding: '4px 10px' }}
             onPress={async () => {
-              if (
-                creatingPayee.current &&
-                (await creatingPayee.current) == null
-              ) {
+              const request = pendingPayees.current.get(draft.id);
+              if (request && (await request) == null) {
                 return;
               }
               onInstallments();

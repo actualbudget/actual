@@ -1332,6 +1332,45 @@ describe('Transactions', () => {
     expect(getTransactions()[2].amount).toBe(-1000);
   });
 
+  test('keeps both payees when split rows create them concurrently', async () => {
+    const finishCreation: Array<(id: string) => void> = [];
+    const { container, getTransactions, updateProps } = renderTransactions({
+      onCreatePayee: () =>
+        new Promise(resolve => {
+          finishCreation.push(resolve);
+        }),
+    });
+    updateProps({ isAdding: true });
+    const total = await editNewField(container, 'debit');
+    await userEvent.clear(total);
+    await userEvent.type(total, '55');
+    await editNewField(container, 'category');
+    await userEvent.click(screen.getByTestId('split-transaction-button'));
+
+    for (const row of [1, 2]) {
+      const payee = await editNewField(container, 'payee', row);
+      await userEvent.type(payee, `New shop ${row}`);
+      await userEvent.click(screen.getByTestId('create-payee-button'));
+    }
+    expect(finishCreation).toHaveLength(2);
+    await act(async () => {
+      finishCreation[0]('first-shop');
+      finishCreation[1]('second-shop');
+    });
+
+    for (const row of [1, 2]) {
+      const amount = await editNewField(container, 'debit', row);
+      await userEvent.clear(amount);
+      await userEvent.type(amount, row === 1 ? '45' : '10');
+    }
+    await userEvent.tab();
+    await userEvent.click(screen.getByTestId('add-button'));
+    expect(getTransactions().slice(1, 3)).toMatchObject([
+      { payee: 'first-shop', amount: -4500 },
+      { payee: 'second-shop', amount: -1000 },
+    ]);
+  });
+
   test('selecting split with the keyboard keeps focus on the parent payment field', async () => {
     const { container, updateProps } = renderTransactions();
     updateProps({ isAdding: true });

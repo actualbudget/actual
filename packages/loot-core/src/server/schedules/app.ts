@@ -20,6 +20,7 @@ import {
   getExactScheduleRules,
   getRules,
   insertRule,
+  matchesPaymentPayee,
   ruleModel,
   updateRule,
 } from '#server/transactions/transaction-rules';
@@ -696,13 +697,7 @@ async function hasAmbiguousPayment(schedule: ScheduleEntity, rules: Rule[]) {
       })
       .select(['id', 'payee']),
   );
-  // Splitting a payment leaves its total on the parent and moves its
-  // payee to the children. A single matching line isn't a whole payment.
-  return data.some(({ payee, subtransactions }) =>
-    subtransactions.length
-      ? subtransactions.every(child => child.payee === payment.payee)
-      : payee === payment.payee,
-  );
+  return data.some(row => matchesPaymentPayee(row, payment.payee));
 }
 
 // TODO: make this sequential
