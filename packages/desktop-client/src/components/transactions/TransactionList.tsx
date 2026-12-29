@@ -76,8 +76,15 @@ async function saveDiffAndApply(
   diff: Diff<TransactionEntity>,
   onChange: TransactionListProps['onChange'],
   learnCategories: boolean,
+  onRefetch: () => void,
 ) {
   const { updated } = await saveDiff(diff, learnCategories);
+  // A split on the other side of a transfer got or lost its warning. It is not
+  // the row being edited, so reload to show it.
+  if (updated.some(t => t.id !== id && 'error' in t)) {
+    onRefetch();
+    return;
+  }
   onChange(id, current =>
     updated.length > 0
       ? applyTransactionDiff(current, { added: [], deleted: [], updated })
@@ -224,6 +231,7 @@ export function TransactionList({
               changes.diff,
               onChange,
               isLearnCategoriesEnabled,
+              onRefetch,
             );
           }
         }
@@ -256,10 +264,11 @@ export function TransactionList({
         changes.diff,
         onChange,
         isLearnCategoriesEnabled,
+        onRefetch,
       );
       return changes.diff.added[0].id;
     },
-    [isLearnCategoriesEnabled, onChange],
+    [isLearnCategoriesEnabled, onChange, onRefetch],
   );
 
   const onSplit = useCallback(
@@ -276,10 +285,11 @@ export function TransactionList({
         changes.diff,
         onChange,
         isLearnCategoriesEnabled,
+        onRefetch,
       );
       return changes.diff.added[0].id;
     },
-    [isLearnCategoriesEnabled, onChange],
+    [isLearnCategoriesEnabled, onChange, onRefetch],
   );
 
   const onApplyRules = useCallback(

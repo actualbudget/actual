@@ -258,7 +258,12 @@ describe('Transfer', () => {
     const first = (await db.getTransaction('first')).transfer_id;
     const second = (await db.getTransaction('second')).transfer_id;
 
-    await batchUpdateTransactions({ updated: [{ id: second, amount: 5000 }] });
+    const result = await batchUpdateTransactions({
+      updated: [{ id: second, amount: 5000 }],
+    });
+    expect(result.updated).toContainEqual(
+      expect.objectContaining({ id: 'parent' }),
+    );
     expect((await db.getTransaction('parent')).error).toEqual({
       type: 'SplitTransactionError',
       version: 1,

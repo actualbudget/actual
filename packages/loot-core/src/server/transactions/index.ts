@@ -35,15 +35,25 @@ async function getTransactionsByIds(
   );
 }
 
+// The ids are bound, not written into the SQL: a transfer id is caller input
+function getTransactionsByBoundIds(ids: string[]): Promise<TransactionEntity[]> {
+  return db.selectWithSchema(
+    'transactions',
+    'SELECT * FROM v_transactions_internal WHERE id IN (SELECT value FROM json_each(?))',
+    [JSON.stringify(ids)],
+  );
+}
+
 // A transfer copies its amount to the other side. When that side is part of a
 // split, the split has to be checked again. This must run after the transfer
 // changes are applied, because reads inside a batch still see the old amounts.
 async function recalculateTransferredSplits(transactions: TransactionEntity[]) {
-  const counterparts = await getTransactionsByIds(
+  const counterparts = await getTransactionsByBoundIds(
     transactions.map(t => t.transfer_id).filter(Boolean),
   );
   const parentIds = counterparts.filter(t => t.is_child).map(t => t.parent_id);
-  const parents = await getTransactionsByIds([...new Set(parentIds)]);
+  const parents = await getTransactionsByBoundIds([...new Set(parentIds)]);
+  const changed: Pick<TransactionEntity, 'id' | 'error'>[] = [];
 
   await batchMessages(async () => {
     for (const parent of parents) {
@@ -56,9 +66,12 @@ async function recalculateTransferredSplits(transactions: TransactionEntity[]) {
 
       if (JSON.stringify(error) !== JSON.stringify(parent.error ?? null)) {
         await db.updateTransaction({ id: parent.id, error });
+        changed.push({ id: parent.id, error });
       }
     }
   });
+
+  return changed;
 }
 
 export async function batchUpdateTransactions({
@@ -181,6 +194,7 @@ export async function batchUpdateTransactions({
   const resultAdded = allAdded;
   const resultUpdated = allUpdated;
   let transfersUpdated: Awaited<ReturnType<typeof transfer.onUpdate>>[];
+  let splitsUpdated: Pick<TransactionEntity, 'id' | 'error'>[] = [];
 
   if (runTransfers) {
     await batchMessages(async () => {
@@ -194,7 +208,7 @@ export async function batchUpdateTransactions({
       await Promise.all(allDeleted.map(t => transfer.onDelete(t)));
     });
 
-    await recalculateTransferredSplits(allUpdated);
+    splitsUpdated = await recalculateTransferredSplits(allUpdated);
   }
 
   if (learnCategories) {
@@ -234,7 +248,9 @@ export async function batchUpdateTransactions({
 
   return {
     added: resultAdded,
-    updated: runTransfers ? transfersUpdated : resultUpdated,
+    updated: runTransfers
+      ? [...(transfersUpdated ?? []), ...splitsUpdated]
+      : resultUpdated,
     deleted: allDeleted,
     errors: ((added || []) as Partial<TransactionEntity>[])
       .concat(updated || [])
