@@ -701,9 +701,11 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
     common = [],
     nearby = [],
     backspaces = 0,
+    makeTransfer = false,
   }: {
     typed: string;
     backspaces?: number;
+    makeTransfer?: boolean;
     key: '{Tab}' | '{Enter}';
     payees: PayeeEntity[];
     accounts?: AccountEntity[];
@@ -732,6 +734,10 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
       </TestProviders>,
     );
 
+    await userEvent.click(screen.getByLabelText('Payee'));
+    if (makeTransfer) {
+      await userEvent.click(screen.getByText('Make transfer'));
+    }
     const input = screen.getByLabelText('Payee');
     await userEvent.click(input);
     await userEvent.type(input, typed);
@@ -792,6 +798,30 @@ describe('PayeeAutocomplete keyboard selection regressions', () => {
           nearby: [makeNearbyPayee('Test Cafe', 10)],
         }),
       ).toBe(expected);
+    },
+  );
+
+  test.each(['{Tab}', '{Enter}'] as const)(
+    '%s takes a transfer, not a nearby payee, when making a transfer',
+    async key => {
+      const account = generateAccount('acct', false, false);
+      expect(
+        await typeAndCommit({
+          typed: 'Tes',
+          key,
+          makeTransfer: true,
+          payees: [
+            {
+              id: 'bank-transfer-id',
+              name: 'Test Bank',
+              favorite: false,
+              transfer_acct: account.id,
+            },
+          ],
+          accounts: [account],
+          nearby: [makeNearbyPayee('Test Cafe', 10)],
+        }),
+      ).toBe('bank-transfer-id');
     },
   );
 

@@ -469,7 +469,10 @@ export function PayeeAutocomplete({
   const payeeSuggestions: PayeeAutocompleteItem[] = useMemo(() => {
     const suggestions = getPayeeSuggestions(commonPayees, payees);
 
-    let filteredSuggestions: PayeeAutocompleteItem[] = [...suggestions];
+    let filteredSuggestions: PayeeAutocompleteItem[] = [
+      ...nearbyPayeesWithType,
+      ...suggestions,
+    ];
 
     if (!showInactivePayees) {
       filteredSuggestions = filterActivePayees(filteredSuggestions, accounts);
@@ -478,8 +481,6 @@ export function PayeeAutocomplete({
     if (focusTransferPayees) {
       filteredSuggestions = filterTransferPayees(filteredSuggestions);
     }
-
-    filteredSuggestions = [...nearbyPayeesWithType, ...filteredSuggestions];
 
     if (!hasPayeeInput) {
       return filteredSuggestions;
