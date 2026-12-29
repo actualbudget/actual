@@ -23,6 +23,7 @@ import type { CleanupConfig } from '#components/budget/goals/cleanupModel';
 import {
   isBlockingAutomationError,
   validateAutomation,
+  validateEarlySpending,
   validatePercentageAllocation,
   validateSchedulePriorities,
 } from '#components/budget/goals/validateAutomation';
@@ -256,6 +257,7 @@ export function useBudgetAutomationsEditor({
   const conflicts = [
     validatePercentageAllocation(templates),
     validateSchedulePriorities(templates),
+    validateEarlySpending(templates, today),
   ].filter(conflict => conflict !== null);
 
   const categoryNameMap: Record<string, string> = {};
