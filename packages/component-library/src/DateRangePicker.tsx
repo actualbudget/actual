@@ -98,6 +98,9 @@ export function DateRangePicker({
   // caller keeps the preset's semantics (e.g. a live range) over a plain
   // static range. Cleared by any manual edit.
   const [draftPreset, setDraftPreset] = useState<DateRangePreset | null>(null);
+  // Opening can reshape a day-shaped value into months, so the draft may differ
+  // from the value before the user has touched it.
+  const editedRef = useRef(false);
   const isDay = allowsDay && valueIsDay(draftStart);
   // Guards against committing twice when the trigger button and the popover's
   // close event both fire.
@@ -126,6 +129,7 @@ export function DateRangePicker({
       setDraftEnd(getMonth(end));
     }
     setDraftPreset(null);
+    editedRef.current = false;
     skipCommitRef.current = false;
     setIsOpen(true);
   }
@@ -145,6 +149,7 @@ export function DateRangePicker({
         : getMonth(draftEnd),
     );
     setDraftPreset(null);
+    editedRef.current = true;
   }
 
   function closeAndCommit() {
@@ -155,7 +160,10 @@ export function DateRangePicker({
     skipCommitRef.current = true;
     if (draftPreset) {
       draftPreset.onSelect();
-    } else if (draftStart !== start || draftEnd !== end) {
+    } else if (
+      editedRef.current &&
+      (draftStart !== start || draftEnd !== end)
+    ) {
       onChangeDates(draftStart, draftEnd);
     }
   }
@@ -170,6 +178,7 @@ export function DateRangePicker({
     setDraftStart(nextStart);
     setDraftEnd(nextEnd);
     setDraftPreset(null);
+    editedRef.current = true;
   }
 
   const shownStart = isOpen ? draftStart : start;
