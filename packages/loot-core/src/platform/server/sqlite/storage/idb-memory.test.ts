@@ -10,6 +10,7 @@ import {
   runQuery,
   transaction,
 } from '#platform/server/sqlite';
+import { runMutator } from '#server/mutators';
 
 import * as absurdMigration from './absurd-migration';
 import {
@@ -55,6 +56,15 @@ beforeEach(async () => {
 async function rowBytes(path: string): Promise<Uint8Array | null> {
   const row = await getSqliteFileRow(path);
   return row && isByteContents(row.contents) ? row.contents : null;
+}
+
+// What a tab that starts now would find, whatever the open one has in memory
+async function openSavedDatabase(path: string) {
+  const bytes = await rowBytes(path);
+  if (bytes == null) {
+    throw new Error('nothing is saved at ' + path);
+  }
+  return openDatabase(bytes);
 }
 
 // Closes the path with its write failing, so the store keeps the snapshot
@@ -795,6 +805,58 @@ describe('IndexedDB in-memory store', () => {
     } finally {
       setSpy.mockRestore();
     }
+    closeDatabase(db);
+    await sleep(10);
+  });
+
+  it('has a change saved by the time the mutator that made it finishes', async () => {
+    // Longer than the test runs, so only the mutator can have saved it
+    setSqliteStore(
+      createMemoryIdbStore({ debounceMs: 60_000, maxDirtyMs: 60_000 }),
+    );
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await runMutator(async () => {
+      runQuery(db, "INSERT INTO t (v) VALUES ('kept')");
+    });
+
+    const saved = await openSavedDatabase(PATH);
+    expect(runQuery(saved, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'kept' },
+    ]);
+    closeDatabase(saved);
+    closeDatabase(db);
+  });
+
+  it('lets a mutator finish when its change cannot be saved, and reports that', async () => {
+    const db = await openDatabase(PATH);
+    execQuery(db, SCHEMA);
+    await getSqliteStore().flush();
+    const setSpy = vi
+      .spyOn(idb, 'set')
+      .mockRejectedValue(new Error('quota exceeded'));
+    try {
+      await expect(
+        runMutator(async () => {
+          runQuery(db, "INSERT INTO t (v) VALUES ('in memory')");
+          return 'done';
+        }),
+      ).resolves.toBe('done');
+      await vi.waitFor(() =>
+        expect(sendMock).toHaveBeenCalledWith('storage-write-failed', {
+          path: PATH,
+        }),
+      );
+    } finally {
+      setSpy.mockRestore();
+    }
+    // The tab carries on with it, and nothing half-written was saved
+    expect(runQuery(db, 'SELECT v FROM t', [], true)).toEqual([
+      { v: 'in memory' },
+    ]);
+    const saved = await openSavedDatabase(PATH);
+    expect(runQuery(saved, 'SELECT v FROM t', [], true)).toEqual([]);
+    closeDatabase(saved);
     closeDatabase(db);
     await sleep(10);
   });
