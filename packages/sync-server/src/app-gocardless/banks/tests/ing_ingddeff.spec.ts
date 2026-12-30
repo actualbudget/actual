@@ -263,7 +263,7 @@ describe('IngIngddeff', () => {
       swap(3, 6);
       swap(0, 7);
       const sortedTransactions = IngIngddeff.sortTransactions(
-        normalizeTransactions.filter(tx => tx != null),
+        normalizeTransactions.filter(tx => tx !== null),
       );
       expect(sortedTransactions).toEqual(originalOrder);
     });
@@ -283,7 +283,7 @@ describe('IngIngddeff', () => {
         IngIngddeff.normalizeTransaction(tx, true),
       );
       const sortedTransactions = IngIngddeff.sortTransactions(
-        normalizeTransactions.filter(tx => tx != null),
+        normalizeTransactions.filter(tx => tx !== null),
       );
 
       const startingBalance = IngIngddeff.calculateStartingBalance(

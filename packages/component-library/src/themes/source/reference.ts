@@ -33,7 +33,8 @@ function source(value: TokenValue) {
     return `\`--color-accent\`, readable on \`--color-${value.accentTextOn}\``;
   }
   if ('contrastOn' in value) {
-    const over = value.over == null ? '' : ` over \`--color-${value.over}\``;
+    const over =
+      value.over === undefined ? '' : ` over \`--color-${value.over}\``;
     return `Black or white on \`--color-${value.contrastOn}\`${over}`;
   }
   if ('statusOf' in value) {
@@ -58,13 +59,13 @@ function followed(name: string) {
   }
   const sources = themeNames.map(theme => source(definition[theme]));
   const first = sources[0];
-  if (first != null && sources.every(value => value === first)) {
+  if (first !== null && sources.every(value => value === first)) {
     return first;
   }
   const grouped = new Map<string, string[]>();
   themeNames.forEach((theme, index) => {
     const value = sources[index];
-    if (value != null) {
+    if (value !== null) {
       grouped.set(value, [...(grouped.get(value) ?? []), themeLabels[theme]]);
     }
   });
@@ -92,8 +93,12 @@ function table(header: string[], rows: string[][]) {
 
 export function buildThemeReference() {
   const names = Object.keys(definitions);
-  const described = names.filter(name => definitions[name].description != null);
-  const others = names.filter(name => definitions[name].description == null);
+  const described = names.filter(
+    name => definitions[name].description !== undefined,
+  );
+  const others = names.filter(
+    name => definitions[name].description === undefined,
+  );
   const values = (name: string) =>
     themeNames.map(theme => valueIn(name, theme));
 

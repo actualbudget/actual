@@ -145,7 +145,7 @@ const getButtonSizeOverrides = (
 
     return {
       padding: isBare ? `${paddingY}px` : `${paddingY}px ${paddingX}px`,
-      ...(minHeight != null ? { minHeight } : null),
+      ...(minHeight !== undefined ? { minHeight } : null),
       fontSize,
       // Medium matches today's default look, which inherits line-height;
       // only the other sizes force their scale line-height.
