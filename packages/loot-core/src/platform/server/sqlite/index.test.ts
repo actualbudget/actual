@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { patchFetchForSqlJS } from '#mocks/util';
 import * as connection from '#platform/server/connection';
 
+import * as nativeSqlite from './index.jsc';
 import * as storage from './storage';
 import { BudgetInUseError, StorageUnavailableError } from './storage/errors';
 import { putSqliteFileRow } from './storage/files-store';
@@ -689,5 +690,33 @@ describe('sqlite-wasm engine', () => {
     } finally {
       await initWasmEngine();
     }
+  });
+});
+
+describe('native sqlite', () => {
+  it("finalizes a database's statements when it closes", () => {
+    const calls: string[] = [];
+    let nextStatement = 10;
+    vi.stubGlobal('__actualNative', {
+      sqlite: {
+        prepare: () => nextStatement++,
+        finalize: (statement: number) => calls.push(`finalize ${statement}`),
+        close: (db: number) => calls.push(`close ${db}`),
+      },
+    });
+    const first = 1 as unknown as Database;
+    const second = 2 as unknown as Database;
+
+    nativeSqlite.prepare(first, 'SELECT 1');
+    nativeSqlite.finalizeStatement(nativeSqlite.prepare(first, 'SELECT 2'));
+    nativeSqlite.prepare(second, 'SELECT 3');
+    nativeSqlite.prepare(first, 'SELECT 4');
+    calls.length = 0;
+
+    nativeSqlite.closeDatabase(first);
+    expect(calls).toEqual(['finalize 10', 'finalize 13', 'close 1']);
+
+    nativeSqlite.closeDatabase(second);
+    expect(calls.slice(3)).toEqual(['finalize 12', 'close 2']);
   });
 });
