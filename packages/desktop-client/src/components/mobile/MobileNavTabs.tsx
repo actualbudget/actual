@@ -276,8 +276,11 @@ type NavTabProps = {
 
 function NavTab({ Icon: TabIcon, name, path, style, onClick }: NavTabProps) {
   return (
+    // iOS VoiceOver focuses the text inside a link rather than the link, which
+    // shrinks the target to the label. Hiding the text exposes the whole tab.
     <NavLink
       to={path}
+      aria-label={name}
       style={({ isActive }) => ({
         ...styles.noTapHighlight,
         alignItems: 'center',
@@ -293,7 +296,7 @@ function NavTab({ Icon: TabIcon, name, path, style, onClick }: NavTabProps) {
       onClick={onClick}
     >
       <TabIcon width={22} height={22} style={{ minHeight: '22px' }} />
-      {name}
+      <span aria-hidden="true">{name}</span>
     </NavLink>
   );
 }

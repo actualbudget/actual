@@ -1,6 +1,6 @@
 import { MemoryRouter } from 'react-router';
 
-import { act, render } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestAppStore, TestProviders } from '#mocks';
@@ -108,5 +108,25 @@ describe('MobileNavTabs', () => {
     });
 
     expect(store.getState().notifications.inset?.bottom).toBe(defaultBottom);
+  });
+
+  it.each([
+    'Budget',
+    'Transaction',
+    'Accounts',
+    'Reports',
+    'Schedules',
+    'Settings',
+  ])('exposes the %s tab as a link without separate text', name => {
+    render(
+      <TestProviders store={createTestAppStore()}>
+        <MemoryRouter initialEntries={['/budget']}>
+          <MobileNavTabs />
+        </MemoryRouter>
+      </TestProviders>,
+    );
+
+    const tab = screen.getByRole('link', { name });
+    expect(within(tab).getByText(name)).toHaveAttribute('aria-hidden', 'true');
   });
 });
