@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -14,15 +13,7 @@ import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { ImportProgress } from '#components/modals/manager/ImportProgress';
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch } from '#redux';
-
-function getErrorMessage(error: string): string {
-  switch (error) {
-    case 'not-ynab4':
-      return 'This file is not valid. Please select a compressed ynab4 zip file.';
-    default:
-      return 'An unknown error occurred while importing. Please report this as a new issue on GitHub.';
-  }
-}
+import { getImportError } from '#util/error';
 
 export function ImportYNAB4Modal() {
   const { t } = useTranslation();
@@ -36,14 +27,25 @@ export function ImportYNAB4Modal() {
       properties: ['openFile'],
       filters: [{ name: 'ynab', extensions: ['zip'] }],
     });
+
     if (res) {
       setImporting(true);
       setError(null);
+
       try {
-        await dispatch(importBudget({ filepath: res[0], type: 'ynab4' }));
+        const result = await dispatch(
+          importBudget({ filepath: res[0], type: 'ynab4' }),
+        );
+
+        if (importBudget.rejected.match(result)) {
+          setError(
+            result.error.message?.trim() ||
+              getImportError({ reason: 'unknown' }),
+          );
+          return;
+        }
+
         void navigate('/budget');
-      } catch (err) {
-        setError(err.message);
       } finally {
         setImporting(false);
       }
@@ -67,7 +69,7 @@ export function ImportYNAB4Modal() {
           <View style={{ ...styles.smallText, lineHeight: 1.5, marginTop: 20 }}>
             {error && (
               <Block style={{ color: theme.errorText, marginBottom: 15 }}>
-                {getErrorMessage(error)}
+                {error}
               </Block>
             )}
 
@@ -100,7 +102,7 @@ export function ImportYNAB4Modal() {
                   </ButtonWithLoading>
                 </View>
               )}
-              <ImportProgress />
+              {importing && <ImportProgress />}
             </View>
           </View>
         </>

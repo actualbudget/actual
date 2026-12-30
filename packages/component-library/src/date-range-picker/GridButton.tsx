@@ -30,8 +30,9 @@ export function GridButton({
   onHover,
   children,
 }: GridButtonProps) {
-  const inRange = position != null;
-  const rangeEdge = position === 'middle' || position == null ? null : position;
+  const inRange = position !== null;
+  const rangeEdge =
+    position === 'middle' || position === null ? null : position;
   return (
     <Button
       variant={selected ? 'primary' : 'bare'}

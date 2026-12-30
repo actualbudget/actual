@@ -21,6 +21,7 @@ import { AutoTextSize } from 'auto-text-size';
 
 import { BudgetCategoryFilterButton } from '#components/budget/BudgetCategoryFilterButton';
 import { isGroupShown } from '#components/budget/categoryFilter';
+import { BudgetNotesProvider } from '#components/mobile/budget/BudgetNotesProvider';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -440,22 +441,24 @@ export function BudgetTable({
             paddingBottom: MOBILE_NAV_HEIGHT,
           }}
         >
-          <SchedulesProvider query={schedulesQuery}>
-            <BudgetGroups
-              type={budgetType}
-              categoryGroups={categoryGroups}
-              showBudgetedColumn={!showSpentColumn}
-              show3Columns={show3Columns}
-              showHiddenCategories={showHiddenCategories}
-              filteredCategoryIds={categoryFilter.filteredCategoryIds}
-              addedGroupIds={categoryFilter.addedGroupIds}
-              isFilterLoading={categoryFilter.isLoading}
-              month={month}
-              onEditCategoryGroup={onEditCategoryGroup}
-              onEditCategory={onEditCategory}
-              onBudgetAction={onBudgetAction}
-            />
-          </SchedulesProvider>
+          <BudgetNotesProvider categoryGroups={categoryGroups} month={month}>
+            <SchedulesProvider query={schedulesQuery}>
+              <BudgetGroups
+                type={budgetType}
+                categoryGroups={categoryGroups}
+                showBudgetedColumn={!showSpentColumn}
+                show3Columns={show3Columns}
+                showHiddenCategories={showHiddenCategories}
+                filteredCategoryIds={categoryFilter.filteredCategoryIds}
+                addedGroupIds={categoryFilter.addedGroupIds}
+                isFilterLoading={categoryFilter.isLoading}
+                month={month}
+                onEditCategoryGroup={onEditCategoryGroup}
+                onEditCategory={onEditCategory}
+                onBudgetAction={onBudgetAction}
+              />
+            </SchedulesProvider>
+          </BudgetNotesProvider>
         </View>
       </PullToRefresh>
     </>

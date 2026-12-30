@@ -5,9 +5,28 @@ import request from 'supertest';
 import * as undici from 'undici';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { validateSession } from '#util/validate-user';
+
 import { handlers as app, clearAllowlistCache } from './app-cors-proxy';
 import { config } from './load-config';
-import { validateSession } from './util/validate-user';
+
+type proxyResponse = {
+  ok?: boolean;
+  text?: () => Promise<string>;
+  arrayBuffer?: () => Promise<ArrayBuffer>;
+  headers?: {
+    get: (headerName: string) => string | null;
+  };
+  status?: number;
+  error?: Error;
+};
+
+type FetchMockOptions = {
+  allowlistedRepos?: string[];
+  allowlistFetchFails?: boolean;
+  allowlistHttpError?: boolean;
+  proxyResponses?: Record<string, proxyResponse>;
+};
 
 vi.mock('undici', async importOriginal => ({
   ...(await importOriginal()),
@@ -21,7 +40,8 @@ vi.mock('./load-config', () => ({
 }));
 
 vi.mock('./util/middlewares', () => ({
-  requestLoggerMiddleware: (req, res, next) => next(),
+  requestLoggerMiddleware: (_req: unknown, _res: unknown, next: () => void) =>
+    next(),
 }));
 
 vi.mock('./util/validate-user', () => ({
@@ -29,7 +49,9 @@ vi.mock('./util/validate-user', () => ({
 }));
 
 vi.mock('express-rate-limit', () => ({
-  default: vi.fn(() => (req, res, next) => next()),
+  default: vi.fn(
+    () => (_req: unknown, _res: unknown, next: () => void) => next(),
+  ),
 }));
 
 describe('app-cors-proxy', () => {
@@ -38,7 +60,7 @@ describe('app-cors-proxy', () => {
     'https://github.com/user/repo2',
   ];
 
-  const createFetchMock = (options = {}) => {
+  const createFetchMock = (options: FetchMockOptions = {}) => {
     const {
       allowlistedRepos = defaultAllowlistedRepos,
       allowlistFetchFails = false,
@@ -64,7 +86,7 @@ describe('app-cors-proxy', () => {
           ok: true,
           json: () =>
             Promise.resolve(
-              allowlistedRepos.map(repoUrl => ({ url: repoUrl })),
+              allowlistedRepos.map((repoUrl: string) => ({ url: repoUrl })),
             ),
         });
       }
@@ -161,14 +183,16 @@ describe('app-cors-proxy', () => {
     vi.mocked(undici.fetch).mockImplementation(
       createFetchMock({
         proxyResponses: comprehensiveProxyResponses,
+        allowlistFetchFails: false,
+        allowlistHttpError: false,
+        allowlistedRepos: defaultAllowlistedRepos,
       }),
     );
   });
 
   beforeEach(() => {
-    validateSession.mockClear?.();
-
-    validateSession.mockReturnValue({ userId: 'test-user' });
+    vi.mocked(validateSession).mockClear();
+    vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
 
     clearAllowlistCache();
 
@@ -197,7 +221,7 @@ describe('app-cors-proxy', () => {
 
   describe('URL parameter validation', () => {
     it('should return 400 if url parameter is missing', async () => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
 
       const res = await request(app).get('/');
 
@@ -206,7 +230,7 @@ describe('app-cors-proxy', () => {
     });
 
     it('should return 400 if url parameter is invalid', async () => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
 
       const res = await request(app).get('/').query({ url: 'invalid-url' });
 
@@ -217,7 +241,7 @@ describe('app-cors-proxy', () => {
 
   describe('Session validation', () => {
     it('should return early if validateSession fails', async () => {
-      validateSession.mockImplementation((req, res) => {
+      vi.mocked(validateSession).mockImplementation((req, res) => {
         res.status(401).json({ error: 'Unauthorized' });
         return null;
       });
@@ -233,7 +257,7 @@ describe('app-cors-proxy', () => {
 
   describe('URL allowlist validation', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should block private IP addresses', async () => {
@@ -329,7 +353,10 @@ describe('app-cors-proxy', () => {
           expect(console.warn).toHaveBeenCalledWith(
             'Blocked request to unauthorized URL',
           );
-          expect(JSON.stringify(console.warn.mock.calls)).not.toContain(secret);
+
+          expect(
+            JSON.stringify(vi.mocked(console.warn).mock.calls),
+          ).not.toContain(secret);
           const output = log.mock.calls.map(args => format(...args)).join('\n');
           expect(output.includes(secret)).toBe(
             namespaces === 'actual-sensitive:cors-proxy',
@@ -344,7 +371,7 @@ describe('app-cors-proxy', () => {
 
   describe('Allowlist fetching and caching', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should fetch allowlist on first request', async () => {
@@ -410,7 +437,7 @@ describe('app-cors-proxy', () => {
 
   describe('HTTP method validation', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should allow GET method', async () => {
@@ -452,7 +479,7 @@ describe('app-cors-proxy', () => {
     });
 
     it('should reject non-string method (array bypass)', async () => {
-      undici.fetch.mockClear();
+      vi.mocked(undici.fetch).mockClear();
 
       const res = await request(app)
         .get('/')
@@ -462,14 +489,16 @@ describe('app-cors-proxy', () => {
       expect(res.statusCode).toBe(400);
       expect(res.body.error).toBe('Invalid method parameter');
 
-      const proxyCalls = undici.fetch.mock.calls.filter(
-        ([url]) => url === 'https://api.github.com/repos/user/repo1',
-      );
+      const proxyCalls = vi
+        .mocked(undici.fetch)
+        .mock.calls.filter(
+          ([url]) => url === 'https://api.github.com/repos/user/repo1',
+        );
       expect(proxyCalls).toHaveLength(0);
     });
 
     it('should reject non-string method (object bypass)', async () => {
-      undici.fetch.mockClear();
+      vi.mocked(undici.fetch).mockClear();
 
       const res = await request(app)
         .get('/')
@@ -479,41 +508,45 @@ describe('app-cors-proxy', () => {
       expect(res.statusCode).toBe(400);
       expect(res.body.error).toBe('Invalid method parameter');
 
-      const proxyCalls = undici.fetch.mock.calls.filter(
-        ([url]) => url === 'https://github.com/user/repo1',
-      );
+      const proxyCalls = vi
+        .mocked(undici.fetch)
+        .mock.calls.filter(([url]) => url === 'https://github.com/user/repo1');
       expect(proxyCalls).toHaveLength(0);
     });
 
     it('should forward the validated method to fetch, not the raw input', async () => {
-      undici.fetch.mockClear();
+      vi.mocked(undici.fetch).mockClear();
 
       await request(app)
         .get('/')
         .send({ method: 'get' })
         .query({ url: 'https://github.com/user/repo1' });
 
-      const proxyCall = undici.fetch.mock.calls.find(
-        ([url]) => url === 'https://github.com/user/repo1',
-      );
+      const proxyCall = vi
+        .mocked(undici.fetch)
+        .mock.calls.find(([url]) => url === 'https://github.com/user/repo1');
+
       expect(proxyCall).toBeDefined();
-      expect(proxyCall[1].method).toBe('GET');
+      if (!proxyCall) {
+        throw new Error('Expected proxy call');
+      }
+      expect(proxyCall[1]?.method).toBe('GET');
     });
   });
 
   describe('GitHub authentication', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should add GitHub authentication for api.github.com when token is configured', async () => {
-      config.get.mockReturnValue('test-github-token');
+      vi.mocked(config.get).mockReturnValue('test-github-token');
 
       await request(app)
         .get('/')
         .query({ url: 'https://api.github.com/repos/user/repo1' });
 
-      expect(undici.fetch).toHaveBeenCalledWith(
+      expect(vi.mocked(undici.fetch)).toHaveBeenCalledWith(
         'https://api.github.com/repos/user/repo1',
         expect.objectContaining({
           headers: expect.objectContaining({
@@ -525,7 +558,7 @@ describe('app-cors-proxy', () => {
     });
 
     it('should add GitHub authentication for raw.githubusercontent.com when token is configured', async () => {
-      config.get.mockReturnValue('test-github-token');
+      vi.mocked(config.get).mockReturnValue('test-github-token');
 
       await request(app).get('/').query({
         url: 'https://raw.githubusercontent.com/user/repo1/main/file.txt',
@@ -543,7 +576,7 @@ describe('app-cors-proxy', () => {
     });
 
     it('should not add GitHub authentication when token is not configured', async () => {
-      config.get.mockReturnValue(null);
+      vi.mocked(config.get).mockReturnValue(null);
 
       await request(app)
         .get('/')
@@ -562,7 +595,7 @@ describe('app-cors-proxy', () => {
 
   describe('Response handling', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should handle JSON responses', async () => {
@@ -627,7 +660,7 @@ describe('app-cors-proxy', () => {
 
   describe('Error handling', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should handle fetch errors', async () => {
@@ -641,10 +674,11 @@ describe('app-cors-proxy', () => {
     });
 
     it('should handle invalid repository URLs in allowlist', async () => {
-      undici.fetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve([{ url: 'invalid-url' }]),
-      });
+      vi.mocked(undici.fetch).mockResolvedValueOnce(
+        new undici.Response(JSON.stringify([{ url: 'invalid-url' }]), {
+          status: 200,
+        }),
+      );
 
       const res = await request(app)
         .get('/')
@@ -664,7 +698,7 @@ describe('app-cors-proxy', () => {
 
   describe('CORS headers', () => {
     beforeEach(() => {
-      validateSession.mockReturnValue({ userId: 'test-user' });
+      vi.mocked(validateSession).mockReturnValue({ userId: 'test-user' });
     });
 
     it('should set CORS headers on successful responses', async () => {

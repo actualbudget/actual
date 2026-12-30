@@ -297,3 +297,41 @@ export function getOpenIdErrors(reason: string) {
       );
   }
 }
+
+export function getImportError({ reason, meta }: ErrorWithMeta) {
+  const zipMeta = getUnsafeZipMeta(meta);
+  if (zipMeta) {
+    return getUnsafeZipError(zipMeta);
+  }
+
+  switch (reason) {
+    case 'parse-error':
+      return t(
+        'Unable to parse file. Please select a JSON file exported from nYNAB.',
+      );
+    case 'not-ynab4':
+      return t(
+        'This file is not valid. Please select a compressed ynab4 zip file.',
+      );
+    case 'not-ynab5':
+      return t(
+        'This file is not valid. Please select a JSON file exported from nYNAB.',
+      );
+    case 'not-zip-file':
+      return t(
+        'This file is not valid. Please select an unencrypted archive of Actual data.',
+      );
+    case 'invalid-zip-file':
+      return t('This archive is not a valid Actual export file.');
+    case 'invalid-meta-file':
+      return t('The metadata file in the given archive is corrupted.');
+    case 'zip-too-large':
+      return t(
+        'This file is too large to import, sorry! Visit https://actualbudget.org/contact/ for support.',
+      );
+    default:
+      return t(
+        'An unknown error occurred while importing. Please report this as a new issue on GitHub.',
+      );
+  }
+}

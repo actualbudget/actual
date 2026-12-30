@@ -61,6 +61,14 @@ jobs:
             echo "only_docs=false" >> $GITHUB_OUTPUT
           fi
 
+          ADDED_NOTES=$(git diff --name-only --diff-filter=A origin/${GITHUB_BASE_REF}...HEAD -- upcoming-release-notes/)
+          NON_DOCS_OR_NOTES=$(echo "$NON_DOCS_FILES" | grep -v "^upcoming-release-notes/" || true)
+
+          if [ -n "$ADDED_NOTES" ] && [ -z "$NON_DOCS_OR_NOTES" ] && [ "$NON_DOCS_FILES" != "$CHANGED_FILES" ]; then
+            echo "::error::Documentation-only PRs do not need a release note. Please remove:" $ADDED_NOTES
+            exit 1
+          fi
+
       - name: Check release notes
         if: >-
           steps.bot-check.outputs.skip != 'true'

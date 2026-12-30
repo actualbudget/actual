@@ -552,7 +552,9 @@ async function duplicateBudget({
     if (unreachable) {
       throw unreachable;
     }
-    throw new Error(`Failed to duplicate budget file: ${error.message}`);
+    throw new Error(`Failed to duplicate budget file: ${error.message}`, {
+      cause: error,
+    });
   }
 
   // load in and validate
