@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import type { Query } from '@actual-app/core/shared/query';
 import type {
   AccountEntity,
@@ -16,15 +15,17 @@ export function fromDateRepr(date: string): string {
   return date.slice(0, 7);
 }
 
-export async function runAll(
-  queries: Query[],
-  cb: (data) => void,
+export async function runAll<T extends readonly Query[]>(
+  queries: [...T],
+  cb: (data: {
+    [K in keyof T]: Awaited<ReturnType<typeof aqlQuery>>['data'];
+  }) => void,
 ): Promise<void> {
-  const data = await Promise.all(
+  const data = (await Promise.all(
     queries.map(q => {
       return aqlQuery(q).then(({ data }) => data);
     }),
-  );
+  )) as { [K in keyof T]: Awaited<ReturnType<typeof aqlQuery>>['data'] };
   cb(data);
 }
 
@@ -33,8 +34,9 @@ export function indexCashFlow<
 >(data: T[]): Record<string, Record<'true' | 'false', number>> {
   const results: Record<string, Record<'true' | 'false', number>> = {};
   data.forEach(item => {
-    const findExisting = results?.[item.date]?.[String(item.isTransfer)] ?? 0;
-    const result = { [String(item.isTransfer)]: item.amount + findExisting };
+    const key: 'true' | 'false' = item.isTransfer ? 'true' : 'false';
+    const findExisting = results?.[item.date]?.[key] ?? 0;
+    const result = { [key]: item.amount + findExisting };
     results[item.date] = { ...results[item.date], ...result };
   });
   return results;
