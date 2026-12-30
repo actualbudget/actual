@@ -5,9 +5,10 @@ import type * as OpenIdClient from 'openid-client';
 
 import { getAccountDb } from '#account-db';
 import { config } from '#load-config';
-import { insertUser } from '#services/user-service';
+import { insertUser, updateUserWithRole } from '#services/user-service';
 
 import {
+  bootstrapOpenId,
   firstOpenIdLoginNeedsPassword,
   isValidRedirectUrl,
   loginWithOpenIdFinalize,
@@ -19,6 +20,7 @@ const provider = vi.hoisted(() => ({
   discover: vi.fn(),
   callback: vi.fn(),
   userinfo: vi.fn(),
+  issuer: vi.fn(),
 }));
 
 vi.mock('openid-client', async importOriginal => {
@@ -33,11 +35,16 @@ vi.mock('openid-client', async importOriginal => {
   }
   return {
     ...actual,
-    Issuer: {
-      discover: async () => {
+    Issuer: class {
+      Client = Client;
+      static async discover() {
         await provider.discover();
-        return { Client };
-      },
+        return {
+          Client: class extends Client {
+            issuer = { metadata: { issuer: provider.issuer() } };
+          },
+        };
+      }
     },
   };
 });
@@ -56,6 +63,7 @@ beforeEach(() => {
       }),
     ],
   );
+  provider.issuer.mockReset().mockReturnValue('https://identity.example');
   provider.discover.mockReset();
   provider.callback.mockReset().mockResolvedValue({
     access_token: 'provider-token',
@@ -268,4 +276,252 @@ it('rejects a login state reused with a different code', async () => {
   expect(
     await loginWithOpenIdFinalize({ code: 'different-code', state }),
   ).toEqual({ error: 'invalid-or-expired-state' });
+});
+
+describe('matching a login to a user', () => {
+  type User = {
+    id: string;
+    user_name: string;
+    role: string;
+    openid_subject: string | null;
+  };
+
+  let previousUserIds: string[];
+
+  function getUser(id: string): User {
+    return getAccountDb().first('SELECT * FROM users WHERE id = ?', [id]);
+  }
+
+  function countUsers(): number {
+    return getAccountDb().first('SELECT count(*) AS count FROM users').count;
+  }
+
+  async function login(userinfo: Record<string, unknown>) {
+    provider.userinfo.mockResolvedValue(userinfo);
+    const start = await loginWithOpenIdSetup('https://actual.example');
+    const state = new URL(start.url ?? '').searchParams.get('state');
+    const { url, error } = await loginWithOpenIdFinalize({
+      code: 'code',
+      state,
+    });
+    if (error) {
+      return { error };
+    }
+    const token = new URL(url ?? '').searchParams.get('token');
+    const session = getAccountDb().first(
+      'SELECT user_id FROM sessions WHERE token = ?',
+      [token],
+    );
+    return { userId: session.user_id };
+  }
+
+  beforeEach(() => {
+    previousUserIds = getAccountDb()
+      .all('SELECT id FROM users')
+      .map(({ id }: { id: string }) => id);
+    insertUser('alice-id', 'alice', 'Alice', 1, 'BASIC');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    config.set('userCreationMode', 'manual');
+    vi.restoreAllMocks();
+    const db = getAccountDb();
+    for (const { id } of db.all('SELECT id FROM users')) {
+      if (!previousUserIds.includes(id)) {
+        db.mutate('DELETE FROM users WHERE id = ?', [id]);
+      }
+    }
+  });
+
+  it('links an existing user on their next login and keeps the link', async () => {
+    const claims = { sub: 'sub-1', preferred_username: 'alice' };
+
+    expect(await login(claims)).toEqual({ userId: 'alice-id' });
+    expect(getUser('alice-id').openid_subject).toBe('sub-1');
+    expect(await login(claims)).toEqual({ userId: 'alice-id' });
+  });
+
+  it.each(['manual', 'login'] as const)(
+    'refuses a recycled username (userCreationMode: %s)',
+    async userCreationMode => {
+      config.set('userCreationMode', userCreationMode);
+      await login({ sub: 'sub-1', preferred_username: 'alice' });
+      const usersBefore = countUsers();
+
+      expect(
+        await login({ sub: 'sub-2', preferred_username: 'alice' }),
+      ).toEqual({ error: 'openid-identity-mismatch' });
+      expect(getUser('alice-id').openid_subject).toBe('sub-1');
+      expect(countUsers()).toBe(usersBefore);
+    },
+  );
+
+  it('refuses a recycled email address', async () => {
+    insertUser('mail-id', 'a@mail.example', '', 1, 'BASIC');
+    await login({ sub: 'sub-1', email: 'a@mail.example' });
+
+    expect(
+      await login({
+        sub: 'sub-2',
+        email: 'a@mail.example',
+        email_verified: false,
+      }),
+    ).toEqual({ error: 'openid-identity-mismatch' });
+  });
+
+  it('uses the numeric id of providers without a sub, such as GitHub', async () => {
+    expect(await login({ id: 1234, login: 'alice' })).toEqual({
+      userId: 'alice-id',
+    });
+    expect(await login({ id: 1234, login: 'alice-renamed' })).toEqual({
+      userId: 'alice-id',
+    });
+    expect(await login({ id: 5678, login: 'alice' })).toEqual({
+      error: 'openid-identity-mismatch',
+    });
+  });
+
+  it('follows a user whose username changed, even to that of another user', async () => {
+    insertUser('bob-id', 'bob', 'Bob', 1, 'ADMIN');
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+
+    expect(await login({ sub: 'sub-1', preferred_username: 'bob' })).toEqual({
+      userId: 'alice-id',
+    });
+    expect(getUser('bob-id').openid_subject).toBeNull();
+  });
+
+  it('links users created by their first login', async () => {
+    config.set('userCreationMode', 'login');
+
+    const { userId } = await login({
+      sub: 'sub-3',
+      preferred_username: 'carol',
+    });
+
+    expect(getUser(userId)).toMatchObject({
+      user_name: 'carol',
+      openid_subject: 'sub-3',
+    });
+  });
+
+  it('keeps refusing a disabled user', async () => {
+    const claims = { sub: 'sub-1', preferred_username: 'alice' };
+    await login(claims);
+    updateUserWithRole('alice-id', 'alice', 'Alice', 0, 'BASIC');
+
+    expect(await login(claims)).toEqual({ error: 'openid-grant-failed' });
+  });
+
+  it('still matches by username when the provider sends no stable id', async () => {
+    const claims = { preferred_username: 'alice' };
+
+    expect(await login(claims)).toEqual({ userId: 'alice-id' });
+    expect(getUser('alice-id').openid_subject).toBeNull();
+
+    await login({ sub: 'sub-1', ...claims });
+    expect(await login(claims)).toEqual({ error: 'openid-identity-mismatch' });
+  });
+
+  it('refuses an empty username instead of matching the password admin', async () => {
+    insertUser('password-admin-id', '', '', 1, 'ADMIN');
+
+    expect(await login({ sub: 'sub-1', preferred_username: '' })).toEqual({
+      error: 'openid-grant-failed: no identification was found',
+    });
+  });
+
+  it('unlinks a user when an admin changes their username, but not otherwise', async () => {
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+
+    updateUserWithRole('alice-id', 'alice', 'New name', 1, 'BASIC');
+    expect(getUser('alice-id').openid_subject).toBe('sub-1');
+
+    updateUserWithRole('alice-id', 'alice-new', 'New name', 1, 'BASIC');
+    expect(
+      await login({ sub: 'sub-2', preferred_username: 'alice-new' }),
+    ).toEqual({ userId: 'alice-id' });
+  });
+
+  it('keeps links when the same settings are applied on restart', async () => {
+    const settings = {
+      discoveryURL: 'https://identity.example',
+      client_id: 'client',
+      client_secret: 'rotated-secret',
+      server_hostname: 'https://actual.example',
+    };
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+
+    expect(await bootstrapOpenId({ ...settings })).toEqual({});
+    expect(getUser('alice-id').openid_subject).toBe('sub-1');
+  });
+
+  it('matches by username again when the provider changes', async () => {
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+    insertUser('bob-id', 'bob', 'Bob', 1, 'BASIC');
+
+    provider.issuer.mockReturnValue('https://new-identity.example');
+
+    expect(await login({ sub: 'sub-1', preferred_username: 'bob' })).toEqual({
+      userId: 'bob-id',
+    });
+    expect(await login({ sub: 'sub-2', preferred_username: 'alice' })).toEqual({
+      userId: 'alice-id',
+    });
+  });
+
+  it('tells manually configured providers apart by where the id comes from', async () => {
+    const useEndpoint = (userinfo_endpoint: string) =>
+      getAccountDb().mutate(
+        "UPDATE auth SET extra_data = ? WHERE method = 'openid'",
+        [
+          JSON.stringify({
+            issuer: { name: 'Provider', userinfo_endpoint },
+            client_id: 'client',
+            client_secret: 'secret',
+            server_hostname: 'https://actual.example',
+          }),
+        ],
+      );
+    insertUser('bob-id', 'bob', 'Bob', 1, 'BASIC');
+    useEndpoint('https://identity.example/user');
+    await login({ id: 1, login: 'alice' });
+
+    useEndpoint('https://new-identity.example/user');
+
+    expect(await login({ id: 1, login: 'bob' })).toEqual({ userId: 'bob-id' });
+  });
+
+  it('matches by username again when the client changes', async () => {
+    await login({ sub: 'sub-1', preferred_username: 'alice' });
+
+    await bootstrapOpenId({
+      discoveryURL: 'https://identity.example',
+      client_id: 'new-client',
+      client_secret: 'secret',
+      server_hostname: 'https://actual.example',
+    });
+
+    expect(await login({ sub: 'sub-2', preferred_username: 'alice' })).toEqual({
+      userId: 'alice-id',
+    });
+  });
+
+  it('refuses a login that was in progress when the settings changed', async () => {
+    provider.callback.mockImplementation(async () => {
+      await bootstrapOpenId({
+        discoveryURL: 'https://new-identity.example',
+        client_id: 'client',
+        client_secret: 'secret',
+        server_hostname: 'https://actual.example',
+      });
+      return { access_token: 'provider-token' };
+    });
+
+    expect(await login({ sub: 'sub-1', preferred_username: 'alice' })).toEqual({
+      error: 'invalid-or-expired-state',
+    });
+    expect(getUser('alice-id').openid_subject).toBeNull();
+  });
 });
