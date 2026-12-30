@@ -19,6 +19,7 @@ export type ConfigParameter = {
   client_id?: string;
   client_secret?: string;
   server_hostname?: string;
+  id_token_signed_response_alg?: string;
 };
 
 const debugSensitive = createDebug('actual-sensitive:openid');
@@ -100,15 +101,13 @@ const ID_TOKEN_SIGNING_ALGS = [
 // openid-client expects RS256 unless the client says otherwise, so a provider
 // that signs ID tokens with another algorithm (ES256, EdDSA, ...) is rejected.
 // Keep RS256 whenever the provider offers it, so existing setups do not change,
-// and otherwise use the first algorithm it advertises.
+// and otherwise use the first advertised algorithm that can be verified.
 export function pickIdTokenSignedResponseAlg(issuer: Issuer): string {
   const supported = issuer.metadata.id_token_signing_alg_values_supported;
   if (!Array.isArray(supported)) {
     return 'RS256';
   }
-  const signed = supported.filter(
-    alg => typeof alg === 'string' && alg !== '' && alg !== 'none',
-  );
+  const signed = supported.filter(alg => ID_TOKEN_SIGNING_ALGS.includes(alg));
   if (signed.length === 0 || signed.includes('RS256')) {
     return 'RS256';
   }

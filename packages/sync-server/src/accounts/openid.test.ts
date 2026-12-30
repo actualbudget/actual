@@ -311,6 +311,8 @@ it.each([
   ],
   ['the provider lists only none', ['none'], 'RS256'],
   ['the provider lists none and ES256', ['none', 'ES256'], 'ES256'],
+  ['the provider lists an unverifiable one first', ['ML-DSA-65', 'ES256'], 'ES256'],
+  ['the provider lists only unverifiable ones', ['ML-DSA-65'], 'RS256'],
   ['the provider lists empty entries first', [null, '', 'ES256'], 'ES256'],
 ])(
   'signs ID tokens with the right algorithm when %s',
