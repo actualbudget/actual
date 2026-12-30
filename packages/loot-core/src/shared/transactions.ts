@@ -91,6 +91,7 @@ function makeTransactionWithChildCategory<T extends GenericTransactionEntity>(
     ...parent,
     is_parent: false,
     category: data.category || null,
+    error: null,
   } as unknown as T;
 }
 
@@ -425,19 +426,26 @@ export function makeAsNonChildTransactions(
     t =>
       !newNonChildTransactions.some(updatedTrans => updatedTrans.id === t.id),
   );
-  if (
+  const isOnlyChild =
     childTransactions.length === 1 &&
     childTransactionsToUpdate.length === 1 &&
-    childTransactionsToUpdate[0].id === childTransactions[0].id
+    childTransactionsToUpdate[0].id === childTransactions[0].id;
+  const areAllChildrenEmpty =
+    parentTransaction.amount !== 0 &&
+    childTransactions.every(t => t.amount === 0);
+
+  if (
+    isOnlyChild ||
+    (areAllChildrenEmpty && remainingChildTransactions.length <= 1)
   ) {
     return {
       updated: [
         makeTransactionWithChildCategory(
           parentTransaction,
-          childTransactionsToUpdate[0],
+          childTransactions.find(t => t.category) ?? childTransactions[0],
         ),
       ],
-      deleted: [childTransactionsToUpdate[0]],
+      deleted: childTransactions,
     };
   }
 
@@ -449,24 +457,40 @@ export function makeAsNonChildTransactions(
         ]
       : newNonChildTransactions;
 
-  const deleteParentTransaction = remainingChildTransactions.length <= 1;
+  // Whatever isn't assigned to a child has to stay on the parent, or it would
+  // disappear from the account.
+  const parentAmount = nonChildTransactionsToUpdate.reduce(
+    (rest, t) => rest - t.amount,
+    parentTransaction.amount,
+  );
 
-  const updatedParentTransaction = {
-    ...parentTransaction,
-    ...(!deleteParentTransaction
-      ? {
-          amount: remainingChildTransactions
-            .map(t => t.amount)
-            .reduce((total, amount) => total + amount, 0),
-        }
-      : {}),
-  };
+  if (remainingChildTransactions.length > 1) {
+    return {
+      updated: [
+        { ...parentTransaction, amount: parentAmount },
+        ...nonChildTransactionsToUpdate,
+      ],
+      deleted: [],
+    };
+  }
+
+  if (parentAmount !== 0) {
+    return {
+      updated: [
+        {
+          ...parentTransaction,
+          amount: parentAmount,
+          is_parent: false,
+          error: null,
+        },
+        ...nonChildTransactionsToUpdate,
+      ],
+      deleted: [],
+    };
+  }
 
   return {
-    updated: [
-      ...(!deleteParentTransaction ? [updatedParentTransaction] : []),
-      ...nonChildTransactionsToUpdate,
-    ],
-    deleted: deleteParentTransaction ? [updatedParentTransaction] : [],
+    updated: nonChildTransactionsToUpdate,
+    deleted: [parentTransaction],
   };
 }
