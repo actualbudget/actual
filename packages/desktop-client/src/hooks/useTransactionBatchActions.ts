@@ -300,6 +300,8 @@ export function useTransactionBatchActions() {
             return newTransactions.concat(
               realizeTempTransactions(ungroupTransaction(trans)).map(t => ({
                 ...t,
+                imported_id: undefined,
+                schedule: undefined,
                 cleared: false,
                 reconciled: false,
               })),
@@ -307,6 +309,7 @@ export function useTransactionBatchActions() {
           },
           [],
         ),
+        linkSchedules: false,
       };
 
       await send('transactions-batch-update', changes);

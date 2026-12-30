@@ -39,6 +39,7 @@ async function handleBatchUpdateTransactions({
   updated,
   learnCategories,
   runTransfers = true,
+  linkSchedules,
 }: Parameters<typeof batchUpdateTransactions>[0]) {
   const result = await batchUpdateTransactions({
     added,
@@ -46,6 +47,7 @@ async function handleBatchUpdateTransactions({
     deleted,
     learnCategories,
     runTransfers,
+    linkSchedules,
   });
 
   return result;
