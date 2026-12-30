@@ -386,12 +386,12 @@ describe('Transactions', () => {
     });
   });
 
-  test('unsplitting a split with only empty children keeps the parent amount (#10253)', () => {
+  test('unsplitting a split with only empty children restores the parent (#10253)', () => {
     const [parent, child1, child2] = makeSplitTransaction(
-      { id: 't1', amount: -10000, error: splitError(-10000) },
+      { id: 't1', amount: -10000, payee: null, error: splitError(-10000) },
       [
-        { id: 't2', amount: 0 },
-        { id: 't3', amount: 0, category: 'cat1' },
+        { id: 't2', amount: 0, payee: 'payee1' },
+        { id: 't3', amount: 0, payee: 'payee1', category: 'cat1' },
       ],
     );
     const transactions = [parent, child1, child2];
@@ -407,6 +407,7 @@ describe('Transactions', () => {
           id: 't1',
           amount: -10000,
           is_parent: false,
+          payee: 'payee1',
           category: 'cat1',
           error: null,
         }),

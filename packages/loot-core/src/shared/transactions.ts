@@ -90,6 +90,8 @@ function makeTransactionWithChildCategory<T extends GenericTransactionEntity>(
   return {
     ...parent,
     is_parent: false,
+    // Splitting moves the payee to the children
+    payee: parent.payee || data.payee || null,
     category: data.category || null,
     error: null,
   } as unknown as T;
