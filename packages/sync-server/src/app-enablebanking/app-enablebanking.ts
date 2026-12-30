@@ -625,12 +625,7 @@ bankSync.post(
             country:
               typeof aspspBody === 'object' && aspspBody?.country
                 ? aspspBody.country
-                : (aspspCountry ??
-                  country ??
-                  cachedAspsp?.country ??
-                  (aspspName?.trim().toUpperCase() === 'ING'
-                    ? 'IT'
-                    : undefined)),
+                : (aspspCountry ?? country ?? cachedAspsp?.country),
           }
         : undefined);
 

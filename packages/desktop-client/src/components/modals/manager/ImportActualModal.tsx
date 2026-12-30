@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -13,6 +12,7 @@ import { importBudget } from '#budgetfiles/budgetfilesSlice';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { useNavigate } from '#hooks/useNavigate';
 import { useDispatch } from '#redux';
+import { getImportError } from '#util/error';
 
 export function ImportActualModal() {
   const { t } = useTranslation();
@@ -21,48 +21,30 @@ export function ImportActualModal() {
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
-  function getErrorMessage(error: string): string {
-    switch (error) {
-      case 'parse-error':
-        return t(
-          'Unable to parse file. Please select a JSON file exported from nYNAB.',
-        );
-      case 'not-ynab5':
-        return t(
-          'This file is not valid. Please select a JSON file exported from nYNAB.',
-        );
-      case 'not-zip-file':
-        return t(
-          'This file is not valid. Please select an unencrypted archive of Actual data.',
-        );
-      case 'invalid-zip-file':
-        return t('This archive is not a valid Actual export file.');
-      case 'invalid-metadata-file':
-        return t('The metadata file in the given archive is corrupted.');
-      case 'zip-too-large':
-        return t(
-          'This file is too large to import, sorry! Visit https://actualbudget.org/contact/ for support.',
-        );
-      default:
-        return t(
-          'An unknown error occurred while importing. Please report this as a new issue on GitHub.',
-        );
-    }
-  }
-
   async function onImport() {
     const res = await window.Actual.openFileDialog({
       properties: ['openFile'],
       filters: [{ name: 'actual', extensions: ['zip', 'blob'] }],
     });
+
     if (res) {
       setImporting(true);
       setError(null);
+
       try {
-        await dispatch(importBudget({ filepath: res[0], type: 'actual' }));
+        const result = await dispatch(
+          importBudget({ filepath: res[0], type: 'actual' }),
+        );
+
+        if (importBudget.rejected.match(result)) {
+          setError(
+            result.error.message?.trim() ||
+              getImportError({ reason: 'unknown' }),
+          );
+          return;
+        }
+
         void navigate('/budget');
-      } catch (err) {
-        setError(err.message);
       } finally {
         setImporting(false);
       }
@@ -80,7 +62,7 @@ export function ImportActualModal() {
           <View style={{ ...styles.smallText, lineHeight: 1.5, marginTop: 20 }}>
             {error && (
               <Block style={{ color: theme.errorText, marginBottom: 15 }}>
-                {getErrorMessage(error)}
+                {error}
               </Block>
             )}
 

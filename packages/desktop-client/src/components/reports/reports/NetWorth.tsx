@@ -238,7 +238,7 @@ function NetWorthInner({ widget }: NetWorthInnerProps) {
         widget: {
           id: widget.id,
           meta: {
-            ...(widget.meta ?? {}),
+            ...widget.meta,
             conditions,
             conditionsOp,
             interval,
@@ -280,7 +280,7 @@ function NetWorthInner({ widget }: NetWorthInnerProps) {
       widget: {
         id: widget.id,
         meta: {
-          ...(widget.meta ?? {}),
+          ...widget.meta,
           name,
         },
       },

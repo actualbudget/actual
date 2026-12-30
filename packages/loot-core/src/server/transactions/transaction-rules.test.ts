@@ -263,6 +263,38 @@ describe('Transaction rules', () => {
     expect(transaction.category).toBe('shopping');
   });
 
+  test('runRules resolves payee names to a fake id in preview', async () => {
+    await loadRules();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'New Payee' }],
+    });
+
+    const trans = {
+      imported_payee: 'Bakkerij',
+      payee: null,
+      category: null,
+    };
+
+    // A preview resolves the name without creating the payee.
+    const previewed = await runRules(trans, null, { isPreview: true });
+    expect(previewed.payee).toBeTruthy();
+    expect(await db.getPayeeByName('New Payee')).toBe(null);
+
+    // The same payee name resolves to the same fake id across previews.
+    const previewedAgain = await runRules(trans, null, { isPreview: true });
+    expect(previewedAgain.payee).toBe(previewed.payee);
+
+    // Outside a preview the payee is created as before.
+    const imported = await runRules(trans);
+    const payee = await db.getPayeeByName('New Payee');
+    expect(payee).not.toBe(null);
+    expect(imported.payee).toBe(payee.id);
+  });
+
   test('loadRules loads all the rules', async () => {
     await loadRules();
     await insertRule({

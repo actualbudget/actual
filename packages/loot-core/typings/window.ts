@@ -83,4 +83,5 @@ declare global {
   var stepForwardInTime: (time?: number) => void;
   var resetTime: () => void;
   var restoreDateNow: () => void;
+  var restoreFakeDateNow: () => void;
 }

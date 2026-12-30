@@ -55,4 +55,60 @@ describe('#normalizeTransaction', () => {
         ?.payeeName,
     ).toEqual('Some Creditor Name');
   });
+
+  describe('pending interest-free credit card purchase', () => {
+    const remittanceInformationUnstructured =
+      'Bez procentiem līdz 10.01.2025; PIRKUMS 424242******4242 28.10.2024 22.99 EUR (111111) SOME CREDITOR NAME';
+
+    it('extracts creditor name and purchase date', () => {
+      const normalized = SwedbankHabaLV22.normalizeTransaction(
+        { ...pendingCardTransaction, remittanceInformationUnstructured },
+        false,
+      );
+
+      expect(normalized?.payeeName).toEqual('Some Creditor Name');
+      expect(normalized?.date).toEqual('2024-10-28');
+      expect(normalized?.notes).toEqual(remittanceInformationUnstructured);
+    });
+
+    it('prefers the creditor name sent by the bank', () => {
+      expect(
+        SwedbankHabaLV22.normalizeTransaction(
+          {
+            ...pendingCardTransaction,
+            creditorName: 'OTHER CREDITOR NAME',
+            remittanceInformationUnstructured,
+          },
+          false,
+        )?.payeeName,
+      ).toEqual('Other Creditor Name');
+    });
+  });
+
+  it('extracts pending foreign currency card transaction creditor name', () => {
+    expect(
+      SwedbankHabaLV22.normalizeTransaction(
+        {
+          ...pendingCardTransaction,
+          remittanceInformationUnstructured:
+            'PIRKUMS 424242******4242 28.10.24 13:37 10.24 USD VALŪTAS KURSS 1.084746, KONVERTĀCIJAS MAKSA 0.19 EUR (111111) SOME CREDITOR NAME',
+        },
+        false,
+      )?.payeeName,
+    ).toEqual('Some Creditor Name');
+  });
+
+  it('ignores card text that is not at the start of a segment', () => {
+    const normalized = SwedbankHabaLV22.normalizeTransaction(
+      {
+        ...pendingCardTransaction,
+        remittanceInformationUnstructured:
+          'Refund for PIRKUMS 424242******4242 28.10.2024 22.99 EUR (111111) SOME CREDITOR NAME',
+      },
+      false,
+    );
+
+    expect(normalized?.date).toEqual('2024-10-29');
+    expect(normalized?.payeeName).not.toEqual('Some Creditor Name');
+  });
 });

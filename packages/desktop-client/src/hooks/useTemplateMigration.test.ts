@@ -2,9 +2,9 @@ import { listen, send } from '@actual-app/core/platform/client/connection';
 import { renderHook, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { addNotification } from '#notifications/notificationsSlice';
 
+import { useFeatureFlag } from './useFeatureFlag';
 import { useTemplateMigration } from './useTemplateMigration';
 
 type SyncListener = (event: { type: string; tables?: string[] }) => void;
@@ -23,8 +23,8 @@ vi.mock('#notifications/notificationsSlice', () => ({
   addNotification: vi.fn(),
   removeNotification: vi.fn(),
 }));
-vi.mock('#hooks/useFeatureFlag', () => ({ useFeatureFlag: vi.fn() }));
-vi.mock('#hooks/useLocalPref', () => ({
+vi.mock('./useFeatureFlag', () => ({ useFeatureFlag: vi.fn() }));
+vi.mock('./useLocalPref', () => ({
   useLocalPref: () => [skippedNotice, setSkippedNotice],
 }));
 

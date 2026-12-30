@@ -65,7 +65,7 @@ export function RulesList({
   }
 
   return (
-    <View style={{ flex: 1, overflow: 'auto' }}>
+    <View style={{ flex: 1 }}>
       <Virtualizer
         layout={ListLayout}
         layoutOptions={{
@@ -78,7 +78,9 @@ export function RulesList({
           aria-busy={isLoading || undefined}
           items={rules}
           style={{
+            flex: 1,
             paddingBottom: MOBILE_NAV_HEIGHT,
+            overflow: 'auto',
           }}
         >
           {rule => (

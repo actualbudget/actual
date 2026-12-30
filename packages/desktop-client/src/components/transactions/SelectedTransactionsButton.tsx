@@ -18,6 +18,7 @@ import { useSchedules } from '#hooks/useSchedules';
 import { useSelectedItems } from '#hooks/useSelected';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { getSkipScheduleLabel } from '#util/schedule';
 
 type SelectedTransactionsButtonProps = {
   getTransaction: (id: string) => TransactionEntity | undefined;
@@ -84,9 +85,10 @@ export function SelectedTransactionsButton({
       .select('*');
   }, [scheduleIds]);
 
-  const { schedules: selectedSchedules } = useSchedules({
-    query: scheduleQuery,
-  });
+  const { schedules: selectedSchedules, statuses: scheduleStatuses } =
+    useSchedules({
+      query: scheduleQuery,
+    });
 
   const types = useMemo(() => {
     const items = selectedIds;
@@ -298,9 +300,8 @@ export function SelectedTransactionsButton({
     <SelectedItemsButton
       id="transactions"
       name={count => t('{{count}} transactions', { count })}
-      // @ts-expect-error fix me
-      items={[
-        ...(!types.trans
+      items={
+        !types.trans
           ? [
               {
                 name: 'view-schedule',
@@ -315,13 +316,26 @@ export function SelectedTransactionsButton({
                 name: 'post-transaction-today',
                 text: t('Post transaction today'),
               } as const,
-              canBeSkipped &&
-                ({
-                  name: 'skip',
-                  text: t('Skip next scheduled date'),
-                } as const),
-              canBeCompleted &&
-                ({ name: 'complete', text: t('Mark as completed') } as const),
+              ...(canBeSkipped
+                ? [
+                    {
+                      name: 'skip',
+                      text: getSkipScheduleLabel(
+                        selectedIds,
+                        selectedSchedules,
+                        scheduleStatuses,
+                      ),
+                    } as const,
+                  ]
+                : []),
+              ...(canBeCompleted
+                ? [
+                    {
+                      name: 'complete',
+                      text: t('Mark as completed'),
+                    } as const,
+                  ]
+                : []),
             ]
           : [
               { name: 'show', text: t('Show'), key: 'F' } as const,
@@ -407,8 +421,8 @@ export function SelectedTransactionsButton({
               { name: 'category', text: t('Category'), key: 'C' } as const,
               { name: 'amount', text: t('Amount'), key: 'M' } as const,
               { name: 'cleared', text: t('Cleared'), key: 'L' } as const,
-            ]),
-      ]}
+            ]
+      }
       onSelect={name => {
         switch (name) {
           case 'show':

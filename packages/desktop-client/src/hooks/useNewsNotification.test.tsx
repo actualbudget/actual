@@ -15,7 +15,7 @@ const mockSetLastSeenNewsDate = vi.fn();
 
 let mockShowNewsFeed = true;
 
-vi.mock('#hooks/useGlobalPref', () => ({
+vi.mock('./useGlobalPref', () => ({
   useGlobalPref: (key: string) =>
     key === 'showNewsFeed'
       ? [mockShowNewsFeed, vi.fn()]

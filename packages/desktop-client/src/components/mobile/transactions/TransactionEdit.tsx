@@ -114,8 +114,8 @@ import { setLastTransaction } from '#transactions/transactionsSlice';
 import { getStatusLabel } from '#util/schedule';
 import {
   calculateFutureTransactionInfo,
+  canConvertToSchedule,
   createSingleTimeScheduleFromTransaction,
-  isFutureTransaction,
 } from '#util/schedule-actions';
 
 import { CalculatorAmountInput } from './CalculatorAmountInput';
@@ -239,12 +239,11 @@ type FooterProps = {
   isAdding: boolean;
   onAdd: () => void;
   onSave: () => void;
-  onSchedule: () => void;
+  onSchedule?: () => void;
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onEmptySplitFound: (id: TransactionEntity['id']) => void;
   editingField?: string;
-  isFuture: boolean;
   onEditField: (
     id: TransactionEntity['id'],
     field: 'category' | 'payee' | 'account' | 'date' | 'amount' | 'notes',
@@ -262,7 +261,6 @@ function Footer({
   onEmptySplitFound,
   editingField,
   onEditField,
-  isFuture,
 }: FooterProps) {
   const [transaction, ...childTransactions] = transactions;
   const emptySplitTransaction = childTransactions.find(t => t.amount === 0);
@@ -292,7 +290,7 @@ function Footer({
         gap: 8,
       }}
     >
-      {isFuture && (
+      {onSchedule && (
         <Button
           variant="normal"
           style={{ height: styles.mobileMinHeight }}
@@ -682,9 +680,9 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
 
     const [transaction, ...childTransactions] = transactions;
 
-    const isFuture =
+    const canSchedule =
       unserializedTransactions.length > 0 &&
-      isFutureTransaction(unserializedTransactions[0]);
+      canConvertToSchedule(unserializedTransactions[0]);
 
     const { editingField, onRequestActiveEdit, onClearActiveEdit } =
       useSingleActiveEditForm()!;
@@ -1228,12 +1226,11 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             isAdding={isAdding}
             onAdd={onSaveInner}
             onSave={onSaveInner}
-            onSchedule={onSchedule}
+            onSchedule={canSchedule ? onSchedule : undefined}
             onSplit={onSplit}
             onAddSplit={onAddSplit}
             onEmptySplitFound={onEmptySplitFound}
             editingField={editingField}
-            isFuture={isFuture}
             onEditField={onEditFieldInner}
           />
         }

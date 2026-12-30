@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { parseStringPromise } from 'xml2js';
 
 type DateRef = { DtTm: string } | { Dt: string };
@@ -21,10 +20,10 @@ type NtryDtls = {
 
 type TxDtls = {
   RltdPties?: {
-    Cdtr: {
+    Cdtr?: {
       Nm: string;
     };
-    Dbtr: {
+    Dbtr?: {
       Nm: string;
     };
   };
@@ -42,26 +41,31 @@ type TransactionCAMT = {
   imported_id?: string;
 };
 
-function findKeys(obj: object, key: string): unknown[] {
-  let result = [];
-  for (const i in obj) {
-    if (!obj.hasOwnProperty(i)) continue;
-    if (i === key) {
-      if (Array.isArray(obj[i])) {
-        result = result.concat(obj[i]);
+type ParsedTransactionCAMT = Omit<TransactionCAMT, 'amount' | 'date'> & {
+  amount: number | null;
+  date: string | null;
+};
+
+function findKeys(obj: unknown, key: string): unknown[] {
+  if (typeof obj !== 'object' || obj === null) {
+    return [];
+  }
+  let result: unknown[] = [];
+  for (const [name, value] of Object.entries(obj)) {
+    if (name === key) {
+      if (Array.isArray(value)) {
+        result = result.concat(value);
       } else {
-        result.push(obj[i]);
+        result.push(value);
       }
     }
-    if (typeof obj[i] === 'object') {
-      result = result.concat(findKeys(obj[i], key));
-    }
+    result = result.concat(findKeys(value, key));
   }
   return result;
 }
 
 function getPayeeNameFromTxDtls(
-  TxDtls: TxDtls,
+  TxDtls: TxDtls | undefined,
   isDebit: boolean,
 ): string | null {
   if (TxDtls?.RltdPties) {
@@ -72,7 +76,7 @@ function getPayeeNameFromTxDtls(
   return null;
 }
 
-function getNotesFromTxDtls(TxDtls: TxDtls): string | null {
+function getNotesFromTxDtls(TxDtls: TxDtls | undefined): string | null {
   if (TxDtls?.RmtInf) {
     const Ustrd = TxDtls.RmtInf.Ustrd;
     return Array.isArray(Ustrd) ? Ustrd.join(' ') : Ustrd;
@@ -80,7 +84,7 @@ function getNotesFromTxDtls(TxDtls: TxDtls): string | null {
   return null;
 }
 
-function convertToNumberOrNull(value: string): number | null {
+function convertToNumberOrNull(value: string | undefined): number | null {
   const number = Number(value);
   return isNaN(number) ? null : number;
 }
@@ -96,14 +100,14 @@ function getTxDtlsAmount(TxDtls: TxDtls): number | null {
   return Amt.length > 0 ? convertToNumberOrNull(Amt[0]._) : null;
 }
 
-function getDtOrDtTm(Date: DateRef | null): string | null {
+function getDtOrDtTm(Date: DateRef | undefined): string | null {
   if (!Date) {
     return null;
   }
   if ('DtTm' in Date) {
     return Date.DtTm.slice(0, 10);
   }
-  return Date?.Dt;
+  return Date.Dt;
 }
 
 function decodeXmlContent(content: Uint8Array): string {
@@ -137,7 +141,7 @@ export async function xmlCAMT2json(
   );
   const entries = findKeys(data, 'Ntry') as Ntry[];
 
-  const transactions: TransactionCAMT[] = [];
+  const transactions: ParsedTransactionCAMT[] = [];
 
   for (const entry of entries) {
     /*
@@ -154,9 +158,8 @@ export async function xmlCAMT2json(
     // A batch entry is only split when every detail carries its own amount.
     // Otherwise it is imported as one transaction with the entry amount, so
     // details without an amount don't drop part of the entry total.
-    const batchDetails = Array.isArray(entry.NtryDtls?.TxDtls)
-      ? entry.NtryDtls.TxDtls
-      : null;
+    const details = entry.NtryDtls?.TxDtls;
+    const batchDetails = Array.isArray(details) ? details : null;
     const hasAllDetailAmounts =
       batchDetails?.every(TxDtls => getTxDtlsAmount(TxDtls) != null) ?? false;
 
@@ -175,14 +178,14 @@ export async function xmlCAMT2json(
         });
       });
     } else {
-      const TxDtls = batchDetails ? undefined : entry.NtryDtls?.TxDtls;
+      const TxDtls = Array.isArray(details) ? undefined : details;
       let payee_name: string | null;
       let notes: string | null;
-      payee_name = getPayeeNameFromTxDtls(TxDtls as TxDtls, isDebit);
+      payee_name = getPayeeNameFromTxDtls(TxDtls, isDebit);
       if (!payee_name && entry.AddtlNtryInf) {
         payee_name = entry.AddtlNtryInf;
       }
-      notes = getNotesFromTxDtls(TxDtls as TxDtls);
+      notes = getNotesFromTxDtls(TxDtls);
       if (!notes && entry.AddtlNtryInf && entry.AddtlNtryInf !== payee_name) {
         notes = entry.AddtlNtryInf;
       }
@@ -193,7 +196,7 @@ export async function xmlCAMT2json(
         notes = null;
       }
 
-      const transaction: TransactionCAMT = {
+      const transaction: ParsedTransactionCAMT = {
         amount: signedAmount(amount, isDebit),
         date,
         payee_name,
@@ -207,6 +210,7 @@ export async function xmlCAMT2json(
     }
   }
   return transactions.filter(
-    trans => trans.date != null && trans.amount != null,
+    (trans): trans is TransactionCAMT =>
+      trans.date != null && trans.amount != null,
   );
 }
