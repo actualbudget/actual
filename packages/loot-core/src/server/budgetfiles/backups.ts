@@ -251,10 +251,6 @@ export async function loadBackup(id: string, backupId: string) {
     }
 
     await fs.writeFile(fs.join(budgetDir, 'db.sqlite'), entries['db.sqlite']);
-    await fs.writeFile(
-      fs.join(budgetDir, 'metadata.json'),
-      entries['metadata.json'],
-    );
   }
 }
 
