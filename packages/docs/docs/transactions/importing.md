@@ -49,6 +49,8 @@ Actual will automatically try to avoid duplicate transactions. This works best w
 
 After checking the **id**, Actual will look for transactions around the same date, with the same amount, and with a similar payee. If it thinks the transaction already exists, it will avoid creating a duplicate. This means you can manually enter a transaction, and later it will be matched when you import it from a file.
 
+If you are reconciling two CSV exports or checking for duplicate transaction IDs before importing, you can diff them locally in your browser with [Compare Two Lists](https://quorumproof.com/tools/compare-two-lists/).
+
 It will always favor the imported transaction. If it matches a manually-entered transaction, it will update the date to match the imported transaction. **Keeping dates in sync with your bank is important** as it allows you to compare the balance at any point in time with your bank.
 
 When "Merge with existing transactions" is enabled, a **Reimport deleted transactions** checkbox is also available. When checked (the default for file imports), any transactions that were previously imported and then deleted will be reimported. Disable this option if you do _not_ want deleted transactions to reappear during import.
