@@ -30,8 +30,10 @@ import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import type { TableHandleRef } from '#components/table';
 import { isValidBoundaryDrop } from '#hooks/useDragDrop';
 import type { DropPosition } from '#hooks/useDragDrop';
+import { useLinkExistingTransfer } from '#hooks/useLinkExistingTransfer';
 import { useNavigate } from '#hooks/useNavigate';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { useTransactionBatchActions } from '#hooks/useTransactionBatchActions';
 import { pushModal } from '#modals/modalsSlice';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
@@ -188,18 +190,39 @@ export function TransactionList({
   const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const isLearnCategoriesEnabled = String(learnCategories) === 'true';
 
+  const linkExistingTransfer = useLinkExistingTransfer();
+  const { onUnlinkTransfer } = useTransactionBatchActions();
+
   const transactionsLatest = useRef<readonly TransactionEntity[]>([]);
+  const payeeSaveSeq = useRef(new Map<TransactionEntity['id'], number>());
   useLayoutEffect(() => {
     transactionsLatest.current = transactions;
   }, [transactions]);
 
   const onAdd = useCallback(
-    async (newTransactions: TransactionEntity[]) => {
-      newTransactions = realizeTempTransactions(newTransactions);
-      await saveDiff({ added: newTransactions }, isLearnCategoriesEnabled);
-      onRefetch();
+    (newTransactions: TransactionEntity[]) => {
+      const realized = realizeTempTransactions(newTransactions);
+      const diffOrPromise = linkExistingTransfer(
+        { added: realized, updated: [], deleted: [] },
+        realized,
+      );
+      if (diffOrPromise instanceof Promise) {
+        return diffOrPromise.then(async diff => {
+          if (!diff) {
+            return false;
+          }
+          await saveDiff(diff, isLearnCategoriesEnabled);
+          onRefetch();
+          return true;
+        });
+      }
+      if (diffOrPromise) {
+        void saveDiff(diffOrPromise, isLearnCategoriesEnabled).then(() => {
+          onRefetch();
+        });
+      }
     },
-    [isLearnCategoriesEnabled, onRefetch],
+    [isLearnCategoriesEnabled, linkExistingTransfer, onRefetch],
   );
 
   const onSave = useCallback(
@@ -212,13 +235,53 @@ export function TransactionList({
         transactionsLatest.current = changes.data;
 
         if (changes.diff.updated.length > 0) {
+          const seqById = new Map<TransactionEntity['id'], number>();
+          for (const updated of changes.diff.updated) {
+            if ('payee' in updated) {
+              const next = (payeeSaveSeq.current.get(updated.id) ?? 0) + 1;
+              payeeSaveSeq.current.set(updated.id, next);
+              seqById.set(updated.id, next);
+            }
+          }
+
           const dateChanged = !!changes.diff.updated[0].date;
-          if (dateChanged) {
-            changes.diff.updated[0].sort_order = Date.now();
-            await saveDiff(changes.diff, isLearnCategoriesEnabled);
+          if (!dateChanged) {
+            onChange(changes.newTransaction.id, () => changes.newTransaction);
+          }
+
+          const diffOrPromise = linkExistingTransfer(
+            changes.diff,
+            changes.data,
+          );
+          const isAsync = diffOrPromise instanceof Promise;
+          const diff = isAsync ? await diffOrPromise : diffOrPromise;
+
+          // A newer payee edit started while we were waiting on the match
+          // lookup or dialog; do not overwrite it with this stale save.
+          if (
+            isAsync &&
+            [...seqById].some(
+              ([id, seq]) => payeeSaveSeq.current.get(id) !== seq,
+            )
+          ) {
+            return;
+          }
+
+          if (!diff) {
+            // Cancelled in the link dialog; revert optimistic row update
+            onRefetch();
+            return;
+          }
+
+          // Linking also updates a transaction outside this list, so
+          // refetch to show both sides
+          if (diff.transferMatches || dateChanged) {
+            if (dateChanged) {
+              diff.updated[0].sort_order = Date.now();
+            }
+            await saveDiff(diff, isLearnCategoriesEnabled);
             onRefetch();
           } else {
-            onChange(changes.newTransaction.id, () => changes.newTransaction);
             void saveDiffAndApply(
               changes.newTransaction.id,
               changes.diff,
@@ -231,7 +294,7 @@ export function TransactionList({
 
       await saveTransaction();
     },
-    [isLearnCategoriesEnabled, onChange, onRefetch],
+    [isLearnCategoriesEnabled, linkExistingTransfer, onChange, onRefetch],
   );
 
   const onAddSplit = useCallback(
@@ -571,6 +634,7 @@ export function TransactionList({
         onBatchDuplicate={onBatchDuplicate}
         onBatchLinkSchedule={onBatchLinkSchedule}
         onBatchUnlinkSchedule={onBatchUnlinkSchedule}
+        onBatchUnlinkTransfer={id => void onUnlinkTransfer(id, onRefetch)}
         onCreateRule={onCreateRule}
         onScheduleAction={onScheduleAction}
         onMakeAsNonSplitTransactions={onMakeAsNonSplitTransactions}

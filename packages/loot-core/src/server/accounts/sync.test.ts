@@ -150,6 +150,46 @@ describe('Account sync', () => {
     expect(transactions[0].imported_payee).toBe('Nintendo Store New York Ny');
   });
 
+  test('transactions-import links a transfer to another account when transfer detection is on', async () => {
+    const { id } = await prepareDatabase();
+    await db.insertAccount({ id: 'two', name: 'two' });
+    await db.insertPayee({
+      id: 'transfer-two',
+      name: '',
+      transfer_acct: 'two',
+    });
+    const existing = await db.insertTransaction({
+      account: 'two',
+      amount: -4133,
+      date: '2020-01-01',
+    });
+    await db.update('preferences', {
+      id: 'flags.transferDetection',
+      value: 'true',
+    });
+
+    const result = await accountsApp.handlers['transactions-import']({
+      accountId: id,
+      transactions: [
+        {
+          account: id,
+          date: '2020-01-02',
+          payee_name: 'From two',
+          amount: 4133,
+        },
+      ],
+      isPreview: false,
+    });
+
+    expect(result.updated).toEqual([existing]);
+    const imported = await db.getTransaction(result.added[0]);
+    expect(imported).toMatchObject({
+      payee: 'transfer-two',
+      transfer_id: existing,
+      imported_payee: 'From Two',
+    });
+  });
+
   test("transactions-import keeps the payee name with payeeNameNormalization 'original'", async () => {
     const { id } = await prepareDatabase();
 
@@ -1594,6 +1634,175 @@ describe('SimpleFin batch sync', () => {
       [acctId],
     );
     expect(account!.bank_sync_status).toBe('not-configured');
+  });
+
+  describe('transfer detection', () => {
+    const simpleFinDownload = transactions => ({
+      transactions: {
+        all: transactions.map(t => ({ booked: true, ...t })),
+        booked: [],
+        pending: [],
+      },
+      balances: [],
+      startingBalance: 0,
+    });
+
+    const syncBothAccounts = () =>
+      accountsApp.handlers['simplefin-batch-sync']({
+        ids: ['checking', 'savings'],
+      });
+
+    beforeEach(async () => {
+      for (const id of ['checking', 'savings']) {
+        await db.insertAccount({
+          id,
+          account_id: 'sf-' + id,
+          name: id,
+          account_sync_source: 'simpleFin',
+        });
+        await db.insertPayee({
+          id: 'transfer-' + id,
+          name: '',
+          transfer_acct: id,
+        });
+      }
+
+      mockSimpleFinTransactions({
+        'sf-checking': simpleFinDownload([
+          {
+            date: '2017-10-02',
+            payeeName: 'Transfer to savings',
+            transactionAmount: { amount: '-50.00' },
+            transactionId: 'checking-out',
+          },
+        ]),
+        'sf-savings': simpleFinDownload([
+          {
+            date: '2017-10-03',
+            payeeName: 'Transfer from checking',
+            transactionAmount: { amount: '50.00' },
+            transactionId: 'savings-in',
+          },
+        ]),
+        errors: {},
+      });
+    });
+
+    test('links transfers on initial and subsequent syncs when enabled', async () => {
+      await db.update('preferences', {
+        id: 'flags.transferDetection',
+        value: 'true',
+      });
+
+      const results = await syncBothAccounts();
+      expect(results.flatMap(r => r.res.errors)).toEqual([]);
+
+      let txns = await getAllTransactions();
+      const byId = id => txns.find(t => t.imported_id === id);
+      const outgoing = byId('checking-out');
+      const incoming = byId('savings-in');
+      expect(outgoing).toMatchObject({
+        payee: 'transfer-savings',
+        transfer_id: incoming.id,
+      });
+      expect(incoming).toMatchObject({
+        payee: 'transfer-checking',
+        transfer_id: outgoing.id,
+      });
+      expect(results.flatMap(r => r.res.matchedTransactions)).toHaveLength(1);
+
+      // Subsequent sync exercises the non-initial sync path without duplicates
+      mockSimpleFinTransactions({
+        'sf-checking': simpleFinDownload([
+          {
+            date: '2017-10-09',
+            payeeName: 'Transfer to savings',
+            transactionAmount: { amount: '-75.00' },
+            transactionId: 'checking-out-2',
+          },
+        ]),
+        'sf-savings': simpleFinDownload([
+          {
+            date: '2017-10-09',
+            payeeName: 'Transfer from checking',
+            transactionAmount: { amount: '75.00' },
+            transactionId: 'savings-in-2',
+          },
+        ]),
+        errors: {},
+      });
+      const countBefore = txns.length;
+      await syncBothAccounts();
+
+      txns = await getAllTransactions();
+      expect(txns).toHaveLength(countBefore + 2);
+      expect(byId('checking-out-2')).toMatchObject({
+        payee: 'transfer-savings',
+        transfer_id: byId('savings-in-2').id,
+      });
+    });
+
+    test('leaves transactions unlinked when the feature is disabled', async () => {
+      await syncBothAccounts();
+      const txns = await getAllTransactions();
+      for (const id of ['checking-out', 'savings-in']) {
+        expect(txns.find(t => t.imported_id === id).transfer_id).toBeNull();
+      }
+    });
+
+    test('leaves ambiguous transfers in the same batch unlinked', async () => {
+      await db.update('preferences', {
+        id: 'flags.transferDetection',
+        value: 'true',
+      });
+      await db.insertAccount({
+        id: 'card',
+        account_id: 'sf-card',
+        name: 'card',
+        account_sync_source: 'simpleFin',
+      });
+      await db.insertPayee({
+        id: 'transfer-card',
+        name: '',
+        transfer_acct: 'card',
+      });
+      mockSimpleFinTransactions({
+        'sf-checking': simpleFinDownload([
+          {
+            date: '2017-10-02',
+            payeeName: 'Transfer to savings',
+            transactionAmount: { amount: '-50.00' },
+            transactionId: 'checking-out',
+          },
+        ]),
+        'sf-savings': simpleFinDownload([
+          {
+            date: '2017-10-02',
+            payeeName: 'Transfer from checking',
+            transactionAmount: { amount: '50.00' },
+            transactionId: 'savings-in',
+          },
+        ]),
+        'sf-card': simpleFinDownload([
+          {
+            date: '2017-10-02',
+            payeeName: 'Transfer to savings',
+            transactionAmount: { amount: '-50.00' },
+            transactionId: 'card-out',
+          },
+        ]),
+        errors: {},
+      });
+
+      await accountsApp.handlers['simplefin-batch-sync']({
+        ids: ['checking', 'savings', 'card'],
+      });
+
+      const txns = await getAllTransactions();
+      for (const id of ['checking-out', 'savings-in', 'card-out']) {
+        expect(txns.find(t => t.imported_id === id).transfer_id).toBeNull();
+      }
+    });
   });
 });
 

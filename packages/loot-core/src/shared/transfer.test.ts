@@ -69,5 +69,13 @@ describe('Transfer', () => {
         }),
       ),
     ).toBeFalsy();
+
+    // split parent
+    expect(
+      transfer.validForTransfer(
+        await createTransaction('one', 5, { is_parent: true }),
+        await createTransaction('two', -5),
+      ),
+    ).toBeFalsy();
   });
 });
