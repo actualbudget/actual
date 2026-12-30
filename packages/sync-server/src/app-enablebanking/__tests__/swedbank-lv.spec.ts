@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import { BankFactory } from '#app-enablebanking/bank-factory';
 import IntegrationBank from '#app-enablebanking/banks/integration-bank';
 import SwedbankLatvia, {

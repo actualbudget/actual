@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import { markBuildSizesStale, renderBuildSizes } from './compare.mjs';
 
 const MB = 1024 * 1024;

@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { disableOpenID, enableOpenID, getAccountDb } from './account-db';
 import { bootstrapPassword, changePassword } from './accounts/password';

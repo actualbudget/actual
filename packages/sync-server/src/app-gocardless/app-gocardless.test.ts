@@ -1,6 +1,5 @@
 import express from 'express';
 import request from 'supertest';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GoCardlessRequisitionId } from './gocardless-node.types';
 import { mockInstitution } from './services/tests/fixtures';

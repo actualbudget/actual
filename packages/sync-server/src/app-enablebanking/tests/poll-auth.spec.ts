@@ -1,6 +1,5 @@
 import express from 'express';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock all external dependencies before importing the app
 vi.mock('#util/validate-budget-session', () => ({

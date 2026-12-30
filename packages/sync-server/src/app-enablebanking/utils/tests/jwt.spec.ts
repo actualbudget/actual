@@ -1,5 +1,4 @@
 import { sign } from 'jws';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getJWT } from '#app-enablebanking/utils/jwt';
 

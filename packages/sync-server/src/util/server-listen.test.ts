@@ -1,8 +1,6 @@
 import { createServer } from 'node:net';
 import type { Server } from 'node:net';
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
 import { listen } from './server-listen';
 
 const servers: Server[] = [];

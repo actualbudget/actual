@@ -6,7 +6,7 @@
     "moduleResolution": "bundler",
     "skipLibCheck": true,
     "strict": true,
-    "types": ["node"],
+    "types": ["node", "vitest/globals"],
     "outDir": "dist",
     "rootDir": ".",
     "composite": true

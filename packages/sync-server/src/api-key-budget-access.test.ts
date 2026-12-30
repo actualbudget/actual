@@ -12,7 +12,6 @@ import {
 import type { MessageEnvelope } from '@actual-app/crdt';
 import express from 'express';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getAccountDb } from './account-db';
 import { handlers as accountApp } from './app-account';

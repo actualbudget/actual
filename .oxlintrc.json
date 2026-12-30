@@ -244,6 +244,7 @@
     "vitest/no-disabled-tests": "warn",
     "vitest/no-focused-tests": "error",
     "vitest/no-identical-title": "error",
+    "vitest/no-importing-vitest-globals": "error",
     "vitest/no-standalone-expect": "error",
     "vitest/valid-describe-callback": "error",
     "vitest/valid-expect": ["error", { "maxArgs": 2 }],
@@ -547,6 +548,12 @@
       }
     },
     // TODO: enable these
+    {
+      "files": ["packages/desktop-client/**/*", "packages/loot-core/**/*"],
+      "rules": {
+        "vitest/no-importing-vitest-globals": "off"
+      }
+    },
     {
       "files": [
         "packages/desktop-client/src/components/ManageRules.tsx",

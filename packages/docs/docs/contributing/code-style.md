@@ -116,7 +116,6 @@ export function MyComponent({ prop1, prop2 }: MyComponentProps) {
 ### Test File Structure
 
 ```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
 // ... imports
 
 describe('ComponentName', () => {

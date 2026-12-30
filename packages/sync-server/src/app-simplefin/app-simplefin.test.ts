@@ -3,7 +3,6 @@ import { format } from 'node:util';
 import createDebug from 'debug';
 import request from 'supertest';
 import * as undici from 'undici';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getAccountDb } from '#account-db';
 import { SecretName, secretsService } from '#services/secrets-service';

@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import convict from 'convict';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { applyFileEnv, readFileEnv } from './config-file-env';
 

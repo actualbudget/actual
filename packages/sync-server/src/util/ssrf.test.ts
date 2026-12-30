@@ -3,7 +3,6 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 
 import { fetch } from 'undici';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { assertUrlAllowed, createSsrfDispatcher } from './ssrf';
 

@@ -1,5 +1,4 @@
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getAccountDb } from './account-db';
 import { handlers as pluggy } from './app-pluggyai/app-pluggyai';

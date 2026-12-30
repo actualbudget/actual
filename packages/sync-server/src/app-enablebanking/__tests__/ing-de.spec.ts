@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import { BankFactory, banks } from '#app-enablebanking/bank-factory';
 import IngCountryFallbackBank from '#app-enablebanking/banks/ing_country_fallback';
 import IngGermanyBank, { isIngGermany } from '#app-enablebanking/banks/ing_de';

@@ -1,5 +1,4 @@
 import { renderHook } from '@testing-library/react';
-import { expect, it } from 'vitest';
 
 import { ForceNarrowLayoutContext, useResponsive } from './useResponsive';
 
