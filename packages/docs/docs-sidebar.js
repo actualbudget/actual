@@ -11,6 +11,12 @@
 
 // @ts-check
 
+// A section header opens a page that lists what the section holds, so the
+// breadcrumbs above every page lead somewhere.
+function sectionPage(slug, description) {
+  return { type: 'generated-index', slug, description };
+}
+
 /** @type {import('@docusaurus/plugin-content-docs').SidebarsConfig} */
 const sidebars = {
   docs: [
@@ -20,15 +26,16 @@ const sidebars = {
       label: 'Getting Started',
       collapsed: false,
       className: 'no-indent section-header',
+      link: sectionPage(
+        '/getting-started',
+        'Find your way around Actual, install it, and set up your first budget.',
+      ),
       items: [
         'getting-started/roadmap-for-new-users',
         {
           type: 'category',
           label: 'A Tour of Actual',
-          link: {
-            type: 'doc',
-            id: 'tour/index',
-          },
+          link: { type: 'doc', id: 'tour/index' },
           items: [
             'tour/user-interface',
             'tour/budget',
@@ -42,183 +49,131 @@ const sidebars = {
         {
           type: 'category',
           label: 'Installing Actual',
-          collapsed: true,
-          link: {
-            type: 'doc',
-            id: 'install/index',
-          },
-          items: [
-            {
-              type: 'category',
-              label: 'On Your Own Machine',
-              collapsible: false,
-              className: 'no-indent',
-              items: [
-                'install/docker',
-                'install/cli-tool',
-                'install/desktop-app',
-                'install/build-from-source',
-              ],
-            },
-            {
-              type: 'category',
-              label: 'In the Cloud',
-              collapsible: false,
-              className: 'no-indent',
-              items: ['install/pikapods', 'install/fly'],
-            },
-          ],
+          link: { type: 'doc', id: 'install/index' },
+          items: ['install/desktop-app', 'install/pikapods'],
         },
         'getting-started/starting-fresh',
         'getting-started/envelope-budgeting',
-        'getting-started/tracking-budget',
         {
           type: 'category',
           label: 'Switching from Another App',
-          link: {
-            type: 'doc',
-            id: 'migration/index',
-          },
+          link: { type: 'doc', id: 'migration/index' },
           items: ['migration/ynab4', 'migration/nynab'],
         },
-        'getting-started/tips-tricks',
       ],
     },
 
     {
       type: 'category',
       label: 'Using Actual',
-      collapsed: true,
       className: 'no-indent section-header',
+      link: sectionPage(
+        '/using-actual',
+        'How each part of the app works, from budgeting and accounts to reports and settings.',
+      ),
       items: [
         {
           type: 'category',
           label: 'Budgeting',
-          collapsed: true,
-          link: {
-            type: 'doc',
-            id: 'budgeting/index',
-          },
-          items: [
-            'budgeting/categories',
-            'budgeting/returns-and-reimbursements',
-            {
-              type: 'category',
-              label: 'Managing Credit Cards',
-              collapsible: true,
-              link: {
-                type: 'doc',
-                id: 'budgeting/credit-cards/index',
-              },
-              items: [
-                'budgeting/credit-cards/paying-in-full',
-                'budgeting/credit-cards/carrying-debt',
-              ],
-            },
-            'budgeting/multi-currency',
-            'budgeting/joint-accounts',
-            'advanced/restart',
-          ],
+          link: { type: 'doc', id: 'budgeting/index' },
+          items: ['budgeting/categories', 'getting-started/tracking-budget'],
         },
-
-        // End of Budgeting
-
-        'schedules',
-
         {
           type: 'category',
-          label: 'Accounts & Transactions',
-          collapsed: true,
-          link: {
-            type: 'doc',
-            id: 'accounts/index',
-          },
+          label: 'Accounts',
+          link: { type: 'doc', id: 'accounts/index' },
+          items: ['accounts/reconciliation'],
+        },
+        {
+          type: 'category',
+          label: 'Transactions',
+          link: sectionPage(
+            '/transactions',
+            'Import transactions, then filter, edit and organize them.',
+          ),
           items: [
-            'accounts/reconciliation',
-            {
-              type: 'category',
-              label: 'Importing Transactions',
-              collapsible: false,
-              className: 'no-indent',
-              items: [
-                'transactions/importing',
-                {
-                  type: 'category',
-                  label: 'Connecting Your Bank',
-                  link: {
-                    type: 'doc',
-                    id: 'advanced/bank-sync',
-                  },
-                  items: [
-                    'advanced/bank-sync/akahu',
-                    'advanced/bank-sync/enable-banking',
-                    'advanced/bank-sync/gocardless',
-                    'advanced/bank-sync/simplefin',
-                    'advanced/bank-sync/pluggyai',
-                  ],
-                },
-                'advanced/scripts/modify-transfers',
-              ],
-            },
-            {
-              type: 'category',
-              label: 'Working with Transactions',
-              collapsible: false,
-              className: 'no-indent',
-              items: [
-                'transactions/filters',
-                'transactions/transfers',
-                'transactions/merging',
-                'transactions/bulk-editing',
-                'transactions/split-transactions',
-                'transactions/tags',
-              ],
-            },
-            {
-              type: 'category',
-              label: 'Payees',
-              collapsible: false,
-              className: 'no-indent',
-              items: ['transactions/payees', 'transactions/payee-locations'],
-            },
-            {
-              type: 'category',
-              label: 'Rules',
-              collapsed: true,
-              link: {
-                type: 'doc',
-                id: 'budgeting/rules/index',
-              },
-              items: ['budgeting/rules/custom'],
-            },
+            'transactions/importing',
+            'transactions/filters',
+            'transactions/transfers',
+            'transactions/merging',
+            'transactions/bulk-editing',
+            'transactions/split-transactions',
+            'transactions/tags',
           ],
         },
+        {
+          type: 'category',
+          label: 'Bank Sync',
+          link: { type: 'doc', id: 'advanced/bank-sync' },
+          items: [
+            'advanced/bank-sync/akahu',
+            'advanced/bank-sync/enable-banking',
+            'advanced/bank-sync/gocardless',
+            'advanced/bank-sync/simplefin',
+            'advanced/bank-sync/pluggyai',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Payees',
+          link: { type: 'doc', id: 'transactions/payees' },
+          items: ['transactions/payee-locations'],
+        },
+        {
+          type: 'category',
+          label: 'Rules',
+          link: { type: 'doc', id: 'budgeting/rules/index' },
+          items: ['budgeting/rules/custom'],
+        },
+        'schedules',
         {
           type: 'category',
           label: 'Reports',
-          collapsed: true,
-          link: {
-            type: 'doc',
-            id: 'reports/index',
-          },
+          link: { type: 'doc', id: 'reports/index' },
           items: [
             'reports/custom-reports',
             'reports/monte-carlo-analysis',
             'reports/sankey-report',
           ],
         },
-        'settings/index',
-        'custom-themes',
-        'custom-themes-variables',
         'notifications',
         {
           type: 'category',
+          label: 'Guides',
+          link: sectionPage(
+            '/guides',
+            'How to handle common situations in your budget, such as credit cards, joint accounts and refunds.',
+          ),
+          items: [
+            'budgeting/returns-and-reimbursements',
+            'budgeting/credit-cards/index',
+            {
+              type: 'doc',
+              id: 'budgeting/credit-cards/paying-in-full',
+              label: 'Credit Cards: Paying in Full',
+            },
+            {
+              type: 'doc',
+              id: 'budgeting/credit-cards/carrying-debt',
+              label: 'Credit Cards: Carrying Debt',
+            },
+            'budgeting/multi-currency',
+            'budgeting/joint-accounts',
+            'advanced/restart',
+            'advanced/scripts/modify-transfers',
+            'getting-started/tips-tricks',
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Settings',
+          link: { type: 'doc', id: 'settings/index' },
+          items: ['custom-themes', 'custom-themes-variables'],
+        },
+        {
+          type: 'category',
           label: 'Experimental Features',
-          collapsed: true,
-          link: {
-            type: 'doc',
-            id: 'experimental/index',
-          },
+          link: { type: 'doc', id: 'experimental/index' },
           items: [
             'experimental/budget-automation',
             'experimental/goal-templates',
@@ -235,35 +190,37 @@ const sidebars = {
 
     {
       type: 'category',
-      label: 'Sync & Data Safety',
-      collapsed: true,
+      label: 'Sync and Backups',
       className: 'no-indent section-header',
+      link: sectionPage(
+        '/sync-and-backups',
+        'Keep your budget in sync across your devices, and keep a backup of it.',
+      ),
       items: [
         'getting-started/sync',
         'getting-started/manage-files',
-        {
-          type: 'category',
-          label: 'Backup & Restore',
-          collapsed: true,
-          items: ['backup-restore/backup', 'backup-restore/restore'],
-        },
+        'backup-restore/backup',
+        'backup-restore/restore',
       ],
     },
 
     {
       type: 'category',
-      label: 'Self-Hosting Your Server',
-      collapsed: true,
+      label: 'Self-Hosting',
       className: 'no-indent section-header',
+      link: sectionPage(
+        '/self-hosting',
+        'Run your own Actual server, configure it, and fix problems with it.',
+      ),
       items: [
+        'install/docker',
+        'install/cli-tool',
+        'install/fly',
+        'install/build-from-source',
         {
           type: 'category',
           label: 'Server Configuration',
-          collapsed: true,
-          link: {
-            type: 'doc',
-            id: 'config/index',
-          },
+          link: { type: 'doc', id: 'config/index' },
           items: [
             'config/https',
             'config/reverse-proxies',
@@ -272,57 +229,59 @@ const sidebars = {
             'advanced/http-header-auth',
           ],
         },
+        'troubleshooting/server',
+        'troubleshooting/reset_password',
       ],
     },
 
     {
       type: 'category',
       label: 'For Developers',
-      collapsed: true,
       className: 'no-indent section-header',
+      link: sectionPage(
+        '/developers',
+        'Read and change a budget from your own code, with the API, the command line or ActualQL.',
+      ),
       items: [
+        'api/index',
+        'api/reference',
+        'api/cli',
         {
           type: 'category',
-          label: 'API',
-          link: { type: 'doc', id: 'api/index' },
-          items: [
-            'api/reference',
-            'api/cli',
-            {
-              type: 'category',
-              label: 'ActualQL',
-              collapsed: true,
-              link: {
-                type: 'doc',
-                id: 'api/actual-ql/index',
-              },
-              items: ['api/actual-ql/functions', 'api/actual-ql/examples'],
-            },
-          ],
+          label: 'ActualQL',
+          link: { type: 'doc', id: 'api/actual-ql/index' },
+          items: ['api/actual-ql/functions', 'api/actual-ql/examples'],
         },
       ],
     },
 
     {
       type: 'category',
-      label: 'Help & Support',
-      collapsed: true,
+      label: 'Help',
       className: 'no-indent section-header',
+      link: sectionPage(
+        '/help',
+        'Answers to common questions, fixes for known problems, and where to ask for help.',
+      ),
       items: [
         'faq',
         {
           type: 'category',
           label: 'Troubleshooting',
-          collapsed: true,
+          link: sectionPage(
+            '/troubleshooting',
+            'Fixes for problems you may run into while using Actual.',
+          ),
           items: [
-            'troubleshooting/server',
             'troubleshooting/browser-storage',
             'troubleshooting/shared-array-buffer',
             'troubleshooting/data-folder-access',
-            'troubleshooting/reset_password',
             'troubleshooting/edge-browser',
           ],
         },
+        // Lives in the community sidebar. A ref links to it from here without
+        // moving it.
+        { type: 'ref', id: 'community/index' },
       ],
     },
   ],
@@ -330,6 +289,8 @@ const sidebars = {
     'community/index',
     'vision',
     'community-repos',
+    'releases',
+    'upcoming-release-notes',
     {
       type: 'link',
       label: 'Open Bug Reports',
@@ -341,21 +302,20 @@ const sidebars = {
       href: 'https://github.com/actualbudget/actual/issues?q=label%3A%22needs+votes%22+sort%3Areactions-%2B1-desc+',
     },
     {
+      type: 'link',
+      label: 'Chat with us on Discord',
+      href: 'https://discord.gg/8JfAXSgfRf',
+    },
+    {
       type: 'category',
       label: 'Contributing',
-      link: {
-        type: 'doc',
-        id: 'contributing/index',
-      },
-      collapsed: true,
+      className: 'no-indent section-header',
+      link: { type: 'doc', id: 'contributing/index' },
       items: [
         {
           type: 'category',
           label: 'The Actual Project Structure',
-          link: {
-            type: 'doc',
-            id: 'contributing/project-details/index',
-          },
+          link: { type: 'doc', id: 'contributing/project-details/index' },
           items: [
             'contributing/project-details/database',
             'contributing/project-details/architecture',
@@ -372,21 +332,17 @@ const sidebars = {
         'contributing/troubleshooting',
         'contributing/i18n',
         'contributing/preview-builds',
-        'contributing/releasing',
         'contributing/windows',
+        'contributing/writing-docs',
         {
           type: 'category',
-          label: 'Documentation',
-          collapsible: false,
-          className: 'no-indent',
-          items: ['contributing/writing-docs'],
-        },
-        {
-          type: 'category',
-          label: 'Project Leadership',
-          collapsible: false,
-          className: 'no-indent',
+          label: 'Maintainer Handbook',
+          link: sectionPage(
+            '/contributing/maintainer-handbook',
+            'How the maintainers release Actual, triage issues and manage the project\u2019s funds.',
+          ),
           items: [
+            'contributing/releasing',
             'contributing/leadership/funding',
             'contributing/leadership/triaging-issues',
             'contributing/leadership/new-core-contributors-guide',
@@ -397,13 +353,6 @@ const sidebars = {
           ],
         },
       ],
-    },
-    'releases',
-    'upcoming-release-notes',
-    {
-      type: 'link',
-      label: 'Chat with us on Discord',
-      href: 'https://discord.gg/8JfAXSgfRf',
     },
   ],
 };

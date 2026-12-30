@@ -245,7 +245,8 @@ h3 {
 }
 
 .markdown h1:first-child,
-article header h1[class*='title_'] {
+article header h1[class*='title_'],
+[class*='generatedIndexPage_'] header h1 {
   --ifm-h1-font-size: 2.25rem;
   font-size: var(--ifm-h1-font-size);
 }
@@ -273,7 +274,8 @@ article header h2[class*='title_'] a:hover {
 
 @media (max-width: 576px) {
   .markdown h1:first-child,
-  article header h1[class*='title_'] {
+  article header h1[class*='title_'],
+  [class*='generatedIndexPage_'] header h1 {
     --ifm-h1-font-size: 1.875rem;
   }
 
@@ -477,6 +479,11 @@ article header h2[class*='title_'] a:hover {
 
 .section-header > .menu__list-item-collapsible > .menu__link {
   font-weight: var(--ifm-font-weight-semibold);
+}
+
+.section-header
+  > .menu__list-item-collapsible
+  > .menu__link:not([aria-current='page']) {
   color: var(--site-heading);
 }
 
