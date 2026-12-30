@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './fixtures';
+import { addE2EInitScripts, expect, test } from './fixtures';
 import { AccountPage } from './page-models/account-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import type { CustomReportPage } from './page-models/custom-report-page';
@@ -838,6 +838,7 @@ test.describe('Budget analysis', () => {
     const configurationPage = new ConfigurationPage(page);
     const navigation = new Navigation(page);
 
+    await addE2EInitScripts(page);
     await page.goto('/');
     await configurationPage.createTestFile();
 
