@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -27,7 +26,7 @@ import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
-function useAvailableBanks(country: string) {
+function useAvailableBanks(country: string | undefined) {
   const [banks, setBanks] = useState<GoCardlessInstitution[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isError, setIsError] = useState(false);
@@ -184,6 +183,10 @@ export function GoCardlessExternalMsgModal({
   } = useGoCardlessStatus();
 
   async function onJump() {
+    if (!institutionId) {
+      return;
+    }
+
     const attempt = attemptRef.current + 1;
     attemptRef.current = attempt;
     setLinkingAttempt(attempt);
@@ -210,6 +213,10 @@ export function GoCardlessExternalMsgModal({
   }
 
   async function onContinue() {
+    if (!data.current) {
+      return;
+    }
+
     setWaiting('accounts');
     await onSuccess(data.current);
     setWaiting(null);
