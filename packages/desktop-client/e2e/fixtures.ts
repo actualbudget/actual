@@ -2,11 +2,12 @@ import { test as base, expect as baseExpect } from '@playwright/test';
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
 /**
- * Disable CSS transitions and animations globally in e2e (non-VRT) runs.
+ * Disable CSS transitions and animations globally in e2e and VRT runs.
  * The Modal component's 100ms opacity transition races with Playwright's
  * click-stability check under parallel CI load ("element was detached
  * from the DOM, retrying"); snapping to final state makes clicks
- * deterministic.
+ * deterministic. In VRT runs, Chromium can keep table rows blurred at the
+ * fractional offset they were first painted at while a modal slides in.
  *
  * Wraps `browser.newPage` on the worker-scoped browser fixture because
  * every test creates its own page via `browser.newPage()` rather than
@@ -78,22 +79,20 @@ export async function addE2EInitScripts(target: Page | BrowserContext) {
   }
 }
 
-export const test = process.env.VRT
-  ? base
-  : base.extend<object, { browser: Browser }>({
-      browser: [
-        async ({ browser }, runWithBrowser) => {
-          const originalNewPage = browser.newPage.bind(browser);
-          browser.newPage = async options => {
-            const page = await originalNewPage(options);
-            await addE2EInitScripts(page);
-            return page;
-          };
-          await runWithBrowser(browser);
-        },
-        { scope: 'worker' },
-      ],
-    });
+export const test = base.extend<object, { browser: Browser }>({
+  browser: [
+    async ({ browser }, runWithBrowser) => {
+      const originalNewPage = browser.newPage.bind(browser);
+      browser.newPage = async options => {
+        const page = await originalNewPage(options);
+        await addE2EInitScripts(page);
+        return page;
+      };
+      await runWithBrowser(browser);
+    },
+    { scope: 'worker' },
+  ],
+});
 
 export const expect = baseExpect.extend({
   async toMatchThemeScreenshots(
