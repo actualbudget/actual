@@ -1341,7 +1341,7 @@ export async function syncAccount(
   userKey: string | undefined,
   id: string,
   acctId: string,
-  bankId: string,
+  bankId: string | null,
   customStartingDate?: string,
   customStartingBalance?: number,
   fileId?: string,

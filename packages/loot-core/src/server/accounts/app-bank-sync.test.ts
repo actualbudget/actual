@@ -16,7 +16,11 @@ vi.mock('./sync', async () => ({
 const simpleFinBatchSyncHandler = app.handlers['simplefin-batch-sync'];
 const accountsBankSyncHandler = app.handlers['accounts-bank-sync'];
 
-function insertBank(bank: { id: string; bank_id: string; name: string }) {
+function insertBank(bank: {
+  id: string;
+  bank_id: string | null;
+  name: string;
+}) {
   db.runQuery(
     'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
     [bank.id, bank.bank_id, bank.name],
@@ -169,6 +173,37 @@ describe('accountsBankSync', () => {
       ['acct1'],
     );
     expect(account!.bank_sync_status).toBe('ok');
+  });
+
+  it('syncs an account whose bank has a null bank_id', async () => {
+    insertBank({ id: 'bank1', bank_id: null, name: 'No Identifier Bank' });
+    await db.insertAccount({
+      id: 'acct1',
+      name: 'Checking',
+      bank: 'bank1',
+      account_id: 'ext-1',
+      account_sync_source: 'goCardless',
+    });
+
+    vi.mocked(bankSync.syncAccount).mockResolvedValue({
+      added: [],
+      updated: [],
+      updatedPreview: [],
+    });
+
+    const result = await accountsBankSyncHandler({ ids: ['acct1'] });
+
+    expect(result.errors).toEqual([]);
+    expect(bankSync.syncAccount).toHaveBeenCalledWith(
+      'user-1',
+      'key-1',
+      'acct1',
+      'ext-1',
+      null,
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it('persists reauth-required status after a reauth error', async () => {
