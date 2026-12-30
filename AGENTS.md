@@ -309,6 +309,8 @@ directory (e.g. `.claude/skills/impeccable/`) is missing, install it with
 
 - The project uses **React Compiler** (`babel-plugin-react-compiler`) in all app packages with React code (desktop-client, component-library). The compiler auto-memoizes component bodies, so you can omit manual `useCallback`, `useMemo`, and `React.memo` when adding or refactoring code; prefer inline callbacks and values unless a stable identity is required by a non-compiled dependency.
 - Avoid unstable nested components
+- Avoid `useEffect` and `useLayoutEffect`; lint blocks them in new files. Derive
+  values while rendering, respond in event handlers, and load data with React Query
 
 **JSX Style:**
 
