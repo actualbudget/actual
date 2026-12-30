@@ -261,22 +261,22 @@ describe('Transfer', () => {
     const result = await batchUpdateTransactions({
       updated: [{ id: second, amount: 5000 }],
     });
-    expect(result.updated).toContainEqual(
-      expect.objectContaining({ id: 'parent' }),
-    );
-    expect((await db.getTransaction('parent')).error).toEqual({
+    const error = {
       type: 'SplitTransactionError',
       version: 1,
       difference: 1000,
-    });
+    };
+    expect(result.updated).toContainEqual({ id: 'parent', error });
+    expect((await db.getTransaction('parent')).error).toEqual(error);
 
     // Both sides edited at once, adding up to the split total again
-    await batchUpdateTransactions({
+    const cleared = await batchUpdateTransactions({
       updated: [
         { id: first, amount: 5500 },
         { id: second, amount: 4500 },
       ],
     });
+    expect(cleared.updated).toContainEqual({ id: 'parent', error: null });
     expect((await db.getTransaction('parent')).error).toBeNull();
   });
 });
