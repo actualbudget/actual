@@ -25,7 +25,7 @@ It tracks four separate series: **Budgeted**, **Spent**, **Overspending Adjustme
 - **Filters**: use the Filter button → choose _Category_ to include/exclude categories; selecting a single category shows it over time with its budgeted and spent amounts. Active filters appear as editable chips.
 - **Graph type**: toggle Line ↔ Bar via the header icon.
 - **Show/Hide balance**: toggle the running balance series.
-- **Average lines**: toggle dashed lines showing average budgeted, spent, and difference amounts across months with budget activity. Difference is budgeted minus spent.
+- **Average lines**: toggle dashed lines showing average budgeted, spent, and difference amounts across months with budget activity. Difference is budgeted minus spent. The average values are also shown in the summary.
 
 ## Quick troubleshooting
 

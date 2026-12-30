@@ -561,6 +561,36 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
                           style={{ marginBottom: 5, minWidth: 210 }}
                           left={
                             <Block>
+                              <Trans>Average budgeted:</Trans>
+                            </Block>
+                          }
+                          right={
+                            <FinancialText style={{ fontWeight: 600 }}>
+                              <PrivacyFilter>
+                                {format(data.averageBudgeted, 'financial')}
+                              </PrivacyFilter>
+                            </FinancialText>
+                          }
+                        />
+                        <AlignedText
+                          style={{ marginBottom: 5, minWidth: 210 }}
+                          left={
+                            <Block>
+                              <Trans>Average spent:</Trans>
+                            </Block>
+                          }
+                          right={
+                            <FinancialText style={{ fontWeight: 600 }}>
+                              <PrivacyFilter>
+                                {format(data.averageSpent, 'financial')}
+                              </PrivacyFilter>
+                            </FinancialText>
+                          }
+                        />
+                        <AlignedText
+                          style={{ marginBottom: 5, minWidth: 210 }}
+                          left={
+                            <Block>
                               <Trans>Average difference:</Trans>
                             </Block>
                           }

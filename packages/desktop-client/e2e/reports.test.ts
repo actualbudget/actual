@@ -850,10 +850,16 @@ test.describe('Budget analysis', () => {
     reportsPage = await reportsPage.goToBudgetAnalysisPage();
 
     const averageLines = page.locator('.recharts-reference-line-line');
+    const averageBudgeted = page.getByText('Average budgeted:', {
+      exact: true,
+    });
+    const averageSpent = page.getByText('Average spent:', { exact: true });
     const averageDifference = page.getByText('Average difference:', {
       exact: true,
     });
 
+    await expect(averageBudgeted).toBeVisible();
+    await expect(averageSpent).toBeVisible();
     await expect(averageDifference).toBeVisible();
     await expect(averageLines).toHaveCount(3);
 
