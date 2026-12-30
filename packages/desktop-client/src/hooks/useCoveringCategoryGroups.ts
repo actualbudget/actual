@@ -61,6 +61,8 @@ export function useCoveringCategoryGroups({
   // Known balances are reported right away, so a layout effect avoids a
   // flash of the menu without its list
   useLayoutEffect(() => {
+    // A balance can still arrive after its month is no longer shown
+    let isActive = true;
     const unbindList = candidateGroups
       .flatMap(group => group.categories ?? [])
       .map(({ id }) =>
@@ -70,6 +72,9 @@ export function useCoveringCategoryGroups({
             ? envelopeBudget.toBudget
             : envelopeBudget.catBalance(id),
           ({ value }) => {
+            if (!isActive) {
+              return;
+            }
             const balance = typeof value === 'number' ? value : 0;
             setBalances(previous => {
               const byCategory =
@@ -86,30 +91,34 @@ export function useCoveringCategoryGroups({
           },
         ),
       );
-    return () => unbindList.forEach(unbind => unbind());
+    return () => {
+      isActive = false;
+      unbindList.forEach(unbind => unbind());
+    };
   }, [candidateGroups, sheetName, spreadsheet]);
 
-  return useMemo(() => {
-    const byCategory =
-      balances.sheetName === sheetName ? balances.byCategory : null;
-    const isLoading =
-      !data ||
-      isPlaceholderData ||
-      candidateGroups.some(group =>
-        group.categories?.some(({ id }) => !byCategory?.has(id)),
-      );
-    return {
-      isLoading,
-      categoryGroups: isLoading
-        ? []
-        : candidateGroups
-            .map(group => ({
-              ...group,
-              categories: group.categories?.filter(
-                ({ id }) => (byCategory?.get(id) ?? 0) > 0,
-              ),
-            }))
-            .filter(group => group.categories?.length),
-    };
-  }, [balances, candidateGroups, data, isPlaceholderData, sheetName]);
+  const byCategory =
+    balances.sheetName === sheetName ? balances.byCategory : null;
+  const candidateIds = candidateGroups.flatMap(
+    group => group.categories?.map(({ id }) => id) ?? [],
+  );
+  const isLoading =
+    !data || isPlaceholderData || candidateIds.some(id => !byCategory?.has(id));
+  // As text, so the groups only change when the categories in them do. A new
+  // list would reset what is being typed to search it.
+  const availableIds = isLoading
+    ? ''
+    : candidateIds.filter(id => (byCategory?.get(id) ?? 0) > 0).join();
+
+  const categoryGroups = useMemo(() => {
+    const ids = new Set(availableIds.split(','));
+    return candidateGroups
+      .map(group => ({
+        ...group,
+        categories: group.categories?.filter(({ id }) => ids.has(id)),
+      }))
+      .filter(group => group.categories?.length);
+  }, [availableIds, candidateGroups]);
+
+  return { categoryGroups, isLoading };
 }

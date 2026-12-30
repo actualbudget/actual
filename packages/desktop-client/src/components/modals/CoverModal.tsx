@@ -55,6 +55,7 @@ export function CoverModal({
     );
   }, [categoryGroups, dispatch, month]);
 
+  // The chosen category can run out of money while this is open
   const fromCategory = categoryGroups
     .flatMap(group => group.categories ?? [])
     .find(category => category.id === fromCategoryId);
@@ -63,8 +64,8 @@ export function CoverModal({
   );
 
   const _onSubmit = () => {
-    if (amount && fromCategoryId) {
-      onSubmit(amount, fromCategoryId);
+    if (amount && fromCategory) {
+      onSubmit(amount, fromCategory.id);
     }
   };
 
@@ -82,7 +83,7 @@ export function CoverModal({
     marginRight: styles.mobileEditingPadding,
   };
   const onAmountEnter = () => {
-    if (!fromCategoryId && categoryGroups.length > 0) {
+    if (!fromCategory && categoryGroups.length > 0) {
       openCategoryModal();
     }
   };
@@ -137,7 +138,7 @@ export function CoverModal({
           >
             <Button
               variant="primary"
-              isDisabled={hasNothingToCoverWith}
+              isDisabled={!fromCategory}
               style={{
                 height: styles.mobileMinHeight,
                 marginLeft: styles.mobileEditingPadding,

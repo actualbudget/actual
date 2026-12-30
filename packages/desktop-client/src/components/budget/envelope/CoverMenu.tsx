@@ -45,14 +45,18 @@ export function CoverMenu({
   const hasNothingToCoverWith = !isLoading && categoryGroups.length === 0;
 
   const [fromCategoryId, setFromCategoryId] = useState<string | null>(null);
+  // The chosen category can run out of money while this is open
+  const fromCategory = categoryGroups
+    .flatMap(group => group.categories ?? [])
+    .find(category => category.id === fromCategoryId);
 
   const _initialAmount = integerToCurrency(Math.abs(initialAmount ?? 0));
   const [amount, setAmount] = useState<string>(_initialAmount);
 
   function _onSubmit() {
     const parsedAmount = evalArithmetic(amount || '');
-    if (parsedAmount && fromCategoryId) {
-      onSubmit(amountToInteger(parsedAmount), fromCategoryId);
+    if (parsedAmount && fromCategory) {
+      onSubmit(amountToInteger(parsedAmount), fromCategory.id);
     }
     onClose();
   }
@@ -88,7 +92,8 @@ export function CoverMenu({
         {categoryGroups.length > 0 && (
           <CategoryAutocomplete
             categoryGroups={categoryGroups}
-            value={null}
+            value={fromCategory?.id ?? null}
+            updateOnValueChange
             focused
             openOnFocus
             onSelect={(id: string | undefined) => setFromCategoryId(id || null)}
@@ -108,7 +113,7 @@ export function CoverMenu({
           <Button
             type="submit"
             variant="primary"
-            isDisabled={hasNothingToCoverWith}
+            isDisabled={!fromCategory}
             style={{
               fontSize: 12,
               paddingTop: 3,
