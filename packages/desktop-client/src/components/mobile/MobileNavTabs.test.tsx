@@ -117,7 +117,7 @@ describe('MobileNavTabs', () => {
     'Reports',
     'Schedules',
     'Settings',
-  ])('exposes the %s tab as a link without separate text', name => {
+  ])('exposes the %s tab as a single link', name => {
     render(
       <TestProviders store={createTestAppStore()}>
         <MemoryRouter initialEntries={['/budget']}>
@@ -128,5 +128,6 @@ describe('MobileNavTabs', () => {
 
     const tab = screen.getByRole('link', { name });
     expect(within(tab).getByText(name)).toHaveAttribute('aria-hidden', 'true');
+    expect(tab.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });
