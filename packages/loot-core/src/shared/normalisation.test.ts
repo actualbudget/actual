@@ -36,4 +36,10 @@ describe('getNormalisedString', () => {
     expect(getNormalisedString('Œuf')).toBe('oeuf');
     expect(getNormalisedString('œuf')).toBe('oeuf');
   });
+
+  it('maps the Turkish dotless ı to i', () => {
+    expect(getNormalisedString('ışık')).toBe('isik');
+    expect(getNormalisedString('IŞIK')).toBe('isik');
+    expect(getNormalisedString('İstanbul')).toBe('istanbul');
+  });
 });
