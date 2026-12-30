@@ -503,6 +503,8 @@ Run `yarn lint` to check. All rules — including the custom `actual/*` rules
 
 - Located alongside source files or in `__tests__` directories
 - Use `.test.ts`, `.test.tsx`, `.spec.js` extensions
+- Add tests to the existing test file; don't invent suffixes like
+  `Foo.import.test.tsx`. Rename a `.test.ts` file to `.test.tsx` if it needs JSX
 - Vitest is the test runner
 - Minimize mocking - prefer real implementations
 

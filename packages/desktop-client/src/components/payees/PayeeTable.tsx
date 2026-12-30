@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import {
   forwardRef,
   useCallback,
@@ -37,13 +36,13 @@ export const PayeeTable = forwardRef<
     { payees, ruleCounts, onUpdate, onDelete, onViewRules, onCreateRule },
     ref,
   ) => {
-    const [hovered, setHovered] = useState(null);
+    const [hovered, setHovered] = useState<PayeeWithId['id'] | null>(null);
     const selectedItems = useSelectedItems();
 
     const onScrollToSelected = useEffectEvent(() => {
       const firstSelected = [...selectedItems][0] as string;
-      if (typeof ref !== 'function') {
-        ref.current.scrollTo(firstSelected, 'center');
+      if (ref && typeof ref !== 'function') {
+        ref.current?.scrollTo(firstSelected, 'center');
       }
     });
 
@@ -51,12 +50,12 @@ export const PayeeTable = forwardRef<
       onScrollToSelected();
     }, []);
 
-    const onHover = useCallback(id => {
+    const onHover = useCallback((id: PayeeWithId['id']) => {
       setHovered(id);
     }, []);
 
     const tableNavigator = useTableNavigator(payees, item =>
-      item.transfer_acct == null
+      item?.transfer_acct == null
         ? ['select', 'name', 'rule-count']
         : ['rule-count'],
     );

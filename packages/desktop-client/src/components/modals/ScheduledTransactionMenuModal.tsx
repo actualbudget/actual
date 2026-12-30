@@ -19,6 +19,7 @@ import { MobileSheetSection } from '#components/mobile/MobileSheetSection';
 import { useLocale } from '#hooks/useLocale';
 import { useSchedules } from '#hooks/useSchedules';
 import type { Modal as ModalType } from '#modals/modalsSlice';
+import { getSkipScheduleLabel } from '#util/schedule';
 
 type ScheduledTransactionMenuModalProps = Extract<
   ModalType,
@@ -38,9 +39,11 @@ export function ScheduledTransactionMenuModal({
     () => q('schedules').filter({ id: scheduleId }).select('*'),
     [scheduleId],
   );
-  const { isLoading: isSchedulesLoading, schedules } = useSchedules({
-    query: schedulesQuery,
-  });
+  const {
+    isLoading: isSchedulesLoading,
+    schedules,
+    statuses,
+  } = useSchedules({ query: schedulesQuery });
 
   if (isSchedulesLoading) {
     return null;
@@ -92,7 +95,7 @@ export function ScheduledTransactionMenuModal({
         />
         {canBeSkipped && (
           <MobileSheetRow
-            label={t('Skip next scheduled date')}
+            label={getSkipScheduleLabel([transactionId], schedules, statuses)}
             onPress={() => onSkip(transactionId)}
           />
         )}
