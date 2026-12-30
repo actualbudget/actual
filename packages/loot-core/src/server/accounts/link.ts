@@ -4,6 +4,11 @@ import * as db from '#server/db';
 
 type Institution = string | { name?: string | null };
 
+type BankRecord = {
+  id: db.DbBank['id'];
+  bank_id: db.DbBank['bank_id'] | null;
+};
+
 function getInstitutionName(institution: Institution | null | undefined) {
   if (typeof institution === 'string') {
     return institution;
@@ -22,11 +27,6 @@ function getInstitutionName(institution: Institution | null | undefined) {
  * name as well keeps those connections apart, while still reusing the record
  * when the same connection is linked again.
  */
-type BankRecord = {
-  id: db.DbBank['id'];
-  bank_id: db.DbBank['bank_id'] | null;
-};
-
 export async function findOrCreateBank(
   institution: Institution | null | undefined,
   bankId: db.DbBank['bank_id'] | undefined,
