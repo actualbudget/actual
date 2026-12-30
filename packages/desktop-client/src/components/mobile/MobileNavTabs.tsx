@@ -276,8 +276,8 @@ type NavTabProps = {
 
 function NavTab({ Icon: TabIcon, name, path, style, onClick }: NavTabProps) {
   return (
-    // iOS VoiceOver focuses the text inside a link rather than the link, which
-    // shrinks the target to the label. Hiding the content exposes the whole tab.
+    // iOS shrinks a link's accessibility frame to its text. Naming the link and
+    // hiding its content makes the frame cover the whole tab.
     <NavLink
       to={path}
       aria-label={name}
