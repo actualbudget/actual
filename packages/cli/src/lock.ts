@@ -105,7 +105,9 @@ async function acquireGate(
       stale: 30_000,
     });
   } catch (err) {
-    if (isLockedError(err)) throw new Error(lockedMessage(timeoutMs));
+    if (isLockedError(err)) {
+      throw new Error(lockedMessage(timeoutMs), { cause: err });
+    }
     throw err;
   }
 }

@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "composite": true,
-    "lib": ["ES2021"],
+    "lib": ["ES2022"],
     "noEmit": false,
     "strict": false, // TODO: fix issues and remove this
     "strictFunctionTypes": true,
