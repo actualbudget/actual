@@ -40,6 +40,7 @@ async function duplicate(transaction: TransactionEntity) {
   expect(send).toHaveBeenCalledTimes(1);
   const [name, changes] = vi.mocked(send).mock.calls[0];
   expect(name).toBe('transactions-batch-update');
+  expect(changes).toMatchObject({ linkSchedules: false });
   return (changes as { added: TransactionEntity[] }).added;
 }
 

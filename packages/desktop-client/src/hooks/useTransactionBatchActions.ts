@@ -309,6 +309,7 @@ export function useTransactionBatchActions() {
           },
           [],
         ),
+        linkSchedules: false,
       };
 
       await send('transactions-batch-update', changes);

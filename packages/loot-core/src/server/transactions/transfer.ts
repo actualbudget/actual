@@ -44,7 +44,11 @@ async function clearCategory(transaction, transferAcct) {
   return false;
 }
 
-export async function addTransfer(transaction, transferredAccount) {
+export async function addTransfer(
+  transaction,
+  transferredAccount,
+  { linkSchedules = true }: { linkSchedules?: boolean } = {},
+) {
   if (transaction.is_parent) {
     // For split transactions, we should create transfers using child transactions.
     // This is to ensure that the amounts received by the transferred account
@@ -69,7 +73,9 @@ export async function addTransfer(transaction, transferredAccount) {
     cleared: false,
   };
   const { notes, cleared, schedule } = await runRules(transferTransaction);
-  const matchedSchedule = schedule ?? transaction.schedule;
+  const matchedSchedule = linkSchedules
+    ? (schedule ?? transaction.schedule)
+    : transaction.schedule;
 
   const id = await db.insertTransaction({
     ...transferTransaction,
@@ -137,11 +143,14 @@ export async function updateTransfer(transaction, transferredAccount) {
   }
 }
 
-export async function onInsert(transaction) {
+export async function onInsert(
+  transaction,
+  options: Parameters<typeof addTransfer>[2] = {},
+) {
   const transferredAccount = await getTransferredAccount(transaction);
 
   if (transferredAccount) {
-    return addTransfer(transaction, transferredAccount);
+    return addTransfer(transaction, transferredAccount, options);
   }
 }
 
