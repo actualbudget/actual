@@ -54,9 +54,11 @@ const StorageMove = registerPlugin<{
 const LEFT_BEHIND_PREFS = ['document-dir'];
 
 const BACKEND_START_TIMEOUT_MS = 60_000;
-// Long enough to export the largest budget, short enough that a backend
-// which stopped answering does not hold the app on its loading screen
-const BACKEND_REPLY_TIMEOUT_MS = 5 * 60_000;
+// A backend that stopped answering holds the app on its loading screen for
+// this long, on every launch until the move succeeds
+const BACKEND_REPLY_TIMEOUT_MS = 30_000;
+// Reading a large budget's files out of the web view takes a while
+const BUDGET_EXPORT_TIMEOUT_MS = 2 * 60_000;
 
 /**
  * Moves what the web view stores to the native backend, if that has not
@@ -150,7 +152,7 @@ async function moveBudgets(worker: Worker) {
   for (const id of ids) {
     const files = await call<
       Array<{ name: string; data: string | Uint8Array }>
-    >('storage-export-budget', { id });
+    >('storage-export-budget', { id }, BUDGET_EXPORT_TIMEOUT_MS);
     for (const { name, data } of files) {
       await StorageMove.importFile({
         budgetId: id,
@@ -161,7 +163,7 @@ async function moveBudgets(worker: Worker) {
   }
 }
 
-type Call = <T>(name: string, args?: unknown) => Promise<T>;
+type Call = <T>(name: string, args?: unknown, timeoutMs?: number) => Promise<T>;
 
 // A minimal client for the previous backend. The app's own connection is
 // not used: it can only ever be connected to one backend, the one the app
@@ -178,13 +180,13 @@ function connect(worker: Worker): Promise<Call> {
       BACKEND_START_TIMEOUT_MS,
     );
 
-    const call: Call = (name, args) =>
+    const call: Call = (name, args, timeoutMs = BACKEND_REPLY_TIMEOUT_MS) =>
       new Promise((resolve, reject) => {
         const id = `move-storage-${nextId++}`;
         const deadline = setTimeout(() => {
           pending.delete(id);
           reject(new Error('The previous backend stopped answering'));
-        }, BACKEND_REPLY_TIMEOUT_MS);
+        }, timeoutMs);
         pending.set(id, {
           resolve: value => {
             clearTimeout(deadline);
