@@ -9,6 +9,7 @@ class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(AppLockPlugin())
         bridge?.registerPluginInstance(ServerCertificatePlugin())
+        bridge?.registerPluginInstance(ServerLoginPagePlugin())
     }
 
 }

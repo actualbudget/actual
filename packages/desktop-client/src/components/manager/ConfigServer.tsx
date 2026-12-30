@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 
@@ -28,11 +28,15 @@ import {
   getRejectedServerCertificate,
   trustServerCertificate,
 } from '#util/serverCertificate';
-import { isServerBehindLoginPage } from '#util/serverLoginPage';
+import {
+  isServerBehindLoginPage,
+  signInToServerLoginPage,
+} from '#util/serverLoginPage';
 import { normalizeServerUrl } from '#util/serverUrl';
 
 import { ManagerBackButton } from './ManagerBackButton';
 import { ServerCertificatePrompt } from './ServerCertificatePrompt';
+import { ServerLoginPagePrompt } from './ServerLoginPagePrompt';
 import { Title } from './subscribe/common';
 
 export function ElectronServerConfig({
@@ -298,6 +302,19 @@ export function ElectronServerConfig({
   );
 }
 
+function canDetectLoginPage(serverUrl: string) {
+  if (Platform.isNativeMobileApp) {
+    return true;
+  }
+  // The desktop app's requests are not made by a browser, so they fail for
+  // other reasons.
+  return (
+    !Platform.isElectron &&
+    !globalThis.crossOriginIsolated &&
+    !isAppOrigin(serverUrl)
+  );
+}
+
 export function ConfigServer() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
@@ -320,6 +337,20 @@ export function ConfigServer() {
     url: string;
     fingerprint: string;
   } | null>(null);
+
+  // Set in the mobile apps when a login page sits in front of the server the
+  // user is connecting to, which they are then asked to sign in to.
+  const [loginPageUrl, setLoginPageUrl] = useState<string | null>(null);
+  // Going back from the sign-in screen, or leaving this one, moves this on, so
+  // that a sign-in still finishing by then does not connect after all.
+  const signInAttempt = useRef(0);
+  useEffect(() => {
+    const attempt = signInAttempt;
+    return () => {
+      attempt.current++;
+    };
+  }, []);
+  const [isSigningIn, setIsSigningIn] = useState(false);
 
   const restartElectronServer = useCallback(() => {
     globalThis.window.Actual.restartElectronServer();
@@ -348,7 +379,11 @@ export function ConfigServer() {
     }
   }
 
-  async function onSubmit() {
+  function onSubmit() {
+    return connect();
+  }
+
+  async function connect({ isBehindLoginPage = false } = {}) {
     if (url === null || loading) {
       return;
     }
@@ -364,7 +399,7 @@ export function ConfigServer() {
     setUntrustedCertificate(null);
     setLoading(true);
 
-    let { error } = await setServerUrl(httpUrl);
+    let { error } = await setServerUrl(httpUrl, { isBehindLoginPage });
     setUrl(httpUrl);
 
     if (error) {
@@ -373,13 +408,15 @@ export function ConfigServer() {
         if (fingerprint) {
           setUntrustedCertificate({ url: httpUrl, fingerprint });
         } else if (
-          // The desktop app's requests are not made by a browser, so they
-          // fail for other reasons.
-          !Platform.isElectron &&
-          !globalThis.crossOriginIsolated &&
-          !isAppOrigin(httpUrl) &&
+          canDetectLoginPage(httpUrl) &&
           (await isServerBehindLoginPage(httpUrl))
         ) {
+          if (Platform.isNativeMobileApp) {
+            // The mobile apps can get past it: the user signs in first.
+            setLoading(false);
+            setLoginPageUrl(httpUrl);
+            return;
+          }
           error = 'behind-login-page';
         }
       }
@@ -427,6 +464,27 @@ export function ConfigServer() {
     await onSubmit();
   }
 
+  async function onSignInToLoginPage() {
+    if (!loginPageUrl || isSigningIn) {
+      return;
+    }
+    setIsSigningIn(true);
+    const attempt = ++signInAttempt.current;
+    try {
+      if (
+        (await signInToServerLoginPage(loginPageUrl)) &&
+        attempt === signInAttempt.current
+      ) {
+        setLoginPageUrl(null);
+        // From here on the app's requests to this server go the way the
+        // sign-in did, which is the only way past the login page.
+        await connect({ isBehindLoginPage: true });
+      }
+    } finally {
+      setIsSigningIn(false);
+    }
+  }
+
   async function onSkip() {
     await setServerUrl(null);
     await dispatch(loggedIn());
@@ -463,11 +521,18 @@ export function ConfigServer() {
         },
       }}
     >
-      {(userData || currentUrl) && (
+      {(loginPageUrl || userData || currentUrl) && (
         <ManagerBackButton
-          onPress={() =>
-            location.key !== 'default' ? navigate(-1) : navigate('/')
-          }
+          onPress={() => {
+            if (loginPageUrl) {
+              signInAttempt.current++;
+              setLoginPageUrl(null);
+            } else if (location.key !== 'default') {
+              void navigate(-1);
+            } else {
+              void navigate('/');
+            }
+          }}
         />
       )}
       {serverConfigView === 'internal' && (
@@ -476,7 +541,13 @@ export function ConfigServer() {
           onSetServerConfigView={onSetServerConfigView}
         />
       )}
-      {serverConfigView === 'external' && (
+      {serverConfigView === 'external' && loginPageUrl && (
+        <ServerLoginPagePrompt
+          isLoading={isSigningIn}
+          onSignIn={onSignInToLoginPage}
+        />
+      )}
+      {serverConfigView === 'external' && !loginPageUrl && (
         <>
           <Title text={t('Connect to a server')} />
           {!untrustedCertificate && (

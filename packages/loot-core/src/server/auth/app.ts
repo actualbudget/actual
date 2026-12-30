@@ -1,4 +1,5 @@
 import * as asyncStorage from '#platform/server/asyncStorage';
+import { fetch } from '#platform/server/fetch';
 import { logger } from '#platform/server/log';
 import { createApp } from '#server/app';
 import * as encryption from '#server/encryption';

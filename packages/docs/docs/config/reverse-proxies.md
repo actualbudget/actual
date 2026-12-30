@@ -17,9 +17,32 @@ The **basic configurations** provided here are only suggestions for implementing
 
 Some reverse proxy setups show a login page before anything behind them can be reached. This is often called _forward auth_, and is offered by tools such as [Authentik](https://goauthentik.io/), [Authelia](https://www.authelia.com/) and Cloudflare Access.
 
-This works when you open Actual in a web browser, because the browser shows the login page and remembers that you signed in. The mobile apps cannot do that. Every request they send to your server is answered by the login page instead of by Actual, so connecting fails with a message that a login page protects the server. The same happens to anything else that talks to the server directly, such as the [API](../api/index.md).
+This works when you open Actual in a web browser, because the browser shows the login page and remembers that you signed in.
 
-There are two ways to make the apps work:
+### In the Mobile Apps
+
+The mobile apps can sign in to the login page too:
+
+1. Enter your server's address on the **Connect to a server** screen and select **Connect**. The app shows a screen telling you that your server is behind a login page.
+2. Select **Sign in**. Your login page opens inside the app.
+3. Sign in as you would in a browser. The login page closes by itself once the app can reach your server.
+
+When the sign-in runs out, the login page opens again the next time the app needs your server.
+
+If you also use [OpenID](oauth-auth.md) to sign in to Actual itself, that sign-in opens in your web browser. The browser does not share the app's sign-in, so it may show you the login page once more. The same goes for the page your bank sends you back to when you link an account. If your login page does not let you carry on to where you were going, let `/openid` and the address of your bank sync provider (`/enablebanking` or `/gocardless`) skip it, as described below.
+
+:::note
+A few setups do not work this way:
+
+- A login page that uses a self-signed certificate.
+- Sign-in services that refuse to run inside an app, which some "sign in with ..." buttons do.
+
+Use one of the alternatives below for these.
+:::
+
+### Alternatives
+
+A login page also blocks anything else that talks to the server directly, such as the [API](../api/index.md). If that affects you, or the mobile apps cannot sign in to your login page, there are two other ways to set things up:
 
 - **Let Actual handle the sign-in.** Remove the login page from in front of Actual, and set up your sign-in tool as an [OpenID provider](oauth-auth.md) for Actual instead. The apps then open your web browser to sign in. If you are already signed in there, you are logged in right away.
 - **Keep the login page for the website only.** Configure your reverse proxy or sign-in tool so that the addresses the apps use skip the login page. These are all addresses that start with one of the following:
