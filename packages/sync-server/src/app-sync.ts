@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -220,7 +219,12 @@ app.post('/sync', async (req, res): Promise<void> => {
     return;
   }
 
-  const result = simpleSync.sync(messages, since, groupId);
+  if (currentFile.groupId == null) {
+    res.status(400).send('file-needs-upload');
+    return;
+  }
+
+  const result = simpleSync.sync(messages, since, currentFile.groupId);
   if (result.error) {
     res.status(400).send(result.error);
     return;
