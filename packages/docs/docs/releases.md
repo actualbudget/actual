@@ -115,17 +115,20 @@ Existing keys keep working, so you don't need to do anything right away. Startin
 - [#9979](https://github.com/actualbudget/actual/pull/9979) Keep controls at the bottom of the Android app above the phone’s navigation buttons — thanks @jfdoming
 - [#9903](https://github.com/actualbudget/actual/pull/9903) Fix OpenID sign-in in the Android app failing when Actual is also installed to the home screen, and not finishing on devices with an older system web view — thanks @MatissJanis
 - [#9758](https://github.com/actualbudget/actual/pull/9758) Fix the API rejecting the last month of the budget — thanks @samjonath
-- [#9820](https://github.com/actualbudget/actual/pull/9820) Fix API lookups by name and schedule renames for names that start with `or`:` — thanks @montjeffrey
+- [#9820](https://github.com/actualbudget/actual/pull/9820) Fix API lookups by name and schedule renames for names that start with `# Release Notes
+   or `:` — thanks @montjeffrey
 - [#10021](https://github.com/actualbudget/actual/pull/10021) Fix GoCardless bank sync adding the same transaction twice when the bank sends it twice in one sync. — thanks @MatissJanis
 - [#9478](https://github.com/actualbudget/actual/pull/9478) Fix CAMT.053 imports turning batch payments without per-item amounts into several zero-amount transactions — thanks @Xnadir
 - [#9889](https://github.com/actualbudget/actual/pull/9889) Fix cleanup templates allocating more than the available amount to sink categories when rounding weighted shares — thanks @Doooo4love
-- [#9869](https://github.com/actualbudget/actual/pull/9869) Fix filters, rules and schedules with a text condition whose value starts with `or`:` — thanks @montjeffrey
+- [#9869](https://github.com/actualbudget/actual/pull/9869) Fix filters, rules and schedules with a text condition whose value starts with `# Release Notes
+   or `:` — thanks @montjeffrey
 - [#9926](https://github.com/actualbudget/actual/pull/9926) Fix "contains" and "does not contain" filters treating `%` and `?` in the text as wildcards — thanks @montjeffrey
 - [#9840](https://github.com/actualbudget/actual/pull/9840) Fix custom report graphs on the dashboard leaving an unused left margin when the tallest bar is over $10k — thanks @mia03ther
 - [#10005](https://github.com/actualbudget/actual/pull/10005) Fix the demo budget failing to load in Safari — thanks @MatissJanis
 - [#9777](https://github.com/actualbudget/actual/pull/9777) Use the most recent booked balance instead of an opening balance when Enable Banking does not report a closing available balance. — thanks @JuanfranL
 - [#9901](https://github.com/actualbudget/actual/pull/9901) Fall back to `value_date` or `transaction_date` when Enable Banking returns a placeholder `1970-01-01` `booking_date`. — thanks @KristofersSondors
 - [#9962](https://github.com/actualbudget/actual/pull/9962) Keep split rows visible while editing an existing transaction and avoid adding an extra zero-amount split when the amounts balance. — thanks @akysil
+- [#10217](https://github.com/actualbudget/actual/pull/10217) Fix changes made just before closing the tab being lost in some browsers — thanks @MikesGlitch
 - [#9768](https://github.com/actualbudget/actual/pull/9768) Keep the "Today" line on the Balance Forecast report when it falls on the edge of the chart — thanks @matt-fidd
 - [#9806](https://github.com/actualbudget/actual/pull/9806) Fix live formula card queries showing an out of date range in the query editor — thanks @matt-fidd
 - [#9748](https://github.com/actualbudget/actual/pull/9748) Fix the iPhone and iPad app not connecting to a server running on the same device over https — thanks @MatissJanis
