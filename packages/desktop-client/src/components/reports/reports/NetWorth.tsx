@@ -19,7 +19,11 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
-import type { NetWorthWidget, TimeFrame } from '@actual-app/core/types/models';
+import type {
+  NetWorthGraphMode,
+  NetWorthWidget,
+  TimeFrame,
+} from '@actual-app/core/types/models';
 import * as d from 'date-fns';
 
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
@@ -106,7 +110,7 @@ function NetWorthInner({ widget }: NetWorthInnerProps) {
   const [interval, setInterval] = useState(
     widget?.meta?.interval || getDefaultIntervalForMode(mode),
   );
-  const [graphMode, setGraphMode] = useState<'trend' | 'stacked'>(
+  const [graphMode, setGraphMode] = useState<NetWorthGraphMode>(
     widget?.meta?.mode || 'trend',
   );
   // Combined setter: set mode and update interval (unless interval was set in widget meta)
@@ -461,16 +465,17 @@ function ModeSelector({
   mode,
   onChange,
 }: {
-  mode: 'trend' | 'stacked';
-  onChange: (val: 'trend' | 'stacked') => void;
+  mode: NetWorthGraphMode;
+  onChange: (val: NetWorthGraphMode) => void;
 }) {
   const { t } = useTranslation();
 
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  const options = [
+  const options: { key: NetWorthGraphMode; description: string }[] = [
     { key: 'trend', description: t('Trend') },
+    { key: 'bars', description: t('Bars') },
     { key: 'stacked', description: t('Stacked') },
   ];
 
@@ -497,7 +502,7 @@ function ModeSelector({
       >
         <Menu
           onMenuSelect={item => {
-            onChange(item as 'trend' | 'stacked');
+            onChange(item);
             setIsOpen(false);
           }}
           items={options.map(({ key, description }) => ({
