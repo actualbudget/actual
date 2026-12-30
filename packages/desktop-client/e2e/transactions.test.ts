@@ -78,6 +78,7 @@ test.describe('Transactions', () => {
 
       // Assert that there are no transactions
       await expect(accountPage.transactionTable).toHaveText('No transactions');
+      await expect(page).toMatchThemeScreenshots();
     });
 
     test('by date range', { tag: '@vrt' }, async () => {
@@ -99,6 +100,7 @@ test.describe('Transactions', () => {
         }),
       ).toBeVisible();
       await expect(accountPage.transactionTable).toHaveText('No transactions');
+      await expect(page).toMatchThemeScreenshots();
 
       // Widening the range brings the transactions back
       await page.getByRole('button', { name: /^date is between/ }).click();
@@ -110,12 +112,13 @@ test.describe('Transactions', () => {
       await expect(accountPage.transactionTableRow.first()).toBeVisible();
     });
 
-    test('by amount range', async () => {
+    test('by amount range', { tag: '@vrt' }, async () => {
       const filterTooltip = await accountPage.filterBy('Amount');
       await filterTooltip.selectOp('is between');
 
       // A range that no transaction can fall into
       await filterTooltip.fillRange('1000000.00', '1000001.00');
+      await expect(filterTooltip.locator).toMatchThemeScreenshots();
 
       await filterTooltip.applyButton.click();
 
@@ -126,10 +129,12 @@ test.describe('Transactions', () => {
         }),
       ).toBeVisible();
       await expect(accountPage.transactionTable).toHaveText('No transactions');
+      await expect(page).toMatchThemeScreenshots();
     });
 
     test('by category', { tag: '@vrt' }, async () => {
       const filterTooltip = await accountPage.filterBy('Category');
+      await expect(filterTooltip.locator).toMatchThemeScreenshots();
 
       // Type in the autocomplete box
       const autocomplete = page.getByTestId('autocomplete');
@@ -137,6 +142,7 @@ test.describe('Transactions', () => {
 
       // Ensure that autocomplete filters properly
       await page.keyboard.type('C');
+      await expect(autocomplete).toMatchThemeScreenshots();
 
       // Select the active item
       await page.getByTestId('Clothing-category-item').click();
@@ -148,9 +154,10 @@ test.describe('Transactions', () => {
           'Clothing',
         );
       }
+      await expect(page).toMatchThemeScreenshots();
     });
 
-    test('by category group', async () => {
+    test('by category group', { tag: '@vrt' }, async () => {
       // Use Capital One Checking because it has transactions that aren't just Clothing
       accountPage = await navigation.goToAccountPage('Capital One Checking');
 
@@ -163,8 +170,15 @@ test.describe('Transactions', () => {
         .getByRole('button', { name: 'Category group', exact: true })
         .click();
 
+      await expect(filterTooltip.locator).toMatchThemeScreenshots();
+
+      // Type in the autocomplete box
+      const autocomplete = page.getByTestId('autocomplete');
+      await expect(autocomplete).toMatchThemeScreenshots();
+
       // Ensure that autocomplete filters properly
       await page.keyboard.type('U');
+      await expect(autocomplete).toMatchThemeScreenshots();
 
       // Select the active item
       await page.getByTestId('Usual Expenses-category-group-item').click();
@@ -176,15 +190,18 @@ test.describe('Transactions', () => {
           /^(Savings|Medical|Gift|General|Clothing|Entertainment|Restaurants|Food)$/,
         );
       }
+      await expect(page).toMatchThemeScreenshots();
     });
 
-    test('by payee', async () => {
+    test('by payee', { tag: '@vrt' }, async () => {
       accountPage = await navigation.goToAccountPage('Capital One Checking');
       const filterTooltip = await accountPage.filterBy('Payee');
       const filtersMenuTooltip = page.getByTestId('filters-menu-tooltip');
+      await expect(filterTooltip.locator).toMatchThemeScreenshots();
 
       // Type in the autocomplete box
       const autocomplete = filtersMenuTooltip.getByLabel('Payee');
+      await expect(autocomplete).toMatchThemeScreenshots();
 
       // Open the textbox, auto-open is currently broken for anything that's not "is not"
       await autocomplete.click();
@@ -244,10 +261,12 @@ test.describe('Transactions', () => {
           /l/,
         );
       }
+
+      await expect(page).toMatchThemeScreenshots();
     });
   });
 
-  test('creates a test transaction', async () => {
+  test('creates a test transaction', { tag: '@vrt' }, async () => {
     await accountPage.createSingleTransaction({
       payee: 'Home Depot',
       notes: 'Notes field',
@@ -261,6 +280,7 @@ test.describe('Transactions', () => {
     await expect(transaction.category).toHaveText('Food');
     await expect(transaction.debit).toHaveText('12.34');
     await expect(transaction.credit).toHaveText('');
+    await expect(page).toMatchThemeScreenshots();
   });
 
   test('tabs from a date picked with the mouse to the payee', async () => {
@@ -361,6 +381,8 @@ test.describe('Transactions', () => {
       expect(allAccounts).toBe(allAccountsBefore);
       expect(onBudget).toBe(onBudgetBefore);
     }).toPass();
+
+    await expect(page).toMatchThemeScreenshots();
   });
 
   test.describe('notes tooltip', () => {
@@ -525,6 +547,7 @@ test.describe('Transactions', () => {
 
       // The saved layout has notes hidden and category moved before payee
       await expect(header).toHaveText('DateCategoryPayeePaymentDeposit✓');
+      await expect(page).toMatchThemeScreenshots();
 
       // Reopen: the saved configuration should be reflected in the modal
       await accountPage.openTransactionColumnsModal();

@@ -36,6 +36,11 @@ test.describe('Monte Carlo analysis', () => {
     await page?.close();
   });
 
+  test('simulates the default plan', { tag: '@vrt' }, async () => {
+    await reportPage.successRate.scrollIntoViewIfNeeded();
+    await expect(reportPage.main).toMatchThemeScreenshots();
+  });
+
   test(
     'configures a plan, saves it and reads it back',
     { tag: '@vrt' },

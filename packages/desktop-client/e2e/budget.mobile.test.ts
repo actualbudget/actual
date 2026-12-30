@@ -268,29 +268,34 @@ budgetTypes.forEach(budgetType => {
       },
     );
 
-    test("checks that clicking the left arrow in the page header shows the previous month's budget", async () => {
-      const budgetPage = await navigation.goToBudgetPage();
+    test(
+      "checks that clicking the left arrow in the page header shows the previous month's budget",
+      { tag: '@vrt' },
+      async () => {
+        const budgetPage = await navigation.goToBudgetPage();
 
-      const selectedMonth = await budgetPage.getSelectedMonth();
-      const displayMonth = monthUtils.format(
-        selectedMonth,
-        budgetPage.MONTH_HEADER_DATE_FORMAT,
-      );
+        const selectedMonth = await budgetPage.getSelectedMonth();
+        const displayMonth = monthUtils.format(
+          selectedMonth,
+          budgetPage.MONTH_HEADER_DATE_FORMAT,
+        );
 
-      await expect(budgetPage.heading).toHaveText(displayMonth, {
-        useInnerText: true,
-      });
+        await expect(budgetPage.heading).toHaveText(displayMonth, {
+          useInnerText: true,
+        });
 
-      const previousMonth = await budgetPage.goToPreviousMonth();
-      const previousDisplayMonth = monthUtils.format(
-        previousMonth,
-        budgetPage.MONTH_HEADER_DATE_FORMAT,
-      );
+        const previousMonth = await budgetPage.goToPreviousMonth();
+        const previousDisplayMonth = monthUtils.format(
+          previousMonth,
+          budgetPage.MONTH_HEADER_DATE_FORMAT,
+        );
 
-      await expect(budgetPage.heading).toHaveText(previousDisplayMonth, {
-        useInnerText: true,
-      });
-    });
+        await expect(budgetPage.heading).toHaveText(previousDisplayMonth, {
+          useInnerText: true,
+        });
+        await expect(page).toMatchThemeScreenshots();
+      },
+    );
 
     test(
       'checks that clicking the month in the page header opens the month menu modal',
@@ -314,29 +319,34 @@ budgetTypes.forEach(budgetType => {
       },
     );
 
-    test("checks that clicking the right arrow in the page header shows the next month's budget", async () => {
-      const budgetPage = await navigation.goToBudgetPage();
+    test(
+      "checks that clicking the right arrow in the page header shows the next month's budget",
+      { tag: '@vrt' },
+      async () => {
+        const budgetPage = await navigation.goToBudgetPage();
 
-      const selectedMonth = await budgetPage.getSelectedMonth();
-      const displayMonth = monthUtils.format(
-        selectedMonth,
-        budgetPage.MONTH_HEADER_DATE_FORMAT,
-      );
+        const selectedMonth = await budgetPage.getSelectedMonth();
+        const displayMonth = monthUtils.format(
+          selectedMonth,
+          budgetPage.MONTH_HEADER_DATE_FORMAT,
+        );
 
-      await expect(budgetPage.heading).toHaveText(displayMonth, {
-        useInnerText: true,
-      });
+        await expect(budgetPage.heading).toHaveText(displayMonth, {
+          useInnerText: true,
+        });
 
-      const nextMonth = await budgetPage.goToNextMonth();
-      const nextDisplayMonth = monthUtils.format(
-        nextMonth,
-        budgetPage.MONTH_HEADER_DATE_FORMAT,
-      );
+        const nextMonth = await budgetPage.goToNextMonth();
+        const nextDisplayMonth = monthUtils.format(
+          nextMonth,
+          budgetPage.MONTH_HEADER_DATE_FORMAT,
+        );
 
-      await expect(budgetPage.heading).toHaveText(nextDisplayMonth, {
-        useInnerText: true,
-      });
-    });
+        await expect(budgetPage.heading).toHaveText(nextDisplayMonth, {
+          useInnerText: true,
+        });
+        await expect(page).toMatchThemeScreenshots();
+      },
+    );
 
     // Category / Category Group Menu Tests
 
@@ -444,7 +454,7 @@ budgetTypes.forEach(budgetType => {
       },
     );
 
-    test('updates the budgeted amount', async () => {
+    test('updates the budgeted amount', { tag: '@vrt' }, async () => {
       const budgetPage = await navigation.goToBudgetPage();
 
       const categoryName = await budgetPage.getCategoryNameForRow(0);
@@ -459,9 +469,13 @@ budgetTypes.forEach(budgetType => {
         await budgetPage.getButtonForBudgeted(categoryName);
 
       await expect(budgetedButton).toHaveText(amountToCurrency(budgetAmount));
+      // Closing the menu scrolls to the refocused row, which only sometimes
+      // hides the navbar; scrolling back up always shows it.
+      await budgetPage.scrollToTop();
+      await expect(page).toMatchThemeScreenshots();
     });
 
-    test(`copies last month's budget`, async () => {
+    test(`copies last month's budget`, { tag: '@vrt' }, async () => {
       const budgetPage = await navigation.goToBudgetPage();
 
       const categoryName = await budgetPage.getCategoryNameForRow(3);
@@ -481,6 +495,7 @@ budgetTypes.forEach(budgetType => {
       await copyLastMonthBudget(budgetPage, categoryName);
 
       await expect(budgetedButton).toHaveText(lastMonthBudget);
+      await expect(page).toMatchThemeScreenshots();
     });
 
     (
@@ -490,28 +505,33 @@ budgetTypes.forEach(budgetType => {
         [12, setToYearlyAverage],
       ] as const
     ).forEach(([numberOfMonths, setBudgetAverageFn]) => {
-      test(`set budget to ${numberOfMonths} month average`, async () => {
-        const budgetPage = await navigation.goToBudgetPage();
+      test(
+        `set budget to ${numberOfMonths} month average`,
+        { tag: '@vrt' },
+        async () => {
+          const budgetPage = await navigation.goToBudgetPage();
 
-        const categoryName = await budgetPage.getCategoryNameForRow(3);
+          const categoryName = await budgetPage.getCategoryNameForRow(3);
 
-        const averageSpent = await setBudgetAverage(
-          budgetPage,
-          categoryName,
-          numberOfMonths,
-          setBudgetAverageFn,
-        );
+          const averageSpent = await setBudgetAverage(
+            budgetPage,
+            categoryName,
+            numberOfMonths,
+            setBudgetAverageFn,
+          );
 
-        const budgetedButton =
-          await budgetPage.getButtonForBudgeted(categoryName);
+          const budgetedButton =
+            await budgetPage.getButtonForBudgeted(categoryName);
 
-        await expect(budgetedButton).toHaveText(
-          amountToCurrency(Math.abs(averageSpent)),
-        );
-      });
+          await expect(budgetedButton).toHaveText(
+            amountToCurrency(Math.abs(averageSpent)),
+          );
+          await expect(page).toMatchThemeScreenshots();
+        },
+      );
     });
 
-    test(`applies budget template`, async () => {
+    test(`applies budget template`, { tag: '@vrt' }, async () => {
       const settingsPage = await navigation.goToSettingsPage();
       await settingsPage.enableExperimentalFeature('Goal templates');
 
@@ -551,6 +571,7 @@ budgetTypes.forEach(budgetType => {
       await expect(budgetedButton).toHaveText(
         amountToCurrency(amountToTemplate),
       );
+      await expect(page).toMatchThemeScreenshots();
     });
 
     // Spent Cell Tests
