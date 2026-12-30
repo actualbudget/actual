@@ -105,4 +105,14 @@ describe('CoverMenu', () => {
 
     expect(from).toHaveValue('fo');
   });
+
+  it('keeps what is being typed when another category runs out of money', async () => {
+    const { from } = await renderMenuAndPickWater();
+    await userEvent.clear(from);
+    await userEvent.type(from, 'fo');
+
+    await setBalance('food', 0);
+
+    expect(from).toHaveValue('fo');
+  });
 });
