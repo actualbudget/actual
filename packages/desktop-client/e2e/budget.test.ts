@@ -51,6 +51,35 @@ test.describe('Budget', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
+  test('covers overspending only from categories with money available', async () => {
+    const balance = (name: string) =>
+      budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: name })
+        .getByTestId('balance');
+
+    // Move all of Gift's money to Medical, so To Budget stays at zero
+    await budgetPage.setBudgetedAmount('Gift', '-150');
+    await expect(balance('Gift')).toHaveText('0.00');
+    await budgetPage.setBudgetedAmount('Medical', '325');
+    await expect(balance('Medical')).toHaveText('525.00');
+
+    await budgetPage.openCoverOverspendingMenu('Clothing');
+
+    const list = page.getByTestId('autocomplete');
+    await expect(list.getByTestId('Medical-category-item')).toBeVisible();
+    // To Budget and Gift are at zero, and Clothing is what is overspent
+    await expect(list.getByTestId('To Budget-category-item')).toBeHidden();
+    await expect(list.getByTestId('Gift-category-item')).toBeHidden();
+    await expect(list.getByTestId('Clothing-category-item')).toBeHidden();
+
+    await list.getByTestId('Medical-category-item').click();
+    await page.getByRole('button', { name: 'Transfer', exact: true }).click();
+
+    await expect(balance('Clothing')).toHaveText('0.00');
+    await expect(balance('Medical')).toHaveText('465.00');
+  });
+
   test('budget table is rendered', async () => {
     await expect(budgetPage.budgetTable).toBeVisible();
     expect(await budgetPage.getTableTotals()).toEqual({

@@ -256,6 +256,16 @@ export class BudgetPage {
     await this.page.getByRole('button', { name: 'Transfer' }).click();
   }
 
+  async openCoverOverspendingMenu(categoryName: string) {
+    await this.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: categoryName })
+      .getByTestId('balance')
+      .getByTestId(/^budget/)
+      .click();
+    await this.page.getByRole('button', { name: 'Cover overspending' }).click();
+  }
+
   async rightClickCategory(idx: number) {
     await this.budgetTable
       .getByTestId('row')

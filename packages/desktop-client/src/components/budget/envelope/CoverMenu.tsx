@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { Input } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
+import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
 import { evalArithmetic } from '@actual-app/core/shared/arithmetic';
 import {
@@ -15,13 +16,10 @@ import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 
 import { CategoryAutocomplete } from '#components/autocomplete/CategoryAutocomplete';
-import {
-  addToBeBudgetedGroup,
-  removeCategoriesFromGroups,
-} from '#components/budget/util';
-import { useCategories } from '#hooks/useCategories';
+import { useCoveringCategoryGroups } from '#hooks/useCoveringCategoryGroups';
 
 type CoverMenuProps = {
+  month: string;
   showToBeBudgeted?: boolean;
   initialAmount?: IntegerAmount | null;
   categoryId?: CategoryEntity['id'];
@@ -30,6 +28,7 @@ type CoverMenuProps = {
 };
 
 export function CoverMenu({
+  month,
   showToBeBudgeted = true,
   initialAmount = 0,
   categoryId,
@@ -38,20 +37,14 @@ export function CoverMenu({
 }: CoverMenuProps) {
   const { t } = useTranslation();
 
-  const { data: { grouped: originalCategoryGroups } = { grouped: [] } } =
-    useCategories();
+  const { categoryGroups, isLoading } = useCoveringCategoryGroups({
+    month,
+    categoryId,
+    showToBeBudgeted,
+  });
+  const hasNothingToCoverWith = !isLoading && categoryGroups.length === 0;
 
   const [fromCategoryId, setFromCategoryId] = useState<string | null>(null);
-
-  const filteredCategoryGroups = useMemo(() => {
-    const expenseGroups = originalCategoryGroups.filter(g => !g.is_income);
-    const categoryGroups = showToBeBudgeted
-      ? addToBeBudgetedGroup(expenseGroups)
-      : expenseGroups;
-    return categoryId
-      ? removeCategoriesFromGroups(categoryGroups, categoryId)
-      : categoryGroups;
-  }, [categoryId, showToBeBudgeted, originalCategoryGroups]);
 
   const _initialAmount = integerToCurrency(Math.abs(initialAmount ?? 0));
   const [amount, setAmount] = useState<string>(_initialAmount);
@@ -87,17 +80,24 @@ export function CoverMenu({
           <Trans>From:</Trans>
         </View>
 
-        <CategoryAutocomplete
-          categoryGroups={filteredCategoryGroups}
-          value={null}
-          focused
-          openOnFocus
-          onSelect={(id: string | undefined) => setFromCategoryId(id || null)}
-          inputProps={{
-            placeholder: t('(none)'),
-          }}
-          showHiddenCategories={false}
-        />
+        {hasNothingToCoverWith && (
+          <Text>
+            <Trans>No categories have money available.</Trans>
+          </Text>
+        )}
+        {categoryGroups.length > 0 && (
+          <CategoryAutocomplete
+            categoryGroups={categoryGroups}
+            value={null}
+            focused
+            openOnFocus
+            onSelect={(id: string | undefined) => setFromCategoryId(id || null)}
+            inputProps={{
+              placeholder: t('(none)'),
+            }}
+            showHiddenCategories={false}
+          />
+        )}
 
         <View
           style={{
@@ -108,6 +108,7 @@ export function CoverMenu({
           <Button
             type="submit"
             variant="primary"
+            isDisabled={hasNothingToCoverWith}
             style={{
               fontSize: 12,
               paddingTop: 3,

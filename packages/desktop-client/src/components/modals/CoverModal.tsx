@@ -1,21 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
+import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
 import { amountToInteger, integerToAmount } from '@actual-app/core/shared/util';
 import type { IntegerAmount } from '@actual-app/core/shared/util';
 
-import {
-  addToBeBudgetedGroup,
-  removeCategoriesFromGroups,
-} from '#components/budget/util';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FieldLabel, TapField } from '#components/mobile/MobileForms';
 import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
-import { useCategories } from '#hooks/useCategories';
-import { useInitialMount } from '#hooks/useInitialMount';
+import { useCoveringCategoryGroups } from '#hooks/useCoveringCategoryGroups';
 import { pushModal } from '#modals/modalsSlice';
 import type { Modal as ModalType } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
@@ -32,21 +28,12 @@ export function CoverModal({
 }: CoverModalProps) {
   const { t } = useTranslation();
 
-  const { data: { grouped: originalCategoryGroups } = { grouped: [] } } =
-    useCategories();
-  const [categoryGroups, categories] = useMemo(() => {
-    const expenseGroups = originalCategoryGroups.filter(g => !g.is_income);
-    const categoryGroups = showToBeBudgeted
-      ? addToBeBudgetedGroup(expenseGroups)
-      : expenseGroups;
-    const filteredCategoryGroups = categoryId
-      ? removeCategoriesFromGroups(categoryGroups, categoryId)
-      : categoryGroups;
-    const filteredCategoryies = filteredCategoryGroups.flatMap(
-      g => g.categories || [],
-    );
-    return [filteredCategoryGroups, filteredCategoryies];
-  }, [categoryId, originalCategoryGroups, showToBeBudgeted]);
+  const { categoryGroups, isLoading } = useCoveringCategoryGroups({
+    month,
+    categoryId,
+    showToBeBudgeted,
+  });
+  const hasNothingToCoverWith = !isLoading && categoryGroups.length === 0;
 
   const [fromCategoryId, setFromCategoryId] = useState<string | null>(null);
   const dispatch = useDispatch();
@@ -68,7 +55,9 @@ export function CoverModal({
     );
   }, [categoryGroups, dispatch, month]);
 
-  const fromCategory = categories.find(c => c.id === fromCategoryId);
+  const fromCategory = categoryGroups
+    .flatMap(group => group.categories ?? [])
+    .find(category => category.id === fromCategoryId);
   const [amount, setAmount] = useState<IntegerAmount>(
     Math.abs(initialAmount ?? 0),
   );
@@ -79,19 +68,21 @@ export function CoverModal({
     }
   };
 
-  const isInitialMount = useInitialMount();
+  // The picker keeps the list it is opened with, so wait for the balances
+  const hasOpenedCategoryModal = useRef(false);
   useEffect(() => {
-    if (isInitialMount) {
+    if (!hasOpenedCategoryModal.current && categoryGroups.length > 0) {
+      hasOpenedCategoryModal.current = true;
       openCategoryModal();
     }
-  }, [isInitialMount, openCategoryModal]);
+  }, [categoryGroups, openCategoryModal]);
 
   const amountStyle = {
     marginLeft: styles.mobileEditingPadding,
     marginRight: styles.mobileEditingPadding,
   };
   const onAmountEnter = () => {
-    if (!fromCategoryId) {
+    if (!fromCategoryId && categoryGroups.length > 0) {
       openCategoryModal();
     }
   };
@@ -124,7 +115,17 @@ export function CoverModal({
 
           <View>
             <FieldLabel title={t('From:')} />
-            <TapField value={fromCategory?.name} onPress={openCategoryModal} />
+            {hasNothingToCoverWith ? (
+              <Text style={amountStyle}>
+                <Trans>No categories have money available.</Trans>
+              </Text>
+            ) : (
+              <TapField
+                value={fromCategory?.name}
+                isDisabled={isLoading}
+                onPress={openCategoryModal}
+              />
+            )}
           </View>
 
           <View
@@ -136,6 +137,7 @@ export function CoverModal({
           >
             <Button
               variant="primary"
+              isDisabled={hasNothingToCoverWith}
               style={{
                 height: styles.mobileMinHeight,
                 marginLeft: styles.mobileEditingPadding,

@@ -562,6 +562,35 @@ budgetTypes.forEach(budgetType => {
     });
 
     if (budgetType === 'Envelope') {
+      test('covers overspending only from categories with money available', async () => {
+        const budgetPage = await navigation.goToBudgetPage();
+        const balanceMenuModal = await budgetPage.openBalanceMenu('Clothing');
+        await balanceMenuModal.coverOverspendingButton.click();
+
+        // The list of categories opens by itself
+        const list = page.getByTestId('autocomplete');
+        await expect(list.getByTestId('Water-category-item')).toBeVisible();
+        // To Budget is at zero, and Clothing is what is overspent
+        await expect(list.getByTestId('To Budget-category-item')).toBeHidden();
+        await expect(list.getByTestId('Clothing-category-item')).toBeHidden();
+
+        await list.getByTestId('Water-category-item').click();
+        // The keypad covers the button
+        await page.getByText('Dismiss', { exact: true }).click();
+        await page
+          .getByRole('button', { name: 'Transfer', exact: true })
+          .click();
+
+        await expect(
+          page.getByText('Covered 60.00 Clothing overspending from Water.'),
+        ).toBeVisible();
+        await expect(
+          budgetPage.budgetTable.getByRole('button', {
+            name: 'Open balance menu for Water category',
+          }),
+        ).toHaveText('30.00');
+      });
+
       test('checks that clicking the To Budget/Overbudgeted amount opens the budget summary menu modal', async () => {
         const budgetPage = await navigation.goToBudgetPage();
 
