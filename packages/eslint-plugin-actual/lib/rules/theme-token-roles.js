@@ -40,16 +40,16 @@ module.exports = {
     function check(node) {
       const property = getPropertyName(node);
       const propertyRole =
-        property != null && Object.hasOwn(propertyRoles, property)
+        property !== null && Object.hasOwn(propertyRoles, property)
           ? propertyRoles[property]
           : null;
-      if (propertyRole == null) {
+      if (propertyRole === null) {
         return;
       }
       for (const leaf of collectValueLeaves(getPropertyValue(node))) {
         const token = getThemeTokenName(leaf);
-        const tokenRole = token == null ? null : getTokenRole(token);
-        if (tokenRole != null && tokenRole !== propertyRole) {
+        const tokenRole = token === null ? null : getTokenRole(token);
+        if (tokenRole !== null && tokenRole !== propertyRole) {
           context.report({
             node: leaf,
             messageId: 'roleMismatch',

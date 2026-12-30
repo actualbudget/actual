@@ -23,7 +23,8 @@ const validateSyncedFile = (
   // `syncVersion` is stored in a SMALLINT column but is typed as a string
   // on `File`, so coerce it before comparing it to the current version.
   if (
-    currentFile.syncVersion == null ||
+    currentFile.syncVersion === null ||
+    currentFile.syncVersion === undefined ||
     Number(currentFile.syncVersion) < SYNC_FORMAT_VERSION
   ) {
     return 'file-old-version';
@@ -31,7 +32,7 @@ const validateSyncedFile = (
 
   // When resetting sync state, something went wrong. There is no
   // group id and it's awaiting a file to be uploaded.
-  if (currentFile.groupId == null) {
+  if (currentFile.groupId === null || currentFile.groupId === undefined) {
     return 'file-needs-upload';
   }
 
