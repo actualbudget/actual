@@ -9,8 +9,6 @@ import type { ReportsPage } from './page-models/reports-page';
 import { ScheduleEditModal } from './page-models/schedule-edit-modal';
 
 test.describe('Reports', () => {
-  test.describe.configure({ mode: 'serial' });
-
   let page: Page;
   let navigation: Navigation;
   let reportsPage: ReportsPage;
