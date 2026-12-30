@@ -39,7 +39,7 @@ function canManagePerBudgetFileSecrets(
 app.post('/', async (req, res) => {
   const { name, value } = req.body || {};
   const fileId = req.get('X-Actual-File-Id');
-  const perBudgetFile = fileId != null;
+  const perBudgetFile = fileId !== undefined;
 
   if (!(name in SecretName)) {
     res.status(400).send({
@@ -86,7 +86,7 @@ app.post('/', async (req, res) => {
 app.delete('/:name', async (req, res) => {
   const name = req.params.name;
   const fileId = req.get('X-Actual-File-Id');
-  const perBudgetFile = fileId != null;
+  const perBudgetFile = fileId !== undefined;
 
   if (!(name in SecretName)) {
     res.status(404).send('key not found');
@@ -133,7 +133,7 @@ app.delete('/:name', async (req, res) => {
 app.get('/:name', async (req, res) => {
   const name = req.params.name;
   const fileId = req.get('X-Actual-File-Id');
-  const perBudgetFile = fileId != null;
+  const perBudgetFile = fileId !== undefined;
 
   if (!(name in SecretName)) {
     res.status(404).send('key not found');

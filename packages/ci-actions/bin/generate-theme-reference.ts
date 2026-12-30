@@ -15,7 +15,7 @@ const outputPath = join(
 const source: unknown = await import(pathToFileURL(sourcePath).href);
 if (
   typeof source !== 'object' ||
-  source == null ||
+  source === null ||
   !('buildThemeReference' in source) ||
   typeof source.buildThemeReference !== 'function'
 ) {

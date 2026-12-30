@@ -75,7 +75,8 @@ function getPluggyClient(fileId?: string | null, allowGlobal?: boolean) {
 }
 
 export const pluggyaiService = {
-  isConfigured: (fileId?: string | null) => getCredentialSource(fileId) != null,
+  isConfigured: (fileId?: string | null) =>
+    getCredentialSource(fileId) !== null,
 
   getCredentialSource,
 

@@ -58,6 +58,7 @@
     "actual/object-shorthand-properties": "error",
     "actual/prefer-const": "error",
     "actual/no-anchor-tag": "error",
+    "actual/no-custom-test-suffix": "error",
     "actual/no-react-default-import": "error",
     "actual/prefer-subpath-imports": "error",
     "actual/enforce-boundaries": "error",
@@ -261,7 +262,8 @@
         "commentPattern": "^no default$"
       }
     ],
-    "eslint/eqeqeq": ["error", "smart"],
+    "eslint/eqeqeq": ["error", "always"],
+    "eslint/preserve-caught-error": "error",
     "eslint/no-array-constructor": "error",
     "eslint/no-caller": "error",
     "eslint/no-cond-assign": ["error", "except-parens"],
@@ -574,6 +576,13 @@
       ],
       "rules": {
         "typescript/no-useless-default-assignment": "off"
+      }
+    },
+    {
+      // TODO: drop these globs as each package moves to strict equality
+      "files": ["packages/desktop-client/**/*", "packages/loot-core/**/*"],
+      "rules": {
+        "eslint/eqeqeq": ["error", "smart"]
       }
     },
     // crdt enforces the repo's "TODO: enable this" typescript rules as errors

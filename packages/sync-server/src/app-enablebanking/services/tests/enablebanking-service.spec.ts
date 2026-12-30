@@ -272,6 +272,41 @@ describe('enableBankingService', () => {
       expect(diffDays).toBeGreaterThanOrEqual(89);
       expect(diffDays).toBeLessThanOrEqual(91);
     });
+
+    it.each([
+      'Webank',
+      'Raiffeisenkasse Lana',
+      'Raiffeisenkasse Meran',
+      'Raiffeisenkasse Prad-Taufers',
+    ])('skips extended history consent for %s in Italy', async name => {
+      mockFetchResponse(mockAuthResponse);
+
+      await enableBankingService.startAuth(
+        { name, country: 'IT' },
+        'https://app.example.com/callback',
+        'test-state-uuid',
+      );
+
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+      expect(body.access.transactions_extended_history).toBe(false);
+    });
+
+    it.each([
+      { name: 'Nordea', country: 'FI' },
+      { name: 'ING', country: 'IT' },
+      { name: 'Webank', country: 'FR' },
+    ])('keeps the provider default for $name in $country', async aspsp => {
+      mockFetchResponse(mockAuthResponse);
+
+      await enableBankingService.startAuth(
+        aspsp,
+        'https://app.example.com/callback',
+        'test-state-uuid',
+      );
+
+      const body = JSON.parse(String(mockFetch.mock.calls[0][1].body));
+      expect(body.access).not.toHaveProperty('transactions_extended_history');
+    });
   });
 
   describe('#createSession', () => {

@@ -10,6 +10,11 @@ import type { PayeeEntity, TransactionEntity } from '#types/models';
 import * as rules from './transaction-rules';
 import * as transfer from './transfer';
 
+type TransactionUpdate = Omit<Partial<TransactionEntity>, 'category'> & {
+  // An omitted category leaves it unchanged. An explicit null clears it.
+  category?: TransactionEntity['category'] | null;
+};
+
 async function idsWithChildren(ids: string[]) {
   const whereIds = whereIn(ids, 'parent_id');
   const rows = await db.all<Pick<db.DbViewTransactionInternal, 'id'>>(
@@ -41,7 +46,8 @@ export async function batchUpdateTransactions({
   learnCategories = false,
   detectOrphanPayees = true,
   runTransfers = true,
-}: Partial<Diff<TransactionEntity>> & {
+}: Omit<Partial<Diff<TransactionEntity>>, 'updated'> & {
+  updated?: TransactionUpdate[];
   learnCategories?: boolean;
   detectOrphanPayees?: boolean;
   runTransfers?: boolean;

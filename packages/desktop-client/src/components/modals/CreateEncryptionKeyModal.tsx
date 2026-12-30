@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -50,11 +49,11 @@ export function CreateEncryptionKeyModal({
   async function onCreateKey(close: () => void) {
     if (password !== '' && !loading) {
       setLoading(true);
-      setError(null);
+      setError('');
 
       const res = await send('key-make', { password });
       if (res.error) {
-        setLoading(null);
+        setLoading(false);
         setError(getCreateKeyError(res.error));
         return;
       }

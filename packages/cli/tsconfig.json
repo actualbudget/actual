@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "composite": true,
-    "lib": ["ES2021"],
+    "lib": ["ES2022"],
     "types": ["vitest/globals", "node"],
     "noEmit": false,
     "strict": true,

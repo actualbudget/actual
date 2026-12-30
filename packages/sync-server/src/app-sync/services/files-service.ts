@@ -287,7 +287,7 @@ class FilesService {
       this.accountDb.first(
         'SELECT 1 FROM files WHERE id = ? COLLATE NOCASE AND id <> ?',
         [fileId, fileId],
-      ) != null
+      ) !== null
     );
   }
 

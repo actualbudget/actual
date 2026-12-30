@@ -14,6 +14,7 @@ module.exports = eslintCompatPlugin({
     'prefer-const': require('./rules/prefer-const'),
     'no-anchor-tag': require('./rules/no-anchor-tag'),
     'no-enum': require('./rules/no-enum'),
+    'no-custom-test-suffix': require('./rules/no-custom-test-suffix'),
     'no-react-default-import': require('./rules/no-react-default-import'),
     'prefer-subpath-imports': require('./rules/prefer-subpath-imports'),
     'enforce-boundaries': require('./rules/enforce-boundaries'),
