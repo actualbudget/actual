@@ -56,6 +56,8 @@ type OptionsButtonProps = {
   onToggleShowBalance: () => void;
   showCategories: boolean;
   onToggleShowCategories: () => void;
+  showAverageLines: boolean;
+  onToggleShowAverageLines: () => void;
   showHiddenCategories: boolean;
   onToggleShowHiddenCategories: () => void;
 };
@@ -67,6 +69,8 @@ function OptionsButton({
   onToggleShowBalance,
   showCategories,
   onToggleShowCategories,
+  showAverageLines,
+  onToggleShowAverageLines,
   showHiddenCategories,
   onToggleShowHiddenCategories,
 }: OptionsButtonProps) {
@@ -90,6 +94,7 @@ function OptionsButton({
             if (item === 'graph-type') onToggleGraphType();
             if (item === 'show-balance') onToggleShowBalance();
             if (item === 'show-categories') onToggleShowCategories();
+            if (item === 'show-average-lines') onToggleShowAverageLines();
             if (item === 'show-hidden-categories') {
               onToggleShowHiddenCategories();
             }
@@ -110,6 +115,11 @@ function OptionsButton({
               name: 'show-categories',
               text: t('Show categories'),
               toggle: showCategories,
+            },
+            {
+              name: 'show-average-lines',
+              text: t('Show average lines'),
+              toggle: showAverageLines,
             },
             Menu.line,
             {
@@ -176,6 +186,9 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
   );
   const [showCategories, setShowCategories] = useState(
     !(widget?.meta?.balanceOnly ?? false),
+  );
+  const [showAverageLines, setShowAverageLines] = useState(
+    widget?.meta?.showAverageLines ?? true,
   );
   const [showHiddenCategories, setShowHiddenCategories] = useState(
     widget?.meta?.showHiddenCategories ?? false,
@@ -322,6 +335,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
             graphType,
             showBalance,
             balanceOnly: !showCategories,
+            showAverageLines,
             showHiddenCategories,
           },
         },
@@ -445,6 +459,8 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
           onToggleShowBalance={() => setShowBalance(v => !v)}
           showCategories={showCategories}
           onToggleShowCategories={() => setShowCategories(v => !v)}
+          showAverageLines={showAverageLines}
+          onToggleShowAverageLines={() => setShowAverageLines(v => !v)}
           showHiddenCategories={showHiddenCategories}
           onToggleShowHiddenCategories={() => setShowHiddenCategories(v => !v)}
         />
@@ -545,6 +561,21 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
                           style={{ marginBottom: 5, minWidth: 210 }}
                           left={
                             <Block>
+                              <Trans>Average difference:</Trans>
+                            </Block>
+                          }
+                          right={
+                            <FinancialText style={{ fontWeight: 600 }}>
+                              <PrivacyFilter>
+                                {format(data.averageDifference, 'financial')}
+                              </PrivacyFilter>
+                            </FinancialText>
+                          }
+                        />
+                        <AlignedText
+                          style={{ marginBottom: 5, minWidth: 210 }}
+                          left={
+                            <Block>
                               <Trans>Overspending adj:</Trans>
                             </Block>
                           }
@@ -585,6 +616,7 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
                 graphType={graphType}
                 showBalance={showBalance}
                 balanceOnly={!showCategories}
+                showAverageLines={showAverageLines}
                 isConcise={isConcise}
               />
               <View style={{ marginTop: 30 }}>
@@ -610,9 +642,14 @@ function BudgetAnalysisInternal({ widget }: BudgetAnalysisInternalProps) {
                     changes in a specific area.
                   </Paragraph>
                   <Paragraph>
+                    Dashed lines show the average budgeted, spent, and
+                    difference amounts across months with budget activity in the
+                    selected period. Difference is budgeted minus spent.
+                  </Paragraph>
+                  <Paragraph>
                     Use the <strong>Options</strong> button to switch between
-                    line and bar chart, toggle balance and category series
-                    visibility, and include hidden budget categories.
+                    line and bar chart, toggle balance, category and average
+                    lines visibility, and include hidden budget categories.
                   </Paragraph>
                 </Trans>
               </View>

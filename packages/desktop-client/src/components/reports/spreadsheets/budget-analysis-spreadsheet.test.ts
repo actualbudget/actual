@@ -618,3 +618,157 @@ describe('createBudgetAnalysisSpreadsheet overspending before the period', () =>
     expect(adjustments(data)).toEqual([50, 0]);
   });
 });
+
+describe('createBudgetAnalysisSpreadsheet single category over time', () => {
+  const groceries = makeCategory({ id: 'groceries', name: 'Groceries' });
+  const rent = makeCategory({ id: 'rent', name: 'Rent' });
+
+  function run(
+    cellsByMonth: Record<string, Record<string, number | boolean>>,
+    endDate = '2026-03-31',
+  ) {
+    return runSpreadsheet(
+      {
+        startDate: '2026-01-01',
+        endDate,
+        conditions: [
+          { field: 'category', op: 'is', value: 'groceries', type: 'id' },
+        ] as SpreadsheetProps['conditions'],
+      },
+      (name, args) =>
+        name === 'get-categories'
+          ? {
+              list: [groceries, rent],
+              grouped: [{ id: 'group1', name: 'Everyday', hidden: false }],
+            }
+          : Object.entries(cellsByMonth[args.month] ?? {}).map(
+              ([cell, value]) => ({ name: `sheet!${cell}`, value }),
+            ),
+    );
+  }
+
+  it('shows budgeted and spent for one category with period averages', async () => {
+    const data = await run({
+      '2026-01': {
+        'budget-groceries': 50000,
+        'sum-amount-groceries': -30000,
+        'leftover-groceries': 20000,
+        'budget-rent': 100000,
+        'sum-amount-rent': -100000,
+      },
+      '2026-02': {
+        'budget-groceries': 40000,
+        'sum-amount-groceries': -50000,
+        'leftover-groceries': 10000,
+      },
+      '2026-03': {
+        'budget-groceries': 30000,
+        'sum-amount-groceries': -10000,
+        'leftover-groceries': 30000,
+      },
+    });
+
+    expect(
+      data.intervalData.map(
+        ({ budgeted, spent }: { budgeted: number; spent: number }) => ({
+          budgeted,
+          spent,
+        }),
+      ),
+    ).toEqual([
+      { budgeted: 50000, spent: -30000 },
+      { budgeted: 40000, spent: -50000 },
+      { budgeted: 30000, spent: -10000 },
+    ]);
+    expect(data.totalBudgeted).toBe(120000);
+    expect(data.totalSpent).toBe(-90000);
+    expect(data.averageBudgeted).toBe(40000);
+    expect(data.averageSpent).toBe(-30000);
+    expect(data.averageDifference).toBe(10000);
+  });
+
+  it('averages over months with budget activity, excluding empty future months', async () => {
+    const data = await run(
+      {
+        '2026-01': {
+          'budget-groceries': 60000,
+          'sum-amount-groceries': -20000,
+          'leftover-groceries': 40000,
+        },
+      },
+      '2026-02-28',
+    );
+
+    expect(data.totalBudgeted).toBe(60000);
+    expect(data.totalSpent).toBe(-20000);
+    expect(data.averageBudgeted).toBe(60000);
+    expect(data.averageSpent).toBe(-20000);
+    expect(data.averageDifference).toBe(40000);
+  });
+
+  it('includes a month with spending but no budget in the averages', async () => {
+    const data = await run(
+      {
+        '2026-01': {
+          'budget-groceries': 0,
+          'sum-amount-groceries': -25000,
+          'leftover-groceries': -25000,
+        },
+      },
+      '2026-01-31',
+    );
+
+    expect(data.averageBudgeted).toBe(0);
+    expect(data.averageSpent).toBe(-25000);
+    expect(data.averageDifference).toBe(-25000);
+  });
+
+  it('includes a month with budget but no spending in the averages', async () => {
+    const data = await run(
+      {
+        '2026-01': {
+          'budget-groceries': 30000,
+          'sum-amount-groceries': 0,
+          'leftover-groceries': 30000,
+        },
+      },
+      '2026-01-31',
+    );
+
+    expect(data.averageBudgeted).toBe(30000);
+    expect(data.averageSpent).toBe(0);
+    expect(data.averageDifference).toBe(30000);
+  });
+
+  it('reports a negative average difference when spending exceeds the budget', async () => {
+    const data = await run(
+      {
+        '2026-01': {
+          'budget-groceries': 50000,
+          'sum-amount-groceries': -80000,
+          'leftover-groceries': -30000,
+        },
+      },
+      '2026-01-31',
+    );
+
+    expect(data.averageDifference).toBe(-30000);
+  });
+
+  it('returns zero averages when no month has budget activity', async () => {
+    const data = await run(
+      {
+        '2026-01': {
+          'budget-groceries': 0,
+          'sum-amount-groceries': 0,
+          'leftover-groceries': 0,
+        },
+      },
+      '2026-02-28',
+    );
+
+    expect(data.averageBudgeted).toBe(0);
+    expect(data.averageSpent).toBe(0);
+    expect(data.averageDifference).toBe(0);
+  });
+});

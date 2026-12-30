@@ -24,6 +24,9 @@ type BudgetAnalysisData = {
   endDate: string;
   totalBudgeted: number;
   totalSpent: number;
+  averageBudgeted: number;
+  averageSpent: number;
+  averageDifference: number;
   totalOverspendingAdjustment: number;
   finalOverspendingAdjustment: number;
 };
@@ -380,12 +383,32 @@ export function createBudgetAnalysisSpreadsheet({
       overspendingFromPrevMonth = overspendingThisMonth;
     }
 
+    const activeIntervalCount = intervalData.filter(
+      ({ budgeted, spent }) => budgeted !== 0 || spent !== 0,
+    ).length;
+    const averageBudgeted =
+      activeIntervalCount > 0
+        ? Math.round(totalBudgeted / activeIntervalCount)
+        : 0;
+    const averageSpent =
+      activeIntervalCount > 0
+        ? Math.round(totalSpent / activeIntervalCount)
+        : 0;
+    // Spent is stored negative, so adding it subtracts the expense from the budget.
+    const averageDifference =
+      activeIntervalCount > 0
+        ? Math.round((totalBudgeted + totalSpent) / activeIntervalCount)
+        : 0;
+
     setData({
       intervalData,
       startDate,
       endDate,
       totalBudgeted,
       totalSpent,
+      averageBudgeted,
+      averageSpent,
+      averageDifference,
       totalOverspendingAdjustment,
       finalOverspendingAdjustment: overspendingFromPrevMonth,
     });

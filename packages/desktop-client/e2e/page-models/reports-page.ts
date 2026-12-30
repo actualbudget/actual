@@ -92,6 +92,15 @@ export class ReportsPage {
     return this.scrollDashboardCardIntoView(name);
   }
 
+  async goToBudgetAnalysisPage() {
+    const card = await this.scrollDashboardCardIntoView(/^Budget Analysis$/);
+    await Promise.all([
+      this.page.waitForURL(/\/reports\/budget-analysis\/.+/),
+      card.click(),
+    ]);
+    return new ReportsPage(this.page);
+  }
+
   async goToBalanceForecastPage() {
     const gridItems = this.pageContent.locator('.react-grid-item');
     const count = await gridItems.count();
