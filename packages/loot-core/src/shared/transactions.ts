@@ -90,8 +90,14 @@ function makeTransactionWithChildCategory<T extends GenericTransactionEntity>(
   return {
     ...parent,
     is_parent: false,
-    // Splitting moves the payee to the children
-    payee: parent.payee || data.payee || null,
+    // Splitting moves the payee to the children. A transfer payee is only safe
+    // to restore if it moves the same amount to the other account.
+    payee:
+      parent.payee ||
+      (!data.transfer_id || data.amount === parent.amount
+        ? data.payee
+        : null) ||
+      null,
     category: data.category || null,
     error: null,
   } as unknown as T;
@@ -432,19 +438,27 @@ export function makeAsNonChildTransactions(
     childTransactions.length === 1 &&
     childTransactionsToUpdate.length === 1 &&
     childTransactionsToUpdate[0].id === childTransactions[0].id;
+  // Merging this into the parent would remove the transfer
+  const isPartialTransfer =
+    isOnlyChild &&
+    !!childTransactions[0].transfer_id &&
+    childTransactions[0].amount !== 0 &&
+    childTransactions[0].amount !== parentTransaction.amount;
   const areAllChildrenEmpty =
     parentTransaction.amount !== 0 &&
-    childTransactions.every(t => t.amount === 0);
+    childTransactions.every(t => t.amount === 0 && !t.notes);
 
   if (
-    isOnlyChild ||
+    (isOnlyChild && !isPartialTransfer) ||
     (areAllChildrenEmpty && remainingChildTransactions.length <= 1)
   ) {
     return {
       updated: [
         makeTransactionWithChildCategory(
           parentTransaction,
-          childTransactions.find(t => t.category) ?? childTransactions[0],
+          childTransactionsToUpdate.find(t => t.category) ??
+            childTransactionsToUpdate[0] ??
+            {},
         ),
       ],
       deleted: childTransactions,
