@@ -110,7 +110,11 @@ async function logIn(pinned?: string) {
 it.each([
   ['the pinned ES256 when RS256 is also listed', ['RS256', 'ES256'], 'ES256'],
   ['ES256 picked from discovery', ['ES256'], undefined],
-  ['ES256 listed after one it cannot verify', ['ML-DSA-65', 'ES256'], undefined],
+  [
+    'ES256 listed after one it cannot verify',
+    ['ML-DSA-65', 'ES256'],
+    undefined,
+  ],
 ])('accepts an ID token signed with %s', async (_, algs, pinned) => {
   advertised = algs;
   signWith = 'ES256';
