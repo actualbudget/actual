@@ -138,7 +138,12 @@ export function TransactionListItem({
   const schedule = scheduleId
     ? schedules.find(s => s.id === scheduleId)
     : undefined;
-  const displayedNotes = notes || (isPreview ? schedule?.name : undefined);
+  // Labelled so that it isn't mistaken for a note, which posting would keep
+  const scheduleNote =
+    isPreview && schedule?.name
+      ? t('Schedule: {{name}}', { name: schedule.name })
+      : undefined;
+  const displayedNotes = notes || scheduleNote;
 
   const previewStatus = forceUpcoming ? 'upcoming' : categoryId;
 
