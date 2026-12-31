@@ -7,8 +7,8 @@ import {
   errorMiddleware,
   requestLoggerMiddleware,
   validateSessionMiddleware,
-} from './util/middlewares';
-import { validateSession } from './util/validate-user';
+} from '#util/middlewares';
+import { validateSession } from '#util/validate-user';
 
 // The columns that `UserService.getAllUsers` selects.
 type UserRow = {
