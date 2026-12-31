@@ -1455,7 +1455,7 @@ class AccountInternal extends PureComponent<
         .options({ splits: 'grouped' }),
     );
 
-    const rule = createRuleFromTransactions(ungroupTransactions(data));
+    const rule = createRuleFromTransactions(ungroupTransactions(data), ids);
 
     this.props.dispatch(
       pushModal({ modal: { name: 'edit-rule', options: { rule } } }),
