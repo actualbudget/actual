@@ -162,7 +162,7 @@ describe('Account sync', () => {
       { transactions: [bankTransaction('-2.99'), bankTransaction('-5.00')] },
       { transactions: [bankTransaction('-5.00')] },
     ]);
-    expect(merged.map(t => t.amount).sort()).toEqual([-299, -500]);
+    expect(merged.map(t => t.amount)).toEqual([-299, -500]);
   });
 
   test('clients importing the same transfer create one transfer', async () => {
