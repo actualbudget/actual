@@ -291,23 +291,33 @@ export async function buildFutureScheduleOccurrences(
         const reverseTransferPayee = transferPayeesByAccountId.get(
           sourceTransaction.account,
         );
-        const transferTransaction = await runRules(
-          {
-            id: `${sourceTransaction.id}-transfer`,
-            account: transferAccountId,
-            amount: -sourceTransaction.amount,
-            payee: reverseTransferPayee?.id ?? null,
-            date: sourceTransaction.date,
-            transfer_id: sourceTransaction.id,
-            notes: sourceTransaction.notes ?? null,
-            schedule: sourceTransaction.schedule,
-            cleared: false,
-          },
-          ruleAccountsById,
-        );
+        const transfer = {
+          id: `${sourceTransaction.id}-transfer`,
+          account: transferAccountId,
+          amount: -sourceTransaction.amount,
+          payee: reverseTransferPayee?.id ?? null,
+          date: sourceTransaction.date,
+          transfer_id: sourceTransaction.id,
+          notes: sourceTransaction.notes ?? null,
+          schedule: sourceTransaction.schedule,
+          cleared: false,
+        };
+        // Posting a transfer only keeps these fields from the rules
+        const {
+          notes,
+          cleared,
+          schedule: ruleSchedule,
+        } = await runRules(transfer, ruleAccountsById);
+        const transferTransaction: TransactionEntity = {
+          ...transfer,
+          notes,
+          cleared,
+          schedule: ruleSchedule ?? transfer.schedule,
+        };
 
-        const sourceAccount = accountsById.get(sourceTransaction.account);
-        const transferAccount = accountsById.get(transferTransaction.account);
+        // The report may not include both accounts
+        const sourceAccount = ruleAccountsById.get(sourceTransaction.account);
+        const transferAccount = ruleAccountsById.get(transferAccountId);
         const shouldClearCategory =
           sourceAccount != null &&
           transferAccount != null &&
@@ -315,7 +325,6 @@ export async function buildFutureScheduleOccurrences(
 
         if (shouldClearCategory) {
           sourceTransaction.category = undefined;
-          transferTransaction.category = undefined;
         }
 
         sourceTransaction.transfer_id = transferTransaction.id;

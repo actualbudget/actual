@@ -9,7 +9,11 @@ import {
   getRuleForSchedule,
 } from '#server/schedules/app';
 import * as sheet from '#server/sheet';
-import { loadRules, updateRule } from '#server/transactions/transaction-rules';
+import {
+  insertRule,
+  loadRules,
+  updateRule,
+} from '#server/transactions/transaction-rules';
 import { summarizeForecastContributors } from '#shared/forecast-contributors';
 import type { RuleConditionEntity } from '#types/models';
 
@@ -733,6 +737,94 @@ describe('forecast app', () => {
       inflows: [],
       outflows: [{ scheduleId, amount: -600, count: 2, isTransfer: true }],
     });
+  });
+
+  it('forecasts split transfers the way they are posted', async () => {
+    const checkingId = await db.insertAccount({
+      id: 'checking',
+      name: 'Checking',
+    });
+    const savingsId = await db.insertAccount({
+      id: 'savings',
+      name: 'Savings',
+    });
+    await db.insertPayee({
+      id: 'checking-payee',
+      name: 'Checking',
+      transfer_acct: checkingId,
+    });
+    const savingsPayeeId = await db.insertPayee({
+      id: 'savings-payee',
+      name: 'Savings',
+      transfer_acct: savingsId,
+    });
+    const groupId = await db.insertCategoryGroup({ name: 'Goals' });
+    const categoryId = await db.insertCategory({
+      name: 'Holiday',
+      cat_group: groupId,
+    });
+
+    const scheduleId = await createSchedule({
+      conditions: [
+        { op: 'is', field: 'account', value: checkingId },
+        { op: 'is', field: 'amount', value: -1000 },
+        { op: 'is', field: 'date', value: '2024-03-20' },
+      ] satisfies RuleConditionEntity[],
+    });
+    const scheduleRule = await getRuleForSchedule(scheduleId);
+    await updateRule({
+      ...scheduleRule.serialize(),
+      actions: [
+        { op: 'link-schedule', value: scheduleId },
+        {
+          op: 'set-split-amount',
+          value: -300,
+          options: { splitIndex: 1, method: 'fixed-amount' },
+        },
+        {
+          op: 'set-split-amount',
+          value: null,
+          options: { splitIndex: 2, method: 'remainder' },
+        },
+        {
+          op: 'set',
+          field: 'payee',
+          value: savingsPayeeId,
+          options: { splitIndex: 2 },
+        },
+        {
+          op: 'set',
+          field: 'category',
+          value: categoryId,
+          options: { splitIndex: 2 },
+        },
+      ],
+    });
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account', value: savingsId }],
+      actions: [{ op: 'set', field: 'amount', value: 50 }],
+    });
+    await loadRules();
+
+    const range = { startDate: '2024-03-01', endDate: '2024-03-31' };
+
+    // Rules on the other account do not change the transferred amount
+    const savings = await generateForecast({
+      ...range,
+      accountIds: [savingsId],
+    });
+    expect(savings.dataPoints.at(-1)?.balance).toBe(700);
+
+    // Transfers between on-budget accounts have no category, even when the
+    // other account is not in the report
+    const filtered = await generateForecast({
+      ...range,
+      accountIds: [checkingId],
+      conditions: [{ op: 'is', field: 'category', value: categoryId }],
+    });
+    expect(filtered.dataPoints.at(-1)?.balance).toBe(0);
   });
 
   it('matches payee filters for destination-only transfer forecasts', async () => {
