@@ -1054,3 +1054,79 @@ test.describe('Reports without transactions', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+test('budgeted donut excludes negative allocations without changing the report data', async ({
+  page,
+}) => {
+  const configurationPage = new ConfigurationPage(page);
+  const navigation = new Navigation(page);
+  await page.goto('/');
+  const budget = await configurationPage.startFresh();
+  const month = await budget.getSelectedMonth();
+
+  await page.evaluate(async selectedMonth => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const $send = (window as any).$send as (
+      type: string,
+      args?: unknown,
+    ) => Promise<string>;
+    for (const [name, amount] of [
+      ['Positive A', 100000],
+      ['Positive B', 60000],
+      ['Negative C', -50000],
+    ] as const) {
+      const groupId = await $send('category-group-create', {
+        name: `Group ${name}`,
+      });
+      const category = await $send('category-create', { name, groupId });
+      await $send('budget/budget-amount', {
+        month: selectedMonth,
+        category,
+        amount,
+      });
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (window as any).__TANSTACK_QUERY_CLIENT__.invalidateQueries({
+      queryKey: ['categories', 'lists'],
+    });
+  }, month);
+
+  const reports = await navigation.goToReportsPage();
+  await reports.waitToLoad();
+  const report = await reports.goToCustomReportPage();
+  const typeRow = page.getByText('Type:', { exact: true }).locator('..');
+  await typeRow.getByRole('button').click();
+  await page.getByRole('button', { name: 'Budgeted', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Last 6 months', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'This month', exact: true }).click();
+  await report.selectViz('Data Table');
+  await expect(page.getByTestId('report-row-Negative C')).toContainText(
+    '-500.00',
+  );
+  await report.selectViz('Donut Graph');
+  await report.showLabelsButton.click();
+
+  const splitRow = page.getByText('Split:', { exact: true }).locator('..');
+  for (const split of ['Category', 'Category+Group']) {
+    if (split !== 'Category') {
+      await splitRow.getByRole('button').click();
+      await page.getByRole('button', { name: split, exact: true }).click();
+    }
+    await expect(
+      page.getByText('Negative allocations are excluded from the donut chart.'),
+    ).toBeVisible();
+    await expect(page.getByText('63%', { exact: true })).toBeVisible();
+    await expect(page.getByText('38%', { exact: true })).toBeVisible();
+    await expect(page.getByText('91%', { exact: true })).not.toBeVisible();
+    await expect(page.getByText('55%', { exact: true })).not.toBeVisible();
+  }
+
+  await splitRow.getByRole('button').click();
+  await page.getByRole('button', { name: 'Category', exact: true }).click();
+  await report.selectViz('Data Table');
+  await expect(page.getByTestId('report-row-Negative C')).toContainText(
+    '-500.00',
+  );
+});

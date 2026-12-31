@@ -1,7 +1,9 @@
 // @ts-strict-ignore
 import React, { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
+import { useTranslation, Trans } from 'react-i18next';
 
+import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import type {
   balanceTypeOpType,
@@ -115,6 +117,7 @@ export function DonutGraph({
   showOffBudget,
   showTooltip = true,
 }: DonutGraphProps) {
+  const { t } = useTranslation();
   const animationProps = useRechartsAnimation({ animationDuration: 500 });
 
   const yAxis = groupBy === 'Interval' ? 'date' : 'name';
@@ -142,6 +145,23 @@ export function DonutGraph({
   const isCategoryGroup =
     groupBy === 'CategoryGroup' && !!data.groupedData?.length;
 
+  // Negative allocations are valid budget data, but cannot represent a
+  // slice of a pie. Exclude them from the chart only (not the report).
+  const isBudgeted = balanceTypeOp === 'totalBudgeted';
+  const singleRingData = (data[splitData] ?? [])
+    .map((item, index) => ({
+      item,
+      index,
+    }))
+    .filter(({ item }) => !isBudgeted || item.totalBudgeted >= 0);
+  const hasNegativeBudget =
+    isBudgeted &&
+    (isCategoryGroup
+      ? data.groupedData?.some(group =>
+          group.categories?.some(category => category.totalBudgeted < 0),
+        )
+      : data[splitData]?.some(item => item.totalBudgeted < 0));
+
   const { adjustedGroupData, flatCategories } = useMemo(() => {
     if (!isCategoryGroup || !data.groupedData) {
       return { adjustedGroupData: [], flatCategories: [] };
@@ -149,9 +169,16 @@ export function DonutGraph({
 
     const adjustedGroups = data.groupedData
       .map(group => {
-        const visibleCats = group.categories ?? [];
+        const visibleCats = (group.categories ?? []).filter(
+          category => !isBudgeted || category.totalBudgeted >= 0,
+        );
         return {
           ...group,
+          categories: visibleCats,
+          totalBudgeted: visibleCats.reduce(
+            (sum, c) => sum + c.totalBudgeted,
+            0,
+          ),
           totalAssets: visibleCats.reduce((sum, c) => sum + c.totalAssets, 0),
           totalDebts: visibleCats.reduce((sum, c) => sum + c.totalDebts, 0),
           totalTotals: visibleCats.reduce((sum, c) => sum + c.totalTotals, 0),
@@ -167,9 +194,11 @@ export function DonutGraph({
 
     return {
       adjustedGroupData: adjustedGroups,
-      flatCategories: data.groupedData.flatMap(g => g.categories ?? []),
+      flatCategories: isBudgeted
+        ? adjustedGroups.flatMap(g => g.categories ?? [])
+        : data.groupedData.flatMap(g => g.categories ?? []),
     };
-  }, [isCategoryGroup, data.groupedData, balanceTypeOp]);
+  }, [isCategoryGroup, data.groupedData, balanceTypeOp, isBudgeted]);
 
   const colorMap = useMemo(
     () =>
@@ -179,7 +208,7 @@ export function DonutGraph({
     [isCategoryGroup, data.groupedData, data.legend],
   );
 
-  return (
+  const graph = (
     <Container style={style}>
       {(width, height) => {
         const { chartInnerRadius, chartMidRadius, chartOuterRadius, compact } =
@@ -384,7 +413,7 @@ export function DonutGraph({
                   nameKey={yAxis}
                   {...animationProps}
                   animationBegin={100}
-                  data={data[splitData]?.map(item => ({ ...item })) ?? []}
+                  data={singleRingData.map(({ item }) => ({ ...item }))}
                   innerRadius={chartInnerRadius}
                   labelLine={false}
                   label={e =>
@@ -395,7 +424,9 @@ export function DonutGraph({
                   shape={(props: PieSectorShapeProps) => {
                     const { index } = props;
                     // Fix 3: optional chain data.legend to guard against undefined
-                    const fill = data.legend?.[index]?.color ?? props.fill;
+                    const fill =
+                      data.legend?.[singleRingData[index]?.index]?.color ??
+                      props.fill;
                     const isActive = index === activeIndex;
                     if (isActive && showActiveShape) {
                       return compact ? (
@@ -473,5 +504,16 @@ export function DonutGraph({
         );
       }}
     </Container>
+  );
+
+  return (
+    <>
+      {hasNegativeBudget && (
+        <Text style={{ textAlign: 'center' }}>
+          {<Trans>Negative allocations are excluded from the donut chart.</Trans>}
+        </Text>
+      )}
+      {graph}
+    </>
   );
 }
