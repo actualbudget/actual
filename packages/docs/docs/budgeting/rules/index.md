@@ -95,6 +95,42 @@ If Actual is doing something that you simply don't like, create a `post` rule to
 
 To create a rule, go to Settings > Rules to view all the rules and click "Add new rule" above the list. You will now be editing a new rule.
 
+### Creating a Rule from Transactions
+
+You can also start a rule from transactions that are already in an account:
+
+1. Select one or more transactions by placing a checkmark on the left of each one.
+2. Click the "# transactions" button above the list and choose "Create rule". You can also right-click one of the selected transactions and choose "Create rule".
+3. The rule editor opens with conditions and actions filled in from your selection. Check them and change anything you need. The rule is only created when you save it.
+
+When you select one transaction, the rule:
+
+- matches the transaction's imported payee (or its payee, if it has no imported payee) and an amount that "is approx" the transaction's amount
+- sets the transaction's category. For a split transaction, it recreates the splits with their amounts and categories.
+
+If you select only one child transaction of a split, the rule recreates the whole split.
+
+When you select several transactions, the rule:
+
+- matches any of their payees with a "payee one of" condition, or with "payee is" when they all share a single payee
+- doesn't match the amount
+- sets the category they share. If their categories differ, the category is left empty for you to choose. Transactions without a category don't count.
+
+Some transactions are treated differently:
+
+- Transfers and transactions without a payee are left out completely, so they don't affect the payees or the category.
+- A split transaction counts as one transaction, however many of its child transactions you select.
+- If you select a whole split transaction together with other transactions, the rule doesn't recreate its splits, and the category is left empty because each child transaction has its own category. If you select only some child transactions, each one counts on its own.
+
+:::caution
+A rule created from several transactions doesn't always win over the rules Actual creates when you categorize transactions (see [Automatic Rules](#automatic-rules)):
+
+- A "payee one of" condition ranks lower than "payee is". If Actual has already created a categorizing rule for one of the payees, that rule runs later, so its category wins for that payee.
+- A rule with a single "payee is" condition that only sets the category looks exactly like a rule Actual created. Actual may change its category as you keep categorizing transactions for that payee. If Actual has already created a rule for the payee, the two rules rank the same and either one can win.
+
+To keep the category you chose, check the existing rules for those payees, and consider turning off category learning for them (see [Disabling Payee(s) Automatic Rule Creation](#disabling-payees-automatic-rule-creation)).
+:::
+
 ### Editing a Rule
 
 When viewing a list of rules, click the "edit" button on the right to edit a rule. The "edit rule" screen lists all the conditions and actions in an editable format. You can add/remove actions and conditions, change operators or values, and more.
