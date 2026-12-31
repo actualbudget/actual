@@ -634,6 +634,107 @@ describe('forecast app', () => {
     ).toBe(true);
   });
 
+  it('forecasts each part of a scheduled split, including transfers', async () => {
+    const checkingId = await db.insertAccount({
+      id: 'checking',
+      name: 'Checking',
+    });
+    const mortgageId = await db.insertAccount({
+      id: 'mortgage',
+      name: 'Mortgage',
+      offbudget: 1,
+    });
+    const mortgagePayeeId = await db.insertPayee({
+      id: 'mortgage-payee',
+      name: 'Mortgage',
+      transfer_acct: mortgageId,
+    });
+    const groupId = await db.insertCategoryGroup({ name: 'Bills' });
+    const interestId = await db.insertCategory({
+      name: 'Interest',
+      cat_group: groupId,
+    });
+
+    const scheduleId = await createSchedule({
+      conditions: [
+        { op: 'is', field: 'account', value: checkingId },
+        { op: 'is', field: 'amount', value: -1000 },
+        {
+          op: 'is',
+          field: 'date',
+          value: { start: '2024-03-20', frequency: 'monthly' },
+        },
+      ] satisfies RuleConditionEntity[],
+    });
+    const scheduleRule = await getRuleForSchedule(scheduleId);
+    await updateRule({
+      ...scheduleRule.serialize(),
+      actions: [
+        { op: 'link-schedule', value: scheduleId },
+        {
+          op: 'set-split-amount',
+          value: -300,
+          options: { splitIndex: 1, method: 'fixed-amount' },
+        },
+        {
+          op: 'set',
+          field: 'category',
+          value: interestId,
+          options: { splitIndex: 1 },
+        },
+        {
+          op: 'set-split-amount',
+          value: null,
+          options: { splitIndex: 2, method: 'remainder' },
+        },
+        {
+          op: 'set',
+          field: 'payee',
+          value: mortgagePayeeId,
+          options: { splitIndex: 2 },
+        },
+      ],
+    });
+    await loadRules();
+
+    const range = { startDate: '2024-03-01', endDate: '2024-04-30' };
+    const balancesOn = async (
+      date: string,
+      params: Parameters<typeof generateForecast>[0],
+    ) => {
+      const { dataPoints } = await generateForecast({ ...range, ...params });
+      return Object.fromEntries(
+        dataPoints
+          .filter(point => point.date === date)
+          .map(point => [point.accountId, point.balance]),
+      );
+    };
+
+    expect(await balancesOn('2024-04-30', {})).toEqual({
+      [checkingId]: -2000,
+      [mortgageId]: 1400,
+    });
+    expect(
+      await balancesOn('2024-04-30', { accountIds: [mortgageId] }),
+    ).toEqual({ [mortgageId]: 1400 });
+    expect(
+      await balancesOn('2024-04-30', {
+        accountIds: [checkingId],
+        conditions: [{ op: 'is', field: 'category', value: interestId }],
+      }),
+    ).toEqual({ [checkingId]: -600 });
+
+    // The parts of one payment are still a single occurrence
+    const { dataPoints } = await generateForecast(range);
+    expect(
+      summarizeForecastContributors(dataPoints, range.startDate, range.endDate),
+    ).toMatchObject({
+      scheduledNet: -600,
+      inflows: [],
+      outflows: [{ scheduleId, amount: -600, count: 2, isTransfer: true }],
+    });
+  });
+
   it('matches payee filters for destination-only transfer forecasts', async () => {
     const checkingId = await db.insertAccount({
       id: 'checking',
