@@ -1,7 +1,7 @@
 // @ts-strict-ignore
 import React, { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { useTranslation, Trans } from 'react-i18next';
+import { Trans } from 'react-i18next';
 
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -117,7 +117,6 @@ export function DonutGraph({
   showOffBudget,
   showTooltip = true,
 }: DonutGraphProps) {
-  const { t } = useTranslation();
   const animationProps = useRechartsAnimation({ animationDuration: 500 });
 
   const yAxis = groupBy === 'Interval' ? 'date' : 'name';
@@ -510,7 +509,7 @@ export function DonutGraph({
     <>
       {hasNegativeBudget && (
         <Text style={{ textAlign: 'center' }}>
-          {<Trans>Negative allocations are excluded from the donut chart.</Trans>}
+          <Trans>Negative allocations are excluded from the donut chart.</Trans>
         </Text>
       )}
       {graph}
