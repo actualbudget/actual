@@ -219,7 +219,7 @@ app.post('/sync', async (req, res): Promise<void> => {
     return;
   }
 
-  if (currentFile.groupId == null) {
+  if (currentFile.groupId === null || currentFile.groupId === undefined) {
     res.status(400).send('file-needs-upload');
     return;
   }
