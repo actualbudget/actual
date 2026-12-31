@@ -25,16 +25,13 @@ function renderEditor(timeFrame: TimeFrame, prefs: SyncedPrefs = {}) {
           lineName="Line"
           estimate={{ mode: 'average', timeFrame }}
           resolved={undefined}
-          dateRangeBounds={{
-            allMonths: monthUtils
-              .rangeInclusive(
-                monthUtils.subMonths(currentMonth, 36),
-                currentMonth,
-              )
-              .map(name => ({ name }))
-              .reverse(),
-            earliestTransaction: monthUtils.subMonths(currentMonth, 36),
-          }}
+          pastMonths={monthUtils
+            .rangeInclusive(
+              monthUtils.subMonths(currentMonth, 36),
+              currentMonth,
+            )
+            .map(name => ({ name }))
+            .reverse()}
           onChange={onChange}
         />
       </TestProviders>

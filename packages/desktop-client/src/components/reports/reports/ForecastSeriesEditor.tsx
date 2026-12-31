@@ -6,38 +6,29 @@ import { SpaceBetween } from '@actual-app/components/space-between';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import type {
+  ForecastResult,
   ForecastSeries,
-  ResolvedForecastUnscheduledEstimate,
 } from '@actual-app/core/types/models/forecast';
 import { v4 as uuidv4 } from 'uuid';
 
-import { AppliedFilters } from '#components/filters/AppliedFilters';
 import { SectionLabel } from '#components/forms';
 import { useAccounts } from '#hooks/useAccounts';
 
 import { MAX_FORECAST_SERIES } from './balanceForecastSeries';
-import { ForecastFilterButton } from './ForecastFilterButton';
-import {
-  applyFilterUpdate,
-  INLINE_APPLIED_FILTERS_STYLE,
-} from './forecastFilterUpdate';
+import { ForecastFilters } from './ForecastFilters';
 import { ForecastSeriesKey } from './ForecastSeriesKey';
 import { ForecastUnscheduledEstimateEditor } from './ForecastUnscheduledEstimateEditor';
-import type { EstimateDateRangeBounds } from './ForecastUnscheduledEstimateEditor';
 
 export function ForecastSeriesEditor({
   series,
-  resolvedEstimates,
-  estimateDateRangeBounds,
+  forecasts,
+  pastMonths,
   onChange,
 }: {
   series: ForecastSeries[];
-  /** Estimates as last resolved by each line's forecast, keyed by line ID. */
-  resolvedEstimates?: Record<
-    string,
-    ResolvedForecastUnscheduledEstimate | undefined
-  >;
-  estimateDateRangeBounds: EstimateDateRangeBounds;
+  forecasts?: Array<{ id: string; forecast: ForecastResult }>;
+  /** Months an average can cover, newest first. */
+  pastMonths: Array<{ name: string }>;
   onChange: (series: ForecastSeries[]) => void;
 }) {
   const { t } = useTranslation();
@@ -100,46 +91,12 @@ export function ForecastSeriesEditor({
               style={{ marginBottom: 0 }}
             />
             <SpaceBetween gap={8}>
-              <ForecastFilterButton
-                onApply={filter =>
-                  updateLine(
-                    line.id,
-                    applyFilterUpdate(
-                      line.conditions,
-                      line.conditionsOp,
-                      filter,
-                    ),
-                  )
-                }
+              <ForecastFilters
+                conditions={line.conditions}
+                conditionsOp={line.conditionsOp}
+                emptyText={t('No filters, includes all transactions')}
+                onChange={filters => updateLine(line.id, filters)}
               />
-              {line.conditions.length ? (
-                <AppliedFilters
-                  style={INLINE_APPLIED_FILTERS_STYLE}
-                  conditions={line.conditions}
-                  conditionsOp={line.conditionsOp}
-                  onUpdate={(oldFilter, newFilter) =>
-                    updateLine(line.id, {
-                      conditions: line.conditions.map(filter =>
-                        filter === oldFilter ? newFilter : filter,
-                      ),
-                    })
-                  }
-                  onDelete={deleted =>
-                    updateLine(line.id, {
-                      conditions: line.conditions.filter(
-                        filter => filter !== deleted,
-                      ),
-                    })
-                  }
-                  onConditionsOpChange={conditionsOp =>
-                    updateLine(line.id, { conditionsOp })
-                  }
-                />
-              ) : (
-                <span style={{ color: theme.pageTextLight }}>
-                  <Trans>No filters, includes all transactions</Trans>
-                </span>
-              )}
             </SpaceBetween>
             {line.accounts !== undefined && (
               <SpaceBetween gap={8}>
@@ -166,8 +123,11 @@ export function ForecastSeriesEditor({
               line.name.trim() || t('Line {{number}}', { number: index + 1 })
             }
             estimate={line.unscheduledEstimate}
-            resolved={resolvedEstimates?.[line.id]}
-            dateRangeBounds={estimateDateRangeBounds}
+            resolved={
+              forecasts?.find(({ id }) => id === line.id)?.forecast
+                .unscheduledEstimate
+            }
+            pastMonths={pastMonths}
             onChange={unscheduledEstimate =>
               updateLine(line.id, { unscheduledEstimate })
             }

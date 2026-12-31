@@ -133,9 +133,6 @@ export function buildUnscheduledEstimateRequest(
   if (estimate?.mode !== 'average') {
     return estimate;
   }
-  if (!estimate.timeFrame) {
-    return undefined;
-  }
 
   const [start, end] = calculateTimeRange(estimate.timeFrame);
   return {

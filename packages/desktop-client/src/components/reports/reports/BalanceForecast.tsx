@@ -619,17 +619,8 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         {activeSeries && isEditingSeries && (
           <ForecastSeriesEditor
             series={activeSeries}
-            resolvedEstimates={Object.fromEntries(
-              (forecasts ?? []).map(({ id, forecast }) => [
-                id,
-                forecast.unscheduledEstimate,
-              ]),
-            )}
-            estimateDateRangeBounds={{
-              // Averages look back, so only past and current months apply.
-              allMonths: allMonths.filter(month => month.name <= currentMonth),
-              earliestTransaction,
-            }}
+            forecasts={forecasts}
+            pastMonths={allMonths.filter(month => month.name <= currentMonth)}
             onChange={setSeries}
           />
         )}
