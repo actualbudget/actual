@@ -1,4 +1,6 @@
 // @ts-strict-ignore
+import { v5 as uuidv5 } from 'uuid';
+
 import * as db from '#server/db';
 
 import { runRules } from './transaction-rules';
@@ -44,7 +46,36 @@ async function clearCategory(transaction, transferAcct) {
   return false;
 }
 
-export async function addTransfer(transaction, transferredAccount) {
+/**
+ * Derives the id of the other side of a transfer from the transaction it
+ * belongs to, so clients that import the same transaction at the same time also
+ * create the same transfer. Ids that are already taken are skipped.
+ */
+async function getStableTransferId(
+  transactionId: string,
+  transferredAccount: string,
+): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const id = uuidv5(
+      JSON.stringify([
+        'actual-transfer',
+        transactionId,
+        transferredAccount,
+        attempt,
+      ]),
+      uuidv5.URL,
+    );
+    if (!(await db.first('SELECT id FROM transactions WHERE id = ?', [id]))) {
+      return id;
+    }
+  }
+}
+
+export async function addTransfer(
+  transaction,
+  transferredAccount,
+  useStableId = false,
+) {
   if (transaction.is_parent) {
     // For split transactions, we should create transfers using child transactions.
     // This is to ensure that the amounts received by the transferred account
@@ -72,6 +103,9 @@ export async function addTransfer(transaction, transferredAccount) {
   const matchedSchedule = schedule ?? transaction.schedule;
 
   const id = await db.insertTransaction({
+    ...(useStableId
+      ? { id: await getStableTransferId(transaction.id, transferredAccount) }
+      : {}),
     ...transferTransaction,
     notes,
     cleared,
@@ -137,11 +171,11 @@ export async function updateTransfer(transaction, transferredAccount) {
   }
 }
 
-export async function onInsert(transaction) {
+export async function onInsert(transaction, useStableId = false) {
   const transferredAccount = await getTransferredAccount(transaction);
 
   if (transferredAccount) {
-    return addTransfer(transaction, transferredAccount);
+    return addTransfer(transaction, transferredAccount, useStableId);
   }
 }
 

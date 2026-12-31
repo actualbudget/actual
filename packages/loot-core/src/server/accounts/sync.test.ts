@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { Timestamp } from '@actual-app/crdt';
+import { v4 as uuidv4 } from 'uuid';
 
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
@@ -86,68 +87,148 @@ async function getAllPayees() {
 }
 
 describe('Account sync', () => {
-  test('independent imports use the same ID for the same bank transaction', async () => {
+  // Imports into the same budget on two clients that haven't synced with each
+  // other yet, then merges the first client's messages into the second.
+  async function importOnTwoClients(
+    clients: Array<{ transactions: unknown[]; setup?: () => Promise<unknown> }>,
+  ) {
     setSyncingMode('enabled');
-    const bankTransaction = {
-      transactionId: 'provider-transaction-1',
-      transactionAmount: { amount: '-2.99' },
-      date: '2024-04-07',
-      payeeName: 'Merchant',
-      booked: true,
-    };
-    const { id } = await prepareDatabase();
-    const first = await reconcileTransactions(id, [bankTransaction], {
-      isBankSyncAccount: true,
-    });
-    const firstMessages = getMessagesSince('').map(message => {
-      const timestamp = parseTimestamp(String(message.timestamp));
+    try {
+      const results = [];
+      let messages = [];
+      for (const { transactions, setup } of clients) {
+        await global.emptyDatabase()();
+        await loadMappings();
+        await loadRules();
+        const { id } = await prepareDatabase();
+        await setup?.();
+        // Random ids are a counter in tests. Offset it, so that the clients
+        // don't generate the same ones.
+        for (let i = 0; i < results.length; i++) {
+          uuidv4();
+        }
+        results.push(
+          await reconcileTransactions(id, transactions, {
+            isBankSyncAccount: true,
+          }),
+        );
+        if (results.length === 1) {
+          messages = getMessagesSince('').map(message => {
+            const timestamp = parseTimestamp(String(message.timestamp));
+            return {
+              ...message,
+              timestamp: new Timestamp(
+                timestamp.millis(),
+                timestamp.counter(),
+                '0000000000000001',
+              ),
+              value: deserializeValue(String(message.value)),
+            };
+          });
+        }
+      }
+      expect(messages.length).toBeGreaterThan(0);
+      await applyMessages(messages, true);
       return {
-        ...message,
-        timestamp: new Timestamp(
-          timestamp.millis(),
-          timestamp.counter(),
-          '0000000000000001',
-        ),
-        value: deserializeValue(String(message.value)),
+        results,
+        merged: (await getAllTransactions()).filter(t => !t.tombstone),
       };
-    });
-    expect(firstMessages.length).toBeGreaterThan(0);
+    } finally {
+      setSyncingMode('disabled');
+    }
+  }
 
-    await global.emptyDatabase()();
-    await loadMappings();
-    await loadRules();
-    await prepareDatabase();
-    const second = await reconcileTransactions(id, [bankTransaction], {
-      isBankSyncAccount: true,
-    });
+  // A new object each time, because importing modifies its input
+  const bankTransaction = (amount = '-2.99') => ({
+    transactionId: 'provider-transaction-1',
+    transactionAmount: { amount },
+    date: '2024-04-07',
+    payeeName: 'Merchant',
+    booked: true,
+  });
 
-    expect(first.added).toHaveLength(1);
-    expect(second.added).toEqual(first.added);
-    setSyncingMode('disabled');
-    await applyMessages(firstMessages);
-    expect(await getAllTransactions()).toHaveLength(1);
+  test('clients importing the same bank transaction create one row', async () => {
+    const { results, merged } = await importOnTwoClients([
+      { transactions: [bankTransaction()] },
+      { transactions: [bankTransaction()] },
+    ]);
+    expect(results[0].added).toHaveLength(1);
+    expect(results[1].added).toEqual(results[0].added);
+    expect(merged).toHaveLength(1);
+  });
 
-    const otherAccount = await db.insertAccount({ id: 'other', name: 'Other' });
-    const other = await reconcileTransactions(otherAccount, [bankTransaction], {
-      isBankSyncAccount: true,
-    });
-    expect(other.added).toHaveLength(1);
-    expect(other.added[0]).not.toEqual(first.added[0]);
-    setSyncingMode('disabled');
+  test('clients importing different transactions that share an id keep both', async () => {
+    const { merged } = await importOnTwoClients([
+      { transactions: [bankTransaction('-2.99'), bankTransaction('-5.00')] },
+      { transactions: [bankTransaction('-5.00')] },
+    ]);
+    expect(merged.map(t => t.amount).sort()).toEqual([-299, -500]);
+  });
+
+  test('clients importing the same transfer create one transfer', async () => {
+    const setup = async () => {
+      await db.insertAccount({ id: 'savings', name: 'Savings' });
+      await db.insertPayee({
+        id: 'transfer-savings',
+        name: '',
+        transfer_acct: 'savings',
+      });
+      await insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'Merchant' }],
+        actions: [{ op: 'set', field: 'payee', value: 'transfer-savings' }],
+      });
+    };
+    const { merged } = await importOnTwoClients([
+      { transactions: [bankTransaction()], setup },
+      { transactions: [bankTransaction()], setup },
+    ]);
+
+    expect(merged).toHaveLength(2);
+    const from = merged.find(t => t.account === 'one');
+    const to = merged.find(t => t.account === 'savings');
+    expect(from).toMatchObject({ amount: -299, transfer_id: to.id });
+    expect(to).toMatchObject({ amount: 299, transfer_id: from.id });
+  });
+
+  test('clients splitting a transaction differently keep consistent splits', async () => {
+    const splitInto = (amounts: number[]) => () =>
+      insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'Merchant' }],
+        actions: amounts.map((value, index) => ({
+          op: 'set-split-amount',
+          field: null,
+          value,
+          options: { splitIndex: index + 1, method: 'fixed-amount' },
+        })),
+      });
+    const { merged } = await importOnTwoClients([
+      {
+        transactions: [bankTransaction()],
+        setup: splitInto([-100, -99, -100]),
+      },
+      { transactions: [bankTransaction()], setup: splitInto([-150, -149]) },
+    ]);
+
+    const parents = merged.filter(t => t.is_parent);
+    expect(parents.length).toBeGreaterThan(0);
+    for (const parent of parents) {
+      const children = merged.filter(t => t.parent_id === parent.id);
+      expect(children.length).toBeGreaterThan(1);
+      expect(children.reduce((sum, t) => sum + t.amount, 0)).toBe(
+        parent.amount,
+      );
+    }
   });
 
   test('importing a taken bank transaction id again creates a new row', async () => {
     const { id } = await prepareDatabase();
     const otherAccount = await db.insertAccount({ id: 'other', name: 'Other' });
-    const bankTransaction = {
-      transactionId: 'provider-transaction-1',
-      transactionAmount: { amount: '-2.99' },
-      date: '2024-04-07',
-      payeeName: 'Merchant',
-      booked: true,
-    };
     const importAgain = () =>
-      reconcileTransactions(id, [bankTransaction], {
+      reconcileTransactions(id, [bankTransaction()], {
         isBankSyncAccount: true,
         reimportDeleted: true,
       });
@@ -180,22 +261,15 @@ describe('Account sync', () => {
 
   test('bank transactions sharing an id in one import are all kept', async () => {
     const { id } = await prepareDatabase();
-    const bankTransaction = {
-      transactionId: 'provider-transaction-1',
-      date: '2024-04-07',
-      payeeName: 'Merchant',
-      booked: true,
-    };
     const result = await reconcileTransactions(
       id,
-      [
-        { ...bankTransaction, transactionAmount: { amount: '-2.99' } },
-        { ...bankTransaction, transactionAmount: { amount: '-5.00' } },
-      ],
+      [bankTransaction('-2.99'), bankTransaction('-5.00')],
       { isBankSyncAccount: true },
     );
     expect(new Set(result.added).size).toBe(2);
-    expect(await getAllTransactions()).toHaveLength(2);
+    expect((await getAllTransactions()).map(t => t.amount)).toEqual([
+      -299, -500,
+    ]);
   });
 
   test('reconcile creates payees correctly', async () => {

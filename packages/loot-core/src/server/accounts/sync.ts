@@ -699,21 +699,40 @@ async function getSplitParentsToClear(
 }
 
 /**
- * Derives the id of a new bank transaction from its account and imported id,
- * so clients that import it at the same time create the same row instead of
+ * Derives the id of a new bank transaction from its account and contents, so
+ * clients that import it at the same time create the same row instead of
  * duplicates.
+ *
+ * The imported id alone is not enough: some banks reuse it, and rules can split
+ * a transaction differently on each client. Rows that differ get their own ids,
+ * so merging them never overwrites an amount.
  *
  * Ids that are already taken are skipped. The row could be deleted or moved to
  * another account, and importing the transaction again must not write to it.
  */
 async function getBankImportId(
   acctId: string,
-  importedId: string,
+  trans: {
+    imported_id: string;
+    date: string;
+    amount: number;
+    imported_payee?: string | null;
+  },
+  subtransactions: Array<{ amount?: number }> | null | undefined,
   usedIds: Set<string>,
 ): Promise<string> {
   for (let attempt = 0; ; attempt++) {
     const id = uuidv5(
-      JSON.stringify(['actual-bank-import', acctId, importedId, attempt]),
+      JSON.stringify([
+        'actual-bank-import',
+        acctId,
+        trans.imported_id,
+        trans.date,
+        trans.amount,
+        trans.imported_payee ?? null,
+        (subtransactions ?? []).map(({ amount }) => amount ?? null),
+        attempt,
+      ]),
       uuidv5.URL,
     );
     if (
@@ -863,7 +882,7 @@ export async function reconcileTransactions(
       const { forceAddTransaction: _forceAddTransaction, ...newTrans } = trans;
       const stableId =
         isBankSyncAccount && trans.imported_id && !trans.forceAddTransaction
-          ? await getBankImportId(acctId, trans.imported_id, usedImportIds)
+          ? await getBankImportId(acctId, trans, subtransactions, usedImportIds)
           : null;
       const finalTransaction = {
         ...newTrans,
@@ -904,7 +923,11 @@ export async function reconcileTransactions(
 
   if (!isPreview) {
     await createNewPayees(payeesToCreate, [...added, ...updated]);
-    await batchUpdateTransactions({ added, updated });
+    await batchUpdateTransactions({
+      added,
+      updated,
+      stableTransferIds: isBankSyncAccount,
+    });
   }
 
   logger.log('Debug data for the operations:', {
