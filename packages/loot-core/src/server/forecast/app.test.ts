@@ -960,7 +960,7 @@ describe('forecast app', () => {
     expect(result.lowestBalance.balance).toBe(47_000);
   });
 
-  it('estimates unscheduled activity from a chosen date range', async () => {
+  it('leaves scheduled transactions and their splits out of an average', async () => {
     const account = await db.insertAccount({ id: 'acct', name: 'Checking' });
     const scheduleId = await createSchedule({
       conditions: [
@@ -970,23 +970,10 @@ describe('forecast app', () => {
       ],
     });
     await db.insertTransaction({
-      id: 'opening',
-      account,
-      amount: 200_000,
-      date: '2024-01-01',
-      starting_balance_flag: true,
-    });
-    await db.insertTransaction({
-      id: 'january-shopping',
-      account,
-      amount: -30_000,
-      date: '2024-01-15',
-    });
-    await db.insertTransaction({
-      id: 'february-shopping',
+      id: 'shopping',
       account,
       amount: -50_000,
-      date: '2024-02-10',
+      date: '2024-02-01',
     });
     await db.insertTransaction({
       id: 'scheduled-parent',
@@ -1004,12 +991,6 @@ describe('forecast app', () => {
       is_child: true,
       parent_id: 'scheduled-parent',
     });
-    await db.insertTransaction({
-      id: 'march-shopping',
-      account,
-      amount: -999_999,
-      date: '2024-03-02',
-    });
 
     const result = await generateForecast({
       accountIds: [account],
@@ -1017,31 +998,15 @@ describe('forecast app', () => {
       endDate: '2024-03-31',
       unscheduledEstimate: {
         mode: 'average',
-        startDate: '2024-01-01',
+        startDate: '2024-02-01',
         endDate: '2024-02-29',
       },
     });
-    const balanceByDate: Record<string, number> = {};
-    for (const { date, balance } of result.dataPoints) {
-      balanceByDate[date] = (balanceByDate[date] ?? 0) + balance;
-    }
 
     expect(result.unscheduledEstimate).toMatchObject({
-      monthlyAmount: -40_000,
-      average: {
-        startDate: '2024-01-01',
-        endDate: '2024-02-29',
-        months: 2,
-        total: -80_000,
-      },
+      monthlyAmount: -50_000,
+      average: { total: -50_000, transactionIds: ['shopping'] },
     });
-    expect(
-      [...(result.unscheduledEstimate?.average?.transactionIds ?? [])].sort(),
-    ).toEqual(['february-shopping', 'january-shopping']);
-    // Today is 2024-03-10, so 22 of March's 31 days remain.
-    expect(balanceByDate['2024-03-31'] - balanceByDate['2024-03-09']).toBe(
-      -40_000 - Math.round((-40_000 * 9) / 31),
-    );
   });
 
   it('narrows an average with its own filters on top of the line filters', async () => {

@@ -401,7 +401,7 @@ describe('useBalanceForecastSeries while refetching', () => {
     );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    initServer({ 'forecast/generate': () => new Promise(() => {}) });
+    initServer({ 'forecast/generate': () => new Promise(vi.fn()) });
     rerender(nextSeries);
 
     expect(result.current.isPlaceholderData).toBe(true);
