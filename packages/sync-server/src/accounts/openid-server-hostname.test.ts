@@ -57,7 +57,8 @@ describe('OpenID server hostname', () => {
 
     const result = await loginWithOpenIdSetup('https://old.example');
 
-    expect(result).toEqual({ url: 'https://identity.example/authorize' });
+    expect(result.error).toBeUndefined();
+    expect(result.url).toBe('https://identity.example/authorize');
     expect(createdClients.map(client => client.redirect_uri)).toEqual([
       'https://old.example/openid/callback',
     ]);
@@ -69,7 +70,8 @@ describe('OpenID server hostname', () => {
 
     const result = await loginWithOpenIdSetup('https://actual.example');
 
-    expect(result).toEqual({ url: 'https://identity.example/authorize' });
+    expect(result.error).toBeUndefined();
+    expect(result.url).toBe('https://identity.example/authorize');
     expect(createdClients.map(client => client.redirect_uri)).toEqual([
       'https://actual.example/openid/callback',
     ]);
@@ -84,7 +86,8 @@ describe('OpenID server hostname', () => {
 
     const result = await loginWithOpenIdSetup('https://old.example');
 
-    expect(result).toEqual({ url: 'https://identity.example/authorize' });
+    expect(result.error).toBeUndefined();
+    expect(result.url).toBe('https://identity.example/authorize');
     expect(createdClients.map(client => client.redirect_uri)).toEqual([
       'https://old.example/openid/callback',
     ]);

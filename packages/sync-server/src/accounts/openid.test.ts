@@ -111,6 +111,53 @@ it.each(['', 'actual:*', 'actual-sensitive:openid'])(
   },
 );
 
+it('binds browser consent login to its nonce and consumes the OIDC state', async () => {
+  const { hashBrowserNonce } = await import('../util/oauth-browser-session');
+  const nonce = 'test-browser-nonce';
+  const query = '?client_id=test&state=opaque';
+  const start = await loginWithOpenIdSetup('https://actual.example', '', {
+    query,
+    nonceHash: hashBrowserNonce(nonce),
+  });
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  const result = await loginWithOpenIdFinalize(
+    { code: 'code', state },
+    'wrong-browser',
+  );
+  expect(result.error).toBe('invalid-browser-login');
+  expect(provider.callback).not.toHaveBeenCalled();
+  provider.callback.mockRejectedValueOnce(new Error('provider rejected code'));
+  await loginWithOpenIdFinalize({ code: 'code', state }, nonce);
+  expect(provider.callback).toHaveBeenCalledOnce();
+  const replay = await loginWithOpenIdFinalize({ code: 'code', state }, nonce);
+  expect(replay.error).toBe('invalid-or-expired-state');
+});
+
+it('does not repeat a browser consent login for another browser', async () => {
+  const { hashBrowserNonce } = await import('../util/oauth-browser-session');
+  const nonce = 'test-browser-nonce';
+  const start = await loginWithOpenIdSetup('https://actual.example', '', {
+    query: '?client_id=test&state=opaque',
+    nonceHash: hashBrowserNonce(nonce),
+  });
+  const state = new URL(start.url ?? '').searchParams.get('state');
+  const body = { code: 'one-time-code', state };
+  insertUser('repeat-user', 'renamed-admin', '', 1, 'BASIC');
+
+  const first = await loginWithOpenIdFinalize(body, nonce);
+  expect(first.error).toBeUndefined();
+  expect(first.url).toBeTruthy();
+
+  // The same browser gets the first answer again; no other caller does.
+  expect(await loginWithOpenIdFinalize(body, nonce)).toEqual(first);
+  for (const other of ['wrong-browser', undefined]) {
+    expect(await loginWithOpenIdFinalize(body, other)).toEqual({
+      error: 'invalid-or-expired-state',
+    });
+  }
+  expect(provider.callback).toHaveBeenCalledTimes(1);
+});
+
 it('answers a repeated callback with the first result', async () => {
   const start = await loginWithOpenIdSetup('https://actual.example');
   const state = new URL(start.url ?? '').searchParams.get('state');
