@@ -49,7 +49,7 @@ Actual will automatically try to avoid duplicate transactions. This works best w
 
 After checking the **id**, Actual will look for transactions around the same date, with the same amount, and with a similar payee. If it thinks the transaction already exists, it will avoid creating a duplicate. This means you can manually enter a transaction, and later it will be matched when you import it from a file.
 
-If you are checking for duplicate transaction IDs across two exports before importing, you can paste the transaction ID column from each export into [Compare Two Lists](https://quorumproof.com/tools/compare-two-lists/) to diff them locally in your browser.
+To check whether two exports from the same account overlap, paste the transaction ID column from each export into a separate list in a plain text file. Open the file locally in your browser and use **Find** to look for the same full ID in both lists.
 
 It will always favor the imported transaction. If it matches a manually-entered transaction, it will update the date to match the imported transaction. **Keeping dates in sync with your bank is important** as it allows you to compare the balance at any point in time with your bank.
 
