@@ -1,4 +1,6 @@
 // @ts-strict-ignore
+import { Timestamp } from '@actual-app/crdt';
+
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
@@ -6,8 +8,9 @@ import { post } from '#server/post';
 import * as requests from '#server/post';
 import { loadPrefs, savePrefs } from '#server/prefs';
 import { getServer } from '#server/server-config';
-import { setSyncingMode } from '#server/sync';
-import { handlers } from '#server/tests/mockSyncServer';
+import { applyMessages, getMessagesSince, setSyncingMode } from '#server/sync';
+import { deserializeValue } from '#server/sync/serialization';
+import { handlers, parseTimestamp } from '#server/tests/mockSyncServer';
 import { insertRule, loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import type { ImportTransactionsOpts } from '#types/api-handlers';
@@ -83,6 +86,118 @@ async function getAllPayees() {
 }
 
 describe('Account sync', () => {
+  test('independent imports use the same ID for the same bank transaction', async () => {
+    setSyncingMode('enabled');
+    const bankTransaction = {
+      transactionId: 'provider-transaction-1',
+      transactionAmount: { amount: '-2.99' },
+      date: '2024-04-07',
+      payeeName: 'Merchant',
+      booked: true,
+    };
+    const { id } = await prepareDatabase();
+    const first = await reconcileTransactions(id, [bankTransaction], {
+      isBankSyncAccount: true,
+    });
+    const firstMessages = getMessagesSince('').map(message => {
+      const timestamp = parseTimestamp(String(message.timestamp));
+      return {
+        ...message,
+        timestamp: new Timestamp(
+          timestamp.millis(),
+          timestamp.counter(),
+          '0000000000000001',
+        ),
+        value: deserializeValue(String(message.value)),
+      };
+    });
+    expect(firstMessages.length).toBeGreaterThan(0);
+
+    await global.emptyDatabase()();
+    await loadMappings();
+    await loadRules();
+    await prepareDatabase();
+    const second = await reconcileTransactions(id, [bankTransaction], {
+      isBankSyncAccount: true,
+    });
+
+    expect(first.added).toHaveLength(1);
+    expect(second.added).toEqual(first.added);
+    setSyncingMode('disabled');
+    await applyMessages(firstMessages);
+    expect(await getAllTransactions()).toHaveLength(1);
+
+    const otherAccount = await db.insertAccount({ id: 'other', name: 'Other' });
+    const other = await reconcileTransactions(otherAccount, [bankTransaction], {
+      isBankSyncAccount: true,
+    });
+    expect(other.added).toHaveLength(1);
+    expect(other.added[0]).not.toEqual(first.added[0]);
+    setSyncingMode('disabled');
+  });
+
+  test('importing a taken bank transaction id again creates a new row', async () => {
+    const { id } = await prepareDatabase();
+    const otherAccount = await db.insertAccount({ id: 'other', name: 'Other' });
+    const bankTransaction = {
+      transactionId: 'provider-transaction-1',
+      transactionAmount: { amount: '-2.99' },
+      date: '2024-04-07',
+      payeeName: 'Merchant',
+      booked: true,
+    };
+    const importAgain = () =>
+      reconcileTransactions(id, [bankTransaction], {
+        isBankSyncAccount: true,
+        reimportDeleted: true,
+      });
+
+    // A deleted transaction comes back as a new row
+    const first = await importAgain();
+    await db.deleteTransaction({ id: first.added[0] });
+    const second = await importAgain();
+    expect(second.added).toHaveLength(1);
+    expect(second.added).not.toEqual(first.added);
+    expect(
+      (await getAllTransactions()).filter(t => !t.tombstone).map(t => t.id),
+    ).toEqual(second.added);
+
+    // A transaction moved to another account is left alone
+    await db.updateTransaction({ id: second.added[0], account: otherAccount });
+    const third = await importAgain();
+    expect(third.added).toHaveLength(1);
+    expect(third.added).not.toEqual(second.added);
+    const accounts = Object.fromEntries(
+      (await getAllTransactions())
+        .filter(t => !t.tombstone)
+        .map(t => [t.id, t.account]),
+    );
+    expect(accounts).toEqual({
+      [second.added[0]]: otherAccount,
+      [third.added[0]]: id,
+    });
+  });
+
+  test('bank transactions sharing an id in one import are all kept', async () => {
+    const { id } = await prepareDatabase();
+    const bankTransaction = {
+      transactionId: 'provider-transaction-1',
+      date: '2024-04-07',
+      payeeName: 'Merchant',
+      booked: true,
+    };
+    const result = await reconcileTransactions(
+      id,
+      [
+        { ...bankTransaction, transactionAmount: { amount: '-2.99' } },
+        { ...bankTransaction, transactionAmount: { amount: '-5.00' } },
+      ],
+      { isBankSyncAccount: true },
+    );
+    expect(new Set(result.added).size).toBe(2);
+    expect(await getAllTransactions()).toHaveLength(2);
+  });
+
   test('reconcile creates payees correctly', async () => {
     const { id } = await prepareDatabase();
 
