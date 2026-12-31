@@ -33,6 +33,7 @@ import { ApiKeys } from './ApiKeys';
 import { AppLockSettings } from './AppLockSettings';
 import { AuthSettings } from './AuthSettings';
 import { Backups } from './Backups';
+import { BudgetShortcutSettings } from './BudgetShortcutSettings';
 import { BudgetTypeSettings } from './BudgetTypeSettings';
 import { CurrencySettings } from './Currency';
 import { EncryptionSettings } from './Encryption';
@@ -345,10 +346,12 @@ export function AdvancedSettings() {
 
 export function ExperimentalSettings() {
   const { t } = useTranslation();
+  const showShortcuts = useFeatureFlag('customizeKeyboardShortcuts');
 
   return (
     <SettingsSections title={t('Experimental')}>
       <ExperimentalFeatures />
+      {showShortcuts && <BudgetShortcutSettings />}
     </SettingsSections>
   );
 }

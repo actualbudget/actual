@@ -22,7 +22,7 @@ export function useSpreadsheet() {
 type Binding = string | { name: string; query?: Query | undefined };
 
 type CellCacheValue = { name: string; value: string | number | boolean | null };
-type CellCache = { [name: string]: Promise<CellCacheValue> | null };
+type CellCache = { [name: string]: Promise<CellCacheValue | null> | null };
 type CellObserverCallback = (node: CellCacheValue) => void;
 type CellObservers = { [name: string]: CellObserverCallback[] };
 
@@ -127,26 +127,49 @@ function makeSpreadsheet() {
         }
       }
 
-      if (cellCache[resolvedName] != null) {
-        void cellCache[resolvedName].then(callback);
+      const existing = cellCache[resolvedName];
+      if (existing) {
+        void existing.then(result => {
+          if (result && cellCache[resolvedName] === existing) {
+            callback(result);
+          }
+        });
       } else {
-        const req = this.get(sheetName, binding.name);
+        const req = this.get(sheetName, binding.name).catch(error => {
+          console.error('Error loading spreadsheet cell:', error);
+          return null;
+        });
         cellCache[resolvedName] = req;
 
         void req.then(result => {
-          // We only want to call the callback if it's still waiting on
-          // the same request. If we've received a `cells-changed` event
-          // for this already then it's already been called and we don't
-          // need to call it again (and potentially could be calling it
-          // with an old value depending on the order of messages)
-          if (cellCache[resolvedName] === req) {
-            LRUValueCache.set(resolvedName, result);
-            callback(result);
+          // A cells-changed event may have already delivered a newer value.
+          if (cellCache[resolvedName] !== req) {
+            return;
           }
+          if (!result) {
+            cellCache[resolvedName] = null;
+            return;
+          }
+          LRUValueCache.set(resolvedName, result);
+          callback(result);
         });
       }
 
       return cleanup;
+    }
+
+    async waitForBoundCell(sheetName: string, name: string) {
+      const key = `${sheetName}!${name}`;
+      // A rebind or cells-changed event can replace the read while we wait.
+      let request = cellCache[key];
+      while (request) {
+        const result = await request;
+        if (cellCache[key] === request) {
+          return result != null;
+        }
+        request = cellCache[key];
+      }
+      return false;
     }
 
     get(sheetName: string, name: string) {

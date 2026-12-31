@@ -145,7 +145,7 @@ const DynamicBudgetTable = ({
   useHotkeys(
     'shift+t',
     () => {
-      onBudgetAction(startMonth, 'overwrite-goal-template', null);
+      void onBudgetAction(startMonth, 'overwrite-goal-template', null);
     },
     {
       preventDefault: true,
@@ -174,6 +174,7 @@ const DynamicBudgetTable = ({
           />
           <BudgetTable
             type={type}
+            onScrollMonth={_onMonthSelect}
             prewarmStartMonth={prewarmStartMonth}
             startMonth={startMonth}
             numMonths={numMonths}
@@ -191,7 +192,7 @@ DynamicBudgetTable.displayName = 'DynamicBudgetTable';
 
 type AutoSizingBudgetTableProps = Omit<
   ComponentProps<typeof BudgetTable>,
-  'numMonths'
+  'numMonths' | 'onScrollMonth'
 > & {
   maxMonths: number;
   onMonthSelect: (month: string, numMonths: number) => void;

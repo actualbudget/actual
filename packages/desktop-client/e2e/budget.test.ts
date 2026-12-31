@@ -1,3 +1,4 @@
+import { nextMonth } from '@actual-app/core/shared/months';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
@@ -49,6 +50,223 @@ test.describe('Budget', () => {
       .poll(() => budgetPage.getBalanceForRow(2))
       .toEqual(currentFundsA + currentFundsB);
     await expect(page).toMatchThemeScreenshots();
+  });
+
+  test('budget shortcuts use the original bindings until customized and can be reset', async () => {
+    const navigation = new Navigation(page);
+    const settings = await navigation.goToSettingsPage();
+    await settings.enableExperimentalFeature('Customize keyboard shortcuts');
+    const arrows = page.getByRole('checkbox', {
+      name: 'Navigate with arrow keys',
+    });
+    await expect(arrows).not.toBeChecked();
+    await navigation.goToBudgetPage();
+    const cell = budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Entertainment' })
+      .getByTestId('budget')
+      .first();
+    const next = budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Clothing' })
+      .getByTestId('budget')
+      .first();
+    await cell.click();
+    await page.keyboard.press('Tab');
+    await expect(next.locator('input')).toBeFocused();
+    await navigation.goToSettingsPage();
+    await settings.goToSection('Experimental');
+    await page
+      .getByRole('button', { name: 'Use spreadsheet shortcuts' })
+      .click();
+    await expect(arrows).toBeChecked();
+    await page
+      .getByRole('button', { name: /Enter Move to next category/ })
+      .click();
+    await page.getByText('Save and stop editing', { exact: true }).click();
+    await navigation.goToBudgetPage();
+    await cell.click();
+    await page.keyboard.type('275');
+    await page.keyboard.press('Enter');
+    await expect(cell).toHaveText('275.00');
+    await expect(
+      budgetPage.budgetTable.getByTestId('budget').locator('input'),
+    ).toHaveCount(0);
+    await navigation.goToSettingsPage();
+    await settings.goToSection('Experimental');
+    await page.getByRole('button', { name: 'Restore defaults' }).click();
+    await expect(arrows).not.toBeChecked();
+    await expect(
+      page.getByRole('button', { name: /Move to next category/ }),
+    ).toHaveCount(2);
+  });
+
+  test('spreadsheet shortcuts keep the category selected across month changes', async () => {
+    const cells = await openSpreadsheetBudget();
+    const originalMonth = await budgetPage.getSelectedMonth();
+    const cell = cells.first();
+    const input = cell.locator('input');
+    await cell.click();
+    await page.keyboard.type('2*350+100');
+    await page.keyboard.press('Tab');
+    await expect
+      .poll(() => budgetPage.getSelectedMonth())
+      .toBe(nextMonth(originalMonth));
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(() => budgetPage.getSelectedMonth()).toBe(originalMonth);
+    await expect(input).toHaveValue('800.00');
+    await page.keyboard.type('999');
+    await page.keyboard.press('Escape');
+    await expect(input).toHaveValue('800.00');
+    await expect
+      .poll(() =>
+        input.evaluate(
+          el =>
+            el instanceof HTMLInputElement &&
+            el.selectionStart === 0 &&
+            el.selectionEnd === el.value.length,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: 'Clothing' })
+        .locator('input'),
+    ).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('ArrowLeft');
+    await expect(input).toBeFocused();
+    await expect(budgetPage.selectedMonthButton).toHaveAttribute(
+      'data-month',
+      originalMonth,
+    );
+    await page.keyboard.press('Escape');
+    await expect
+      .poll(() =>
+        input.evaluate(
+          el => el instanceof HTMLInputElement && el.selectionStart === 0,
+        ),
+      )
+      .toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(
+      budgetPage.budgetTable.getByTestId('budget').first().locator('input'),
+    ).toBeFocused();
+  });
+
+  async function openSpreadsheetBudget() {
+    const navigation = new Navigation(page);
+    const settings = await navigation.goToSettingsPage();
+    await settings.enableExperimentalFeature('Customize keyboard shortcuts');
+    await page
+      .getByRole('button', { name: 'Use spreadsheet shortcuts' })
+      .click();
+    await navigation.goToBudgetPage();
+    return budgetPage.budgetTable
+      .getByTestId('row')
+      .filter({ hasText: 'Entertainment' })
+      .getByTestId('budget');
+  }
+
+  for (const months of [1, 2]) {
+    test(`month navigation preserves a rejected draft with ${months === 1 ? 'one month' : 'two months'} shown`, async () => {
+      const cells = await openSpreadsheetBudget();
+      const originalMonth = await budgetPage.getSelectedMonth();
+      if (months === 2) {
+        await page
+          .getByTitle('Choose the number of months shown at a time')
+          .locator('svg')
+          .nth(1)
+          .click();
+      }
+      await expect(cells).toHaveCount(months);
+      const input = cells.first().locator('input');
+      await cells.first().click();
+      await page.keyboard.type('2*350+100');
+      const releaseSave = await holdBudgetRequests(
+        page,
+        'budget/budget-amount',
+      );
+      await page.keyboard.press('Tab');
+      await releaseSave('reject');
+      await expect(
+        page.getByText(/error applying the budget action/i),
+      ).toBeVisible();
+      await expect(input).toBeEditable();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('2*350+100');
+      await expect(budgetPage.selectedMonthButton.first()).toHaveAttribute(
+        'data-month',
+        originalMonth,
+      );
+
+      if (months === 2) {
+        await page.keyboard.press('Tab');
+        await expect(cells.first()).toHaveText('800.00');
+        await expect(cells.nth(1).locator('input')).toBeFocused();
+        return;
+      }
+
+      const releaseCells = await holdBudgetRequests(page, 'get-cell');
+      await page.keyboard.press('Tab');
+      await expect
+        .poll(() => budgetPage.getSelectedMonth())
+        .toBe(nextMonth(originalMonth));
+      await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(budgetPage.budgetTableScrollContainer).toBeFocused();
+      await releaseCells();
+      await expect(input).toBeFocused();
+    });
+  }
+
+  test('Escape cancels month navigation while the submitted amount saves', async () => {
+    const cells = await openSpreadsheetBudget();
+    const originalMonth = await budgetPage.getSelectedMonth();
+    await cells.first().click();
+    await page.keyboard.type('275');
+    const releaseSave = await holdBudgetRequests(page, 'budget/budget-amount');
+    await page.keyboard.press('Tab');
+    await expect(cells.first().locator('input')).toHaveJSProperty(
+      'readOnly',
+      true,
+    );
+    await page.keyboard.press('Escape');
+    await releaseSave();
+    await expect(cells.first()).toHaveText('275.00');
+    expect(await budgetPage.getSelectedMonth()).toBe(originalMonth);
+  });
+
+  test('a late month prewarm cannot replace a newer selection and draft', async () => {
+    const cells = await openSpreadsheetBudget();
+    const originalMonth = await budgetPage.getSelectedMonth();
+    const releasePrewarm = await holdBudgetRequests(
+      page,
+      'envelope-budget-month',
+    );
+    await cells.first().click();
+    await page.keyboard.press('Tab');
+    await expect
+      .poll(() => budgetPage.getSelectedMonth())
+      .toBe(nextMonth(originalMonth));
+    await expect(cells.first().locator('input')).toBeFocused();
+    await page.getByTitle('Previous month', { exact: true }).click();
+    await expect.poll(() => budgetPage.getSelectedMonth()).toBe(originalMonth);
+    await cells.first().click();
+    await page.keyboard.type('4*50');
+    await expect(cells.first().locator('input')).toHaveValue('4*50');
+    await releasePrewarm('empty');
+    await expect(cells.first().locator('input')).toHaveValue('4*50');
+    expect(await budgetPage.getSelectedMonth()).toBe(originalMonth);
   });
 
   test('budget table is rendered', async () => {
@@ -171,3 +389,53 @@ test.describe('Budget scroll position', () => {
     expect(scrollTopAfterReturningFromSpent).toBe(scrollTopBeforeViewingSpent);
   });
 });
+
+// Hold only the requested worker messages so that tests control when the
+// server replies without relying on network or rendering speed.
+async function holdBudgetRequests(page: Page, name: string) {
+  const gate = await page.evaluateHandle(requestName => {
+    const post = Worker.prototype.postMessage;
+    const held: Array<(outcome: string) => void> = [];
+    Worker.prototype.postMessage = function (
+      this: Worker,
+      ...args: Parameters<Worker['postMessage']>
+    ) {
+      const [message] = args;
+      if (message?.name !== requestName) {
+        post.apply(this, args);
+        return;
+      }
+      // Let the newer month selection finish before releasing the older one.
+      if (requestName === 'envelope-budget-month') {
+        Worker.prototype.postMessage = post;
+      }
+      held.push(outcome => {
+        if (outcome === 'send') {
+          post.apply(this, args);
+          return;
+        }
+        const data =
+          outcome === 'reject'
+            ? { type: 'error', id: message.id, error: 'Test save failure' }
+            : { type: 'reply', id: message.id, result: [] };
+        this.dispatchEvent(new MessageEvent('message', { data }));
+      });
+    };
+    return {
+      held,
+      release(outcome: string) {
+        Worker.prototype.postMessage = post;
+        for (const respond of held) {
+          respond(outcome);
+        }
+      },
+    };
+  }, name);
+  return async (outcome: 'send' | 'reject' | 'empty' = 'send') => {
+    await expect
+      .poll(() => gate.evaluate(g => g.held.length))
+      .toBeGreaterThan(0);
+    await gate.evaluate((g, value) => g.release(value), outcome);
+    await gate.dispose();
+  };
+}
