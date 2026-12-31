@@ -160,6 +160,9 @@ export const closeBudget = createAppAsyncThunk(
       if (localStorage.getItem('SharedArrayBufferOverride')) {
         if (payload) {
           rememberBudgetToReopen(payload.reopen);
+          // Any other page redirects here while no budget is open, and that
+          // closes the encryption key prompt the download may need
+          window.history.replaceState(null, '', '/');
         }
         window.location.reload();
         return true;

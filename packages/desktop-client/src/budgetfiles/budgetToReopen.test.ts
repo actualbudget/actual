@@ -117,6 +117,32 @@ describe('reopening a budget after closing one', () => {
     ]);
   });
 
+  it('reloads on the start page, so that no redirect closes the key prompt', async () => {
+    localStorage.setItem('SharedArrayBufferOverride', 'true');
+    window.history.replaceState(null, '', '/budget');
+    let reloadedPath: string | null = null;
+    reload.mockImplementation(() => {
+      reloadedPath = document.location.pathname;
+    });
+    const page = await openPage();
+    await page.openBudget('my-budget');
+
+    await page.store.dispatch(
+      page.closeAndDownloadBudget({ cloudFileId: 'cloud-id' }),
+    );
+
+    expect(reloadedPath).toBe('/');
+  });
+
+  it('starts normally when the remembered budget cannot be read', async () => {
+    sessionStorage.setItem('budget-to-reopen', '{');
+    const { store, reopenBudgetAfterReload } = await openPage();
+
+    expect(await store.dispatch(reopenBudgetAfterReload()).unwrap()).toBe(
+      false,
+    );
+  });
+
   it('reopens a budget only once', async () => {
     localStorage.setItem('SharedArrayBufferOverride', 'true');
     const page = await openPage();
