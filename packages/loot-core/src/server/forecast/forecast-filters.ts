@@ -74,9 +74,10 @@ export function buildFilterInfo(
   };
 }
 
+/** Transactions that match every filter group; each group keeps its own and/or. */
 export async function getTransactions(
   accountIds: string[] | undefined,
-  filterInfo: ForecastFilterInfo,
+  ...filterGroups: ForecastFilterInfo[]
 ) {
   let query = q('transactions')
     .filter({ tombstone: false })
@@ -91,48 +92,7 @@ export async function getTransactions(
     query = query.filter({ 'account.id': { $oneof: accountIds } });
   }
 
-  if (filterInfo.filters.length > 0) {
-    query = query.filter({ [filterInfo.conditionsOpKey]: filterInfo.filters });
-  }
-
-  const { data } = await aqlQuery(query);
-  return data;
-}
-
-/**
- * Transactions in a date range that match both the line's filters and the
- * estimate's own filters. Each group keeps its own and/or.
- */
-export async function getEstimateHistoryTransactions({
-  accountIds,
-  lineFilterInfo,
-  estimateFilterInfo,
-  startDate,
-  endDate,
-}: {
-  accountIds: string[];
-  lineFilterInfo: ForecastFilterInfo;
-  estimateFilterInfo: ForecastFilterInfo;
-  startDate: string;
-  endDate: string;
-}): Promise<TransactionEntity[]> {
-  if (accountIds.length === 0) {
-    return [];
-  }
-
-  let query = q('transactions')
-    .filter({
-      tombstone: false,
-      'account.id': { $oneof: accountIds },
-      date: { $gte: startDate, $lte: endDate },
-    })
-    .select('*')
-    .options({ splits: 'inline' });
-
-  for (const { filters, conditionsOpKey } of [
-    lineFilterInfo,
-    estimateFilterInfo,
-  ]) {
+  for (const { filters, conditionsOpKey } of filterGroups) {
     if (filters.length > 0) {
       query = query.filter({ [conditionsOpKey]: filters });
     }

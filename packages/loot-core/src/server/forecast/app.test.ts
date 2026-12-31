@@ -958,18 +958,6 @@ describe('forecast app', () => {
     expect(balanceByDate['2024-03-31']).toBe(100_000 - 22_000);
     expect(balanceByDate['2024-04-30']).toBe(100_000 - 22_000 - 31_000);
     expect(result.lowestBalance.balance).toBe(47_000);
-    expect(
-      summarizeForecastContributors(
-        result.dataPoints,
-        '2024-03-01',
-        '2024-04-30',
-      ),
-    ).toMatchObject({
-      openingBalance: 100_000,
-      recordedNet: 0,
-      estimatedNet: -53_000,
-      endingBalance: 47_000,
-    });
   });
 
   it('estimates unscheduled activity from a chosen date range', async () => {

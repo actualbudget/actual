@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   countMonthsInRange,
-  normalizeUnscheduledEstimate,
   resolveUnscheduledEstimate,
   spreadMonthlyAmount,
 } from './forecast-unscheduled';
@@ -11,48 +10,6 @@ import * as monthUtils from './months';
 function sumValues(values: Record<string, number>) {
   return Object.values(values).reduce((sum, value) => sum + value, 0);
 }
-
-describe('normalizeUnscheduledEstimate', () => {
-  it('rounds manual amounts and fills in average filter defaults', () => {
-    expect(
-      normalizeUnscheduledEstimate({ mode: 'manual', monthlyAmount: -1000.4 }),
-    ).toEqual({ mode: 'manual', monthlyAmount: -1000 });
-    expect(
-      normalizeUnscheduledEstimate({
-        mode: 'average',
-        startDate: '2024-01-01',
-        endDate: '2024-02-29',
-      }),
-    ).toEqual({
-      mode: 'average',
-      startDate: '2024-01-01',
-      endDate: '2024-02-29',
-      conditions: [],
-      conditionsOp: 'and',
-    });
-  });
-
-  it('drops missing or invalid settings', () => {
-    expect(normalizeUnscheduledEstimate(undefined)).toBeUndefined();
-    expect(
-      normalizeUnscheduledEstimate({ mode: 'manual', monthlyAmount: NaN }),
-    ).toBeUndefined();
-    expect(
-      normalizeUnscheduledEstimate({
-        mode: 'average',
-        startDate: '2024-02',
-        endDate: '2024-02-29',
-      }),
-    ).toBeUndefined();
-    expect(
-      normalizeUnscheduledEstimate({
-        mode: 'average',
-        startDate: '2024-03-01',
-        endDate: '2024-02-01',
-      }),
-    ).toBeUndefined();
-  });
-});
 
 describe('countMonthsInRange', () => {
   it('counts complete months as whole months', () => {
@@ -135,12 +92,7 @@ describe('resolveUnscheduledEstimate', () => {
         { id: 'jan', amount: -30_000, date: '2024-01-15' },
         { id: 'feb', amount: -50_000, date: '2024-02-10' },
         { id: 'after', amount: -999_999, date: '2024-03-02' },
-        {
-          id: 'scheduled',
-          amount: -999_999,
-          date: '2024-01-03',
-          schedule: 's',
-        },
+        { id: 'scheduled', amount: -999_999, date: '2024-01-03' },
         {
           id: 'linked-parent-child',
           amount: -999_999,
@@ -154,7 +106,7 @@ describe('resolveUnscheduledEstimate', () => {
           starting_balance_flag: true,
         },
       ],
-      scheduleLinkedIds: new Set(['parent']),
+      scheduleLinkedIds: new Set(['scheduled', 'parent']),
     });
 
     expect(result).toEqual({

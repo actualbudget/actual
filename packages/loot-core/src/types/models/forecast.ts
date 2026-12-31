@@ -46,8 +46,6 @@ export type ForecastDataPoint = {
   transactions: ForecastTransaction[];
   /** Net recorded activity for this day; absent for tracking-budget forecasts. */
   recordedAmount?: number;
-  /** Unscheduled estimate booked on this day. */
-  estimatedAmount?: number;
 };
 
 export type ForecastTransaction = {

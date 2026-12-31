@@ -49,12 +49,10 @@ export function summarizeForecastContributors(
   const endingByAccount = new Map<string, ForecastDataPoint>();
   const occurrences = new Map<string, ForecastContributor>();
   let recordedNet = 0;
-  let estimatedNet = 0;
 
   for (const point of points) {
     const recordedAmount = point.recordedAmount ?? 0;
     recordedNet += recordedAmount;
-    estimatedNet += point.estimatedAmount ?? 0;
     const opening = openingByAccount.get(point.accountId);
     if (!opening || point.date < opening.date) {
       openingByAccount.set(point.accountId, {
@@ -62,7 +60,6 @@ export function summarizeForecastContributors(
         balance:
           point.balance -
           recordedAmount -
-          (point.estimatedAmount ?? 0) -
           point.transactions.reduce(
             (sum, transaction) => sum + transaction.amount,
             0,
@@ -136,7 +133,6 @@ export function summarizeForecastContributors(
       0,
     ),
     recordedNet,
-    estimatedNet,
     scheduledNet: contributors.reduce(
       (sum, contributor) => sum + contributor.amount,
       0,

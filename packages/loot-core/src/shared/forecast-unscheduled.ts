@@ -9,42 +9,8 @@ import type {
 
 type EstimateHistoryTransaction = Pick<
   TransactionEntity,
-  'id' | 'amount' | 'date' | 'schedule' | 'parent_id' | 'starting_balance_flag'
+  'id' | 'amount' | 'date' | 'parent_id' | 'starting_balance_flag'
 >;
-
-/** Drop unusable settings and keep amounts whole. */
-export function normalizeUnscheduledEstimate(
-  estimate: ForecastUnscheduledEstimateRequest | undefined,
-): ForecastUnscheduledEstimateRequest | undefined {
-  if (estimate?.mode === 'manual') {
-    const monthlyAmount = Math.round(estimate.monthlyAmount);
-    return Number.isFinite(monthlyAmount)
-      ? { mode: 'manual', monthlyAmount }
-      : undefined;
-  }
-
-  if (estimate?.mode === 'average') {
-    const { startDate, endDate, conditions, conditionsOp } = estimate;
-    if (
-      typeof startDate !== 'string' ||
-      typeof endDate !== 'string' ||
-      !monthUtils.isValidYearMonthDay(startDate) ||
-      !monthUtils.isValidYearMonthDay(endDate) ||
-      startDate > endDate
-    ) {
-      return undefined;
-    }
-    return {
-      mode: 'average',
-      startDate,
-      endDate,
-      conditions: conditions ?? [],
-      conditionsOp: conditionsOp ?? 'and',
-    };
-  }
-
-  return undefined;
-}
 
 /** Count the months between two days; a partial month counts by its days. */
 export function countMonthsInRange(startDate: string, endDate: string) {
@@ -81,13 +47,12 @@ export function resolveUnscheduledEstimate({
   scheduleLinkedIds: ReadonlySet<string>;
   today: string;
 }): ResolvedForecastUnscheduledEstimate | undefined {
-  const normalized = normalizeUnscheduledEstimate(estimate);
-  if (!normalized) {
+  if (!estimate) {
     return undefined;
   }
 
-  if (normalized.mode === 'manual') {
-    return { monthlyAmount: normalized.monthlyAmount };
+  if (estimate.mode === 'manual') {
+    return { monthlyAmount: estimate.monthlyAmount };
   }
 
   const earliestDate = historyTransactions.reduce<string | null>(
@@ -96,15 +61,15 @@ export function resolveUnscheduledEstimate({
     null,
   );
   const startDate =
-    earliestDate !== null && earliestDate > normalized.startDate
+    earliestDate !== null && earliestDate > estimate.startDate
       ? earliestDate
-      : normalized.startDate;
-  const endDate = normalized.endDate < today ? normalized.endDate : today;
+      : estimate.startDate;
+  const endDate = estimate.endDate < today ? estimate.endDate : today;
   if (earliestDate === null || startDate > endDate) {
     return {
       monthlyAmount: 0,
       average: {
-        startDate: normalized.startDate,
+        startDate: estimate.startDate,
         endDate,
         months: 0,
         total: 0,
@@ -120,7 +85,6 @@ export function resolveUnscheduledEstimate({
       tx.date < startDate ||
       tx.date > endDate ||
       tx.starting_balance_flag ||
-      tx.schedule ||
       scheduleLinkedIds.has(tx.id) ||
       (tx.parent_id != null && scheduleLinkedIds.has(tx.parent_id))
     ) {

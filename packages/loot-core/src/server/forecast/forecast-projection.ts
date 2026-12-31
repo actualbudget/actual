@@ -192,7 +192,7 @@ function summarizePostedTransactions(
 }
 
 function buildAccountForecastDataPoints(
-  account: AccountWithComputedBalance,
+  account: Pick<AccountWithComputedBalance, 'id' | 'name'>,
   postedTransactions: PostedTransactionSummary,
   scheduleOccurrencesByDay: Record<string, ScheduleOccurrenceSummary[]>,
   forecastDays: string[],
@@ -212,28 +212,6 @@ function buildAccountForecastDataPoints(
       accountName: account.name,
       recordedAmount: txDelta,
       transactions: scheduleTxns,
-    };
-  });
-}
-
-function buildEstimateDataPoints(
-  estimatedByDay: Record<string, number>,
-  forecastDays: string[],
-): ForecastDataPoint[] {
-  let runningBalance = 0;
-
-  return forecastDays.map(day => {
-    const estimatedAmount = estimatedByDay[day] ?? 0;
-    runningBalance += estimatedAmount;
-
-    return {
-      date: day,
-      balance: runningBalance,
-      accountId: FORECAST_ESTIMATE_ACCOUNT_ID,
-      accountName: '',
-      recordedAmount: 0,
-      estimatedAmount,
-      transactions: [],
     };
   });
 }
@@ -317,7 +295,12 @@ export function projectForecastData({
   );
   if (estimatedByDay && Object.keys(estimatedByDay).length > 0) {
     dataPoints.push(
-      ...buildEstimateDataPoints(estimatedByDay, dateContext.forecastDays),
+      ...buildAccountForecastDataPoints(
+        { id: FORECAST_ESTIMATE_ACCOUNT_ID, name: '' },
+        { startingBalance: 0, txsByDay: estimatedByDay },
+        {},
+        dateContext.forecastDays,
+      ),
     );
   }
 
