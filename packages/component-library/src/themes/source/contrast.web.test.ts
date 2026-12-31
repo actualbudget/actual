@@ -19,7 +19,7 @@ function describePair(theme: ThemeName, text: string, background: string) {
 
 function measure(theme: ThemeName, pair: (typeof contrastPairs)[number]) {
   let background = resolveToken(pair.background, theme, colors, palette);
-  if (pair.over != null) {
+  if (pair.over !== undefined) {
     background = composite(
       background,
       resolveToken(pair.over, theme, colors, palette),

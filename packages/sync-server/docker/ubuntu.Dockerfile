@@ -1,4 +1,4 @@
-FROM node:24.22.1-bookworm AS builder
+FROM node:24.24.0-bookworm AS builder
 
 # Install required packages
 RUN apt-get update && apt-get install -y openssl
@@ -7,6 +7,7 @@ WORKDIR /app
 
 COPY .yarn ./.yarn
 COPY yarn.lock package.json .yarnrc.yml ./
+COPY bin/remove-node-gyp.mts ./bin/remove-node-gyp.mts
 COPY packages ./packages
 
 # Avoiding memory issues with ARMv7
@@ -25,10 +26,18 @@ RUN find node_modules/@actual-app -maxdepth 2 -type d \
     \( -name src -o -name e2e -o -name __tests__ -o -name __mocks__ -o -name tests -o -name test -o -name build-stats \) \
     -exec rm -rf {} +
 
-FROM node:24.22.1-bookworm-slim AS prod
+# Yarn installs node-gyp, and everything it depends on, next to the native
+# modules. Nothing uses it once they are built.
+RUN node bin/remove-node-gyp.mts packages/sync-server node_modules
+
+FROM node:24.24.0-bookworm-slim AS prod
 
 # Minimal runtime dependencies
 RUN apt-get update && apt-get install tini && apt-get clean -y && rm -rf /var/lib/apt/lists/*
+
+# npm, Yarn and Corepack come with the base image, but the server never runs them
+RUN rm -rf /usr/local/lib/node_modules /opt/yarn-v* \
+    && cd /usr/local/bin && rm -f npm npx corepack yarn yarnpkg
 
 # Create a non-root user
 ARG USERNAME=actual

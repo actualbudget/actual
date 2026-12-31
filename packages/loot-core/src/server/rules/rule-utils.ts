@@ -31,6 +31,7 @@ const OP_SCORES: Record<RuleConditionEntity['op'], number> = {
   matches: 0,
   hasTags: 0,
   hasAnyTag: 0,
+  hasNoneOfTags: 0,
   onBudget: 0,
   offBudget: 0,
 };

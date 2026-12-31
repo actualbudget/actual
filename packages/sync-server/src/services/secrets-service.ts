@@ -24,7 +24,7 @@ export const SecretName = {
 };
 
 function getSecretKey(name: string, fileId: string | null) {
-  return fileId == null ? name : `${name}:${fileId}`;
+  return fileId === null ? name : `${name}:${fileId}`;
 }
 
 class SecretsDb {
@@ -77,7 +77,7 @@ class SecretsDb {
     ]);
     return {
       ...result,
-      deletedFrom: fileId == null ? 'global' : 'per-budget-file',
+      deletedFrom: fileId === null ? 'global' : 'per-budget-file',
     };
   }
 }

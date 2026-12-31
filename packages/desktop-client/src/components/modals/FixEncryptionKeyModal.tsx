@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Form } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
@@ -44,7 +43,7 @@ export function FixEncryptionKeyModal({
   async function onUpdateKey(close: () => void) {
     if (password !== '' && !loading) {
       setLoading(true);
-      setError(null);
+      setError('');
 
       const { error } = await send('key-test', {
         password,

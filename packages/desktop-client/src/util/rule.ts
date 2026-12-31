@@ -98,6 +98,8 @@ export function friendlyOp(op: string, type?: string | null) {
       return t('has all tags');
     case 'hasAnyTag':
       return t('has any tag');
+    case 'hasNoneOfTags':
+      return t('has none of tags');
     case 'matches':
       return t('matches');
     case 'doesNotContain':

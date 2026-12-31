@@ -1,12 +1,13 @@
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
-import { app } from '#server/payees/app';
 import { createSchedule, updateSchedule } from '#server/schedules/app';
 import {
   insertRule,
   loadRules,
   resetState,
 } from '#server/transactions/transaction-rules';
+
+import { app } from './app';
 
 beforeEach(async () => {
   await global.emptyDatabase()();

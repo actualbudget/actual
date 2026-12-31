@@ -52,20 +52,20 @@ function parseMixComponent(input: string) {
   }
   return {
     color: match[1].trim(),
-    percentage: match[2] == null ? null : Number(match[2]),
+    percentage: match[2] === undefined ? null : Number(match[2]),
   };
 }
 
 function resolveColorMix(input: string, context: Context): ResolvedColor {
   const [space, first, second] = splitArguments(input);
-  if (space !== 'in srgb' || first == null || second == null) {
+  if (space !== 'in srgb' || first === undefined || second === undefined) {
     throw new Error(`unsupported color-mix "${input}"`);
   }
 
   const a = parseMixComponent(first);
   const b = parseMixComponent(second);
   let weightA =
-    a.percentage ?? (b.percentage == null ? 50 : 100 - b.percentage);
+    a.percentage ?? (b.percentage === null ? 50 : 100 - b.percentage);
   let weightB = b.percentage ?? 100 - weightA;
   const total = weightA + weightB;
   if (total <= 0) {
@@ -114,7 +114,7 @@ function resolveCss(input: string, context: Context): ResolvedColor {
   }
 
   const parsed = toRgb(parse(css));
-  if (parsed == null) {
+  if (parsed === undefined) {
     throw new Error(`cannot parse color "${css}"`);
   }
   return { r: parsed.r, g: parsed.g, b: parsed.b, alpha: parsed.alpha ?? 1 };
@@ -167,7 +167,7 @@ function resolveContrastOn(
 ): ResolvedColor {
   const fill = resolveName(fillName, context);
   const visibleFill =
-    backdropName == null
+    backdropName === undefined
       ? fill
       : composite(fill, resolveName(backdropName, context));
   return resolveCss(pickContrast(toHex(visibleFill)), context);
@@ -219,7 +219,7 @@ function resolveName(name: string, context: Context): ResolvedColor {
     );
   }
   const overridden = context.override?.(name);
-  if (overridden != null) {
+  if (overridden !== null && overridden !== undefined) {
     return overridden;
   }
   const definition = context.colors[name];

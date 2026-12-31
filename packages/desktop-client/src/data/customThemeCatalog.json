@@ -452,5 +452,31 @@
       "#f59e0b"
     ],
     "mode": "dark"
+  },
+  {
+    "name": "Midnight OLED",
+    "repo": "PythonGermany/actual-theme-midnight-oled",
+    "colors": [
+      "#0d0d0d",
+      "#000000",
+      "#121212",
+      "#9446ed",
+      "#bb91ff",
+      "#e8ecf0"
+    ],
+    "mode": "dark"
+  },
+  {
+    "name": "Harbor Blue",
+    "repo": "404robot/actual-harbor-blue",
+    "colors": [
+      "#0f2f66",
+      "#ffffff",
+      "#1b5fb8",
+      "#eaf1fb",
+      "#82ade5",
+      "#2c8200"
+    ],
+    "mode": "light"
   }
 ]

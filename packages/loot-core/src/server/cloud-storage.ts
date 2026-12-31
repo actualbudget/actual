@@ -381,8 +381,6 @@ export async function upload({
           ? { 'X-ACTUAL-ENCRYPT-META': JSON.stringify(uploadMeta) }
           : null),
         ...(groupId ? { 'X-ACTUAL-GROUP-ID': groupId } : null),
-        // TODO: fix me
-        // oxlint-disable-next-line typescript/no-explicit-any
       },
       body: uploadContent,
     });

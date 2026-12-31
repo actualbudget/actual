@@ -9,29 +9,30 @@ export default {
   institutionIds: ['SWEDBANK_HABALV22'],
 
   /**
-   * The actual transaction date for card transactions is only available in the remittanceInformationUnstructured field when the transaction is booked.
+   * The actual transaction date for card transactions is only available in the remittanceInformationUnstructured field when the transaction is booked,
+   * or for pending credit card purchases with a prefix.
    */
   normalizeTransaction(transaction, booked) {
     const editedTrans = { ...transaction };
 
-    const isCardTransaction =
-      transaction.remittanceInformationUnstructured?.startsWith('PIRKUMS');
+    // Pending credit card purchases can be prefixed, e.g. "Bez procentiem līdz <date>; PIRKUMS ..."
+    const cardText =
+      transaction.remittanceInformationUnstructured?.match(
+        /(?:^|; )(PIRKUMS.*)/,
+      )?.[1];
 
-    if (isCardTransaction) {
+    if (cardText) {
       if (!booked && !transaction.creditorName) {
-        const creditorNameMatch =
-          transaction.remittanceInformationUnstructured?.match(
-            /PIRKUMS [\d*]+ \d{2}\.\d{2}\.\d{2} \d{2}:\d{2} [\d.]+ \w{3} \(\d+\) (.+)/,
-          );
+        const creditorNameMatch = cardText.match(
+          /^PIRKUMS [\d*]+ \d{2}\.\d{2}\.(?:\d{2} \d{2}:\d{2}|\d{4}) [\d.]+ \w{3}\b.*? \(\d+\) (.+)/,
+        );
 
         if (creditorNameMatch) {
           editedTrans.creditorName = creditorNameMatch[1];
         }
       }
 
-      const dateMatch = transaction.remittanceInformationUnstructured?.match(
-        /PIRKUMS [\d*]+ (\d{2}\.\d{2}\.\d{4})/,
-      );
+      const dateMatch = cardText.match(/^PIRKUMS [\d*]+ (\d{2}\.\d{2}\.\d{4})/);
 
       if (dateMatch) {
         const extractedDate = d

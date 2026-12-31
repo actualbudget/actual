@@ -74,7 +74,7 @@ const statusCache = new Map<string, StatusSet>();
 
 function toColor(css: string) {
   const color = toOklch(parse(css));
-  if (color == null) {
+  if (color === undefined) {
     throw new Error(`cannot parse color "${css}"`);
   }
   return color;
@@ -92,7 +92,7 @@ function atLightness(color: ReturnType<typeof toColor>, lightness: number) {
 
 function withoutOlive(color: ReturnType<typeof toColor>) {
   const distance = Math.abs((color.h ?? 0) - oliveHue);
-  if (color.h == null || distance >= oliveBand) {
+  if (color.h === undefined || distance >= oliveBand) {
     return color;
   }
   return { ...color, h: color.h - oliveShift * (1 - distance / oliveBand) };
@@ -109,14 +109,14 @@ const stepCache = new Map<string, Array<LightnessStep | undefined>>();
 
 function stepsOf(start: string, base: ReturnType<typeof toColor>) {
   let steps = stepCache.get(start);
-  if (steps == null) {
+  if (steps === undefined) {
     steps = [];
     stepCache.set(start, steps);
   }
   const cached = steps;
   return (index: number) => {
     let step = cached[index];
-    if (step == null) {
+    if (step === undefined) {
       const color = atLightness(base, index / lightnessSteps);
       step = { color, luminance: wcagLuminance(color) };
       cached[index] = step;
@@ -138,7 +138,7 @@ export function nearestWithContrasts(css: string, goals: ContrastGoal[]) {
   const measure = ({ color, luminance: own }: LightnessStep) => {
     let open = 0;
     for (const search of searches) {
-      if (search.found != null) {
+      if (search.found !== null) {
         continue;
       }
       let lowest = Infinity;
@@ -210,7 +210,7 @@ export function deriveAccent(
 ): AccentSet {
   const key = `${accent}|${surface}|${page}|${mobilePage}`;
   const cached = cache.get(key);
-  if (cached != null) {
+  if (cached !== undefined) {
     return cached;
   }
 
@@ -247,7 +247,7 @@ export function deriveStatus(
 ): StatusSet {
   const key = `${status}|${surface}|${page}|${mobilePage}`;
   const cached = statusCache.get(key);
-  if (cached != null) {
+  if (cached !== undefined) {
     return cached;
   }
 

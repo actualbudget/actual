@@ -65,6 +65,33 @@ describe('arithmetic', () => {
     expect(evalArithmetic('10 + 2 - 1')).toEqual(11);
   });
 
+  test('accepts a leading equals sign like a spreadsheet', () => {
+    expect(evalArithmetic('=50+25')).toBe(75);
+    expect(evalArithmetic(' = 50 + 25')).toBe(75);
+    expect(evalArithmetic('=')).toBeNull();
+  });
+
+  test('negates an expression in parentheses', () => {
+    expect(evalArithmetic('-(10+5)')).toBe(-15);
+    expect(evalArithmetic('20*-(2+1)')).toBe(-60);
+    expect(evalArithmetic('20--(5)')).toBe(25);
+    expect(evalArithmetic('-(-(5))')).toBe(5);
+    expect(evalArithmetic('-(10+5')).toBeNull();
+  });
+
+  test('accepts a minus in front of another minus', () => {
+    expect(evalArithmetic('--50')).toBe(50);
+    expect(evalArithmetic('--(10+5)')).toBe(15);
+    expect(evalArithmetic('--')).toBeNull();
+  });
+
+  test('accepts typographic operators', () => {
+    expect(evalArithmetic('3\u00D715')).toBe(45);
+    expect(evalArithmetic('30\u00F72')).toBe(15);
+    expect(evalArithmetic('50\u221220')).toBe(30);
+    expect(evalArithmetic('\u221250')).toBe(-50);
+  });
+
   test('respects current number format', () => {
     expect(evalArithmetic('1,222.45')).toEqual(1222.45);
 

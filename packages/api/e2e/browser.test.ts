@@ -379,7 +379,7 @@ async function trackBackendRequests(page: Page) {
         super(...args);
         const post = this.postMessage.bind(this);
         this.postMessage = (message: { id?: unknown }) => {
-          if (message.id != null) {
+          if (message.id !== null && message.id !== undefined) {
             unanswered.add(message.id);
           }
           post(message);

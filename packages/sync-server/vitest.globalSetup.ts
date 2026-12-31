@@ -97,7 +97,9 @@ export async function setup() {
   } catch (error) {
     await db.mutate('ROLLBACK');
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`Failed to setup test sessions: ${reason}`);
+    throw new Error(`Failed to setup test sessions: ${reason}`, {
+      cause: error,
+    });
   }
 
   setSessionUser('genericAdmin');

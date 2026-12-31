@@ -134,6 +134,14 @@ export function translateBudgetTemplateNotification(
         ...notification,
         message: formatCleanupAppliedWithErrors(notification, t),
       };
+    case 'cleanup-budgets-updated':
+      return {
+        ...notification,
+        message: t(
+          'Successfully updated budgeted amounts in {{count}} categories.',
+          { count: notification.count ?? 0 },
+        ),
+      };
     default:
       return notification;
   }

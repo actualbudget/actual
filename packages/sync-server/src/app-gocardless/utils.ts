@@ -12,11 +12,13 @@ const compareDates = (
   a: string | number | Date | undefined,
   b: string | number | Date | undefined,
 ): number => {
-  if (a == null && b == null) {
+  const isMissingA = a === null || a === undefined;
+  const isMissingB = b === null || b === undefined;
+  if (isMissingA && isMissingB) {
     return 0;
-  } else if (a == null) {
+  } else if (isMissingA) {
     return 1;
-  } else if (b == null) {
+  } else if (isMissingB) {
     return -1;
   }
 

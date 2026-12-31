@@ -104,7 +104,7 @@ When you open a PR please remember to do the following:
 
 - If applicable, please link the issue or feature request ticket. The easiest way to do this is by adding the text `Fixes #<ticket_number>` in the PR description if the PR resolves the issue, or `Relates to #<ticket_number>` if it only covers part of it.
 - Prove that your change works. Verify it in a real browser and add a before and an after screenshot, or a video, to the Proof section of the PR description. PRs that change the app without proof are not reviewed.
-- Add a release note. These notes get used when generating the full release note at the next release.
+- Add a release note. These notes get used when generating the full release note at the next release. Pull requests that only change documentation should not include one.
 - Open your PR as a draft while you are still working on it, and mark it as ready for review once it is ready for maintainers. Drafts are labeled as work in progress automatically, and are closed after two weeks without activity.
 - Sometimes it can take some time for the maintainers to review your PR for approval. Please keep your PR up to date with the current master branch by merging or rebasing until your PR gets merged.
 
@@ -134,7 +134,7 @@ Valid categories:
 
 - `Features`: New features
 - `Enhancements`: Improvements to existing features
-- `Bugfixes`: Bug fixes
+- `Bugfixes` (or `Bugfix`): Bug fixes
 - `Maintenance`: Internal changes that don't directly affect users
 
 The `authors` key should be an array with the GitHub usernames of the people who contributed to the PR. In most cases, this should just be you but you can add multiple people if needed.

@@ -16,10 +16,9 @@ import { format as formatDate } from 'date-fns';
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
 import { FinancialText } from '#components/FinancialText';
 import { FieldLabel } from '#components/mobile/MobileForms';
-import { AmountInput } from '#components/mobile/transactions/AmountInput';
+import { CalculatorAmountInput } from '#components/mobile/transactions/CalculatorAmountInput';
 import { useAccount } from '#hooks/useAccount';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
 import { useSheetValue } from '#hooks/useSheetValue';
@@ -37,7 +36,6 @@ export function AccountReconcileModal({
 }: AccountReconcileModalProps) {
   const { t } = useTranslation();
   const account = useAccount(accountId);
-  const mobileCalculatorEnabled = useFeatureFlag('mobileCalculator');
   const clearedBalance = useSheetValue<'account', 'balanceCleared'>(
     bindings.accountBalanceCleared(accountId),
   );
@@ -71,7 +69,7 @@ export function AccountReconcileModal({
     <Modal
       name="account-reconcile"
       wrapperProps={{
-        style: mobileCalculatorEnabled ? { paddingBottom: '30vh' } : undefined,
+        style: { paddingBottom: '30vh' },
       }}
     >
       {({ state }) => (
@@ -93,7 +91,7 @@ export function AccountReconcileModal({
                   alignItems: 'center',
                 }}
               >
-                <AmountInput
+                <CalculatorAmountInput
                   key={amountInputKey}
                   value={integerToAmount(amount)}
                   onChange={newAmount => setAmount(amountToInteger(newAmount))}

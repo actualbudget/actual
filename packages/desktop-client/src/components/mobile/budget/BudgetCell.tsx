@@ -5,24 +5,27 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@actual-app/components/button';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
+import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { CategoryEntity } from '@actual-app/core/types/models';
 import { AutoTextSize } from 'auto-text-size';
 
 import { makeAmountGrey } from '#components/budget/util';
+import { useBudgetNote } from '#components/mobile/budget/BudgetNotesProvider';
+import { PILL_STYLE } from '#components/mobile/budget/BudgetTable';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { CellValue } from '#components/spreadsheet/CellValue';
 import { useFormat } from '#hooks/useFormat';
 import { useLocale } from '#hooks/useLocale';
-import { useNotes } from '#hooks/useNotes';
+import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useUndo } from '#hooks/useUndo';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 import type { SheetFields } from '#spreadsheet';
 
-import { getColumnWidth, PILL_STYLE } from './BudgetTable';
+import { BudgetNoteIcon } from './BudgetNoteIcon';
 
 type BudgetCellProps<
   SheetFieldName extends SheetFields<'envelope-budget' | 'tracking-budget'>,
@@ -46,12 +49,14 @@ export function BudgetCell<
 }: BudgetCellProps<SheetFieldName>) {
   const { t } = useTranslation();
   const locale = useLocale();
-  const columnWidth = getColumnWidth();
   const dispatch = useDispatch();
   const format = useFormat();
+  const privacyMode = usePrivacyMode();
   const { showUndoNotification } = useUndo();
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
-  const categoryNotes = useNotes(category.id);
+  const categoryNotes = useBudgetNote(category.id);
+  const monthlyNotes = useBudgetNote(`${category.id}-${month}`);
+  const hasMonthlyNotes = Boolean(monthlyNotes?.trim());
 
   const onSaveNotes = useCallback(async (id: string, notes: string) => {
     await send('notes-save', { id, note: notes });
@@ -180,44 +185,70 @@ export function BudgetCell<
       })}
       {...props}
     >
-      {({ type, name, value }) =>
-        children?.({
-          type,
-          name,
-          value,
-        }) || (
+      {({ type, name, value }) => {
+        const customCell = children?.({ type, name, value });
+        if (customCell) {
+          return customCell;
+        }
+
+        const amount = format(value, type);
+        const categoryName = category.name;
+        let buttonLabel: string;
+        if (privacyMode) {
+          buttonLabel = hasMonthlyNotes
+            ? t('Open budget menu for {{categoryName}} category (has notes)', {
+                categoryName,
+              })
+            : t('Open budget menu for {{categoryName}} category', {
+                categoryName,
+              });
+        } else {
+          buttonLabel = hasMonthlyNotes
+            ? t(
+                'Budgeted {{amount}}, open budget menu for {{categoryName}} category (has notes)',
+                { amount, categoryName },
+              )
+            : t(
+                'Budgeted {{amount}}, open budget menu for {{categoryName}} category',
+                { amount, categoryName },
+              );
+        }
+
+        return (
           <Button
             variant="bare"
             style={{
               ...PILL_STYLE,
-              maxWidth: columnWidth,
+              maxWidth: '100%',
+              gap: 4,
               ...makeAmountGrey(value),
             }}
             onPress={onOpenCategoryBudgetMenu}
-            aria-label={t('Open budget menu for {{categoryName}} category', {
-              categoryName: category.name,
-            })}
+            aria-label={buttonLabel}
           >
-            <PrivacyFilter>
-              <AutoTextSize
-                key={value}
-                as={Text}
-                minFontSizePx={6}
-                maxFontSizePx={12}
-                mode="oneline"
-                style={{
-                  ...styles.tnum,
-                  maxWidth: columnWidth,
-                  textAlign: 'right',
-                  fontSize: 12,
-                }}
-              >
-                {format(value, type)}
-              </AutoTextSize>
-            </PrivacyFilter>
+            {hasMonthlyNotes && <BudgetNoteIcon />}
+            <View>
+              <PrivacyFilter>
+                <AutoTextSize
+                  key={value}
+                  as={Text}
+                  minFontSizePx={6}
+                  maxFontSizePx={12}
+                  mode="oneline"
+                  style={{
+                    ...styles.tnum,
+                    maxWidth: '100%',
+                    textAlign: 'right',
+                    fontSize: 12,
+                  }}
+                >
+                  {amount}
+                </AutoTextSize>
+              </PrivacyFilter>
+            </View>
           </Button>
-        )
-      }
+        );
+      }}
     </CellValue>
   );
 }
