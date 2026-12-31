@@ -821,6 +821,62 @@ describe('Age of Money calculations', () => {
 
       expect(buildTransferInclusionFilter(conditions)).toEqual(defaultFilter);
     });
+
+    it('escapes account text the way the main filter does', () => {
+      const conditions: RuleConditionEntity[] = [
+        { field: 'account', op: 'contains', value: 'a\\:b' },
+      ];
+
+      expect(buildTransferInclusionFilter(conditions)).toEqual({
+        $or: [
+          { 'payee.transfer_acct': null },
+          { 'payee.transfer_acct.offbudget': true },
+          {
+            $and: [
+              { 'payee.transfer_acct.offbudget': false },
+              {
+                'payee.transfer_acct.name': {
+                  $transform: '$lower',
+                  $notlike: '%a\\\\\\:b%',
+                },
+              },
+            ],
+          },
+        ],
+      });
+    });
+
+    it.each([
+      { op: 'doesNotContain', value: '50%', like: { $like: '%50\\%%' } },
+      { op: 'doesNotContain', value: 'what?', like: { $like: '%what\\?%' } },
+      { op: 'doesNotContain', value: '$5?', like: { $like: '%\\$5\\?%' } },
+      { op: 'contains', value: '50%', like: { $notlike: '%50\\%%' } },
+    ] as const)(
+      '$op keeps $value in account text from acting as a wildcard',
+      ({ op, value, like }) => {
+        const conditions: RuleConditionEntity[] = [
+          { field: 'account', op, value },
+        ];
+
+        expect(buildTransferInclusionFilter(conditions)).toEqual({
+          $or: [
+            { 'payee.transfer_acct': null },
+            { 'payee.transfer_acct.offbudget': true },
+            {
+              $and: [
+                { 'payee.transfer_acct.offbudget': false },
+                {
+                  'payee.transfer_acct.name': {
+                    $transform: '$lower',
+                    ...like,
+                  },
+                },
+              ],
+            },
+          ],
+        });
+      },
+    );
   });
 
   describe('calculateGraphData - clamps end date to today', () => {

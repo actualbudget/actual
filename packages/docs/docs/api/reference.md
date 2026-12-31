@@ -319,7 +319,7 @@ It will also create transfers if a transfer payee is specified. See [transfers](
 This method has the following optional flags (passed as the `opts` object):
 
 - `defaultCleared`: whether imported transactions should be marked as cleared (defaults to `true`)
-- `dryRun`: if `true`, returns what would be added/updated without actually modifying the database (defaults to `false`)
+- `dryRun`: if `true`, previews changes without adding or updating transactions (defaults to `false`)
 - `reimportDeleted`: if `true`, transactions that were previously imported and then deleted will be reimported; if `false`, they will be skipped (defaults to `true` for backward compatibility — note that the [file import UI](../transactions/importing.md#avoiding-duplicate-transactions) defaults to `false`)
 - `payeeNameNormalization`: how `payee_name` is processed when creating a payee — `'title-case'` re-capitalizes each word, `'original'` keeps the name as given, apart from trimming surrounding whitespace (defaults to `'title-case'`)
 
@@ -337,6 +337,25 @@ This method returns an object with the following fields:
 - `added`: an array of ids of transactions that were added
 - `updated`: an array of ids of transactions that were updated (such as being cleared)
 - `errors`: any errors that occurred during the process (most likely a single error with no changes to transactions)
+
+To preview an import, pass the same options you plan to use for the import and set `dryRun` to `true`. For example, to see how many transactions would be added or updated without restoring previously deleted transactions:
+
+```js
+const options = { reimportDeleted: false };
+const preview = await api.importTransactions(accountId, transactions, {
+  ...options,
+  dryRun: true,
+});
+
+if (preview.errors.length) {
+  console.error(preview.errors);
+} else {
+  console.log('Would add:', preview.added.length);
+  console.log('Would update:', preview.updated.length);
+}
+```
+
+After reviewing the counts, run `await api.importTransactions(accountId, transactions, options)` to apply the import. Use the IDs returned by that call to look up new transactions. The IDs in `preview.added` are temporary.
 
 #### `getTransactions`
 
@@ -678,7 +697,7 @@ Get the automations of a category. Returns an empty list when the category has n
 
 <Method name="setCategoryAutomations" args={[{ name: 'categoryId', type: 'id' }, { name: 'automations', type: 'Automation[]' }]} returns="Promise<null>" />
 
-Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and template lines in its note are no longer used. The goal for the current month is updated to match.
+Replace the automations of a category. Pass an empty list to remove them all. After this call the category uses automations, and the template and cleanup lines are removed from its note, along with any text written directly above a template line. A note with a line that cannot be read is left as it is. The goal for the current month is updated to match.
 
 #### `getCategoryAutomationCleanup`
 
@@ -973,7 +992,7 @@ await api.getScheduleDates(
 
 ## Notes
 
-Notes can be attached to any entity (categories, budget months, etc.) by ID. They are also used to define budget templates and savings goals (e.g. `#template 250`, `#goal 1000`).
+Notes can be attached to any entity (categories, budget months, etc.) by ID. Template lines in a category note (e.g. `#template 250`, `#goal 1000`) are only used while the category has not been moved to [budget automations](../experimental/budget-automation.md).
 
 #### `getNote`
 
@@ -1121,7 +1140,7 @@ Returns a list of all budget files either locally cached or on the remote server
 
 #### `loadBudget`
 
-<Method name="loadBudget" args={[{ properties: [{ name: 'syncId', type: 'string' }] }]} returns="Promise<void>" />
+<Method name="loadBudget" args={[{ name: 'budgetId', type: 'string' }]} returns="Promise<void>" />
 
 Load a locally cached budget file using its local `id` from `getBudgets()`. Downloaded budgets receive a local ID that can differ between devices; do not use the Budget ID from another device.
 
@@ -1129,9 +1148,9 @@ To download and open a budget using its Sync ID, use `downloadBudget()`.
 
 #### `downloadBudget`
 
-<Method name="downloadBudget" args={[{ properties: [{ name: 'syncId', type: 'string' }, { name: 'password', type: 'string?' }] }]} returns="Promise<void>" />
+<Method name="downloadBudget" args={[{ name: 'syncId', type: 'string' }, { name: 'options?', properties: [{ name: 'password', type: 'string?' }] }]} returns="Promise<void>" />
 
-Load a budget file. If the file exists locally, it will load from there. Otherwise, it will download the file from the server.
+Load a budget file. If the file exists locally, it will load from there. Otherwise, it will download the file from the server. If the file uses end-to-end encryption, pass its `password`.
 
 #### `importBudget`
 
@@ -1159,7 +1178,7 @@ Allows running any arbitrary ActualQL query on the open budget.
 
 #### `getIDByName`
 
-<Method name="getIDByName" args={[{ properties: [{ name: 'type', type: 'string' }, { name: 'string', type: 'string'}] }]} returns="Promise<string>" />
+<Method name="getIDByName" args={[{ name: 'type', type: 'string' }, { name: 'name', type: 'string' }]} returns="Promise<string>" />
 
 get the ID for any Account, Payee, Category or Schedule by providing the corresponding name. Allowed types are 'accounts', 'schedules', 'categories', 'payees'.
 

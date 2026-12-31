@@ -33,6 +33,9 @@ export function ReconcilingBanner({
   const cleared = useSheetValue<'account', 'balanceCleared'>(
     bindings.accountBalanceCleared(account.id),
   );
+  const transactionsToLock = useSheetValue<'account', 'transactionsToLock'>(
+    bindings.accountTransactionsToLock(account.id),
+  );
   const [isUpdating, setIsUpdating] = useState(false);
 
   if (cleared == null) {
@@ -103,7 +106,11 @@ export function ReconcilingBanner({
           style={{ height: styles.mobileMinHeight }}
           onPress={() => runAction(onDone)}
         >
-          <Trans>Lock transactions</Trans>
+          {transactionsToLock === 0 ? (
+            <Trans>Done</Trans>
+          ) : (
+            <Trans>Lock transactions</Trans>
+          )}
         </Button>
       </View>
       <View

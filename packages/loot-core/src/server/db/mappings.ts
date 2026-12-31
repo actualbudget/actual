@@ -1,5 +1,5 @@
-// @ts-strict-ignore
 import { addSyncListener } from '#server/sync';
+import type { DataMap } from '#server/sync';
 
 import * as db from './index';
 
@@ -16,8 +16,8 @@ import * as db from './index';
 // to run in case other listeners use this mapping table; otherwise
 // they might see stale mappings.
 
-let allMappings;
-let unlistenSync;
+let allMappings = new Map<string, string>();
+let unlistenSync: (() => void) | undefined;
 
 export async function loadMappings() {
   // The mappings are separated into tables specific to the type of
@@ -38,13 +38,19 @@ export async function loadMappings() {
   unlistenSync = addSyncListener(onApplySync);
 }
 
-function onApplySync(oldValues, newValues) {
+function onApplySync(_oldValues: DataMap, newValues: DataMap) {
   newValues.forEach((items, table) => {
     if (table.indexOf('mapping') !== -1) {
       const field = table === 'category_mapping' ? 'transferId' : 'targetId';
 
       items.forEach(newValue => {
-        allMappings.set(newValue.id, newValue[field]);
+        const mappedId = newValue[field];
+        if (typeof mappedId === 'string') {
+          allMappings.set(newValue.id, mappedId);
+        } else {
+          // Without a target the id maps to itself, like an unknown id
+          allMappings.delete(newValue.id);
+        }
       });
     }
   });
@@ -54,6 +60,6 @@ export function getMappings() {
   return allMappings;
 }
 
-export function getMapping(id) {
+export function getMapping(id: string) {
   return allMappings.get(id) || null;
 }

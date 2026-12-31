@@ -1,11 +1,27 @@
 # Migrating from YNAB4
 
-- Go to the **Create new file** screen (this is the first screen you see on first launch).
-- Click **Import…**
-- All of your existing YNAB4 budgets should be listed. Select the one you want to import.
-- Click **Import**
-- That's it!
+These steps are for the YNAB4 desktop app. If you use YNAB on the web, follow [Migrating from nYNAB](./nynab.md).
 
-## Known issues
+## Prepare Your Budget
 
-- Split transactions may import incorrectly. In YNAB4, a split transaction tracks a payee at the parent level, while in Actual, the payee shown at the parent level is joined from the payees of the splits. Because the splits do not have the correct payees, they may not appear as expected in reports and filters. The fix is to use Settings / Show advanced settings / Repair split transactions. This will only need to be done once.
+Find the folder for the budget you want to import. Its name ends in `.ynab4`. YNAB4 usually stores these folders in `Documents/YNAB`.
+
+Compress just that budget folder into a ZIP file. For example, compress `Household.ynab4` to create `Household.ynab4.zip`.
+
+- On macOS, Control-click the folder in Finder and choose **Compress**.
+- On Windows, right-click the folder and choose **Send to** → **Compressed (zipped) folder**. If you don't see **Send to**, select **Show more options** first.
+
+## Import the ZIP File
+
+1. Open the **Import From** dialog in Actual.
+
+   - On the welcome screen, click **Import my budget**.
+   - If you already have a budget open, click **Switch file**. On the **Files** screen, click **Import file**.
+
+2. Choose **YNAB4**.
+3. Click **Select zip file...** and choose the ZIP file you created.
+4. When Actual opens the imported budget, compare the account balances with those in YNAB4.
+
+## Known Issues
+
+If a budget imported with an older version of Actual has missing payees on split transactions, go to **Settings** → **Advanced** and try **Reset budget cache**. If the payees are still missing, see [Repair Split Transactions](../settings/index.md#repair-split-transactions).

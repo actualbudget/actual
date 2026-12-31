@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { styles } from '@actual-app/components/styles';
 import * as Platform from '@actual-app/core/shared/platform';
 
@@ -67,10 +66,11 @@ function onScrollbarChange() {
 if (Platform.env === 'web') {
   function testScrollbars() {
     const el = document.createElement('div');
-    el.innerHTML =
-      '<div style="width:100px;height:100px;overflow:scroll;position:absolute;top:-9999px;"/>';
+    const testNode = document.createElement('div');
+    testNode.style.cssText =
+      'width:100px;height:100px;overflow:scroll;position:absolute;top:-9999px;';
+    el.appendChild(testNode);
     document.body.appendChild(el);
-    const testNode = el.childNodes[0] as HTMLDivElement;
     if (testNode.offsetWidth === testNode.clientWidth) {
       return true;
     }

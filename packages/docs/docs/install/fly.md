@@ -135,7 +135,7 @@ This will now open Actual so we can start configuring it.
 
    <img width="498" alt="The Welcome to Actual screen asking you to set a server password" src="/img/install/server-set-password@2x.webp" />
 
-2. You'll see a welcome screen. Either click "Import my budget" to [import your budget from YNAB or the subscription version of Actual](../migration/index.md), or click "Start budgeting" to create a blank budget file.
+2. You'll see a welcome screen. Either click "Import my budget" to [import your budget from YNAB or the subscription version of Actual](../migration/index.md), or click "Start budgeting" to set up a blank budget file. Check the name and settings on the next page, then click "Create budget".
 
    ![The welcome screen with the Start budgeting button and the Import my budget link](/img/fly/fly-welcome@2x.webp)
 

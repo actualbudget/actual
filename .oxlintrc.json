@@ -1,8 +1,28 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "import", "jsx-a11y", "node", "vitest"],
-  // Vendored third-party agent skill scripts; not maintained in this repo
-  "ignorePatterns": ["**/skills/impeccable/**"],
+  "plugins": [
+    "react",
+    "typescript",
+    "import",
+    "jsx-a11y",
+    "node",
+    "vitest",
+    "unicorn",
+    "oxc",
+    "promise"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "options": {
+    "reportUnusedDisableDirectives": "error"
+  },
+  "ignorePatterns": [
+    // Vendored third-party agent skill scripts; not maintained in this repo
+    "**/skills/impeccable/**",
+    // Generated protobuf code
+    "packages/crdt/src/proto/**"
+  ],
   "jsPlugins": [
     "./packages/eslint-plugin-actual/lib/index.js",
     "eslint-plugin-typescript-paths",
@@ -38,6 +58,7 @@
     "actual/object-shorthand-properties": "error",
     "actual/prefer-const": "error",
     "actual/no-anchor-tag": "error",
+    "actual/no-custom-test-suffix": "error",
     "actual/no-react-default-import": "error",
     "actual/prefer-subpath-imports": "error",
     "actual/enforce-boundaries": "error",
@@ -77,6 +98,10 @@
     "jsx-a11y/role-has-required-aria-props": "error",
     "jsx-a11y/role-supports-aria-props": "error",
     "jsx-a11y/scope": "error",
+    "jsx-a11y/control-has-associated-label": ["error", { "depth": 5 }],
+    "jsx-a11y/label-has-associated-control": ["error", { "depth": 5 }],
+    // our primitives (View, etc.) take a role instead of rendering semantic tags
+    "jsx-a11y/prefer-tag-over-role": "off",
 
     // Typescript rules
     "typescript/ban-ts-comment": ["error"],
@@ -124,7 +149,10 @@
 
     // Import rules
     "import/consistent-type-specifier-style": "error",
+    // false positives on bundler imports such as `./worker?worker`; TypeScript covers this
+    "import/default": "off",
     "import/first": "error",
+    "import/namespace": ["error", { "allowComputed": true }],
     "import/no-amd": "error",
     "import/no-default-export": "error",
     "import/no-webpack-loader-syntax": "error",
@@ -165,6 +193,7 @@
     "react/no-danger-with-children": "error",
     "react/no-direct-mutation-state": "error",
     "react/no-is-mounted": "error",
+    "react/no-unstable-nested-components": ["error", { "allowAsProps": true }],
     "react/require-render-return": "error",
     "react/rules-of-hooks": "error",
     "react/self-closing-comp": "error",
@@ -184,6 +213,14 @@
     "react/refs": "warn",
     "react/set-state-in-effect": "warn",
 
+    // Promise rules
+    // aimed at Node-style callbacks; flags ordinary subscriber callbacks
+    "promise/no-callback-in-promise": "off",
+
+    // Unicorn rules
+    // `new Array(n).fill(x)` is intentional in hot simulation code
+    "unicorn/no-new-array": "off",
+
     // Node rules
     "node/no-exports-assign": "error",
 
@@ -202,6 +239,7 @@
       }
     ],
     "vitest/hoisted-apis-on-top": "error",
+    "vitest/no-conditional-expect": "warn", // TODO: enable this
     "vitest/no-conditional-tests": "error",
     "vitest/no-disabled-tests": "warn",
     "vitest/no-focused-tests": "error",
@@ -224,7 +262,8 @@
         "commentPattern": "^no default$"
       }
     ],
-    "eslint/eqeqeq": ["error", "smart"],
+    "eslint/eqeqeq": ["error", "always"],
+    "eslint/preserve-caught-error": "error",
     "eslint/no-array-constructor": "error",
     "eslint/no-caller": "error",
     "eslint/no-cond-assign": ["error", "except-parens"],
@@ -519,6 +558,12 @@
         "eslint/no-empty-function": "off"
       }
     },
+    {
+      "files": ["packages/desktop-client/src/components/accounts/Account.tsx"],
+      "rules": {
+        "react/no-did-update-set-state": "off"
+      }
+    },
     // TODO: drop these globs as each package becomes strict.
     {
       "files": [
@@ -531,6 +576,13 @@
       ],
       "rules": {
         "typescript/no-useless-default-assignment": "off"
+      }
+    },
+    {
+      // TODO: drop these globs as each package moves to strict equality
+      "files": ["packages/desktop-client/**/*", "packages/loot-core/**/*"],
+      "rules": {
+        "eslint/eqeqeq": ["error", "smart"]
       }
     },
     // crdt enforces the repo's "TODO: enable this" typescript rules as errors

@@ -58,7 +58,7 @@ function scrollCardsIntoView() {
   });
 }
 
-function renderCard(isEditing: boolean) {
+function renderCard(isEditing: boolean, shouldRenderOffscreen = false) {
   return (
     <TestProviders>
       <MemoryRouter>
@@ -66,6 +66,7 @@ function renderCard(isEditing: boolean) {
           widgetId="widget-1"
           to="/reports/net-worth/widget-1"
           isEditing={isEditing}
+          shouldRenderOffscreen={shouldRenderOffscreen}
         >
           <span>Widget content</span>
         </ReportCard>
@@ -105,6 +106,12 @@ describe('ReportCard', () => {
 
     // Finishing editing keeps the loaded content.
     rerender(renderCard(false));
+
+    expect(screen.getByText('Widget content')).toBeInTheDocument();
+  });
+
+  it('renders its content before scrolling into view when asked to', () => {
+    render(renderCard(false, true));
 
     expect(screen.getByText('Widget content')).toBeInTheDocument();
   });

@@ -1,8 +1,8 @@
-// @ts-strict-ignore
 import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   PayeeEntity,
   RecurConfig,
+  RecurPattern,
   ScheduleEntity,
 } from '@actual-app/core/types/models';
 import type { Locale } from 'date-fns';
@@ -33,7 +33,9 @@ function makeNumberSuffix(num: number, locale: Locale) {
   return monthUtils.format(new Date(2020, 0, num, 12), 'do', locale);
 }
 
-function prettyDayName(day) {
+type Weekday = Exclude<RecurPattern['type'], 'day'>;
+
+function prettyDayName(day: Weekday) {
   const days = {
     SU: t('Sunday'),
     MO: t('Monday'),
@@ -65,6 +67,9 @@ export function getRecurringDescription(
       }
       break;
     case 'on_date':
+      if (!config.endDate) {
+        break;
+      }
       endModeSuffix = t('until {{dateFormatted}}', {
         dateFormatted: monthUtils.format(config.endDate, dateFormat),
       });
@@ -132,8 +137,10 @@ export function getRecurringDescription(
 
         const strs: string[] = [];
 
-        const uniqueDays = new Set(patterns.map(p => p.type));
-        const isSameDay = uniqueDays.size === 1 && !uniqueDays.has('day');
+        const uniqueTypes = new Set(patterns.map(p => p.type));
+        const [onlyType] = uniqueTypes;
+        const sharedWeekday =
+          uniqueTypes.size === 1 && onlyType !== 'day' ? onlyType : undefined;
         for (const pattern of patterns) {
           if (pattern.type === 'day') {
             if (pattern.value === -1) {
@@ -143,7 +150,9 @@ export function getRecurringDescription(
               strs.push(makeNumberSuffix(pattern.value, locale));
             }
           } else {
-            const dayName = isSameDay ? '' : ' ' + prettyDayName(pattern.type);
+            const dayName = sharedWeekday
+              ? ''
+              : ' ' + prettyDayName(pattern.type);
 
             if (pattern.value === -1) {
               // Example: last Monday
@@ -164,8 +173,8 @@ export function getRecurringDescription(
           range += strs.join(` ${t('and')} `);
         }
 
-        if (isSameDay) {
-          range += ' ' + prettyDayName(patterns[0].type);
+        if (sharedWeekday) {
+          range += ' ' + prettyDayName(sharedWeekday);
         }
 
         desc =
@@ -216,4 +225,29 @@ export function describeSchedule(
   } else {
     return `${t('Next:')} ${schedule.next_date}`;
   }
+}
+
+/**
+ * Skipping always moves a schedule past its earliest date, whichever of its
+ * dates was picked, so the label says which date that is.
+ */
+export function getSkipScheduleLabel(
+  selectedIds: string[],
+  schedules: readonly ScheduleEntity[],
+  statuses: ReadonlyMap<ScheduleEntity['id'], string>,
+) {
+  if (selectedIds.length === 1) {
+    const [, scheduleId, date] = selectedIds[0].split('/');
+    const schedule = schedules.find(({ id }) => id === scheduleId);
+    if (schedule && schedule.next_date === date) {
+      return t('Skip this scheduled date');
+    }
+    if (schedule && statuses.get(scheduleId) === 'missed') {
+      return t('Skip first missed scheduled date');
+    }
+  }
+  if (selectedIds.length > 1) {
+    return t('Skip next scheduled dates');
+  }
+  return t('Skip next scheduled date');
 }

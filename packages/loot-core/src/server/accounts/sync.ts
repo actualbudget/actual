@@ -642,6 +642,7 @@ export type MatchTransactionsOptions = {
   strictIdChecking?: boolean;
   reimportDeleted?: boolean;
   payeeNameNormalization?: PayeeNameNormalization;
+  isPreview?: boolean;
 };
 
 export type ReconcileTransactionsOptions = MatchTransactionsOptions & {
@@ -661,6 +662,58 @@ export type ReconcileTransactionsResult = {
     tombstone?: boolean;
   }>;
 };
+
+/**
+ * Finds the split parents that should be marked as cleared because all of
+ * their children will be cleared once the queued updates are applied.
+ *
+ * @param parentIds Split parents whose children the import marks as cleared
+ * @param queuedUpdates The transaction updates the import will apply, in order
+ * @returns The ids of the parents that aren't cleared yet but should be
+ */
+async function getSplitParentsToClear(
+  parentIds: Set<string>,
+  queuedUpdates: Array<{ id: string; cleared?: boolean }>,
+): Promise<string[]> {
+  if (parentIds.size === 0) {
+    return [];
+  }
+
+  // The cleared value each transaction ends up with once the queued updates
+  // are applied in order
+  const queuedCleared = new Map<string, boolean>();
+  for (const update of queuedUpdates) {
+    if ('cleared' in update) {
+      queuedCleared.set(update.id, Boolean(update.cleared));
+    }
+  }
+  const isCleared = (id: string, savedCleared: unknown) =>
+    queuedCleared.get(id) ?? Boolean(savedCleared);
+
+  const parentsToClear: string[] = [];
+  for (const parentId of parentIds) {
+    const parent = await db.first<Pick<db.DbViewTransaction, 'cleared'>>(
+      'SELECT cleared FROM v_transactions WHERE id = ?',
+      [parentId],
+    );
+    if (!parent || isCleared(parentId, parent.cleared)) {
+      continue;
+    }
+
+    const children = await db.all<Pick<db.DbViewTransaction, 'id' | 'cleared'>>(
+      'SELECT id, cleared FROM v_transactions WHERE parent_id = ?',
+      [parentId],
+    );
+    const allChildrenCleared = children.every(child =>
+      isCleared(child.id, child.cleared),
+    );
+
+    if (children.length > 0 && allChildrenCleared) {
+      parentsToClear.push(parentId);
+    }
+  }
+  return parentsToClear;
+}
 
 export async function reconcileTransactions(
   acctId,
@@ -682,6 +735,8 @@ export async function reconcileTransactions(
   const added = [];
   const updatedPreview = [];
   const existingPayeeMap = new Map<string, string>();
+  // Split parents whose children this import marks as cleared
+  const parentsOfClearedChildren = new Set<string>();
 
   const {
     payeesToCreate,
@@ -693,6 +748,7 @@ export async function reconcileTransactions(
     strictIdChecking,
     reimportDeleted,
     payeeNameNormalization,
+    isPreview,
   });
 
   // Finally, generate & commit the changes
@@ -720,7 +776,7 @@ export async function reconcileTransactions(
 
       // Update the transaction
       const updates = {
-        imported_id: trans.imported_id || null,
+        imported_id: trans.imported_id || existing.imported_id || null,
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
         imported_payee:
@@ -762,6 +818,10 @@ export async function reconcileTransactions(
       const clearedUpdated = existing.cleared !== updates.cleared;
       const dateUpdated =
         updateDates && trans.date && existing.date !== trans.date;
+
+      if (existing.parent_id && clearedUpdated && updates.cleared) {
+        parentsOfClearedChildren.add(existing.parent_id);
+      }
 
       if (existing.is_parent && (clearedUpdated || dateUpdated)) {
         const children = await db.all<Pick<db.DbViewTransaction, 'id'>>(
@@ -806,6 +866,16 @@ export async function reconcileTransactions(
         added.push(finalTransaction);
       }
     }
+  }
+
+  // An import can match the children of a split one by one. Once all of a
+  // split's children are cleared, mark the parent as cleared too, so the
+  // split doesn't show as uncleared.
+  for (const parentId of await getSplitParentsToClear(
+    parentsOfClearedChildren,
+    updated,
+  )) {
+    updated.push({ id: parentId, cleared: true });
   }
 
   // Maintain the sort order of the server
@@ -870,6 +940,7 @@ export async function matchTransactions(
     strictIdChecking = true,
     reimportDeleted: reimportDeletedOverride,
     payeeNameNormalization,
+    isPreview = false,
   }: MatchTransactionsOptions = {},
 ) {
   logger.log('Performing transaction reconciliation matching');
@@ -903,7 +974,7 @@ export async function matchTransactions(
     subtransactions,
   } of normalized) {
     // Run the rules
-    const trans = await runRules(originalTrans, accountsMap);
+    const trans = await runRules(originalTrans, accountsMap, { isPreview });
 
     let match: db.DbViewTransaction | null = null;
     let fuzzyDataset:
@@ -1295,7 +1366,7 @@ export async function syncAccount(
   userKey: string | undefined,
   id: string,
   acctId: string,
-  bankId: string,
+  bankId: string | null,
   customStartingDate?: string,
   customStartingBalance?: number,
   fileId?: string,

@@ -4,12 +4,13 @@ import type { Template } from '#types/models/templates';
 import { parse } from './goal-template.pegjs';
 import {
   getActiveSchedules,
+  getAutomationCategoriesWithNotes,
   getCategoriesWithTemplateNotes,
   resetCategoryGoalDefsWithNoTemplates,
 } from './statements';
 import type { CategoryWithTemplateNote } from './statements';
 import {
-  checkTemplateNotes,
+  checkNoteTemplates,
   storeNoteTemplates,
   unparse,
 } from './template-notes';
@@ -237,7 +238,6 @@ describe('storeNoteTemplates', () => {
         expect(db.updateWithSchema).toHaveBeenCalledWith('categories', {
           id,
           goal_def: JSON.stringify(expectedTemplates),
-          template_settings: { source: 'notes' },
         });
       });
       expect(resetCategoryGoalDefsWithNoTemplates).toHaveBeenCalled();
@@ -358,12 +358,13 @@ describe('checkTemplates', () => {
       // Given
       mockGetTemplateNotesForCategories(mockTemplateNotes);
       mockGetActiveSchedules(mockSchedules);
+      vi.mocked(getAutomationCategoriesWithNotes).mockResolvedValue([]);
 
       // When
-      const result = await checkTemplateNotes();
+      const result = await checkNoteTemplates();
 
       // Then
-      expect(result).toEqual(expected);
+      expect(result.join('\n\n')).toEqual(expected.pre ?? '');
     },
   );
 });
@@ -461,6 +462,40 @@ describe('negative amounts', () => {
     expect(
       parse('#template -100 repeat every 2 months starting 2026-01-01'),
     ).toMatchObject({ type: 'periodic', amount: -100 });
+  });
+});
+
+describe('unparse automations made in the editor', () => {
+  it('keeps a monthly repeat on a `by` target', async () => {
+    const template: Template = {
+      type: 'by',
+      amount: 120,
+      month: '2030-06',
+      annual: false,
+      repeat: 1,
+      directive: 'template',
+      priority: 0,
+    };
+
+    const serialized = await unparse([template]);
+
+    expect(serialized).toBe('#template 120 by 2030-06 repeat every 1 months');
+    expect(parse(serialized)).toMatchObject({ annual: false, repeat: 1 });
+  });
+
+  it('writes a monthly amount with no start date as a plain amount', async () => {
+    const serialized = await unparse([
+      {
+        type: 'periodic',
+        amount: 50,
+        period: { period: 'month', amount: 1 },
+        starting: '',
+        directive: 'template',
+        priority: 2,
+      },
+    ]);
+
+    expect(serialized).toBe('#template-2 50');
   });
 });
 

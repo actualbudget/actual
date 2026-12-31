@@ -81,6 +81,33 @@ describe('ReconcilingMessage math & UI', () => {
     expect(onExit).not.toHaveBeenCalled();
   });
 
+  test('offers "Done" when there is nothing left to lock', async () => {
+    const toLock: string = bindings.accountTransactionsToLock('account-1').name;
+    vi.mocked(useSheetValue).mockImplementation(binding =>
+      typeof binding !== 'string' && binding.name === toLock ? 0 : 5000,
+    );
+
+    const onDone = vi.fn();
+
+    render(
+      <TestProviders>
+        <ReconcilingMessage
+          accountId="account-1"
+          targetBalance={5000}
+          onDone={onDone}
+          onExit={vi.fn()}
+          onCreateTransaction={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    expect(screen.queryByText('Lock transactions')).not.toBeInTheDocument();
+
+    // Still finishes the reconciliation, so the date gets recorded
+    await userEvent.click(screen.getByText('Done'));
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   test('calls onExit without calling onDone when exiting an unbalanced reconciliation', async () => {
     vi.mocked(useSheetValue).mockReturnValue(3000);
     const onDone = vi.fn();

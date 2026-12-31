@@ -13,6 +13,7 @@ import {
   TestProviders,
 } from '#mocks';
 
+import { BudgetNotesProvider } from './BudgetNotesProvider';
 import { ExpenseCategoryListItem } from './ExpenseCategoryListItem';
 
 vi.mock(
@@ -38,6 +39,7 @@ const category: CategoryEntity = {
 };
 
 function renderItem() {
+  const month = '2024-01';
   const onBudgetAction =
     vi.fn<(month: string, action: string, args: unknown) => void>();
   const client = createTestQueryClient();
@@ -50,19 +52,21 @@ function renderItem() {
     <TestProviders queryClient={client} store={store}>
       <MemoryRouter>
         <SheetNameProvider name="budget202401">
-          <GridList aria-label="Categories" items={[category]}>
-            {item => (
-              <ExpenseCategoryListItem
-                value={item}
-                month="2024-01"
-                isHidden={false}
-                show3Columns
-                showBudgetedColumn
-                onEditCategory={vi.fn()}
-                onBudgetAction={onBudgetAction}
-              />
-            )}
-          </GridList>
+          <BudgetNotesProvider categoryGroups={[]} month={month}>
+            <GridList aria-label="Categories" items={[category]}>
+              {item => (
+                <ExpenseCategoryListItem
+                  value={item}
+                  month={month}
+                  isHidden={false}
+                  show3Columns
+                  showBudgetedColumn
+                  onEditCategory={vi.fn()}
+                  onBudgetAction={onBudgetAction}
+                />
+              )}
+            </GridList>
+          </BudgetNotesProvider>
         </SheetNameProvider>
       </MemoryRouter>
     </TestProviders>,
@@ -76,7 +80,7 @@ describe('ExpenseCategoryListItem', () => {
 
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'Open balance menu for Groceries category',
+        name: 'Balance 0.00, Open balance menu for Groceries category',
       }),
     );
 

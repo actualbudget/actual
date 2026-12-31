@@ -1,5 +1,6 @@
 // @ts-strict-ignore
 import { captureBreadcrumb, captureException } from '#platform/exceptions';
+import { flushSqliteStorage } from '#platform/server/sqlite';
 import { sequential } from '#shared/async';
 import type { HandlerFunctions, Handlers } from '#types/handlers';
 
@@ -27,7 +28,7 @@ async function flushRunningMethods() {
 
   while (runningMethods.size > 0) {
     // Wait for all of them; rejections already went to their callers.
-    await Promise.allSettled([...runningMethods.values()]);
+    await Promise.allSettled(runningMethods.values());
 
     // We give clients more time to make other requests. This lets them continue
     // to do an async workflow
@@ -99,9 +100,24 @@ function _runMutator<T extends () => Promise<unknown>>(
   initialContext = {},
 ): Promise<Awaited<ReturnType<T>>> {
   currentContext = initialContext;
-  return func().finally(() => {
-    currentContext = null;
-  }) as Promise<Awaited<ReturnType<T>>>;
+  return func()
+    .finally(() => {
+      currentContext = null;
+    })
+    .then(async result => {
+      await waitForSave();
+      return result;
+    }) as Promise<Awaited<ReturnType<T>>>;
+}
+
+// The IndexedDB fallback saves after a delay, which a tab closed right
+// after a change would cut short, so a mutator ends only once it is saved
+async function waitForSave() {
+  try {
+    await flushSqliteStorage();
+  } catch {
+    // The storage reports a failed save and keeps the changes in memory
+  }
 }
 // Type cast needed as TS looses types over nested generic returns
 const runMutatorSequential = sequential(_runMutator) as typeof _runMutator;
@@ -121,7 +137,7 @@ export async function flushRunningMutators(): Promise<void> {
   // A settling mutator can queue another, e.g. a sync error queues a
   // schedule run, so wait until none are left
   while (runningMutators.size > 0) {
-    await Promise.allSettled([...runningMutators]);
+    await Promise.allSettled(runningMutators);
   }
 }
 

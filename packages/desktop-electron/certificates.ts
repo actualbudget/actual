@@ -1,6 +1,14 @@
 import fs from 'fs';
 import tls from 'tls';
 
+/** The CA certificates Node trusts by default, plus the one in that file. */
+export function readCaCertificatesWith(certificatePath: string) {
+  return [
+    ...tls.getCACertificates('default'),
+    fs.readFileSync(certificatePath, 'utf8'),
+  ];
+}
+
 /**
  * Adds a self-signed (or private CA) certificate to the set of CA certificates
  * that this process trusts for TLS connections, so `fetch` can reach a sync
@@ -15,11 +23,7 @@ import tls from 'tls';
  */
 export function trustSelfSignedCertificate(certificatePath: string) {
   try {
-    const certificate = fs.readFileSync(certificatePath, 'utf8');
-    tls.setDefaultCACertificates([
-      ...tls.getCACertificates('default'),
-      certificate,
-    ]);
+    tls.setDefaultCACertificates(readCaCertificatesWith(certificatePath));
     console.info(`Trusting self-signed certificate: ${certificatePath}`);
   } catch (error) {
     // Keep starting the backend; connecting to the server will fail with a

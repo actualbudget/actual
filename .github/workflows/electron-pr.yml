@@ -8,6 +8,11 @@ env:
   CI: true
 
 on:
+  # Every commit on master gets a build, so size-compare.yml has a baseline
+  # for each PR.
+  push:
+    branches:
+      - master
   pull_request:
     paths:
       - 'packages/**'
@@ -23,8 +28,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   build:

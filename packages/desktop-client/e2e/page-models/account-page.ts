@@ -52,7 +52,10 @@ export class AccountPage {
     this.transactionTable = this.page.getByTestId('transaction-table');
     this.transactionTableRow = this.transactionTable.getByTestId('row');
 
-    this.filterButton = this.page.getByRole('button', { name: 'Filter' });
+    this.filterButton = this.page.getByRole('button', {
+      name: 'Filter',
+      exact: true,
+    });
     this.filterSelectTooltip = this.page.getByTestId('filters-select-tooltip');
 
     this.selectButton = this.page.getByTestId('transactions-select-button');
@@ -329,7 +332,6 @@ class FilterTooltip {
     const fields = this.locator.getByRole('textbox');
 
     await fields.nth(0).fill(from);
-    await fields.nth(0).blur();
     await fields.nth(1).fill(to);
     await fields.nth(1).blur();
   }

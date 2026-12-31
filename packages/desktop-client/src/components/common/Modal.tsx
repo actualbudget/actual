@@ -24,7 +24,12 @@ import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { TextOneLine } from '@actual-app/components/text-one-line';
 import { theme } from '@actual-app/components/theme';
-import { radius, spacing, tokens } from '@actual-app/components/tokens';
+import {
+  nonNarrowStyles,
+  radius,
+  spacing,
+  tokens,
+} from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { css, keyframes } from '@emotion/css';
 import { AutoTextSize } from 'auto-text-size';
@@ -283,9 +288,9 @@ export const Modal = ({
                     color: theme.pageText,
                     backgroundColor: theme.modalBackground,
                     opacity: isHidden ? 0 : 1,
-                    [`@media (min-width: ${tokens.breakpoint_small})`]: {
+                    ...nonNarrowStyles({
                       minWidth: tokens.breakpoint_small,
-                    },
+                    }),
                     overflowY: 'auto',
                     ...styles.shadowLarge,
                     ...(isSheet && mobileSheetContainerStyle),

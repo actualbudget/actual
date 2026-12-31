@@ -241,11 +241,15 @@ export const colors = {
   sidebarItemTextSelected: { all: { ref: 'sidebarItemAccentSelected' } },
   sidebarBudgetName: { light: 'navy150', dark: 'navy300', midnight: 'gray300' },
   sidebarTextSubdued: {
-    light: 'navy300',
-    dark: 'navy300',
-    midnight: 'gray300',
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 80%, var(--color-sidebarBackground))',
+    },
   },
-  sidebarTextMuted: { light: 'navy500', dark: 'navy500', midnight: 'gray500' },
+  sidebarTextMuted: {
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 60%, var(--color-sidebarBackground))',
+    },
+  },
   sidebarTextPositive: { all: { ref: 'sidebarItemBackgroundPositive' } },
   sidebarTextFailed: { all: { ref: 'sidebarItemBackgroundFailed' } },
   sidebarBackgroundFailedSubtle: {

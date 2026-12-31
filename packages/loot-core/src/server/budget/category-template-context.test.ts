@@ -376,6 +376,31 @@ describe('CategoryTemplateContext', () => {
       },
     );
 
+    it('budgets a monthly amount with no start date the same as a simple template', () => {
+      const periodic = CategoryTemplateContext.runPeriodic(
+        {
+          type: 'periodic',
+          amount: 123.45,
+          period: { period: 'month', amount: 1 },
+          starting: '',
+          directive: 'template',
+          priority: 0,
+        },
+        instance,
+      );
+      const simple = CategoryTemplateContext.runSimple(
+        {
+          type: 'simple',
+          monthly: 123.45,
+          directive: 'template',
+          priority: 0,
+        },
+        instance,
+      );
+
+      expect(periodic).toBe(simple);
+    });
+
     //5 mondays in January 2024
     it('should calculate weekly amount for single week', () => {
       const template: Template = {

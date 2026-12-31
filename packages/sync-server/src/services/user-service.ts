@@ -43,10 +43,14 @@ export function getOwnerCount(): number {
   return ownerCount;
 }
 
+// Prefer the owner created by the first OpenID login. Until there is one (for
+// example when an admin added the users before anyone logged in through
+// OpenID), fall back to the owner that the multi-user migration created for
+// password login, which has an empty user name.
 export function getOwnerId() {
   const { id } =
     getAccountDb().first(
-      `SELECT users.id FROM users WHERE users.user_name <> '' and users.owner = 1`,
+      `SELECT users.id FROM users WHERE users.owner = 1 ORDER BY users.user_name = '' LIMIT 1`,
     ) || {};
   return id;
 }
@@ -103,7 +107,9 @@ export function deleteUserAccess(userId) {
       userId,
     ]).changes;
   } catch (error) {
-    throw new Error(`Failed to delete user access: ${error.message}`);
+    throw new Error(`Failed to delete user access: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -123,7 +129,9 @@ export function transferAllFilesFromUser(ownerId, oldUserId) {
       ]);
     });
   } catch (error) {
-    throw new Error(`Failed to transfer files: ${error.message}`);
+    throw new Error(`Failed to transfer files: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -143,7 +151,9 @@ export function updateFileOwner(ownerId, fileId) {
       revokeApiKeysWithoutBudgetAccess();
     });
   } catch (error) {
-    throw new Error(`Failed to update file owner: ${error.message}`);
+    throw new Error(`Failed to update file owner: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -226,9 +236,11 @@ export function addUserAccess(userId, fileId) {
     );
   } catch (error) {
     if (error.message.includes('UNIQUE constraint')) {
-      throw new Error('Access already exists');
+      throw new Error('Access already exists', { cause: error });
     }
-    throw new Error(`Failed to add user access: ${error.message}`);
+    throw new Error(`Failed to add user access: ${error.message}`, {
+      cause: error,
+    });
   }
 }
 
@@ -254,7 +266,9 @@ export function deleteUserAccessByFileId(userIds, fileId) {
       revokeApiKeysWithoutBudgetAccess();
     });
   } catch (error) {
-    throw new Error(`Failed to delete user access: ${error.message}`);
+    throw new Error(`Failed to delete user access: ${error.message}`, {
+      cause: error,
+    });
   }
 
   return totalChanges;

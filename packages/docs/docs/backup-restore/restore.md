@@ -73,7 +73,8 @@ Currently, it keeps up to 10 backups, one for each you used the app, and multipl
 
 ### Loading an Automatic Backup
 
-- Select the **File > Load Backup…** menu item
+- Click **Settings** in the sidebar
+- Scroll down to the **Data** section and click **Load backup**
 - Choose the backup you want to load and select it
 
-The app will reload with the data from that backup. If you want to keep using that backup, you don't have to do anything else; keep using the app. If you wish to return to the previous data, reopen the backup menu and select **Revert to original version**. This option will be available until another backup is made.
+The app will reload with the data from that backup. If you want to keep using that backup, you don't have to do anything else; keep using the app. If you wish to return to the previous data, click **Load backup** in the settings again and select **Revert to original version**. This option will be available until another backup is made.

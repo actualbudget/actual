@@ -41,6 +41,11 @@ import {
 import { getMenu } from './menu';
 import { retry as promiseRetry } from './retry';
 import type { AppInitFailurePayload } from './server';
+import {
+  getRejectedServerCertificate,
+  getTrustedCertificatesPath,
+  trustServerCertificate,
+} from './server-certificates';
 import { isInternalUrl } from './trusted-url';
 import {
   get as getWindowState,
@@ -759,6 +764,25 @@ ipcMain.handle('restart-server', () => {
   void createBackgroundProcess();
 });
 
+ipcMain.handle(
+  'get-rejected-server-certificate',
+  async (_event, url: string) => {
+    const globalPrefs = await loadGlobalPrefs();
+    return getRejectedServerCertificate(
+      getTrustedCertificatesPath(),
+      url,
+      globalPrefs['server-self-signed-cert'],
+    );
+  },
+);
+
+ipcMain.handle(
+  'trust-server-certificate',
+  (_event, url: string, fingerprint: string) => {
+    trustServerCertificate(getTrustedCertificatesPath(), url, fingerprint);
+  },
+);
+
 // Lets the user pick a new budget data folder from the startup error screen,
 // when the backend (which normally owns the global preferences) is not
 // running. The app is relaunched by the renderer afterwards.
@@ -781,6 +805,7 @@ ipcMain.handle('set-document-dir', async (_event, directory: string) => {
   } catch (error) {
     throw new Error(
       `Actual is not allowed to create files in ${directory}: ${String(error)}`,
+      { cause: error },
     );
   }
   await rm(probeDirectory, { recursive: true, force: true }).catch(

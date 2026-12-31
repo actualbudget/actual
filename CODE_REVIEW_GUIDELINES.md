@@ -2,6 +2,42 @@
 
 This document provides specific guidelines for LLM agents performing code reviews on the Actual Budget codebase. These guidelines help maintain code quality, consistency, and follow the project's design principles.
 
+## Scope
+
+**One problem per PR, with no unrelated changes.**
+
+Flag any change the PR does not need in order to solve its stated problem:
+
+- Drive-by refactors, renames, reformatting, and files committed by accident
+- Code moved to a shared location that only one caller uses
+- Fixes for other bugs, which belong in their own PR
+
+## Simplicity
+
+**The size of the change should match the size of the problem.**
+
+- Ask for a simpler solution when a small fix adds a lot of code
+- Push back on complex handling for extremely unlikely edge cases
+- Ask for hard-to-follow logic to be extracted into a well-named function or hook
+
+## New Dependencies
+
+**Every new dependency needs a clear justification.**
+
+The PR should explain what the dependency solves and why it cannot reasonably be done with existing dependencies or a small amount of local code. Also check that the package is actively maintained, and what it adds to the web and API bundle sizes.
+
+## Bugs in Dependencies
+
+**Fix library bugs upstream first.**
+
+If the root cause is in a third-party library, check whether a newer version already fixes it. If not, ask for an upstream issue or PR before accepting a workaround or patch here.
+
+## Bank-Specific Logic
+
+**Logic for a single bank belongs in that bank's adapter.**
+
+Flag bank-specific conditions in shared bank sync code, and new settings that make users work around one bank's behavior. Adapters live in the `banks/` folder of each provider that has them, e.g. `packages/sync-server/src/app-enablebanking/banks/`.
+
 ## Settings Proliferation
 
 **Do NOT add new settings for every little UI tweak.**
@@ -68,6 +104,14 @@ The project has custom ESLint rules (`actual/no-untranslated-strings`) that enfo
 - Use `Trans` component instead of `t()` function when possible
 - All text visible to users must use i18n functions
 - Flag hardcoded strings that should be translated
+
+## Test Coverage
+
+**A bug fix needs a test that fails without the fix.**
+
+- Flag tests that would still pass if the fix were reverted
+- Prefer unit or integration tests over e2e tests for small UI quirks; e2e tests are expensive to run and keep stable
+- Do not export something only so that a test can reach it
 
 ## Test Mocking
 

@@ -1,3 +1,5 @@
+import { escapeLikePattern } from '#shared/unicodeLike';
+
 import { unicodeLike } from './unicodeLike';
 
 describe('unicode LIKE functionality', () => {
@@ -69,4 +71,14 @@ describe('unicode LIKE functionality', () => {
   it('should treat \\\\ as a literal \\ character', () => {
     expect(unicodeLike('c:\\\\test', 'c:\\test')).toBe(1);
   });
+
+  it.each(['100%', 'what?', 'c:\\test', '\\%', '%?\\'])(
+    'should match %s only as itself once escaped',
+    text => {
+      const pattern = escapeLikePattern(text);
+
+      expect(unicodeLike(pattern, text)).toBe(1);
+      expect(unicodeLike(pattern, text.replace(/[%?\\]/g, 'x'))).toBe(0);
+    },
+  );
 });

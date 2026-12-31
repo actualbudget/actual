@@ -1,7 +1,7 @@
 // @ts-check
 // Note: type annotations allow type checking and IDEs autocompletion
 
-const { themes } = require('prism-react-renderer');
+const prismThemes = require('./src/prism-themes');
 
 const defaultOptions = {
   editUrl: 'https://github.com/actualbudget/actual/tree/master/packages/docs',
@@ -12,6 +12,39 @@ const defaultOptions = {
   ],
 };
 
+// GitHub and Discord are icons in the navbar. The name stays in the markup for
+// screen readers, and shows in the phone menu, where there is room for it.
+function navbarIconLink(icon, name) {
+  return `<span class="navbar-icon navbar-icon--${icon}" aria-hidden="true"></span><span class="navbar-icon-label">${name}</span>`;
+}
+
+// Records the visitor's desktop platform on <html data-platform> before the
+// first paint, the same way Docusaurus records the color mode. The download
+// page reads it to lead with the right download without a flash. Phones,
+// tablets and ChromeOS are left unset, and the page then lists every platform.
+// An iPad reports itself as a Mac, so a Mac with a touch screen is left unset.
+const detectPlatformScript = `
+(function () {
+  try {
+    var hint = (navigator.userAgentData && navigator.userAgentData.platform) || '';
+    var agent = navigator.userAgent || '';
+    var platform = '';
+    if (/Android|iPhone|iPad|iPod|CrOS/.test(agent) || /Android|Chrome OS|Chromium OS|iOS/.test(hint)) {
+      platform = '';
+    } else if (/Windows/.test(hint || agent)) {
+      platform = 'windows';
+    } else if (/Mac/i.test(hint || agent)) {
+      platform = navigator.maxTouchPoints > 1 ? '' : 'mac';
+    } else if (/Linux/.test(hint || agent)) {
+      platform = 'linux';
+    }
+    if (platform) {
+      document.documentElement.setAttribute('data-platform', platform);
+    }
+  } catch (error) {}
+})();
+`.replace(/\s*\n\s*/g, '');
+
 /** @type {import('@docusaurus/types').Config} */
 module.exports = {
   title: 'Actual Budget',
@@ -21,6 +54,13 @@ module.exports = {
   onBrokenLinks: 'throw',
   onBrokenAnchors: 'throw',
   favicon: 'img/favicon.ico',
+  headTags: [
+    {
+      tagName: 'script',
+      attributes: {},
+      innerHTML: detectPlatformScript,
+    },
+  ],
 
   projectName: 'actualbudget.github.io',
   organizationName: 'actualbudget',
@@ -67,7 +107,11 @@ module.exports = {
           onUntruncatedBlogPosts: 'ignore',
         },
         theme: {
-          customCss: require.resolve('./src/css/custom.css'),
+          customCss: [
+            require.resolve('@fontsource-variable/inter/wght.css'),
+            require.resolve('@fontsource-variable/inter/wght-italic.css'),
+            require.resolve('./src/css/custom.css'),
+          ],
         },
       }),
     ],
@@ -84,22 +128,14 @@ module.exports = {
         },
         items: [
           {
-            to: '/#features',
-            // never render as active
-            activeBaseRegex: '^$',
-            label: 'Features',
-            position: 'left',
-          },
-          {
-            type: 'docSidebar',
-            sidebarId: 'tourSidebar',
-            label: 'Tour',
-            position: 'left',
-          },
-          {
             type: 'doc',
             docId: 'index',
             label: 'Docs',
+            position: 'left',
+          },
+          {
+            to: '/download',
+            label: 'Download',
             position: 'left',
           },
           {
@@ -114,23 +150,20 @@ module.exports = {
             position: 'left',
           },
           {
-            to: '/download',
-            label: 'Download',
-            position: 'left',
-          },
-          {
             href: 'https://opencollective.com/actual',
             label: 'Donate',
-            position: 'left',
-          },
-          {
-            href: 'https://discord.gg/8JfAXSgfRf',
-            label: 'Discord',
             position: 'right',
           },
           {
             href: 'https://github.com/actualbudget/actual',
-            label: 'GitHub',
+            html: navbarIconLink('github', 'GitHub'),
+            className: 'navbar-icon-link',
+            position: 'right',
+          },
+          {
+            href: 'https://discord.gg/8JfAXSgfRf',
+            html: navbarIconLink('discord', 'Discord'),
+            className: 'navbar-icon-link',
             position: 'right',
           },
         ],
@@ -139,35 +172,56 @@ module.exports = {
         style: 'dark',
         links: [
           {
-            label: 'Discord',
-            href: 'https://discord.gg/8JfAXSgfRf',
+            title: 'Actual',
+            items: [
+              { label: 'Download', to: '/download' },
+              { label: 'Try the Demo', href: 'https://demo.actualbudget.org/' },
+              { label: 'Release Notes', to: '/docs/releases' },
+              { label: 'Blog', to: '/blog' },
+            ],
           },
           {
-            label: 'GitHub',
-            href: 'https://github.com/actualbudget/actual',
+            title: 'Docs',
+            items: [
+              { label: 'Documentation', to: '/docs/' },
+              { label: 'Installing Actual', to: '/docs/install/' },
+              { label: 'A Tour of Actual', to: '/docs/tour/' },
+              { label: 'FAQ', to: '/docs/faq' },
+              { label: 'API', to: '/docs/api/' },
+            ],
           },
           {
-            href: 'https://opencollective.com/actual',
-            label: 'Donate',
+            title: 'Community',
+            items: [
+              { label: 'Discord', href: 'https://discord.gg/8JfAXSgfRf' },
+              {
+                label: 'GitHub',
+                href: 'https://github.com/actualbudget/actual',
+              },
+              { label: 'Contributing', to: '/docs/contributing/' },
+            ],
           },
           {
-            label: 'Website Source',
-            href: 'https://github.com/actualbudget/actual/tree/master/packages/docs',
-          },
-          {
-            label: 'Privacy Policy',
-            to: '/docs/privacy-policy',
-          },
-          {
-            label: 'RSS Feed',
-            href: 'https://actualbudget.org/blog/rss.xml',
+            title: 'Project',
+            items: [
+              { label: 'Donate', href: 'https://opencollective.com/actual' },
+              { label: 'Privacy Policy', to: '/docs/privacy-policy' },
+              {
+                label: 'Website Source',
+                href: 'https://github.com/actualbudget/actual/tree/master/packages/docs',
+              },
+              {
+                label: 'RSS Feed',
+                href: 'https://actualbudget.org/blog/rss.xml',
+              },
+            ],
           },
         ],
         copyright: `Copyright © ${new Date().getFullYear()} Actual Budget. Built with Docusaurus.`,
       },
       prism: {
-        theme: themes.github,
-        darkTheme: themes.dracula,
+        theme: prismThemes.light,
+        darkTheme: prismThemes.dark,
         additionalLanguages: ['nginx'],
       },
 
@@ -193,6 +247,10 @@ module.exports = {
           {
             from: '/docs/experimental/monte-carlo-analysis',
             to: '/docs/reports/monte-carlo-analysis',
+          },
+          {
+            from: '/docs/experimental/sankey-report',
+            to: '/docs/reports/sankey-report',
           },
         ],
       },

@@ -106,7 +106,10 @@ export function formatDate(
   const key = `${locale}|${JSON.stringify(options)}`;
   let formatter = formatters.get(key);
   if (!formatter) {
-    formatter = new Intl.DateTimeFormat(locale, options);
+    formatter = new Intl.DateTimeFormat(locale, {
+      calendar: 'gregory',
+      ...options,
+    });
     formatters.set(key, formatter);
   }
   return formatter.format(toDate(value));

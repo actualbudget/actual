@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import type { ComponentPropsWithoutRef, ComponentType, FormEvent } from 'react';
 import { Form } from 'react-aria-components';
@@ -31,7 +30,7 @@ export function SingleInputModal({
   inputPlaceholder,
 }: SingleInputModalProps) {
   const [value, setValue] = useState('');
-  const [errorMessage, setErrorMessage] = useState(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const _onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

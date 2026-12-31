@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 

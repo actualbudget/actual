@@ -63,11 +63,12 @@ export function validateAutomation(
       if (!template.scheduleId && !template.name) {
         return { kind: 'schedule-not-found', name: '' };
       }
-      const match = schedules.find(s =>
+      const matches = schedules.filter(s =>
         template.scheduleId
           ? s.id === template.scheduleId
           : s.name === template.name,
       );
+      const match = matches.length === 1 ? matches[0] : undefined;
       if (!match || match.completed || match.tombstone) {
         return { kind: 'schedule-not-found', name: template.name ?? '' };
       }
