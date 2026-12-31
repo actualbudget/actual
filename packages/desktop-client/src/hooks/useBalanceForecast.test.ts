@@ -7,7 +7,7 @@ import type {
   ForecastResult,
   ForecastSeries,
 } from '@actual-app/core/types/models/forecast';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestProviders } from '#mocks';
@@ -382,41 +382,18 @@ describe('useBalanceForecastSeries while refetching', () => {
     completeForecast(updatedForecast);
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(
-      nextSeries.map(({ id }) => ({
-        id,
-        forecast: series.some(line => line.id === id)
-          ? forecast
-          : updatedForecast,
-      })),
+      nextSeries.map(({ id }) => ({ id, forecast: updatedForecast })),
     );
   });
 
   it.each([
     { change: 'removing a line', nextSeries: series.slice(0, 1) },
     { change: 'reordering lines', nextSeries: [...series].reverse() },
-  ])(
-    'keeps each remaining line without recomputing when $change',
-    async ({ nextSeries }) => {
-      const { result, rerender } = renderHook(
-        (lines: ForecastSeries[]) =>
-          useBalanceForecastSeries({ ...params, series: lines }),
-        { initialProps: series, wrapper: TestProviders },
-      );
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-      const generate = vi.fn(async () => updatedForecast);
-      initServer({ 'forecast/generate': generate });
-      rerender(nextSeries);
-
-      expect(result.current.isFetching).toBe(false);
-      expect(result.current.data).toEqual(
-        nextSeries.map(({ id }) => ({ id, forecast })),
-      );
-      expect(generate).not.toHaveBeenCalled();
-    },
-  );
-
-  it('recomputes only the line that changed', async () => {
+  ])('keeps each remaining line when $change', async ({ nextSeries }) => {
+    initServer({
+      'forecast/generate': async ({ accountIds }) =>
+        accountIds?.[0] === 'card' ? updatedForecast : forecast,
+    });
     const { result, rerender } = renderHook(
       (lines: ForecastSeries[]) =>
         useBalanceForecastSeries({ ...params, series: lines }),
@@ -424,28 +401,44 @@ describe('useBalanceForecastSeries while refetching', () => {
     );
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    const generate = vi.fn(async () => updatedForecast);
-    initServer({ 'forecast/generate': generate });
-    rerender([
-      series[0],
-      {
-        ...series[1],
-        unscheduledEstimate: { mode: 'manual', monthlyAmount: -5000 },
-      },
-    ]);
+    initServer({ 'forecast/generate': () => new Promise(() => {}) });
+    rerender(nextSeries);
 
     expect(result.current.isPlaceholderData).toBe(true);
-    await waitFor(() => expect(result.current.isFetching).toBe(false));
-    expect(generate).toHaveBeenCalledTimes(1);
-    expect(generate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        accountIds: ['card'],
-        unscheduledEstimate: { mode: 'manual', monthlyAmount: -5000 },
-      }),
+    expect(result.current.data).toEqual(
+      nextSeries.map(({ id }) => ({
+        id,
+        forecast: id === 'card' ? updatedForecast : forecast,
+      })),
     );
-    expect(result.current.data).toEqual([
-      { id: 'checking', forecast },
-      { id: 'card', forecast: updatedForecast },
-    ]);
+  });
+
+  it('updates all lines together when the date range changes', async () => {
+    const { result, rerender } = renderHook(
+      (dates: typeof params) => useBalanceForecastSeries({ ...dates, series }),
+      { initialProps: params, wrapper: TestProviders },
+    );
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const previousData = result.current.data;
+
+    let completeCard: (value: ForecastResult) => void = vi.fn();
+    const pendingCard = new Promise<ForecastResult>(resolve => {
+      completeCard = resolve;
+    });
+    initServer({
+      'forecast/generate': async ({ accountIds }) =>
+        accountIds?.[0] === 'card' ? pendingCard : updatedForecast,
+    });
+    rerender({ ...params, endDate: '2024-04-30' });
+    // Give the finished line time to reach the hook.
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)));
+    expect(result.current.isPlaceholderData).toBe(true);
+    expect(result.current.data).toEqual(previousData);
+
+    completeCard(updatedForecast);
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(false));
+    expect(result.current.data).toEqual(
+      series.map(({ id }) => ({ id, forecast: updatedForecast })),
+    );
   });
 });
