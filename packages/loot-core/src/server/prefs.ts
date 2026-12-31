@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { Timestamp } from '@actual-app/crdt';
 
 import * as fs from '#platform/server/fs';
@@ -19,7 +18,7 @@ export const UPCOMING_SCHEDULED_TRANSACTION_LENGTHS = [
 export type UpcomingScheduledTransactionLength =
   (typeof UPCOMING_SCHEDULED_TRANSACTION_LENGTHS)[number];
 
-let prefs: MetadataPrefs = null;
+let prefs: MetadataPrefs | null = null;
 
 export async function loadPrefs(id?: string): Promise<MetadataPrefs> {
   if (process.env.NODE_ENV === 'test' && !id) {
@@ -27,53 +26,56 @@ export async function loadPrefs(id?: string): Promise<MetadataPrefs> {
     return prefs;
   }
 
-  const fullpath = fs.join(fs.getBudgetDir(id), 'metadata.json');
+  const fullpath = fs.join(fs.getBudgetDir(id ?? ''), 'metadata.json');
 
+  let loadedPrefs: MetadataPrefs;
   try {
-    prefs = JSON.parse(await fs.readFile(fullpath));
+    loadedPrefs = JSON.parse(await fs.readFile(fullpath));
   } catch {
     // If the user messed something up, be flexible and allow them to
     // still load the budget database. Default the budget name to the
     // id.
-    prefs = { id, budgetName: id };
+    loadedPrefs = { id, budgetName: id };
   }
 
   // No matter what is in `id` field, force it to be the current id.
   // This makes it resilient to users moving around folders, etc
-  prefs.id = id;
-  return prefs;
+  loadedPrefs.id = id;
+  prefs = loadedPrefs;
+  return loadedPrefs;
 }
 
 export async function savePrefs(
   prefsToSet: MetadataPrefs,
   { avoidSync = false } = {},
 ): Promise<void> {
+  if (!prefs) {
+    throw new Error('savePrefs called before prefs were loaded');
+  }
   Object.assign(prefs, prefsToSet);
 
-  if (!avoidSync) {
+  if (!avoidSync && prefsToSet.budgetName !== undefined) {
     // Sync whitelisted prefs
-    const messages: Message[] = Object.keys(prefsToSet)
-      .map(key => {
-        if (key === 'budgetName') {
-          return {
-            dataset: 'prefs',
-            row: key,
-            column: 'value',
-            value: prefsToSet[key],
-            timestamp: Timestamp.send(),
-          };
-        }
-        return null;
-      })
-      .filter(x => x);
-
-    if (messages.length > 0) {
-      await sendMessages(messages);
+    const timestamp = Timestamp.send();
+    if (!timestamp) {
+      throw new Error('Cannot sync `budgetName`: the clock is not loaded');
     }
+
+    const messages: Message[] = [
+      {
+        dataset: 'prefs',
+        row: 'budgetName',
+        column: 'value',
+        value: prefsToSet.budgetName,
+        timestamp,
+      },
+    ];
+
+    await sendMessages(messages);
   }
 
   if (process.env.NODE_ENV !== 'test') {
-    const prefsPath = fs.join(fs.getBudgetDir(prefs.id), 'metadata.json');
+    const prefsPath = fs.join(fs.getBudgetDir(prefs.id ?? ''), 'metadata.json');
     await fs.writeFile(prefsPath, JSON.stringify(prefs));
   }
 }
@@ -82,10 +84,10 @@ export function unloadPrefs(): void {
   prefs = null;
 }
 
-export function getPrefs(): MetadataPrefs {
+export function getPrefs(): MetadataPrefs | null {
   return prefs;
 }
 
-export function getDefaultPrefs(id: string, budgetName: string) {
+export function getDefaultPrefs(id: string, budgetName: string): MetadataPrefs {
   return { id, budgetName };
 }

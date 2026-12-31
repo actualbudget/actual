@@ -104,7 +104,7 @@ async function keyTest({
   password: string;
 }) {
   if (cloudFileId == null) {
-    cloudFileId = prefs.getPrefs().cloudFileId;
+    cloudFileId = prefs.getPrefs()?.cloudFileId;
   }
 
   let res: Awaited<ReturnType<typeof fetchKeyInfo>>;

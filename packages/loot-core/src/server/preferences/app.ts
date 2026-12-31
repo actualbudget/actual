@@ -221,7 +221,7 @@ async function saveMetadataPrefs(prefsToSet: MetadataPrefs) {
     return 'ok';
   }
 
-  const { cloudFileId } = _getMetadataPrefs();
+  const { cloudFileId } = _getMetadataPrefs() ?? {};
 
   // Need to sync the budget name on the server as well
   if (prefsToSet.budgetName && cloudFileId) {
@@ -244,7 +244,7 @@ async function saveMetadataPrefs(prefsToSet: MetadataPrefs) {
 }
 
 async function loadMetadataPrefs(): Promise<MetadataPrefs> {
-  return _getMetadataPrefs();
+  return _getMetadataPrefs() ?? {};
 }
 
 async function saveServerPrefs({ prefs }: { prefs: Record<string, string> }) {
