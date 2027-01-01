@@ -2790,8 +2790,7 @@ describe('applyActions transfer linking', () => {
   });
 
   test('does not link to a candidate that is already linked to another transfer', async () => {
-    const { transferB, transferOff, payeeA, payeeB } =
-      await setupAccountsAndPayees();
+    const { transferA, transferB, payeeB } = await setupAccountsAndPayees();
 
     const txAId = await db.insertTransaction({
       account: 'acct-a',
@@ -2803,18 +2802,18 @@ describe('applyActions transfer linking', () => {
       account: 'acct-b',
       amount: -2500,
       date: '2026-01-15',
-      payee: transferOff,
+      payee: transferA,
     });
-    const existingOffId = await db.insertTransaction({
-      account: 'acct-off',
+    const existingAId = await db.insertTransaction({
+      account: 'acct-a',
       amount: 2500,
       date: '2026-01-15',
-      payee: payeeA,
+      payee: transferB,
       transfer_id: existingBId,
     });
     await db.updateTransaction({
       id: existingBId,
-      transfer_id: existingOffId,
+      transfer_id: existingAId,
     });
 
     const txA = await db.getTransaction(txAId);
@@ -2827,7 +2826,10 @@ describe('applyActions transfer linking', () => {
     expect(updatedA.transfer_id).toBeTruthy();
     expect(updatedA.transfer_id).not.toBe(existingBId);
     expect((await db.getTransaction(existingBId)).transfer_id).toBe(
-      existingOffId,
+      existingAId,
+    );
+    expect((await db.getTransaction(existingAId)).transfer_id).toBe(
+      existingBId,
     );
   });
 
