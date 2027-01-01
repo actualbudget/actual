@@ -1,15 +1,27 @@
-// @ts-strict-ignore
 import * as db from '#server/db';
+import type { AccountEntity, TransactionEntity } from '#types/models';
 
 import { runRules } from './transaction-rules';
 
-async function getPayee(acct) {
+type TransferTransaction = Pick<
+  TransactionEntity,
+  | 'account'
+  | 'amount'
+  | 'date'
+  | 'is_parent'
+  | 'notes'
+  | 'payee'
+  | 'schedule'
+  | 'transfer_id'
+> & { id?: TransactionEntity['id'] };
+
+async function getPayee(acct: AccountEntity['id']) {
   return db.first<db.DbPayee>('SELECT * FROM payees WHERE transfer_acct = ?', [
     acct,
   ]);
 }
 
-async function getTransferredAccount(transaction) {
+async function getTransferredAccount(transaction: TransferTransaction) {
   if (transaction.payee) {
     const result = await db.first<Pick<db.DbViewPayee, 'transfer_acct'>>(
       'SELECT transfer_acct FROM v_payees WHERE id = ?',
@@ -21,13 +33,23 @@ async function getTransferredAccount(transaction) {
   return null;
 }
 
-async function clearCategory(transaction, transferAcct) {
-  const { offbudget: fromOffBudget } = await db.first<
-    Pick<db.DbAccount, 'offbudget'>
-  >('SELECT offbudget FROM accounts WHERE id = ?', [transaction.account]);
-  const { offbudget: toOffBudget } = await db.first<
-    Pick<db.DbAccount, 'offbudget'>
-  >('SELECT offbudget FROM accounts WHERE id = ?', [transferAcct]);
+async function clearCategory(
+  transaction: TransferTransaction,
+  transferAcct: AccountEntity['id'],
+) {
+  const fromAccount = await db.first<Pick<db.DbAccount, 'offbudget'>>(
+    'SELECT offbudget FROM accounts WHERE id = ?',
+    [transaction.account],
+  );
+  const toAccount = await db.first<Pick<db.DbAccount, 'offbudget'>>(
+    'SELECT offbudget FROM accounts WHERE id = ?',
+    [transferAcct],
+  );
+  if (!fromAccount || !toAccount) {
+    throw new Error('Transfer account not found');
+  }
+  const { offbudget: fromOffBudget } = fromAccount;
+  const { offbudget: toOffBudget } = toAccount;
 
   // If the transfer is between two on budget or two off budget accounts,
   // we should clear the category, because the category is not relevant
@@ -44,7 +66,10 @@ async function clearCategory(transaction, transferAcct) {
   return false;
 }
 
-export async function addTransfer(transaction, transferredAccount) {
+export async function addTransfer(
+  transaction: TransferTransaction,
+  transferredAccount: AccountEntity['id'],
+) {
   if (transaction.is_parent) {
     // For split transactions, we should create transfers using child transactions.
     // This is to ensure that the amounts received by the transferred account
@@ -53,10 +78,14 @@ export async function addTransfer(transaction, transferredAccount) {
     return null;
   }
 
-  const { id: fromPayee } = await db.first<Pick<db.DbPayee, 'id'>>(
+  const fromPayeeRow = await db.first<Pick<db.DbPayee, 'id'>>(
     'SELECT id FROM payees WHERE transfer_acct = ?',
     [transaction.account],
   );
+  if (!fromPayeeRow) {
+    throw new Error('Transfer payee not found');
+  }
+  const { id: fromPayee } = fromPayeeRow;
 
   const transferTransaction = {
     account: transferredAccount,
@@ -92,8 +121,10 @@ export async function addTransfer(transaction, transferredAccount) {
   };
 }
 
-export async function removeTransfer(transaction) {
-  const transferTrans = await db.getTransaction(transaction.transfer_id);
+export async function removeTransfer(transaction: TransferTransaction) {
+  const transferTrans = transaction.transfer_id
+    ? await db.getTransaction(transaction.transfer_id)
+    : undefined;
 
   // Perform operations on the transfer transaction only
   // if it is found. For example: when users delete both
@@ -117,8 +148,14 @@ export async function removeTransfer(transaction) {
   return { id: transaction.id, transfer_id: null };
 }
 
-export async function updateTransfer(transaction, transferredAccount) {
+export async function updateTransfer(
+  transaction: TransferTransaction,
+  transferredAccount: AccountEntity['id'],
+) {
   const payee = await getPayee(transaction.account);
+  if (!payee) {
+    throw new Error('Transfer payee not found');
+  }
 
   await db.updateTransaction({
     id: transaction.transfer_id,
@@ -137,7 +174,7 @@ export async function updateTransfer(transaction, transferredAccount) {
   }
 }
 
-export async function onInsert(transaction) {
+export async function onInsert(transaction: TransferTransaction) {
   const transferredAccount = await getTransferredAccount(transaction);
 
   if (transferredAccount) {
@@ -145,13 +182,13 @@ export async function onInsert(transaction) {
   }
 }
 
-export async function onDelete(transaction) {
+export async function onDelete(transaction: TransferTransaction) {
   if (transaction.transfer_id) {
     await removeTransfer(transaction);
   }
 }
 
-export async function onUpdate(transaction) {
+export async function onUpdate(transaction: TransferTransaction) {
   const transferredAccount = await getTransferredAccount(transaction);
 
   if (transaction.is_parent) {
