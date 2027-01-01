@@ -1,5 +1,5 @@
-// @ts-strict-ignore
 import type { SchemaConfig } from '#server/aql/compiler';
+import type { QueryState } from '#shared/query';
 
 function f(type: string, opts?: Record<string, unknown>) {
   return { type, ...opts };
@@ -268,7 +268,7 @@ export const schemaConfig: SchemaConfig = {
   customizeQuery(queryState) {
     const { table: tableName } = queryState;
 
-    function orderBy(orders) {
+    function orderBy(orders: QueryState['orderExpressions']) {
       // If order was specified, always add id as the last sort to make
       // it deterministic
       if (orders.length > 0) {
