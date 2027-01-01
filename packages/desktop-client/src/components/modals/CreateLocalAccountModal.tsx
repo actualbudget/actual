@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Form } from 'react-aria-components';
@@ -77,10 +76,10 @@ export function CreateLocalAccountModal({
       ? groups
       : [...groups, { id: PENDING_GROUP_ID, name: newGroupName }];
 
-  const [nameError, setNameError] = useState(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [balanceError, setBalanceError] = useState(false);
 
-  const validateBalance = balance => !isNaN(parseFloat(balance));
+  const validateBalance = (balance: string) => !isNaN(parseFloat(balance));
 
   const validateAndSetName = (name: string) => {
     const nameError = validateAccountName(name, '', accounts);

@@ -25,6 +25,7 @@ function sgml2Xml(sgml) {
     .replace(/\s+</g, '<') // remove whitespace before a close tag
     .replace(/>\s+/g, '>') // remove whitespace after a close tag
     .replace(/\.(?=[^<>]*>)/g, '') // Remove dots in tag names
+    .replace(/<(\w+)>(?=<)(?!(?:(?!<\1>)[^])*<\/\1>)/g, '<$1></$1>') // Close empty elements, like a "<MEMO>" without a memo
     .replace(/<(\w+?)>([^<]+)/g, '<$1>$2</<added>$1>') // Add a new end-tags for the ofx elements
     .replace(/<\/<added>(\w+?)>(<\/\1>)?/g, '</$1>'); // Remove duplicate end-tags
 }

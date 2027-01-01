@@ -3,7 +3,6 @@ import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { runMutator } from '#server/mutators';
 import { batchUpdateTransactions } from '#server/transactions';
-// @ts-strict-ignore
 import { q } from '#shared/query';
 import type { TransactionEntity } from '#types/models';
 
@@ -76,7 +75,7 @@ async function fixSplitTransactions(): Promise<{
     await batchUpdateTransactions({ updated });
   });
 
-  const splitTransactions = (
+  const splitTransactions: TransactionEntity[] = (
     await aqlQuery(
       q('transactions')
         .options({ splits: 'grouped' })
@@ -88,7 +87,10 @@ async function fixSplitTransactions(): Promise<{
   ).data;
 
   const mismatchedSplits = splitTransactions.filter(t => {
-    const subValue = t.subtransactions.reduce((acc, st) => acc + st.amount, 0);
+    const subValue = (t.subtransactions ?? []).reduce(
+      (acc, st) => acc + st.amount,
+      0,
+    );
 
     return subValue !== t.amount;
   });

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -21,13 +20,13 @@ import { ConfirmPasswordForm } from './ConfirmPasswordForm';
 export function Bootstrap() {
   const { t } = useTranslation();
   const dispatch = useDispatch();
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const refreshLoginMethods = useRefreshLoginMethods();
 
   const { checked } = useBootstrapped();
   const navigate = useNavigate();
 
-  function getErrorMessage(error) {
+  function getErrorMessage(error: string) {
     switch (error) {
       case 'invalid-password':
         return t('Password cannot be empty');
@@ -46,7 +45,7 @@ export function Bootstrap() {
     }
   }
 
-  async function onSetPassword(password) {
+  async function onSetPassword(password: string) {
     setError(null);
     const { error } = await send('subscribe-bootstrap', { password });
 

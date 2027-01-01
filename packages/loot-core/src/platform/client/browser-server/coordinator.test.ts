@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
@@ -280,8 +279,8 @@ describe('SharedWorker coordinator', () => {
         expect.objectContaining({ type: '__role-change', role: 'FOLLOWER' }),
       );
       const group = coordinator.getState().budgetGroups.get('my-budget');
-      expect(group.leaderPort).toBe(leader);
-      expect(group.followers.size).toBe(0);
+      expect(group?.leaderPort).toBe(leader);
+      expect(group?.followers.size).toBe(0);
 
       // The reply finds its way back
       sendMsg(leader, {
@@ -320,7 +319,7 @@ describe('SharedWorker coordinator', () => {
       );
 
       const group = coordinator.getState().budgetGroups.get('budget-1');
-      expect(group.followers.has(follower)).toBe(true);
+      expect(group?.followers.has(follower)).toBe(true);
     });
 
     it('new tab on unloaded budget becomes leader for that budget', () => {
@@ -347,7 +346,7 @@ describe('SharedWorker coordinator', () => {
 
       const state = coordinator.getState();
       expect(state.budgetGroups.has('budget-2')).toBe(true);
-      expect(state.budgetGroups.get('budget-2').leaderPort).toBe(tab2);
+      expect(state.budgetGroups.get('budget-2')?.leaderPort).toBe(tab2);
     });
 
     it('leader switching budgets pushes followers off old budget', () => {
@@ -399,7 +398,7 @@ describe('SharedWorker coordinator', () => {
       );
 
       const group = coordinator.getState().budgetGroups.get('budget-1');
-      expect(group.followers.has(follower)).toBe(false);
+      expect(group?.followers.has(follower)).toBe(false);
       expect(coordinator.getState().unassignedPorts.has(follower)).toBe(true);
     });
 
@@ -436,7 +435,7 @@ describe('SharedWorker coordinator', () => {
       );
 
       const group = coordinator.getState().budgetGroups.get('budget-1');
-      expect(group.leaderPort).toBe(follower);
+      expect(group?.leaderPort).toBe(follower);
     });
 
     it('leader with no followers forwards close to Worker', () => {
@@ -496,7 +495,7 @@ describe('SharedWorker coordinator', () => {
       );
 
       const updatedGroup = coordinator.getState().budgetGroups.get('budget-1');
-      expect(updatedGroup.leaderPort).toBe(follower);
+      expect(updatedGroup?.leaderPort).toBe(follower);
     });
 
     it('last tab leaving removes budget group', () => {
@@ -519,11 +518,11 @@ describe('SharedWorker coordinator', () => {
       });
 
       const group = coordinator.getState().budgetGroups.get('budget-1');
-      expect(group.followers.has(follower)).toBe(true);
+      expect(group?.followers.has(follower)).toBe(true);
 
       sendMsg(follower, { type: 'tab-closing' });
 
-      expect(group.followers.has(follower)).toBe(false);
+      expect(group?.followers.has(follower)).toBe(false);
     });
   });
 
@@ -580,7 +579,7 @@ describe('SharedWorker coordinator', () => {
       expect(coordinator.getState().portToBudget.get(leader)).toBe('__lobby');
       expect(coordinator.getState().unassignedPorts.has(leader)).toBe(false);
       expect(
-        coordinator.getState().budgetGroups.get('__lobby').leaderPort,
+        coordinator.getState().budgetGroups.get('__lobby')?.leaderPort,
       ).toBe(leader);
       expect(leader.postMessage).not.toHaveBeenCalledWith(
         expect.objectContaining({
@@ -622,7 +621,7 @@ describe('SharedWorker coordinator', () => {
       expect(coordinator.getState().connectedPorts.includes(leader)).toBe(true);
       expect(coordinator.getState().portToBudget.get(leader)).toBe('budget-1');
       expect(
-        coordinator.getState().budgetGroups.get('budget-1').leaderPort,
+        coordinator.getState().budgetGroups.get('budget-1')?.leaderPort,
       ).toBe(leader);
       expect(leader.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -664,7 +663,7 @@ describe('SharedWorker coordinator', () => {
         coordinator
           .getState()
           .budgetGroups.get('budget-1')
-          .followers.has(follower),
+          ?.followers.has(follower),
       ).toBe(true);
       expect(follower.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -831,7 +830,7 @@ describe('SharedWorker coordinator', () => {
       );
 
       const group = coordinator.getState().budgetGroups.get('budget-1');
-      expect(group.followers.size).toBe(0);
+      expect(group?.followers.size).toBe(0);
     });
 
     it('create-demo-budget evicts existing _demo-budget group', () => {
@@ -910,7 +909,7 @@ describe('SharedWorker coordinator', () => {
       });
 
       const state = coordinator.getState();
-      expect(state.budgetGroups.has(tempId)).toBe(false);
+      expect(state.budgetGroups.has(tempId ?? '')).toBe(false);
       expect(state.budgetGroups.has('new-budget-123')).toBe(true);
       expect(state.portToBudget.get(creator)).toBe('new-budget-123');
     });
@@ -987,7 +986,7 @@ describe('SharedWorker coordinator', () => {
         expect.objectContaining({ type: '__role-change', role: 'UNASSIGNED' }),
       );
       const state = coordinator.getState();
-      expect(state.budgetGroups.get('_demo-budget').leaderPort).toBe(leader);
+      expect(state.budgetGroups.get('_demo-budget')?.leaderPort).toBe(leader);
       expect(state.portToBudget.get(leader)).toBe('_demo-budget');
     });
 
@@ -1008,7 +1007,7 @@ describe('SharedWorker coordinator', () => {
         expect.objectContaining({ role: 'UNASSIGNED' }),
       );
       const state = coordinator.getState();
-      expect(state.budgetGroups.get('budget-1').leaderPort).toBe(leader);
+      expect(state.budgetGroups.get('budget-1')?.leaderPort).toBe(leader);
       expect(state.portToBudget.get(leader)).toBe('budget-1');
       expect(state.unassignedPorts.has(leader)).toBe(false);
     });
@@ -1221,9 +1220,9 @@ describe('SharedWorker coordinator', () => {
       });
 
       const group = coordinator.getState().budgetGroups.get('budget-1');
-      expect(group.requestToPort.get('restore-1')).toBe(leader);
-      expect(group.requestNames.get('restore-1')).toBe('load-budget');
-      expect(group.requestBudgetIds.get('restore-1')).toBe('budget-1');
+      expect(group?.requestToPort.get('restore-1')).toBe(leader);
+      expect(group?.requestNames.get('restore-1')).toBe('load-budget');
+      expect(group?.requestBudgetIds.get('restore-1')).toBe('budget-1');
     });
 
     it('waits to broadcast connect until a promoted leader finishes restoring', () => {
@@ -1255,7 +1254,7 @@ describe('SharedWorker coordinator', () => {
       });
 
       expect(
-        coordinator.getState().budgetGroups.get('budget-1').backendConnected,
+        coordinator.getState().budgetGroups.get('budget-1')?.backendConnected,
       ).toBe(false);
       expect(reloaded.postMessage).not.toHaveBeenCalledWith(
         expect.objectContaining({ type: 'connect' }),
@@ -1267,7 +1266,7 @@ describe('SharedWorker coordinator', () => {
       });
 
       expect(
-        coordinator.getState().budgetGroups.get('budget-1').backendConnected,
+        coordinator.getState().budgetGroups.get('budget-1')?.backendConnected,
       ).toBe(true);
       expect(reloaded.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'connect' }),
@@ -1311,7 +1310,7 @@ describe('SharedWorker coordinator', () => {
       });
 
       expect(
-        coordinator.getState().budgetGroups.get('budget-1').backendConnected,
+        coordinator.getState().budgetGroups.get('budget-1')?.backendConnected,
       ).toBe(true);
       expect(reloaded.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({ type: 'connect' }),
@@ -1328,8 +1327,8 @@ describe('SharedWorker coordinator', () => {
 
       const state = coordinator.getState();
       expect(state.budgetGroups.size).toBe(2);
-      expect(state.budgetGroups.get('budget-1').leaderPort).toBe(leader1);
-      expect(state.budgetGroups.get('budget-2').leaderPort).toBe(leader2);
+      expect(state.budgetGroups.get('budget-1')?.leaderPort).toBe(leader1);
+      expect(state.budgetGroups.get('budget-2')?.leaderPort).toBe(leader2);
     });
 
     it('requests from one group do not leak into another', () => {
@@ -1651,7 +1650,7 @@ describe('SharedWorker coordinator', () => {
       sendMsg(leader, { type: 'tab-closing' });
 
       expect(
-        coordinator.getState().budgetGroups.get('__lobby').leaderPort,
+        coordinator.getState().budgetGroups.get('__lobby')?.leaderPort,
       ).toBe(waiting);
       expect(waiting.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1678,7 +1677,7 @@ describe('SharedWorker coordinator', () => {
       sendMsg(idle, { id: 'budgets-1', name: 'get-budgets' });
 
       expect(
-        coordinator.getState().budgetGroups.get('__lobby').leaderPort,
+        coordinator.getState().budgetGroups.get('__lobby')?.leaderPort,
       ).toBe(idle);
       expect(idle.postMessage).toHaveBeenCalledWith(
         expect.objectContaining({

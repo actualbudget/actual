@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { memo, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -74,7 +73,7 @@ type PayeeTableRowProps = {
   selected: boolean;
   hovered: boolean;
   editing: boolean;
-  focusedField: string;
+  focusedField: string | null;
   onHover?: (id: PayeeEntity['id']) => void;
   onEdit: (id: PayeeEntity['id'], field: string) => void;
   onUpdate: <T extends EditablePayeeFields>(
@@ -232,12 +231,13 @@ export const PayeeTableRow = memo(
         </CustomCell>
         <InputCell
           value={(payee.transfer_acct ? t('Transfer: ') : '') + payee.name}
-          valueStyle={
-            (!selected &&
-              payee.transfer_acct && { color: theme.pageTextSubdued }) ||
-            (!selected && !payee.transfer_acct && { color: theme.tableText }) ||
-            (selected && { color: theme.tableTextSelected })
-          }
+          valueStyle={{
+            color: selected
+              ? theme.tableTextSelected
+              : payee.transfer_acct
+                ? theme.pageTextSubdued
+                : theme.tableText,
+          }}
           exposed={focusedField === 'name'}
           width="flex"
           onUpdate={value =>

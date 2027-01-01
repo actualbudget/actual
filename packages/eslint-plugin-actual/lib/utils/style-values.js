@@ -72,7 +72,7 @@ function getPropertyValue(node) {
   if (node.type !== 'JSXAttribute') {
     return node.value;
   }
-  if (node.value == null) {
+  if (node.value === null) {
     return null;
   }
   return node.value.type === 'JSXExpressionContainer'
@@ -90,13 +90,13 @@ function getStaticString(node) {
   if (node.type === 'BinaryExpression' && node.operator === '+') {
     const left = getStaticString(node.left);
     const right = getStaticString(node.right);
-    return left != null && right != null ? left + right : null;
+    return left !== null && right !== null ? left + right : null;
   }
   return null;
 }
 
 function collectValueLeaves(node, leaves = []) {
-  if (node == null) {
+  if (node === null) {
     return leaves;
   }
   switch (node.type) {
@@ -109,7 +109,7 @@ function collectValueLeaves(node, leaves = []) {
       collectValueLeaves(node.right, leaves);
       break;
     case 'BinaryExpression':
-      if (node.operator === '+' && getStaticString(node) == null) {
+      if (node.operator === '+' && getStaticString(node) === null) {
         collectValueLeaves(node.left, leaves);
         collectValueLeaves(node.right, leaves);
       } else {
