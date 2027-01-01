@@ -4,7 +4,7 @@ import {
   getShortYearFormat,
   getShortYearRegex,
 } from '@actual-app/core/shared/months';
-import { isValid, parse } from 'date-fns';
+import { format, isValid, parse } from 'date-fns';
 
 const SEPARATORS = /[-/.]/g;
 const YEAR_FIRST = /^\d{4}-\d{1,2}-\d{1,2}$/;
@@ -40,7 +40,15 @@ export function parseDateInput(text: string, dateFormat: string): Date | null {
   return null;
 }
 
-function parseOrNull(text: string, format: string): Date | null {
-  const date = parse(text, format, new Date());
-  return isValid(date) ? date : null;
+function parseOrNull(text: string, textFormat: string): Date | null {
+  const date = parse(text, textFormat, new Date());
+  // A day the local timezone skipped is valid but moves to the next one
+  return isValid(date) &&
+    stripPadding(format(date, textFormat)) === stripPadding(text)
+    ? date
+    : null;
+}
+
+function stripPadding(text: string) {
+  return text.replace(/\b0/g, '');
 }

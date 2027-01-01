@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -63,6 +64,11 @@ describe('DateSelect', () => {
     store = createTestAppStore();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
   it.each([
     ['MM/dd/yyyy', '12/05/2026'],
     ['MM/dd/yyyy', '12/5/26'],
@@ -121,6 +127,26 @@ describe('DateSelect', () => {
     expect(onUpdate).toHaveBeenLastCalledWith(PREVIOUS_DATE);
     expect(getWarnings()).toEqual([expect.stringContaining(text)]);
   });
+
+  it.each([
+    ['MM/dd/yyyy', '2011-12-30'],
+    ['MM/dd/yyyy', '12/30/2011'],
+    ['dd.MM.yyyy', '30.12.11'],
+    ['MM/dd/yyyy', '12/30'],
+  ])(
+    'with format %s, rejects %s in a timezone that skipped it',
+    async (dateFormat, text) => {
+      vi.stubEnv('TZ', 'Pacific/Apia');
+      vi.setSystemTime(new Date(2011, 11, 1));
+      const { input, onSelect } = renderDateSelect({ dateFormat });
+
+      await typeDate(input, text);
+      act(() => input.blur());
+
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(getWarnings()).toEqual([expect.stringContaining(text)]);
+    },
+  );
 
   it('warns once when an invalid date is submitted with Enter', async () => {
     const { input, onSelect } = renderDateSelect({ value: '' });
