@@ -46,11 +46,13 @@ export async function batchUpdateTransactions({
   learnCategories = false,
   detectOrphanPayees = true,
   runTransfers = true,
+  linkExistingTransfers = false,
 }: Omit<Partial<Diff<TransactionEntity>>, 'updated'> & {
   updated?: TransactionUpdate[];
   learnCategories?: boolean;
   detectOrphanPayees?: boolean;
   runTransfers?: boolean;
+  linkExistingTransfers?: boolean;
 }) {
   // Track the ids of each type of transaction change (see below for why)
   let addedIds = [];
@@ -166,9 +168,30 @@ export async function batchUpdateTransactions({
       await Promise.all(allAdded.map(t => transfer.onInsert(t)));
 
       // Return any updates from here
-      transfersUpdated = (
-        await Promise.all(allUpdated.map(t => transfer.onUpdate(t)))
-      ).filter(Boolean);
+      if (linkExistingTransfers) {
+        const claimedTransferIds = new Set<string>();
+        transfersUpdated = [];
+        for (const t of allUpdated) {
+          if (claimedTransferIds.has(t.id)) {
+            continue;
+          }
+          const result = await transfer.onUpdate(t, {
+            linkExisting: !t.tombstone,
+            excludeIds: claimedTransferIds,
+          });
+          if (result) {
+            transfersUpdated.push(result);
+            if ('transfer_id' in result && result.transfer_id) {
+              claimedTransferIds.add(t.id);
+              claimedTransferIds.add(result.transfer_id);
+            }
+          }
+        }
+      } else {
+        transfersUpdated = (
+          await Promise.all(allUpdated.map(t => transfer.onUpdate(t)))
+        ).filter(Boolean);
+      }
 
       await Promise.all(allDeleted.map(t => transfer.onDelete(t)));
     });
