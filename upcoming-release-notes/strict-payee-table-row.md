@@ -3,4 +3,4 @@ category: Maintenance
 authors: [Marethyu1]
 ---
 
-Enable strict Typescript checking for PayeeTableRow 
+Enable strict Typescript checking for PayeeTableRow
