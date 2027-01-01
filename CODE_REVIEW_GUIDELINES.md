@@ -29,7 +29,7 @@ They mostly explain workarounds, which keeps the workaround in place. Instead, a
 - Simpler code, clearer names, or a well-named function
 - The reasoning to go in the PR description
 
-JSDoc on exported APIs, lint and TypeScript directives, and a one-line link to an upstream bug are fine. Leave existing comments alone unless the change makes them wrong.
+JSDoc on exported APIs and a one-line link to an upstream bug are fine. So are lint and TypeScript directives, when the suppression rules below allow them. Leave existing comments alone unless the change makes them wrong.
 
 ## New Dependencies
 
