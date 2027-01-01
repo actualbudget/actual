@@ -13,14 +13,7 @@ const DEFAULT_THEME_COLOR = '#5c3dbb';
  * scheme change so the status bar follows the app theme.
  */
 export function useMetaThemeColor(color?: string) {
-  const [activeTheme] = useTheme();
-  const [darkThemePreference] = usePreferredDarkTheme();
-  const [installedCustomLightTheme] = useGlobalPref(
-    'installedCustomLightTheme',
-  );
-  const [installedCustomDarkTheme] = useGlobalPref('installedCustomDarkTheme');
-  const [customCssOverride] = useGlobalPref('customCssOverride');
-  const systemColorScheme = useSystemColorScheme();
+  const themeKey = useThemeKey();
 
   useEffect(() => {
     if (!color) return;
@@ -31,8 +24,21 @@ export function useMetaThemeColor(color?: string) {
     ensureThemeColorMetaTag();
     setThemeColorMetaContent(resolved);
     document.body.style.backgroundColor = resolved;
-  }, [
-    color,
+  }, [color, themeKey]);
+}
+
+/** Changes whenever the colors of the app may have changed. */
+export function useThemeKey() {
+  const [activeTheme] = useTheme();
+  const [darkThemePreference] = usePreferredDarkTheme();
+  const [installedCustomLightTheme] = useGlobalPref(
+    'installedCustomLightTheme',
+  );
+  const [installedCustomDarkTheme] = useGlobalPref('installedCustomDarkTheme');
+  const [customCssOverride] = useGlobalPref('customCssOverride');
+  const systemColorScheme = useSystemColorScheme();
+
+  return JSON.stringify([
     activeTheme,
     darkThemePreference,
     installedCustomLightTheme,

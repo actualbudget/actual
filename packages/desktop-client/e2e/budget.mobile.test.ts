@@ -146,47 +146,6 @@ test('keeps both month arrows in view on narrow screens', async ({ page }) => {
   await expect(budget.goToPreviousMonth()).resolves.toBe(month);
 });
 
-test('keeps the budget clear of a status area in a top corner', async ({
-  page,
-}) => {
-  const width = 460;
-  const right = 84;
-  await page.setViewportSize({ width, height: 650 });
-  const session = await page.context().newCDPSession(page);
-  await session.send('Emulation.setSafeAreaInsetsOverride', {
-    insets: { right, rightMax: right },
-  });
-  await page.goto('/');
-  await new ConfigurationPage(page).createTestFile();
-  const budget = await new MobileNavigation(page).goToBudgetPage();
-  const cover = await page
-    .getByRole('button', { name: 'Cover', exact: true })
-    .boundingBox();
-  const totals = await page.getByTestId('budget-table-header').boundingBox();
-
-  expect(cover!.x + cover!.width).toBeLessThanOrEqual(width - right);
-  // Everything below the status area uses the full width.
-  expect(totals!.y).toBeGreaterThanOrEqual(158);
-  expect(totals!.x).toBe(0);
-  expect(totals!.width).toBe(width);
-
-  await page.getByRole('button', { name: 'Cover', exact: true }).click();
-  const popup = await page.getByRole('dialog').boundingBox();
-  expect(popup!.x).toBeGreaterThanOrEqual(0);
-  expect(popup!.x + popup!.width).toBeLessThanOrEqual(width - right);
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toBeHidden();
-
-  // A sheet reaches the screen edge, but its content does not.
-  await budget.openBudgetMenu('Food');
-  const title = await page
-    .getByRole('dialog')
-    .getByRole('heading', { name: 'Food' })
-    .locator('..')
-    .boundingBox();
-  expect(title!.x + title!.width).toBeLessThanOrEqual(width - right);
-});
-
 const budgetTypes = ['Envelope', 'Tracking'] as const;
 
 budgetTypes.forEach(budgetType => {

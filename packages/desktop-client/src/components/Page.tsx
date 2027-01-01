@@ -8,10 +8,9 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
-import { statusAreaStripStyle } from '#util/safeArea';
+import { PAGE_SIDE_INSET, statusAreaStripStyle } from '#util/safeArea';
 
-const HEADER_HEIGHT = 50;
-const SIDE_INSET = 'max(env(safe-area-inset-left), env(safe-area-inset-right))';
+export const HEADER_HEIGHT = 50;
 
 type PageHeaderProps = {
   title: ReactNode;
@@ -72,8 +71,8 @@ export function MobilePageHeader({
         // Some devices keep their status area in a top corner instead (e.g.
         // the iPhone Duo), which would otherwise cover the header buttons.
         // Both sides get the larger inset so the title stays centred.
-        paddingLeft: SIDE_INSET,
-        paddingRight: SIDE_INSET,
+        paddingLeft: PAGE_SIDE_INSET,
+        paddingRight: PAGE_SIDE_INSET,
         backgroundColor: theme.mobileHeaderBackground,
         '& *': {
           color: theme.mobileHeaderText,

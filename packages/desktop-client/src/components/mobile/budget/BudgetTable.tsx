@@ -30,6 +30,7 @@ import { useSheetValue } from '#hooks/useSheetValue';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import type { Binding } from '#spreadsheet';
 import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
+import { PAGE_VW } from '#util/safeArea';
 
 import { ExpenseGroupList } from './ExpenseGroupList';
 import { IncomeGroup } from './IncomeGroup';
@@ -41,6 +42,10 @@ export const PILL_STYLE: CSSProperties = {
   color: theme.pillText,
   backgroundColor: theme.pillBackgroundLight,
 };
+
+function pageVw(value: number) {
+  return `calc(${value} * ${PAGE_VW})`;
+}
 
 export function getColumnWidth({
   show3Columns = false,
@@ -54,9 +59,9 @@ export function getColumnWidth({
   // If show3Columns = 35vw | 20vw | 20vw | 20vw,
   // Else = 45vw | 25vw | 25vw,
   if (!isSidebar) {
-    return show3Columns ? `${20 + offset}vw` : `${25 + offset}vw`;
+    return show3Columns ? pageVw(20 + offset) : pageVw(25 + offset);
   }
-  return show3Columns ? `${35 + offset}vw` : `${45 + offset}vw`;
+  return show3Columns ? pageVw(35 + offset) : pageVw(45 + offset);
 }
 
 type ToBudgetProps = {

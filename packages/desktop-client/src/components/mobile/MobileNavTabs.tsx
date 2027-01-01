@@ -35,8 +35,20 @@ const NOTIFICATION_GAP = 15;
 
 export const MOBILE_NAV_HEIGHT = ROW_HEIGHT + PILL_HEIGHT;
 
-export function MobileNavTabs() {
+export function useNavTabs() {
   const { t } = useTranslation();
+
+  return [
+    { name: t('Budget'), path: '/budget', Icon: SvgWallet },
+    { name: t('Transaction'), path: '/transactions/new', Icon: SvgAdd },
+    { name: t('Accounts'), path: '/accounts', Icon: SvgPiggyBank },
+    { name: t('Reports'), path: '/reports', Icon: SvgReports },
+    { name: t('Schedules'), path: '/schedules', Icon: SvgCalendar3 },
+    { name: t('Settings'), path: '/settings', Icon: SvgCog },
+  ];
+}
+
+export function MobileNavTabs() {
   const { isNarrowWidth } = useResponsive();
   const isTestEnv = useIsTestEnv();
   const dispatch = useDispatch();
@@ -122,45 +134,13 @@ export function MobileNavTabs() {
     };
   }, [dispatch, isNarrowWidth, navbarState]);
 
-  const navTabs = [
-    {
-      name: t('Budget'),
-      path: '/budget',
-      style: navTabStyle,
-      Icon: SvgWallet,
-    },
-    {
-      name: t('Transaction'),
-      path: '/transactions/new',
-      style: navTabStyle,
-      Icon: SvgAdd,
-    },
-    {
-      name: t('Accounts'),
-      path: '/accounts',
-      style: navTabStyle,
-      Icon: SvgPiggyBank,
-    },
-    {
-      name: t('Reports'),
-      path: '/reports',
-      style: navTabStyle,
-      Icon: SvgReports,
-    },
-    {
-      name: t('Schedules'),
-      path: '/schedules',
-      style: navTabStyle,
-      Icon: SvgCalendar3,
-    },
-    {
-      name: t('Settings'),
-      path: '/settings',
-      style: navTabStyle,
-      Icon: SvgCog,
-    },
-  ].map(tab => (
-    <NavTab key={tab.path} onClick={() => openDefault()} {...tab} />
+  const navTabs = useNavTabs().map(tab => (
+    <NavTab
+      key={tab.path}
+      onClick={() => openDefault()}
+      style={navTabStyle}
+      {...tab}
+    />
   ));
 
   useScrollListener(
@@ -271,10 +251,16 @@ type NavTabProps = {
   path: string;
   Icon: ComponentType<NavTabIconProps>;
   style?: CSSProperties;
-  onClick: ComponentProps<typeof NavLink>['onClick'];
+  onClick?: ComponentProps<typeof NavLink>['onClick'];
 };
 
-function NavTab({ Icon: TabIcon, name, path, style, onClick }: NavTabProps) {
+export function NavTab({
+  Icon: TabIcon,
+  name,
+  path,
+  style,
+  onClick,
+}: NavTabProps) {
   return (
     <NavLink
       to={path}
