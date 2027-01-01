@@ -1,6 +1,5 @@
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
-// @ts-strict-ignore
 import * as monthUtils from '#shared/months';
 
 import { setBudget, setCategoryCarryover } from './actions';

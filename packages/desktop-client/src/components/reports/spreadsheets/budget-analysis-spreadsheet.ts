@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type {
