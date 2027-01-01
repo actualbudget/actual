@@ -138,8 +138,12 @@ export class MobileAccountPage {
     const amountInput = reconcileModal.getByTestId('amount-input');
     await amountInput.waitFor();
     if (amount != null) {
+      // Tapping first keeps the caret move on focus from undoing fill's selection
+      await amountInput.click();
       await amountInput.fill(amount);
     }
+    // The keypad opens by itself and covers the button until the amount is applied
+    await amountInput.press('Enter');
     await reconcileModal.getByRole('button', { name: 'Reconcile' }).click();
     await this.reconcilingBanner.waitFor();
   }
