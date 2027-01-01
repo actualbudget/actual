@@ -127,8 +127,8 @@ export function BudgetTable(props: BudgetTableProps) {
     }
   }, [isFilterLoading]);
 
-  const onEditMonth = (id: string, month: string) => {
-    setEditing(id ? { id, cell: month } : null);
+  const onEditMonth = (id: string | null, month?: string) => {
+    setEditing(id && month ? { id, cell: month } : null);
   };
 
   const onEditName = (id: string) => {

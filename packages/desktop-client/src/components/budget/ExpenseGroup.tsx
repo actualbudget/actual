@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { ComponentProps } from 'react';
 
@@ -88,7 +87,7 @@ export function ExpenseGroup({
     onDrop: onReorderCategory,
     onLongHover: () => {
       if (collapsed) {
-        onToggleCollapse(group.id);
+        onToggleCollapse?.(group.id);
       }
     },
   });
@@ -134,12 +133,12 @@ export function ExpenseGroup({
         <SidebarGroup
           innerRef={handleDragRef}
           group={group}
-          editing={
+          editing={Boolean(
             editingCell &&
             editingCell.cell === 'name' &&
-            editingCell.id === group.id
-          }
-          dragPreview={dragging && dragState.preview}
+            editingCell.id === group.id,
+          )}
+          dragPreview={Boolean(dragging && dragState?.preview)}
           collapsed={collapsed}
           onToggleCollapse={onToggleCollapse}
           onEdit={onEditName}

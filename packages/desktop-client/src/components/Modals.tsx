@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { Fragment, useEffect, useEffectEvent } from 'react';
 import { useLocation } from 'react-router';
 
