@@ -103,6 +103,10 @@ export function EditFieldModal({
       width = tokens.breakpoint_small;
       height = 'auto'; // fit the calendar; 275 clips six-row months
       apply = date => {
+        if (!date) {
+          alert(t('Invalid date value'));
+          return false;
+        }
         onSelect(dayFromDate(parseDate(date, 'yyyy-MM-dd', new Date())));
         return true;
       };
@@ -114,6 +118,7 @@ export function EditFieldModal({
           autoFocus
           onSelect={apply}
           onUpdate={setValue}
+          onInvalidInput={() => setValue('')}
           clearOnBlur={false}
         />
       );
