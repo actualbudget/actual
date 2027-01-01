@@ -193,6 +193,27 @@ describe('buildDateRangePresets', () => {
       expect(keys).toContain('all-future');
     });
 
+    it('adds full months after the current month', () => {
+      const presets = buildDateRangePresets({
+        t: mockT,
+        onSelectRange: mockOnSelectRange,
+        earliestTransaction: EARLIEST_TRANSACTION,
+        latestTransaction: LATEST_TRANSACTION,
+        show1Month: true,
+        showFutureRange: true,
+      });
+      const ranges = Object.fromEntries(
+        presets.map(preset => [preset.key, preset.getRange()]),
+      );
+
+      expect(ranges).toMatchObject({
+        'next-month': ['2017-01', '2017-02'],
+        'next-3-months': ['2017-01', '2017-04'],
+        'next-6-months': ['2017-01', '2017-07'],
+        'next-year': ['2017-01', '2018-01'],
+      });
+    });
+
     it('does not include past presets when showFutureRange is true', () => {
       const presets = buildDateRangePresets({
         t: mockT,
