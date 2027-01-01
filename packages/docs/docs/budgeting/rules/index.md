@@ -122,6 +122,8 @@ Some transactions are treated differently:
 - A split transaction counts as one transaction, however many of its child transactions you select.
 - If you select a whole split transaction together with other transactions, the rule doesn't recreate its splits, and the category is left empty because each child transaction has its own category. If you select only some child transactions, each one counts on its own.
 
+When the category is left empty, choose one before you save the rule, or remove that action. A rule saved with an empty category removes the category from every transaction it matches.
+
 :::caution
 A rule created from several transactions doesn't always win over the rules Actual creates when you categorize transactions (see [Automatic Rules](#automatic-rules)):
 
