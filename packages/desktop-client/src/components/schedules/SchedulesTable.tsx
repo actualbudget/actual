@@ -1,5 +1,5 @@
 // @ts-strict-ignore
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -11,7 +11,6 @@ import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { format as monthUtilFormat } from '@actual-app/core/shared/months';
-import { getNormalisedString } from '@actual-app/core/shared/normalisation';
 import { getScheduledAmount } from '@actual-app/core/shared/schedules';
 import type { ScheduleStatuses } from '@actual-app/core/shared/schedules';
 import type { ScheduleEntity } from '@actual-app/core/types/models';
@@ -37,6 +36,7 @@ import {
 import type { ScheduleSortColumn } from './scheduleSort';
 import { ScheduleSortHeader } from './ScheduleSortHeader';
 import { StatusBadge } from './StatusBadge';
+import { useFilteredSchedules } from './useFilteredSchedules';
 
 type SchedulesTableProps = {
   isLoading?: boolean;
@@ -315,7 +315,6 @@ export function SchedulesTable({
   tableStyle,
 }: SchedulesTableProps) {
   const { t } = useTranslation();
-  const format = useFormat();
 
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const [showCompleted, setShowCompleted] = useState(false);
@@ -347,42 +346,11 @@ export function SchedulesTable({
       </ScheduleSortHeader>
     );
 
-  const filteredSchedules = useMemo(() => {
-    if (!filter) {
-      return schedules;
-    }
-    const filterIncludes = (str: string) =>
-      str
-        ? getNormalisedString(str).includes(getNormalisedString(filter)) ||
-          getNormalisedString(filter).includes(getNormalisedString(str))
-        : false;
-
-    return schedules.filter(schedule => {
-      const payee = payees.find(p => schedule._payee === p.id);
-      const account = accounts.find(a => schedule._account === a.id);
-      const amount = getScheduledAmount(schedule._amount);
-      let amountStr = '';
-      if (schedule._amountOp === 'isbetween') {
-        amountStr = '±';
-      } else if (schedule._amountOp === 'isapprox') {
-        amountStr = '~';
-      }
-      amountStr +=
-        (amount > 0 ? '+' : '') + format(Math.abs(amount || 0), 'financial');
-      const dateStr = schedule.next_date
-        ? monthUtilFormat(schedule.next_date, dateFormat)
-        : null;
-
-      return (
-        filterIncludes(schedule.name) ||
-        filterIncludes(payee && payee.name) ||
-        filterIncludes(account && account.name) ||
-        filterIncludes(amountStr) ||
-        filterIncludes(statuses.get(schedule.id)) ||
-        filterIncludes(dateStr)
-      );
-    });
-  }, [payees, accounts, schedules, filter, statuses, format, dateFormat]);
+  const filteredSchedules = useFilteredSchedules({
+    schedules,
+    statuses,
+    filter,
+  });
 
   const payeesById = new Map(payees?.map(p => [p.id, p.name]));
   const accountsById = new Map(accounts.map(a => [a.id, a.name]));

@@ -3,7 +3,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
-import { SvgAdd } from '@actual-app/components/icons/v1';
+import { SvgAdd, SvgViewList } from '@actual-app/components/icons/v1';
 import {
   SvgCalendar,
   SvgSearchAlternate,
@@ -18,10 +18,12 @@ import { ManagePage } from '#components/common/ManagePage';
 import { PageMenuButton } from '#components/common/PageMenuButton';
 import { Search } from '#components/common/Search';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
+import { useLocalPref } from '#hooks/useLocalPref';
 import { useSchedules } from '#hooks/useSchedules';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
 
+import { SchedulesCalendar } from './SchedulesCalendar';
 import { SchedulesTable } from './SchedulesTable';
 import type { ScheduleItemAction } from './SchedulesTable';
 
@@ -30,6 +32,8 @@ export function Schedules() {
 
   const dispatch = useDispatch();
   const [filter, setFilter] = useState('');
+  const [view = 'table', setView] = useLocalPref('schedules.view');
+  const isCalendar = view === 'calendar';
 
   const onEdit = useCallback(
     (id: ScheduleEntity['id']) => {
@@ -96,14 +100,36 @@ export function Schedules() {
     <ErrorBoundary FallbackComponent={FeatureErrorFallback}>
       <ManagePage
         actions={
-          <Button variant="primary" onPress={onAdd}>
-            <SvgAdd
-              width={10}
-              height={10}
-              style={{ marginRight: spacing.xs }}
-            />
-            <Trans>Add new schedule</Trans>
-          </Button>
+          <>
+            <Button variant="primary" onPress={onAdd}>
+              <SvgAdd
+                width={10}
+                height={10}
+                style={{ marginRight: spacing.xs }}
+              />
+              <Trans>Add new schedule</Trans>
+            </Button>
+            <Button onPress={() => setView(isCalendar ? 'table' : 'calendar')}>
+              {isCalendar ? (
+                <SvgViewList
+                  width={12}
+                  height={12}
+                  style={{ marginRight: spacing.xs }}
+                />
+              ) : (
+                <SvgCalendar
+                  width={12}
+                  height={12}
+                  style={{ marginRight: spacing.xs }}
+                />
+              )}
+              {isCalendar ? (
+                <Trans>Table view</Trans>
+              ) : (
+                <Trans>Calendar view</Trans>
+              )}
+            </Button>
+          </>
         }
         search={
           <Search
@@ -137,16 +163,25 @@ export function Schedules() {
           />
         }
       >
-        <SchedulesTable
-          isLoading={isSchedulesLoading}
-          schedules={schedules}
-          filter={filter}
-          statuses={statuses}
-          allowCompleted
-          onSelect={onEdit}
-          onAction={onAction}
-          style={{ backgroundColor: theme.tableBackground }}
-        />
+        {isCalendar ? (
+          <SchedulesCalendar
+            schedules={schedules}
+            statuses={statuses}
+            filter={filter}
+            onSelect={onEdit}
+          />
+        ) : (
+          <SchedulesTable
+            isLoading={isSchedulesLoading}
+            schedules={schedules}
+            filter={filter}
+            statuses={statuses}
+            allowCompleted
+            onSelect={onEdit}
+            onAction={onAction}
+            style={{ backgroundColor: theme.tableBackground }}
+          />
+        )}
       </ManagePage>
     </ErrorBoundary>
   );
