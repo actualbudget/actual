@@ -519,6 +519,20 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           <Trans>Compare lines</Trans>
         </Button>
       )}
+      {activeSeries && (
+        <Button
+          size={isNarrowWidth ? 'extra-large' : undefined}
+          aria-expanded={isEditingSeries}
+          aria-controls="forecast-series-editor"
+          onPress={() => setIsEditingSeries(!isEditingSeries)}
+        >
+          {isEditingSeries ? (
+            <Trans>Hide line editor</Trans>
+          ) : (
+            <Trans>Edit lines</Trans>
+          )}
+        </Button>
+      )}
     </>
   );
   const headerChildren = widget ? (
@@ -617,28 +631,6 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           overflowY: 'auto',
         }}
       >
-        {activeSeries && (
-          <View
-            style={{
-              flexDirection: 'row',
-              paddingTop: 16,
-              flexShrink: 0,
-            }}
-          >
-            <Button
-              size={isNarrowWidth ? 'extra-large' : undefined}
-              aria-expanded={isEditingSeries}
-              aria-controls="forecast-series-editor"
-              onPress={() => setIsEditingSeries(!isEditingSeries)}
-            >
-              {isEditingSeries ? (
-                <Trans>Hide line editor</Trans>
-              ) : (
-                <Trans>Edit lines</Trans>
-              )}
-            </Button>
-          </View>
-        )}
         {activeSeries && isEditingSeries && (
           <ForecastSeriesEditor series={activeSeries} onChange={setSeries} />
         )}
