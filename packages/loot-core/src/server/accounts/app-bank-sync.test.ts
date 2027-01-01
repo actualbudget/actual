@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
@@ -392,7 +391,7 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE id = ?',
       [id],
     );
-    return acct.bank_sync_status;
+    return acct?.bank_sync_status;
   }
 
   it('replaces the old ok status with the failure when a link to a new external account fails to sync', async () => {
@@ -407,8 +406,8 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE id = ?',
       ['acct1'],
     );
-    expect(acct.account_id).toBe('ext-2');
-    expect(acct.bank_sync_status).toBe('failed');
+    expect(acct?.account_id).toBe('ext-2');
+    expect(acct?.bank_sync_status).toBe('failed');
   });
 
   it('keeps a failure status when retrying a failed link fails again', async () => {
@@ -444,7 +443,7 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE account_id = ?',
       ['ext-2'],
     );
-    expect(acct.bank_sync_status).toBe('failed');
+    expect(acct?.bank_sync_status).toBe('failed');
   });
 
   it('sets the status to ok when the link syncs', async () => {
@@ -461,8 +460,8 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE id = ?',
       ['acct1'],
     );
-    expect(acct.account_id).toBe('ext-2');
-    expect(acct.bank_sync_status).toBe('ok');
+    expect(acct?.account_id).toBe('ext-2');
+    expect(acct?.bank_sync_status).toBe('ok');
   });
 });
 
