@@ -10,7 +10,7 @@
   "ignoreBinaries": ["electron-rebuild"],
   "workspaces": {
     ".": {
-      "entry": ["bin/*.mts", "scripts/agent-hooks/*.mjs"],
+      "entry": ["bin/*.mts"],
       "ignore": ["lage.config.js", ".claude/**", ".agents/**"],
       // Type-aware backend that oxlint discovers on its own; never imported
       "ignoreDependencies": ["tsrs"],

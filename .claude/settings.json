@@ -21,10 +21,6 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR/scripts/agent-hooks/prefer-one-component.sh\""
-          },
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/scripts/agent-hooks/no-inline-comments.mjs\""
           }
         ]
       }

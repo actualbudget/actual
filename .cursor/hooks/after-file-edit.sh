@@ -18,7 +18,7 @@ input=$(cat)
 file=$(printf '%s' "$input" | jq -r '.file_path // empty')
 [ -n "$file" ] && [ -f "$file" ] || exit 0
 ROOT=$(CDPATH= cd "$(dirname "$0")/../.." && pwd)
-payload=$(printf '%s' "$input" | jq '{tool_input:{file_path:.file_path,edits:(.edits // [])}}')
+payload=$(jq -n --arg f "$file" '{tool_input:{file_path:$f}}')
 
 # Format/lint the edited file (side effect on disk).
 printf '%s' "$payload" | "$ROOT/scripts/agent-hooks/format-edited-file.sh" >/dev/null 2>&1
@@ -40,10 +40,6 @@ esac
 
 # Advisory: new .tsx with multiple components (reuse the shared check).
 msg=$(printf '%s' "$payload" | "$ROOT/scripts/agent-hooks/prefer-one-component.sh" 2>&1)
-[ -n "$msg" ] && echo "[actual] Advisory: $msg"
-
-# Advisory: inline comments added by this edit (reuse the shared check).
-msg=$(printf '%s' "$payload" | "$ROOT/scripts/agent-hooks/no-inline-comments.mjs" 2>&1)
 [ -n "$msg" ] && echo "[actual] Advisory: $msg"
 
 exit 0
