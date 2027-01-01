@@ -43,7 +43,7 @@ msg=$(printf '%s' "$payload" | "$ROOT/scripts/agent-hooks/prefer-one-component.s
 [ -n "$msg" ] && echo "[actual] Advisory: $msg"
 
 # Advisory: inline comments added by this edit (reuse the shared check).
-msg=$(printf '%s' "$payload" | "$ROOT/scripts/agent-hooks/no-inline-comments.sh" 2>&1)
+msg=$(printf '%s' "$payload" | "$ROOT/scripts/agent-hooks/no-inline-comments.mjs" 2>&1)
 [ -n "$msg" ] && echo "[actual] Advisory: $msg"
 
 exit 0

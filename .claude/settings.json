@@ -24,7 +24,7 @@
           },
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR/scripts/agent-hooks/no-inline-comments.sh\""
+            "command": "\"$CLAUDE_PROJECT_DIR/scripts/agent-hooks/no-inline-comments.mjs\""
           }
         ]
       }

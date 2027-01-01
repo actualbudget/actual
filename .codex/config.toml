@@ -60,7 +60,7 @@ type = "command"
 command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/prefer-one-component.sh"'
 [[hooks.PostToolUse.hooks]]
 type = "command"
-command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/no-inline-comments.sh"'
+command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/no-inline-comments.mjs"'
 
 # Block creating GitHub issues — filing an issue is a human decision. The guard
 # reads tool_input.method and only lets issue_write calls whose method is
