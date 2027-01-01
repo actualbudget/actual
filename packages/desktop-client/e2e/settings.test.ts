@@ -126,6 +126,9 @@ test.describe('Settings', () => {
         await expect(
           page.getByRole('navigation', { name: 'Sidebar' }),
         ).toBeHidden();
+        await expect(
+          page.getByRole('navigation', { name: 'Settings' }),
+        ).toBeHidden();
         await expect(page.getByRole('navigation')).toBeVisible();
       }
       await indicator.scrollIntoViewIfNeeded();

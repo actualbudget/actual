@@ -3,6 +3,7 @@ import {
   useEffect,
   useEffectEvent,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -399,7 +400,7 @@ function DateSelectDesktop({
     }
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onUpdateEffect(value);
   }, [value]);
 
