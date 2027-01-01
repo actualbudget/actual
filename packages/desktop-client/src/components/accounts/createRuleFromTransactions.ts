@@ -16,7 +16,7 @@ export function createRuleFromTransactions(
 
   return selectedCount < 2
     ? createRuleFromOneTransaction(transactions)
-    : createRuleFromSeveralTransactions(transactions, selected);
+    : createRuleFromSeveralTransactions(selected);
 }
 
 function createRuleFromOneTransaction(
@@ -89,16 +89,12 @@ function createRuleFromOneTransaction(
 }
 
 function createRuleFromSeveralTransactions(
-  transactions: TransactionEntity[],
   selected: TransactionEntity[],
 ): NewRuleEntity {
-  const payeesById = new Map(transactions.map(t => [t.id, t.payee]));
   // A payee rule can never match transfers or transactions without a payee,
   // so they don't count towards the category either
   const matchable = selected.flatMap(transaction => {
-    const payee =
-      transaction.payee ??
-      (transaction.parent_id ? payeesById.get(transaction.parent_id) : null);
+    const { payee } = transaction;
     return transaction.transfer_id || !payee ? [] : [{ transaction, payee }];
   });
 

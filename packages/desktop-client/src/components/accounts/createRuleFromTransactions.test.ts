@@ -302,7 +302,7 @@ describe('createRuleFromTransactions', () => {
       expect(rule.actions).toEqual([setCategory('food')]);
     });
 
-    it("uses the parent's payee for a selected child without one", () => {
+    it('leaves out a selected child without its own payee, including its category', () => {
       const [parent, child, sibling] = split;
       const childWithoutPayee = { ...child, payee: null };
 
@@ -312,13 +312,9 @@ describe('createRuleFromTransactions', () => {
       );
 
       expect(rule.conditions).toEqual([
-        {
-          field: 'payee',
-          op: 'oneOf',
-          value: ['kroger', 'netflix'],
-          type: 'id',
-        },
+        { field: 'payee', op: 'is', value: 'netflix', type: 'id' },
       ]);
+      expect(rule.actions).toEqual([setCategory('subscriptions')]);
     });
 
     it('leaves the category empty and adds no splits when a split transaction is selected', () => {
