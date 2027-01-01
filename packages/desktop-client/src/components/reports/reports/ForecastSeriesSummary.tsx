@@ -23,7 +23,12 @@ export function ForecastSeriesSummary({
   return (
     <View style={{ overflow: 'auto', marginBottom: compact ? 4 : 16 }}>
       <table
-        style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}
+        style={{
+          width: compact ? '100%' : undefined,
+          alignSelf: compact ? undefined : 'flex-start',
+          borderCollapse: 'collapse',
+          fontSize: 12,
+        }}
       >
         <thead>
           <tr style={{ color: theme.pageTextLight }}>
@@ -43,9 +48,10 @@ export function ForecastSeriesSummary({
                 textAlign: 'right',
                 fontWeight: 400,
                 paddingBottom: compact ? 4 : 8,
+                paddingLeft: compact ? undefined : 24,
               }}
             >
-              <Trans>Ending Balance</Trans>
+              <Trans>Ending balance</Trans>
             </th>
             {!compact && (
               <th
@@ -54,6 +60,7 @@ export function ForecastSeriesSummary({
                   textAlign: 'right',
                   fontWeight: 400,
                   paddingBottom: 8,
+                  paddingLeft: 24,
                 }}
               >
                 <Trans>Lowest visible point</Trans>
@@ -78,7 +85,7 @@ export function ForecastSeriesSummary({
                 style={{
                   textAlign: 'right',
                   whiteSpace: 'nowrap',
-                  padding: compact ? '2px 0' : '4px 0',
+                  padding: compact ? '2px 0' : '4px 0 4px 24px',
                 }}
               >
                 {line.endingPoint ? (
@@ -98,7 +105,7 @@ export function ForecastSeriesSummary({
                   style={{
                     textAlign: 'right',
                     whiteSpace: 'nowrap',
-                    padding: '4px 0 4px 16px',
+                    padding: '4px 0 4px 24px',
                   }}
                 >
                   {line.lowestPoint ? (

@@ -94,16 +94,17 @@ export function ForecastSeriesEditor({
                 }
               }}
             />
-            <Button
-              variant="bare"
-              isDisabled={series.length === 1}
-              aria-label={t('Remove line {{number}}', { number: index + 1 })}
-              onPress={() =>
-                onChange(series.filter(item => item.id !== line.id))
-              }
-            >
-              <Trans>Remove</Trans>
-            </Button>
+            {series.length > 1 && (
+              <Button
+                variant="bare"
+                aria-label={t('Remove line {{number}}', { number: index + 1 })}
+                onPress={() =>
+                  onChange(series.filter(item => item.id !== line.id))
+                }
+              >
+                <Trans>Remove</Trans>
+              </Button>
+            )}
           </View>
           {line.accounts !== undefined && (
             <View
@@ -184,8 +185,8 @@ export function ForecastSeriesEditor({
         </Button>
         <span style={{ color: theme.pageTextLight }}>
           <Trans>
-            Compare up to four lines. To combine accounts, select them in one
-            line's filters.
+            Give each line its own filters to compare their forecasts. Compare
+            up to four lines.
           </Trans>
         </span>
       </View>
