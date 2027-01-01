@@ -68,7 +68,9 @@ export function BalanceForecastCard({
   const isTrackingBudgetForecast = source === 'tracking-budget';
   const granularity = meta?.granularity || 'Monthly';
   const series =
-    !isTrackingBudgetForecast && meta?.series?.length ? meta.series : undefined;
+    !isTrackingBudgetForecast && !meta?.seriesHidden && meta?.series?.length
+      ? meta.series
+      : undefined;
 
   const [nameMenuOpen, setNameMenuOpen] = useState(false);
   const [isCardHovered, setIsCardHovered] = useState(false);

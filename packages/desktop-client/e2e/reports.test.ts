@@ -425,6 +425,10 @@ test.describe('Reports', () => {
       await page.reload();
       await expect(breakdown).toBeVisible();
       await expect(compare).toHaveAttribute('aria-pressed', 'false');
+
+      await compare.click();
+      await expect(lineNames).toHaveCount(2);
+      await expect(lineNames.nth(1)).toHaveValue('Card');
     });
 
     test('explains forecast contributors and refreshes after editing a schedule', async () => {

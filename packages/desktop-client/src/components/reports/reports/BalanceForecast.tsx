@@ -152,7 +152,9 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const [series, setSeries] = useState<ForecastSeries[] | undefined>(
     widget?.meta?.series?.length ? widget.meta.series : undefined,
   );
-  const [isComparing, setIsComparing] = useState(series !== undefined);
+  const [isComparing, setIsComparing] = useState(
+    series !== undefined && !widget?.meta?.seriesHidden,
+  );
   const [isEditingSeries, setIsEditingSeries] = useState(false);
   const accountLimit = widget?.meta?.accounts;
   const activeSeries =
@@ -265,19 +267,18 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         granularity: isTrackingBudgetForecast ? 'Monthly' : granularity,
         yAxisBase,
         source,
+        series: series?.map((line, index) => ({
+          ...line,
+          name: line.name.trim() || t('Line {{number}}', { number: index + 1 }),
+        })),
+        seriesHidden: series && !isComparing ? true : undefined,
         ...(isComparing && series
           ? {
-              series: series.map((line, index) => ({
-                ...line,
-                name:
-                  line.name.trim() ||
-                  t('Line {{number}}', { number: index + 1 }),
-              })),
               accounts: series[0].accounts,
               conditions: series[0].conditions,
               conditionsOp: series[0].conditionsOp,
             }
-          : { series: undefined, accounts: accountLimit }),
+          : { accounts: accountLimit }),
         monthsFromToday: startsToday ? monthsFromToday : undefined,
         timeFrame: {
           start,
