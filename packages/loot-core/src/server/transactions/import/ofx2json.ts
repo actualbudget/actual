@@ -25,6 +25,7 @@ function sgml2Xml(sgml) {
     .replace(/\s+</g, '<') // remove whitespace before a close tag
     .replace(/>\s+/g, '>') // remove whitespace after a close tag
     .replace(/\.(?=[^<>]*>)/g, '') // Remove dots in tag names
+    .replace(/<(\w+)>(?=<)(?!(?:(?!<\1>)[^])*<\/\1>)/g, '<$1></$1>') // Close empty elements, like a "<MEMO>" without a memo
     .replace(/<(\w+?)>([^<]+)/g, '<$1>$2</<added>$1>') // Add a new end-tags for the ofx elements
     .replace(/<\/<added>(\w+?)>(<\/\1>)?/g, '</$1>'); // Remove duplicate end-tags
 }
@@ -151,7 +152,34 @@ function decodeOfxBytes(bytes: Uint8Array): string {
     return new TextDecoder('windows-1252').decode(bytes);
   }
 
-  // Default: UTF-8 (ASCII is a subset; modern default)
+  // Default: UTF-8 (ASCII is a subset; modern default). This comes before any
+  // other declared code page because UTF-8 files may carry a wrong declaration.
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // Not UTF-8, so the declared code page is needed
+  }
+
+  const xmlEncoding = headerPreview.match(
+    /<\?xml[^>]*\sencoding\s*=\s*["']([^"']+)["']/i,
+  )?.[1];
+
+  // TextDecoder accepts "windows-1251" and "iso-8859-2", but not "1251",
+  // "win-1251" or "8859-2"
+  const label = (charset ?? xmlEncoding ?? '')
+    .replace(/^.*(125\d)$/, 'windows-$1')
+    .replace(/^.*(8859-\d+)$/, 'iso-$1');
+
+  try {
+    const decoder = new TextDecoder(label);
+    // A file whose header reads as ASCII can't be UTF-16, whatever it declares
+    if (!decoder.encoding.startsWith('utf-16')) {
+      return decoder.decode(bytes);
+    }
+  } catch {
+    // Missing or unknown label
+  }
+
   return new TextDecoder('utf-8').decode(bytes);
 }
 

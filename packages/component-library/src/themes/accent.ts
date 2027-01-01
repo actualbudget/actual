@@ -66,7 +66,11 @@ function readDeclarations(css: string) {
     }
     const name = declaration.slice(0, separator).trim().split(/\s/).at(-1);
     const value = declaration.slice(separator + 1).trim();
-    if (name != null && customPropertyPattern.test(name) && value !== '') {
+    if (
+      name !== undefined &&
+      customPropertyPattern.test(name) &&
+      value !== ''
+    ) {
       declarations.set(name.slice(2), value);
     }
   }
@@ -78,7 +82,7 @@ function parseColor(css: string): ResolvedColor | null {
     return null;
   }
   const color = toRgb(parse(css));
-  return color == null
+  return color === undefined
     ? null
     : { r: color.r, g: color.g, b: color.b, alpha: color.alpha ?? 1 };
 }
@@ -115,7 +119,7 @@ function createResolver(
     resolving.add(property);
     try {
       const declared = declarations.get(property);
-      if (declared == null) {
+      if (declared === undefined) {
         return resolveBuiltIn(property);
       }
       const reference = declared.match(referencePattern);
@@ -150,7 +154,7 @@ function derive(theme: ThemeName, css: string) {
   const mobilePage = readSurface(accentSurfaceTokens.mobilePage);
 
   const accent = resolve('color-accent');
-  if (accent == null) {
+  if (accent === null) {
     return null;
   }
 
@@ -194,7 +198,7 @@ function derive(theme: ThemeName, css: string) {
     const fill = resolveWithSet(`color-${token}`) ?? builtIn(token);
     return composite(
       fill,
-      over == null ? builtIn(token) : readSetSurface(over),
+      over === undefined ? builtIn(token) : readSetSurface(over),
     );
   };
   const derived = [

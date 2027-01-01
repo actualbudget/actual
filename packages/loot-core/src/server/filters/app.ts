@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { v4 as uuidv4 } from 'uuid';
 
 import { createApp } from '#server/app';
@@ -7,10 +6,28 @@ import { requiredFields } from '#server/models';
 import { mutator } from '#server/mutators';
 import { parseConditionsOrActions } from '#server/transactions/transaction-rules';
 import { undoable } from '#server/undo';
-import type { TransactionFilterEntity } from '#types/models';
+import type {
+  RuleConditionEntity,
+  TransactionFilterEntity,
+} from '#types/models';
+
+type FilterState = {
+  id?: TransactionFilterEntity['id'];
+  name: TransactionFilterEntity['name'];
+  conditions?: TransactionFilterEntity['conditions'];
+  conditionsOp?: TransactionFilterEntity['conditionsOp'];
+};
+
+type FilterChange = {
+  state: FilterState;
+  filters: TransactionFilterEntity[];
+};
 
 const filterModel = {
-  validate(filter, { update }: { update?: boolean } = {}) {
+  validate(
+    filter: TransactionFilterEntity,
+    { update }: { update?: boolean } = {},
+  ) {
     requiredFields('transaction_filters', filter, ['conditions'], update);
 
     if (!update || 'conditionsOp' in filter) {
@@ -22,7 +39,7 @@ const filterModel = {
     return filter;
   },
 
-  toJS(row) {
+  toJS(row: db.DbTransactionFilter) {
     const { conditions, conditions_op, ...fields } = row;
     return {
       ...fields,
@@ -31,16 +48,17 @@ const filterModel = {
     };
   },
 
-  fromJS(filter) {
+  fromJS(filter: FilterState) {
     const { conditionsOp, ...row } = filter;
-    if (conditionsOp) {
-      row.conditions_op = conditionsOp;
-    }
-    return row;
+    return conditionsOp ? { ...row, conditions_op: conditionsOp } : row;
   },
 };
 
-async function filterNameExists(name, filterId, newItem) {
+async function filterNameExists(
+  name: string,
+  filterId: string | undefined,
+  newItem: boolean,
+) {
   const idForName = await db.first<Pick<db.DbTransactionFilter, 'id'>>(
     'SELECT id from transaction_filters WHERE tombstone = 0 AND name = ?',
     [name],
@@ -55,17 +73,20 @@ async function filterNameExists(name, filterId, newItem) {
   return true;
 }
 
-function conditionExists(item, filters, newItem) {
+function conditionExists(
+  item: Omit<FilterState, 'conditions'> & { conditions: RuleConditionEntity[] },
+  filters: TransactionFilterEntity[],
+  newItem: boolean,
+) {
   const { conditions, conditionsOp } = item;
-  let fConditionFound = null;
 
-  filters.some(filter => {
+  const fConditionFound = filters.find(filter => {
     if (
       (conditions.length === 1 || filter.conditionsOp === conditionsOp) &&
       !filter.tombstone &&
       filter.conditions.length === conditions.length
     ) {
-      const allConditionsMatch = !conditions.some(
+      return !conditions.some(
         cond =>
           !filter.conditions.some(
             fcond =>
@@ -75,11 +96,6 @@ function conditionExists(item, filters, newItem) {
               filterOptionsMatch(cond.options, fcond.options),
           ),
       );
-
-      if (allConditionsMatch) {
-        fConditionFound = filter;
-        return true;
-      }
     }
     return false;
   });
@@ -95,9 +111,12 @@ function conditionExists(item, filters, newItem) {
   return fConditionFound ? fConditionFound.name : false;
 }
 
-function filterOptionsMatch(options1, options2) {
-  const opt1 = options1 ?? {};
-  const opt2 = options2 ?? {};
+function filterOptionsMatch(
+  options1: RuleConditionEntity['options'],
+  options2: RuleConditionEntity['options'],
+) {
+  const opt1: Record<string, unknown> = options1 ?? {};
+  const opt2: Record<string, unknown> = options2 ?? {};
 
   const keys1 = Object.keys(opt1);
   const keys2 = Object.keys(opt2);
@@ -109,11 +128,13 @@ function filterOptionsMatch(options1, options2) {
   return keys1.every(key => opt1[key] === opt2[key]);
 }
 
-async function createFilter(filter): Promise<TransactionFilterEntity['id']> {
+async function createFilter(
+  filter: FilterChange,
+): Promise<TransactionFilterEntity['id']> {
   const filterId = uuidv4();
   const item = {
     id: filterId,
-    conditions: filter.state.conditions,
+    conditions: filter.state.conditions ?? [],
     conditionsOp: filter.state.conditionsOp,
     name: filter.state.name,
   };
@@ -144,10 +165,10 @@ async function createFilter(filter): Promise<TransactionFilterEntity['id']> {
   return filterId;
 }
 
-async function updateFilter(filter) {
+async function updateFilter(filter: FilterChange) {
   const item = {
     id: filter.state.id,
-    conditions: filter.state.conditions,
+    conditions: filter.state.conditions ?? [],
     conditionsOp: filter.state.conditionsOp,
     name: filter.state.name,
   };

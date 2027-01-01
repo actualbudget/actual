@@ -1,5 +1,3 @@
-// @ts-strict-ignore
-
 import { appendWhere, isAggregateQuery } from '#server/aql/compiler';
 import type {
   CompilerState,
@@ -20,8 +18,12 @@ import { aqlQuery } from '..';
 
 type SplitsOption = 'all' | 'inline' | 'none' | 'grouped';
 
-function toGroup(parents, children, mapper = x => x) {
-  return parents.reduce((list, parent) => {
+function toGroup<T extends { id: string }, R>(
+  parents: T[],
+  children: Map<string, T[]>,
+  mapper: (x: T) => R,
+) {
+  return parents.reduce<Array<R & { subtransactions: R[] }>>((list, parent) => {
     const childs = children.get(parent.id) || [];
     list.push({
       ...mapper(parent),
@@ -64,23 +66,23 @@ function execTransactions(
       splitType,
       outputTypes,
     );
-  } else if (splitType === 'grouped') {
-    return execTransactionsGrouped(
-      compilerState,
-      queryState,
-      sqlPieces,
-      params,
-      outputTypes,
-    );
   }
+
+  return execTransactionsGrouped(
+    compilerState,
+    queryState,
+    sqlPieces,
+    params,
+    outputTypes,
+  );
 }
 
-function _isUnhappy(filter) {
+function _isUnhappy(filter: object): boolean {
   // These fields can be filtered - all split transactions will
   // still be returned regardless
-  for (const key of Object.keys(filter)) {
+  for (const [key, value] of Object.entries(filter)) {
     if (key === '$or' || key === '$and') {
-      if (filter[key] && _isUnhappy(filter[key])) {
+      if (value && _isUnhappy(value)) {
         return true;
       }
     } else if (!(key.indexOf('account') === 0 || key === 'date')) {
@@ -90,7 +92,7 @@ function _isUnhappy(filter) {
   return false;
 }
 
-export function isHappyPathQuery(queryState) {
+export function isHappyPathQuery(queryState: QueryState) {
   return queryState.filterExpressions.find(_isUnhappy) == null;
 }
 
@@ -129,7 +131,7 @@ async function execTransactionsGrouped(
   }
 
   let rows: { group_id: string; matched?: string }[];
-  let matched = null;
+  let matched: Set<string> | null = null;
 
   if (isHappyPathQuery(queryState)) {
     // This is just an optimization - we can just filter out children
@@ -167,13 +169,12 @@ async function execTransactionsGrouped(
       ${sqlPieces.offset != null ? `OFFSET ${sqlPieces.offset}` : ''}
     `;
 
-    rows = await db.all<{ group_id: string; matched: string }>(rowSql, params);
-    matched = new Set(
-      [].concat.apply(
-        [],
-        rows.map(row => row.matched.split(',')),
-      ),
+    const matchedRows = await db.all<{ group_id: string; matched: string }>(
+      rowSql,
+      params,
     );
+    rows = matchedRows;
+    matched = new Set(matchedRows.flatMap(row => row.matched.split(',')));
   }
 
   const where = whereIn(
@@ -187,14 +188,16 @@ async function execTransactionsGrouped(
     ${sqlPieces.orderBy}
   `;
 
-  const allRows = await db.all<
-    db.DbViewTransactionInternal & {
-      _parent_id: db.DbViewTransactionInternal['parent_id'];
-    }
-  >(finalSql);
+  type TransactionRow = db.DbViewTransactionInternal & {
+    _parent_id: db.DbViewTransactionInternal['parent_id'];
+  };
+  const allRows = await db.all<TransactionRow>(finalSql);
 
   // Group the parents and children up
-  const { parents, children } = allRows.reduce(
+  const { parents, children } = allRows.reduce<{
+    parents: TransactionRow[];
+    children: Map<string, TransactionRow[]>;
+  }>(
     (acc, trans) => {
       const pid = trans._parent_id;
       delete trans._parent_id;
@@ -211,15 +214,16 @@ async function execTransactionsGrouped(
     { parents: [], children: new Map() },
   );
 
-  const mapper = trans => {
-    Object.keys(trans).forEach(name => {
-      trans[name] = convertOutputType(trans[name], outputTypes.get(name));
+  const mapper = (trans: TransactionRow) => {
+    const row: Record<string, unknown> = trans;
+    Object.keys(row).forEach(name => {
+      row[name] = convertOutputType(row[name], outputTypes.get(name));
     });
 
     if (matched && !matched.has(trans.id)) {
-      trans._unmatched = true;
+      row._unmatched = true;
     }
-    return trans;
+    return row;
   };
 
   return toGroup(parents, children, mapper);

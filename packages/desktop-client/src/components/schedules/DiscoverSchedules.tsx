@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -47,7 +46,8 @@ function DiscoverSchedulesTable({
 
   function renderItem({ item }: { item: DiscoverScheduleEntity }) {
     const selected = selectedItems.has(item.id);
-    const amountOp = item._conditions.find(c => c.field === 'amount').op;
+    const amountOp =
+      item._conditions.find(c => c.field === 'amount')?.op ?? 'is';
     const recurDescription = getRecurringDescription(
       item.date,
       dateFormat,
@@ -151,7 +151,7 @@ export function DiscoverSchedules() {
 
   const { data, isLoading } = useSendPlatformRequest('schedule/discover');
 
-  const schedules = data || [];
+  const schedules: DiscoverScheduleEntity[] = data || [];
 
   const [creating, setCreating] = useState(false);
 
@@ -182,7 +182,7 @@ export function DiscoverSchedules() {
         );
 
         await send('transactions-batch-update', {
-          updated: transactions.map(t => ({
+          updated: transactions.map((t: { id: string }) => ({
             id: t.id,
             schedule: scheduleId,
           })),
@@ -220,7 +220,10 @@ export function DiscoverSchedules() {
           </Paragraph>
 
           <SelectedProvider instance={selectedInst}>
-            <DiscoverSchedulesTable loading={isLoading} schedules={schedules} />
+            <DiscoverSchedulesTable
+              loading={Boolean(isLoading)}
+              schedules={schedules}
+            />
           </SelectedProvider>
 
           <SpaceBetween

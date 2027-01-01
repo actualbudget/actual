@@ -478,5 +478,18 @@
       "#2c8200"
     ],
     "mode": "light"
+  },
+  {
+    "name": "Color-blind (Light)",
+    "repo": "aditya-sonthalia/actual-color-blind-light",
+    "colors": [
+      "#eceff3",
+      "#ffffff",
+      "#0067a3",
+      "#ddeefa",
+      "#a33800",
+      "#1f2933"
+    ],
+    "mode": "light"
   }
 ]

@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -14,35 +13,33 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
-import { getAccountDb, isAdmin } from './account-db';
-import { FileNotFound } from './app-sync/errors';
+import { FileNotFound } from '#app-sync/errors';
 import {
   File,
   FilesService,
   FileUpdate,
-} from './app-sync/services/files-service';
-import {
-  validateSyncedFile,
-  validateUploadedFile,
-} from './app-sync/validation';
-import { config } from './load-config';
-import { SecretName, secretsService } from './services/secrets-service';
-import * as UserService from './services/user-service';
-import * as simpleSync from './sync-simple';
-import { atomicWriteFile } from './util/atomic-write';
+} from '#app-sync/services/files-service';
+import { validateSyncedFile, validateUploadedFile } from '#app-sync/validation';
+import { SecretName, secretsService } from '#services/secrets-service';
+import { atomicWriteFile } from '#util/atomic-write';
 import {
   errorMiddleware,
   requestLoggerMiddleware,
   validateSessionMiddleware,
-} from './util/middlewares';
+} from '#util/middlewares';
 import {
   getPathForGroupFile,
   getPathForUserFile,
   isValidFileId,
   isValidGroupId,
-} from './util/paths';
-import type { GroupId } from './util/paths';
-import { validateBudgetSession } from './util/validate-budget-session';
+} from '#util/paths';
+import type { GroupId } from '#util/paths';
+import { validateBudgetSession } from '#util/validate-budget-session';
+
+import { getAccountDb, isAdmin } from './account-db';
+import { config } from './load-config';
+import * as UserService from './services/user-service';
+import * as simpleSync from './sync-simple';
 
 const app = express();
 app.use((req, res, next) => {
@@ -220,7 +217,12 @@ app.post('/sync', async (req, res): Promise<void> => {
     return;
   }
 
-  const result = simpleSync.sync(messages, since, groupId);
+  if (currentFile.groupId === null || currentFile.groupId === undefined) {
+    res.status(400).send('file-needs-upload');
+    return;
+  }
+
+  const result = simpleSync.sync(messages, since, currentFile.groupId);
   if (result.error) {
     res.status(400).send(result.error);
     return;

@@ -18,6 +18,7 @@ import { useSchedules } from '#hooks/useSchedules';
 import { useSelectedItems } from '#hooks/useSelected';
 import { pushModal } from '#modals/modalsSlice';
 import { useDispatch } from '#redux';
+import { getSkipScheduleLabel } from '#util/schedule';
 
 type SelectedTransactionsButtonProps = {
   getTransaction: (id: string) => TransactionEntity | undefined;
@@ -84,9 +85,10 @@ export function SelectedTransactionsButton({
       .select('*');
   }, [scheduleIds]);
 
-  const { schedules: selectedSchedules } = useSchedules({
-    query: scheduleQuery,
-  });
+  const { schedules: selectedSchedules, statuses: scheduleStatuses } =
+    useSchedules({
+      query: scheduleQuery,
+    });
 
   const types = useMemo(() => {
     const items = selectedIds;
@@ -318,7 +320,11 @@ export function SelectedTransactionsButton({
                 ? [
                     {
                       name: 'skip',
-                      text: t('Skip next scheduled date'),
+                      text: getSkipScheduleLabel(
+                        selectedIds,
+                        selectedSchedules,
+                        scheduleStatuses,
+                      ),
                     } as const,
                   ]
                 : []),

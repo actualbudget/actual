@@ -413,7 +413,7 @@ export const enableBankingService = {
     // Respect the ASPSP's maximum_consent_validity (in seconds) if provided,
     // capping at our default of 90 days.
     const consentMs =
-      maxConsentValidity != null && maxConsentValidity > 0
+      maxConsentValidity !== undefined && maxConsentValidity > 0
         ? Math.min(maxConsentValidity * 1000, defaultMs)
         : defaultMs;
 
@@ -430,6 +430,8 @@ export const enableBankingService = {
           valid_until: validUntil.toISOString(),
           balances: true,
           transactions: true,
+          transactions_extended_history:
+            BankFactory(aspsp).transactionsExtendedHistory,
         },
         psu_type: psuType,
       },

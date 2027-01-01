@@ -1,10 +1,10 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { ButtonWithLoading } from '@actual-app/components/button';
 import { BigInput } from '@actual-app/components/input';
+import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 import { css } from '@emotion/css';
@@ -40,7 +40,7 @@ export function ConfirmPasswordForm({
     }
   }
 
-  function onShowPassword(e) {
+  function onShowPassword(e: ChangeEvent<HTMLInputElement>) {
     setShowPassword(e.target.checked);
   }
 
@@ -96,11 +96,16 @@ export function ConfirmPasswordForm({
   );
 }
 
+type ConfirmOldPasswordFormProps = {
+  buttons: ReactNode;
+  onSetPassword: (password: string) => Promise<void>;
+  style?: CSSProperties;
+};
 export function ConfirmOldPasswordForm({
   buttons,
   onSetPassword,
-  style = null,
-}) {
+  style,
+}: ConfirmOldPasswordFormProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -116,7 +121,7 @@ export function ConfirmOldPasswordForm({
     setLoading(false);
   }
 
-  function onShowPassword(e) {
+  function onShowPassword(e: ChangeEvent<HTMLInputElement>) {
     setShowPassword(e.target.checked);
   }
 

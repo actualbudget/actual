@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -18,11 +17,11 @@ export function ChangePassword() {
   const { t } = useTranslation();
 
   const navigate = useNavigate();
-  const [error, setError] = useState(null);
-  const [msg, setMessage] = useState(null);
+  const [error, setError] = useState<string | null>(null);
+  const [msg, setMessage] = useState<string | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
 
-  function getErrorMessage(error) {
+  function getErrorMessage(error: string) {
     switch (error) {
       case 'invalid-current-password':
         return t('The current password is incorrect');
@@ -43,7 +42,7 @@ export function ChangePassword() {
     }
   }
 
-  async function onSetPassword(password) {
+  async function onSetPassword(password: string) {
     setError(null);
     const { error } = await send('subscribe-change-password', {
       password,

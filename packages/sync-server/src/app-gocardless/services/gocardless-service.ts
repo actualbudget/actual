@@ -549,12 +549,12 @@ export const goCardlessService = {
     response.transactions.booked = dropRepeatedTransactions(
       response.transactions.booked
         .map(transaction => bank.normalizeTransaction(transaction, true))
-        .filter(t => t != null)
+        .filter(t => t !== null && t !== undefined)
         .filter(t => isInRequestedPeriod(t, startDate)),
     );
     response.transactions.pending = response.transactions.pending
       .map(transaction => bank.normalizeTransaction(transaction, false))
-      .filter(t => t != null)
+      .filter(t => t !== null && t !== undefined)
       .filter(t => isInRequestedPeriod(t, startDate));
 
     return response;

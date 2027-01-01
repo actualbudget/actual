@@ -58,7 +58,7 @@ self.fetch = function patchedFetch(
     }
     if (rel.startsWith('data/')) {
       const b64 = dataFiles[rel.slice('data/'.length)];
-      if (b64 != null) {
+      if (b64 !== undefined) {
         return Promise.resolve(new Response(base64ToBytes(b64)));
       }
     }

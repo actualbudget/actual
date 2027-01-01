@@ -401,6 +401,90 @@ describe('Account sync', () => {
     expect(payees[0].id).toBe(payeeId);
   });
 
+  test('reconcile preview does not create payees from rules', async () => {
+    const { id: acctId } = await prepareDatabase();
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'New Payee' }],
+    });
+
+    const transactions = [
+      { date: '2020-01-02', payee_name: 'bakkerij', amount: 4133 },
+    ];
+
+    const preview = await reconcileTransactions(acctId, transactions, {
+      isPreview: true,
+    });
+
+    expect(preview.added).toHaveLength(1);
+    expect(preview.updated).toHaveLength(0);
+    // A preview must not persist the payee that the rule resolved.
+    expect(await getAllPayees()).toEqual([]);
+    expect(await getAllTransactions()).toEqual([]);
+
+    // Repeated previews stay side-effect free too.
+    await reconcileTransactions(acctId, transactions, { isPreview: true });
+    expect(await getAllPayees()).toEqual([]);
+    expect(await getAllTransactions()).toEqual([]);
+
+    // The real import still creates and assigns the payee.
+    await reconcileTransactions(acctId, transactions);
+    const payees = await getAllPayees();
+    expect(payees.map(p => p.name)).toEqual(['New Payee']);
+    const imported = await getAllTransactions();
+    expect(imported).toHaveLength(1);
+    expect(imported[0].payee).toBe(payees[0].id);
+  });
+
+  test('reconcile preview keeps payee-based follow-up rules working', async () => {
+    const { id: acctId } = await prepareDatabase();
+    await db.insertCategoryGroup({ id: 'group2', name: 'group2' });
+    const catId = await db.insertCategory({
+      name: 'Food',
+      cat_group: 'group2',
+    });
+    const payeeId = await db.insertPayee({ name: 'Existing Payee' });
+
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'imported_payee', value: 'Bakkerij' }],
+      actions: [{ op: 'set', field: 'payee_name', value: 'Existing Payee' }],
+    });
+    await insertRule({
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: payeeId }],
+      actions: [{ op: 'set', field: 'category', value: catId }],
+    });
+
+    await db.insertTransaction({
+      id: 'existing',
+      account: acctId,
+      amount: 4133,
+      date: '2020-01-02',
+    });
+
+    const preview = await reconcileTransactions(
+      acctId,
+      [{ date: '2020-01-02', payee_name: 'bakkerij', amount: 4133 }],
+      { isPreview: true },
+    );
+
+    // The payee resolved by the first rule is visible to the second one.
+    expect(preview.updated).toEqual(['existing']);
+    expect(preview.updatedPreview[0].transaction.category).toBe(catId);
+
+    // And the preview persisted nothing.
+    expect((await getAllPayees()).map(p => p.id)).toEqual([payeeId]);
+    const transactions = await getAllTransactions();
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0].id).toBe('existing');
+  });
+
   test('reconcile avoids creating blank payees', async () => {
     const { id: acctId } = await prepareDatabase();
 
@@ -905,6 +989,149 @@ describe('Account sync', () => {
       transactions.find(transaction => transaction.id === 'split-child-1')
         .imported_id,
     ).toBe('child-provider-id');
+  });
+
+  async function insertUnclearedSplit(accountId: string) {
+    await db.insertTransaction({
+      id: 'split-parent',
+      account: accountId,
+      amount: -1000,
+      date: '2024-04-05',
+      is_parent: true,
+      cleared: false,
+    });
+    await db.insertTransaction({
+      id: 'split-child-1',
+      account: accountId,
+      amount: -299,
+      date: '2024-04-05',
+      is_child: true,
+      parent_id: 'split-parent',
+      cleared: false,
+    });
+    await db.insertTransaction({
+      id: 'split-child-2',
+      account: accountId,
+      amount: -701,
+      date: '2024-04-05',
+      is_child: true,
+      parent_id: 'split-parent',
+      cleared: false,
+    });
+  }
+
+  function getCleared(
+    transactions: Awaited<ReturnType<typeof getAllTransactions>>,
+    id: string,
+  ) {
+    return transactions.find(transaction => transaction.id === id).cleared;
+  }
+
+  test('reconcile clears a split parent when the import clears all its children', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+      { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-1')).toBe(1);
+    expect(getCleared(transactions, 'split-child-2')).toBe(1);
+    expect(getCleared(transactions, 'split-parent')).toBe(1);
+  });
+
+  test('reconcile clears a split parent when a later import clears its last child', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+    ]);
+
+    let transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-1')).toBe(1);
+    expect(getCleared(transactions, 'split-parent')).toBe(0);
+
+    await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+    ]);
+
+    transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-2')).toBe(1);
+    expect(getCleared(transactions, 'split-parent')).toBe(1);
+  });
+
+  test('reconcile queues a split parent only once when the import also matches it', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    const result = await reconcileTransactions(id, [
+      { date: '2024-04-06', amount: -1000, payee_name: 'Shop', cleared: true },
+      { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+      { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+    ]);
+
+    expect(result.added).toHaveLength(0);
+    expect(result.updated.filter(id => id === 'split-parent')).toHaveLength(1);
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-parent')).toBe(1);
+  });
+
+  test('reconcile uses the last queued cleared value of a child', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+    await db.updateTransaction({ id: 'split-child-1', imported_id: 'child-1' });
+    await db.updateTransaction({ id: 'split-child-2', imported_id: 'child-2' });
+
+    await reconcileTransactions(id, [
+      {
+        date: '2024-04-06',
+        amount: -299,
+        payee_name: 'Shop',
+        imported_id: 'child-1',
+        cleared: true,
+      },
+      {
+        date: '2024-04-06',
+        amount: -299,
+        payee_name: 'Other shop',
+        imported_id: 'child-1',
+        cleared: false,
+      },
+      {
+        date: '2024-04-06',
+        amount: -701,
+        payee_name: 'Shop',
+        imported_id: 'child-2',
+        cleared: true,
+      },
+    ]);
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-child-1')).toBe(0);
+    expect(getCleared(transactions, 'split-parent')).toBe(0);
+  });
+
+  test('reconcile does not clear a split parent in the import preview', async () => {
+    const { id } = await prepareDatabase();
+    await insertUnclearedSplit(id);
+
+    await reconcileTransactions(
+      id,
+      [
+        { date: '2024-04-06', amount: -299, payee_name: 'Shop', cleared: true },
+        { date: '2024-04-06', amount: -701, payee_name: 'Shop', cleared: true },
+      ],
+      { isPreview: true },
+    );
+
+    const transactions = await getAllTransactions();
+    expect(getCleared(transactions, 'split-parent')).toBe(0);
   });
 
   test(

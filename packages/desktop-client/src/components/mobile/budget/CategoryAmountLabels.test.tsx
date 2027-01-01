@@ -12,6 +12,7 @@ import { envelopeBudget } from '#spreadsheet/bindings';
 
 import { BalanceCell } from './BalanceCell';
 import { BudgetCell } from './BudgetCell';
+import { BudgetNotesProvider } from './BudgetNotesProvider';
 import { SpentCell } from './SpentCell';
 
 const sheetValues: Record<string, number> = {
@@ -48,13 +49,15 @@ function renderCells({ isPrivacyEnabled = false } = {}) {
   render(
     <TestProviders queryClient={client} store={store}>
       <SheetNameProvider name="budget202401">
-        <BudgetCell
-          binding={envelopeBudget.catBudgeted(category.id)}
-          type="financial"
-          category={category}
-          month="2024-01"
-          onBudgetAction={vi.fn()}
-        />
+        <BudgetNotesProvider categoryGroups={[]} month="2024-01">
+          <BudgetCell
+            binding={envelopeBudget.catBudgeted(category.id)}
+            type="financial"
+            category={category}
+            month="2024-01"
+            onBudgetAction={vi.fn()}
+          />
+        </BudgetNotesProvider>
         <SpentCell
           binding={envelopeBudget.catSumAmount(category.id)}
           category={category}
