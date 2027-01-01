@@ -403,7 +403,10 @@ function addMonthsClamped(date: Date, months: number) {
 }
 
 function getTransactionDateCorrected(trans: Transaction) {
-  if (trans.creditCardMetadata?.installmentNumber != null) {
+  if (
+    trans.creditCardMetadata?.installmentNumber !== null &&
+    trans.creditCardMetadata?.installmentNumber !== undefined
+  ) {
     return addMonthsClamped(
       trans.creditCardMetadata.purchaseDate || trans.date,
       trans.creditCardMetadata.installmentNumber - 1,

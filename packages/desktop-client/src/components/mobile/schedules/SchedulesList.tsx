@@ -86,7 +86,7 @@ export function SchedulesList({
   }
 
   return (
-    <View style={{ flex: 1, overflow: 'auto' }}>
+    <View style={{ flex: 1 }}>
       <Virtualizer
         layout={ListLayout}
         layoutOptions={{
@@ -99,7 +99,9 @@ export function SchedulesList({
           aria-busy={isLoading || undefined}
           items={listItems}
           style={{
+            flex: 1,
             paddingBottom: MOBILE_NAV_HEIGHT,
+            overflow: 'auto',
           }}
         >
           {item =>

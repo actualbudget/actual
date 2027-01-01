@@ -5,7 +5,7 @@
 import * as api from '@actual-app/api';
 
 const out = document.getElementById('out');
-if (out == null) {
+if (out === null) {
   throw new Error('Missing `#out` element in consumer fixture');
 }
 function report(state: 'ok' | 'error', detail: unknown) {

@@ -209,7 +209,7 @@ describe('SpkMarburgBiedenkopfHeladef1mar', () => {
       swap(0, 2);
       const sortedTransactions =
         SpkMarburgBiedenkopfHeladef1mar.sortTransactions(
-          normalizeTransactions.filter(tx => tx != null),
+          normalizeTransactions.filter(tx => tx !== null),
         );
       expect(sortedTransactions).toEqual(originalOrder);
     });
@@ -236,7 +236,7 @@ describe('SpkMarburgBiedenkopfHeladef1mar', () => {
       );
       const sortedTransactions =
         SpkMarburgBiedenkopfHeladef1mar.sortTransactions(
-          normalizeTransactions.filter(tx => tx != null),
+          normalizeTransactions.filter(tx => tx !== null),
         );
 
       const startingBalance =

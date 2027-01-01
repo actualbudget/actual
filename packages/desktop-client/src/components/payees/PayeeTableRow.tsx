@@ -74,7 +74,7 @@ type PayeeTableRowProps = {
   selected: boolean;
   hovered: boolean;
   editing: boolean;
-  focusedField: string;
+  focusedField: string | null;
   onHover?: (id: PayeeEntity['id']) => void;
   onEdit: (id: PayeeEntity['id'], field: string) => void;
   onUpdate: <T extends EditablePayeeFields>(

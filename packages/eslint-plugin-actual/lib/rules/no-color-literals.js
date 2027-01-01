@@ -190,12 +190,12 @@ module.exports = {
   createOnce(context) {
     function check(node) {
       const name = getPropertyName(node);
-      if (name == null || !isColorProperty(name)) {
+      if (name === null || !isColorProperty(name)) {
         return;
       }
       for (const leaf of collectValueLeaves(getPropertyValue(node))) {
         const text = getLeafText(leaf);
-        if (text != null && hasColorLiteral(text)) {
+        if (text !== null && hasColorLiteral(text)) {
           context.report({
             node: leaf,
             messageId: 'useThemeToken',

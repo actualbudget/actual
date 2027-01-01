@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
@@ -9,6 +8,7 @@ import {
   SyncRequestSchema,
   toBinary,
 } from '@actual-app/crdt';
+import type { SyncRequest } from '@actual-app/crdt';
 import request from 'supertest';
 
 import { getAccountDb } from './account-db';
@@ -18,7 +18,13 @@ import { getPathForUserFile, isValidFileId } from './util/paths';
 const ADMIN_ROLE = 'ADMIN';
 const OTHER_USER_ID = 'otherUser';
 
-const createUser = (userId, userName, role, owner = 0, enabled = 1) => {
+const createUser = (
+  userId: string,
+  userName: string,
+  role: string,
+  owner = 0,
+  enabled = 1,
+) => {
   getAccountDb().mutate(
     'INSERT INTO users (id, user_name, display_name, enabled, owner, role) VALUES (?, ?, ?, ?, ?, ?)',
     [userId, userName, `${userName} display`, enabled, owner, role],
@@ -1615,7 +1621,7 @@ describe('/sync', () => {
 
     addMockFile(fileId, groupId, keyId, JSON.stringify({ keyId }), syncVersion);
 
-    const syncRequest = createMinimalSyncRequest(fileId, groupId, keyId);
+    const syncRequest = createMinimalSyncRequest(fileId, '', keyId);
 
     const res = await sendSyncRequest(syncRequest);
 
@@ -1770,7 +1776,11 @@ function addMockFile(
   );
 }
 
-function createMinimalSyncRequest(fileId, groupId, keyId) {
+function createMinimalSyncRequest(
+  fileId: string,
+  groupId: string,
+  keyId: string,
+) {
   return create(SyncRequestSchema, {
     fileId,
     groupId,
@@ -1793,7 +1803,10 @@ function createMessage(timestamp: string) {
   });
 }
 
-async function sendSyncRequest(syncRequest, token = 'valid-token') {
+async function sendSyncRequest(
+  syncRequest: SyncRequest,
+  token = 'valid-token',
+) {
   const serializedRequest = toBinary(SyncRequestSchema, syncRequest);
   // Convert Uint8Array to Buffer
   const bufferRequest = Buffer.from(serializedRequest);

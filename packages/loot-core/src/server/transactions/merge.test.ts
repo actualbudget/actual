@@ -1,5 +1,4 @@
 import * as db from '#server/db';
-// @ts-strict-ignore
 import type { TransactionEntity } from '#types/models';
 
 import { mergeTransactions } from './merge';

@@ -76,6 +76,16 @@ describe('findOrCreateBank', () => {
     ]);
   });
 
+  it('reuses the existing bank when the provider reports no identifier', async () => {
+    const first = await findOrCreateBank({ name: 'Robinhood' }, undefined);
+    const second = await findOrCreateBank({ name: 'Robinhood' }, undefined);
+
+    expect(second.id).toBe(first.id);
+    expect(await getBanks()).toEqual([
+      expect.objectContaining({ bank_id: null, name: 'Robinhood' }),
+    ]);
+  });
+
   it('accepts an institution reported as a plain string', async () => {
     const first = await findOrCreateBank('Robinhood', 'robinhood.com');
     const second = await findOrCreateBank(

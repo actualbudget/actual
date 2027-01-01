@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { memo } from 'react';
 import { Trans } from 'react-i18next';
 
@@ -102,7 +101,11 @@ export const UserDirectoryRow = memo(
           plain
           style={{ padding: '0 15px', paddingLeft: 5 }}
         >
-          <View>{PossibleRoles[user.role]}</View>
+          <View>
+            {user.role in PossibleRoles
+              ? PossibleRoles[user.role as keyof typeof PossibleRoles]
+              : user.role}
+          </View>
         </Cell>
 
         <Cell

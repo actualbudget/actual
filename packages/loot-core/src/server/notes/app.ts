@@ -11,7 +11,7 @@ export type NotesHandlers = {
 };
 
 export const app = createApp<NotesHandlers>();
-app.method('notes-save', updateNotes);
+app.method('notes-save', mutator(updateNotes));
 app.method('notes-save-undoable', mutator(undoable(updateNotes)));
 app.method('notes-get', getNote);
 
