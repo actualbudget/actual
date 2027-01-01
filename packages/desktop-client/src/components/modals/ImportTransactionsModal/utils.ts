@@ -300,6 +300,49 @@ export function filterByStartDate(
   });
 }
 
+/**
+ * Imported identities whose first (owning) observation in the file is
+ * dropped from the final import payload because the user deselected it.
+ *
+ * The preview classifies a repeated observation of an imported identity
+ * as ignored: it is not imported on its own, it only merges into the
+ * owning observation's entry. The owning observation is therefore the
+ * only row whose deselection expresses "do not import this identity".
+ * Only the first file row of each identity decides; rows shown for an
+ * already-matched transaction (`isMatchedTransaction`) are not file
+ * observations, and a tombstoned row never claims an identity on the
+ * server, so it cannot be the owning observation either. An owning
+ * observation that is ignored stays in the payload and claims its
+ * identity by merging, so its identity is not reported here. An owning
+ * observation matched to an existing transaction does count when
+ * deselected: it stays in the payload with `skipTransaction`, but a
+ * skipped transaction does not claim its identity on the server, so
+ * its repeats must be dropped the same way.
+ */
+export function getDeselectedOwnerImportedIds(
+  transactions: readonly ImportTransaction[],
+): Set<string> {
+  const seen = new Set<string>();
+  const deselected = new Set<string>();
+  for (const trans of transactions) {
+    if (trans.isMatchedTransaction || trans.tombstone) {
+      continue;
+    }
+    const importedId = trans.imported_id;
+    if (typeof importedId !== 'string' || importedId === '') {
+      continue;
+    }
+    if (seen.has(importedId)) {
+      continue;
+    }
+    seen.add(importedId);
+    if (!trans.selected && !trans.ignored) {
+      deselected.add(importedId);
+    }
+  }
+  return deselected;
+}
+
 export function stripCsvImportTransaction(transaction: ImportTransaction) {
   const {
     existing: _existing,
