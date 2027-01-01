@@ -1,32 +1,43 @@
-import { act, render, screen } from '@testing-library/react';
+import { configure, getConfig, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { TestProviders } from '#mocks';
 
 import { DateSelect } from './DateSelect';
 
+const { eventWrapper: settleReactAfterEvent } = getConfig();
+
+function stopSettlingReactBetweenEvents() {
+  configure({ eventWrapper: dispatchEvent => dispatchEvent() });
+}
+
 describe('DateSelect', () => {
-  it('saves the typed date when the field is left right after typing', async () => {
+  afterEach(() => {
+    configure({ eventWrapper: settleReactAfterEvent });
+  });
+
+  it('saves the whole date when tabbing away right after the last digit', async () => {
+    const user = userEvent.setup({ delay: null });
     const onSelect = vi.fn();
     render(
-      <DateSelect
-        value="2017-01-01"
-        dateFormat="MM/dd/yyyy"
-        onSelect={onSelect}
-      />,
+      <>
+        <DateSelect
+          value="2017-01-01"
+          dateFormat="MM/dd/yyyy"
+          inputProps={{ 'aria-label': 'Date' }}
+          onSelect={onSelect}
+        />
+        <input aria-label="Next field" />
+      </>,
       { wrapper: TestProviders },
     );
-    const input = screen.getByRole<HTMLInputElement>('textbox');
-    act(() => input.focus());
+    await user.clear(screen.getByLabelText('Date'));
 
-    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
-    Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
-      'value',
-    )?.set?.call(input, '12/20/2016');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.blur();
-    vi.unstubAllGlobals();
+    stopSettlingReactBetweenEvents();
+    await user.keyboard('12/20/2016{Tab}');
 
+    expect(screen.getByLabelText('Next field')).toHaveFocus();
+    expect(screen.getByLabelText('Date')).toHaveValue('12/20/2016');
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('2016-12-20');
   });
 });
