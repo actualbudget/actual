@@ -377,7 +377,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         'static',
       );
     } else {
-      setMonthsFromToday(getForecastRangeMonths(start, end));
+      setMonthsFromToday(getForecastRangeMonths(currentMonth, end));
     }
   }
 

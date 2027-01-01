@@ -440,6 +440,24 @@ test.describe('Reports', () => {
       );
     });
 
+    test('keeps the ending month of a later range when starting today', async () => {
+      const trigger = page.getByTestId('date-range-picker-trigger');
+      await trigger.click();
+      await page.getByRole('button', { name: 'February 2017' }).click();
+      await page.getByRole('button', { name: 'July 2017' }).click();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toHaveText('Feb 2017 – Jul 2017');
+
+      const startToday = page.getByRole('button', {
+        name: 'Start today',
+        exact: true,
+      });
+      await startToday.click();
+      await expect(trigger).toHaveText('01/01/2017 – 07/31/2017');
+      await startToday.click();
+      await expect(trigger).toHaveText('Jan 2017 – Jul 2017');
+    });
+
     test('saves a forecast starting today in both display modes', async () => {
       await page.getByTestId('date-range-picker-trigger').click();
       await page.getByRole('button', { name: 'Next 6 months' }).click();
