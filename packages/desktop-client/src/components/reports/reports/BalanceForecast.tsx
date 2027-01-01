@@ -272,13 +272,6 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           name: line.name.trim() || t('Line {{number}}', { number: index + 1 }),
         })),
         seriesHidden: series && !isComparing ? true : undefined,
-        ...(isComparing && series
-          ? {
-              accounts: series[0].accounts,
-              conditions: series[0].conditions,
-              conditionsOp: series[0].conditionsOp,
-            }
-          : { accounts: accountLimit }),
         monthsFromToday: startsToday ? monthsFromToday : undefined,
         timeFrame: {
           start,

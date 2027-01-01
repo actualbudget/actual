@@ -371,6 +371,16 @@ test.describe('Reports', () => {
       await expect(
         page.getByRole('textbox', { name: 'Line 2 name', exact: true }),
       ).toHaveValue('Card');
+
+      const accountFilter = page
+        .getByRole('main')
+        .getByRole('button', { name: /^account/ });
+      await expect(accountFilter).toHaveCount(3);
+      await page
+        .getByRole('button', { name: 'Compare lines', exact: true })
+        .click();
+      await expect(page.getByTestId('forecast-contributors')).toBeVisible();
+      await expect(accountFilter).toHaveCount(0);
     });
 
     test('turns line comparison off and on without losing lines', async () => {
