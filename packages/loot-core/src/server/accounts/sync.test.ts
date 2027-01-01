@@ -192,6 +192,83 @@ describe('Account sync', () => {
     expect(to).toMatchObject({ amount: 299, transfer_id: from.id });
   });
 
+  // Creates two accounts to transfer to and a rule for the bank transaction
+  const setupTransferRule =
+    (actions: Parameters<typeof insertRule>[0]['actions']) => async () => {
+      for (const account of ['savings', 'vacation']) {
+        await db.insertAccount({ id: account, name: account });
+        await db.insertPayee({
+          id: `transfer-${account}`,
+          name: '',
+          transfer_acct: account,
+        });
+      }
+      await insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'Merchant' }],
+        actions,
+      });
+    };
+  const transferTo = (account: string) =>
+    setupTransferRule([
+      { op: 'set', field: 'payee', value: `transfer-${account}` },
+    ]);
+  const splitTransferTo = (account: string) =>
+    setupTransferRule([
+      ...[-100, -199].map((value, index) => ({
+        op: 'set-split-amount' as const,
+        field: null,
+        value,
+        options: { splitIndex: index + 1, method: 'fixed-amount' as const },
+      })),
+      {
+        op: 'set' as const,
+        field: 'payee',
+        value: `transfer-${account}`,
+        options: { splitIndex: 1 },
+      },
+    ]);
+
+  test.each([
+    {
+      name: 'to different accounts',
+      setups: [transferTo('savings'), transferTo('vacation')],
+      transfers: 2,
+    },
+    {
+      name: 'on only one client',
+      setups: [transferTo('savings'), setupTransferRule([])],
+      transfers: 1,
+    },
+    {
+      name: 'from a split to different accounts',
+      setups: [splitTransferTo('savings'), splitTransferTo('vacation')],
+      transfers: 2,
+    },
+  ])(
+    'clients transferring $name keep balanced transfers',
+    async ({ setups, transfers }) => {
+      const { merged } = await importOnTwoClients(
+        setups.map(setup => ({ transactions: [bankTransaction()], setup })),
+      );
+
+      const counterparts = merged.filter(t => t.account !== 'one');
+      expect(counterparts).toHaveLength(transfers);
+      for (const to of counterparts) {
+        const from = merged.find(t => t.id === to.transfer_id);
+        expect(from).toMatchObject({
+          account: 'one',
+          amount: -to.amount,
+          transfer_id: to.id,
+          payee: `transfer-${to.account}`,
+        });
+      }
+      // Nothing else claims to be a transfer
+      expect(merged.filter(t => t.transfer_id)).toHaveLength(transfers * 2);
+    },
+  );
+
   test('clients splitting a transaction differently keep consistent splits', async () => {
     const splitInto = (amounts: number[]) => () =>
       insertRule({

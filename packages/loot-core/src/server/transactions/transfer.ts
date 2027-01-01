@@ -11,7 +11,9 @@ async function getPayee(acct) {
   ]);
 }
 
-async function getTransferredAccount(transaction) {
+export async function getTransferredAccount(transaction: {
+  payee?: string | null;
+}): Promise<string | null> {
   if (transaction.payee) {
     const result = await db.first<Pick<db.DbViewPayee, 'transfer_acct'>>(
       'SELECT transfer_acct FROM v_payees WHERE id = ?',
