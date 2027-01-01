@@ -19,3 +19,11 @@ Permission denied`).
 
 Both profiles are git-ignored; download them from
 developer.apple.com/account/resources/profiles.
+
+## Store screenshots
+
+The screenshots in `fastlane/screenshots` replace the ones on the Mac App Store
+listing each time a release is published. They run through the Mac App Store job
+in `.github/workflows/publish-stores.yml`, before the build is submitted for
+review. Screenshots must be 1280x800, 1440x900, 2560x1600 or 2880x1800, and
+appear in file name order. The listing text is not managed here.
