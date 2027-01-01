@@ -622,6 +622,7 @@ test.describe('Reports', () => {
       const dateRange = page.getByTestId('date-range-picker-trigger');
       for (const [preset, lastMonth] of [
         ['Next 3 months', 'Apr 2017'],
+        ['Next year', 'Dec 2018'],
         ['All future', 'Jan 2019'],
       ]) {
         await dateRange.click();

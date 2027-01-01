@@ -10,6 +10,7 @@ import {
   getFullRange,
   getLatestRange,
   getNextRange,
+  getNextYearRange,
 } from './reportRanges';
 
 type PresetRange = readonly [string, string, TimeFrame['mode']];
@@ -103,7 +104,7 @@ export function buildDateRangePresets({
       makePreset(
         'next-year',
         t('Next year'),
-        () => getNextRange(12),
+        () => getNextYearRange(),
         onSelectRange,
       ),
       makePreset(

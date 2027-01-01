@@ -190,7 +190,7 @@ describe('forecast ranges from today', () => {
     });
 
     presets.forEach(preset => preset.onSelect('day'));
-    expect(fromToday).toEqual([3, 6, 12, 24]);
+    expect(fromToday).toEqual([3, 6, 23, 24]);
     expect(wholeMonths).toEqual([]);
     expect(presets[1].getRange('day')).toEqual(getForecastRangeFromToday(6));
 
@@ -199,7 +199,7 @@ describe('forecast ranges from today', () => {
     expect(wholeMonths).toEqual([
       ['2017-01', '2017-04'],
       ['2017-01', '2017-07'],
-      ['2017-01', '2018-01'],
+      ['2017-01', '2018-12'],
       ['2017-01', '2019-01'],
     ]);
     expect(presets[1].getRange('month')).toEqual(['2017-01', '2017-07']);

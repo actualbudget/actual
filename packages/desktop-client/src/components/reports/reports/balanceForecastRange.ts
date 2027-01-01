@@ -6,6 +6,7 @@ import type { ForecastSource } from '@actual-app/core/types/models/forecast';
 import {
   calculateTimeRange,
   getNextRange,
+  getNextYearRange,
 } from '#components/reports/reportRanges';
 
 export function getForecastRangeFromToday(
@@ -77,10 +78,15 @@ export function buildForecastPresets({
   onSelectFromToday,
   onSelectMonths,
 }: BuildForecastPresetsOptions): DateRangePreset[] {
+  const [currentMonth, nextDecember] = getNextYearRange();
+
   return [
     { months: 3, label: t('Next 3 months') },
     { months: 6, label: t('Next 6 months') },
-    { months: 12, label: t('Next year') },
+    {
+      months: getForecastRangeMonths(currentMonth, nextDecember),
+      label: t('Next year'),
+    },
     // Schedules can repeat forever, so stop after two years.
     { months: 24, label: t('All future') },
   ].map(({ months, label }) => {
