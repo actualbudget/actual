@@ -262,7 +262,7 @@
         "commentPattern": "^no default$"
       }
     ],
-    "eslint/eqeqeq": ["error", "smart"],
+    "eslint/eqeqeq": ["error", "always"],
     "eslint/preserve-caught-error": "error",
     "eslint/no-array-constructor": "error",
     "eslint/no-caller": "error",
@@ -775,6 +775,13 @@
       ],
       "rules": {
         "typescript/no-useless-default-assignment": "off"
+      }
+    },
+    {
+      // TODO: drop these globs as each package moves to strict equality
+      "files": ["packages/desktop-client/**/*", "packages/loot-core/**/*"],
+      "rules": {
+        "eslint/eqeqeq": ["error", "smart"]
       }
     },
     // crdt enforces the repo's "TODO: enable this" typescript rules as errors

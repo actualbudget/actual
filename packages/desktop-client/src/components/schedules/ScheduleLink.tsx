@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -51,7 +50,10 @@ export function ScheduleLink({
       await send('transactions-batch-update', {
         updated: ids.map(id => ({ id, schedule: scheduleId })),
       });
-      onScheduleLinked?.(schedules.find(s => s.id === scheduleId));
+      const schedule = schedules.find(s => s.id === scheduleId);
+      if (schedule) {
+        onScheduleLinked?.(schedule);
+      }
     }
   }
 
@@ -61,7 +63,7 @@ export function ScheduleLink({
         modal: {
           name: 'schedule-edit',
           options: {
-            id: null,
+            id: undefined,
             transaction: getTransaction(ids[0]),
           },
         },
@@ -148,7 +150,7 @@ export function ScheduleLink({
               }}
               schedules={schedules}
               statuses={statuses}
-              style={null}
+              style={{}}
             />
           </View>
         </>

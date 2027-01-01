@@ -128,6 +128,20 @@ describe('deserializeTransaction', () => {
     ).toBe(10000);
   });
 
+  test('rounds payments and deposits the same way', () => {
+    const payment = deserializeTransaction(
+      serialized({ debit: '25.50/4' }),
+      originalTransaction,
+    );
+    const deposit = deserializeTransaction(
+      serialized({ credit: '25.50/4' }),
+      originalTransaction,
+    );
+
+    expect(payment.amount).toBe(-638);
+    expect(deposit.amount).toBe(638);
+  });
+
   test('keeps the in-progress amount when both amount fields are blank', () => {
     // Editing a non-amount field (e.g. toggling cleared) blanks both debit and
     // credit, so the amount has to come from elsewhere. `originalTransaction`

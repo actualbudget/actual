@@ -1,10 +1,10 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AlignedText } from '@actual-app/components/aligned-text';
 import { theme } from '@actual-app/components/theme';
+import type { DataEntity } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 import {
   Bar,
@@ -79,7 +79,7 @@ const CustomTooltip = ({ active, payload }: CustomTooltipProps) => {
 
 type BarLineGraphProps = {
   style?: CSSProperties;
-  data;
+  data: DataEntity;
   compact?: boolean;
   showTooltip?: boolean;
 };
@@ -92,7 +92,7 @@ export function BarLineGraph({
 }: BarLineGraphProps) {
   const format = useFormat();
   const animationProps = useRechartsAnimation();
-  const tickFormatter = tick => {
+  const tickFormatter = (tick: number) => {
     return `${format(Math.round(tick), 'financial')}`; // Formats the tick values as strings with commas
   };
 

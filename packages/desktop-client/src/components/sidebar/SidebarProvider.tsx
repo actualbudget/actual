@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 
@@ -13,7 +12,7 @@ type SidebarContextValue = {
   alwaysFloats: boolean;
 };
 
-const SidebarContext = createContext<SidebarContextValue>(null);
+const SidebarContext = createContext<SidebarContextValue | null>(null);
 
 type SidebarProviderProps = {
   children: ReactNode;
@@ -36,8 +35,12 @@ export function SidebarProvider({ children }: SidebarProviderProps) {
 }
 
 export function useSidebar() {
-  const { hidden, setHidden, floating, alwaysFloats } =
-    useContext(SidebarContext);
+  const context = useContext(SidebarContext);
+  if (!context) {
+    throw new Error('useSidebar must be used within a SidebarProvider');
+  }
+
+  const { hidden, setHidden, floating, alwaysFloats } = context;
 
   return useMemo(
     () => ({ hidden, setHidden, floating, alwaysFloats }),

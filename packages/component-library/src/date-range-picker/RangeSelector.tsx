@@ -44,7 +44,7 @@ export function RangeSelector({
   const [hoverValue, setHoverValue] = useState<string | null>(null);
 
   function pick(cell: string) {
-    if (anchor == null) {
+    if (anchor === null) {
       setAnchor(cell);
       onChange(cell, cell);
     } else {
@@ -59,7 +59,7 @@ export function RangeSelector({
   // While picking a second end, preview the band against the hovered cell.
   const previewCell = hoverValue ?? anchor;
   const [bandStart, bandEnd] =
-    anchor != null && previewCell != null
+    anchor !== null && previewCell !== null
       ? previewCell < anchor
         ? [previewCell, anchor]
         : [anchor, previewCell]

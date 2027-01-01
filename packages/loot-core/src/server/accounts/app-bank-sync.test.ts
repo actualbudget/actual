@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
@@ -16,7 +15,11 @@ vi.mock('./sync', async () => ({
 const simpleFinBatchSyncHandler = app.handlers['simplefin-batch-sync'];
 const accountsBankSyncHandler = app.handlers['accounts-bank-sync'];
 
-function insertBank(bank: { id: string; bank_id: string; name: string }) {
+function insertBank(bank: {
+  id: string;
+  bank_id: string | null;
+  name: string;
+}) {
   db.runQuery(
     'INSERT INTO banks (id, bank_id, name, tombstone) VALUES (?, ?, ?, 0)',
     [bank.id, bank.bank_id, bank.name],
@@ -169,6 +172,37 @@ describe('accountsBankSync', () => {
       ['acct1'],
     );
     expect(account!.bank_sync_status).toBe('ok');
+  });
+
+  it('syncs an account whose bank has a null bank_id', async () => {
+    insertBank({ id: 'bank1', bank_id: null, name: 'No Identifier Bank' });
+    await db.insertAccount({
+      id: 'acct1',
+      name: 'Checking',
+      bank: 'bank1',
+      account_id: 'ext-1',
+      account_sync_source: 'goCardless',
+    });
+
+    vi.mocked(bankSync.syncAccount).mockResolvedValue({
+      added: [],
+      updated: [],
+      updatedPreview: [],
+    });
+
+    const result = await accountsBankSyncHandler({ ids: ['acct1'] });
+
+    expect(result.errors).toEqual([]);
+    expect(bankSync.syncAccount).toHaveBeenCalledWith(
+      'user-1',
+      'key-1',
+      'acct1',
+      'ext-1',
+      null,
+      undefined,
+      undefined,
+      undefined,
+    );
   });
 
   it('persists reauth-required status after a reauth error', async () => {
@@ -357,7 +391,7 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE id = ?',
       [id],
     );
-    return acct.bank_sync_status;
+    return acct?.bank_sync_status;
   }
 
   it('replaces the old ok status with the failure when a link to a new external account fails to sync', async () => {
@@ -372,8 +406,8 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE id = ?',
       ['acct1'],
     );
-    expect(acct.account_id).toBe('ext-2');
-    expect(acct.bank_sync_status).toBe('failed');
+    expect(acct?.account_id).toBe('ext-2');
+    expect(acct?.bank_sync_status).toBe('failed');
   });
 
   it('keeps a failure status when retrying a failed link fails again', async () => {
@@ -409,7 +443,7 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE account_id = ?',
       ['ext-2'],
     );
-    expect(acct.bank_sync_status).toBe('failed');
+    expect(acct?.bank_sync_status).toBe('failed');
   });
 
   it('sets the status to ok when the link syncs', async () => {
@@ -426,8 +460,8 @@ describe('simplefin-accounts-link', () => {
       'SELECT * FROM accounts WHERE id = ?',
       ['acct1'],
     );
-    expect(acct.account_id).toBe('ext-2');
-    expect(acct.bank_sync_status).toBe('ok');
+    expect(acct?.account_id).toBe('ext-2');
+    expect(acct?.bank_sync_status).toBe('ok');
   });
 });
 

@@ -72,18 +72,13 @@ export function deserializeTransaction(
 ) {
   const { debit, credit, date: originalDate, ...realTransaction } = transaction;
 
-  let amount: number | null;
-  if (debit !== '') {
-    const parsed = evalArithmetic(debit, null);
-    amount = parsed != null ? -parsed : null;
-  } else {
-    amount = evalArithmetic(credit, null);
-  }
-
-  amount =
-    amount != null
-      ? amountToInteger(amount)
+  const isDebit = debit !== '';
+  const parsed = evalArithmetic(isDebit ? debit : credit, null);
+  const amount =
+    parsed != null
+      ? amountToInteger(parsed) * (isDebit ? -1 : 1)
       : (realTransaction.amount ?? originalTransaction.amount);
+
   let date = originalDate;
   if (date == null) {
     date = originalTransaction.date || currentDay();

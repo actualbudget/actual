@@ -29,9 +29,12 @@ vi.mock('#hooks/useDateFormat', () => ({
   useDateFormat: () => 'MM/dd/yyyy',
 }));
 
+const mockPreviewMutate = vi.hoisted(() =>
+  vi.fn((_args, { onSuccess }) => onSuccess?.([])),
+);
 vi.mock('#accounts', () => ({
   useImportPreviewTransactionsMutation: () => ({
-    mutate: vi.fn((_args, { onSuccess }) => onSuccess?.([])),
+    mutate: mockPreviewMutate,
     mutateAsync: vi.fn().mockResolvedValue({ added: [], updated: [] }),
   }),
   useImportTransactionsMutation: () => ({
@@ -239,6 +242,38 @@ describe('ImportTransactionsModal', () => {
             swapPayeeAndMemo: false,
           },
         }),
+      );
+    });
+  });
+
+  it('sends CAMT transactions to the import preview', async () => {
+    vi.mocked(send).mockResolvedValueOnce({
+      errors: [],
+      transactions: [
+        { date: '2026-12-03', payee_name: 'Store', amount: -10 },
+        { date: '2026-12-04', payee_name: 'Employer', amount: 20 },
+      ],
+    });
+
+    render(
+      <TestProviders>
+        <ImportTransactionsModal
+          filename="statement.xml"
+          accountId="acc1"
+          onImported={vi.fn()}
+        />
+      </TestProviders>,
+    );
+
+    await waitFor(() => {
+      expect(mockPreviewMutate).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          transactions: [
+            expect.objectContaining({ date: '2026-12-04', amount: 2000 }),
+            expect.objectContaining({ date: '2026-12-03', amount: -1000 }),
+          ],
+        }),
+        expect.anything(),
       );
     });
   });

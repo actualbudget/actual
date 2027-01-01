@@ -36,7 +36,7 @@ function validate(colors: Colors) {
   for (const [name, definition] of Object.entries(colors)) {
     const linked = [definition.fallback, definition.deprecated?.replacedBy];
     for (const target of linked) {
-      if (target != null && !(target in colors)) {
+      if (target !== undefined && !(target in colors)) {
         throw new Error(`${name}: unknown token "${target}"`);
       }
     }
@@ -70,7 +70,7 @@ export function generateThemeCss(
 }
 
 export function toCssVariable(name: string, definition: TokenDefinition) {
-  return definition.fallback != null
+  return definition.fallback !== undefined
     ? `var(--color-${name}, var(--color-${definition.fallback}))`
     : `var(--color-${name})`;
 }
