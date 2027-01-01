@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { memo, useRef, useState } from 'react';
 import type { ComponentProps, CSSProperties, MouseEvent } from 'react';
 import { Trans } from 'react-i18next';
