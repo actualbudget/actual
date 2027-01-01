@@ -251,21 +251,8 @@ export function getNextRange(offset: number) {
   return [start, end, 'static'] as const;
 }
 
-export function getNextYearRange(start = monthUtils.currentMonth()) {
-  const end = monthUtils.getYearEnd(monthUtils.addMonths(start, 12));
-
-  return [start, end, 'static'] as const;
-}
-
-export function getFullFutureRange(latestMonth?: string) {
-  const start = monthUtils.currentMonth();
-  const defaultEnd = monthUtils.addMonths(start, 24);
-  const end =
-    latestMonth && monthUtils.isAfter(latestMonth, start)
-      ? latestMonth
-      : defaultEnd;
-
-  return [start, end, 'static'] as const;
+export function getCurrentYearRange(start = monthUtils.currentMonth()) {
+  return [start, monthUtils.getYearEnd(start), 'static'] as const;
 }
 
 // For month-granular consumers (e.g. formula queries): collapse day-shaped

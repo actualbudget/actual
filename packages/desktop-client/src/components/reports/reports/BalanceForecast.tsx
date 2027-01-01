@@ -362,7 +362,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
       setGranularity('Monthly');
       if (monthsFromToday !== undefined) {
         setStart(currentMonth);
-        setEnd(monthUtils.addMonths(currentMonth, monthsFromToday));
+        setEnd(monthUtils.getMonth(end));
         setMode('static');
         setMonthsFromToday(undefined);
       }
@@ -371,11 +371,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
 
   function onToggleStartToday() {
     if (monthsFromToday !== undefined) {
-      onChangeDates(
-        currentMonth,
-        monthUtils.addMonths(currentMonth, monthsFromToday),
-        'static',
-      );
+      onChangeDates(currentMonth, monthUtils.getMonth(end), 'static');
     } else {
       setMonthsFromToday(getForecastRangeMonths(start, end));
     }

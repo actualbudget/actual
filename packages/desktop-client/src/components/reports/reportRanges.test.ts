@@ -1,13 +1,11 @@
-import * as monthUtils from '@actual-app/core/shared/months';
 import { describe, expect, it } from 'vitest';
 
 import {
   boundMonthRange,
   calculateSpendingReportTimeRange,
   calculateTimeRange,
-  getFullFutureRange,
+  getCurrentYearRange,
   getLatestRange,
-  getNextYearRange,
   validateEnd,
   validateStart,
 } from './reportRanges';
@@ -201,36 +199,13 @@ describe('calculateSpendingReportTimeRange', () => {
   });
 });
 
-describe('getNextYearRange', () => {
+describe('getCurrentYearRange', () => {
   it.each([
-    ['2026-12', '2027-12'],
-    ['2027-01', '2028-12'],
-    ['2027-06', '2028-12'],
-  ])('runs from %s through December of the next year', (month, end) => {
-    expect(getNextYearRange(month)).toEqual([month, end, 'static']);
-  });
-});
-
-describe('getFullFutureRange', () => {
-  it('uses a future month as the end of the range', () => {
-    const start = monthUtils.currentMonth();
-    const futureMonth = monthUtils.addMonths(start, 36);
-
-    expect(getFullFutureRange(futureMonth)).toEqual([
-      start,
-      futureMonth,
-      'static',
-    ]);
-  });
-
-  it('falls back to a default future horizon without a future month', () => {
-    const start = monthUtils.currentMonth();
-
-    expect(getFullFutureRange()).toEqual([
-      start,
-      monthUtils.addMonths(start, 24),
-      'static',
-    ]);
+    ['2026-12', '2026-12'],
+    ['2027-01', '2027-12'],
+    ['2027-06', '2027-12'],
+  ])('runs from %s through December of the same year', (month, end) => {
+    expect(getCurrentYearRange(month)).toEqual([month, end, 'static']);
   });
 });
 

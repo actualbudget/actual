@@ -5,17 +5,25 @@ import type { ForecastSource } from '@actual-app/core/types/models/forecast';
 
 import {
   calculateTimeRange,
+  getCurrentYearRange,
   getNextRange,
-  getNextYearRange,
 } from '#components/reports/reportRanges';
 
+type MonthsFromToday = NonNullable<
+  NonNullable<BalanceForecastWidget['meta']>['monthsFromToday']
+>;
+
 export function getForecastRangeFromToday(
-  months: number,
+  months: MonthsFromToday,
   today = monthUtils.currentDay(),
 ): [string, string] {
   // The current month is included but not counted, so the range always ends
   // with a full month.
-  const endMonth = monthUtils.addMonths(monthUtils.getMonth(today), months);
+  const currentMonth = monthUtils.getMonth(today);
+  const endMonth =
+    months === 'current-year'
+      ? monthUtils.getYearEnd(currentMonth)
+      : monthUtils.addMonths(currentMonth, months);
   return [today, monthUtils.lastDayOfMonth(endMonth)];
 }
 
@@ -32,8 +40,8 @@ export function resolveBalanceForecastRange(
   const monthsFromToday =
     source === 'schedules' &&
     meta?.monthsFromToday !== undefined &&
-    Number.isInteger(meta.monthsFromToday) &&
-    meta.monthsFromToday >= 0
+    (meta.monthsFromToday === 'current-year' ||
+      (Number.isInteger(meta.monthsFromToday) && meta.monthsFromToday >= 0))
       ? meta.monthsFromToday
       : undefined;
 
@@ -67,7 +75,7 @@ export function resolveBalanceForecastRange(
 
 type BuildForecastPresetsOptions = {
   t: (text: string) => string;
-  onSelectFromToday: (months: number) => void;
+  onSelectFromToday: (months: MonthsFromToday) => void;
   onSelectMonths: (start: string, end: string) => void;
 };
 
@@ -78,25 +86,29 @@ export function buildForecastPresets({
   onSelectFromToday,
   onSelectMonths,
 }: BuildForecastPresetsOptions): DateRangePreset[] {
-  const [currentMonth, nextDecember] = getNextYearRange();
+  const presets: Array<{
+    key: string;
+    months: MonthsFromToday;
+    label: string;
+  }> = [
+    { key: 'next-3-months', months: 3, label: t('Next 3 months') },
+    { key: 'next-6-months', months: 6, label: t('Next 6 months') },
+    { key: 'next-12-months', months: 12, label: t('Next 12 months') },
+    { key: 'next-24-months', months: 24, label: t('Next 24 months') },
+    { key: 'current-year', months: 'current-year', label: t('Current year') },
+  ];
 
-  return [
-    { months: 3, label: t('Next 3 months') },
-    { months: 6, label: t('Next 6 months') },
-    {
-      months: getForecastRangeMonths(currentMonth, nextDecember),
-      label: t('Next year'),
-    },
-    // Schedules can repeat forever, so stop after two years.
-    { months: 24, label: t('All future') },
-  ].map(({ months, label }) => {
+  return presets.map(({ key, months, label }) => {
     const getMonthRange = (): [string, string] => {
-      const [start, end] = getNextRange(months);
+      const [start, end] =
+        months === 'current-year'
+          ? getCurrentYearRange()
+          : getNextRange(months);
       return [start, end];
     };
 
     return {
-      key: `next-${months}-months`,
+      key,
       label,
       getRange: granularity =>
         granularity === 'month'

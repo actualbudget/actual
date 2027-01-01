@@ -175,7 +175,7 @@ describe('buildDateRangePresets', () => {
       expect(nextMonthPreset).toBeUndefined();
     });
 
-    it('includes future presets (next-3-months, next-6-months, next-year, all-future)', () => {
+    it('includes future presets (next-3-months to next-24-months, current-year)', () => {
       const presets = buildDateRangePresets({
         t: mockT,
         onSelectRange: mockOnSelectRange,
@@ -189,11 +189,12 @@ describe('buildDateRangePresets', () => {
       const keys = presets.map(p => p.key);
       expect(keys).toContain('next-3-months');
       expect(keys).toContain('next-6-months');
-      expect(keys).toContain('next-year');
-      expect(keys).toContain('all-future');
+      expect(keys).toContain('next-12-months');
+      expect(keys).toContain('next-24-months');
+      expect(keys).toContain('current-year');
     });
 
-    it('adds full months after the current month, or runs through next December', () => {
+    it('adds full months after the current month, or runs through this December', () => {
       const presets = buildDateRangePresets({
         t: mockT,
         onSelectRange: mockOnSelectRange,
@@ -210,7 +211,9 @@ describe('buildDateRangePresets', () => {
         'next-month': ['2017-01', '2017-02'],
         'next-3-months': ['2017-01', '2017-04'],
         'next-6-months': ['2017-01', '2017-07'],
-        'next-year': ['2017-01', '2018-12'],
+        'next-12-months': ['2017-01', '2018-01'],
+        'next-24-months': ['2017-01', '2019-01'],
+        'current-year': ['2017-01', '2017-12'],
       });
     });
 

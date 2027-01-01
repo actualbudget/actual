@@ -107,6 +107,30 @@ describe('forecast ranges from today', () => {
     });
   });
 
+  it.each([
+    ['2027-01-14', '2027-12-31'],
+    ['2027-02-02', '2027-12-31'],
+    ['2027-12-31', '2027-12-31'],
+    ['2028-01-01', '2028-12-31'],
+  ])(
+    'keeps a saved current year range ending in December when opened on %s',
+    (today, end) => {
+      expect(
+        resolveBalanceForecastRange(
+          { monthsFromToday: 'current-year' },
+          'schedules',
+          today,
+        ),
+      ).toEqual({
+        start: today,
+        end,
+        startDate: today,
+        endDate: end,
+        monthsFromToday: 'current-year',
+      });
+    },
+  );
+
   it('keeps existing saved month ranges fixed', () => {
     expect(
       resolveBalanceForecastRange(
@@ -181,7 +205,7 @@ describe('forecast ranges from today', () => {
   );
 
   it('starts presets today in day mode and uses whole months in month mode', () => {
-    const fromToday: number[] = [];
+    const fromToday: Array<number | 'current-year'> = [];
     const wholeMonths: Array<[string, string]> = [];
     const presets = buildForecastPresets({
       t: text => text,
@@ -190,17 +214,18 @@ describe('forecast ranges from today', () => {
     });
 
     presets.forEach(preset => preset.onSelect('day'));
-    expect(fromToday).toEqual([3, 6, 23, 24]);
+    expect(fromToday).toEqual([3, 6, 12, 24, 'current-year']);
     expect(wholeMonths).toEqual([]);
     expect(presets[1].getRange('day')).toEqual(getForecastRangeFromToday(6));
 
     presets.forEach(preset => preset.onSelect('month'));
-    expect(fromToday).toHaveLength(4);
+    expect(fromToday).toHaveLength(5);
     expect(wholeMonths).toEqual([
       ['2017-01', '2017-04'],
       ['2017-01', '2017-07'],
-      ['2017-01', '2018-12'],
+      ['2017-01', '2018-01'],
       ['2017-01', '2019-01'],
+      ['2017-01', '2017-12'],
     ]);
     expect(presets[1].getRange('month')).toEqual(['2017-01', '2017-07']);
   });

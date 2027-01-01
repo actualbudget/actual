@@ -545,7 +545,7 @@ test.describe('Reports', () => {
       await expect(page.locator('.recharts-line-curve')).toHaveCount(2);
       await page.getByTestId('date-range-picker-trigger').click();
       await page
-        .getByRole('button', { name: 'All future', exact: true })
+        .getByRole('button', { name: 'Next 24 months', exact: true })
         .click();
       await page.keyboard.press('Escape');
       await expect(startToday).toHaveAttribute('aria-pressed', 'true');
@@ -622,8 +622,9 @@ test.describe('Reports', () => {
       const dateRange = page.getByTestId('date-range-picker-trigger');
       for (const [preset, lastMonth] of [
         ['Next 3 months', 'Apr 2017'],
-        ['Next year', 'Dec 2018'],
-        ['All future', 'Jan 2019'],
+        ['Next 12 months', 'Jan 2018'],
+        ['Next 24 months', 'Jan 2019'],
+        ['Current year', 'Dec 2017'],
       ]) {
         await dateRange.click();
         await page.getByRole('button', { name: preset, exact: true }).click();

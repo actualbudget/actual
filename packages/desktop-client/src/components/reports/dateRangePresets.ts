@@ -6,11 +6,10 @@ import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { getLiveRange } from './getLiveRange';
 import { clampMonthRangeToBounds } from './monthRange';
 import {
-  getFullFutureRange,
+  getCurrentYearRange,
   getFullRange,
   getLatestRange,
   getNextRange,
-  getNextYearRange,
 } from './reportRanges';
 
 type PresetRange = readonly [string, string, TimeFrame['mode']];
@@ -102,15 +101,21 @@ export function buildDateRangePresets({
         onSelectRange,
       ),
       makePreset(
-        'next-year',
-        t('Next year'),
-        () => getNextYearRange(),
+        'next-12-months',
+        t('Next 12 months'),
+        () => getNextRange(12),
         onSelectRange,
       ),
       makePreset(
-        'all-future',
-        t('All future'),
-        () => getFullFutureRange(latestMonth),
+        'next-24-months',
+        t('Next 24 months'),
+        () => getNextRange(24),
+        onSelectRange,
+      ),
+      makePreset(
+        'current-year',
+        t('Current year'),
+        () => getCurrentYearRange(),
         onSelectRange,
       ),
     ];
