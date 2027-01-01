@@ -20,6 +20,17 @@ Flag any change the PR does not need in order to solve its stated problem:
 - Push back on complex handling for extremely unlikely edge cases
 - Ask for hard-to-follow logic to be extracted into a well-named function or hook
 
+## Inline Comments
+
+**Do NOT approve code that adds new inline comments.**
+
+They mostly explain workarounds, which keeps the workaround in place. Instead, ask for:
+
+- Simpler code, clearer names, or a well-named function
+- The reasoning to go in the PR description
+
+JSDoc on exported APIs, lint and TypeScript directives, and a one-line link to an upstream bug are fine. Comments that were already there are not part of the review.
+
 ## New Dependencies
 
 **Every new dependency needs a clear justification.**
@@ -80,7 +91,7 @@ The `satisfies` operator provides better type safety by:
 - Preserving the actual type information for better inference
 - Catching type mismatches at compile time
 
-**Exception:** If you truly need to assert a type that TypeScript cannot verify (e.g., runtime type guards), use `as` but require a comment explaining why it's safe.
+**Exception:** If you truly need to assert a type that TypeScript cannot verify (e.g., runtime type guards), use `as` and ask for the PR description to explain why it's safe.
 
 ## Avoiding `any` and `unknown`
 

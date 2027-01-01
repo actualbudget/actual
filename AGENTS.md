@@ -299,11 +299,12 @@ directory (e.g. `.claude/skills/impeccable/`) is missing, install it with
 
 **Comments:**
 
-- Only comment to explain why the code is the way it is, when that isn't obvious
-- Keep a comment to one or two lines
-- Don't describe what the code does, what it used to do, or what your change
-  fixed; that belongs in the PR description
+- Don't add inline comments, including ones that explain a workaround. If code
+  needs explaining, simplify it, rename things or extract a well-named function,
+  and put the reasoning in the PR description
+- Allowed: lint and TypeScript directives, and a one-line link to an upstream bug
 - JSDoc on an exported API may describe its contract when the types can't
+- Leave existing comments alone unless your change makes them wrong
 
 **React Patterns:**
 

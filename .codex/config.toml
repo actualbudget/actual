@@ -10,10 +10,10 @@
 #
 # Known limitation: Codex's `apply_patch` PreToolUse payload carries the diff as a
 # raw string in tool_input.command (no tool_input.file_path / .content), so the
-# file-content hooks below (strict-ignore, format, one-component) only fire for
-# the Write/Edit tools and no-op for apply_patch. They never false-block. The
-# Bash/git guard works regardless. The file hooks are fully effective under
-# Claude Code and Cursor.
+# file-content hooks below (strict-ignore, format, one-component, inline
+# comments) only fire for the Write/Edit tools and no-op for apply_patch. They
+# never false-block. The Bash/git guard works regardless. The file hooks are
+# fully effective under Claude Code and Cursor.
 #
 # For hooks to run (any surface, including the ChatGPT desktop app):
 #   1. Lifecycle hooks must be enabled — done by the [features] flag below.
@@ -48,7 +48,8 @@ type = "command"
 command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/no-strict-ignore-new-file.sh"'
 statusMessage = "Checking new file is type-strict"
 
-# Format/lint the edited file, and warn on multiple components in a new .tsx.
+# Format/lint the edited file, and warn on multiple components in a new .tsx
+# and on added inline comments.
 [[hooks.PostToolUse]]
 matcher = "^apply_patch$|^Write$|^Edit$"
 [[hooks.PostToolUse.hooks]]
@@ -57,6 +58,9 @@ command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/format-edited-f
 [[hooks.PostToolUse.hooks]]
 type = "command"
 command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/prefer-one-component.sh"'
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = '"$(git rev-parse --show-toplevel)/scripts/agent-hooks/no-inline-comments.sh"'
 
 # Block creating GitHub issues — filing an issue is a human decision. The guard
 # reads tool_input.method and only lets issue_write calls whose method is

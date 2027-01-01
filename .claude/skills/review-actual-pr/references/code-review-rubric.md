@@ -16,7 +16,7 @@ These come from `CODE_REVIEW_GUIDELINES.md` and are non-negotiable unless the PR
 - Prefer `type` over `interface`.
 - No `enum` — use object maps.
 - No `any` / `unknown` without justification. Look in `packages/loot-core/src/types/` for an existing type before suggesting a new one.
-- Prefer `satisfies SomeType` over `as SomeType`. The exception is genuine runtime type guards — those need a comment explaining why `as` is safe.
+- Prefer `satisfies SomeType` over `as SomeType`. The exception is genuine runtime type guards — the PR description should explain why `as` is safe.
 - No `React.FC`, `React.FunctionComponent`, or `React.*` general usage — use named imports and type props directly.
 
 ## React patterns
