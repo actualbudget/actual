@@ -1,4 +1,5 @@
 import fs, { readFileSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,7 +26,7 @@ import { listen } from './util/server-listen';
 
 const debugSensitive = createDebug('actual-sensitive:server');
 
-const app = express();
+export const app = express();
 
 process.on('unhandledRejection', reason => {
   console.log('Unhandled rejection');
@@ -36,6 +37,14 @@ app.disable('x-powered-by');
 app.use(cors());
 app.set('trust proxy', config.get('trustedProxies'));
 if (process.env.NODE_ENV !== 'development') {
+  // A first visit loads well over 100 of these files, so serve them before the
+  // rate limiter. Otherwise a few new browsers use up the limit for their IP.
+  app.use(
+    express.static(config.get('webRoot'), {
+      index: false,
+      setHeaders: setFrontendHeaders,
+    }),
+  );
   app.use(
     rateLimit({
       windowMs: 60 * 1000,
@@ -154,10 +163,14 @@ const csp = [
   `connect-src ${connectSrc}`,
 ].join('; ');
 
-app.use((req, res, next) => {
-  res.set('Cross-Origin-Opener-Policy', 'same-origin');
-  res.set('Cross-Origin-Embedder-Policy', 'require-corp');
-  res.set('Content-Security-Policy', csp);
+function setFrontendHeaders(res: ServerResponse) {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
+  res.setHeader('Content-Security-Policy', csp);
+}
+
+app.use((_req, res, next) => {
+  setFrontendHeaders(res);
   next();
 });
 if (isDev) {
@@ -178,7 +191,6 @@ if (isDev) {
 } else {
   console.log('Running in production mode - Serving static React app');
 
-  app.use(express.static(config.get('webRoot'), { index: false }));
   app.get('/{*splat}', (req, res) =>
     res.sendFile('index.html', { root: config.get('webRoot') }),
   );
