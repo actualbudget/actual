@@ -827,6 +827,112 @@ describe('forecast app', () => {
     expect(filtered.dataPoints.at(-1)?.balance).toBe(0);
   });
 
+  it('forecasts split parts on the final date of the payment', async () => {
+    const checkingId = await db.insertAccount({
+      id: 'checking',
+      name: 'Checking',
+    });
+    const scheduleId = await createSchedule({
+      conditions: [
+        { op: 'is', field: 'account', value: checkingId },
+        { op: 'is', field: 'amount', value: -1000 },
+        { op: 'is', field: 'date', value: '2024-03-20' },
+      ] satisfies RuleConditionEntity[],
+    });
+    const scheduleRule = await getRuleForSchedule(scheduleId);
+    await updateRule({
+      ...scheduleRule.serialize(),
+      actions: [
+        { op: 'link-schedule', value: scheduleId },
+        {
+          op: 'set-split-amount',
+          value: -300,
+          options: { splitIndex: 1, method: 'fixed-amount' },
+        },
+        {
+          op: 'set-split-amount',
+          value: null,
+          options: { splitIndex: 2, method: 'remainder' },
+        },
+      ],
+    });
+    // Runs after the schedule's own rule has made the split
+    await insertRule({
+      stage: 'post',
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'account', value: checkingId }],
+      actions: [{ op: 'set', field: 'date', value: '2024-03-21' }],
+    });
+    await loadRules();
+
+    const { dataPoints } = await generateForecast({
+      startDate: '2024-03-01',
+      endDate: '2024-03-31',
+    });
+    const balanceOn = (date: string) =>
+      dataPoints.find(point => point.date === date)?.balance;
+    expect(balanceOn('2024-03-20')).toBe(0);
+    expect(balanceOn('2024-03-21')).toBe(-1000);
+  });
+
+  it.each([
+    { offbudget: 0, balance: -300 },
+    { offbudget: 1, balance: 0 },
+  ])(
+    'only keeps categories of split parts on budget (offbudget: $offbudget)',
+    async ({ offbudget, balance }) => {
+      const accountId = await db.insertAccount({
+        id: 'account',
+        name: 'Account',
+        offbudget,
+      });
+      const groupId = await db.insertCategoryGroup({ name: 'Bills' });
+      const categoryId = await db.insertCategory({
+        name: 'Interest',
+        cat_group: groupId,
+      });
+      const scheduleId = await createSchedule({
+        conditions: [
+          { op: 'is', field: 'account', value: accountId },
+          { op: 'is', field: 'amount', value: -1000 },
+          { op: 'is', field: 'date', value: '2024-03-20' },
+        ] satisfies RuleConditionEntity[],
+      });
+      const scheduleRule = await getRuleForSchedule(scheduleId);
+      await updateRule({
+        ...scheduleRule.serialize(),
+        actions: [
+          { op: 'link-schedule', value: scheduleId },
+          {
+            op: 'set-split-amount',
+            value: -300,
+            options: { splitIndex: 1, method: 'fixed-amount' },
+          },
+          {
+            op: 'set',
+            field: 'category',
+            value: categoryId,
+            options: { splitIndex: 1 },
+          },
+          {
+            op: 'set-split-amount',
+            value: null,
+            options: { splitIndex: 2, method: 'remainder' },
+          },
+        ],
+      });
+      await loadRules();
+
+      const { dataPoints } = await generateForecast({
+        startDate: '2024-03-01',
+        endDate: '2024-03-31',
+        accountIds: [accountId],
+        conditions: [{ op: 'is', field: 'category', value: categoryId }],
+      });
+      expect(dataPoints.at(-1)?.balance).toBe(balance);
+    },
+  );
+
   it('matches payee filters for destination-only transfer forecasts', async () => {
     const checkingId = await db.insertAccount({
       id: 'checking',

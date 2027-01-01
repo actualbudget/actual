@@ -13,6 +13,7 @@ import {
   isScheduleOccurrencePosted,
 } from '#shared/schedules';
 import type { PostedScheduleTransaction } from '#shared/schedules';
+import { makeChild } from '#shared/transactions';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
 import type { RecurConfig } from '#types/models/schedule';
 
@@ -252,10 +253,19 @@ export async function buildFutureScheduleOccurrences(
       // child can have its own category or be a transfer to another account.
       const sourceTransactions: TransactionEntity[] = scheduledTransaction
         .subtransactions?.length
-        ? scheduledTransaction.subtransactions
+        ? scheduledTransaction.subtransactions.map(part =>
+            // Posting also takes the date and account from the final parent
+            makeChild(scheduledTransaction, part),
+          )
         : [scheduledTransaction];
 
       for (const sourceTransaction of sourceTransactions) {
+        const sourceAccount = ruleAccountsById.get(sourceTransaction.account);
+        // Posting never keeps a category in an off-budget account
+        if (sourceAccount?.offbudget) {
+          sourceTransaction.category = undefined;
+        }
+
         simulatedTransactions.push(sourceTransaction);
         occurrences.push({
           accountId: sourceTransaction.account,
@@ -316,7 +326,6 @@ export async function buildFutureScheduleOccurrences(
         };
 
         // The report may not include both accounts
-        const sourceAccount = ruleAccountsById.get(sourceTransaction.account);
         const transferAccount = ruleAccountsById.get(transferAccountId);
         const shouldClearCategory =
           sourceAccount != null &&
