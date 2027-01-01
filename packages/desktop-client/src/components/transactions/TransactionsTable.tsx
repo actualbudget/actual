@@ -614,7 +614,6 @@ function ReviewedCell({
         disabled={isHidden}
         // CellButton keeps its custom keyboard and focus handling, which a
         // native checkbox input would replace.
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="checkbox"
         aria-label={t('Reviewed')}
         aria-checked={isReviewed}
