@@ -26,7 +26,7 @@ test.describe('Bank Sync', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await bankSyncPage.waitToLoad();
     await expect(page).toMatchThemeScreenshots();
   });

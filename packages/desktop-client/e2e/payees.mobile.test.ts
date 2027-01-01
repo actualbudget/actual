@@ -33,7 +33,7 @@ test.describe('Mobile Payees', () => {
     await page?.close();
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await payeesPage.waitForLoadingToComplete();
 
     // Check that the header is present
@@ -51,7 +51,7 @@ test.describe('Mobile Payees', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('filters out unrelated payees', async () => {
+  test('filters out unrelated payees', { tag: '@vrt' }, async () => {
     await payeesPage.searchFor('asdfasdf-nonsense');
 
     // Get the text 'No payees found.' from the page
@@ -62,28 +62,32 @@ test.describe('Mobile Payees', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('clicking on a payee opens payee edit page', async () => {
-    await payeesPage.waitForLoadingToComplete();
+  test(
+    'clicking on a payee opens payee edit page',
+    { tag: '@vrt' },
+    async () => {
+      await payeesPage.waitForLoadingToComplete();
 
-    const payeeCount = await payeesPage.getPayeeCount();
-    expect(payeeCount).toBeGreaterThan(0);
+      const payeeCount = await payeesPage.getPayeeCount();
+      expect(payeeCount).toBeGreaterThan(0);
 
-    await payeesPage.clickPayee(0);
+      await payeesPage.clickPayee(0);
 
-    // Should navigate to payee edit page
-    await expect(page).toHaveURL(/\/payees\/.+/);
+      // Should navigate to payee edit page
+      await expect(page).toHaveURL(/\/payees\/.+/);
 
-    // Check that the edit page elements are visible
-    await expect(
-      page.getByRole('heading', { name: 'Edit Payee' }),
-    ).toBeVisible();
-    await expect(page.getByPlaceholder('Payee name')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+      // Check that the edit page elements are visible
+      await expect(
+        page.getByRole('heading', { name: 'Edit Payee' }),
+      ).toBeVisible();
+      await expect(page.getByPlaceholder('Payee name')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
 
-    await expect(page).toMatchThemeScreenshots();
-  });
+      await expect(page).toMatchThemeScreenshots();
+    },
+  );
 
-  test('page handles empty state gracefully', async () => {
+  test('page handles empty state gracefully', { tag: '@vrt' }, async () => {
     // Search for something that won't match to get empty state
     await payeesPage.searchFor('NonExistentPayee123456789');
 
@@ -97,7 +101,7 @@ test.describe('Mobile Payees', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
-  test('search functionality works correctly', async () => {
+  test('search functionality works correctly', { tag: '@vrt' }, async () => {
     await payeesPage.waitForLoadingToComplete();
 
     // Test searching for a specific payee

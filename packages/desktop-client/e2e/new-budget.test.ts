@@ -217,54 +217,59 @@ test.describe('New budget on a sync server', () => {
     expect(requests.uploads).toHaveLength(1);
   });
 
-  test('encrypts the budget with the password it is given', async () => {
-    const requests = await mockSyncServer(page, { isMultiuser: false });
-    await openNewBudgetSetup(page);
+  test(
+    'encrypts the budget with the password it is given',
+    { tag: '@vrt' },
+    async () => {
+      const requests = await mockSyncServer(page, { isMultiuser: false });
+      await openNewBudgetSetup(page);
 
-    const section = page.getByRole('button', { name: /Sync and security/ });
-    await section.click();
-    await page.getByLabel('End-to-end encryption').check();
-    // Folded away again, as by someone who takes the page to be done
-    await section.click();
-    const password = page.getByLabel('Encryption password');
-    await expect(password).toHaveCount(0);
+      const section = page.getByRole('button', { name: /Sync and security/ });
+      await section.click();
+      await page.getByLabel('End-to-end encryption').check();
+      // Folded away again, as by someone who takes the page to be done
+      await section.click();
+      const password = page.getByLabel('Encryption password');
+      await expect(password).toHaveCount(0);
 
-    // No budget is made while the password is missing, and the field that
-    // wants it is brought back into view
-    await page.getByRole('button', { name: 'Create budget' }).click();
-    const passwordError = page.getByText(
-      'Enter a password to encrypt the budget with.',
-    );
-    await expect(passwordError).toBeVisible();
-    await expect(password).toHaveAttribute(
-      'aria-describedby',
-      /new-budget-encryption-error/,
-    );
-    expect(requests.uploads).toHaveLength(0);
+      // No budget is made while the password is missing, and the field that
+      // wants it is brought back into view
+      await page.getByRole('button', { name: 'Create budget' }).click();
+      const passwordError = page.getByText(
+        'Enter a password to encrypt the budget with.',
+      );
+      await expect(passwordError).toBeVisible();
+      await expect(password).toHaveAttribute(
+        'aria-describedby',
+        /new-budget-encryption-error/,
+      );
+      expect(requests.uploads).toHaveLength(0);
 
-    // Typing it clears the error and leaves the field where it is
-    await password.fill('a password for it');
-    await expect(passwordError).toHaveCount(0);
-    await expect(password).toBeVisible();
-    await expect(password).toHaveValue('a password for it');
-    await expect(section).toContainText('Encrypted');
-    // Off the page's controls, so that none is pictured as hovered
-    await page.mouse.move(0, 0);
-    // The form alone: the page around it is not what is being checked
-    await expect(page.locator('form')).toMatchThemeScreenshots();
+      // Typing it clears the error and leaves the field where it is
+      await password.fill('a password for it');
+      await expect(passwordError).toHaveCount(0);
+      await expect(password).toBeVisible();
+      await expect(password).toHaveValue('a password for it');
+      await expect(section).toContainText('Encrypted');
+      // Off the page's controls, so that none is pictured as hovered
+      await page.mouse.move(0, 0);
+      // The form alone: the page around it is not what is being checked
+      await expect(page.locator('form')).toMatchThemeScreenshots();
 
-    await new ConfigurationPage(page).createBudget();
-    expect(requests.createdKeys).toHaveLength(1);
-    // Once to put the budget on the server, once more encrypted
-    expect(requests.uploads).toHaveLength(2);
-    expect(requests.uploads[0].headers()['x-actual-encrypt-meta']).toBe(
-      undefined,
-    );
-    const { keyId } = requests.createdKeys[0].postDataJSON();
-    expect(
-      JSON.parse(requests.uploads[1].headers()['x-actual-encrypt-meta']).keyId,
-    ).toBe(keyId);
-  });
+      await new ConfigurationPage(page).createBudget();
+      expect(requests.createdKeys).toHaveLength(1);
+      // Once to put the budget on the server, once more encrypted
+      expect(requests.uploads).toHaveLength(2);
+      expect(requests.uploads[0].headers()['x-actual-encrypt-meta']).toBe(
+        undefined,
+      );
+      const { keyId } = requests.createdKeys[0].postDataJSON();
+      expect(
+        JSON.parse(requests.uploads[1].headers()['x-actual-encrypt-meta'])
+          .keyId,
+      ).toBe(keyId);
+    },
+  );
 
   test('offers the upload again when the encrypted budget does not arrive', async () => {
     const requests = await mockSyncServer(page, {
@@ -298,27 +303,33 @@ test.describe('New budget on a sync server', () => {
     expect(requests.createdKeys).toHaveLength(1);
   });
 
-  test('shares the budget with the users that are picked', async () => {
-    const requests = await mockSyncServer(page, { isMultiuser: true });
-    await openNewBudgetSetup(page);
+  test(
+    'shares the budget with the users that are picked',
+    { tag: '@vrt' },
+    async () => {
+      const requests = await mockSyncServer(page, { isMultiuser: true });
+      await openNewBudgetSetup(page);
 
-    const section = page.getByRole('button', { name: /Sync and security/ });
-    await section.click();
-    const users = page.getByRole('group', { name: 'Who can open this budget' });
-    // Not the owner, who has access anyway, nor a user who is disabled
-    await expect(users.getByRole('checkbox')).toHaveCount(1);
-    await users.getByLabel('Alex (alex)').check();
-    await expect(section).toContainText('Shared');
-    // The form alone: the page around it is not what is being checked
-    await expect(page.locator('form')).toMatchThemeScreenshots();
+      const section = page.getByRole('button', { name: /Sync and security/ });
+      await section.click();
+      const users = page.getByRole('group', {
+        name: 'Who can open this budget',
+      });
+      // Not the owner, who has access anyway, nor a user who is disabled
+      await expect(users.getByRole('checkbox')).toHaveCount(1);
+      await users.getByLabel('Alex (alex)').check();
+      await expect(section).toContainText('Shared');
+      // The form alone: the page around it is not what is being checked
+      await expect(page.locator('form')).toMatchThemeScreenshots();
 
-    await new ConfigurationPage(page).createBudget();
-    expect(requests.uploads).toHaveLength(1);
-    expect(requests.accessGrants).toEqual([
-      {
-        fileId: requests.uploads[0].headers()['x-actual-file-id'],
-        userId: 'user-alex',
-      },
-    ]);
-  });
+      await new ConfigurationPage(page).createBudget();
+      expect(requests.uploads).toHaveLength(1);
+      expect(requests.accessGrants).toEqual([
+        {
+          fileId: requests.uploads[0].headers()['x-actual-file-id'],
+          userId: 'user-alex',
+        },
+      ]);
+    },
+  );
 });

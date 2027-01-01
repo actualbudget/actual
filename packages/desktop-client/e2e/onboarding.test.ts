@@ -35,7 +35,7 @@ test.describe('Onboarding', () => {
     ).toBeInViewport({ ratio: 1 });
   });
 
-  test('checks the page visuals', async () => {
+  test('checks the page visuals', { tag: '@vrt' }, async () => {
     await expect(page.getByText('Welcome to Actual')).toBeVisible();
     await expect(page).toMatchThemeScreenshots();
 
@@ -128,41 +128,47 @@ test.describe('Onboarding', () => {
     await expect(accountPage.accountBalance).toHaveText('0.00');
   });
 
-  test('creates a budget with what is set on the setup page', async () => {
-    await configurationPage.openNewBudgetSetup();
-    await expect(page).toMatchThemeScreenshots();
+  test(
+    'creates a budget with what is set on the setup page',
+    { tag: '@vrt' },
+    async () => {
+      await configurationPage.openNewBudgetSetup();
+      await expect(page).toMatchThemeScreenshots();
 
-    const nameInput = page.getByLabel('Name', { exact: true });
-    await expect(nameInput).toHaveValue('My Finances');
-    await nameInput.fill('Household');
-    await page.getByText('Tracking budgeting', { exact: true }).click();
-    await expect(
-      page.getByRole('radio', { name: /Tracking budgeting/ }),
-    ).toBeChecked();
-    // Folded away under what it stands at, and opened to change it
-    const formatting = page.getByRole('button', { name: /Formatting/ });
-    await expect(formatting).toContainText('1,000.33 · MM/DD/YYYY · Sunday');
-    await formatting.click();
-    // By its whole name: the section's own button has the format in its too
-    await page
-      .getByRole('button', { name: 'Date format MM/DD/YYYY', exact: true })
-      .click();
-    await page.getByRole('button', { name: 'DD.MM.YYYY', exact: true }).click();
-    await expect(formatting).toContainText('1,000.33 · DD.MM.YYYY · Sunday');
+      const nameInput = page.getByLabel('Name', { exact: true });
+      await expect(nameInput).toHaveValue('My Finances');
+      await nameInput.fill('Household');
+      await page.getByText('Tracking budgeting', { exact: true }).click();
+      await expect(
+        page.getByRole('radio', { name: /Tracking budgeting/ }),
+      ).toBeChecked();
+      // Folded away under what it stands at, and opened to change it
+      const formatting = page.getByRole('button', { name: /Formatting/ });
+      await expect(formatting).toContainText('1,000.33 · MM/DD/YYYY · Sunday');
+      await formatting.click();
+      // By its whole name: the section's own button has the format in its too
+      await page
+        .getByRole('button', { name: 'Date format MM/DD/YYYY', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'DD.MM.YYYY', exact: true })
+        .click();
+      await expect(formatting).toContainText('1,000.33 · DD.MM.YYYY · Sunday');
 
-    const budgetPage = await configurationPage.createBudget();
-    await expect(budgetPage.budgetTable).toBeVisible();
-    await expect(page.getByText('Household', { exact: true })).toBeVisible();
+      const budgetPage = await configurationPage.createBudget();
+      await expect(budgetPage.budgetTable).toBeVisible();
+      await expect(page.getByText('Household', { exact: true })).toBeVisible();
 
-    const settingsPage = await navigation.goToSettingsPage();
-    await settingsPage.goToSection('General');
-    await expect(
-      settingsPage.settings.getByRole('button', { name: 'DD.MM.YYYY' }),
-    ).toBeVisible();
-    await expect(settingsPage.switchBudgetTypeButton).toHaveText(
-      'Switch to envelope budgeting',
-    );
-  });
+      const settingsPage = await navigation.goToSettingsPage();
+      await settingsPage.goToSection('General');
+      await expect(
+        settingsPage.settings.getByRole('button', { name: 'DD.MM.YYYY' }),
+      ).toBeVisible();
+      await expect(settingsPage.switchBudgetTypeButton).toHaveText(
+        'Switch to envelope budgeting',
+      );
+    },
+  );
 
   test('does not create a budget with a name that is taken', async () => {
     const budgetPage = await configurationPage.startFresh();
