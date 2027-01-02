@@ -111,6 +111,8 @@ export type LocalPrefs = Partial<{
    * (e.g. 'name:asc'); unset means next date, ascending.
    */
   'schedules.sort': string;
+  /** Which view the schedules page shows; unset means the table. */
+  'schedules.view': 'table' | 'calendar';
   reportsViewLegend: boolean;
   reportsViewSummary: boolean;
   reportsViewLabel: boolean;
