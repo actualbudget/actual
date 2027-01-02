@@ -1,5 +1,6 @@
 import { MemoryRouter, useLocation } from 'react-router';
 
+import { theme } from '@actual-app/components/theme';
 import { generateAccount } from '@actual-app/core/mocks';
 import { initServer } from '@actual-app/core/platform/client/connection';
 import type {
@@ -107,17 +108,22 @@ function CurrentPath() {
 type RenderOptions = {
   accounts?: AccountEntity[];
   groups?: AccountGroupEntity[];
+  cellOverrides?: Record<string, number>;
 };
 
 function renderAccountsPage({
   accounts = defaultAccounts,
   groups = [everyday, property],
+  cellOverrides = {},
 }: RenderOptions = {}) {
   initServer({
     'create-query': async () => 'ok',
     'get-cell': async args => {
       const { sheetName, name } = args as { sheetName: string; name: string };
-      return { name: `${sheetName}!${name}`, value: cells.get(name) ?? 0 };
+      return {
+        name: `${sheetName}!${name}`,
+        value: cellOverrides[name] ?? cells.get(name) ?? 0,
+      };
     },
   });
 
@@ -218,6 +224,59 @@ describe('AccountsPage', () => {
     expect(within(row).getByTestId('account-balance')).toHaveTextContent(
       '2,500.50',
     );
+  });
+
+  it('colors account and section balances by sign', async () => {
+    renderAccountsPage({
+      cellOverrides: {
+        [bindings.accountBalance(savings.id).name]: 0,
+        [bindings.allAccountBalance().name]: -10355025,
+        [bindings.onBudgetAccountBalance().name]: 0,
+      },
+    });
+
+    const positiveRow = await screen.findByRole('option', {
+      name: /Checking.*1,500\.00/,
+    });
+    expect(within(positiveRow).getByTestId('account-balance')).toHaveStyle({
+      color: theme.numberPositive,
+    });
+
+    const negativeRow = screen.getByRole('option', {
+      name: /Credit Card.*-450\.25/,
+    });
+    expect(within(negativeRow).getByTestId('account-balance')).toHaveStyle({
+      color: theme.numberNegative,
+    });
+
+    const zeroRow = screen.getByRole('option', { name: /Savings.*0\.00/ });
+    expect(within(zeroRow).getByTestId('account-balance')).toHaveStyle({
+      color: theme.numberNeutral,
+    });
+
+    const allAccounts = screen.getByRole('button', {
+      name: /All accounts.*-103,550\.25/,
+    });
+    expect(within(allAccounts).getByText('-103,550.25')).toHaveStyle({
+      color: theme.numberNegative,
+    });
+
+    const onBudget = screen.getByRole('button', { name: /On budget.*0\.00/ });
+    expect(within(onBudget).getByText('0.00')).toHaveStyle({
+      color: theme.numberNeutral,
+    });
+
+    const offBudget = screen.getByRole('button', {
+      name: /Off budget.*100,000\.00/,
+    });
+    expect(within(offBudget).getByText('100,000.00')).toHaveStyle({
+      color: theme.numberPositive,
+    });
+
+    const closed = screen.getByRole('button', { name: /Closed.*12\.34/ });
+    expect(within(closed).getByText('12.34')).toHaveStyle({
+      color: theme.numberPositive,
+    });
   });
 
   it('opens the section transactions when a section header is pressed', async () => {
