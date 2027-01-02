@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -16,7 +15,7 @@ import { Link } from '#components/common/Link';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
-import { saveGlobalPrefs } from '#prefs/prefsSlice';
+import { resetGlobalPref, saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn, signOut } from '#users/usersSlice';
 import {
@@ -48,8 +47,7 @@ export function ElectronServerConfig({
   const currentUrl = useServerURL();
   const dispatch = useDispatch();
 
-  const [syncServerConfig, setSyncServerConfig] =
-    useGlobalPref('syncServerConfig');
+  const [syncServerConfig] = useGlobalPref('syncServerConfig');
 
   const [electronServerPort, setElectronServerPort] = useState(
     syncServerConfig?.port || 5007,
@@ -122,7 +120,7 @@ export function ElectronServerConfig({
   }, []);
 
   async function dontUseSyncServer() {
-    setSyncServerConfig(null);
+    await dispatch(resetGlobalPref('syncServerConfig')).unwrap();
 
     if (electronSyncServerRunning) {
       await window.globalThis.Actual.stopSyncServer();

@@ -11,7 +11,7 @@ async function setup() {
     await import('@actual-app/core/platform/client/connection');
   const { configureTestAppStore, createTestQueryClient } =
     await import('#mocks');
-  const { loadGlobalPrefs, loadPrefs, saveGlobalPrefs } =
+  const { loadGlobalPrefs, loadPrefs, resetGlobalPref, saveGlobalPrefs } =
     await import('./prefsSlice');
 
   let storedGlobalPrefs: GlobalPrefs = {};
@@ -23,6 +23,11 @@ async function setup() {
     'preferences/get': async () => ({}),
     'save-global-prefs': async prefs => {
       storedGlobalPrefs = { ...storedGlobalPrefs, ...prefs };
+      return 'ok';
+    },
+    'reset-global-pref': async pref => {
+      const { [pref]: _removed, ...rest } = storedGlobalPrefs;
+      storedGlobalPrefs = rest;
       return 'ok';
     },
     'load-global-prefs': async () => {
@@ -41,7 +46,9 @@ async function setup() {
     store: configureTestAppStore({ queryClient: createTestQueryClient() }),
     loadGlobalPrefs,
     loadPrefs,
+    resetGlobalPref,
     saveGlobalPrefs,
+    getStoredGlobalPrefs: () => storedGlobalPrefs,
     waitForFirstLoad: () => vi.waitFor(() => expect(globalLoads).toBe(1)),
     releaseFirstLoad: () => releaseFirstLoad?.(),
   };
@@ -71,5 +78,41 @@ describe('prefsSlice', () => {
     await loading;
 
     expect(store.getState().prefs.global.theme).toBe('light');
+  });
+
+  it('clears a reset global pref from the store and the server', async () => {
+    const { store, resetGlobalPref, saveGlobalPrefs, ...server } =
+      await setup();
+    await store.dispatch(
+      saveGlobalPrefs({ prefs: { syncServerConfig: { port: 5007 } } }),
+    );
+
+    await store.dispatch(resetGlobalPref('syncServerConfig'));
+
+    expect(store.getState().prefs.global.syncServerConfig).toBeUndefined();
+    expect(server.getStoredGlobalPrefs()).not.toHaveProperty(
+      'syncServerConfig',
+    );
+  });
+
+  it('keeps a global pref reset while loadGlobalPrefs is in flight', async () => {
+    const {
+      store,
+      loadGlobalPrefs,
+      resetGlobalPref,
+      saveGlobalPrefs,
+      ...server
+    } = await setup();
+    await store.dispatch(
+      saveGlobalPrefs({ prefs: { syncServerConfig: { port: 5007 } } }),
+    );
+
+    const loading = store.dispatch(loadGlobalPrefs());
+    await server.waitForFirstLoad();
+    await store.dispatch(resetGlobalPref('syncServerConfig'));
+    server.releaseFirstLoad();
+    await loading;
+
+    expect(store.getState().prefs.global.syncServerConfig).toBeUndefined();
   });
 });
