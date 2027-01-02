@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
