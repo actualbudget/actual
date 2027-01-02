@@ -1,9 +1,7 @@
 import { integerToAmount } from '@actual-app/core/shared/util';
-// Use the browser ESM build: the default `csv-stringify/sync` entry pulls in
-// the Node build (which imports `stream`), breaking the lazy-loaded reports
-// chunk in the browser bundle. The browser ESM build is self-contained.
-import { stringify as csvStringify } from 'csv-stringify/browser/esm/sync';
 import { t } from 'i18next';
+
+import { stringifyCsv } from './csv-export';
 
 type IntervalRow = {
   date: string;
@@ -12,8 +10,6 @@ type IntervalRow = {
   balance: number;
   overspendingAdjustment: number;
 };
-
-const FORMULA_TRIGGERS = /^[=+\-@\t\r]/;
 
 export function buildBudgetAnalysisCsv(rows: IntervalRow[]): string {
   const month = t('Month');
@@ -24,7 +20,8 @@ export function buildBudgetAnalysisCsv(rows: IntervalRow[]): string {
 
   const columns = [month, budgeted, spent, overspendingAdjustment, balance];
 
-  return csvStringify(
+  return stringifyCsv(
+    columns,
     rows.map(row => [
       row.date,
       integerToAmount(row.budgeted),
@@ -32,16 +29,5 @@ export function buildBudgetAnalysisCsv(rows: IntervalRow[]): string {
       integerToAmount(row.overspendingAdjustment),
       integerToAmount(row.balance),
     ]),
-    {
-      // Without a BOM, Excel on Windows reads the UTF-8 as the system ANSI code
-      // page and corrupts accented text, such as translated column names.
-      bom: true,
-      header: true,
-      columns,
-      cast: {
-        string: (value: string) =>
-          FORMULA_TRIGGERS.test(value) ? "'" + value : value,
-      },
-    },
   );
 }
