@@ -27,6 +27,7 @@ const ALL_WIDGET_TYPES = allWidgetTypes(
   'summary-card',
   'calendar-card',
   'formula-card',
+  'formula-report',
   'custom-report',
   'sankey-card',
   'balance-forecast-card',

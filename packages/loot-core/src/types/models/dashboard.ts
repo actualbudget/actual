@@ -409,6 +409,7 @@ type SpecializedWidget =
   | SummaryWidget
   | CalendarWidget
   | FormulaWidget
+  | FormulaReportWidget
   | SankeyWidget
   | AgeOfMoneyWidget
   | BalanceForecastWidget;
@@ -501,6 +502,39 @@ export type FormulaWidget = AbstractWidget<
       }
     >;
   } | null
+>;
+
+export type FormulaReportGrouping = 'month' | 'category' | 'categoryGroup';
+export type FormulaReportPlot = {
+  showPoints?: boolean;
+  unit?: string;
+  label?: string;
+  visible: boolean;
+  chartTypes: Record<FormulaReportGrouping, 'line' | 'points' | 'area' | 'bar'>;
+};
+export type FormulaReportWidget = AbstractWidget<
+  'formula-report',
+  {
+    name?: string;
+    source: string;
+    queries: NonNullable<NonNullable<FormulaWidget['meta']>['queries']>;
+    timeFrame: TimeFrame;
+    grouping: FormulaReportGrouping;
+    visualization: {
+      plots: Record<string, FormulaReportPlot>;
+      view: 'combined' | 'scatter' | 'pie' | 'donut' | 'treemap';
+      shareId?: string;
+      axes?: { x?: string; y?: string };
+      settings?: {
+        guide?: boolean;
+        showGrid?: boolean;
+        showLegend?: boolean;
+        showPercentages?: boolean;
+        showCategoryLabels?: boolean;
+        stack?: boolean;
+      };
+    };
+  }
 >;
 
 export type SankeyWidget = AbstractWidget<

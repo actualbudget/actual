@@ -8,14 +8,14 @@ See [Experimental Features](./index.md) for instructions to enable experimental 
 the latest implementation.
 ::::
 
-Excel formula mode adds two related features:
+Excel formula mode adds these features:
 
 - **Formula cards**: a dashboard/report card that evaluates an Excel-style formula, including totals from custom
   queries.
+- **Formula reports** calculate and chart values by month, category, or category group.
 - **Rule formulas**: in the Rules editor, some “set field” actions can be driven by a formula instead of a fixed value.
 
-Under the hood, Actual evaluates formulas using [HyperFormula](https://hyperformula.handsontable.com/). Formulas **must
-start with `=`**.
+Under the hood, Actual evaluates formulas using [HyperFormula](https://hyperformula.handsontable.com/). Card and rule formulas **must start with `=`**. Reports use `name = formula`.
 
 ## Enable the feature
 
@@ -42,6 +42,45 @@ Click the card to open the editor (where you can save the widget).
 
 - **Start with `=`** (example: `=SUM(1, 2, 3)`)
 - You can use typical Excel-style functions (autocomplete and hover help are built into the editor).
+
+## Formula Reports
+
+Use a Formula report to calculate a value for each month, category, or category group. For example, you can compare spending with the previous month or see the average purchase in each category.
+
+1. In **Settings → Experimental**, enable **Excel formula mode**, then **Formula reports**.
+2. Open **Reports** and choose **Add new widget → Formula report**.
+3. Open the new widget. Choose a date range and a grouping. All queries in the report use these dates.
+4. Edit the calculations or query filters. Check the results in the table below the chart.
+5. Select **Save widget** to keep your changes. The dashboard recalculates the report from your budget. You can copy a widget and edit each copy independently.
+
+### Compare Monthly Spending
+
+The new widget starts with an `expenses` query that selects negative amounts and excludes transfers. The minus sign turns those outflows into positive spending amounts.
+
+```excel
+Current = -QUERY("expenses")
+Previous = -QUERY("expenses", -1)
+Change = Current - Previous
+ChangePct = IF(Previous = 0, NA(), Change / Previous * 100)
+```
+
+Write one named calculation per line. You can use earlier names in later lines. The `-1` asks for the previous month, even for the first month on the chart.
+
+A zero baseline leaves a gap in the chart. The `%` unit only changes how the result appears, so the formula multiplies the ratio by 100.
+
+### Find the Average Purchase by Category
+
+Keep the `expenses` query and replace the calculations with these lines.
+
+```excel
+Spent = -QUERY("expenses")
+Purchases = QUERY_COUNT("expenses")
+AveragePurchase = IF(Purchases = 0, NA(), Spent / Purchases)
+```
+
+Choose **Category** under **Group by**. Each row now covers the selected dates for one category. Plot only `AveragePurchase` to compare average amounts. For a scatter chart, choose `Purchases` for X and `Spent` for Y to compare how often you spend with how much you spend.
+
+Month offsets and historical account balances such as `BALANCE_OF("Checking", -1)` require **Month** grouping. Switching groups keeps your calculations. Switch back to **Month** or remove the month-specific expressions to continue.
 
 ## Function reference
 
