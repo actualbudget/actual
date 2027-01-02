@@ -16,7 +16,11 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 
 import { setAppState, sync } from '#app/appSlice';
-import { closeBudget, loadBudget } from '#budgetfiles/budgetfilesSlice';
+import {
+  closeBudget,
+  loadBudget,
+  reopenBudgetAfterReload,
+} from '#budgetfiles/budgetfilesSlice';
 import { handleGlobalEvents } from '#global-events';
 import { useAndroidBackButton } from '#hooks/useAndroidBackButton';
 import { useIsTestEnv } from '#hooks/useIsTestEnv';
@@ -99,6 +103,10 @@ function AppInner() {
         }),
       );
       await dispatch(loadGlobalPrefs());
+
+      if (await dispatch(reopenBudgetAfterReload()).unwrap()) {
+        return;
+      }
 
       // Open the last opened budget, if any
       dispatch(
