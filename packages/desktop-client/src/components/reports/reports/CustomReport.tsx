@@ -623,10 +623,15 @@ function CustomReportInner({
   const data = graphData ? { ...graphData, groupedData } : null;
   const averageIntervalsCount = data?.filteredIntervalCount ?? intervals.length;
 
+  // The grouped rows load separately, so exporting before they arrive would
+  // save a file without the group and category rows.
+  const canExportCsv = !!data && !!groupedData;
+
   const onExportCsv = async () => {
-    if (!data) return;
+    if (!data || !canExportCsv) return;
     const csv = buildCustomReportCsv({
       data,
+      graphType,
       groupBy,
       mode,
       balanceTypeOp,
@@ -1002,7 +1007,7 @@ function CustomReportInner({
               onReportChange={onReportChange}
               isItemDisabled={isItemDisabled}
               defaultItems={defaultItems}
-              onExportCsv={onExportCsv}
+              onExportCsv={canExportCsv ? onExportCsv : undefined}
             />
           )}
           {(conditions.length > 0 || hasWarning) && (

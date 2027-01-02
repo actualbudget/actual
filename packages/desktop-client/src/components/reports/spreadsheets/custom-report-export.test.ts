@@ -75,6 +75,7 @@ const data: DataEntity = {
 
 const baseOptions = {
   data,
+  graphType: 'TableGraph',
   groupBy: 'Payee',
   mode: 'total',
   balanceTypeOp: 'totalDebts',
@@ -126,16 +127,64 @@ describe('buildCustomReportCsv', () => {
     ]);
   });
 
-  it('lists each category under its group when grouped by category', () => {
+  it('lists each category under its group when the table is split by category', () => {
     expect(
       lines(buildCustomReportCsv({ ...baseOptions, groupBy: 'Category' })),
     ).toEqual([
+      'Group,Category,Totals,Average',
+      'Usual Expenses,,-800,-400',
+      'Usual Expenses,Food,-800,-400',
+      'Income,,0,0',
+      'Income,Salary,0,0',
+      'Totals,,-800,-400',
+    ]);
+  });
+
+  it('exports only the categories when a chart is split by category', () => {
+    expect(
+      lines(
+        buildCustomReportCsv({
+          ...baseOptions,
+          graphType: 'BarGraph',
+          groupBy: 'Category',
+        }),
+      ),
+    ).toEqual([
       'Category,Totals,Average',
-      'Usual Expenses,-800,-400',
       'Food,-800,-400',
-      'Income,0,0',
       'Salary,0,0',
       'Totals,-800,-400',
+    ]);
+  });
+
+  it('totals each group from its categories for the category and group split', () => {
+    const groceries = makeGroup('Groceries', [makeInterval('Jan', 0, -10000)]);
+    const dining = makeGroup('Dining', [makeInterval('Jan', 4000, 0)]);
+    const mixedSignData: DataEntity = {
+      ...data,
+      groupedData: [
+        makeGroup(
+          'Food',
+          [makeInterval('Jan', 4000, -10000)],
+          [groceries, dining],
+        ),
+      ],
+    };
+    expect(
+      lines(
+        buildCustomReportCsv({
+          ...baseOptions,
+          data: mixedSignData,
+          graphType: 'DonutGraph',
+          groupBy: 'CategoryGroup',
+          balanceTypeOp: 'netDebts',
+        }),
+      ).slice(0, 4),
+    ).toEqual([
+      'Group,Category,Totals,Average',
+      'Food,,-100,-50',
+      'Food,Groceries,-100,-50',
+      'Food,Dining,0,0',
     ]);
   });
 
@@ -182,4 +231,17 @@ describe('buildCustomReportCsv', () => {
       lines(buildCustomReportCsv({ ...baseOptions, data: formulaData }))[1],
     ).toMatch(/^"'=HYPERLINK/);
   });
+
+  it.each(['\uFF1D', '\uFF0B', '\uFF0D', '\uFF20'])(
+    'neutralises names starting with the full-width character %s',
+    trigger => {
+      const formulaData: DataEntity = {
+        ...data,
+        data: [makeGroup(`${trigger}SUM(A1)`, food.intervalData)],
+      };
+      expect(
+        lines(buildCustomReportCsv({ ...baseOptions, data: formulaData }))[1],
+      ).toBe(`'${trigger}SUM(A1),-800,-400`);
+    },
+  );
 });

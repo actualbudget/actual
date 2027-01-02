@@ -45,7 +45,7 @@ type ReportTopbarProps = {
   onReportChange: ComponentProps<typeof SaveReportWrapper>['onReportChange'];
   isItemDisabled: (type: string) => boolean;
   defaultItems: (item: string) => void;
-  onExportCsv: () => void;
+  onExportCsv?: () => void;
 };
 
 export function ReportTopbar({
@@ -218,13 +218,14 @@ export function ReportTopbar({
       >
         <SvgCamera width={15} height={15} />
       </SnapshotButton>
-      <SnapshotButton
+      <GraphButton
         style={{ marginRight: 15 }}
         title={t('Export as CSV')}
         onSelect={onExportCsv}
+        disabled={!onExportCsv}
       >
         <SvgDownload width={15} height={15} />
-      </SnapshotButton>
+      </GraphButton>
       <View
         style={{
           width: 1,

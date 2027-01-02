@@ -3,8 +3,6 @@
 // chunk in the browser bundle. The browser ESM build is self-contained.
 import { stringify as csvStringify } from 'csv-stringify/browser/esm/sync';
 
-const FORMULA_TRIGGERS = /^[=+\-@\t\r]/;
-
 export type CsvCell = string | number;
 
 export function stringifyCsv(columns: string[], rows: CsvCell[][]): string {
@@ -14,9 +12,6 @@ export function stringifyCsv(columns: string[], rows: CsvCell[][]): string {
     bom: true,
     header: true,
     columns,
-    cast: {
-      string: (value: string) =>
-        FORMULA_TRIGGERS.test(value) ? "'" + value : value,
-    },
+    escape_formulas: true,
   });
 }
