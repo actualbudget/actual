@@ -250,6 +250,8 @@ type NavTabProps = {
   name: string;
   path: string;
   Icon: ComponentType<NavTabIconProps>;
+  color?: string;
+  selectedColor?: string;
   style?: CSSProperties;
   onClick?: ComponentProps<typeof NavLink>['onClick'];
 };
@@ -258,6 +260,8 @@ export function NavTab({
   Icon: TabIcon,
   name,
   path,
+  color = theme.mobileNavItem,
+  selectedColor = theme.mobileNavItemSelected,
   style,
   onClick,
 }: NavTabProps) {
@@ -267,7 +271,7 @@ export function NavTab({
       style={({ isActive }) => ({
         ...styles.noTapHighlight,
         alignItems: 'center',
-        color: isActive ? theme.mobileNavItemSelected : theme.mobileNavItem,
+        color: isActive ? selectedColor : color,
         display: 'flex',
         flexDirection: 'column',
         textDecoration: 'none',

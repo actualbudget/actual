@@ -14,11 +14,11 @@ import { NavTab, useNavTabs } from './MobileNavTabs';
 
 const NOTIFICATION_GAP = 13;
 const MAX_TAB_HEIGHT = 90;
-const BORDER_WIDTH = 1;
 
 /**
  * The mobile navigation for devices with their status area in a top corner
- * (the iPhone Duo). It fills that side of the screen, with the clock on top.
+ * (the iPhone Duo). It fills that side of the screen, with the clock on top,
+ * and looks like one piece with the page header.
  */
 export function MobileSideNav({ side, width }: SideInset) {
   const dispatch = useDispatch();
@@ -50,9 +50,7 @@ export function MobileSideNav({ side, width }: SideInset) {
         width,
         zIndex: 100,
         paddingTop: `calc(${HEADER_HEIGHT + STATUS_AREA_BELOW_HEADER}px + env(safe-area-inset-top))`,
-        backgroundColor: theme.mobileNavBackground,
-        [side === 'left' ? 'borderRight' : 'borderLeft']:
-          `${BORDER_WIDTH}px solid ${theme.menuBorder}`,
+        backgroundColor: theme.mobileHeaderBackground,
       }}
     >
       <View
@@ -64,7 +62,7 @@ export function MobileSideNav({ side, width }: SideInset) {
           // Centers the tabs under the clock.
           [side === 'left' ? 'paddingLeft' : 'paddingRight']: Math.max(
             0,
-            2 * STATUS_AREA_CENTER - (width - BORDER_WIDTH),
+            2 * STATUS_AREA_CENTER - width,
           ),
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
@@ -72,6 +70,8 @@ export function MobileSideNav({ side, width }: SideInset) {
         {navTabs.map(tab => (
           <NavTab
             key={tab.path}
+            color={theme.mobileHeaderTextSubdued}
+            selectedColor={theme.mobileHeaderText}
             style={{
               flex: '1 0 auto',
               justifyContent: 'center',
