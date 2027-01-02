@@ -49,12 +49,10 @@ export const Popover = ({
   );
 
   useEffect(() => {
-    if (!props.isNonModal) return;
-    if (props.isOpen) {
-      ref.current?.addEventListener('focusout', handleFocus);
-    } else {
-      ref.current?.removeEventListener('focusout', handleFocus);
-    }
+    const element = ref.current;
+    if (!props.isNonModal || !props.isOpen || !element) return;
+    element.addEventListener('focusout', handleFocus);
+    return () => element.removeEventListener('focusout', handleFocus);
   }, [handleFocus, props.isNonModal, props.isOpen]);
 
   return (

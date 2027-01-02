@@ -94,7 +94,9 @@ export function ToBudget({
         isOpen={menuOpen}
         onOpenChange={closeMenu}
         style={{ width: 200, margin: 1 }}
-        isNonModal
+        // A non-modal popover closes when the page scrolls, which opening the
+        // on-screen keyboard of a tablet does
+        isNonModal={menuStep === 'actions'}
         {...position}
       >
         <span tabIndex={-1} ref={ref}>
