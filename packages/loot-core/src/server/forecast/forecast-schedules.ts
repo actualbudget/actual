@@ -13,6 +13,7 @@ import {
   isScheduleOccurrencePosted,
 } from '#shared/schedules';
 import type { PostedScheduleTransaction } from '#shared/schedules';
+import { makeChild } from '#shared/transactions';
 import type { RuleConditionEntity, TransactionEntity } from '#types/models';
 import type { RecurConfig } from '#types/models/schedule';
 
@@ -244,47 +245,63 @@ export async function buildFutureScheduleOccurrences(
         schedule: schedule.id,
         cleared: false,
       };
-      const sourceTransaction = await runRules(
+      const scheduledTransaction = await runRules(
         baseTransaction,
         ruleAccountsById,
       );
-      simulatedTransactions.push(sourceTransaction);
-      occurrences.push({
-        accountId: sourceTransaction.account,
-        transactionId: sourceTransaction.id,
-        amount: sourceTransaction.amount,
-        scheduleId: schedule.id,
-        scheduleName,
-        occurrenceDate: date,
-      });
+      // Like recorded splits, count the children instead of the parent. Each
+      // child can have its own category or be a transfer to another account.
+      const sourceTransactions: TransactionEntity[] = scheduledTransaction
+        .subtransactions?.length
+        ? scheduledTransaction.subtransactions.map(part =>
+            // Posting also takes the date and account from the final parent
+            makeChild(scheduledTransaction, part),
+          )
+        : [scheduledTransaction];
 
-      if (sourceTransaction.account === FORECAST_UNASSIGNED_ACCOUNT_ID) {
-        continue;
-      }
-
-      let transferPayee = null;
-      if (sourceTransaction.payee != null) {
-        if (payeesById.has(sourceTransaction.payee)) {
-          transferPayee = payeesById.get(sourceTransaction.payee) ?? null;
-        } else {
-          transferPayee = await db.getPayee(sourceTransaction.payee);
-          payeesById.set(sourceTransaction.payee, transferPayee);
+      for (const sourceTransaction of sourceTransactions) {
+        const sourceAccount = ruleAccountsById.get(sourceTransaction.account);
+        // Posting never keeps a category in an off-budget account
+        if (sourceAccount?.offbudget) {
+          sourceTransaction.category = undefined;
         }
-      }
-      const transferAccountId = transferPayee?.transfer_acct;
 
-      if (
-        !transferAccountId ||
-        transferAccountId === sourceTransaction.account
-      ) {
-        continue;
-      }
+        simulatedTransactions.push(sourceTransaction);
+        occurrences.push({
+          accountId: sourceTransaction.account,
+          transactionId: sourceTransaction.id,
+          amount: sourceTransaction.amount,
+          scheduleId: schedule.id,
+          scheduleName,
+          occurrenceDate: date,
+        });
 
-      const reverseTransferPayee = transferPayeesByAccountId.get(
-        sourceTransaction.account,
-      );
-      const transferTransaction = await runRules(
-        {
+        if (sourceTransaction.account === FORECAST_UNASSIGNED_ACCOUNT_ID) {
+          continue;
+        }
+
+        let transferPayee = null;
+        if (sourceTransaction.payee != null) {
+          if (payeesById.has(sourceTransaction.payee)) {
+            transferPayee = payeesById.get(sourceTransaction.payee) ?? null;
+          } else {
+            transferPayee = await db.getPayee(sourceTransaction.payee);
+            payeesById.set(sourceTransaction.payee, transferPayee);
+          }
+        }
+        const transferAccountId = transferPayee?.transfer_acct;
+
+        if (
+          !transferAccountId ||
+          transferAccountId === sourceTransaction.account
+        ) {
+          continue;
+        }
+
+        const reverseTransferPayee = transferPayeesByAccountId.get(
+          sourceTransaction.account,
+        );
+        const transfer = {
           id: `${sourceTransaction.id}-transfer`,
           account: transferAccountId,
           amount: -sourceTransaction.amount,
@@ -294,32 +311,42 @@ export async function buildFutureScheduleOccurrences(
           notes: sourceTransaction.notes ?? null,
           schedule: sourceTransaction.schedule,
           cleared: false,
-        },
-        ruleAccountsById,
-      );
+        };
+        // Posting a transfer only keeps these fields from the rules
+        const {
+          notes,
+          cleared,
+          schedule: ruleSchedule,
+        } = await runRules(transfer, ruleAccountsById);
+        const transferTransaction: TransactionEntity = {
+          ...transfer,
+          notes,
+          cleared,
+          schedule: ruleSchedule ?? transfer.schedule,
+        };
 
-      const sourceAccount = accountsById.get(sourceTransaction.account);
-      const transferAccount = accountsById.get(transferTransaction.account);
-      const shouldClearCategory =
-        sourceAccount != null &&
-        transferAccount != null &&
-        sourceAccount.offbudget === transferAccount.offbudget;
+        // The report may not include both accounts
+        const transferAccount = ruleAccountsById.get(transferAccountId);
+        const shouldClearCategory =
+          sourceAccount != null &&
+          transferAccount != null &&
+          sourceAccount.offbudget === transferAccount.offbudget;
 
-      if (shouldClearCategory) {
-        sourceTransaction.category = undefined;
-        transferTransaction.category = undefined;
+        if (shouldClearCategory) {
+          sourceTransaction.category = undefined;
+        }
+
+        sourceTransaction.transfer_id = transferTransaction.id;
+        simulatedTransactions.push(transferTransaction);
+        occurrences.push({
+          accountId: transferTransaction.account,
+          transactionId: transferTransaction.id,
+          amount: transferTransaction.amount,
+          scheduleId: schedule.id,
+          scheduleName,
+          occurrenceDate: date,
+        });
       }
-
-      sourceTransaction.transfer_id = transferTransaction.id;
-      simulatedTransactions.push(transferTransaction);
-      occurrences.push({
-        accountId: transferTransaction.account,
-        transactionId: transferTransaction.id,
-        amount: transferTransaction.amount,
-        scheduleId: schedule.id,
-        scheduleName,
-        occurrenceDate: date,
-      });
     }
   }
 
