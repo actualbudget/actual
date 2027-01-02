@@ -2,7 +2,7 @@ import { MemoryRouter, useLocation } from 'react-router';
 
 import { send } from '@actual-app/core/platform/client/connection';
 import type { TagEntity } from '@actual-app/core/types/models';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { useNavigate } from '#hooks/useNavigate';
@@ -226,11 +226,9 @@ describe('MobileTagsPage', () => {
       await user.click(within(row).getByRole('button', { name: 'Delete' }));
     }
     await waitFor(() => expect(resolvers).toHaveLength(2));
-    await act(async () => {
-      for (const resolve of resolvers) {
-        resolve();
-      }
-    });
+    for (const resolve of resolvers) {
+      resolve();
+    }
 
     await waitFor(() =>
       expect(

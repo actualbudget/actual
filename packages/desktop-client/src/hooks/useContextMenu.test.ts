@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 
-import { act, renderHook } from '@testing-library/react';
+import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
@@ -111,9 +111,7 @@ describe('useContextMenu', () => {
       }),
     );
 
-    act(() => {
-      result.current.handleContextMenu();
-    });
+    result.current.handleContextMenu();
 
     expect(mockTriggerRef.current.getBoundingClientRect).toHaveBeenCalled();
     expect(mockTriggerRef.current.dispatchEvent).toHaveBeenCalled();
@@ -136,9 +134,7 @@ describe('useContextMenu', () => {
       }),
     );
 
-    act(() => {
-      result.current.handleContextMenu();
-    });
+    result.current.handleContextMenu();
 
     expect(mockTriggerRef.current.dispatchEvent).not.toHaveBeenCalled();
   });

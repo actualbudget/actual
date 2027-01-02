@@ -1,5 +1,6 @@
 import { send } from '@actual-app/core/platform/client/connection';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { TestProviders } from '#mocks';
@@ -26,11 +27,11 @@ async function switchToGlobal() {
       />
     </TestProviders>,
   );
-  fireEvent.click(screen.getByLabelText('For this budget only'));
-  fireEvent.change(screen.getByLabelText('Token:'), {
-    target: { value: 'new-global-token' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  await userEvent.click(screen.getByLabelText('For this budget only'));
+  await userEvent.type(screen.getByLabelText('Token:'), 'new-global-token');
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Save and continue' }),
+  );
   return onSuccess;
 }
 

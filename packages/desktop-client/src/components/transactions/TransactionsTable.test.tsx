@@ -24,8 +24,6 @@ import type {
 } from '@actual-app/core/types/models';
 import {
   act,
-  createEvent,
-  fireEvent,
   render,
   renderHook,
   screen,
@@ -742,8 +740,11 @@ describe('Transactions', () => {
     expectToBeEditingField(container, 'cleared', 1);
 
     // Blurring should close the input
-    input = await editField(container, 'credit', 1);
-    fireEvent.blur(input);
+    await editField(container, 'credit', 1);
+    // jsdom reports the document as unfocused while a blur is dispatched
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    await userEvent.click(document.body);
+    hasFocus.mockRestore();
     expect(container.querySelector('input')).toBe(null);
 
     // When reaching the bottom it shouldn't error
@@ -765,20 +766,11 @@ describe('Transactions', () => {
     document.body.appendChild(after);
 
     table.focus();
-    const tab = createEvent.keyDown(table, { key: 'Tab' });
-    fireEvent(table, tab);
-    expect(tab.defaultPrevented).toBe(false);
-
-    table.focus();
     await userEvent.tab();
     expect(document.activeElement).toBe(after);
     expect(container.querySelector('input')).toBe(null);
 
     table.focus();
-    const shiftTab = createEvent.keyDown(table, { key: 'Tab', shiftKey: true });
-    fireEvent(table, shiftTab);
-    expect(shiftTab.defaultPrevented).toBe(false);
-
     await userEvent.tab({ shift: true });
     expect(table.contains(document.activeElement)).toBe(false);
 
@@ -1126,11 +1118,11 @@ describe('Transactions', () => {
   });
 
   test('dropdown payee displays on new transaction with account list column', async () => {
-    const { container, updateProps, queryByTestId } = renderTransactions({
+    const { container, updateProps, getByTestId } = renderTransactions({
       currentAccountId: null,
     });
     updateProps({ isAdding: true });
-    expect(queryByTestId('new-transaction')).toBeTruthy();
+    expect(getByTestId('new-transaction')).toBeTruthy();
 
     await editNewField(container, 'payee');
 
@@ -1227,13 +1219,18 @@ describe('Transactions', () => {
   });
 
   test('adding a new transaction works', async () => {
-    const { queryByTestId, container, getTransactions, updateProps } =
-      renderTransactions();
+    const {
+      queryByTestId,
+      getByTestId,
+      container,
+      getTransactions,
+      updateProps,
+    } = renderTransactions();
 
     expect(getTransactions().length).toBe(5);
     expect(queryByTestId('new-transaction')).toBe(null);
     updateProps({ isAdding: true });
-    expect(queryByTestId('new-transaction')).toBeTruthy();
+    expect(getByTestId('new-transaction')).toBeTruthy();
 
     let input = queryNewField(container, 'date', 'input');
 
@@ -1752,7 +1749,10 @@ describe('Transactions', () => {
     await userEvent.tab();
 
     const addButton = container.querySelector('[data-testid="add-button"]')!;
-    fireEvent.click(addButton, { ctrlKey: true });
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}');
+    await user.click(addButton);
+    await user.keyboard('{/Control}');
 
     expect(getTransactions().length).toBe(6);
     expect(getTransactions()[0].amount).toBe(-5000);
@@ -1781,7 +1781,7 @@ describe('Transactions', () => {
     );
   });
 
-  test('pressing the mouse on the running balance pauses row drag so the text can be selected', () => {
+  test('pressing the mouse on the running balance pauses row drag so the text can be selected', async () => {
     // Two transactions on the same date, so the rows can be reordered
     const transactions = generateTransactions(2).map(t => ({
       ...t,
@@ -1798,17 +1798,21 @@ describe('Transactions', () => {
     const row = balance.closest('[data-testid=row]');
     expect(row).toHaveAttribute('draggable', 'true');
 
-    fireEvent.mouseDown(balance, { button: 2 });
+    const user = userEvent.setup();
+    await user.pointer({ keys: '[MouseRight>]', target: balance });
     expect(row).toHaveAttribute('draggable', 'true');
+    await user.pointer({ keys: '[/MouseRight]', target: balance });
 
-    fireEvent.mouseDown(balance);
+    await user.pointer({ keys: '[MouseLeft>]', target: balance });
     expect(row).toHaveAttribute('draggable', 'false');
 
-    fireEvent.mouseUp(window);
+    await user.pointer({ keys: '[/MouseLeft]', target: document.body });
     expect(row).toHaveAttribute('draggable', 'true');
 
-    fireEvent.mouseDown(balance);
-    fireEvent.blur(window);
+    await user.pointer({ keys: '[MouseLeft>]', target: balance });
+    act(() => {
+      window.dispatchEvent(new FocusEvent('blur'));
+    });
     expect(row).toHaveAttribute('draggable', 'true');
   });
 
@@ -2080,7 +2084,7 @@ describe('Transactions', () => {
       await userEvent.type(input, 'going on #vac');
       await screen.findByText('#vacation');
       await userEvent.keyboard('[Enter]');
-      fireEvent.blur(input);
+      await userEvent.click(document.body);
 
       expect(getTransactions()[2].notes).toBe('going on #vacation');
     });
@@ -2096,7 +2100,7 @@ describe('Transactions', () => {
       });
       await screen.findByText('#vacation');
       await userEvent.keyboard('[Enter]');
-      fireEvent.blur(input);
+      await userEvent.click(document.body);
 
       expect(getTransactions()[2].notes).toBe('#vacation is fun');
     });
@@ -2112,7 +2116,7 @@ describe('Transactions', () => {
       });
       await screen.findByText('#vacation');
       await userEvent.keyboard('[Enter]');
-      fireEvent.blur(input);
+      await userEvent.click(document.body);
 
       expect(getTransactions()[2].notes).toBe('going on #vacation is fun');
     });
@@ -2126,7 +2130,7 @@ describe('Transactions', () => {
       await userEvent.type(input, '#vac');
       await screen.findByText('#vacation');
       await userEvent.keyboard('[Tab]');
-      fireEvent.blur(input);
+      await userEvent.click(document.body);
 
       expect(getTransactions()[2].notes).toBe('#vacation');
 
@@ -2136,7 +2140,7 @@ describe('Transactions', () => {
       await userEvent.type(input, '#tax');
       await screen.findByText('#taxes');
       await userEvent.keyboard('[Enter]');
-      fireEvent.blur(input);
+      await userEvent.click(document.body);
 
       expect(getTransactions()[3].notes).toBe('#taxes');
     });
@@ -2153,7 +2157,7 @@ describe('Transactions', () => {
 
       await userEvent.click(createOption);
       await waitForAutocomplete();
-      fireEvent.blur(input);
+      await userEvent.click(document.body);
 
       // Verify the tag was added to the note correctly
       expect(getTransactions()[2].notes).toBe('spending on #coffee');
