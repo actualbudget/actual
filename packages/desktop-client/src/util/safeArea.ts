@@ -33,6 +33,10 @@ export function pageBesideNavStyle({ side, width }: SideInset) {
 // far below the 50px page header it reaches, measured on the iOS simulator.
 export const STATUS_AREA_BELOW_HEADER = 110;
 
+// How far the middle of the clock is from the side of the screen, also
+// measured on the simulator. It is not in the middle of the inset.
+export const STATUS_AREA_CENTER = 48;
+
 // The strip under the page header, beside a status area in a top corner. It
 // collapses when there is no side inset.
 export const statusAreaStripStyle = {

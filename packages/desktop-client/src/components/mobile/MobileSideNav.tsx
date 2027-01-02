@@ -8,12 +8,13 @@ import type { SideInset } from '#hooks/useSideInset';
 import { useStatusBarContrast } from '#hooks/useStatusBarContrast';
 import { setNotificationInset } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
-import { STATUS_AREA_BELOW_HEADER } from '#util/safeArea';
+import { STATUS_AREA_BELOW_HEADER, STATUS_AREA_CENTER } from '#util/safeArea';
 
 import { NavTab, useNavTabs } from './MobileNavTabs';
 
 const NOTIFICATION_GAP = 13;
 const MAX_TAB_HEIGHT = 90;
+const BORDER_WIDTH = 1;
 
 /**
  * The mobile navigation for devices with their status area in a top corner
@@ -51,14 +52,20 @@ export function MobileSideNav({ side, width }: SideInset) {
         paddingTop: `calc(${HEADER_HEIGHT + STATUS_AREA_BELOW_HEADER}px + env(safe-area-inset-top))`,
         backgroundColor: theme.mobileNavBackground,
         [side === 'left' ? 'borderRight' : 'borderLeft']:
-          `1px solid ${theme.menuBorder}`,
+          `${BORDER_WIDTH}px solid ${theme.menuBorder}`,
       }}
     >
       <View
         style={{
           flex: 1,
           minHeight: 0,
+          overflowX: 'hidden',
           overflowY: 'auto',
+          // Centers the tabs under the clock.
+          [side === 'left' ? 'paddingLeft' : 'paddingRight']: Math.max(
+            0,
+            2 * STATUS_AREA_CENTER - (width - BORDER_WIDTH),
+          ),
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
@@ -70,7 +77,7 @@ export function MobileSideNav({ side, width }: SideInset) {
               justifyContent: 'center',
               minHeight: 50,
               maxHeight: MAX_TAB_HEIGHT,
-              fontSize: 12,
+              fontSize: 10,
             }}
             {...tab}
           />

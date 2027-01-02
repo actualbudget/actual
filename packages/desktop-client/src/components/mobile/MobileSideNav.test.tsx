@@ -34,6 +34,11 @@ describe('MobileSideNav', () => {
         [side]: '0px',
         width: '84px',
       });
+      // 13px on the outside puts the middle of the tabs 48px from the screen's
+      // edge, under the clock: 13 + (84 - 1 - 13) / 2.
+      expect(screen.getByRole('navigation').firstElementChild).toHaveStyle({
+        [side === 'left' ? 'paddingLeft' : 'paddingRight']: '13px',
+      });
       expect(store.getState().notifications.inset).toEqual({ [side]: 97 });
 
       unmount();
