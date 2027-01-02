@@ -28,9 +28,7 @@ import type { IntegerAmount } from '@actual-app/core/shared/util';
 import type {
   AccountEntity,
   CategoryGroupEntity,
-  NewRuleEntity,
   PayeeEntity,
-  RuleActionEntity,
   RuleConditionEntity,
   TransactionEntity,
   TransactionFilterEntity,
@@ -95,6 +93,7 @@ import type { AppDispatch } from '#redux/store';
 import { updateNewTransactions } from '#transactions/transactionsSlice';
 
 import { AccountEmptyMessage } from './AccountEmptyMessage';
+import { createRuleFromTransactions } from './createRuleFromTransactions';
 import { AccountHeader } from './Header';
 
 type ConditionEntity = Partial<RuleConditionEntity> | TransactionFilterEntity;
@@ -1456,71 +1455,7 @@ class AccountInternal extends PureComponent<
         .options({ splits: 'grouped' }),
     );
 
-    const transactions = ungroupTransactions(data);
-    const ruleTransaction = transactions[0];
-    const childTransactions = transactions.filter(
-      t => t.parent_id === ruleTransaction.id,
-    );
-
-    const payeeCondition = ruleTransaction.imported_payee
-      ? ({
-          field: 'imported_payee',
-          op: 'is',
-          value: ruleTransaction.imported_payee,
-          type: 'string',
-        } satisfies RuleConditionEntity)
-      : ({
-          field: 'payee',
-          op: 'is',
-          value: ruleTransaction.payee!,
-          type: 'id',
-        } satisfies RuleConditionEntity);
-    const amountCondition = {
-      field: 'amount',
-      op: 'isapprox',
-      value: ruleTransaction.amount,
-      type: 'number',
-    } satisfies RuleConditionEntity;
-
-    const rule = {
-      stage: null,
-      conditionsOp: 'and',
-      conditions: [payeeCondition, amountCondition],
-      actions: [
-        ...(childTransactions.length === 0
-          ? [
-              {
-                op: 'set',
-                field: 'category',
-                value: ruleTransaction.category,
-                type: 'id',
-                options: {
-                  splitIndex: 0,
-                },
-              } satisfies RuleActionEntity,
-            ]
-          : []),
-        ...childTransactions.flatMap((sub, index) => [
-          {
-            op: 'set-split-amount',
-            value: sub.amount,
-            options: {
-              splitIndex: index + 1,
-              method: 'fixed-amount',
-            },
-          } satisfies RuleActionEntity,
-          {
-            op: 'set',
-            field: 'category',
-            value: sub.category,
-            type: 'id',
-            options: {
-              splitIndex: index + 1,
-            },
-          } satisfies RuleActionEntity,
-        ]),
-      ],
-    } satisfies NewRuleEntity;
+    const rule = createRuleFromTransactions(ungroupTransactions(data), ids);
 
     this.props.dispatch(
       pushModal({ modal: { name: 'edit-rule', options: { rule } } }),
