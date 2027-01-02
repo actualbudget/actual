@@ -1,8 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 
-import { Button } from '@actual-app/components/button';
-import { DateRangePicker } from '@actual-app/components/date-range-picker';
 import type {
   DateRangeGranularity,
   DateRangePreset,
@@ -10,7 +7,6 @@ import type {
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { SpaceBetween } from '@actual-app/components/space-between';
 import { View } from '@actual-app/components/view';
-import * as monthUtils from '@actual-app/core/shared/months';
 import type {
   RuleConditionEntity,
   TimeFrame,
@@ -19,12 +15,8 @@ import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 
 import { AppliedFilters } from '#components/filters/AppliedFilters';
 import { FilterButton } from '#components/filters/FiltersMenu';
-import { getFirstDayOfWeek } from '#components/select/getFirstDayOfWeek';
-import { useDateFormat } from '#hooks/useDateFormat';
-import { useLanguage } from '#hooks/useLocale';
 
-import { buildDateRangePresets } from './dateRangePresets';
-import { calculateTimeRange } from './reportRanges';
+import { ReportDateRangeControl } from './ReportDateRangeControl';
 
 type HeaderProps = {
   start: TimeFrame['start'];
@@ -97,21 +89,7 @@ export function Header({
   filterExclude,
   filterInclude,
 }: HeaderProps) {
-  const { t } = useTranslation();
   const { isNarrowWidth } = useResponsive();
-  const language = useLanguage();
-  const dateFormat = useDateFormat() || 'MM/dd/yyyy';
-
-  const presets: DateRangePreset[] = buildDateRangePresets({
-    t,
-    onSelectRange: range => onChangeDates(...range),
-    earliestTransaction,
-    latestTransaction,
-    show1Month,
-    showFutureRange,
-    includeAllTime: allMonths.length > 0,
-    firstDayOfWeekIdx,
-  });
 
   return (
     <View
@@ -128,60 +106,20 @@ export function Header({
         }}
       >
         <SpaceBetween gap={isNarrowWidth ? 5 : undefined}>
-          {mode && !hideModeToggle && (
-            <Button
-              variant={mode === 'static' ? 'normal' : 'primary'}
-              onPress={() => {
-                const newMode = mode === 'static' ? 'sliding-window' : 'static';
-                const [newStart, newEnd] = calculateTimeRange({
-                  start,
-                  end,
-                  mode: newMode,
-                });
-
-                onChangeDates(newStart, newEnd, newMode);
-              }}
-            >
-              {mode === 'static' ? t('Static') : t('Live')}
-            </Button>
-          )}
-
-          <DateRangePicker
+          <ReportDateRangeControl
             start={start}
             end={end}
+            mode={mode}
+            show1Month={show1Month}
+            showFutureRange={showFutureRange}
+            hideModeToggle={hideModeToggle}
+            allMonths={allMonths}
+            earliestTransaction={earliestTransaction}
+            latestTransaction={latestTransaction}
+            firstDayOfWeekIdx={firstDayOfWeekIdx}
+            onChangeDates={onChangeDates}
             granularities={granularities}
-            // allMonths is newest-first and may be empty before reports load.
-            minDate={
-              allMonths.length
-                ? allMonths[allMonths.length - 1].name
-                : monthUtils.currentMonth()
-            }
-            maxDate={
-              showFutureRange
-                ? undefined
-                : allMonths.length
-                  ? allMonths[0].name
-                  : monthUtils.currentMonth()
-            }
-            firstDayOfWeek={getFirstDayOfWeek(firstDayOfWeekIdx)}
-            locale={language}
-            formatDayLabel={date => monthUtils.format(date, dateFormat)}
-            labels={{
-              selectBy: t('Select by'),
-              quickSelect: t('Quick select'),
-              month: t('Month'),
-              day: t('Day'),
-              previous: t('Previous'),
-              next: t('Next'),
-              previousMonth: t('Previous month'),
-              nextMonth: t('Next month'),
-              year: t('Year'),
-              dateRange: t('Date range'),
-            }}
-            presets={dateRangePresets ?? presets}
-            onChangeDates={(newStart, newEnd) =>
-              onChangeDates(newStart, newEnd, 'static')
-            }
+            dateRangePresets={dateRangePresets}
           />
           {filters && (
             <FilterButton

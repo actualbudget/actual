@@ -14,7 +14,7 @@ import { usePrivacyMode } from '#hooks/usePrivacyMode';
 // In privacy mode the amount renders in the redaction font, with the same
 // reveal affordance as PrivacyFilter: squiggles at rest, readable while
 // hovered or being edited
-const REDACTED_INPUT_CLASS = css({
+export const REDACTED_INPUT_CLASS = css({
   '&:not(:focus):not(:hover)': { fontFamily: 'Redacted Script' },
 });
 

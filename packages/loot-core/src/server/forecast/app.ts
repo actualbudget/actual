@@ -1,7 +1,17 @@
+import { format } from 'date-fns';
+
 import { createApp } from '#server/app';
 import * as db from '#server/db';
+import {
+  resolveUnscheduledEstimate,
+  spreadMonthlyAmount,
+} from '#shared/forecast-unscheduled';
 import type { RuleConditionEntity } from '#types/models';
-import type { ForecastResult, ForecastSource } from '#types/models/forecast';
+import type {
+  ForecastResult,
+  ForecastSource,
+  ForecastUnscheduledEstimateRequest,
+} from '#types/models/forecast';
 
 import {
   expandAccountGroupConditions,
@@ -22,6 +32,7 @@ import {
   FORECAST_UNASSIGNED_ACCOUNT_ID,
   getNormalizedSchedules,
   getPostedScheduleTransactions,
+  getScheduleLinkedTransactionIds,
 } from './forecast-schedules';
 import { projectTrackingBudgetForecast } from './forecast-tracking-budget';
 
@@ -33,6 +44,7 @@ export type ForecastRequestParams = {
   endDate?: string;
   includeAccountlessSchedules?: boolean;
   source?: ForecastSource;
+  unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
 };
 
 function createUnassignedForecastAccount(): AccountWithComputedBalance {
@@ -66,6 +78,7 @@ export async function generateForecast({
   endDate,
   includeAccountlessSchedules,
   source = 'schedules',
+  unscheduledEstimate,
 }: ForecastRequestParams): Promise<ForecastResult> {
   const includeUnassigned = includeAccountlessSchedules ?? false;
   const dateContext = buildForecastDateContext(startDate, endDate);
@@ -129,11 +142,28 @@ export async function generateForecast({
 
   const accountIdsToQuery = accounts.map(account => account.id);
   const accountsById = new Map(accounts.map(account => [account.id, account]));
-  const [schedulesRaw, transactions, ruleAccounts] = await Promise.all([
-    getNormalizedSchedules(),
-    getTransactions(accountIdsToQuery, filterInfo),
-    db.getAccounts(),
-  ]);
+  const [schedulesRaw, transactions, ruleAccounts, scheduleLinkedIds] =
+    await Promise.all([
+      getNormalizedSchedules(),
+      getTransactions(accountIdsToQuery, filterInfo),
+      db.getAccounts(),
+      unscheduledEstimate?.mode === 'average'
+        ? getScheduleLinkedTransactionIds()
+        : new Set<string>(),
+    ]);
+  // Only an average with its own filters needs a separate query.
+  const estimateCandidates =
+    unscheduledEstimate?.mode === 'average' &&
+    unscheduledEstimate.conditions?.length
+      ? await getTransactions(
+          accountIdsToQuery,
+          filterInfo,
+          buildFilterInfo(
+            unscheduledEstimate.conditions,
+            unscheduledEstimate.conditionsOp,
+          ).filterInfo,
+        )
+      : transactions;
   const schedules = includeUnassigned
     ? schedulesRaw
     : schedulesRaw.filter(
@@ -157,12 +187,28 @@ export async function generateForecast({
     ruleAccountsById,
     await getPostedScheduleTransactions(schedules),
   );
+  const todayString = format(new Date(), 'yyyy-MM-dd');
+  const resolvedEstimate = resolveUnscheduledEstimate({
+    estimate: unscheduledEstimate,
+    historyTransactions: transactions,
+    candidates: estimateCandidates,
+    scheduleLinkedIds,
+    today: todayString,
+  });
   const { dataPoints, lowestBalance } = projectForecastData({
     accounts,
     transactions,
     futureOccurrences,
     filterInfo,
     dateContext,
+    // Estimates only cover days that have not happened yet.
+    estimatedByDay: resolvedEstimate
+      ? spreadMonthlyAmount(
+          resolvedEstimate.monthlyAmount,
+          dateContext.forecastDays,
+          todayString,
+        )
+      : undefined,
   });
 
   return {
@@ -170,6 +216,7 @@ export async function generateForecast({
     lowestBalance,
     forecastStartDate: dateContext.forecastStartDate,
     forecastEndDate: dateContext.forecastEndDate,
+    ...(resolvedEstimate ? { unscheduledEstimate: resolvedEstimate } : {}),
   };
 }
 
@@ -182,6 +229,7 @@ export type ForecastHandlers = {
     endDate?: string;
     includeAccountlessSchedules?: boolean;
     source?: ForecastSource;
+    unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
   }) => Promise<ForecastResult>;
 };
 

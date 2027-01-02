@@ -1,13 +1,18 @@
 import { useEffect, useEffectEvent } from 'react';
 
 import { listen, send } from '@actual-app/core/platform/client/connection';
+import * as monthUtils from '@actual-app/core/shared/months';
 import type { RuleConditionEntity } from '@actual-app/core/types/models';
 import type {
   ForecastSeries,
   ForecastSource,
+  ForecastUnscheduledEstimate,
+  ForecastUnscheduledEstimateRequest,
 } from '@actual-app/core/types/models/forecast';
 import type { ServerEvents } from '@actual-app/core/types/server-events';
 import { useQuery } from '@tanstack/react-query';
+
+import { calculateTimeRange } from '#components/reports/reportRanges';
 
 type UseBalanceForecastParams = {
   accountIds?: string[];
@@ -17,6 +22,7 @@ type UseBalanceForecastParams = {
   endDate: string;
   includeAccountlessSchedules?: boolean;
   source?: ForecastSource;
+  unscheduledEstimate?: ForecastUnscheduledEstimateRequest;
   enabled?: boolean;
 };
 
@@ -28,6 +34,7 @@ export function buildBalanceForecastRequest({
   endDate,
   includeAccountlessSchedules,
   source = 'schedules',
+  unscheduledEstimate,
 }: UseBalanceForecastParams) {
   return Object.fromEntries(
     Object.entries({
@@ -38,6 +45,7 @@ export function buildBalanceForecastRequest({
       endDate,
       includeAccountlessSchedules,
       source,
+      unscheduledEstimate,
     }).filter(([, value]) => value !== undefined),
   );
 }
@@ -59,16 +67,12 @@ export function useBalanceForecastSeries({
         })),
       ),
     // Keep the whole comparison visible while its dates or filters change.
-    // Drop previous results when line IDs or their order change.
-    placeholderData: (previous, previousQuery) => {
-      const previousRequests = previousQuery?.queryKey[1];
-      if (!Array.isArray(previousRequests)) {
-        return undefined;
-      }
-      return requests.length === previousRequests.length &&
-        requests.every(({ id }, index) => id === previousRequests[index].id)
-        ? previous
-        : undefined;
+    // Drop previous results when a line has none of its own.
+    placeholderData: previous => {
+      const kept = requests.flatMap(
+        ({ id }) => previous?.find(line => line.id === id) ?? [],
+      );
+      return kept.length === requests.length ? kept : undefined;
     },
     enabled,
   });
@@ -115,6 +119,31 @@ export function buildBalanceForecastSeriesRequests(
       conditions: line.conditions,
       conditionsOp: line.conditionsOp,
       includeAccountlessSchedules: line.accounts === undefined,
+      unscheduledEstimate: buildUnscheduledEstimateRequest(
+        line.unscheduledEstimate,
+      ),
     }),
   }));
+}
+
+/** Resolve a stored estimate's range, which may be live, to concrete days. */
+export function buildUnscheduledEstimateRequest(
+  estimate: ForecastUnscheduledEstimate | undefined,
+): ForecastUnscheduledEstimateRequest | undefined {
+  if (estimate?.mode !== 'average') {
+    return estimate;
+  }
+
+  const [start, end] = calculateTimeRange(estimate.timeFrame);
+  return {
+    mode: 'average',
+    startDate: monthUtils.isValidYearMonth(start)
+      ? monthUtils.firstDayOfMonth(start)
+      : start,
+    endDate: monthUtils.isValidYearMonth(end)
+      ? monthUtils.lastDayOfMonth(end)
+      : end,
+    conditions: estimate.conditions,
+    conditionsOp: estimate.conditionsOp,
+  };
 }

@@ -74,9 +74,10 @@ export function buildFilterInfo(
   };
 }
 
+/** Transactions that match every filter group; each group keeps its own and/or. */
 export async function getTransactions(
   accountIds: string[] | undefined,
-  filterInfo: ForecastFilterInfo,
+  ...filterGroups: ForecastFilterInfo[]
 ) {
   let query = q('transactions')
     .filter({ tombstone: false })
@@ -91,8 +92,10 @@ export async function getTransactions(
     query = query.filter({ 'account.id': { $oneof: accountIds } });
   }
 
-  if (filterInfo.filters.length > 0) {
-    query = query.filter({ [filterInfo.conditionsOpKey]: filterInfo.filters });
+  for (const { filters, conditionsOpKey } of filterGroups) {
+    if (filters.length > 0) {
+      query = query.filter({ [conditionsOpKey]: filters });
+    }
   }
 
   const { data } = await aqlQuery(query);

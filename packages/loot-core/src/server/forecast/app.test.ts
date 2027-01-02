@@ -933,6 +933,147 @@ describe('forecast app', () => {
     expect(balanceByAccountAndDate.get('savings:2024-03-11')).toBe(200);
   });
 
+  it('spreads a manual unscheduled estimate over the remaining days', async () => {
+    const account = await db.insertAccount({ id: 'acct', name: 'Checking' });
+    await db.insertTransaction({
+      id: 'opening',
+      account,
+      amount: 100_000,
+      date: '2024-01-01',
+    });
+
+    const result = await generateForecast({
+      accountIds: [account],
+      startDate: '2024-03-01',
+      endDate: '2024-04-30',
+      unscheduledEstimate: { mode: 'manual', monthlyAmount: -31_000 },
+    });
+    const balanceByDate: Record<string, number> = {};
+    for (const { date, balance } of result.dataPoints) {
+      balanceByDate[date] = (balanceByDate[date] ?? 0) + balance;
+    }
+
+    expect(result.unscheduledEstimate).toEqual({ monthlyAmount: -31_000 });
+    expect(balanceByDate['2024-03-09']).toBe(100_000);
+    expect(balanceByDate['2024-03-31']).toBe(100_000 - 22_000);
+    expect(balanceByDate['2024-04-30']).toBe(100_000 - 22_000 - 31_000);
+    expect(result.lowestBalance.balance).toBe(47_000);
+  });
+
+  it('leaves scheduled transactions and their splits out of an average', async () => {
+    const account = await db.insertAccount({ id: 'acct', name: 'Checking' });
+    const scheduleId = await createSchedule({
+      conditions: [
+        { op: 'is', field: 'account', value: account },
+        { op: 'is', field: 'amount', value: -100 },
+        { op: 'is', field: 'date', value: '2024-02-05' },
+      ],
+    });
+    await db.insertTransaction({
+      id: 'shopping',
+      account,
+      amount: -50_000,
+      date: '2024-02-01',
+    });
+    await db.insertTransaction({
+      id: 'scheduled-parent',
+      account,
+      amount: -100,
+      date: '2024-02-05',
+      schedule: scheduleId,
+      is_parent: true,
+    });
+    await db.insertTransaction({
+      id: 'scheduled-child',
+      account,
+      amount: -100,
+      date: '2024-02-05',
+      is_child: true,
+      parent_id: 'scheduled-parent',
+    });
+
+    const result = await generateForecast({
+      accountIds: [account],
+      startDate: '2024-03-01',
+      endDate: '2024-03-31',
+      unscheduledEstimate: {
+        mode: 'average',
+        startDate: '2024-02-01',
+        endDate: '2024-02-29',
+      },
+    });
+
+    expect(result.unscheduledEstimate).toMatchObject({
+      monthlyAmount: -50_000,
+      average: { total: -50_000, transactionIds: ['shopping'] },
+    });
+  });
+
+  it('narrows an average with its own filters on top of the line filters', async () => {
+    const checking = await db.insertAccount({
+      id: 'checking',
+      name: 'Checking',
+    });
+    const card = await db.insertAccount({ id: 'card', name: 'Card' });
+    const employer = await db.insertPayee({ name: 'Employer' });
+    const grocer = await db.insertPayee({ name: 'Grocer' });
+    await db.insertTransaction({
+      id: 'opening',
+      account: checking,
+      amount: 100_000,
+      date: '2024-01-01',
+      starting_balance_flag: true,
+    });
+    for (const [id, account, payee, amount] of [
+      ['salary', checking, employer, 300_000],
+      ['groceries', checking, grocer, -20_000],
+      ['card-groceries', card, grocer, -999_999],
+    ] as const) {
+      await db.insertTransaction({
+        id,
+        account,
+        payee,
+        amount,
+        date: '2024-02-10',
+      });
+    }
+
+    const result = await generateForecast({
+      conditions: [{ field: 'account', op: 'is', value: checking, type: 'id' }],
+      conditionsOp: 'and',
+      startDate: '2024-03-01',
+      endDate: '2024-03-31',
+      unscheduledEstimate: {
+        mode: 'average',
+        startDate: '2024-02-01',
+        endDate: '2024-02-29',
+        conditions: [
+          { field: 'payee', op: 'isNot', value: employer, type: 'id' },
+        ],
+        conditionsOp: 'and',
+      },
+    });
+
+    expect(result.unscheduledEstimate).toMatchObject({
+      monthlyAmount: -20_000,
+      average: { total: -20_000, transactionIds: ['groceries'] },
+    });
+  });
+
+  it('does not add an unscheduled estimate to past days', async () => {
+    const account = await db.insertAccount({ id: 'acct', name: 'Checking' });
+
+    const result = await generateForecast({
+      accountIds: [account],
+      startDate: '2024-01-01',
+      endDate: '2024-02-29',
+      unscheduledEstimate: { mode: 'manual', monthlyAmount: -31_000 },
+    });
+
+    expect(result.unscheduledEstimate).toEqual({ monthlyAmount: -31_000 });
+    expect(result.dataPoints.every(point => point.balance === 0)).toBe(true);
+  });
+
   it('uses the requested range for empty-account results', async () => {
     const result = await generateForecast({
       accountIds: ['missing-account'],

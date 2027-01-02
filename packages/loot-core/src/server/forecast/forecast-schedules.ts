@@ -137,6 +137,18 @@ export async function getPostedScheduleTransactions(schedules: ScheduleData[]) {
   return data;
 }
 
+/** IDs of transactions linked to any schedule, including completed ones. */
+export async function getScheduleLinkedTransactionIds() {
+  const { data } = await aqlQuery(
+    q('transactions')
+      .filter({ tombstone: false, schedule: { $ne: null } })
+      .select(['id'])
+      .options({ splits: 'all' }),
+  );
+  const rows: Array<{ id: string }> = data;
+  return new Set(rows.map(({ id }) => id));
+}
+
 async function getTransferPayeesByAccountIds(accountIds: string[]) {
   if (accountIds.length === 0) {
     return new Map<string, TransferPayee>();
