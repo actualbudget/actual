@@ -33,6 +33,58 @@ class TestGeolocationAdapter implements GeolocationAdapter {
   }
 }
 
+class FlakyGeolocationAdapter implements GeolocationAdapter {
+  private callCount = 0;
+
+  constructor(
+    private failuresBeforeSuccess: number,
+    private mockPosition: LocationCoordinates,
+  ) {}
+
+  async getCurrentPosition(): Promise<LocationCoordinates> {
+    this.callCount++;
+    if (this.callCount <= this.failuresBeforeSuccess) {
+      throw new Error('Location unavailable');
+    }
+    return { ...this.mockPosition };
+  }
+
+  getCallCount(): number {
+    return this.callCount;
+  }
+}
+
+class DeferredGeolocationAdapter implements GeolocationAdapter {
+  private callCount = 0;
+  private readonly request: Promise<LocationCoordinates>;
+  private resolveRequest!: (position: LocationCoordinates) => void;
+  private rejectRequest!: (error: Error) => void;
+
+  constructor() {
+    this.request = new Promise<LocationCoordinates>((resolve, reject) => {
+      this.resolveRequest = resolve;
+      this.rejectRequest = reject;
+    });
+  }
+
+  getCurrentPosition(): Promise<LocationCoordinates> {
+    this.callCount++;
+    return this.request;
+  }
+
+  resolve(position: LocationCoordinates): void {
+    this.resolveRequest(position);
+  }
+
+  reject(error: Error): void {
+    this.rejectRequest(error);
+  }
+
+  getCallCount(): number {
+    return this.callCount;
+  }
+}
+
 class TestApiClient implements LocationApiClient {
   public saveLocationCalls: Array<{
     payeeId: string;
@@ -73,6 +125,12 @@ class TestApiClient implements LocationApiClient {
   }
 }
 
+class FailingNearbyApiClient extends TestApiClient {
+  async getNearbyPayees(): Promise<NearbyPayeeEntity[]> {
+    throw new Error('Nearby lookup failed');
+  }
+}
+
 describe('LocationService Integration Tests', () => {
   let testGeolocation: TestGeolocationAdapter;
   let testApiClient: TestApiClient;
@@ -105,6 +163,52 @@ describe('LocationService Integration Tests', () => {
 
       expect(testGeolocation.getCallCount()).toBe(2); // Called again after reset
     });
+
+    it('shares one position request between concurrent callers', async () => {
+      const [first, second] = await Promise.all([
+        locationService.getCurrentPosition(),
+        locationService.getCurrentPosition(),
+      ]);
+
+      expect(first).toEqual(defaultPosition);
+      expect(second).toEqual(defaultPosition);
+      expect(testGeolocation.getCallCount()).toBe(1);
+    });
+
+    it('shares one rejecting position request between concurrent callers', async () => {
+      const deferredGeolocation = new DeferredGeolocationAdapter();
+      const service = new LocationService(deferredGeolocation, testApiClient);
+
+      const first = service.getCurrentPosition();
+      const second = service.getCurrentPosition();
+      expect(deferredGeolocation.getCallCount()).toBe(1);
+
+      // Attach the settlement handlers before rejecting the shared request.
+      const settled = Promise.allSettled([first, second]);
+      deferredGeolocation.reject(new Error('Location timeout'));
+
+      const results = await settled;
+      expect(results).toEqual([
+        { status: 'rejected', reason: new Error('Location timeout') },
+        { status: 'rejected', reason: new Error('Location timeout') },
+      ]);
+      expect(deferredGeolocation.getCallCount()).toBe(1);
+    });
+
+    it('does not cache a position that arrives after reset()', async () => {
+      const deferredGeolocation = new DeferredGeolocationAdapter();
+      const service = new LocationService(deferredGeolocation, testApiClient);
+
+      const first = service.getCurrentPosition();
+      service.reset();
+      deferredGeolocation.resolve(defaultPosition);
+
+      await expect(first).resolves.toEqual(defaultPosition);
+
+      // The reset cache must not be repopulated by the late result.
+      await service.getCurrentPosition();
+      expect(deferredGeolocation.getCallCount()).toBe(2);
+    });
   });
 
   describe('Error Handling', () => {
@@ -133,6 +237,31 @@ describe('LocationService Integration Tests', () => {
       await expect(
         serviceWithError.savePayeeLocation('payee-123', defaultPosition),
       ).rejects.toThrow('Save failed');
+    });
+
+    it('does not cache a failed position request', async () => {
+      const flakyGeolocation = new FlakyGeolocationAdapter(1, defaultPosition);
+      const service = new LocationService(flakyGeolocation, testApiClient);
+
+      await expect(service.getCurrentPosition()).rejects.toThrow(
+        'Location unavailable',
+      );
+      await expect(service.getCurrentPosition()).resolves.toEqual(
+        defaultPosition,
+      );
+
+      expect(flakyGeolocation.getCallCount()).toBe(2);
+    });
+
+    it('propagates nearby payee lookup errors instead of an empty list', async () => {
+      const service = new LocationService(
+        testGeolocation,
+        new FailingNearbyApiClient(),
+      );
+
+      await expect(service.getNearbyPayees(defaultPosition)).rejects.toThrow(
+        'Nearby lookup failed',
+      );
     });
   });
 
