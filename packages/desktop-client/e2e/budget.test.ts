@@ -67,6 +67,41 @@ test.describe('Budget', () => {
     await page.getByRole('button', { name: 'Back' }).click();
   });
 
+  test('clicking on spent amounts shows reconciled transactions even when they are hidden', async () => {
+    await page.evaluate(async () => {
+      const { data } = await window.$query(
+        window.$q('transactions').options({ splits: 'all' }).select('id'),
+      );
+      await window.$send('transactions-batch-update', {
+        updated: data.map(({ id }: { id: string }) => ({
+          id,
+          cleared: true,
+          reconciled: true,
+        })),
+      });
+    });
+
+    let accountPage = await budgetPage.clickOnSpentAmountForRow(1);
+    await accountPage.accountMenuButton.click();
+    await page
+      .getByRole('button', { name: 'Hide reconciled transactions' })
+      .click();
+    await expect(page.getByText('No transactions')).toBeVisible();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await budgetPage.waitFor();
+
+    accountPage = await budgetPage.clickOnSpentAmountForRow(1);
+    await expect(accountPage.transactionTableRow.first()).toBeVisible();
+
+    // Without the filters it is the regular list again, so the setting applies
+    await accountPage.removeFilter(0);
+    await accountPage.removeFilter(0);
+    await accountPage.accountMenuButton.click();
+    await expect(
+      page.getByRole('button', { name: 'Show reconciled transactions' }),
+    ).toBeVisible();
+  });
+
   test('right clicking a category opens context menu', async () => {
     await budgetPage.rightClickCategory(1);
     const menu = page.getByRole('menu');
