@@ -40,6 +40,10 @@ export function Bootstrap() {
         return t('Client ID cannot be empty');
       case 'missing-client-secret':
         return t('Client secret cannot be empty');
+      case 'openid-enforced':
+        return t(
+          'This server only allows signing in with OpenID, but OpenID could not be set up. Check the OpenID settings of the server and restart it.',
+        );
       default:
         return t(`An unknown error occurred: {{error}}`, { error });
     }

@@ -24,6 +24,7 @@ import {
   loginWithPassword,
   passwordNeedsRehash,
 } from './accounts/password';
+import { config } from './load-config';
 import { errorMiddleware, requestLoggerMiddleware } from './util/middlewares';
 import { validateBudgetSession } from './util/validate-budget-session';
 import { validateAuthHeader, validateSession } from './util/validate-user';
@@ -69,6 +70,20 @@ app.get('/needs-bootstrap', (req, res) => {
 });
 
 app.post('/bootstrap', authRateLimiter, async (req, res) => {
+  // ACTUAL_OPENID_ENFORCE: if the configured OpenID could not be set up at
+  // startup, do not let a password become the first login method instead.
+  if (
+    req.body &&
+    'password' in req.body &&
+    config.get('enforceOpenId') &&
+    (config.get('openId.discoveryURL') ||
+      config.get('openId.issuer.authorization_endpoint')) &&
+    needsBootstrap()
+  ) {
+    res.status(400).send({ status: 'error', reason: 'openid-enforced' });
+    return;
+  }
+
   const boot = await bootstrap(req.body);
 
   if (boot?.error) {
