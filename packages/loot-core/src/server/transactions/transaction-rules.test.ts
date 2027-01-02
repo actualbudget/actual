@@ -12,6 +12,7 @@ import {
 
 import {
   actionsReferenceBalance,
+  applyActions,
   conditionsToAQL,
   deleteRule,
   getProbableCategory,
@@ -2386,5 +2387,529 @@ describe('Running balance for rules', () => {
     expect(transaction.notes).toBe('plain');
     expect(transaction).not.toHaveProperty('balance');
     expect(queries()).toBe(0);
+  });
+});
+
+describe('applyActions transfer linking', () => {
+  async function setupAccountsAndPayees() {
+    await db.insertCategoryGroup({
+      id: 'group1',
+      name: 'Group 1',
+      is_income: 0,
+    });
+    await db.insertCategory({
+      id: 'cat1',
+      name: 'Cat 1',
+      cat_group: 'group1',
+      is_income: 0,
+    });
+    await db.insertCategory({
+      id: 'cat2',
+      name: 'Cat 2',
+      cat_group: 'group1',
+      is_income: 0,
+    });
+
+    await db.insertAccount({ id: 'acct-a', name: 'Account A' });
+    await db.insertAccount({ id: 'acct-b', name: 'Account B' });
+    await db.insertAccount({
+      id: 'acct-off',
+      name: 'Off Budget',
+      offbudget: 1,
+    });
+
+    const transferA = await db.insertPayee({
+      name: '',
+      transfer_acct: 'acct-a',
+    });
+    const transferB = await db.insertPayee({
+      name: '',
+      transfer_acct: 'acct-b',
+    });
+    const transferOff = await db.insertPayee({
+      name: '',
+      transfer_acct: 'acct-off',
+    });
+    const payeeA = await db.insertPayee({ name: 'a' });
+    const payeeB = await db.insertPayee({ name: 'b' });
+
+    return { transferA, transferB, transferOff, payeeA, payeeB };
+  }
+
+  test('links a single matching existing transaction instead of creating a duplicate transfer', async () => {
+    const { transferA, transferB, payeeA, payeeB } =
+      await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+      category: 'cat1',
+      notes: 'Note A',
+      cleared: true,
+    });
+    const txBId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+      category: 'cat2',
+      notes: 'Bank B note',
+      cleared: true,
+      imported_id: 'bank-b-1',
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions ORDER BY account',
+    );
+    expect(allTx).toHaveLength(2);
+
+    const updatedA = await db.getTransaction(txAId);
+    const updatedB = await db.getTransaction(txBId);
+
+    expect(updatedA.payee).toBe(transferB);
+    expect(updatedA.transfer_id).toBe(txBId);
+    expect(updatedA.category).toBeNull();
+    expect(updatedA.notes).toBe('Note A');
+
+    expect(updatedB.payee).toBe(transferA);
+    expect(updatedB.transfer_id).toBe(txAId);
+    expect(updatedB.category).toBeNull();
+    expect(updatedB.notes).toBe('Bank B note');
+    expect(updatedB.cleared).toBe(true);
+    expect(updatedB.imported_id).toBe('bank-b-1');
+
+    // Applying the opposite rule to txB afterwards does not duplicate either side
+    await applyActions(
+      [updatedB],
+      [{ op: 'set', field: 'payee', value: transferA, type: 'id' }],
+    );
+    const allTxAfterSecondRule = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTxAfterSecondRule).toHaveLength(2);
+  });
+
+  test('preserves on-budget category when linking to an off-budget transaction', async () => {
+    const { transferA, transferOff, payeeA, payeeB } =
+      await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: -5000,
+      date: '2026-01-20',
+      payee: payeeB,
+      category: 'cat1',
+      notes: 'Transfer to savings',
+    });
+    const txOffId = await db.insertTransaction({
+      account: 'acct-off',
+      amount: 5000,
+      date: '2026-01-20',
+      payee: payeeA,
+      notes: null,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferOff, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(2);
+
+    const updatedA = await db.getTransaction(txAId);
+    const updatedOff = await db.getTransaction(txOffId);
+
+    expect(updatedA.transfer_id).toBe(txOffId);
+    expect(updatedA.category).toBe('cat1');
+    expect(updatedOff.transfer_id).toBe(txAId);
+    expect(updatedOff.payee).toBe(transferA);
+    expect(updatedOff.notes).toBe('Transfer to savings');
+  });
+
+  test('retains existing behavior when multiple matching candidates exist (ambiguous)', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const cand1Id = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+    });
+    const cand2Id = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(4);
+
+    const updatedA = await db.getTransaction(txAId);
+    expect(updatedA.transfer_id).not.toBe(cand1Id);
+    expect(updatedA.transfer_id).not.toBe(cand2Id);
+    expect((await db.getTransaction(cand1Id)).transfer_id).toBeNull();
+    expect((await db.getTransaction(cand2Id)).transfer_id).toBeNull();
+  });
+
+  test('does not link to a reconciled candidate', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const reconciledId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+      reconciled: true,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(3);
+    expect((await db.getTransaction(reconciledId)).transfer_id).toBeNull();
+    expect((await db.getTransaction(reconciledId)).payee).toBe(payeeA);
+  });
+
+  test('does not link to split parent or split child candidates', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const parentId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+      is_parent: true,
+    });
+    const childId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+      is_child: true,
+      parent_id: parentId,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const updatedA = await db.getTransaction(txAId);
+    expect(updatedA.transfer_id).not.toBe(parentId);
+    expect(updatedA.transfer_id).not.toBe(childId);
+    expect((await db.getTransaction(parentId)).transfer_id).toBeNull();
+    expect((await db.getTransaction(childId)).transfer_id).toBeNull();
+  });
+
+  test('does not link to a starting balance transaction', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const startingId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+      starting_balance_flag: true,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(3);
+    expect((await db.getTransaction(startingId)).transfer_id).toBeNull();
+  });
+
+  test('does not link when date or amount differs', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const diffDateId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-16',
+      payee: payeeA,
+    });
+    const diffAmountId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2499,
+      date: '2026-01-15',
+      payee: payeeA,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(4);
+    expect((await db.getTransaction(diffDateId)).transfer_id).toBeNull();
+    expect((await db.getTransaction(diffAmountId)).transfer_id).toBeNull();
+  });
+
+  test('does not link zero-amount transactions', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 0,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const txBId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: 0,
+      date: '2026-01-15',
+      payee: payeeA,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(3);
+    expect((await db.getTransaction(txBId)).transfer_id).toBeNull();
+  });
+
+  test('does not double-link when applying actions to multiple matching transactions in one batch', async () => {
+    const { transferA, transferB, payeeA, payeeB } =
+      await setupAccountsAndPayees();
+
+    const txA1Id = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const txA2Id = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const txBId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+    });
+
+    const txA1 = await db.getTransaction(txA1Id);
+    const txA2 = await db.getTransaction(txA2Id);
+
+    await applyActions(
+      [txA1, txA2],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(4);
+
+    const updatedA1 = await db.getTransaction(txA1Id);
+    const updatedA2 = await db.getTransaction(txA2Id);
+    const updatedB = await db.getTransaction(txBId);
+
+    expect(updatedA1.transfer_id).toBe(txBId);
+    expect(updatedB.transfer_id).toBe(txA1Id);
+    expect(updatedB.payee).toBe(transferA);
+    expect(updatedA2.transfer_id).toBeTruthy();
+    expect(updatedA2.transfer_id).not.toBe(txBId);
+  });
+
+  test('does not link to a candidate that is already linked to another transfer', async () => {
+    const { transferA, transferB, payeeB } = await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+    });
+    const existingBId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: transferA,
+    });
+    const existingAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: transferB,
+      transfer_id: existingBId,
+    });
+    await db.updateTransaction({
+      id: existingBId,
+      transfer_id: existingAId,
+    });
+
+    const txA = await db.getTransaction(txAId);
+    await applyActions(
+      [txA],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const updatedA = await db.getTransaction(txAId);
+    expect(updatedA.transfer_id).toBeTruthy();
+    expect(updatedA.transfer_id).not.toBe(existingBId);
+    expect((await db.getTransaction(existingBId)).transfer_id).toBe(
+      existingAId,
+    );
+    expect((await db.getTransaction(existingAId)).transfer_id).toBe(
+      existingBId,
+    );
+  });
+
+  test('does not link a split child source transaction to an existing candidate', async () => {
+    const { transferB, payeeA, payeeB } = await setupAccountsAndPayees();
+
+    const parentId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+      is_parent: true,
+    });
+    const childId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+      is_child: true,
+      parent_id: parentId,
+    });
+    const candId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+    });
+
+    const child = await db.getTransaction(childId);
+    await applyActions(
+      [child],
+      [{ op: 'set', field: 'payee', value: transferB, type: 'id' }],
+    );
+
+    const updatedChild = await db.getTransaction(childId);
+    expect(updatedChild.transfer_id).toBeTruthy();
+    expect(updatedChild.transfer_id).not.toBe(candId);
+    expect((await db.getTransaction(candId)).transfer_id).toBeNull();
+  });
+
+  test('links cleanly when both sides are updated to transfer to each other in one batch', async () => {
+    const { transferA, transferB, payeeA, payeeB } =
+      await setupAccountsAndPayees();
+
+    const txAId = await db.insertTransaction({
+      account: 'acct-a',
+      amount: 2500,
+      date: '2026-01-15',
+      payee: payeeB,
+      notes: 'Note A',
+    });
+    const txBId = await db.insertTransaction({
+      account: 'acct-b',
+      amount: -2500,
+      date: '2026-01-15',
+      payee: payeeA,
+      notes: 'Note B',
+    });
+
+    const { batchUpdateTransactions } = await import('./index');
+    await batchUpdateTransactions({
+      updated: [
+        { id: txAId, payee: transferB },
+        { id: txBId, payee: transferA },
+      ],
+      linkExistingTransfers: true,
+    });
+
+    const allTx = await db.all<db.DbViewTransaction>(
+      'SELECT * FROM v_transactions',
+    );
+    expect(allTx).toHaveLength(2);
+
+    const updatedA = await db.getTransaction(txAId);
+    const updatedB = await db.getTransaction(txBId);
+    expect(updatedA.transfer_id).toBe(txBId);
+    expect(updatedA.payee).toBe(transferB);
+    expect(updatedA.notes).toBe('Note A');
+    expect(updatedB.transfer_id).toBe(txAId);
+    expect(updatedB.payee).toBe(transferA);
+    expect(updatedB.notes).toBe('Note B');
   });
 });
