@@ -138,7 +138,11 @@ export function TransactionListItem({
   const schedule = scheduleId
     ? schedules.find(s => s.id === scheduleId)
     : undefined;
-  const displayedNotes = notes || (isPreview ? schedule?.name : undefined);
+  const scheduleNote =
+    isPreview && schedule?.name
+      ? t('Schedule: {{name}}', { name: schedule.name })
+      : undefined;
+  const displayedNotes = notes || scheduleNote;
 
   const previewStatus = forceUpcoming ? 'upcoming' : categoryId;
 

@@ -1787,7 +1787,11 @@ const Transaction = memo(function Transaction({
           <NotesCell
             key={columnId}
             note={notes ?? ''}
-            scheduleNote={isPreview ? schedule?.name : null}
+            scheduleNote={
+              isPreview && schedule?.name
+                ? t('Schedule: {{name}}', { name: schedule.name })
+                : null
+            }
             focused={focusedField === 'notes'}
             valueStyle={valueStyle}
             isReadOnly={isPreview}

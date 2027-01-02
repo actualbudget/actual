@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { initReactI18next } from 'react-i18next';
 
 import {
   generateAccount,
@@ -34,6 +35,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { format as formatDate, parse as parseDate } from 'date-fns';
+import i18n from 'i18next';
 import { v4 as uuidv4 } from 'uuid';
 
 import { AuthProvider } from '#auth/AuthProvider';
@@ -51,6 +53,13 @@ import {
   TransactionTable,
   useAmountColumnWidths,
 } from './TransactionsTable';
+
+void i18n.use(initReactI18next).init({
+  lng: 'en',
+  initAsync: false,
+  resources: { en: { translation: {} } },
+  interpolation: { escapeValue: false },
+});
 
 const queryClient = createTestQueryClient();
 
@@ -478,12 +487,30 @@ function expectToBeEditingField(
 }
 
 describe('Transactions', () => {
-  test('preview transactions show schedule name in notes', async () => {
-    const scheduleName = 'Monthly rent';
+  test.each([
+    {
+      description: 'preview transactions label the schedule name',
+      id: 'preview/schedule-1/2017-01-01',
+      notes: undefined,
+      expected: 'Schedule: Monthly rent',
+    },
+    {
+      description: 'preview transactions show their own note instead',
+      id: 'preview/schedule-1/2017-01-01',
+      notes: 'Pay the landlord',
+      expected: 'Pay the landlord',
+    },
+    {
+      description: 'posted transactions do not show the schedule name',
+      id: 'transaction-1',
+      notes: undefined,
+      expected: '',
+    },
+  ])('$description', async ({ id, notes, expected }) => {
     schedules = [
       {
         id: 'schedule-1',
-        name: scheduleName,
+        name: 'Monthly rent',
         rule: 'rule-1',
         next_date: '2017-01-01',
         completed: false,
@@ -499,27 +526,26 @@ describe('Transactions', () => {
       },
     ];
 
-    const previewTransaction: TransactionEntity = {
-      id: 'preview/schedule-1/2017-01-01',
+    const transaction: TransactionEntity = {
+      id,
       account: accounts[0].id,
       amount: -1000,
       date: '2017-01-01',
       payee: 'alice-id',
+      notes,
       schedule: 'schedule-1',
       cleared: false,
       reconciled: false,
     };
 
     const { container } = renderTransactions({
-      transactions: [previewTransaction],
+      transactions: [transaction],
       isAdding: false,
     });
 
-    await waitFor(() => {
-      expect(queryField(container, 'notes', 'div', 0).textContent).toBe(
-        scheduleName,
-      );
-    });
+    // The schedule has loaded once its icon shows
+    await screen.findByTestId('schedule-icon');
+    expect(queryField(container, 'notes', 'div', 0).textContent).toBe(expected);
   });
 
   test('preview split transactions show a payee', async () => {
