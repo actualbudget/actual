@@ -50,6 +50,7 @@ import { ReportSummary } from '#components/reports/ReportSummary';
 import { ReportTopbar } from '#components/reports/ReportTopbar';
 import type { SavedStatus } from '#components/reports/SaveReportMenu';
 import { setSessionReport } from '#components/reports/setSessionReport';
+import { buildCustomReportCsv } from '#components/reports/spreadsheets/custom-report-export';
 import { createCustomSpreadsheet } from '#components/reports/spreadsheets/custom-spreadsheet';
 import { createGroupedSpreadsheet } from '#components/reports/spreadsheets/grouped-spreadsheet';
 import { normalizeTagScope } from '#components/reports/tagScope';
@@ -68,6 +69,8 @@ import { useReport as useCustomReport } from '#hooks/useReport';
 import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { useSyncedPref } from '#hooks/useSyncedPref';
 import { useTags } from '#hooks/useTags';
+import { addNotification } from '#notifications/notificationsSlice';
+import { useDispatch } from '#redux';
 
 /**
  * Transform `selectedCategories` into `conditions`.
@@ -148,6 +151,7 @@ function CustomReportInner({
 }: CustomReportInnerProps) {
   const locale = useLocale();
   const { t } = useTranslation();
+  const dispatch = useDispatch();
   const format = useFormat();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
@@ -619,6 +623,42 @@ function CustomReportInner({
   const data = graphData ? { ...graphData, groupedData } : null;
   const averageIntervalsCount = data?.filteredIntervalCount ?? intervals.length;
 
+  // The grouped rows load separately, so exporting before they arrive would
+  // save a file without the group and category rows.
+  const canExportCsv = !!data && !!groupedData;
+
+  const onExportCsv = async () => {
+    if (!data || !canExportCsv) return;
+    const csv = buildCustomReportCsv({
+      data,
+      graphType,
+      groupBy,
+      mode,
+      balanceTypeOp,
+      interval,
+      intervalsCount: averageIntervalsCount,
+    });
+    const reportName = (report.name || t('Custom report'))
+      .replace(/[^a-z0-9]/gi, '-')
+      .toLowerCase();
+    try {
+      await window.Actual.saveFile(
+        csv,
+        `${reportName}-${startDate}-${endDate}.csv`,
+        t('Export report'),
+      );
+    } catch {
+      dispatch(
+        addNotification({
+          notification: {
+            type: 'error',
+            message: t('Failed to export report.'),
+          },
+        }),
+      );
+    }
+  };
+
   const customReportItems: CustomReportEntity = {
     id: '',
     name: '',
@@ -967,6 +1007,7 @@ function CustomReportInner({
               onReportChange={onReportChange}
               isItemDisabled={isItemDisabled}
               defaultItems={defaultItems}
+              onExportCsv={canExportCsv ? onExportCsv : undefined}
             />
           )}
           {(conditions.length > 0 || hasWarning) && (

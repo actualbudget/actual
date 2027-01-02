@@ -9,6 +9,7 @@ import {
   SvgChartArea,
   SvgChartBar,
   SvgChartPie,
+  SvgDownload,
   SvgListBullet,
   SvgQueue,
   SvgTag,
@@ -44,6 +45,7 @@ type ReportTopbarProps = {
   onReportChange: ComponentProps<typeof SaveReportWrapper>['onReportChange'];
   isItemDisabled: (type: string) => boolean;
   defaultItems: (item: string) => void;
+  onExportCsv?: () => void;
 };
 
 export function ReportTopbar({
@@ -59,6 +61,7 @@ export function ReportTopbar({
   onReportChange,
   isItemDisabled,
   defaultItems,
+  onExportCsv,
 }: ReportTopbarProps) {
   const { t } = useTranslation();
   const onChangeGraph = (cond: string) => {
@@ -215,6 +218,14 @@ export function ReportTopbar({
       >
         <SvgCamera width={15} height={15} />
       </SnapshotButton>
+      <GraphButton
+        style={{ marginRight: 15 }}
+        title={t('Export as CSV')}
+        onSelect={onExportCsv}
+        disabled={!onExportCsv}
+      >
+        <SvgDownload width={15} height={15} />
+      </GraphButton>
       <View
         style={{
           width: 1,
