@@ -112,6 +112,12 @@ describe('utility functions', () => {
     expect(looselyParseAmount('1.500 kr.')).toBe(1500);
   });
 
+  test('looseParseAmount keeps the dot between a currency and the cents', () => {
+    expect(looselyParseAmount('USD.50')).toBe(0.5);
+    expect(looselyParseAmount('12 USD.50')).toBe(12.5);
+    expect(looselyParseAmount('12 kr.50')).toBe(12.5);
+  });
+
   test('number formatting works with comma-dot format', () => {
     setNumberFormat({ format: 'comma-dot', hideFraction: false });
     let formatter = getNumberFormat().formatter;

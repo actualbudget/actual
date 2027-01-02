@@ -568,9 +568,11 @@ export function looselyParseAmount(amount: string) {
     return v.replace(/[^0-9-]/g, '');
   }
 
-  // A dot after a letter or a slash ends an abbreviation, like "kr.", "Rs." or
-  // "S/.", so it is not read as a decimal marker.
-  amount = amount.trim().replace(/([\p{L}\p{M}/])\./gu, '$1');
+  // The dot of "kr.", "Rs." or "S/." is not a decimal marker. The one in
+  // "USD.50" and "12 kr.50" is: three capitals or a number come before it.
+  amount = amount
+    .trim()
+    .replace(/((?:\d[^\d.,]*|[A-Z]{3})\.(?=\d))|([\p{L}\p{M}/])\./gu, '$1$2');
 
   if (amount.startsWith('(') && amount.endsWith(')')) {
     // Remove Unicode minus inside parentheses before converting to ASCII minus
