@@ -3,7 +3,6 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgDelete } from '@actual-app/components/icons/v0';
-import { Input } from '@actual-app/components/input';
 import { SpaceBetween } from '@actual-app/components/space-between';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -19,6 +18,7 @@ import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import type { CleanupGroup } from '#hooks/useCleanupGroups';
 
 import { CleanupGroupPicker } from './CleanupGroupPicker';
+import { WholeNumberInput } from './WholeNumberInput';
 
 type CleanupAutomationProps = {
   config: CleanupConfig;
@@ -269,17 +269,12 @@ function ScopeCard({
                 title={t('Weight')}
                 htmlFor={`cleanup-weight-${title}`}
               />
-              <Input
+              <WholeNumberInput
                 id={`cleanup-weight-${title}`}
-                type="number"
                 min={1}
-                step={1}
                 style={{ width: 80 }}
-                value={String(weight)}
-                onChangeValue={value => {
-                  const parsed = Math.max(1, Math.trunc(Number(value)) || 1);
-                  onChangeWeight(parsed);
-                }}
+                value={weight}
+                onChangeNumber={onChangeWeight}
               />
             </SpaceBetween>
           )}

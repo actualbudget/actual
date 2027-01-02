@@ -4,7 +4,6 @@ import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { SvgDelete } from '@actual-app/components/icons/v0';
 import { SvgAlertTriangle } from '@actual-app/components/icons/v2';
-import { Input } from '@actual-app/components/input';
 import { styles } from '@actual-app/components/styles';
 import { Text } from '@actual-app/components/text';
 import { theme } from '@actual-app/components/theme';
@@ -25,6 +24,7 @@ import {
 } from '#components/budget/goals/automationMessages';
 import type { DisplayTemplateType } from '#components/budget/goals/constants';
 import { getDisplayTemplateMeta } from '#components/budget/goals/displayTemplateMeta';
+import { WholeNumberInput } from '#components/budget/goals/editor/WholeNumberInput';
 import {
   getInitialState,
   templateReducer,
@@ -359,17 +359,12 @@ export function AutomationEditorPane({
                 >
                   <Trans>Priority</Trans>
                 </Text>
-                <Input
-                  type="number"
+                <WholeNumberInput
                   aria-label={t('Priority')}
+                  min={0}
                   style={{ width: 64 }}
-                  value={String(state.template.priority)}
-                  onChangeValue={value => {
-                    if (value === '') return;
-                    const parsed = Math.round(Number(value));
-                    if (Number.isNaN(parsed)) return;
-                    setPriority(Math.max(0, parsed));
-                  }}
+                  value={state.template.priority}
+                  onChangeNumber={setPriority}
                 />
               </View>
             )}
