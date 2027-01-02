@@ -65,6 +65,22 @@ describe('utility functions', () => {
     expect(looselyParseAmount('(−3)')).toBe(-3);
   });
 
+  test('looseParseAmount works with a trailing minus (negative)', () => {
+    expect(looselyParseAmount('3-')).toBe(-3);
+    expect(looselyParseAmount('3,45-')).toBe(-3.45);
+    expect(looselyParseAmount('1.234,56-')).toBe(-1234.56);
+    expect(looselyParseAmount('1,234.56 -')).toBe(-1234.56);
+    expect(looselyParseAmount('3,45−')).toBe(-3.45);
+    expect(looselyParseAmount('12,50- EUR')).toBe(-12.5);
+    expect(looselyParseAmount('12,50-€')).toBe(-12.5);
+    expect(looselyParseAmount('12- kr.')).toBe(-12);
+    expect(looselyParseAmount('12,50- kr.')).toBe(-12.5);
+    // "50,-" means no cents in some notations, not negative
+    expect(looselyParseAmount('50,-')).toBe(50);
+    expect(looselyParseAmount('50.-')).toBe(50);
+    expect(looselyParseAmount('-50,-')).toBe(-50);
+  });
+
   test('looseParseAmount ignores non-numeric characters', () => {
     // This is strange behavior because it does not work for just
     // `3_45_23` (it needs a decimal amount). This function should be

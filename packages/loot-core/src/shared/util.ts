@@ -583,6 +583,14 @@ export function looselyParseAmount(amount: string) {
     amount = amount.replace(/\u2212/g, '-');
   }
 
+  // Some banks put the minus sign after the number, as in "12,50-".
+  // A digit must come before it: "50,-" means no cents, not negative.
+  const trailingMinus = amount.match(/^([^-]*\d)\s*-([^\d-]*)$/);
+  if (trailingMinus) {
+    // Drop the suffix so its punctuation cannot be read as a decimal marker.
+    amount = '-' + trailingMinus[1];
+  }
+
   // Look for a decimal marker, then look for either 1-2 or 4-9 decimal places.
   // This avoids matching against 3 places which may not actually be decimal.
   // Only digits count as places, so a currency symbol or code after the
