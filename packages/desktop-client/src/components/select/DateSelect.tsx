@@ -37,13 +37,7 @@ import { styles } from '@actual-app/components/styles';
 import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
-import {
-  currentDate,
-  getDayMonthFormat,
-  getDayMonthRegex,
-  getShortYearFormat,
-  getShortYearRegex,
-} from '@actual-app/core/shared/months';
+import { currentDate } from '@actual-app/core/shared/months';
 import { css } from '@emotion/css';
 import { CalendarDate, isSameMonth } from '@internationalized/date';
 import { addDays, format, isValid, parse, parseISO, subDays } from 'date-fns';
@@ -53,9 +47,12 @@ import { InputField } from '#components/mobile/MobileForms';
 import { useLanguage } from '#hooks/useLocale';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useSyncedPref } from '#hooks/useSyncedPref';
+import { addNotification } from '#notifications/notificationsSlice';
+import { useDispatch } from '#redux';
 
 import { getFirstDayOfWeek } from './getFirstDayOfWeek';
 import type { FirstDayOfWeek } from './getFirstDayOfWeek';
+import { parseDateInput } from './parseDateInput';
 
 function toCalendarDate(date: Date): CalendarDate {
   return new CalendarDate(
@@ -322,6 +319,8 @@ type DateSelectProps = {
   shouldSaveFromKey?: (e: KeyboardEvent<HTMLInputElement>) => boolean;
   clearOnBlur?: boolean;
   onUpdate?: (selectedDate: string) => void;
+  /** Called when the typed text, including an empty one, is not a date. */
+  onInvalidInput?: () => void;
   onSelect: (selectedDate: string) => void;
   onCalendarSelect?: () => void;
   transferDateSyncChecked?: boolean;
@@ -342,11 +341,15 @@ function DateSelectDesktop({
   shouldSaveFromKey = defaultShouldSaveFromKey,
   clearOnBlur = true,
   onUpdate,
+  onInvalidInput,
   onSelect,
   onCalendarSelect,
   transferDateSyncChecked,
   onTransferDateSyncChange,
 }: DateSelectProps) {
+  const { t } = useTranslation();
+  const dispatch = useDispatch();
+
   const parsedDefaultValue = useMemo(() => {
     if (defaultValue) {
       const date = parseISO(defaultValue);
@@ -364,6 +367,7 @@ function DateSelectDesktop({
   const mergedRef = useMergedRefs<HTMLInputElement>(innerRef, ref);
 
   const [selectedValue, setSelectedValue] = useState(value);
+  const [hasInvalidInput, setHasInvalidInput] = useState(false);
 
   const [_firstDayOfWeekIdx] = useSyncedPref('firstDayOfWeekIdx');
   const firstDayOfWeek = getFirstDayOfWeek(_firstDayOfWeekIdx);
@@ -373,35 +377,44 @@ function DateSelectDesktop({
   useEffect(() => setValue(parsedDefaultValue), [parsedDefaultValue]);
 
   const onUpdateEffect = useEffectEvent((newValue: string) => {
-    if (getDayMonthRegex(dateFormat).test(newValue)) {
-      // Support only entering the month and day (4/5). This is complex
-      // because of the various date formats - we need to derive
-      // the right day/month format from it
-      const test = parse(newValue, getDayMonthFormat(dateFormat), new Date());
-      if (isValid(test)) {
-        onUpdate?.(format(test, 'yyyy-MM-dd'));
-        setSelectedValue(format(test, dateFormat));
-      }
-    } else if (getShortYearRegex(dateFormat).test(newValue)) {
-      // Support entering the year as only two digits (4/5/19)
-      const test = parse(newValue, getShortYearFormat(dateFormat), new Date());
-      if (isValid(test)) {
-        onUpdate?.(format(test, 'yyyy-MM-dd'));
-        setSelectedValue(format(test, dateFormat));
-      }
+    const date = parseDateInput(newValue, dateFormat);
+    setHasInvalidInput(!date && newValue !== '');
+
+    if (date) {
+      onUpdate?.(format(date, 'yyyy-MM-dd'));
+      setSelectedValue(format(date, dateFormat));
     } else {
-      const test = parse(newValue, dateFormat, new Date());
-      if (isValid(test)) {
-        const date = format(test, 'yyyy-MM-dd');
-        onUpdate?.(date);
-        setSelectedValue(newValue);
-      }
+      // Typing 02/30 passes through 02/3, which must not stay selected
+      onUpdate?.(defaultValue);
+      setSelectedValue(parsedDefaultValue);
+      onInvalidInput?.();
     }
   });
 
   useEffect(() => {
     onUpdateEffect(value);
   }, [value]);
+
+  function rejectInvalidInput() {
+    if (!hasInvalidInput) {
+      return false;
+    }
+
+    setValue(parsedDefaultValue);
+    dispatch(
+      addNotification({
+        notification: {
+          // Saving with a key can also blur the input; only warn once
+          id: `invalid-date-${value}`,
+          type: 'warning',
+          message: t('"{{input}}" is not a valid date, so it was not saved.', {
+            input: value,
+          }),
+        },
+      }),
+    );
+    return true;
+  }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (
@@ -429,13 +442,19 @@ function DateSelectDesktop({
         onUpdate?.(defaultValue);
       }
     } else if (shouldSaveFromKey(e)) {
-      if (selectedValue) {
+      if (!rejectInvalidInput() && selectedValue) {
         setValue(selectedValue);
-        const date = parse(selectedValue, dateFormat, new Date());
-        onSelect(format(date, 'yyyy-MM-dd'));
+        // The embedded default is only a suggestion, so don't save it for an
+        // empty input
+        if (value || !embedded) {
+          const date = parse(selectedValue, dateFormat, new Date());
+          onSelect(format(date, 'yyyy-MM-dd'));
+        }
       }
 
-      setOpen(false);
+      if (!embedded) {
+        setOpen(false);
+      }
 
       if (open && e.key === 'Enter') {
         // This stops the event from propagating up
@@ -515,7 +534,7 @@ function DateSelectDesktop({
           }
           inputProps?.onBlur?.(e);
 
-          if (clearOnBlur) {
+          if (clearOnBlur && !rejectInvalidInput()) {
             // If value is empty, reset to previously selected value
             // instead of saving an empty date (which the server rejects).
             if (value === '') {
@@ -555,6 +574,7 @@ function DateSelectDesktop({
             embedded={embedded}
             onUpdate={date => {
               if (embedded) setValue(format(date, dateFormat));
+              setHasInvalidInput(false);
               setSelectedValue(format(date, dateFormat));
               onUpdate?.(format(date, 'yyyy-MM-dd'));
             }}
