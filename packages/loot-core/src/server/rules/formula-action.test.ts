@@ -1,3 +1,4 @@
+import MockDate from 'mockdate';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { TransactionForRules } from '#server/transactions/transaction-rules';
@@ -714,7 +715,6 @@ describe('Formula-based rule actions', () => {
       ['=EOMONTH(date, 0)', '2026-06-30'],
       ['=IF(DAY(date) >= 21, EOMONTH(date, 0) + 1, date)', '2026-07-01'],
       ['=DATE(2024, 2, 29)', '2024-02-29'],
-      ['=NOW()', null],
       ['=TEXT(date + 1, "YYYY-MM-DD")', '2026-06-26'],
       ['="2026-07"', '2026-07-01'],
       ['=YEAR(date) & "-" & MONTH(date) & "-5"', '2026-06-05'],
@@ -722,10 +722,15 @@ describe('Formula-based rule actions', () => {
       const { date, _ruleErrors } = setDate(formula);
 
       expect(_ruleErrors).toEqual([]);
-      if (expected) {
-        expect(date).toBe(expected);
-      } else {
-        expect(date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(date).toBe(expected);
+    });
+
+    it('ignores the time of day', () => {
+      MockDate.set(new Date(2026, 6, 15, 23, 30));
+      try {
+        expect(setDate('=NOW()').date).toBe('2026-07-15');
+      } finally {
+        MockDate.reset();
       }
     });
 
