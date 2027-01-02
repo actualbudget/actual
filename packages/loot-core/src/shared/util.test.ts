@@ -70,6 +70,11 @@ describe('utility functions', () => {
       15,
     );
     expect(looselyParseAmount('(1.26E-06)')).toBeCloseTo(-1.26e-6, 15);
+    expect(looselyParseAmount('(1.26E\u221202)')).toBeCloseTo(-0.0126, 15);
+    expect(looselyParseAmount('(\u22121.26 E\u221202 USD)')).toBeCloseTo(
+      -0.0126,
+      15,
+    );
     // A three-digit fraction is still a decimal inside scientific notation,
     // not a thousands group.
     expect(looselyParseAmount('1.234e2')).toBeCloseTo(123.4, 10);

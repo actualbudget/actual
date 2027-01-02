@@ -571,7 +571,9 @@ export function looselyParseAmount(amount: string) {
   amount = amount.trim();
 
   if (amount.startsWith('(') && amount.endsWith(')')) {
-    // Remove Unicode minus inside parentheses before converting to ASCII minus
+    // Keep a negative exponent signed, while removing other Unicode minus
+    // signs because the surrounding parentheses already make it negative.
+    amount = amount.replace(/([\d.,]\s*[eE])\u2212(?=\d)/g, '$1-');
     amount = amount.replace(/\u2212/g, '');
     amount = amount.replace('(', '-').replace(')', '');
   } else {
