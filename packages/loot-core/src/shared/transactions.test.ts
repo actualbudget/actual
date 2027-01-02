@@ -386,6 +386,177 @@ describe('Transactions', () => {
     });
   });
 
+  test('unsplitting a split with only empty children restores the parent (#10253)', () => {
+    const [parent, child1, child2] = makeSplitTransaction(
+      { id: 't1', amount: -10000, payee: null, error: splitError(-10000) },
+      [
+        { id: 't2', amount: 0, payee: 'payee1', category: 'cat1' },
+        { id: 't3', amount: 0, payee: 'payee2', category: 'cat2' },
+      ],
+    );
+    const transactions = [parent, child1, child2];
+
+    for (const [selected, payee, category] of [
+      [[child1, child2], 'payee1', 'cat1'],
+      [[child2], 'payee2', 'cat2'],
+    ] as const) {
+      const { updated, deleted } = makeAsNonChildTransactions(
+        [...selected],
+        transactions,
+      );
+
+      expect(updated).toEqual([
+        expect.objectContaining({
+          id: 't1',
+          amount: -10000,
+          is_parent: false,
+          payee,
+          category,
+          error: null,
+        }),
+      ]);
+      expect(deleted.map(t => t.id)).toEqual(['t2', 't3']);
+    }
+  });
+
+  test('unsplitting keeps a transfer child and its amount', () => {
+    const [parent, child] = makeSplitTransaction(
+      { id: 't1', amount: -10000, payee: null, error: splitError(-7000) },
+      [{ id: 't2', amount: -3000, payee: 'transfer1' }],
+    );
+    const transfer = { ...child, transfer_id: 't9' };
+
+    const { updated, deleted } = makeAsNonChildTransactions(
+      [transfer],
+      [parent, transfer],
+    );
+
+    expect(updated).toEqual([
+      expect.objectContaining({ id: 't1', amount: -7000, payee: null }),
+      expect.objectContaining({
+        id: 't2',
+        amount: -3000,
+        payee: 'transfer1',
+        transfer_id: 't9',
+      }),
+    ]);
+    expect(deleted).toEqual([]);
+  });
+
+  test('unsplitting only restores a transfer payee when it moves the same amount', () => {
+    for (const [amount, payee] of [
+      [-10000, 'transfer1'],
+      [0, null],
+    ] as const) {
+      const [parent, child] = makeSplitTransaction(
+        { id: 't1', amount: -10000, payee: null },
+        [{ id: 't2', amount, payee: 'transfer1' }],
+      );
+      const transfer = { ...child, transfer_id: 't9' };
+
+      const { updated, deleted } = makeAsNonChildTransactions(
+        [transfer],
+        [parent, transfer],
+      );
+
+      expect(updated).toEqual([
+        expect.objectContaining({ id: 't1', amount: -10000, payee }),
+      ]);
+      expect(deleted.map(t => t.id)).toEqual(['t2']);
+    }
+  });
+
+  test('unsplitting keeps empty children that have notes', () => {
+    const transactions = makeSplitTransaction({ id: 't1', amount: -10000 }, [
+      { id: 't2', amount: 0 },
+      { id: 't3', amount: 0, notes: 'refund' },
+    ]);
+
+    const { updated, deleted } = makeAsNonChildTransactions(
+      [transactions[1]],
+      transactions,
+    );
+
+    expect(updated).toEqual([
+      expect.objectContaining({ id: 't1', amount: -10000, is_parent: false }),
+      expect.objectContaining({ id: 't2', amount: 0, is_child: false }),
+      expect.objectContaining({ id: 't3', notes: 'refund', is_child: false }),
+    ]);
+    expect(deleted).toEqual([]);
+  });
+
+  test('unsplitting a partly assigned split keeps the unassigned amount', () => {
+    const transactions = makeSplitTransaction(
+      { id: 't1', amount: -10000, error: splitError(-4000) },
+      [
+        { id: 't2', amount: -5000 },
+        { id: 't3', amount: -1000 },
+      ],
+    );
+
+    const { updated, deleted } = makeAsNonChildTransactions(
+      transactions.slice(1),
+      transactions,
+    );
+
+    expect(updated).toEqual([
+      expect.objectContaining({
+        id: 't1',
+        amount: -4000,
+        is_parent: false,
+        error: null,
+      }),
+      expect.objectContaining({ id: 't2', amount: -5000, is_child: false }),
+      expect.objectContaining({ id: 't3', amount: -1000, is_child: false }),
+    ]);
+    expect(deleted).toEqual([]);
+  });
+
+  test('unsplitting one child of a partly assigned split keeps the unassigned amount on the parent', () => {
+    const transactions = makeSplitTransaction(
+      { id: 't1', amount: -10000, error: splitError(-4000) },
+      [
+        { id: 't2', amount: -5000 },
+        { id: 't3', amount: -1000 },
+        { id: 't4', amount: 0 },
+      ],
+    );
+
+    const { updated, deleted } = makeAsNonChildTransactions(
+      [transactions[1]],
+      transactions,
+    );
+
+    expect(updated).toEqual([
+      expect.objectContaining({
+        id: 't1',
+        amount: -5000,
+        is_parent: true,
+        error: splitError(-4000),
+      }),
+      expect.objectContaining({ id: 't2', amount: -5000, is_child: false }),
+    ]);
+    expect(deleted).toEqual([]);
+  });
+
+  test('unsplitting a fully assigned split deletes the parent', () => {
+    const transactions = makeSplitTransaction({ id: 't1', amount: -10000 }, [
+      { id: 't2', amount: -6000 },
+      { id: 't3', amount: -4000 },
+    ]);
+
+    const { updated, deleted } = makeAsNonChildTransactions(
+      transactions.slice(1),
+      transactions,
+    );
+
+    expect(updated).toEqual([
+      expect.objectContaining({ id: 't2', amount: -6000, is_child: false }),
+      expect.objectContaining({ id: 't3', amount: -4000, is_child: false }),
+    ]);
+    expect(deleted.map(t => t.id)).toEqual(['t1']);
+  });
+
   test('converting a simple transaction into a split stamps children with the parent account (#8207)', () => {
     const transactions = [
       makeTransaction({ amount: 2001 }),
