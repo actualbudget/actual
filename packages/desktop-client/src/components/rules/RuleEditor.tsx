@@ -1188,14 +1188,20 @@ export function RuleEditor({
 
       if (filters.length > 0) {
         const conditionsOpKey = conditionsOp === 'or' ? '$or' : '$and';
-        const parentOnlyCondition =
-          actionSplits.length > 1 ? { is_child: false } : {};
+        // Rules with splits only act on whole transactions, never on children
+        const splits = actionSplits.length > 1 ? 'none' : 'all';
         const { data: transactions } = await aqlQuery(
           q('transactions')
-            .filter({ [conditionsOpKey]: filters, ...parentOnlyCondition })
+            .filter({ [conditionsOpKey]: filters })
+            .options({ splits })
             .select('*'),
         );
-        setTransactions(transactions);
+        // When a split parent matches, the rule acts on the parent, so don't
+        // list its children as well
+        const matchedIds = new Set(transactions.map(({ id }) => id));
+        setTransactions(
+          transactions.filter(({ parent_id }) => !matchedIds.has(parent_id)),
+        );
       } else {
         setTransactions([]);
       }

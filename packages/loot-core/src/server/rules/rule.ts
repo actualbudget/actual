@@ -150,6 +150,11 @@ export function execActions(actions: Action[], transaction) {
     return nonSplitResult;
   }
 
+  if (nonSplitResult.is_parent && !nonSplitResult.subtransactions) {
+    // Already split, but its children weren't loaded. Keep the existing split.
+    return nonSplitResult;
+  }
+
   return execSplitActions(childActions, nonSplitResult);
 }
 
