@@ -54,6 +54,11 @@ describe('formulaCatalog', () => {
     expect(ruleFunctions.QUERY_COUNT).toBeUndefined();
   });
 
+  it('keeps BALANCE_ON out of report formulas', () => {
+    expect(getFormulaFunctionsForMode('transaction').BALANCE_ON).toBeDefined();
+    expect(getFormulaFunctionsForMode('query').BALANCE_ON).toBeUndefined();
+  });
+
   it('keeps shared functions available to reports and rules', () => {
     const reportFunctions = getFormulaFunctionsForMode('query');
     const ruleFunctions = getFormulaFunctionsForMode('transaction');

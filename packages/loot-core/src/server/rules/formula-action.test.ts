@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { TransactionForRules } from '#server/transactions/transaction-rules';
 import { getCurrency } from '#shared/currencies';
-import { setCachedUserPreferences } from '#shared/formulas/customFunctions';
+import {
+  createBalanceKey,
+  setCachedUserPreferences,
+} from '#shared/formulas/customFunctions';
+import type { BalanceRequest } from '#shared/formulas/customFunctions';
+import { currentDay } from '#shared/months';
 
 import { Action } from './action';
 
@@ -150,41 +155,6 @@ describe('Formula-based rule actions', () => {
     const result = action.executeFormulaSync('=balance * 2', transaction);
 
     expect(result).toBe(30);
-  });
-
-  it('should support BALANCE_OF with prefetched map', () => {
-    const action = new Action('set', 'notes', null, {});
-    const transaction: Partial<TransactionForRules> = {
-      notes: 'original',
-      _balanceOfPrefetched: new Map([
-        ['Savings', 50000],
-        ['550e8400-e29b-41d4-a716-446655440000', 1200],
-      ]),
-    };
-    const byName = action.executeFormulaSync(
-      '=BALANCE_OF("Savings") + 100',
-      transaction,
-    );
-    expect(byName).toBe(600);
-
-    const byId = action.executeFormulaSync(
-      '=BALANCE_OF("550e8400-e29b-41d4-a716-446655440000")',
-      transaction,
-    );
-    expect(byId).toBe(12);
-  });
-
-  it('should return 0 for BALANCE_OF when literal missing from prefetch map', () => {
-    const action = new Action('set', 'amount', null, {});
-    const transaction: Partial<TransactionForRules> = {
-      amount: 100,
-      _balanceOfPrefetched: new Map(),
-    };
-    const result = action.executeFormulaSync(
-      '=BALANCE_OF("Unknown")',
-      transaction,
-    );
-    expect(result).toBe(0);
   });
 
   it('should execute formula and convert to number type', () => {
@@ -696,5 +666,111 @@ describe('Formula-based rule actions', () => {
         expect(transaction.notes).toBe('hi world hi');
       });
     });
+  });
+});
+
+describe('Balances in rule formulas', () => {
+  const action = new Action('set', 'notes', null, {});
+
+  function requestedBalances(formula: string, transaction = {}) {
+    const requests = new Map<string, BalanceRequest>();
+    action.executeFormulaSync(
+      formula,
+      { account: 'acct-current', date: '2026-03-10', ...transaction },
+      requests,
+    );
+    return [...requests.values()];
+  }
+
+  it.each([
+    ['an ISO string', '"2026-01-15"'],
+    ['a DD/MM/YYYY string', '"15/01/2026"'],
+    ['a YYYY/MM/DD string', '"2026/01/15"'],
+    ['a date serial number', '46037'],
+    ['DATE()', 'DATE(2026,1,15)'],
+  ])('resolves BALANCE_OF dates given as %s', (_label, dateExpr) => {
+    expect(requestedBalances(`=BALANCE_OF("Savings", ${dateExpr})`)).toEqual([
+      { account: 'Savings', date: '2026-01-15' },
+    ]);
+  });
+
+  it('resolves the date and today variables', () => {
+    expect(requestedBalances('=BALANCE_OF("Savings", date)')).toEqual([
+      { account: 'Savings', date: '2026-03-10' },
+    ]);
+    expect(requestedBalances('=BALANCE_ON(today)')).toEqual([
+      { account: 'acct-current', date: currentDay() },
+    ]);
+  });
+
+  it('collects every request without duplicates', () => {
+    expect(
+      requestedBalances(
+        '=BALANCE_OF("Savings") + BALANCE_OF("Savings", date) + BALANCE_ON(date) + BALANCE_OF("Savings", "2026-03-10")',
+      ),
+    ).toEqual([
+      { account: 'Savings' },
+      { account: 'Savings', date: '2026-03-10' },
+      { account: 'acct-current', date: '2026-03-10' },
+    ]);
+  });
+
+  it('returns prefetched balances as amounts', () => {
+    const transaction: Partial<TransactionForRules> = {
+      account: 'acct-current',
+      date: '2026-03-10',
+      _balancesPrefetched: new Map([
+        [createBalanceKey({ account: 'Savings' }), 10000],
+        [createBalanceKey({ account: 'Savings', date: '2026-01-15' }), 2500],
+        [
+          createBalanceKey({
+            account: 'acct-current',
+            date: '2026-03-10',
+          }),
+          -1234,
+        ],
+      ]),
+    };
+
+    expect(
+      action.executeFormulaSync(
+        '=BALANCE_OF("Savings") + BALANCE_OF("Savings", "2026-01-15") + BALANCE_ON(date)',
+        transaction,
+      ),
+    ).toBeCloseTo(100 + 25 - 12.34);
+  });
+
+  it('fails the formula when a balance was not prefetched', () => {
+    expect(() =>
+      action.executeFormulaSync('=BALANCE_OF("Savings", "2026-01-15")', {}),
+    ).toThrow('The balance on 2026-01-15 could not be looked up');
+    expect(() =>
+      action.executeFormulaSync('=BALANCE_OF("Savings")', {}),
+    ).toThrow('The balance could not be looked up');
+  });
+
+  it('returns 0 from BALANCE_ON without an account, if the date is valid', () => {
+    expect(requestedBalances('=BALANCE_ON(date)', { account: null })).toEqual(
+      [],
+    );
+    expect(action.executeFormulaSync('=BALANCE_ON("2026-01-15")', {})).toBe(0);
+    expect(() => action.executeFormulaSync('=BALANCE_ON(0)', {})).toThrow(
+      'Invalid date',
+    );
+  });
+
+  it.each(['"soon"', '', '0', '20260115', 'DATE(10000,1,1)'])(
+    'fails the formula for the invalid date %s',
+    dateExpr => {
+      expect(() =>
+        requestedBalances(`=BALANCE_OF("Savings", ${dateExpr})`),
+      ).toThrow('Formula error');
+    },
+  );
+
+  it('accepts the last supported date', () => {
+    expect(requestedBalances('=BALANCE_ON("9999-12-31")')).toEqual([
+      { account: 'acct-current', date: '9999-12-31' },
+    ]);
   });
 });

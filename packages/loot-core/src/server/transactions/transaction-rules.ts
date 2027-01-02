@@ -24,12 +24,9 @@ import {
   Rule,
   RuleIndexer,
 } from '#server/rules';
-import {
-  collectFormulasFromActions,
-  extractBalanceOfLiterals,
-  resolveAccountIdForBalanceOf,
-} from '#server/rules/balanceOfFormula';
+import { getParentVariables } from '#server/rules/rule';
 import { addSyncListener, batchMessages } from '#server/sync';
+import type { BalanceRequest } from '#shared/formulas/customFunctions';
 import {
   addDays,
   currentDay,
@@ -388,7 +385,7 @@ export async function runRules(
   // about to run and actually reads it. `rules` is only the candidates
   // from the indexers, so checking their actions up front isn't enough.
   let hasBalance = false;
-  async function ensureBalanceFor(rule: { actions: Action[] }) {
+  async function ensureBalancesFor(rule: { actions: Action[] }) {
     if (!hasBalance && trans.account && actionsReferenceBalance(rule.actions)) {
       finalTrans.balance = await getRunningBalanceBeforeTransaction(
         trans,
@@ -396,6 +393,13 @@ export async function runRules(
       );
       hasBalance = true;
     }
+    // Earlier rules can change the account or date, so look these up per rule.
+    finalTrans._balancesPrefetched = await prefetchBalances(
+      finalTrans,
+      accountsMap,
+      rule.actions,
+      trans,
+    );
   }
 
   let scheduleRuleID = '';
@@ -414,21 +418,12 @@ export async function runRules(
   // not link new transactions that happen to match.
   const completedScheduleRuleIds = await getCompletedScheduleRuleIds();
 
-  const formulaStrings = rules.flatMap(rule =>
-    collectFormulasFromActions(rule.actions),
-  );
-  finalTrans._balanceOfPrefetched = await prefetchBalanceOfForTransaction(
-    finalTrans,
-    accountsMap,
-    formulaStrings,
-  );
-
   for (let i = 0; i < rules.length; i++) {
     // If there is a scheduleRuleID (meaning this transaction came from a schedule) then exclude rules linked to other schedules.
     if (scheduleRuleID !== '') {
       if (rules[i].id === scheduleRuleID) {
         // bypass condition checking to run the rule even if the transaction date falls outside of the schedule's date range.
-        await ensureBalanceFor(rules[i]);
+        await ensureBalancesFor(rules[i]);
         const changes = rules[i].execActions(finalTrans);
         finalTrans = Object.assign({}, finalTrans, changes);
         await resolvePayeeNameForRules(finalTrans, isPreview);
@@ -447,7 +442,7 @@ export async function runRules(
       } else {
         // if a rule is not linked to a schedule, run it.
         if (rules[i].evalConditions(finalTrans)) {
-          await ensureBalanceFor(rules[i]);
+          await ensureBalancesFor(rules[i]);
           finalTrans = Object.assign(
             {},
             finalTrans,
@@ -471,7 +466,7 @@ export async function runRules(
     } else {
       // if there is no scheduleRuleID then just run all rules.
       if (rules[i].evalConditions(finalTrans)) {
-        await ensureBalanceFor(rules[i]);
+        await ensureBalancesFor(rules[i]);
         finalTrans = Object.assign(
           {},
           finalTrans,
@@ -1021,15 +1016,15 @@ export async function applyActions(
     ),
   );
 
-  const formulaStrings = collectFormulasFromActions(parsedActions);
-  const balanceOfPrefetchResults = await Promise.all(
-    transactionsForRules.map(trans =>
-      prefetchBalanceOfForTransaction(trans, accountsMap, formulaStrings),
-    ),
+  await Promise.all(
+    transactionsForRules.map(async trans => {
+      trans._balancesPrefetched = await prefetchBalances(
+        trans,
+        accountsMap,
+        parsedActions,
+      );
+    }),
   );
-  transactionsForRules.forEach((trans, i) => {
-    trans._balanceOfPrefetched = balanceOfPrefetchResults[i];
-  });
 
   const updated = transactionsForRules.flatMap(trans => {
     return ungroupTransaction(execActions(parsedActions, trans));
@@ -1278,10 +1273,11 @@ export type TransactionForRules = TransactionEntity & {
   parent_payee?: string;
   parent_account?: string;
   /**
-   * Prefetched integer balances for BALANCE_OF("…") in rule formulas; converted
-   * to amounts at the formula boundary in executeFormulaSync, cleared in finalize
+   * Prefetched integer balances for BALANCE_OF and BALANCE_ON in rule formulas,
+   * keyed by createBalanceKey; converted to amounts at the formula boundary in
+   * executeFormulaSync, cleared in finalize
    */
-  _balanceOfPrefetched?: Map<string, number>;
+  _balancesPrefetched?: Map<string, number>;
 };
 
 /**
@@ -1329,30 +1325,76 @@ export async function getRunningBalanceBeforeTransaction(
   return balance ?? 0;
 }
 
-export async function prefetchBalanceOfForTransaction(
-  trans: TransactionEntity,
+/**
+ * Balance for `accountId` at the end of `date` (inclusive), summing non-parent
+ * rows so split children count once.
+ */
+async function getBalanceOnDate(
+  accountId: string,
+  date: string,
+): Promise<number> {
+  const { data: balance } = await aqlQuery(
+    q('transactions')
+      .filter({ account: accountId, is_parent: false, date: { $lte: date } })
+      .options({ splits: 'inline' })
+      .calculate({ $sum: '$amount' }),
+  );
+  return balance ?? 0;
+}
+
+const BALANCE_FUNCTION_CALL = /\bBALANCE_O[FN]\s*\(/gi;
+
+/**
+ * Prefetch the balances that BALANCE_OF and BALANCE_ON read, found by evaluating
+ * the actions' formulas against `trans`. BALANCE_OF without a date is the
+ * running balance at `cutoffTrans`. Adds to the balances `trans` already has.
+ */
+export async function prefetchBalances(
+  trans: TransactionForRules,
   accountsMap: Map<string, db.DbAccount>,
-  formulas: string[],
+  actions: Action[],
+  cutoffTrans: TransactionEntity = trans,
 ): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  const literals = new Set<string>();
-  for (const f of formulas) {
-    for (const lit of extractBalanceOfLiterals(f)) {
-      literals.add(lit);
+  const balances = new Map(trans._balancesPrefetched);
+  const discoveryTrans = {
+    ...trans,
+    ...getParentVariables(trans),
+    _balancesPrefetched: balances,
+  };
+
+  for (const pass of [1, 2]) {
+    const requests = new Map<string, BalanceRequest>();
+    for (const action of actions) {
+      const formula = action.options?.formula;
+      const calls = formula?.match(BALANCE_FUNCTION_CALL)?.length ?? 0;
+      // The second pass is for a balance that chooses another one's date or
+      // account, which takes at least two calls.
+      if (calls >= pass) {
+        try {
+          action.executeFormulaSync(formula, discoveryTrans, requests);
+        } catch {
+          // Reported when the action runs.
+        }
+      }
+    }
+
+    for (const [key, { account, date }] of requests) {
+      if (balances.has(key)) {
+        continue;
+      }
+      const accountId = accountsMap.has(account)
+        ? account
+        : [...accountsMap.values()].find(({ name }) => name === account)?.id;
+      let balance = 0;
+      if (accountId) {
+        balance = date
+          ? await getBalanceOnDate(accountId, date)
+          : await getRunningBalanceBeforeTransaction(cutoffTrans, accountId);
+      }
+      balances.set(key, balance);
     }
   }
-  for (const literal of literals) {
-    const accountId = resolveAccountIdForBalanceOf(literal, accountsMap);
-    if (accountId) {
-      map.set(
-        literal,
-        await getRunningBalanceBeforeTransaction(trans, accountId),
-      );
-    } else {
-      map.set(literal, 0);
-    }
-  }
-  return map;
+  return balances;
 }
 
 const BALANCE_VARIABLE = /\bbalance\b/i;
@@ -1526,8 +1568,8 @@ export async function finalizeTransactionForRules(
     delete trans.account_group;
   }
 
-  if ('_balanceOfPrefetched' in trans) {
-    delete trans._balanceOfPrefetched;
+  if ('_balancesPrefetched' in trans) {
+    delete trans._balancesPrefetched;
   }
 
   for (const field of [
@@ -1548,8 +1590,8 @@ export async function finalizeTransactionForRules(
         delete stx.balance;
       }
 
-      if ('_balanceOfPrefetched' in stx) {
-        delete stx._balanceOfPrefetched;
+      if ('_balancesPrefetched' in stx) {
+        delete stx._balancesPrefetched;
       }
 
       for (const field of [

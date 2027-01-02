@@ -1208,12 +1208,34 @@ export function getFormulaFunctionCatalog(): Record<
       category: 'other',
       modes: ['query', 'transaction'],
       description: t(
-        "Balance for an account. In rule formulas, this is the running balance at this transaction, same cutoff as balance (use the balance variable instead for the current account). In report/query formulas, this is the account's current balance. Use a quoted account id for a deterministic match, or a quoted account name.",
+        "Balance for an account. In rule formulas, this is the running balance at this transaction, same cutoff as balance (use the balance variable instead for the current account). In report/query formulas, this is the account's current balance. With a date, this is the balance at the end of that day, including all of that day's transactions. Use a quoted account id for a deterministic match, or a quoted account name.",
       ),
       parameters: [
         {
           name: 'account_id_or_name',
           description: t('Quoted account id or exact account name'),
+        },
+        {
+          name: 'dateExpr',
+          description: t(
+            'Optional date: a "YYYY-MM-DD" or "DD/MM/YYYY" string, DATE(), EDATE() or TODAY(). Rule formulas can also use the date variable.',
+          ),
+        },
+      ],
+    },
+    BALANCE_ON: {
+      name: 'BALANCE_ON',
+      category: 'other',
+      modes: ['transaction'],
+      description: t(
+        "Balance of this transaction's account at the end of the given day, including all of that day's transactions.",
+      ),
+      parameters: [
+        {
+          name: 'dateExpr',
+          description: t(
+            'A "YYYY-MM-DD" or "DD/MM/YYYY" string, the date variable, or DATE(), EDATE() or TODAY()',
+          ),
         },
       ],
     },

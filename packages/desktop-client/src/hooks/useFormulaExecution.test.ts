@@ -240,6 +240,7 @@ describe('BALANCE_OF in query mode', () => {
         currencySymbolPosition: 'before',
         currencySpaceBetweenAmountAndSymbol: false,
       }),
+      'make-filters-from-conditions': async () => ({ filters: [] }),
       query: async payload => {
         queryPayloads.push(payload as unknown as SerializedQuery);
         return { data: 12345, dependencies: [] };
@@ -295,6 +296,82 @@ describe('BALANCE_OF in query mode', () => {
         useFormulaExecution('=BALANCE_OF("nope")', {}, 0, undefined, [
           { id: 'acc1', name: 'Checking' },
         ]),
+      { wrapper: TestProviders },
+    );
+
+    await waitFor(() => expect(result.current.result).toBe(0));
+    expect(queryPayloads).toHaveLength(0);
+  });
+
+  it('queries the inclusive end-of-day balance for a dated BALANCE_OF', async () => {
+    const { result } = renderHook(
+      () =>
+        useFormulaExecution(
+          '=BALANCE_OF("Checking", "15/01/2026")',
+          {},
+          0,
+          undefined,
+          [{ id: 'acc1', name: 'Checking' }],
+        ),
+      { wrapper: TestProviders },
+    );
+
+    await waitFor(() => expect(result.current.result).toBe(123.45));
+    expect(queryPayloads).toHaveLength(1);
+    expect(queryPayloads[0].filterExpressions).toEqual([
+      { account: 'acc1', date: { $lte: '2026-01-15' } },
+    ]);
+  });
+
+  it('combines current and dated balances in one formula', async () => {
+    const { result } = renderHook(
+      () =>
+        useFormulaExecution(
+          '=BALANCE_OF("Checking") + BALANCE_OF("acc1", date)',
+          {},
+          0,
+          { date: '2026-01-15' },
+          [{ id: 'acc1', name: 'Checking' }],
+        ),
+      { wrapper: TestProviders },
+    );
+
+    await waitFor(() => expect(result.current.result).toBe(246.9));
+    expect(queryPayloads.map(payload => payload.filterExpressions)).toEqual([
+      [{ account: 'acc1' }],
+      [{ account: 'acc1', date: { $lte: '2026-01-15' } }],
+    ]);
+  });
+
+  it('uses a query and another balance to choose the balance date', async () => {
+    const { result } = renderHook(
+      () =>
+        useFormulaExecution(
+          '=BALANCE_OF("Checking", IF(AND(QUERY("Income") > 0, BALANCE_OF("Checking") > 0), "2026-01-15", "2025-01-15"))',
+          { Income: { conditions: [categoryCondition('income')] } },
+          0,
+          undefined,
+          [{ id: 'acc1', name: 'Checking' }],
+        ),
+      { wrapper: TestProviders },
+    );
+
+    await waitFor(() => expect(result.current.result).toBe(123.45));
+    expect(queryPayloads.at(-1)?.filterExpressions).toEqual([
+      { account: 'acc1', date: { $lte: '2026-01-15' } },
+    ]);
+  });
+
+  it('returns 0 for a dated balance of an unknown account', async () => {
+    const { result } = renderHook(
+      () =>
+        useFormulaExecution(
+          '=BALANCE_OF("nope", "2026-01-15")',
+          {},
+          0,
+          undefined,
+          [{ id: 'acc1', name: 'Checking' }],
+        ),
       { wrapper: TestProviders },
     );
 

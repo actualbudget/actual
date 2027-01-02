@@ -3,9 +3,9 @@
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { fromDateRepr } from '#server/models';
-import { collectFormulasFromActions } from '#server/rules/balanceOfFormula';
 import { getRuleForSchedule } from '#server/schedules/app';
-import { prefetchBalanceOfForTransaction } from '#server/transactions/transaction-rules';
+import { prefetchBalances } from '#server/transactions/transaction-rules';
+import type { TransactionForRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import {
@@ -15,7 +15,7 @@ import {
   getOccurrencesBetween,
 } from '#shared/schedules';
 import { amountToInteger } from '#shared/util';
-import type { CategoryEntity, TransactionEntity } from '#types/models';
+import type { CategoryEntity } from '#types/models';
 import type { ScheduleTemplate, Template } from '#types/models/templates';
 
 import { isTrackingBudget } from './actions';
@@ -78,8 +78,11 @@ export async function createScheduleList(
         : null;
     const rule = await getRuleForSchedule(sid);
     const conditions = rule.serialize().conditions;
-    const { date: dateConditions, amount: amountCondition } =
-      extractScheduleConds(conditions);
+    const {
+      account: accountCondition,
+      date: dateConditions,
+      amount: amountCondition,
+    } = extractScheduleConds(conditions);
     // The amount condition can be removed from a schedule's rule on the Rules
     // page. The Schedules page shows such a schedule as 0, so budget it as 0
     // too. There is then nothing to adjust, and a fixed adjustment can't tell
@@ -124,11 +127,9 @@ export async function createScheduleList(
     );
 
     // Schedule templates call rule.execActions() on the rule attached to each
-    // schedule, so we prefetch balances and pass _balanceOfPrefetched here too.
-    // Without that, BALANCE_OF would behave wrong or always look empty for
-    // schedule rules.
-    const formulaStrings = collectFormulasFromActions(rule.actions);
-
+    // schedule, so we prefetch balances and pass _balancesPrefetched here too.
+    // Without that, BALANCE_OF and BALANCE_ON would fail in schedule rules.
+    //
     // Use the schedule's next occurrence date so "balance as of this moment"
     // matches the scheduled date; id/sort_order are unset so we don't exclude a
     // non-existent transaction from the balance query.
@@ -136,24 +137,23 @@ export async function createScheduleList(
     // The category is deliberately left unset: split transactions inherit their
     // parent's category unless a rule action sets one, so seeding it here would
     // attribute every uncategorized split (e.g. a transfer) to this category.
-    const scheduleRuleContext: TransactionEntity = {
+    const scheduleRuleContext = {
+      account: accountCondition?.value,
       amount: scheduleAmount,
       subtransactions: [],
       ...(next_date_string ? { date: next_date_string } : {}),
       id: null,
       sort_order: null,
-    } as TransactionEntity;
+    } as TransactionForRules;
 
-    const balanceOfPrefetched = await prefetchBalanceOfForTransaction(
+    scheduleRuleContext._balancesPrefetched = await prefetchBalances(
       scheduleRuleContext,
       accountsMap,
-      formulaStrings,
+      rule.actions,
     );
 
-    const { amount: postRuleAmount, subtransactions } = rule.execActions({
-      ...scheduleRuleContext,
-      _balanceOfPrefetched: balanceOfPrefetched,
-    });
+    const { amount: postRuleAmount, subtransactions } =
+      rule.execActions(scheduleRuleContext);
     const categorySubtransactions = subtransactions?.filter(
       t => t.category === category.id,
     );
