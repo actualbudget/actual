@@ -1,11 +1,10 @@
-import * as monthUtils from '@actual-app/core/shared/months';
 import { describe, expect, it } from 'vitest';
 
 import {
   boundMonthRange,
   calculateSpendingReportTimeRange,
   calculateTimeRange,
-  getFullFutureRange,
+  getCurrentYearRange,
   getLatestRange,
   validateEnd,
   validateStart,
@@ -200,26 +199,13 @@ describe('calculateSpendingReportTimeRange', () => {
   });
 });
 
-describe('getFullFutureRange', () => {
-  it('uses a future month as the end of the range', () => {
-    const start = monthUtils.currentMonth();
-    const futureMonth = monthUtils.addMonths(start, 36);
-
-    expect(getFullFutureRange(futureMonth)).toEqual([
-      start,
-      futureMonth,
-      'static',
-    ]);
-  });
-
-  it('falls back to a default future horizon without a future month', () => {
-    const start = monthUtils.currentMonth();
-
-    expect(getFullFutureRange()).toEqual([
-      start,
-      monthUtils.addMonths(start, 24),
-      'static',
-    ]);
+describe('getCurrentYearRange', () => {
+  it.each([
+    ['2026-12', '2026-12'],
+    ['2027-01', '2027-12'],
+    ['2027-06', '2027-12'],
+  ])('runs from %s through December of the same year', (month, end) => {
+    expect(getCurrentYearRange(month)).toEqual([month, end, 'static']);
   });
 });
 

@@ -99,6 +99,7 @@ export function DateRangePicker({
   // static range. Cleared by any manual edit.
   const [draftPreset, setDraftPreset] = useState<DateRangePreset | null>(null);
   const isDay = allowsDay && valueIsDay(draftStart);
+  const granularity = isDay ? 'day' : 'month';
   // Guards against committing twice when the trigger button and the popover's
   // close event both fire.
   const skipCommitRef = useRef(false);
@@ -131,7 +132,7 @@ export function DateRangePicker({
   }
 
   function changeGranularity(next: DateRangeGranularity) {
-    if (next === (isDay ? 'day' : 'month')) return;
+    if (next === granularity) return;
     // Only reshape the draft; committing here recomputes the caller's view,
     // which can unmount this picker and close the popover. Commit on close.
     setDraftStart(
@@ -154,7 +155,7 @@ export function DateRangePicker({
     }
     skipCommitRef.current = true;
     if (draftPreset) {
-      draftPreset.onSelect();
+      draftPreset.onSelect(granularity);
     } else if (draftStart !== start || draftEnd !== end) {
       onChangeDates(draftStart, draftEnd);
     }
@@ -249,7 +250,7 @@ export function DateRangePicker({
                 <View>
                   <Text style={sectionTitleStyle}>{labels.selectBy}</Text>
                   <GranularityToggle
-                    value={isDay ? 'day' : 'month'}
+                    value={granularity}
                     monthLabel={labels.month}
                     dayLabel={labels.day}
                     onChange={changeGranularity}
@@ -272,7 +273,8 @@ export function DateRangePicker({
                       // Derive the active preset from the shown range instead
                       // of storing it, so it survives closing and reopening
                       // without persisting anything.
-                      const [presetStart, presetEnd] = preset.getRange();
+                      const [presetStart, presetEnd] =
+                        preset.getRange(granularity);
                       const isActive =
                         presetStart === draftStart && presetEnd === draftEnd;
                       return (

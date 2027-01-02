@@ -538,6 +538,7 @@ export type BalanceForecastWidget = AbstractWidget<
     source?: ForecastSource;
     series?: ForecastSeries[];
     // Opt-in rolling duration for schedules; absent means the saved timeFrame applies.
-    monthsFromToday?: number;
+    // 'current-year' always ends in December of the year it is opened in.
+    monthsFromToday?: number | 'current-year';
   } | null
 >;

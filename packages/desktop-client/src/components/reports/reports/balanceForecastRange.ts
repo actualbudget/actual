@@ -2,34 +2,33 @@ import type { DateRangePreset } from '@actual-app/components/date-range-picker';
 import * as monthUtils from '@actual-app/core/shared/months';
 import type { BalanceForecastWidget } from '@actual-app/core/types/models';
 import type { ForecastSource } from '@actual-app/core/types/models/forecast';
-import {
-  addDays,
-  addMonths,
-  differenceInMonths,
-  format,
-  parseISO,
-  subDays,
-} from 'date-fns';
 
-import { calculateTimeRange } from '#components/reports/reportRanges';
+import {
+  calculateTimeRange,
+  getCurrentYearRange,
+  getNextRange,
+} from '#components/reports/reportRanges';
+
+type MonthsFromToday = NonNullable<
+  NonNullable<BalanceForecastWidget['meta']>['monthsFromToday']
+>;
 
 export function getForecastRangeFromToday(
-  months: number,
+  months: MonthsFromToday,
   today = monthUtils.currentDay(),
 ): [string, string] {
-  // The anniversary is exclusive; date-fns clamps it for shorter months.
-  const end = subDays(addMonths(parseISO(today), months), 1);
-  return [today, format(end, 'yyyy-MM-dd')];
+  // The current month is included but not counted, so the range always ends
+  // with a full month.
+  const currentMonth = monthUtils.getMonth(today);
+  const endMonth =
+    months === 'current-year'
+      ? monthUtils.getYearEnd(currentMonth)
+      : monthUtils.addMonths(currentMonth, months);
+  return [today, monthUtils.lastDayOfMonth(endMonth)];
 }
 
 export function getForecastRangeMonths(start: string, end: string): number {
-  // Count complete months through the inclusive end, not touched calendar months.
-  const months =
-    !monthUtils.isValidYearMonth(start) && !monthUtils.isValidYearMonth(end)
-      ? differenceInMonths(addDays(parseISO(end), 1), parseISO(start))
-      : monthUtils.differenceInCalendarMonths(end, start) + 1;
-
-  return Math.max(1, months);
+  return Math.max(0, monthUtils.differenceInCalendarMonths(end, start));
 }
 
 export function resolveBalanceForecastRange(
@@ -41,48 +40,84 @@ export function resolveBalanceForecastRange(
   const monthsFromToday =
     source === 'schedules' &&
     meta?.monthsFromToday !== undefined &&
-    Number.isInteger(meta.monthsFromToday) &&
-    meta.monthsFromToday > 0
+    (meta.monthsFromToday === 'current-year' ||
+      (Number.isInteger(meta.monthsFromToday) && meta.monthsFromToday >= 0))
       ? meta.monthsFromToday
       : undefined;
 
-  const [start, end] = monthsFromToday
-    ? getForecastRangeFromToday(monthsFromToday, today)
-    : calculateTimeRange(
-        meta?.timeFrame ?? {
-          start: meta?.startDate,
-          end: meta?.endDate,
-          mode: 'static',
-        },
-        {
-          start: currentMonth,
-          end: monthUtils.addMonths(currentMonth, 11),
-          mode: 'static',
-        },
-      );
+  const [start, end] =
+    monthsFromToday !== undefined
+      ? getForecastRangeFromToday(monthsFromToday, today)
+      : calculateTimeRange(
+          meta?.timeFrame ?? {
+            start: meta?.startDate,
+            end: meta?.endDate,
+            mode: 'static',
+          },
+          {
+            start: currentMonth,
+            end: monthUtils.addMonths(currentMonth, 11),
+            mode: 'static',
+          },
+        );
 
   return {
     start,
     end,
     monthsFromToday,
     // Keep the existing query behavior for fixed ranges and saved widgets.
-    startDate: monthsFromToday ? start : monthUtils.firstDayOfMonth(start),
-    endDate: monthsFromToday ? end : monthUtils.lastDayOfMonth(end),
+    startDate:
+      monthsFromToday !== undefined ? start : monthUtils.firstDayOfMonth(start),
+    endDate:
+      monthsFromToday !== undefined ? end : monthUtils.lastDayOfMonth(end),
   };
 }
 
-export function buildFromTodayForecastPresets(
-  t: (text: string) => string,
-  onSelectMonths: (months: number) => void,
-): DateRangePreset[] {
-  return [
-    { months: 3, label: t('Next 3 months') },
-    { months: 6, label: t('Next 6 months') },
-    { months: 12, label: t('Next year') },
-  ].map(({ months, label }) => ({
-    key: `from-today-${months}`,
-    label,
-    getRange: () => getForecastRangeFromToday(months),
-    onSelect: () => onSelectMonths(months),
-  }));
+type BuildForecastPresetsOptions = {
+  t: (text: string) => string;
+  onSelectFromToday: (months: MonthsFromToday) => void;
+  onSelectMonths: (start: string, end: string) => void;
+};
+
+// Both modes end on the same month: day mode starts today, month mode with the
+// current month.
+export function buildForecastPresets({
+  t,
+  onSelectFromToday,
+  onSelectMonths,
+}: BuildForecastPresetsOptions): DateRangePreset[] {
+  const presets: Array<{
+    key: string;
+    months: MonthsFromToday;
+    label: string;
+  }> = [
+    { key: 'next-3-months', months: 3, label: t('Next 3 months') },
+    { key: 'next-6-months', months: 6, label: t('Next 6 months') },
+    { key: 'next-12-months', months: 12, label: t('Next 12 months') },
+    { key: 'next-24-months', months: 24, label: t('Next 24 months') },
+    { key: 'current-year', months: 'current-year', label: t('Current year') },
+  ];
+
+  return presets.map(({ key, months, label }) => {
+    const getMonthRange = (): [string, string] => {
+      const [start, end] =
+        months === 'current-year'
+          ? getCurrentYearRange()
+          : getNextRange(months);
+      return [start, end];
+    };
+
+    return {
+      key,
+      label,
+      getRange: granularity =>
+        granularity === 'month'
+          ? getMonthRange()
+          : getForecastRangeFromToday(months),
+      onSelect: granularity =>
+        granularity === 'month'
+          ? onSelectMonths(...getMonthRange())
+          : onSelectFromToday(months),
+    };
+  });
 }

@@ -440,6 +440,24 @@ test.describe('Reports', () => {
       );
     });
 
+    test('keeps the ending month of a later range when starting today', async () => {
+      const trigger = page.getByTestId('date-range-picker-trigger');
+      await trigger.click();
+      await page.getByRole('button', { name: 'February 2017' }).click();
+      await page.getByRole('button', { name: 'July 2017' }).click();
+      await page.keyboard.press('Escape');
+      await expect(trigger).toHaveText('Feb 2017 – Jul 2017');
+
+      const startToday = page.getByRole('button', {
+        name: 'Start today',
+        exact: true,
+      });
+      await startToday.click();
+      await expect(trigger).toHaveText('01/01/2017 – 07/31/2017');
+      await startToday.click();
+      await expect(trigger).toHaveText('Jan 2017 – Jul 2017');
+    });
+
     test('saves a forecast starting today in both display modes', async () => {
       await page.getByTestId('date-range-picker-trigger').click();
       await page.getByRole('button', { name: 'Next 6 months' }).click();
@@ -449,15 +467,18 @@ test.describe('Reports', () => {
         exact: true,
       });
       await expect(startToday).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('date-range-picker-trigger')).toHaveText(
+        'Jan 2017 – Jul 2017',
+      );
       await startToday.click();
       await expect(startToday).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
         '01/01/2017',
       );
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
-        '06/30/2017',
+        '07/31/2017',
       );
-      await expect(page.getByText('Ending Balance: 2017-06-30')).toBeVisible();
+      await expect(page.getByText('Ending Balance: 2017-07-31')).toBeVisible();
       await expect(
         page.getByText('This range moves forward from today.', {
           exact: false,
@@ -482,8 +503,8 @@ test.describe('Reports', () => {
         .last()
         .scrollIntoViewIfNeeded();
       const card = page.getByRole('button', { name: /^Balance Forecast/ });
-      await expect(card).toContainText('From today: 2017-01-01 – 2017-06-30');
-      await expect(card).toContainText('2017-06-30');
+      await expect(card).toContainText('From today: 2017-01-01 – 2017-07-31');
+      await expect(card).toContainText('2017-07-31');
       const todayMarker = card.locator(
         '.recharts-reference-line-line[stroke-dasharray="4 4"]',
       );
@@ -504,7 +525,7 @@ test.describe('Reports', () => {
       await page.getByRole('button', { name: 'Next 3 months' }).click();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
-        '03/31/2017',
+        '04/30/2017',
       );
       await page
         .getByRole('button', { name: 'Compare lines', exact: true })
@@ -520,7 +541,7 @@ test.describe('Reports', () => {
       await page.keyboard.press('Escape');
       await expect(startToday).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
-        '06/30/2017',
+        '07/31/2017',
       );
       await expect(page.locator('.recharts-line-curve')).toHaveCount(2);
       const savedNotification = page.getByText(
@@ -537,9 +558,18 @@ test.describe('Reports', () => {
       await page.reload();
       await expect(startToday).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
-        '06/30/2017',
+        '07/31/2017',
       );
       await expect(page.locator('.recharts-line-curve')).toHaveCount(2);
+      await page.getByTestId('date-range-picker-trigger').click();
+      await page
+        .getByRole('button', { name: 'Next 24 months', exact: true })
+        .click();
+      await page.keyboard.press('Escape');
+      await expect(startToday).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
+        '01/31/2019',
+      );
       await startToday.click();
       await expect(startToday).toHaveAttribute('aria-pressed', 'false');
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
@@ -559,6 +589,28 @@ test.describe('Reports', () => {
       await expect(startToday).toHaveAttribute('aria-pressed', 'false');
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
         'Feb 2017',
+      );
+
+      await page.getByTestId('date-range-picker-trigger').click();
+      await page.getByRole('button', { name: 'Day', exact: true }).click();
+      await page
+        .getByRole('button', { name: 'Next 3 months', exact: true })
+        .click();
+      await page.keyboard.press('Escape');
+      await expect(startToday).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('date-range-picker-trigger')).toHaveText(
+        '01/01/2017 – 04/30/2017',
+      );
+
+      await page.getByTestId('date-range-picker-trigger').click();
+      await page.getByRole('button', { name: 'Month', exact: true }).click();
+      await page
+        .getByRole('button', { name: 'Next 3 months', exact: true })
+        .click();
+      await page.keyboard.press('Escape');
+      await expect(startToday).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('date-range-picker-trigger')).toHaveText(
+        'Jan 2017 – Apr 2017',
       );
     });
 
@@ -584,6 +636,19 @@ test.describe('Reports', () => {
       ).toHaveCount(0);
 
       await expect(page).toMatchThemeScreenshots();
+
+      const dateRange = page.getByTestId('date-range-picker-trigger');
+      for (const [preset, lastMonth] of [
+        ['Next 3 months', 'Apr 2017'],
+        ['Next 12 months', 'Jan 2018'],
+        ['Next 24 months', 'Jan 2019'],
+        ['Current year', 'Dec 2017'],
+      ]) {
+        await dateRange.click();
+        await page.getByRole('button', { name: preset, exact: true }).click();
+        await page.keyboard.press('Escape');
+        await expect(dateRange).toHaveText(`Jan 2017 – ${lastMonth}`);
+      }
     });
   });
 

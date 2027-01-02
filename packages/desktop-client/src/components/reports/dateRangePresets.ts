@@ -6,7 +6,7 @@ import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 import { getLiveRange } from './getLiveRange';
 import { clampMonthRangeToBounds } from './monthRange';
 import {
-  getFullFutureRange,
+  getCurrentYearRange,
   getFullRange,
   getLatestRange,
   getNextRange,
@@ -83,7 +83,7 @@ export function buildDateRangePresets({
             makePreset(
               'next-month',
               t('Next month'),
-              () => getNextRange(0),
+              () => getNextRange(1),
               onSelectRange,
             ),
           ]
@@ -91,25 +91,31 @@ export function buildDateRangePresets({
       makePreset(
         'next-3-months',
         t('Next 3 months'),
-        () => getNextRange(2),
+        () => getNextRange(3),
         onSelectRange,
       ),
       makePreset(
         'next-6-months',
         t('Next 6 months'),
-        () => getNextRange(5),
+        () => getNextRange(6),
         onSelectRange,
       ),
       makePreset(
-        'next-year',
-        t('Next year'),
-        () => getNextRange(11),
+        'next-12-months',
+        t('Next 12 months'),
+        () => getNextRange(12),
         onSelectRange,
       ),
       makePreset(
-        'all-future',
-        t('All future'),
-        () => getFullFutureRange(latestMonth),
+        'next-24-months',
+        t('Next 24 months'),
+        () => getNextRange(24),
+        onSelectRange,
+      ),
+      makePreset(
+        'current-year',
+        t('Current year'),
+        () => getCurrentYearRange(),
         onSelectRange,
       ),
     ];
