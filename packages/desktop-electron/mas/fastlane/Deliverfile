@@ -2,7 +2,6 @@ app_identifier 'com.actualbudget.actual'
 platform 'osx'
 
 skip_binary_upload true
-skip_metadata true
 submit_for_review false
 run_precheck_before_submit false
 overwrite_screenshots true

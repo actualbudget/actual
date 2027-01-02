@@ -419,7 +419,7 @@ jobs:
             echo "| $VERSION | $BUILD |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Publish Mac App Store screenshots
+      - name: Publish Mac App Store listing text and screenshots
         if: github.event_name == 'release' && !github.event.release.prerelease
         working-directory: packages/desktop-electron/mas
         env:
