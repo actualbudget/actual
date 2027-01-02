@@ -2,6 +2,12 @@ import type { RuleConditionEntity } from './rule';
 
 export type ForecastSource = 'schedules' | 'tracking-budget';
 
+export type ForecastInflation = {
+  anchorDate: string;
+  /** The user-entered annual rate as a decimal fraction. */
+  inflationRate: number;
+};
+
 export type ForecastSeries = {
   id: string;
   name: string;
