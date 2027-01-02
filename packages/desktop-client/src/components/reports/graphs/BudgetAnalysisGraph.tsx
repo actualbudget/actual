@@ -12,6 +12,7 @@ import {
   ComposedChart,
   Line,
   LineChart,
+  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
@@ -53,10 +54,14 @@ type BudgetAnalysisGraphProps = {
   style?: CSSProperties;
   data: {
     intervalData: BudgetAnalysisIntervalData[];
+    averageBudgeted: number;
+    averageSpent: number;
+    averageDifference: number;
   };
   graphType?: 'Line' | 'Bar';
   showBalance?: boolean;
   balanceOnly?: boolean;
+  showAverageLines?: boolean;
   isConcise?: boolean;
 };
 
@@ -207,6 +212,7 @@ export function BudgetAnalysisGraph({
   graphType = 'Line',
   showBalance = true,
   balanceOnly = false,
+  showAverageLines = false,
   isConcise = true,
 }: BudgetAnalysisGraphProps) {
   const { t } = useTranslation();
@@ -249,6 +255,32 @@ export function BudgetAnalysisGraph({
     data: graphData,
     margin: { top: 5, right: 5, left: 5 + leftPadding, bottom: 5 },
   };
+
+  const averageLines = showAverageLines && !balanceOnly && (
+    <>
+      <ReferenceLine
+        y={data.averageBudgeted}
+        stroke={theme.reportsNumberPositive}
+        strokeDasharray="4 4"
+        strokeWidth={1.5}
+        ifOverflow="extendDomain"
+      />
+      <ReferenceLine
+        y={data.averageSpent}
+        stroke={theme.reportsNumberNegative}
+        strokeDasharray="4 4"
+        strokeWidth={1.5}
+        ifOverflow="extendDomain"
+      />
+      <ReferenceLine
+        y={data.averageDifference}
+        stroke={theme.reportsBlue}
+        strokeDasharray="6 4"
+        strokeWidth={1.5}
+        ifOverflow="extendDomain"
+      />
+    </>
+  );
 
   return (
     <Container style={style}>
@@ -294,6 +326,7 @@ export function BudgetAnalysisGraph({
         return graphType === 'Bar' && !balanceOnly ? (
           <ComposedChart {...chartProps}>
             {sharedAxes}
+            {averageLines}
             <Bar
               dataKey="budgeted"
               fill={theme.reportsNumberPositive}
@@ -327,6 +360,7 @@ export function BudgetAnalysisGraph({
         ) : (
           <LineChart {...chartProps}>
             {sharedAxes}
+            {averageLines}
             {!balanceOnly && (
               <Line
                 type="monotone"

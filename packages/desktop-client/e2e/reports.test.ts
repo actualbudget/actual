@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './fixtures';
+import { addE2EInitScripts, expect, test } from './fixtures';
 import { AccountPage } from './page-models/account-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import type { CustomReportPage } from './page-models/custom-report-page';
@@ -826,6 +826,100 @@ test.describe('Reports', () => {
 
       await customReportPage.showLabelsButton.click();
     });
+  });
+});
+
+test.describe('Budget analysis', () => {
+  test('shows average lines for a single category and saves the option', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+
+    const configurationPage = new ConfigurationPage(page);
+    const navigation = new Navigation(page);
+
+    await addE2EInitScripts(page);
+    await page.goto('/');
+    await configurationPage.createTestFile();
+
+    const settingsPage = await navigation.goToSettingsPage();
+    await settingsPage.enableExperimentalFeature('Budget Analysis Report');
+
+    let reportsPage = await navigation.goToReportsPage();
+    await reportsPage.waitToLoad();
+    await reportsPage.addWidget('Budget analysis');
+    reportsPage = await reportsPage.goToBudgetAnalysisPage();
+
+    const averageLines = page.locator('.recharts-reference-line-line');
+    const averageBudgeted = page.getByText('Average budgeted:', {
+      exact: true,
+    });
+    const averageSpent = page.getByText('Average spent:', { exact: true });
+    const averageDifference = page.getByText('Average difference:', {
+      exact: true,
+    });
+
+    await expect(averageBudgeted).toBeVisible();
+    await expect(averageSpent).toBeVisible();
+    await expect(averageDifference).toBeVisible();
+    await expect(averageLines).toHaveCount(3);
+
+    await page.getByRole('button', { name: 'Filter', exact: true }).click();
+    await page
+      .getByTestId('filters-select-tooltip')
+      .getByRole('button', { name: 'Category', exact: true })
+      .click();
+    const filterMenu = page.getByTestId('filters-menu-tooltip');
+    await filterMenu.getByRole('button', { name: 'is', exact: true }).click();
+    await filterMenu.getByRole('textbox').fill('Power');
+    await page.getByRole('option', { name: 'Power', exact: true }).click();
+    await filterMenu
+      .getByRole('button', { name: 'Apply', exact: true })
+      .click();
+
+    await expect(page.getByText(/category is Power/)).toBeVisible();
+    await expect(averageLines).toHaveCount(3);
+
+    await page.getByRole('button', { name: 'Options', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Show average lines', exact: true })
+      .click();
+    await page.keyboard.press('Escape');
+    await expect(averageLines).toHaveCount(0);
+
+    const savedNotification = page.getByText(
+      'Dashboard widget successfully saved.',
+      { exact: true },
+    );
+    await page
+      .getByRole('button', { name: 'Save widget', exact: true })
+      .click();
+    await expect(savedNotification).toBeVisible();
+
+    await page.reload();
+    await expect(averageDifference).toBeVisible();
+    await expect(page.getByText(/category is Power/)).toBeVisible();
+    await expect(averageLines).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Options', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Show average lines', exact: true })
+      .click();
+    await page.keyboard.press('Escape');
+    await expect(averageLines).toHaveCount(3);
+    await page
+      .getByRole('button', { name: 'Save widget', exact: true })
+      .click();
+    await expect(savedNotification).toBeVisible();
+
+    await page.reload();
+    await expect(averageDifference).toBeVisible();
+    await expect(averageLines).toHaveCount(3);
+
+    reportsPage = await navigation.goToReportsPage();
+    await reportsPage.waitToLoad();
+    const card = await reportsPage.getDashboardCard(/^Budget Analysis$/);
+    await expect(card.locator('.recharts-reference-line-line')).toHaveCount(3);
   });
 });
 

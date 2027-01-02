@@ -24,6 +24,9 @@ const sampleData = {
       overspendingAdjustment: 0,
     },
   ],
+  averageBudgeted: 50000,
+  averageSpent: -35000,
+  averageDifference: 15000,
 };
 
 describe('BudgetAnalysisGraph – balanceOnly', () => {
@@ -93,5 +96,53 @@ describe('BudgetAnalysisGraph – balanceOnly', () => {
       </TestProviders>,
     );
     expect(document.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('does not render average lines by default', () => {
+    const { container } = render(
+      <TestProviders>
+        <BudgetAnalysisGraph data={sampleData} graphType="Line" />
+      </TestProviders>,
+    );
+
+    expect(
+      container.querySelectorAll('.recharts-reference-line-line'),
+    ).toHaveLength(0);
+  });
+
+  it.each(['Line', 'Bar'] as const)(
+    'renders budgeted, spent, and difference average lines in %s mode when enabled',
+    graphType => {
+      const { container } = render(
+        <TestProviders>
+          <BudgetAnalysisGraph
+            data={sampleData}
+            graphType={graphType}
+            showAverageLines
+          />
+        </TestProviders>,
+      );
+
+      expect(
+        container.querySelectorAll('.recharts-reference-line-line'),
+      ).toHaveLength(3);
+    },
+  );
+
+  it('hides average lines when categories are hidden (balance only)', () => {
+    const { container } = render(
+      <TestProviders>
+        <BudgetAnalysisGraph
+          data={sampleData}
+          graphType="Line"
+          balanceOnly
+          showAverageLines
+        />
+      </TestProviders>,
+    );
+
+    expect(
+      container.querySelectorAll('.recharts-reference-line-line'),
+    ).toHaveLength(0);
   });
 });

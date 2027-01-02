@@ -98,6 +98,7 @@ export type BudgetAnalysisWidget = AbstractWidget<
     graphType?: 'Line' | 'Bar';
     showBalance?: boolean;
     balanceOnly?: boolean;
+    showAverageLines?: boolean;
     showHiddenCategories?: boolean;
   } | null
 >;
