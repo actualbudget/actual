@@ -78,20 +78,26 @@ export function getRecurringDescription(
       break;
   }
 
-  const weekendSolveModeString = config.weekendSolveMode
-    ? config.weekendSolveMode === 'after'
-      ? t('(after weekend)')
-      : t('(before weekend)')
-    : '';
-
-  const weekendSolveSuffix = config.skipWeekend ? weekendSolveModeString : '';
+  const isAfter = config.weekendSolveMode === 'after';
+  let skippedDaysSuffix = '';
+  if (config.skipWeekend && config.holidayRegions?.length) {
+    skippedDaysSuffix = isAfter
+      ? t('(after weekend or bank holiday)')
+      : t('(before weekend or bank holiday)');
+  } else if (config.holidayRegions?.length) {
+    skippedDaysSuffix = isAfter
+      ? t('(after bank holiday)')
+      : t('(before bank holiday)');
+  } else if (config.skipWeekend) {
+    skippedDaysSuffix = isAfter ? t('(after weekend)') : t('(before weekend)');
+  }
 
   let suffix = '';
   if (endModeSuffix) {
     suffix += `, ${endModeSuffix}`;
   }
-  if (weekendSolveSuffix) {
-    suffix += ` ${weekendSolveSuffix}`;
+  if (skippedDaysSuffix) {
+    suffix += ` ${skippedDaysSuffix}`;
   }
 
   let desc = null;

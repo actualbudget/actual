@@ -1,5 +1,4 @@
 // @ts-strict-ignore
-import * as d from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 
 import { captureBreadcrumb } from '#platform/exceptions';
@@ -22,19 +21,16 @@ import {
   updateRule,
 } from '#server/transactions/transaction-rules';
 import { undoable } from '#server/undo';
-import { RSchedule } from '#server/util/rschedule';
-import { currentDay, dayFromDate, parseDate, subDays } from '#shared/months';
+import { currentDay, parseDate } from '#shared/months';
 import { q } from '#shared/query';
 import {
   DEFAULT_UPCOMING_SCHEDULE_DAYS,
   extractScheduleConds,
-  getDateWithSkippedWeekend,
   getHasTransactionsQuery,
   getNextDate,
   getNextDateAfter,
   getScheduledAmount,
   getStatus,
-  recurConfigToRSchedule,
 } from '#shared/schedules';
 import type {
   RuleActionEntity,
@@ -43,6 +39,7 @@ import type {
 } from '#types/models';
 
 import { findSchedules } from './find-schedules';
+import { getScheduleDates } from './occurrences';
 
 // Utilities
 
@@ -212,20 +209,6 @@ async function fixRuleForSchedule(id) {
   return getRules().find(rule => rule.id === newId);
 }
 
-// `getNextDate` only looks at occurrences from `today` on, before moving them
-// off the weekend, so it misses an earlier occurrence moved `after` the
-// weekend onto `today` or later. `getNextDateAfter` sees that one, and it is
-// only used when it comes first, so every other case keeps its next date.
-function getNextDateFrom(dateCond, today: Date) {
-  const nextDate = getNextDate(dateCond, today);
-  const movedOntoToday = getNextDateAfter(dateCond, subDays(today, 1));
-
-  return movedOntoToday != null &&
-    (nextDate == null || movedOntoToday < nextDate)
-    ? movedOntoToday
-    : nextDate;
-}
-
 export async function setNextDate({
   id,
   conditions,
@@ -260,7 +243,7 @@ export async function setNextDate({
   if (dateCond) {
     const newNextDate = advance
       ? getNextDateAfter(dateCond, nextDate)
-      : getNextDateFrom(dateCond, new Date());
+      : getNextDate(dateCond, new Date());
 
     if (newNextDate != null && newNextDate !== nextDate) {
       // Our `update` functon requires the id of the item and we don't
@@ -357,7 +340,7 @@ export async function createSchedule({
     throw new Error('Date is required');
   }
 
-  const nextDate = getNextDateFrom(dateCond, parseDate(currentDay()));
+  const nextDate = getNextDate(dateCond, parseDate(currentDay()));
   const nextDateRepr = nextDate ? toDateRepr(nextDate) : null;
   const scheduleFields = schedule && {
     ...schedule,
@@ -518,20 +501,8 @@ function discoverSchedules() {
 }
 
 async function getUpcomingDates({ config, count }) {
-  const rules = recurConfigToRSchedule(config);
-
   try {
-    const schedule = new RSchedule({ rrules: rules });
-
-    return schedule
-      .occurrences({ start: d.startOfDay(new Date()), take: count })
-      .toArray()
-      .map(date =>
-        config.skipWeekend
-          ? getDateWithSkippedWeekend(date.date, config.weekendSolveMode)
-          : date.date,
-      )
-      .map(date => dayFromDate(date));
+    return getScheduleDates(config, { start: currentDay(), count });
   } catch (err) {
     captureBreadcrumb(config);
     throw err;

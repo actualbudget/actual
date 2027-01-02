@@ -16,7 +16,10 @@ export type RecurConfig = {
   endMode?: 'never' | 'after_n_occurrences' | 'on_date';
   endOccurrences?: number;
   endDate?: string;
+  /** Which way to move a date off a weekend or a bank holiday */
   weekendSolveMode?: 'before' | 'after';
+  /** Move off the bank holidays of these regions, e.g. `US` or `US-TX` */
+  holidayRegions?: string[];
 };
 
 export type ScheduleEntity = {

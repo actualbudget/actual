@@ -10,6 +10,7 @@ import type {
   ScheduleEntity,
 } from '#types/models';
 
+import { isBankHoliday } from './holidays';
 import * as monthUtils from './months';
 import { q } from './query';
 
@@ -461,73 +462,88 @@ export function extractScheduleConds(conditions) {
 
 export function getNextDate(
   dateCond,
-  start = new Date(monthUtils.currentDay()),
-  noSkipWeekend = false,
+  start = monthUtils.currentDate(),
 ): string | null {
-  start = d.startOfDay(start);
-
-  const cond = new Condition(dateCond.op, 'date', dateCond.value, null);
-  const value = cond.getValue();
-
-  if (value.type === 'date') {
-    return value.date;
-  } else if (value.type === 'recur') {
-    let dates = value.schedule.occurrences({ start, take: 1 }).toArray();
-
-    if (dates.length === 0) {
-      // Could be a schedule with limited occurrences, so we try to
-      // find the last occurrence
-      dates = value.schedule.occurrences({ reverse: true, take: 1 }).toArray();
-    }
-
-    if (dates.length > 0) {
-      let date = dates[0].date;
-      if (value.schedule.data.skipWeekend && !noSkipWeekend) {
-        date = getDateWithSkippedWeekend(
-          date,
-          value.schedule.data.weekendSolve,
-        );
-      }
-      return monthUtils.dayFromDate(date);
-    }
-  }
-  return null;
+  return findNextDate(dateCond, monthUtils.dayFromDate(start), true);
 }
-
-const MAX_ADVANCE_ATTEMPTS = 7;
 
 export function getNextDateAfter(dateCond, afterDate: string): string | null {
-  let start = d.subDays(monthUtils.parseDate(afterDate), 1);
-
-  for (let attempt = 0; attempt < MAX_ADVANCE_ATTEMPTS; attempt++) {
-    const occurrence = getNextDate(dateCond, start, true);
-    if (occurrence == null || occurrence < monthUtils.dayFromDate(start)) {
-      return null;
-    }
-
-    const nextDate = getNextDate(dateCond, start);
-    if (nextDate != null && nextDate > afterDate) {
-      return nextDate;
-    }
-
-    start = d.addDays(monthUtils.parseDate(occurrence), 1);
-  }
-
-  return null;
+  return findNextDate(dateCond, monthUtils.addDays(afterDate, 1), false);
 }
 
-export function getDateWithSkippedWeekend(
+// Display the last date of an ended schedule, but never advance back to it.
+function findNextDate(
+  dateCond,
+  firstDay: string,
+  fallbackToLast: boolean,
+): string | null {
+  const value = new Condition(
+    dateCond.op,
+    'date',
+    dateCond.value,
+    null,
+  ).getValue();
+  if (value.type === 'date') {
+    return fallbackToLast || value.date >= firstDay ? value.date : null;
+  }
+  if (value.type !== 'recur') {
+    return null;
+  }
+
+  const { schedule } = value;
+  const start = getFirstDayLandingFrom(firstDay, schedule.data);
+  let [next] = schedule.occurrences({ start, take: 1 }).toArray();
+  if (!next && fallbackToLast) {
+    [next] = schedule.occurrences({ reverse: true, take: 1 }).toArray();
+  }
+  return next
+    ? monthUtils.dayFromDate(getDateWithSkippedDays(next.date, schedule.data))
+    : null;
+}
+
+type SkipDaysConfig = Pick<
+  RecurConfig,
+  'skipWeekend' | 'weekendSolveMode' | 'holidayRegions'
+>;
+
+function isSkippedDay(date: Date, config: SkipDaysConfig): boolean {
+  return (
+    (!!config.skipWeekend && d.isWeekend(date)) ||
+    (!!config.holidayRegions?.length &&
+      isBankHoliday(formatOccurrenceDay(date), config.holidayRegions))
+  );
+}
+
+/** Moves a date past any run of weekend days and bank holidays it falls in. */
+export function getDateWithSkippedDays(
   date: Date,
-  solveMode: 'after' | 'before',
-) {
-  if (d.isWeekend(date)) {
-    if (solveMode === 'after') {
-      return d.nextMonday(date);
-    } else if (solveMode === 'before') {
-      return d.previousFriday(date);
+  config: SkipDaysConfig,
+): Date {
+  while (isSkippedDay(date, config)) {
+    if (config.weekendSolveMode === 'after') {
+      date = d.addDays(date, 1);
+    } else if (config.weekendSolveMode === 'before') {
+      date = d.subDays(date, 1);
     } else {
       throw new Error('Unknown weekend solve mode, this should not happen!');
     }
+  }
+  return date;
+}
+
+// The earliest day whose occurrence lands on `day` or later once it is moved
+// off skipped days. Moving never reorders occurrences, so every later
+// occurrence lands there too and every earlier one lands before `day`.
+function getFirstDayLandingFrom(day: string, config: SkipDaysConfig): Date {
+  let date = d.startOfDay(monthUtils.parseDate(day));
+  if (config.weekendSolveMode === 'before') {
+    return getDateWithSkippedDays(date, {
+      ...config,
+      weekendSolveMode: 'after',
+    });
+  }
+  while (isSkippedDay(d.subDays(date, 1), config)) {
+    date = d.subDays(date, 1);
   }
   return date;
 }
@@ -598,24 +614,6 @@ export function scheduleIsRecurring(dateCond: Condition | null) {
   return value.type === 'recur';
 }
 
-// Two independent effects can put a raw occurrence "in reach" of
-// [startDay, endDay) even though its raw timestamp falls outside the exact,
-// unpadded window — so the raw-date query below must be padded on both ends
-// to compensate for both:
-//   1. Weekend adjustment (getDateWithSkippedWeekend) shifts a raw
-//      occurrence by at most 2 days (Saturday -> Monday for 'after',
-//      Sunday -> Friday for 'before').
-//   2. recurConfigToRSchedule hardcodes `byHourOfDay: [12]`, so every raw
-//      occurrence is timestamped at *noon*, while queryStart/queryEnd below
-//      are computed with `d.startOfDay` (*midnight*). A raw occurrence
-//      dated exactly on endDay therefore has a timestamp (noon) that is
-//      *after* an unpadded, midnight-aligned queryEnd, and would be missed
-//      by the range query even before any weekend shift is considered.
-// Combined, the minimum integer number of days needed is 3 (2 days of
-// weekend shift, plus rounding the extra half-day from the noon offset up
-// to a full day) — pad by exactly that much.
-const WEEKEND_SHIFT_PAD_DAYS = 3;
-
 // Same output as monthUtils.dayFromDate for a Date, without date-fns
 // format: over a multi-year window a daily schedule has thousands of
 // occurrences, and formatting them dominated the cost of this function.
@@ -643,42 +641,32 @@ export function getOccurrencesBetween(
     return [];
   }
 
-  // Build the recurrence schedule once — parsing a recurrence rule into an
-  // RSchedule is the dominant cost for sub-monthly schedules over a
-  // multi-year window when done per-occurrence (see task-6-brief.md for the
-  // measured numbers). Pull the whole padded range in a single pass instead
-  // of repeatedly probing one occurrence at a time.
-  const schedule = value.schedule;
+  return getScheduleOccurrencesBetween(value.schedule, startDay, endDay);
+}
 
-  const queryStart = d.startOfDay(
-    monthUtils.parseDate(monthUtils.addDays(startDay, -WEEKEND_SHIFT_PAD_DAYS)),
-  );
-  const queryEnd = d.startOfDay(
-    monthUtils.parseDate(monthUtils.addDays(endDay, WEEKEND_SHIFT_PAD_DAYS)),
-  );
-
-  const rawDates = schedule
-    .occurrences({ start: queryStart, end: queryEnd })
+// Pulls the whole range from one schedule in a single pass: parsing a
+// recurrence into an RSchedule is the dominant cost for sub-monthly schedules
+// over a multi-year window when done per occurrence.
+export function getScheduleOccurrencesBetween(
+  schedule,
+  startDay: string,
+  endDay: string,
+): string[] {
+  // Occurrences are timestamped at noon, so ending the query at midnight
+  // excludes the end day itself.
+  const dates: string[] = schedule
+    .occurrences({
+      start: getFirstDayLandingFrom(startDay, schedule.data),
+      end: getFirstDayLandingFrom(endDay, schedule.data),
+    })
     .toArray()
-    .map(occurrence => formatOccurrenceDay(occurrence.date));
-
-  if (!schedule.data.skipWeekend) {
-    return rawDates.filter(dt => dt >= startDay && dt < endDay);
-  }
-
-  const dates: string[] = [];
-  for (const rawDate of rawDates) {
-    const adjustedDate = formatOccurrenceDay(
-      getDateWithSkippedWeekend(
-        monthUtils.parseDate(rawDate),
-        schedule.data.weekendSolve,
+    .map(occurrence =>
+      formatOccurrenceDay(
+        getDateWithSkippedDays(occurrence.date, schedule.data),
       ),
     );
-    if (adjustedDate >= startDay && adjustedDate < endDay) {
-      dates.push(adjustedDate);
-    }
-  }
-  return dates;
+  // Several occurrences moved to the same day produce just one transaction.
+  return [...new Set(dates)];
 }
 
 export type ScheduleStatusType = ReturnType<typeof getStatus>;

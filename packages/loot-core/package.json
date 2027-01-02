@@ -204,6 +204,7 @@
     "buffer": "^6.0.3",
     "cross-env": "^10.1.0",
     "crypto-browserify": "^3.12.1",
+    "date-holidays": "^4.0.1",
     "fake-indexeddb": "^6.2.5",
     "fast-check": "^4.10.2",
     "jest-diff": "^30.5.2",

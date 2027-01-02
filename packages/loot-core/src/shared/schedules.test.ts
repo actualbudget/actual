@@ -10,6 +10,7 @@ import type {
 import * as monthUtils from './months';
 import {
   computeSchedulePreviewTransactions,
+  getDateWithSkippedDays,
   getHasTransactionsQuery,
   getNextDate,
   getNextDateAfter,
@@ -729,6 +730,61 @@ describe('schedules', () => {
       expect(getNextDateAfter(dateCond, '2020-12-05')).toBe('2020-12-12');
       expect(getNextDateAfter(dateCond, '2020-12-12')).toBeNull();
     });
+  });
+
+  describe('bank holidays', () => {
+    // December 24 through 26 are holidays in Texas, and the 27th is Sunday.
+    it.each([
+      ['US', 'after', true, '2026-12-24'],
+      ['US-TX', 'after', true, '2026-12-28'],
+      ['US-TX', 'before', true, '2026-12-23'],
+      ['US-TX', 'after', false, '2026-12-27'],
+    ] as const)(
+      'moves the 24th in %s (%s, skipWeekend=%s)',
+      (region, weekendSolveMode, skipWeekend, expected) => {
+        const value = {
+          start: '2026-12-24',
+          frequency: 'monthly',
+          skipWeekend,
+          weekendSolveMode,
+          holidayRegions: [region],
+        } satisfies RecurConfig;
+        expect(
+          getNextDate({ op: 'isapprox', value }, new Date(2026, 11, 20)),
+        ).toBe(expected);
+      },
+    );
+
+    // Russia closes for up to ten days in January
+    it.each(['before', 'after'] as const)(
+      'finds every date moved %s a long run of holidays',
+      weekendSolveMode => {
+        const config = {
+          start: '2026-12-01',
+          frequency: 'daily',
+          skipWeekend: true,
+          weekendSolveMode,
+          holidayRegions: ['RU', 'US-TX'],
+        } satisfies RecurConfig;
+        const dateCond = { op: 'isapprox', value: config };
+        const allDates = Array.from({ length: 90 }, (_, i) =>
+          monthUtils.dayFromDate(
+            getDateWithSkippedDays(new Date(2026, 11, 1 + i), config),
+          ),
+        );
+
+        for (let i = 0; i < 40; i++) {
+          const start = monthUtils.addDays('2026-12-15', i);
+          const end = monthUtils.addDays(start, 3);
+          expect(getOccurrencesBetween(dateCond, start, end)).toEqual([
+            ...new Set(allDates.filter(date => date >= start && date < end)),
+          ]);
+          expect(getNextDateAfter(dateCond, start)).toBe(
+            allDates.find(date => date > start),
+          );
+        }
+      },
+    );
   });
 
   describe('monthly day-of-month clamping', () => {

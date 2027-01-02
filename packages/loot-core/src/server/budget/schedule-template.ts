@@ -10,7 +10,6 @@ import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import {
   extractScheduleConds,
-  getDateWithSkippedWeekend,
   getNextDate,
   getOccurrencesBetween,
 } from '#shared/schedules';
@@ -118,9 +117,10 @@ export async function createScheduleList(
 
     scheduleAmount = Math.round(scheduleAmount);
 
+    const firstDay = monthUtils.firstDayOfMonth(current_month);
     const next_date_string = getNextDate(
       dateConditions,
-      monthUtils._parse(current_month),
+      monthUtils._parse(firstDay),
     );
 
     // Schedule templates call rule.execActions() on the rule attached to each
@@ -198,51 +198,14 @@ export async function createScheduleList(
       isPastDue,
     });
     if (!completed && isRepeating && !isPastDue) {
-      let monthlyTarget = 0;
-      const nextMonth = monthUtils.addMonths(
-        current_month,
-        t[t.length - 1].num_months + 1,
-      );
-      let nextBaseDate = getNextDate(
-        dateConditions,
-        monthUtils._parse(current_month),
-        true,
-      );
-      let nextDate = dateConditions.value.skipWeekend
-        ? monthUtils.dayFromDate(
-            getDateWithSkippedWeekend(
-              monthUtils._parse(nextBaseDate),
-              dateConditions.value.weekendSolveMode,
-            ),
-          )
-        : nextBaseDate;
-      while (nextDate < nextMonth) {
-        monthlyTarget += -target;
-        const currentDate = nextBaseDate;
-        const oneDayLater = monthUtils.addDays(nextBaseDate, 1);
-        nextBaseDate = getNextDate(
+      const nextMonth = monthUtils.addMonths(current_month, num_months + 1);
+      t[t.length - 1].target =
+        target *
+        getOccurrencesBetween(
           dateConditions,
-          monthUtils._parse(oneDayLater),
-          true,
-        );
-        nextDate = dateConditions.value.skipWeekend
-          ? monthUtils.dayFromDate(
-              getDateWithSkippedWeekend(
-                monthUtils._parse(nextBaseDate),
-                dateConditions.value.weekendSolveMode,
-              ),
-            )
-          : nextBaseDate;
-        const diffDays = monthUtils.differenceInCalendarDays(
-          nextBaseDate,
-          currentDate,
-        );
-        if (!diffDays) {
-          // This can happen if the schedule has an end condition.
-          break;
-        }
-      }
-      t[t.length - 1].target = -monthlyTarget;
+          firstDay,
+          monthUtils.firstDayOfMonth(nextMonth),
+        ).length;
     }
   }
   return { t };

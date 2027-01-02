@@ -408,9 +408,21 @@ export const objects = {
       type: `'before' | 'after'`,
       description: (
         <span>
-          If a calculated date falls on a weekend and <code>skipWeekend</code>{' '}
-          is true, this controls whether the date moves to the{' '}
-          <code>before</code> or <code>after</code> weekday.
+          Whether a date moves to the closest day that is not skipped,{' '}
+          <code>before</code> or <code>after</code> it, when{' '}
+          <code>skipWeekend</code> is true or <code>holidayRegions</code> is
+          set. Defaults to <code>'before'</code>.
+        </span>
+      ),
+    },
+    {
+      name: 'holidayRegions',
+      type: 'string[]',
+      description: (
+        <span>
+          Moves dates off the bank holidays of these countries, states or
+          regions, for example <code>['AT-9', 'US-TX']</code>. Set{' '}
+          <code>skipWeekend</code> too if dates must not land on a weekend.
         </span>
       ),
     },

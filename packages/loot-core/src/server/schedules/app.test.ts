@@ -48,6 +48,65 @@ beforeEach(async () => {
 });
 
 describe('schedule app', () => {
+  it.each([
+    ['2026-12-28', 'monthly', 'after', ['2026-12-28']],
+    ['2026-12-24', 'daily', 'after', ['2026-12-28', '2026-12-29']],
+    ['2026-12-24', 'monthly', 'before', ['2027-01-25']],
+  ] as const)(
+    'on %s, previews and saves %s payments moved %s holidays',
+    async (today, frequency, weekendSolveMode, expected) => {
+      vi.mocked(monthUtils.currentDay).mockReturnValue(today);
+      const config = {
+        start: '2026-12-25',
+        frequency,
+        skipWeekend: true,
+        weekendSolveMode,
+        holidayRegions: ['US-TX'],
+      } satisfies RecurConfig;
+      const preview = schedulesApp.handlers['schedule/get-upcoming-dates'];
+      const dates = await preview({ config, count: expected.length });
+      expect(dates).toEqual(expected);
+
+      const id = await createSchedule({
+        conditions: [{ op: 'is', field: 'date', value: config }],
+      });
+      const { data } = await aqlQuery(
+        q('schedules').filter({ id }).calculate('next_date'),
+      );
+      expect(data).toBe(dates[0]);
+    },
+  );
+
+  it.each(['2027-01-09', '2027-01-10'])(
+    'saves the next payment on %s, not the one moved to the Friday before',
+    async today => {
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2027-01-02');
+      const value = {
+        start: '2027-01-09',
+        frequency: 'monthly',
+        skipWeekend: true,
+        weekendSolveMode: 'before',
+      } satisfies RecurConfig;
+      const create = () =>
+        createSchedule({ conditions: [{ op: 'is', field: 'date', value }] });
+      const nextDate = async (id: string) =>
+        (await aqlQuery(q('schedules').filter({ id }).calculate('next_date')))
+          .data;
+      const id = await create();
+      expect(await nextDate(id)).toBe('2027-01-08');
+
+      vi.mocked(monthUtils.currentDay).mockReturnValue(today);
+      MockDate.set(monthUtils.parseDate(today));
+      try {
+        await updateSchedule({ schedule: { id }, resetNextDate: true });
+        expect(await nextDate(id)).toBe('2027-02-09');
+        expect(await nextDate(await create())).toBe('2027-02-09');
+      } finally {
+        MockDate.reset();
+      }
+    },
+  );
+
   describe('utility', () => {
     it('conditions are updated when they exist', () => {
       const conds = [
