@@ -26,6 +26,64 @@ test.describe('Mobile Transactions', () => {
     await page?.close();
   });
 
+  async function startInstallmentPurchase() {
+    const accountsPage = await navigation.goToAccountsPage();
+    const accountPage = await accountsPage.openNthAccount(1);
+    await expect(accountPage.heading).toHaveText('Ally Savings');
+    await expect(accountPage.balance).toHaveText('7,653.00');
+
+    const entry = await accountPage.clickCreateTransaction();
+    await entry.fillAmount('24.68');
+    await entry.header.click();
+    await entry.fillField(page.getByTestId('payee-field'), 'Kroger');
+    await entry.fillField(page.getByTestId('category-field'), 'Clothing');
+    await page.getByTestId('installments-button').click();
+    return { accountPage, entry };
+  }
+
+  test('posts only the installment due today and schedules the rest', async () => {
+    const { accountPage } = await startInstallmentPurchase();
+    // The Playwright clock is pinned to January 1, 2017.
+    await page.getByLabel('Number of installments').fill('2');
+    await page.getByText('This month', { exact: true }).click();
+    await page.getByLabel('Day of month').fill('1');
+    await page.getByRole('heading', { name: 'Pay in installments' }).click();
+    await expect(page.getByRole('dialog')).toMatchThemeScreenshots();
+    await page.getByRole('button', { name: 'Create installments' }).click();
+
+    await expect(accountPage.balance).toHaveText('7,640.66');
+    const charge = accountPage.transactions.filter({ hasText: '-12.34' });
+    await expect(charge).toContainText('Kroger');
+    await expect(charge).toContainText('Clothing');
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    const schedules = await navigation.goToSchedulesPage();
+    await schedules.searchFor('Kroger');
+    const next = schedules.getAllSchedules().filter({ hasText: '02/01/2017' });
+    await expect(next).toContainText('Ally Savings');
+    await expect(next).toContainText('12.34');
+  });
+
+  test('keeps the draft on cancel and can start installments next month', async () => {
+    const { accountPage, entry } = await startInstallmentPurchase();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(entry.amountField).toHaveValue('24.68');
+    await expect(page.getByTestId('category-field')).toContainText('Clothing');
+
+    await page.getByTestId('installments-button').click();
+    await page.getByLabel('Number of installments').fill('2');
+    await page.getByText('Next month', { exact: true }).click();
+    await page.getByLabel('Day of month').fill('15');
+    await page.getByRole('button', { name: 'Create installments' }).click();
+
+    await expect(accountPage.balance).toHaveText('7,653.00');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    const schedules = await navigation.goToSchedulesPage();
+    await schedules.searchFor('Kroger');
+    const next = schedules.getAllSchedules().filter({ hasText: '02/15/2017' });
+    await expect(next).toContainText('12.34');
+  });
+
   test('creates a transaction via footer button', async () => {
     const transactionEntryPage = await navigation.goToTransactionEntryPage();
     await expect(page).toMatchThemeScreenshots();

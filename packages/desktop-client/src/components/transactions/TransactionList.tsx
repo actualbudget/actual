@@ -527,6 +527,7 @@ export function TransactionList({
     <ErrorBoundary FallbackComponent={FeatureErrorFallback}>
       <TransactionTable
         ref={tableRef}
+        onRefetch={onRefetch}
         transactions={allTransactions}
         focusedTransactionId={focusedTransactionId}
         onFocusedTransactionShown={onFocusedTransactionShown}

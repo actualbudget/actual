@@ -18,6 +18,7 @@ import {
   SvgAdd,
   SvgCalendar,
   SvgCheveronDown,
+  SvgCreditCard,
   SvgLocation,
   SvgPiggyBank,
   SvgTag,
@@ -111,6 +112,7 @@ import { locationService } from '#payees/location';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch, useSelector } from '#redux';
 import { setLastTransaction } from '#transactions/transactionsSlice';
+import { canPayInInstallments } from '#util/installments';
 import { getStatusLabel } from '#util/schedule';
 import {
   calculateFutureTransactionInfo,
@@ -240,6 +242,8 @@ type FooterProps = {
   onAdd: () => void;
   onSave: () => void;
   onSchedule?: () => void;
+  onInstallments?: () => void;
+  isApplyingRules: boolean;
   onSplit: (id: TransactionEntity['id']) => void;
   onAddSplit: (id: TransactionEntity['id']) => void;
   onEmptySplitFound: (id: TransactionEntity['id']) => void;
@@ -256,6 +260,8 @@ function Footer({
   onAdd,
   onSave,
   onSchedule,
+  onInstallments,
+  isApplyingRules,
   onSplit,
   onAddSplit,
   onEmptySplitFound,
@@ -290,23 +296,44 @@ function Footer({
         gap: 8,
       }}
     >
-      {onSchedule && (
-        <Button
-          variant="normal"
-          style={{ height: styles.mobileMinHeight }}
-          isDisabled={!!editingField}
-          onPress={onSchedule}
-        >
-          <SvgCalendar width={17} height={17} />
-          <Text
-            style={{
-              ...styles.text,
-              marginLeft: 6,
-            }}
-          >
-            <Trans>Schedule</Trans>
-          </Text>
-        </Button>
+      {(onSchedule || onInstallments) && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {onSchedule && (
+            <Button
+              variant="normal"
+              style={{
+                flex: '1 1 auto',
+                minHeight: styles.mobileMinHeight,
+                gap: 6,
+              }}
+              isDisabled={!!editingField}
+              onPress={onSchedule}
+            >
+              <SvgCalendar width={17} height={17} />
+              <Text style={styles.text}>
+                <Trans>Schedule</Trans>
+              </Text>
+            </Button>
+          )}
+          {onInstallments && (
+            <Button
+              data-testid="installments-button"
+              variant="normal"
+              style={{
+                flex: '1 1 auto',
+                minHeight: styles.mobileMinHeight,
+                gap: 6,
+              }}
+              isDisabled={!!editingField || isApplyingRules}
+              onPress={onInstallments}
+            >
+              <SvgCreditCard width={17} height={17} />
+              <Text style={styles.text}>
+                <Trans>Installments</Trans>
+              </Text>
+            </Button>
+          )}
+        </View>
       )}
       {transaction.error?.type === 'SplitTransactionError' ? (
         <Button
@@ -613,6 +640,10 @@ ChildTransactionEdit.displayName = 'ChildTransactionEdit';
 
 type TransactionEditInnerProps = {
   isAdding: boolean;
+  isApplyingRules: boolean;
+  amountInputKey: number;
+  onAmountFocusChange: (focused: boolean) => void;
+  onReapplyAmount: () => void;
   accounts: AccountEntity[];
   categories: CategoryEntity[];
   payees: PayeeEntity[];
@@ -637,6 +668,10 @@ type TransactionEditInnerProps = {
 const TransactionEditInner = memo<TransactionEditInnerProps>(
   function TransactionEditInner({
     isAdding,
+    isApplyingRules,
+    amountInputKey,
+    onAmountFocusChange,
+    onReapplyAmount,
     accounts,
     categories,
     payees,
@@ -1206,6 +1241,26 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
 
     const remaining = transaction.error?.difference ?? 0;
 
+    const [purchase] = unserializedTransactions;
+    const showInstallments =
+      isAdding &&
+      unserializedTransactions.length === 1 &&
+      canPayInInstallments(purchase, accounts, payees);
+
+    function onInstallments() {
+      dispatch(
+        pushModal({
+          modal: {
+            name: 'installments',
+            options: {
+              transaction: purchase,
+              onSuccess: () => void navigate(-1),
+            },
+          },
+        }),
+      );
+    }
+
     return (
       <Page
         header={
@@ -1227,6 +1282,8 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
             onAdd={onSaveInner}
             onSave={onSaveInner}
             onSchedule={canSchedule ? onSchedule : undefined}
+            onInstallments={showInstallments ? onInstallments : undefined}
+            isApplyingRules={isApplyingRules}
             onSplit={onSplit}
             onAddSplit={onAddSplit}
             onEmptySplitFound={onEmptySplitFound}
@@ -1247,19 +1304,32 @@ const TransactionEditInner = memo<TransactionEditInnerProps>(
           >
             <FieldLabel title={t('Amount')} flush style={{ marginBottom: 0 }} />
             <CalculatorAmountInput
+              key={amountInputKey}
+              preserveExpressionOnFocus
               value={transaction.amount}
               negate
               disabled={
                 !!editingField &&
                 editingField !== getFieldName(transaction.id, 'amount')
               }
-              autoFocus={isAdding}
+              autoFocus={isAdding && amountInputKey === 0}
               autoFocusIndirect
               onFocus={() => {
+                onAmountFocusChange(true);
                 onRequestActiveEdit(getFieldName(transaction.id, 'amount'));
               }}
-              onBlur={() => onClearActiveEdit()}
+              onBlur={() => {
+                onAmountFocusChange(false);
+                onClearActiveEdit();
+              }}
               onChange={onTotalAmountUpdate}
+              onEnter={amount => {
+                // Applying the stored amount skips onChange, but still
+                // supersedes any earlier submission waiting for rules.
+                if (amount === transaction.amount) {
+                  onReapplyAmount();
+                }
+              }}
               variant="large"
             />
           </View>
@@ -1615,6 +1685,10 @@ function TransactionEditUnconnected({
   const updatePayeeLocationMutation = useSavePayeeLocationMutation();
   const navigate = useNavigate();
   const [transactions, setTransactions] = useState<TransactionEntity[]>([]);
+  const [pendingRules, setPendingRules] = useState(0);
+  const [amountInputKey, setAmountInputKey] = useState(0);
+  const amountEditVersion = useRef(0);
+  const amountFocused = useRef(false);
   const [fetchedTransactions, setFetchedTransactions] = useState<
     TransactionEntity[]
   >([]);
@@ -1767,9 +1841,44 @@ function TransactionEditUnconnected({
           newTransaction,
         );
 
-        const afterRules = await send('rules-run', {
-          transaction: transactionForRules,
-        });
+        // The installment preview takes a snapshot of the draft. Wait for
+        // overlapping field edits to settle before allowing it to open.
+        setPendingRules(pending => pending + 1);
+        const isTotalAmount =
+          updatedField === 'amount' && !newTransaction.is_child;
+        const version = isTotalAmount ? ++amountEditVersion.current : null;
+        let afterRules;
+        try {
+          afterRules = await send('rules-run', {
+            transaction: transactionForRules,
+          });
+          if (isTotalAmount && version !== amountEditVersion.current) {
+            return;
+          }
+        } catch {
+          if (
+            isTotalAmount &&
+            (version !== amountEditVersion.current || amountFocused.current)
+          ) {
+            return;
+          }
+          // The calculator keeps its own expression. Restore the saved amount
+          // before enabling Installments if this edit never reached the draft.
+          if (isTotalAmount) {
+            setAmountInputKey(key => key + 1);
+          }
+          dispatch(
+            addNotification({
+              notification: {
+                type: 'error',
+                message: t('Failed to apply rules to the transaction.'),
+              },
+            }),
+          );
+          return;
+        } finally {
+          setPendingRules(pending => pending - 1);
+        }
         const diff = getChangedValues(transactionForRules, afterRules);
 
         if (diff) {
@@ -1897,7 +2006,7 @@ function TransactionEditUnconnected({
         }
       }
     },
-    [dateFormat, isLocationGranted],
+    [dateFormat, dispatch, isLocationGranted, t],
   );
 
   const onSave = useCallback(
@@ -2121,6 +2230,14 @@ function TransactionEditUnconnected({
       <TransactionEditInner
         transactions={transactions}
         isAdding={isAdding.current}
+        isApplyingRules={pendingRules > 0}
+        amountInputKey={amountInputKey}
+        onAmountFocusChange={focused => {
+          amountFocused.current = focused;
+        }}
+        onReapplyAmount={() => {
+          amountEditVersion.current++;
+        }}
         categories={categories}
         accounts={accounts}
         payees={payees}

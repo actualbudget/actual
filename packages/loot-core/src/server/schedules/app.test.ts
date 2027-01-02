@@ -1,12 +1,14 @@
 // @ts-strict-ignore
 import MockDate from 'mockdate';
 
+import { reconcileTransactions } from '#server/accounts/sync';
 import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
 import { app as mainApp } from '#server/main-app';
-import { runMutator } from '#server/mutators';
+import { runHandler, runMutator } from '#server/mutators';
 import * as prefs from '#server/prefs';
+import { batchUpdateTransactions } from '#server/transactions';
 import {
   loadRules,
   runRules,
@@ -15,6 +17,7 @@ import {
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
 import { getNextDate } from '#shared/schedules';
+import { makeChild, splitTransaction } from '#shared/transactions';
 import type { RecurConfig } from '#types/models';
 import type { ServerEvents } from '#types/server-events';
 
@@ -1759,6 +1762,105 @@ describe('schedule app', () => {
       // Also drain a retry incorrectly enqueued by this run's own error.
       await runMutator(() => Promise.resolve());
     }
+
+    async function importPaymentWithOverlappingPlans(
+      amount: number,
+      planPayee: string | null = null,
+      paymentPayee = planPayee,
+    ) {
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2016-12-01');
+      for (const id of new Set([planPayee, paymentPayee])) {
+        if (id) {
+          await db.insertPayee({ id, name: id });
+        }
+      }
+      for (const id of ['first', 'second']) {
+        await runHandler(
+          schedulesApp.handlers['schedule/create-installments'],
+          {
+            transaction: {
+              id,
+              account: accountId,
+              date: '2016-12-01',
+              amount: -10000,
+              payee: planPayee,
+            },
+            options: { firstMonth: 'next', count: 2, day: 1 },
+          },
+        );
+      }
+      vi.mocked(monthUtils.currentDay).mockReturnValue('2017-01-01');
+      await reconcileTransactions(accountId, [
+        {
+          date: '2017-01-01',
+          amount,
+          payee: paymentPayee,
+          imported_id: 'bank',
+        },
+      ]);
+      const [payment] = await db.getTransactions(accountId);
+      expect(payment.schedule).toBeFalsy();
+      return payment;
+    }
+
+    it.each([
+      { planPayee: null, paymentPayee: null, amount: -5000, posted: [] },
+      { planPayee: 'store', paymentPayee: 'store', amount: -5000, posted: [] },
+      {
+        planPayee: null,
+        paymentPayee: null,
+        amount: -8000,
+        posted: ['2017-01-01'],
+      },
+      {
+        planPayee: 'store',
+        paymentPayee: 'other',
+        amount: -5000,
+        posted: ['2017-01-01'],
+      },
+      {
+        planPayee: null,
+        paymentPayee: 'other',
+        amount: -5000,
+        posted: ['2017-01-01'],
+      },
+    ])(
+      'checks split totals ($amount) and payees ($paymentPayee) against $planPayee plans',
+      async ({ planPayee, paymentPayee, amount, posted }) => {
+        const payment = await importPaymentWithOverlappingPlans(
+          amount,
+          planPayee,
+          paymentPayee,
+        );
+        const { diff } = splitTransaction([payment], payment.id, parent => [
+          makeChild(parent, { amount: amount + 3000 }),
+          makeChild(parent, { amount: -3000 }),
+        ]);
+        await batchUpdateTransactions(diff);
+
+        await advanceSchedulesService(true);
+        expect(await postedDates('first')).toEqual(posted);
+        expect(await postedDates('second')).toEqual(posted);
+      },
+    );
+
+    it('resumes on the same day after an ambiguous payment is linked', async () => {
+      const payment = await importPaymentWithOverlappingPlans(-5000);
+      const healthy = await createRecurringSchedule({ nextDate: 20161225 });
+
+      await syncSuccessfully();
+      expect(await postedDates('first')).toEqual([]);
+      expect(await postedDates('second')).toEqual([]);
+      expect(await postedDates(healthy)).toEqual(healthyDates);
+      expect(prefs.getPrefs().lastScheduleRun).not.toBe('2017-01-01');
+
+      await db.updateTransaction({ id: payment.id, schedule: 'first' });
+      await syncSuccessfully();
+      expect(await postedDates('first')).toEqual(['2017-01-01']);
+      expect(await postedDates('second')).toEqual(['2017-01-01']);
+      expect(await postedDates(healthy)).toEqual(healthyDates);
+      expect(prefs.getPrefs().lastScheduleRun).toBe('2017-01-01');
+    });
 
     it.each([
       { postsTransaction: true, ruleState: 'missing' },

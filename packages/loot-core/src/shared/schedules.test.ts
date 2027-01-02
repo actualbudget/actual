@@ -293,12 +293,24 @@ describe('schedules', () => {
       expect(filters[0]).not.toHaveProperty('$or');
     });
 
-    it('filters by schedule and date when schedules are given', () => {
+    it('bounds auto-post payments by the next occurrence, including short months', () => {
       const filters = getHasTransactionsQuery([
         {
           id: 'schedule-1',
           next_date: '2024-03-10',
           _conditions: [{ op: 'is', field: 'date', value: '2024-03-10' }],
+        },
+        {
+          id: 'monthly',
+          posts_transaction: true,
+          next_date: '2024-01-31',
+          _conditions: [
+            {
+              op: 'is',
+              field: 'date',
+              value: { start: '2024-01-31', frequency: 'monthly' },
+            },
+          ],
         },
       ]).serialize().filterExpressions;
 
@@ -306,6 +318,12 @@ describe('schedules', () => {
         {
           $or: [
             { $and: { schedule: 'schedule-1', date: { $gte: '2024-03-10' } } },
+            {
+              $and: {
+                schedule: 'monthly',
+                date: [{ $gte: '2024-01-31' }, { $lt: '2024-02-29' }],
+              },
+            },
           ],
         },
       ]);

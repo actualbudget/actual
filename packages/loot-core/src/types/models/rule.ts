@@ -37,6 +37,7 @@ export type FieldValueTypes = {
 type BaseConditionEntity<
   Field extends keyof FieldValueTypes,
   Op extends RuleConditionOp,
+  Value = FieldValueTypes[Field],
 > = {
   field: Field;
   op: Op;
@@ -46,7 +47,7 @@ type BaseConditionEntity<
       ? Field extends 'date'
         ? { num1: string; num2: string }
         : { num1: number; num2: number }
-      : FieldValueTypes[Field];
+      : Value;
   options?: {
     inflow?: boolean;
     outflow?: boolean;
@@ -121,15 +122,10 @@ export type RuleConditionEntity =
       | 'hasAnyTag'
       | 'hasNoneOfTags'
     >
+  | BaseConditionEntity<'payee', 'is', string | null>
   | BaseConditionEntity<
       'payee',
-      | 'is'
-      | 'isNot'
-      | 'oneOf'
-      | 'notOneOf'
-      | 'contains'
-      | 'doesNotContain'
-      | 'matches'
+      'isNot' | 'oneOf' | 'notOneOf' | 'contains' | 'doesNotContain' | 'matches'
     >
   | BaseConditionEntity<
       'imported_payee',

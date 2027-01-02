@@ -755,9 +755,19 @@ export async function reconcileTransactions(
         date: db.fromDateRepr(match.date),
       };
 
-      // Update the transaction
+      // The same bank item can gain a unique schedule on reimport. Preserve
+      // manual links and edits to the fields used to match the payment.
+      const linkSchedule =
+        trans.schedule &&
+        !existing.schedule &&
+        trans.imported_id &&
+        existing.imported_id === trans.imported_id &&
+        existing.amount === trans.amount &&
+        existing.date === trans.date &&
+        existing.payee === (trans.payee ?? null);
       const updates = {
         imported_id: trans.imported_id || existing.imported_id || null,
+        ...(linkSchedule ? { schedule: trans.schedule } : {}),
         payee: existing.payee || trans.payee || null,
         category: existing.category || trans.category || null,
         imported_payee: trans.imported_payee || null,
@@ -910,6 +920,22 @@ export function compareFuzzyMatchCandidates(
   return aDistance - bDistance || aHasImportedId - bHasImportedId;
 }
 
+type FuzzyMatch = Pick<
+  db.DbViewTransaction,
+  | 'id'
+  | 'is_parent'
+  | 'parent_id'
+  | 'date'
+  | 'imported_id'
+  | 'payee'
+  | 'imported_payee'
+  | 'category'
+  | 'notes'
+  | 'reconciled'
+  | 'cleared'
+  | 'amount'
+>;
+
 export async function matchTransactions(
   acctId,
   transactions,
@@ -951,38 +977,19 @@ export async function matchTransactions(
     trans: originalTrans,
     subtransactions,
   } of normalized) {
-    // Run the rules
-    const trans = await runRules(originalTrans, accountsMap, { isPreview });
-
     let match: db.DbViewTransaction | null = null;
-    let fuzzyDataset:
-      | Pick<
-          db.DbViewTransaction,
-          | 'id'
-          | 'is_parent'
-          | 'parent_id'
-          | 'date'
-          | 'imported_id'
-          | 'payee'
-          | 'imported_payee'
-          | 'category'
-          | 'notes'
-          | 'reconciled'
-          | 'cleared'
-          | 'amount'
-        >[]
-      | null = null;
+    let fuzzyDataset: FuzzyMatch[] | null = null;
 
     // First, match with an existing transaction's imported_id. This
     // is the highest fidelity match and should always be attempted
     // first.
-    if (trans.imported_id) {
+    if (originalTrans.imported_id) {
       const table = reimportDeleted
         ? 'v_transactions'
         : 'v_transactions_internal';
       match = await db.first<db.DbViewTransaction>(
         `SELECT * FROM ${table} WHERE imported_id = ? AND account = ?`,
-        [trans.imported_id, acctId],
+        [originalTrans.imported_id, acctId],
       );
 
       if (match) {
@@ -994,6 +1001,22 @@ export async function matchTransactions(
       }
     }
 
+    // Respect a manual link before applying rules, so a competing schedule
+    // cannot supply its notes or category on reimport.
+    let ambiguousSchedule = false;
+    const trans = await runRules(
+      match?.schedule
+        ? { ...originalTrans, schedule: match.schedule }
+        : originalTrans,
+      accountsMap,
+      {
+        isPreview,
+        onAmbiguousScheduleMatch: () => {
+          ambiguousSchedule = true;
+        },
+      },
+    );
+
     // If it didn't match, query data needed for fuzzy matching
     if (!match) {
       // Fuzzy matching looks 7 days ahead and 7 days back. This
@@ -1002,65 +1025,28 @@ export async function matchTransactions(
       // fields.
       const sevenDaysBefore = db.toDateRepr(monthUtils.subDays(trans.date, 7));
       const sevenDaysAfter = db.toDateRepr(monthUtils.addDays(trans.date, 7));
-      // strictIdChecking has the added behaviour of only matching on transactions with no import ID
-      // if the transaction being imported has an import ID.
-      if (strictIdChecking) {
-        fuzzyDataset = await db.all<
-          Pick<
-            db.DbViewTransaction,
-            | 'id'
-            | 'is_parent'
-            | 'parent_id'
-            | 'date'
-            | 'imported_id'
-            | 'payee'
-            | 'imported_payee'
-            | 'category'
-            | 'notes'
-            | 'reconciled'
-            | 'cleared'
-            | 'amount'
-          >
-        >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
-          FROM v_transactions
-          WHERE
-            -- If both ids are set, and we didn't match earlier then skip dedup
-            (imported_id IS NULL OR ? IS NULL)
-            AND date >= ? AND date <= ? AND amount = ?
-            AND account = ?`,
-          [
-            trans.imported_id || null,
-            sevenDaysBefore,
-            sevenDaysAfter,
-            trans.amount || 0,
-            acctId,
-          ],
-        );
-      } else {
-        fuzzyDataset = await db.all<
-          Pick<
-            db.DbViewTransaction,
-            | 'id'
-            | 'is_parent'
-            | 'parent_id'
-            | 'date'
-            | 'imported_id'
-            | 'payee'
-            | 'imported_payee'
-            | 'category'
-            | 'notes'
-            | 'reconciled'
-            | 'cleared'
-            | 'amount'
-          >
-        >(
-          `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
-          FROM v_transactions
-          WHERE date >= ? AND date <= ? AND amount = ? AND account = ?`,
-          [sevenDaysBefore, sevenDaysAfter, trans.amount || 0, acctId],
-        );
-      }
+      // An ambiguous import must not inherit a purchase from an existing
+      // transaction. A unique match may only merge with the same schedule
+      // or an unlinked transaction.
+      fuzzyDataset = await db.all<FuzzyMatch>(
+        `SELECT id, is_parent, parent_id, date, imported_id, payee, imported_payee, category, notes, reconciled, cleared, amount
+        FROM v_transactions
+        WHERE
+          -- Under strict ID checking, two different import IDs cannot match.
+          (imported_id IS NULL OR ? IS NULL)
+          AND date >= ? AND date <= ? AND amount = ?
+          AND account = ?
+          AND (? OR schedule IS NULL OR schedule = ?)`,
+        [
+          strictIdChecking ? trans.imported_id || null : null,
+          sevenDaysBefore,
+          sevenDaysAfter,
+          trans.amount || 0,
+          acctId,
+          !ambiguousSchedule && !trans.schedule ? 1 : 0,
+          ambiguousSchedule ? null : (trans.schedule ?? null),
+        ],
+      );
 
       // Sort the matched transactions according to the distance from the original
       // transactions date. i.e. if the original transaction is in 21-02-2024 and

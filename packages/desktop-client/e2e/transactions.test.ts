@@ -283,6 +283,31 @@ test.describe('Transactions', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
+  test('previews uneven installments and posts only the first payment', async () => {
+    await accountPage.enterSingleTransaction({
+      payee: 'Home Depot',
+      category: 'Food',
+      debit: '100.00',
+    });
+    await page
+      .getByRole('button', { name: 'Installments', exact: true })
+      .click();
+    const dialog = page.getByRole('dialog');
+    const create = dialog.getByRole('button', { name: 'Create installments' });
+    const count = dialog.getByLabel('Number of installments');
+    await count.fill('1');
+    await expect(create).toBeDisabled();
+    await count.fill('3');
+    await expect(dialog.getByText('33.34', { exact: true })).toHaveCount(1);
+    await expect(dialog.getByText('33.33', { exact: true })).toHaveCount(2);
+    await create.click();
+
+    const posted = accountPage.getNthTransaction(0);
+    await expect(posted.debit).toHaveText('33.34');
+    await expect(posted.payee).toHaveText('Home Depot');
+    await expect(posted.category).toHaveText('Food');
+  });
+
   test('tabs from a date picked with the mouse to the payee', async () => {
     await accountPage.addNewTransactionButton.click();
 

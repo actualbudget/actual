@@ -16,8 +16,11 @@ import * as prefs from '#server/prefs';
 import { Rule } from '#server/rules';
 import { addSyncListener, batchMessages } from '#server/sync';
 import {
+  getExactScheduleMatches,
+  getExactScheduleRules,
   getRules,
   insertRule,
+  matchesPaymentPayee,
   ruleModel,
   updateRule,
 } from '#server/transactions/transaction-rules';
@@ -43,6 +46,8 @@ import type {
 } from '#types/models';
 
 import { findSchedules } from './find-schedules';
+import { insertSchedule } from './insert-schedule';
+import { createInstallments } from './installments';
 
 // Utilities
 
@@ -358,7 +363,6 @@ export async function createSchedule({
   }
 
   const nextDate = getNextDateFrom(dateCond, parseDate(currentDay()));
-  const nextDateRepr = nextDate ? toDateRepr(nextDate) : null;
   const scheduleFields = schedule && {
     ...schedule,
     name: normalizeScheduleName(schedule.name),
@@ -371,27 +375,10 @@ export async function createSchedule({
     }
   }
 
-  // Create the rule here based on the info
-  const ruleId = await insertRule({
-    stage: null,
-    conditionsOp: 'and',
+  await insertSchedule({
+    schedule: { ...scheduleFields, id: scheduleId },
     conditions,
-    actions: [{ op: 'link-schedule', value: scheduleId }],
-  });
-
-  const now = Date.now();
-  await db.insertWithUUID('schedules_next_date', {
-    schedule_id: scheduleId,
-    local_next_date: nextDateRepr,
-    local_next_date_ts: now,
-    base_next_date: nextDateRepr,
-    base_next_date_ts: now,
-  });
-
-  await db.insertWithSchema('schedules', {
-    ...scheduleFields,
-    id: scheduleId,
-    rule: ruleId,
+    nextDate,
   });
 
   await allowAutoPostingToRunAgainToday(scheduleFields?.posts_transaction);
@@ -682,9 +669,40 @@ async function advanceRecurringScheduleFromNextDate(
   return updatedSchedule;
 }
 
+// When an import could belong to multiple schedules the rule engine leaves
+// it unlinked. Keep those payments due until the user chooses a schedule.
+async function hasAmbiguousPayment(schedule: ScheduleEntity, rules: Rule[]) {
+  if (rules.length < 2 || !rules.some(rule => rule.id === schedule.rule)) {
+    return false;
+  }
+  const payment = {
+    account: schedule._account,
+    payee: schedule._payee ?? null,
+    amount: getScheduledAmount(schedule._amount),
+    date: schedule.next_date,
+  };
+  const matches = await getExactScheduleMatches(rules, payment);
+  if (matches.length < 2 || !matches.some(rule => rule.id === schedule.rule)) {
+    return false;
+  }
+  const { data } = await aqlQuery(
+    q('transactions')
+      .options({ splits: 'grouped' })
+      .filter({
+        account: payment.account,
+        date: payment.date,
+        amount: payment.amount,
+        schedule: null,
+        parent_id: null,
+      })
+      .select(['id', 'payee']),
+  );
+  return data.some(row => matchesPaymentPayee(row, payment.payee));
+}
+
 // TODO: make this sequential
 
-export async function advanceSchedulesService(syncSuccess) {
+export async function advanceSchedulesService(syncSuccess: boolean) {
   // Move all paid schedules
   const { data: schedules } = await aqlQuery(
     q('schedules')
@@ -701,10 +719,12 @@ export async function advanceSchedulesService(syncSuccess) {
   const hasTrans = new Set(
     hasTransData.filter(Boolean).map(row => row.schedule),
   );
+  const exactSchedules = getExactScheduleRules(schedules.map(s => s.rule));
 
   const failedToPost = [];
   const advancementErrors: Error[] = [];
   let didPost = false;
+  let hasAmbiguousPayments = false;
 
   const { data: upcomingLength } = await aqlQuery(
     q('preferences')
@@ -765,6 +785,10 @@ export async function advanceSchedulesService(syncSuccess) {
 
           // Automatically create a transaction for due schedules.
           if (syncSuccess) {
+            if (await hasAmbiguousPayment(currentSchedule, exactSchedules)) {
+              hasAmbiguousPayments = true;
+              break;
+            }
             await postTransactionForSchedule({ id: currentSchedule.id });
 
             didPost = true;
@@ -847,16 +871,23 @@ export async function advanceSchedulesService(syncSuccess) {
   if (advancementErrors.length > 0) {
     throw new AggregateError(advancementErrors, 'Failed to advance schedules');
   }
+
+  return { hasAmbiguousPayments };
+}
+
+async function forceRunScheduleService() {
+  await advanceSchedulesService(true);
 }
 
 export type SchedulesHandlers = {
   'schedule/create': typeof createSchedule;
+  'schedule/create-installments': typeof createInstallments;
   'schedule/update': typeof updateSchedule;
   'schedule/delete': typeof deleteSchedule;
   'schedule/move': typeof moveSchedule;
   'schedule/skip-next-date': typeof skipNextDate;
   'schedule/post-transaction': typeof postTransactionForSchedule;
-  'schedule/force-run-service': typeof advanceSchedulesService;
+  'schedule/force-run-service': typeof forceRunScheduleService;
   'schedule/discover': typeof discoverSchedules;
   'schedule/get-upcoming-dates': typeof getUpcomingDates;
 };
@@ -865,6 +896,7 @@ export type SchedulesHandlers = {
 export const app = createApp<SchedulesHandlers>();
 
 app.method('schedule/create', mutator(undoable(createSchedule)));
+app.method('schedule/create-installments', mutator(createInstallments));
 app.method('schedule/update', mutator(undoable(updateSchedule)));
 app.method('schedule/delete', mutator(undoable(deleteSchedule)));
 app.method('schedule/move', mutator(undoable(moveSchedule)));
@@ -873,10 +905,7 @@ app.method(
   'schedule/post-transaction',
   mutator(undoable(postTransactionForSchedule)),
 );
-app.method(
-  'schedule/force-run-service',
-  mutator(() => advanceSchedulesService(true)),
-);
+app.method('schedule/force-run-service', mutator(forceRunScheduleService));
 app.method('schedule/discover', discoverSchedules);
 app.method('schedule/get-upcoming-dates', getUpcomingDates);
 
@@ -895,10 +924,10 @@ async function advanceSchedulesAfterSync(syncSuccess: boolean) {
 
   advancingAfterSync = true;
   try {
-    await advanceSchedulesService(syncSuccess);
+    const { hasAmbiguousPayments } = await advanceSchedulesService(syncSuccess);
 
-    // Rejected or offline runs must remain retryable on a later sync.
-    if (syncSuccess) {
+    // A manual link can resolve a payment before the next sync today.
+    if (syncSuccess && !hasAmbiguousPayments) {
       await prefs.savePrefs({ lastScheduleRun: runDay });
     }
   } finally {

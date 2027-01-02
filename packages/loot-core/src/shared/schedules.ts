@@ -88,9 +88,8 @@ export type ScheduleOccurrenceMatchInput = {
 /**
  * Lower bound for matching a posted transaction to a schedule occurrence date.
  *
- * Used by getHasTransactionsQuery for `next_date` (lower bound only). Forecast
- * occurrence dedup also applies an upper bound of `occurrenceDate`; see
- * isScheduleOccurrencePosted.
+ * Forecasts match through the occurrence date. Auto-posting also accepts late
+ * payments until the next occurrence.
  */
 export function getScheduleOccurrenceMatchStartDate(
   schedule: ScheduleOccurrenceMatchInput,
@@ -188,6 +187,26 @@ export function isScheduleOccurrencePosted({
   );
 }
 
+function getFollowingAutoPostDate(
+  schedule: ScheduleOccurrenceMatchInput & Pick<ScheduleEntity, 'next_date'>,
+) {
+  if (!schedule.posts_transaction || !schedule.next_date) {
+    return null;
+  }
+
+  const { date } = extractScheduleConds(schedule._conditions ?? []);
+  if (!date?.value || typeof date.value !== 'object') {
+    return null;
+  }
+
+  try {
+    return getNextDateAfter(date, schedule.next_date);
+  } catch {
+    // A malformed rule must not prevent other schedules from running.
+    return null;
+  }
+}
+
 /**
  * Builds a query to check if each schedule already has a matching transaction.
  *
@@ -201,15 +220,15 @@ export function isScheduleOccurrencePosted({
  */
 export function getHasTransactionsQuery(schedules) {
   const filters = schedules.map(schedule => {
+    const start = getScheduleOccurrenceMatchStartDate(
+      schedule,
+      schedule.next_date,
+    );
+    const end = getFollowingAutoPostDate(schedule);
     return {
       $and: {
         schedule: schedule.id,
-        date: {
-          $gte: getScheduleOccurrenceMatchStartDate(
-            schedule,
-            schedule.next_date,
-          ),
-        },
+        date: end ? [{ $gte: start }, { $lt: end }] : { $gte: start },
       },
     };
   });

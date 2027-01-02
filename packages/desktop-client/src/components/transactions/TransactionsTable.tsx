@@ -5,6 +5,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -139,6 +140,7 @@ import { addNotification } from '#notifications/notificationsSlice';
 import { getPayeesById } from '#payees';
 import { aqlQuery } from '#queries/aqlQuery';
 import { useDispatch } from '#redux';
+import { canPayInInstallments } from '#util/installments';
 import { getStatusLabel } from '#util/schedule';
 import {
   calculateFutureTransactionInfo,
@@ -640,7 +642,9 @@ type PayeeCellProps = {
   isPreview: boolean;
   onEdit: TransactionEditFunction;
   onUpdate: TransactionUpdateFunction;
-  onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
+  onCreatePayee: (
+    name: string,
+  ) => Promise<PayeeEntity['id'] | null | undefined>;
   onManagePayees: (id: PayeeEntity['id'] | undefined) => void;
   onNavigateToTransferAccount: NavigateToTransferAccount;
   onNavigateToSchedule: (id: ScheduleEntity['id']) => void;
@@ -665,6 +669,8 @@ function PayeeCell({
   onNavigateToSchedule,
 }: PayeeCellProps) {
   const isCreatingPayee = useRef(false);
+  const latestUpdate = useRef(onUpdate);
+  latestUpdate.current = onUpdate;
   const { t } = useTranslation();
 
   const dispatch = useDispatch();
@@ -792,7 +798,11 @@ function PayeeCell({
         if (value && value.startsWith('new:') && !isCreatingPayee.current) {
           isCreatingPayee.current = true;
           const id = await onCreatePayee(value.slice('new:'.length));
-          onUpdate('payee', id ?? undefined);
+          // Apply the result to the latest edits in this draft. An undefined
+          // result belongs to a draft that has been replaced.
+          if (id !== undefined) {
+            latestUpdate.current('payee', id ?? undefined);
+          }
           isCreatingPayee.current = false;
         }
       }}
@@ -989,6 +999,7 @@ function PayeeIcons({
 
 type TransactionProps = {
   onDatePicked?: () => void;
+  onAmountInput?: (amount: IntegerAmount) => void;
   allTransactions?: TransactionEntity[];
   transaction: TransactionEntity;
   subtransactions: TransactionEntity[] | null;
@@ -1032,7 +1043,7 @@ type TransactionProps = {
   onMakeAsNonSplitTransactions?: (ids: TransactionEntity['id'][]) => void;
   onSplit: (id: TransactionEntity['id']) => void;
   onToggleSplit: (id: TransactionEntity['id']) => void;
-  onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
+  onCreatePayee: PayeeCellProps['onCreatePayee'];
   onManagePayees: (id: PayeeEntity['id'] | undefined) => void;
   onNavigateToTransferAccount: NavigateToTransferAccount;
   onNavigateToSchedule: (id: ScheduleEntity['id']) => void;
@@ -1061,6 +1072,7 @@ type TransactionProps = {
 
 const Transaction = memo(function Transaction({
   onDatePicked,
+  onAmountInput,
   allTransactions,
   transaction: originalTransaction,
   subtransactions,
@@ -1243,6 +1255,15 @@ const Transaction = memo(function Transaction({
       );
     }
   };
+
+  function previewAmount(debit: string, credit: string) {
+    onAmountInput?.(
+      deserializeTransaction(
+        { ...transaction, debit, credit },
+        originalTransaction,
+      ).amount,
+    );
+  }
 
   const onUpdateAfterConfirm: TransactionUpdateFunction = (name, value) => {
     const newTransaction = { ...transaction, [name]: value };
@@ -2037,6 +2058,8 @@ const Transaction = memo(function Transaction({
               value:
                 debit === '' && credit === '' ? amountToCurrency(0) : debit,
               onUpdate: onUpdate.bind(null, 'debit'),
+              onChange: e => previewAmount(e.currentTarget.value, ''),
+              onEscape: () => onAmountInput?.(transaction.amount),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2071,6 +2094,8 @@ const Transaction = memo(function Transaction({
             inputProps={{
               value: credit,
               onUpdate: onUpdate.bind(null, 'credit'),
+              onChange: e => previewAmount('', e.currentTarget.value),
+              onEscape: () => onAmountInput?.(transaction.amount),
               'data-1p-ignore': true,
             }}
             privacyFilter={{
@@ -2457,6 +2482,7 @@ type NewTransactionProps = {
   editingTransaction: TransactionEntity['id'];
   focusedField: string;
   hideFraction: boolean;
+  onInstallments: () => void;
   onSchedule: () => void;
   onAdd: () => void;
   onAddAndClose: () => void;
@@ -2505,6 +2531,7 @@ function NewTransaction({
   onEdit,
   onDelete,
   onSave,
+  onInstallments,
   onSchedule,
   onAdd,
   onAddAndClose,
@@ -2518,20 +2545,63 @@ function NewTransaction({
   balance,
   showHiddenCategories,
 }: NewTransactionProps) {
-  const error = transactions[0].error;
-  const isDeposit = transactions[0].amount > 0;
-  const isFuture = isFutureTransaction(transactions[0]);
+  const draft = transactions[0];
+  const error = draft.error;
+  const isDeposit = draft.amount > 0;
+  const isFuture = isFutureTransaction(draft);
 
-  const childTransactions = transactions.filter(
-    t => t.parent_id === transactions[0].id,
+  // Amount cells commit on blur. Preview only the action's visibility while
+  // typing, then open it from the committed draft after rules have run.
+  const [amountPreview, setAmountPreview] = useState<{
+    source: TransactionEntity;
+    amount: IntegerAmount;
+  }>();
+  const showInstallments = canPayInInstallments(
+    amountPreview?.source === draft
+      ? { ...draft, amount: amountPreview.amount }
+      : draft,
+    accounts,
+    payees,
   );
+  const pendingPayees = useRef(
+    new Map<
+      TransactionEntity['id'],
+      ReturnType<PayeeCellProps['onCreatePayee']>
+    >(),
+  );
+  useLayoutEffect(() => {
+    const requests = pendingPayees.current;
+    return () => {
+      requests.clear();
+    };
+  }, []);
+
+  const childTransactions = transactions.filter(t => t.parent_id === draft.id);
 
   const addButtonRef = useRef(null);
   useProperFocus(addButtonRef, focusedField === 'add');
+  const installmentsButtonRef = useRef(null);
+  useProperFocus(installmentsButtonRef, focusedField === 'installments');
   const scheduleButtonRef = useRef(null);
   useProperFocus(scheduleButtonRef, focusedField === 'schedule');
   const cancelButtonRef = useRef(null);
   useProperFocus(cancelButtonRef, focusedField === 'cancel');
+
+  // The payee cell replaces a temporary "new:" value with the created id
+  // before running rules. Let that save start before opening installments.
+  function createPayee(transactionId: TransactionEntity['id'], name: string) {
+    const request = onCreatePayee(name)
+      .catch(() => null)
+      .then(id => {
+        if (pendingPayees.current.get(transactionId) !== request) {
+          return undefined;
+        }
+        pendingPayees.current.delete(transactionId);
+        return id;
+      });
+    pendingPayees.current.set(transactionId, request);
+    return request;
+  }
 
   const handleAddClick = (e: { ctrlKey?: boolean; metaKey?: boolean }) => {
     if (e.ctrlKey || e.metaKey) {
@@ -2579,9 +2649,17 @@ function NewTransaction({
           onSave={onSave}
           onSplit={onSplit}
           onToggleSplit={onToggleSplit}
-          onDelete={onDelete}
+          onDelete={id => {
+            pendingPayees.current.delete(id);
+            onDelete(id);
+          }}
           onManagePayees={onManagePayees}
-          onCreatePayee={onCreatePayee}
+          onCreatePayee={name => createPayee(transaction.id, name)}
+          onAmountInput={
+            index === 0
+              ? amount => setAmountPreview({ source: transaction, amount })
+              : undefined
+          }
           style={{ marginTop: -1 }}
           onNavigateToTransferAccount={onNavigateToTransferAccount}
           onNavigateToSchedule={onNavigateToSchedule}
@@ -2609,6 +2687,22 @@ function NewTransaction({
         >
           <Trans>Cancel</Trans>
         </Button>
+        {showInstallments && (
+          <Button
+            style={{ marginRight: 10, padding: '4px 10px' }}
+            onPress={async () => {
+              const request = pendingPayees.current.get(draft.id);
+              if (request && (await request) == null) {
+                return;
+              }
+              onInstallments();
+            }}
+            data-testid="installments-button"
+            ref={installmentsButtonRef}
+          >
+            <Trans>Installments</Trans>
+          </Button>
+        )}
         {isFuture && (
           <Button
             style={{ marginRight: 10, padding: '4px 10px' }}
@@ -2645,6 +2739,7 @@ function NewTransaction({
 }
 
 type TransactionTableInnerProps = {
+  draftVersion: number;
   tableRef: Ref<TableHandleRef<TransactionEntity>>;
   listContainerRef: RefObject<HTMLDivElement>;
   tableNavigator: TableNavigator<TransactionEntity>;
@@ -2711,6 +2806,7 @@ type TransactionTableInnerProps = {
   onBatchUnlinkSchedule: (ids: TransactionEntity['id'][]) => void;
   onCheckNewEnter: (e: KeyboardEvent) => void;
   onCheckEnter: (e: KeyboardEvent) => void;
+  onInstallments: () => void;
   onScheduleTemporary: (id?: TransactionEntity['id']) => void;
   onAddTemporary: (id?: TransactionEntity['id']) => void;
   onAddAndCloseTemporary: () => void;
@@ -2987,6 +3083,7 @@ function TransactionTableInner({
             })}
           >
             <NewTransaction
+              key={props.draftVersion}
               transactions={props.newTransactions}
               amountColumnWidths={amountColumnWidths}
               transferAccountsByTransaction={
@@ -3001,6 +3098,7 @@ function TransactionTableInner({
               dateFormat={dateFormat}
               hideFraction={props.hideFraction}
               onClose={props.onCloseAddTransaction}
+              onInstallments={props.onInstallments}
               onSchedule={props.onScheduleTemporary}
               onAdd={props.onAddTemporary}
               onAddAndClose={props.onAddAndCloseTemporary}
@@ -3108,6 +3206,7 @@ export type TransactionTableProps = {
     onlyIfLastChildWithRemainder?: boolean,
   ) => TransactionEntity['id'] | undefined;
   onCloseAddTransaction: () => void;
+  onRefetch: () => void;
   onAdd: (transactions: TransactionEntity[]) => void;
   onCreatePayee: (name: string) => Promise<null | PayeeEntity['id']>;
   style?: CSSProperties;
@@ -3155,6 +3254,9 @@ export const TransactionTable = forwardRef(
     const [newTransactions, setNewTransactions] = useState<TransactionEntity[]>(
       [],
     );
+    // Drafts reuse the same temporary row ids. Reset their local state only
+    // when starting a new draft, not on ordinary edits.
+    const [draftVersion, setDraftVersion] = useState(0);
 
     // The ordered list of columns to render. The show* flags control which
     // of the account/category/balance/cleared columns are available in the
@@ -3402,6 +3504,10 @@ export const TransactionTable = forwardRef(
       transactions: [],
     });
     const savePending = useRef(false);
+    const pendingRules = useRef(
+      new Map<TransactionEntity['id'], Promise<TransactionEntity>>(),
+    );
+    const retryRules = useRef(new Map<TransactionEntity['id'], () => void>());
     const afterSaveFunc = useRef<null | (() => void)>(null);
     const [_, forceRerender] = useState({});
     const selectedItems = useSelectedItems();
@@ -3435,6 +3541,19 @@ export const TransactionTable = forwardRef(
       setPrevIsAdding(props.isAdding);
     }
 
+    function resetNewTransaction(lastDate?: string) {
+      clearedFields.current.clear();
+      setDraftVersion(version => version + 1);
+      setNewTransactions(
+        makeTemporaryTransactions(
+          props.currentAccountId,
+          props.currentCategoryId,
+          lastDate,
+        ),
+      );
+      newNavigator.onEdit('temp', 'date');
+    }
+
     if (shouldAdd.current || shouldAddAndClose.current) {
       if (newTransactions?.[0] && newTransactions[0].account == null) {
         dispatch(
@@ -3453,17 +3572,7 @@ export const TransactionTable = forwardRef(
           props.onAdd(transactions);
           props.onCloseAddTransaction();
         } else {
-          const lastDate =
-            transactions.length > 0 ? transactions[0].date : null;
-          clearedFields.current.clear();
-          setNewTransactions(
-            makeTemporaryTransactions(
-              props.currentAccountId,
-              props.currentCategoryId,
-              lastDate,
-            ),
-          );
-          newNavigator.onEdit('temp', 'date');
+          resetNewTransaction(transactions[0]?.date);
           props.onAdd(transactions);
         }
       }
@@ -3507,15 +3616,7 @@ export const TransactionTable = forwardRef(
                   },
                 }),
               );
-              // Reset form like onAddTemporary does
-              clearedFields.current.clear();
-              setNewTransactions(
-                makeTemporaryTransactions(
-                  props.currentAccountId,
-                  props.currentCategoryId,
-                ),
-              );
-              newNavigator.onEdit('temp', 'date');
+              resetNewTransaction();
             } catch {
               dispatch(
                 addNotification({
@@ -3561,15 +3662,27 @@ export const TransactionTable = forwardRef(
     });
 
     useEffect(() => {
-      if (savePending.current && afterSaveFunc.current) {
-        const func = afterSaveFunc.current;
+      if (!props.isAdding) {
+        pendingRules.current.clear();
+        retryRules.current.clear();
+        savePending.current = false;
         afterSaveFunc.current = null;
-        savePending.current = false;
-        func();
-      } else {
-        savePending.current = false;
+        return;
       }
-    }, [newTransactions, props, props.transactions]);
+      // Wait for the draft containing the rule results to commit. Other table
+      // updates can arrive while a payment edit is still being processed.
+      if (
+        !newTransactions.length ||
+        !savePending.current ||
+        pendingRules.current.size > 0
+      ) {
+        return;
+      }
+      savePending.current = false;
+      const func = afterSaveFunc.current;
+      afterSaveFunc.current = null;
+      func?.();
+    }, [newTransactions, props.isAdding]);
 
     function columnToField(columnId: TransactionTableColumnId) {
       // The payment/deposit columns map to the debit/credit fields
@@ -3594,12 +3707,19 @@ export const TransactionTable = forwardRef(
       const fields = [
         'select',
         ...getFocusableFields(),
-        ...(hasSplitChildren ? [] : ['cancel', 'schedule', 'add']),
+        ...(hasSplitChildren
+          ? []
+          : ['cancel', 'installments', 'schedule', 'add']),
       ];
 
-      const resolved = getFields(item, fields).filter(
-        f => f !== 'schedule' || (item ? isFutureTransaction(item) : false),
-      );
+      const resolved = getFields(item, fields).filter(field => {
+        if (field === 'installments') {
+          return (
+            item && canPayInInstallments(item, props.accounts, props.payees)
+          );
+        }
+        return field !== 'schedule' || (item && isFutureTransaction(item));
+      });
 
       const isLastSplitChild =
         item?.is_child === true && rows[rows.length - 1]?.id === item.id;
@@ -3650,6 +3770,11 @@ export const TransactionTable = forwardRef(
     }
 
     function afterSave(func: () => void) {
+      // A failed rule run keeps the user's edit, but the draft cannot be
+      // submitted until those rules have completed successfully.
+      for (const retry of retryRules.current.values()) {
+        retry();
+      }
       if (savePending.current) {
         afterSaveFunc.current = func;
       } else {
@@ -3733,6 +3858,32 @@ export const TransactionTable = forwardRef(
       }
     }
 
+    function onInstallments() {
+      afterSave(() => {
+        const [transaction] = latestState.current.newTransactions;
+        if (
+          !transaction ||
+          !canPayInInstallments(transaction, props.accounts, props.payees)
+        ) {
+          return;
+        }
+        dispatch(
+          pushModal({
+            modal: {
+              name: 'installments',
+              options: {
+                transaction,
+                onSuccess: () => {
+                  resetNewTransaction(transaction.date);
+                  props.onRefetch();
+                },
+              },
+            },
+          }),
+        );
+      });
+    }
+
     const onScheduleTemporary = () => {
       afterSave(() => {
         shouldSchedule.current = true;
@@ -3771,18 +3922,18 @@ export const TransactionTable = forwardRef(
     } = props;
 
     const onSave = useCallback(
-      async (
+      async function save(
         transaction: TransactionEntity,
         subtransactions: TransactionEntity[] | null = null,
         updatedFieldName: keyof TransactionEntity | null = null,
-      ) => {
-        savePending.current = true;
-
+      ) {
         let groupedTransaction = subtransactions
           ? groupTransaction([transaction, ...subtransactions])
           : transaction;
 
         if (isTemporaryId(transaction.id)) {
+          savePending.current = true;
+          retryRules.current.delete(transaction.id);
           if (onApplyRulesProp) {
             // Remember fields the user explicitly emptied so later rule runs
             // (triggered by edits to other fields) can't re-fill them either.
@@ -3796,11 +3947,35 @@ export const TransactionTable = forwardRef(
               );
             }
 
-            groupedTransaction = await onApplyRulesProp(
+            // A new draft reuses the same temporary IDs. Ignore responses for
+            // a cancelled draft or an older edit of this row.
+            const rules = onApplyRulesProp(
               groupedTransaction,
               updatedFieldName,
               clearedFields.current,
             );
+            pendingRules.current.set(transaction.id, rules);
+            const result = await rules.catch(() => null);
+            if (pendingRules.current.get(transaction.id) !== rules) {
+              return;
+            }
+            pendingRules.current.delete(transaction.id);
+            if (result) {
+              groupedTransaction = result;
+            } else {
+              afterSaveFunc.current = null;
+              retryRules.current.set(transaction.id, () => {
+                void save(transaction, subtransactions, updatedFieldName);
+              });
+              dispatch(
+                addNotification({
+                  notification: {
+                    type: 'error',
+                    message: t('Failed to apply rules to the transaction.'),
+                  },
+                }),
+              );
+            }
           }
 
           // Future refactor: we shouldn't need to iterate through the entire
@@ -3817,7 +3992,7 @@ export const TransactionTable = forwardRef(
           onSaveProp(groupedTransaction);
         }
       },
-      [onSaveProp, onApplyRulesProp],
+      [onSaveProp, onApplyRulesProp, dispatch, t],
     );
 
     const onDelete = useCallback(
@@ -3832,6 +4007,8 @@ export const TransactionTable = forwardRef(
             return;
           }
 
+          pendingRules.current.delete(id);
+          retryRules.current.delete(id);
           setNewTransactions(deleteTransaction(newTrans, id).data);
         }
       },
@@ -4096,6 +4273,7 @@ export const TransactionTable = forwardRef(
 
     function onCloseAddTransaction() {
       clearedFields.current.clear();
+      setDraftVersion(version => version + 1);
       setNewTransactions(
         makeTemporaryTransactions(
           props.currentAccountId,
@@ -4144,6 +4322,7 @@ export const TransactionTable = forwardRef(
             onSplit={onSplit}
             onCheckNewEnter={onCheckNewEnter}
             onCheckEnter={onCheckEnter}
+            onInstallments={onInstallments}
             onScheduleTemporary={onScheduleTemporary}
             onAddTemporary={onAddTemporary}
             onAddAndCloseTemporary={onAddAndCloseTemporary}
@@ -4152,6 +4331,7 @@ export const TransactionTable = forwardRef(
             onCloseAddTransaction={onCloseAddTransaction}
             onToggleSplit={onToggleSplit}
             newTransactions={newTransactions ?? []}
+            draftVersion={draftVersion}
             tableNavigator={tableNavigator}
             newNavigator={newNavigator}
             showSelection={props.showSelection}
