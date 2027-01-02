@@ -134,7 +134,9 @@ export class GoCardlessApi {
         ? {
             body: JSON.stringify(
               Object.fromEntries(
-                Object.entries(body).filter(([, v]) => v != null),
+                Object.entries(body).filter(
+                  ([, v]) => v !== null && v !== undefined,
+                ),
               ),
             ),
           }

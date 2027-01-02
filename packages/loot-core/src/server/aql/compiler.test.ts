@@ -1,9 +1,8 @@
-// @ts-strict-ignore
 import { q } from '#shared/query';
 
 import { generateSQLWithState } from './compiler';
 
-function sqlLines(str) {
+function sqlLines(str: string) {
   return str
     .split('\n')
     .filter(s => !s.match(/^\s*$/))
@@ -676,7 +675,7 @@ describe('sheet language', () => {
     const monthParam = result.state.namedParameters.find(
       p => p.paramName === 'month',
     );
-    expect(monthParam.paramType).toBe('date-month');
+    expect(monthParam?.paramType).toBe('date-month');
   });
 
   it('allows customizing generated SQL', () => {
@@ -761,6 +760,9 @@ describe('sheet language', () => {
       );
       throw new Error('Test should have thrown');
     } catch (e) {
+      if (!(e instanceof Error)) {
+        throw e;
+      }
       expect(e.message).toMatch('Expression stack:');
       expect(e.message).toMatch(/\$payee.name2\n/g);
       expect(e.message).toMatch('{"$month":"$payee.name2"}');
@@ -778,6 +780,9 @@ describe('sheet language', () => {
       );
       throw new Error('Test should have thrown');
     } catch (e) {
+      if (!(e instanceof Error)) {
+        throw e;
+      }
       expect(e.message).toMatch('Expression stack:');
       expect(e.message).toMatch('{"date":{"$transform":"$month","$eq":10}}');
       expect(e.message).toMatch(
@@ -796,6 +801,9 @@ describe('sheet language', () => {
       );
       throw new Error('Test should have thrown');
     } catch (e) {
+      if (!(e instanceof Error)) {
+        throw e;
+      }
       expect(e.message).toMatch('Expression stack:');
       expect(e.message).toMatch(/\$date2\n/g);
       expect(e.message).toMatch('{"$month":"$date2"}');
@@ -813,6 +821,9 @@ describe('sheet language', () => {
       );
       throw new Error('Test should have thrown');
     } catch (e) {
+      if (!(e instanceof Error)) {
+        throw e;
+      }
       expect(e.message).toMatch('Expression stack:');
       expect(e.message).toMatch(/\$date2\n/g);
       expect(e.message).toMatch('{"$month":"$date2"}');

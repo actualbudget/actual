@@ -259,7 +259,7 @@ const STILL_PENDING = { pending: true };
 
 function cleanupPendingAuth(state: string, waiterId?: string) {
   const entry = pendingAuths.get(state);
-  if (entry && (waiterId == null || entry.id === waiterId)) {
+  if (entry && (waiterId === undefined || entry.id === waiterId)) {
     clearTimeout(entry.timer);
     pendingAuths.delete(state);
   }

@@ -1,14 +1,15 @@
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
-import { isAdmin } from './account-db';
-import * as UserService from './services/user-service';
 import {
   errorMiddleware,
   requestLoggerMiddleware,
   validateSessionMiddleware,
-} from './util/middlewares';
-import { validateSession } from './util/validate-user';
+} from '#util/middlewares';
+import { validateSession } from '#util/validate-user';
+
+import { isAdmin } from './account-db';
+import * as UserService from './services/user-service';
 
 // The columns that `UserService.getAllUsers` selects.
 type UserRow = {
@@ -171,7 +172,7 @@ app.delete('/users', validateSessionMiddleware, async (req, res) => {
 
   const { ids } = req.body || {};
   let totalDeleted = 0;
-  ids.forEach((item: unknown) => {
+  ids.forEach((item: string) => {
     const ownerId = UserService.getOwnerId();
 
     if (item === ownerId) return;
@@ -196,7 +197,7 @@ app.delete('/users', validateSessionMiddleware, async (req, res) => {
 });
 
 app.get('/access', validateSessionMiddleware, (req, res) => {
-  const fileId = req.query.fileId;
+  const fileId = typeof req.query.fileId === 'string' ? req.query.fileId : '';
 
   const { granted } = UserService.checkFilePermission(
     fileId,
@@ -289,7 +290,7 @@ app.post('/access', (req, res) => {
 });
 
 app.delete('/access', (req, res) => {
-  const fileId = req.query.fileId;
+  const fileId = typeof req.query.fileId === 'string' ? req.query.fileId : '';
   const session = validateSession(req, res);
   if (!session) return;
 
@@ -336,7 +337,7 @@ app.delete('/access', (req, res) => {
 });
 
 app.get('/access/users', validateSessionMiddleware, async (req, res) => {
-  const fileId = req.query.fileId;
+  const fileId = typeof req.query.fileId === 'string' ? req.query.fileId : '';
 
   const { granted } = UserService.checkFilePermission(
     fileId,

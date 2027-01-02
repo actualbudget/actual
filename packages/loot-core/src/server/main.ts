@@ -121,7 +121,7 @@ handlers['set-server-url'] = async function ({ url, validate = true }) {
 };
 
 handlers['app-focused'] = async function () {
-  if (prefs.getPrefs() && prefs.getPrefs().id) {
+  if (prefs.getPrefs().id) {
     // First we sync
     void fullSync();
   }
@@ -253,7 +253,7 @@ export async function initApp(
       );
     } catch (e) {
       logger.log('Error loading key', e);
-      throw new Error('load-key-error');
+      throw new Error('load-key-error', { cause: e });
     }
   }
 

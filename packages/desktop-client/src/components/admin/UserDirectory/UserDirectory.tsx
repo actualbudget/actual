@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -33,7 +32,7 @@ function useGetUserDirectoryErrors() {
   const { t } = useTranslation();
 
   const getUserDirectoryErrors = useCallback(
-    reason => {
+    (reason: string) => {
       switch (reason) {
         case 'unauthorized':
           return t('You are not logged in.');
@@ -90,7 +89,7 @@ export function userMatchesFilter(user: FilterableUser, filter: string) {
 function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
   const { t } = useTranslation();
 
-  const [allUsers, setAllUsers] = useState([]);
+  const [allUsers, setAllUsers] = useState<UserEntity[]>([]);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState('');
   const dispatch = useDispatch();
@@ -107,7 +106,7 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
   const selectedInst = useSelected('manage-users', allUsers, []);
   const selectedCount = selectedInst.items.size;
 
-  const [hoveredUser, setHoveredUser] = useState(null);
+  const [hoveredUser, setHoveredUser] = useState<string | null>(null);
 
   const onSearchChange = useCallback(
     (value: string) => {
@@ -157,8 +156,9 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
   const onDeleteSelected = useCallback(async () => {
     const res = await send('user-delete-all', [...selectedInst.items]);
 
-    const error = res['error'];
-    const someDeletionsFailed = res['someDeletionsFailed'];
+    const error = 'error' in res ? res.error : undefined;
+    const someDeletionsFailed =
+      'someDeletionsFailed' in res ? res.someDeletionsFailed : false;
     if (error || someDeletionsFailed) {
       if (error === 'token-expired') {
         dispatch(
@@ -185,7 +185,7 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
               type: 'error',
               title: t('Something happened while deleting users'),
               sticky: true,
-              message: getUserDirectoryErrors(error),
+              message: getUserDirectoryErrors(error ?? 'not-all-deleted'),
             },
           }),
         );
@@ -197,7 +197,7 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
   }, [selectedInst, loadUsers, dispatch, t, getUserDirectoryErrors]);
 
   const onEditUser = useCallback(
-    user => {
+    (user: UserEntity) => {
       dispatch(
         pushModal({
           modal: {
@@ -218,7 +218,7 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
   function onAddUser() {
     const user: NewUserEntity = {
       userName: '',
-      role: null,
+      role: 'BASIC',
       enabled: true,
       displayName: '',
     };
@@ -238,7 +238,7 @@ function UserDirectoryContent({ isModal }: ManageUserDirectoryContentProps) {
     );
   }
 
-  const onHover = useCallback(id => {
+  const onHover = useCallback((id: string | null) => {
     setHoveredUser(id);
   }, []);
 
@@ -361,7 +361,7 @@ export function UserDirectory({ isModal }: ManageUsersProps) {
 type UsersListProps = {
   users: UserEntity[];
   selectedItems: Set<string>;
-  hoveredUser?: string;
+  hoveredUser?: string | null;
   onHover?: (id: string | null) => void;
   onEditUser?: (rule: UserEntity) => void;
 };

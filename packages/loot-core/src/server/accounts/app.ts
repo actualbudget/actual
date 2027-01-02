@@ -1572,7 +1572,9 @@ async function accountsBankSync({
   const { 'user-id': userId, 'user-key': userKey } =
     await asyncStorage.multiGet(['user-id', 'user-key']);
 
-  const accounts = db.runQuery<db.DbAccount & { bankId: db.DbBank['bank_id'] }>(
+  const accounts = db.runQuery<
+    db.DbAccount & { bankId: db.DbBank['bank_id'] | null }
+  >(
     `
     SELECT a.*, b.bank_id as bankId
     FROM accounts a
@@ -1592,7 +1594,7 @@ async function accountsBankSync({
   const fileId = getPrefs()?.cloudFileId;
 
   for (const acct of accounts) {
-    if (acct.bankId && acct.account_id) {
+    if (acct.bank && acct.account_id) {
       try {
         logger.group('Bank Sync operation for account:', acct.name);
         const syncResponse = await bankSync.syncAccount(

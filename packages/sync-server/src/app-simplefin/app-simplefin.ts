@@ -96,7 +96,7 @@ app.use(validateSessionMiddleware);
 
 function selectCredentials(req: Request, res: Response, next: NextFunction) {
   const fileId = req.get('X-Actual-File-Id');
-  if (fileId != null) {
+  if (fileId !== undefined) {
     if (!isValidFileId(fileId)) {
       res.status(400).send({ status: 'error', reason: 'invalid-file-id' });
       return;
@@ -110,7 +110,7 @@ function selectCredentials(req: Request, res: Response, next: NextFunction) {
   // Select the pair together, even if a budget's setup token is invalid.
   // Falling back in that case could expose global accounts unexpectedly.
   res.locals.credentialFileId =
-    fileId != null &&
+    fileId !== undefined &&
     (!res.locals.allowGlobalBankSync ||
       secretsService.exists(SecretName.simplefin_token, fileId) ||
       secretsService.exists(SecretName.simplefin_accessKey, fileId))
@@ -127,7 +127,7 @@ bankSync.post(
       SecretName.simplefin_token,
       res.locals.credentialFileId,
     );
-    const configured = token != null && !isForbidden(token);
+    const configured = token !== null && !isForbidden(token);
 
     res.send({
       status: 'ok',
@@ -157,13 +157,13 @@ budgetAccounts.post(
         SecretName.simplefin_token,
         res.locals.credentialFileId,
       );
-      if (token == null || isForbidden(token)) {
+      if (token === null || isForbidden(token)) {
         invalidToken(res);
         return;
       }
 
       const claimUrl = decodeClaimUrl(token);
-      if (claimUrl == null) {
+      if (claimUrl === null) {
         console.log(
           'SimpleFIN setup token does not decode to a claim URL - re-enter the token',
         );

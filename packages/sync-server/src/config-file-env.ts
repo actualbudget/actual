@@ -23,6 +23,7 @@ export function readFileEnv(
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
       `Could not read ${fileEnvVar} from '${filePath}': ${reason}`,
+      { cause: error },
     );
   }
 }

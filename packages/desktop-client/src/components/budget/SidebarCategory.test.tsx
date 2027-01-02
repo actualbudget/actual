@@ -47,13 +47,14 @@ describe('SidebarCategory context menu', () => {
 
   it('opens after the category has been renamed', async () => {
     const onSave = vi.fn();
+    const onEditName = vi.fn();
 
     const { rerender } = renderRow(
       <SidebarCategory
         innerRef={null}
         category={category}
         editing={false}
-        onEditName={vi.fn()}
+        onEditName={onEditName}
         onSave={onSave}
         onDelete={vi.fn()}
       />,
@@ -81,7 +82,7 @@ describe('SidebarCategory context menu', () => {
           innerRef={null}
           category={category}
           editing
-          onEditName={vi.fn()}
+          onEditName={onEditName}
           onSave={onSave}
         />
       </TestProviders>,
@@ -92,6 +93,7 @@ describe('SidebarCategory context menu', () => {
     await userEvent.type(input, 'Food');
     await userEvent.tab();
 
+    expect(onEditName).toHaveBeenCalledWith(null);
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Food' }),
     );
@@ -103,7 +105,7 @@ describe('SidebarCategory context menu', () => {
           innerRef={null}
           category={renamed}
           editing={false}
-          onEditName={vi.fn()}
+          onEditName={onEditName}
           onSave={onSave}
           onDelete={vi.fn()}
         />
