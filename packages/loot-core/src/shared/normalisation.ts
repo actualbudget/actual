@@ -3,6 +3,7 @@ const iMap: Record<string, string> = {
   ø: 'o',
   ß: 'ss',
   œ: 'oe',
+  ı: 'i',
 };
 const iRegex = new RegExp(Object.keys(iMap).join('|'), 'g');
 
