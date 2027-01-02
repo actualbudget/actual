@@ -148,6 +148,8 @@ export function setBudget({
   if (existing) {
     return db.update(table, { id: existing.id, amount });
   }
+  // Sync creates the row with a NULL carryover, which continues the previous
+  // month's rollover. Sending one would overwrite a flag set on another device.
   return db.insert(table, {
     id: `${dbMonth(month)}-${category}`,
     month: dbMonth(month),
@@ -206,14 +208,17 @@ function setCarryover(
     month,
     category,
   ]);
+  // On is stored as 2, so following months keep it (see `createCategory`
+  // in base.ts). Older versions read only 1 as on, so they show it as off.
+  const carryover = flag ? 2 : 0;
   if (existing) {
-    return db.update(table, { id: existing.id, carryover: flag ? 1 : 0 });
+    return db.update(table, { id: existing.id, carryover });
   }
   return db.insert(table, {
     id: `${month}-${category}`,
     month,
     category,
-    carryover: flag ? 1 : 0,
+    carryover,
   });
 }
 
@@ -837,10 +842,28 @@ export async function setCategoryCarryover({
 }): Promise<void> {
   const table = getBudgetTable();
   const months = getAllMonths(startMonth);
+  const dbMonths = months.map(month => dbMonth(month).toString());
+
+  // The budget range shrinks on reload when far-future amounts are cleared,
+  // which can leave saved flags beyond the latest created month. Update those
+  // too so they don't flip rollover back when the range grows again.
+  const afterMonth =
+    months.length > 0
+      ? dbMonth(months[months.length - 1])
+      : dbMonth(startMonth) - 1;
+  const staleFlag = flag ? 'carryover = 0' : 'carryover != 0';
+  const extraRows = await db.all<{ month: number }>(
+    `SELECT DISTINCT month FROM ${table}
+     WHERE category = ? AND month > ? AND ${staleFlag}`,
+    [category, afterMonth],
+  );
+  for (const row of extraRows) {
+    dbMonths.push(row.month.toString());
+  }
 
   await batchMessages(async () => {
-    for (const month of months) {
-      void setCarryover(table, category, dbMonth(month).toString(), flag);
+    for (const month of dbMonths) {
+      await setCarryover(table, category, month, flag);
     }
   });
 }
@@ -911,9 +934,27 @@ export async function resetIncomeCarryover({
   const categories = await db.all<db.DbViewCategory>(
     'SELECT * FROM v_categories WHERE is_income = 1 AND tombstone = 0',
   );
+  const sheetName = monthUtils.sheetForMonth(month);
+  const nextMonth = dbMonth(monthUtils.nextMonth(month)).toString();
 
   await batchMessages(async () => {
     for (const category of categories) {
+      // The reset only covers this month. If next month continues this
+      // month's chain, start the chain again there so it doesn't end here.
+      const chain = await getSheetBoolean(
+        sheetName,
+        `carryover-chain-${category.id}`,
+      );
+      const next = db.firstSync<
+        Pick<db.DbZeroBudget | db.DbReflectBudget, 'carryover'>
+      >(`SELECT carryover FROM ${table} WHERE month = ? AND category = ?`, [
+        nextMonth,
+        category.id,
+      ]);
+      if (chain && next?.carryover !== 0 && next?.carryover !== 2) {
+        await setCarryover(table, category.id, nextMonth, true);
+      }
+
       await setCarryover(table, category.id, dbMonth(month).toString(), false);
     }
   });

@@ -12,6 +12,7 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
 import { logger } from '#platform/server/log';
 import {
+  createBudgetsForSyncedCarryover,
   setType as setBudgetType,
   triggerBudgetChanges,
 } from '#server/budget/base';
@@ -158,6 +159,18 @@ function apply(
         query = {
           sql: `UPDATE ${quoteSqlId(dataset)} SET ${quoteSqlId(column)} = ? WHERE id = ?`,
           params: [value, row],
+        };
+      } else if (
+        (dataset === 'zero_budgets' || dataset === 'reflect_budgets') &&
+        column !== 'carryover'
+      ) {
+        // A budget row's carryover flag inherits the previous month's until
+        // a message sets it. The column default of 0 means off, so set it
+        // here, where every row is created, rather than sending a NULL that
+        // would overwrite a flag another device set on the same row.
+        query = {
+          sql: `INSERT INTO ${quoteSqlId(dataset)} (id, ${quoteSqlId(column)}, carryover) VALUES (?, ?, NULL)`,
+          params: [row, value],
         };
       } else {
         query = {
@@ -621,6 +634,8 @@ async function _applyMessages(messages: Message[], isReceived = false) {
     // Allow the cache to be used in the future. At this point it's guaranteed
     // to be up-to-date because we are done mutating any other data
     sheet.get().endCacheBarrier();
+
+    await createBudgetsForSyncedCarryover(oldData, newData);
   }
 
   _syncListeners.forEach(func => func(oldData, newData));
