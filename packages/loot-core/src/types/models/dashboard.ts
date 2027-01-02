@@ -537,6 +537,8 @@ export type BalanceForecastWidget = AbstractWidget<
     yAxisBase?: 'Zero-Based' | 'Auto';
     source?: ForecastSource;
     series?: ForecastSeries[];
+    // Keeps the saved series while line comparison is turned off.
+    seriesHidden?: boolean;
     // Opt-in rolling duration for schedules; absent means the saved timeFrame applies.
     monthsFromToday?: number;
   } | null

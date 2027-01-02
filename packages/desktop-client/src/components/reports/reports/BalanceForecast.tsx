@@ -152,8 +152,13 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const [series, setSeries] = useState<ForecastSeries[] | undefined>(
     widget?.meta?.series?.length ? widget.meta.series : undefined,
   );
+  const [isComparing, setIsComparing] = useState(
+    series !== undefined && !widget?.meta?.seriesHidden,
+  );
   const [isEditingSeries, setIsEditingSeries] = useState(false);
-  const activeSeries = isTrackingBudgetForecast ? undefined : series;
+  const accountLimit = widget?.meta?.accounts;
+  const activeSeries =
+    isComparing && !isTrackingBudgetForecast ? series : undefined;
   const [monthsFromToday, setMonthsFromToday] = useState(
     resolveBalanceForecastRange(widget?.meta, source).monthsFromToday,
   );
@@ -174,8 +179,8 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   }, [budgetType, source]);
 
   const selectedAccountIds = useMemo(
-    () => widget?.meta?.accounts ?? accounts.map(a => a.id),
-    [accounts, widget?.meta?.accounts],
+    () => accountLimit ?? accounts.map(a => a.id),
+    [accounts, accountLimit],
   );
   const hasMonthOptions = allMonths != null;
   const {
@@ -197,7 +202,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     endDate,
     includeAccountlessSchedules: isTrackingBudgetForecast
       ? undefined
-      : widget?.meta?.accounts === undefined,
+      : accountLimit === undefined,
     source,
     enabled: hasMonthOptions,
   });
@@ -211,6 +216,22 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
   const normalizedForecastData = forecastData ?? null;
   const hasFilters = !isTrackingBudgetForecast && conditions.length > 0;
   const committedChartRange = useRef({ start, end });
+
+  function onToggleComparing() {
+    if (!series) {
+      setSeries([
+        {
+          id: uuidv4(),
+          name: t('Line {{number}}', { number: 1 }),
+          accounts: accountLimit,
+          conditions,
+          conditionsOp,
+        },
+      ]);
+    }
+    setIsComparing(!isComparing);
+    setIsEditingSeries(!isComparing);
+  }
 
   const defaultTitle = t('Balance Forecast');
   const title = widget?.meta?.name || defaultTitle;
@@ -246,19 +267,11 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
         granularity: isTrackingBudgetForecast ? 'Monthly' : granularity,
         yAxisBase,
         source,
-        ...(series
-          ? {
-              series: series.map((line, index) => ({
-                ...line,
-                name:
-                  line.name.trim() ||
-                  t('Line {{number}}', { number: index + 1 }),
-              })),
-              accounts: series[0].accounts,
-              conditions: series[0].conditions,
-              conditionsOp: series[0].conditionsOp,
-            }
-          : {}),
+        series: series?.map((line, index) => ({
+          ...line,
+          name: line.name.trim() || t('Line {{number}}', { number: index + 1 }),
+        })),
+        seriesHidden: series && !isComparing ? true : undefined,
         monthsFromToday: startsToday ? monthsFromToday : undefined,
         timeFrame: {
           start,
@@ -492,29 +505,25 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
       />
       {!isTrackingBudgetForecast && (
         <Button
+          variant={isComparing ? 'primary' : 'normal'}
+          size={isNarrowWidth ? 'extra-large' : undefined}
+          aria-pressed={isComparing}
+          onPress={onToggleComparing}
+        >
+          <Trans>Compare lines</Trans>
+        </Button>
+      )}
+      {activeSeries && (
+        <Button
+          size={isNarrowWidth ? 'extra-large' : undefined}
           aria-expanded={isEditingSeries}
           aria-controls="forecast-series-editor"
-          onPress={() => {
-            if (!series) {
-              setSeries([
-                {
-                  id: uuidv4(),
-                  name: t('Line {{number}}', { number: 1 }),
-                  accounts: widget?.meta?.accounts,
-                  conditions,
-                  conditionsOp,
-                },
-              ]);
-            }
-            setIsEditingSeries(!isEditingSeries);
-          }}
+          onPress={() => setIsEditingSeries(!isEditingSeries)}
         >
           {isEditingSeries ? (
             <Trans>Hide line editor</Trans>
-          ) : series ? (
-            <Trans>Edit lines</Trans>
           ) : (
-            <Trans>Compare lines</Trans>
+            <Trans>Edit lines</Trans>
           )}
         </Button>
       )}
@@ -658,7 +667,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
               </PrivacyFilter>
             </FinancialText>
             <View style={{ color: theme.pageTextLight }}>
-              <Trans>Ending Balance</Trans>:{' '}
+              <Trans>Ending balance</Trans>:{' '}
               {startsToday ? chartRange.end : endingPoint.date}
             </View>
             {lowestPoint && lowestPoint.date !== endingPoint.date ? (

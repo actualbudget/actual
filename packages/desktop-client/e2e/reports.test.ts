@@ -371,6 +371,74 @@ test.describe('Reports', () => {
       await expect(
         page.getByRole('textbox', { name: 'Line 2 name', exact: true }),
       ).toHaveValue('Card');
+
+      const accountFilter = page
+        .getByRole('main')
+        .getByRole('button', { name: /^account/ });
+      await expect(accountFilter).toHaveCount(3);
+      await page
+        .getByRole('button', { name: 'Compare lines', exact: true })
+        .click();
+      await expect(page.getByTestId('forecast-contributors')).toBeVisible();
+      await expect(accountFilter).toHaveCount(0);
+    });
+
+    test('turns line comparison off and on without losing lines', async () => {
+      const breakdown = page.getByTestId('forecast-contributors');
+      const compare = page.getByRole('button', {
+        name: 'Compare lines',
+        exact: true,
+      });
+      const lineNames = page.getByRole('textbox', { name: /^Line \d name$/ });
+      const save = async () => {
+        await page
+          .getByRole('button', { name: 'Save widget', exact: true })
+          .click();
+        await expect(
+          page.getByText('Dashboard widget successfully saved.', {
+            exact: true,
+          }),
+        ).toBeVisible();
+      };
+      await expect(breakdown).toBeVisible();
+      await expect(compare).toHaveAttribute('aria-pressed', 'false');
+
+      await compare.click();
+      await expect(compare).toHaveAttribute('aria-pressed', 'true');
+      await expect(breakdown).toHaveCount(0);
+      await expect(lineNames).toHaveCount(1);
+      await expect(
+        page.getByRole('button', { name: 'Remove line 1', exact: true }),
+      ).toHaveCount(0);
+      await page.getByRole('button', { name: 'Add line', exact: true }).click();
+      await lineNames.nth(1).fill('Card');
+
+      await compare.click();
+      await expect(compare).toHaveAttribute('aria-pressed', 'false');
+      await expect(breakdown).toBeVisible();
+      await expect(lineNames).toHaveCount(0);
+
+      await compare.click();
+      await expect(lineNames).toHaveCount(2);
+      await expect(lineNames.nth(1)).toHaveValue('Card');
+
+      await save();
+      await page.reload();
+      await expect(compare).toHaveAttribute('aria-pressed', 'true');
+      await expect(
+        page.getByRole('button', { name: 'Edit lines', exact: true }),
+      ).toBeVisible();
+
+      await compare.click();
+      await expect(breakdown).toBeVisible();
+      await save();
+      await page.reload();
+      await expect(breakdown).toBeVisible();
+      await expect(compare).toHaveAttribute('aria-pressed', 'false');
+
+      await compare.click();
+      await expect(lineNames).toHaveCount(2);
+      await expect(lineNames.nth(1)).toHaveValue('Card');
     });
 
     test('explains forecast contributors and refreshes after editing a schedule', async () => {
@@ -457,7 +525,7 @@ test.describe('Reports', () => {
       await expect(page.getByTestId('date-range-picker-trigger')).toContainText(
         '06/30/2017',
       );
-      await expect(page.getByText('Ending Balance: 2017-06-30')).toBeVisible();
+      await expect(page.getByText('Ending balance: 2017-06-30')).toBeVisible();
       await expect(
         page.getByText('This range moves forward from today.', {
           exact: false,
