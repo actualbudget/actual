@@ -106,7 +106,7 @@ export function BudgetTable(props: BudgetTableProps) {
     setEditing(id && month ? { id, cell: month } : null);
   };
 
-  const onEditName = (id: string) => {
+  const onEditName = (id: string | null) => {
     setEditing(id ? { id, cell: 'name' } : null);
   };
 
