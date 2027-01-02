@@ -5,7 +5,7 @@ import type { Database, SqlJsStatic, Statement } from '@jlongster/sql.js';
 import { logger } from '#platform/server/log';
 
 import { normalise } from './normalise';
-import { regexp } from './regexp';
+import { iregexp, regexp } from './regexp';
 import { BudgetInUseError, StorageUnavailableError } from './storage/errors';
 import { getSqliteFileRow } from './storage/files-store';
 import {
@@ -233,6 +233,7 @@ export async function openDatabase(pathOrBuffer?: string | Uint8Array) {
   db.create_function('UNICODE_UPPER', arg => arg?.toUpperCase());
   db.create_function('UNICODE_LIKE', unicodeLike);
   db.create_function('REGEXP', regexp);
+  db.create_function('IREGEXP', iregexp);
   db.create_function('NORMALISE', normalise);
   return db;
 }

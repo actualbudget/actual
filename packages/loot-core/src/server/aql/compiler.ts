@@ -760,6 +760,10 @@ const compileOp = saveStack('op', (state, fieldRef, opData) => {
       const [left, right] = valArray(state, [lhs, rhs], ['string', 'string']);
       return `REGEXP(${right}, ${left})`;
     }
+    case '$iregexp': {
+      const [left, right] = valArray(state, [lhs, rhs], ['string', 'string']);
+      return `IREGEXP(${right}, ${left})`;
+    }
     case '$notregexp': {
       const [left, right] = valArray(state, [lhs, rhs], ['string', 'string']);
       return `(NOT REGEXP(${right}, ${left}) OR ${left} IS NULL)`;

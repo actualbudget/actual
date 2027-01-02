@@ -8,7 +8,7 @@ import type {
 import { logger } from '#platform/server/log';
 
 import { normalise } from './normalise';
-import { regexp } from './regexp';
+import { iregexp, regexp } from './regexp';
 import { unicodeLike } from './unicodeLike';
 
 export type { WasmDatabase, PreparedStatement };
@@ -129,6 +129,7 @@ export function installUserFunctions(db: WasmDatabase) {
     unicodeLike(pattern, value),
   );
   defineFunction(db, 'REGEXP', 2, (pattern, text) => regexp(pattern, text));
+  defineFunction(db, 'IREGEXP', 2, (pattern, text) => iregexp(pattern, text));
   defineFunction(db, 'NORMALISE', 1, value => normalise(value));
 }
 

@@ -248,6 +248,7 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
             unicodeLike(expectedValue, normalizedActualValue) === 0
           );
         case '$regexp':
+        case '$iregexp':
           if (
             typeof normalizedActualValue !== 'string' ||
             typeof expectedValue !== 'string'
@@ -256,7 +257,10 @@ function evaluateClause(actualValue: unknown, clause: unknown): boolean {
           }
 
           try {
-            return new RegExp(expectedValue).test(normalizedActualValue);
+            return new RegExp(
+              expectedValue,
+              operator === '$iregexp' ? 'i' : '',
+            ).test(normalizedActualValue);
           } catch {
             return false;
           }

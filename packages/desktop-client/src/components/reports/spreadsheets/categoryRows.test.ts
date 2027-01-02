@@ -343,7 +343,7 @@ it('preserves transactions matching another branch of a mixed-field OR', async (
 it.each<RuleConditionEntity[]>([
   [{ field: 'category', op: 'oneOf', value: [] }],
   [{ field: 'category', op: 'notOneOf', value: [] }],
-  [{ field: 'category', op: 'matches', value: '^rent$' }],
+  [{ field: 'category', op: 'matches', value: '^ren$' }],
   [{ field: 'category', op: 'contains', value: 'R?N%' }],
   [
     { field: 'category', op: 'is', value: 'rent' },

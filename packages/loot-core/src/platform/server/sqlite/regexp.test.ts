@@ -1,4 +1,4 @@
-import { regexp } from './regexp';
+import { iregexp, regexp } from './regexp';
 
 describe('REGEXP functionality', () => {
   it('should match a valid pattern', () => {
@@ -20,5 +20,12 @@ describe('REGEXP functionality', () => {
     expect(regexp('asdf\\', 'asdf\\')).toBe(0);
     expect(regexp('[', '[')).toBe(0);
     expect(regexp('(', null)).toBe(0);
+  });
+
+  it('should only ignore case in iregexp', () => {
+    expect(regexp('^KROGER$', 'Kroger')).toBe(0);
+    expect(iregexp('^KROGER$', 'Kroger')).toBe(1);
+    expect(iregexp('^\\S+$', 'two words')).toBe(0);
+    expect(iregexp('[', '[')).toBe(0);
   });
 });
