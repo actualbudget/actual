@@ -1,3 +1,4 @@
+import { detectNumberFormat } from '@actual-app/core/shared/util';
 import type { NumberFormats } from '@actual-app/core/shared/util';
 
 export const dateFormats = [
@@ -26,11 +27,6 @@ export const defaultBudgetFormats: BudgetFormats = {
 };
 
 const dateFieldPatterns = { day: 'dd', month: 'MM', year: 'yyyy' } as const;
-
-// The straight apostrophe and the right single quotation mark: locale data
-// groups Swiss thousands with either, depending on its version. The second is
-// kept as an escape, which the lint rule against curly quotes leaves alone
-const apostrophes = ["'", '\u2019'];
 
 function isDateField(
   part: Intl.DateTimeFormatPart,
@@ -80,49 +76,6 @@ export function detectDateFormat(locale?: string): DateFormat {
       ?.value ??
     defaultBudgetFormats.dateFormat
   );
-}
-
-/**
- * The supported number format that groups thousands and marks decimals the
- * way the locale does.
- */
-export function detectNumberFormat(locale?: string): NumberFormats {
-  let parts: Intl.NumberFormatPart[];
-  try {
-    parts = new Intl.NumberFormat(locale, {
-      numberingSystem: 'latn',
-      minimumFractionDigits: 2,
-    }).formatToParts(1234567.89);
-  } catch {
-    return defaultBudgetFormats.numberFormat;
-  }
-
-  const groupSeparator = parts.find(part => part.type === 'group')?.value;
-  const decimalSeparator = parts.find(part => part.type === 'decimal')?.value;
-  const integerGroups = parts.filter(part => part.type === 'integer');
-
-  if (groupSeparator === ',' && decimalSeparator === '.') {
-    // 12,34,567.89: thousands, then groups of two
-    const isIndianGrouping = integerGroups.at(-2)?.value.length === 2;
-    return isIndianGrouping ? 'comma-dot-in' : 'comma-dot';
-  }
-  if (groupSeparator === '.' && decimalSeparator === ',') {
-    return 'dot-comma';
-  }
-  if (
-    groupSeparator != null &&
-    /^\s$/u.test(groupSeparator) &&
-    decimalSeparator === ','
-  ) {
-    return 'space-comma';
-  }
-  if (groupSeparator != null && apostrophes.includes(groupSeparator)) {
-    // Whatever marks the decimals: Swiss French writes plain numbers as
-    // 1'234,56 and money as 1'234.56, and a budget holds money
-    return 'apostrophe-dot';
-  }
-
-  return defaultBudgetFormats.numberFormat;
 }
 
 type WeekInfo = { firstDay?: number };

@@ -3,7 +3,6 @@ import {
   detectBudgetFormats,
   detectDateFormat,
   detectFirstDayOfWeek,
-  detectNumberFormat,
 } from './budgetFormats';
 
 describe('detectDateFormat', () => {
@@ -33,70 +32,6 @@ describe('detectDateFormat', () => {
   it('falls back to the default for a locale it cannot read', () => {
     expect(detectDateFormat('not a locale')).toBe(
       defaultBudgetFormats.dateFormat,
-    );
-  });
-});
-
-describe('detectNumberFormat', () => {
-  it.each([
-    ['en-US', 'comma-dot'],
-    ['en-GB', 'comma-dot'],
-    ['de-DE', 'dot-comma'],
-    ['fr-FR', 'space-comma'],
-    ['sv-SE', 'space-comma'],
-    ['de-CH', 'apostrophe-dot'],
-    ['en-IN', 'comma-dot-in'],
-  ])('uses the separators of %s', (locale, expected) => {
-    expect(detectNumberFormat(locale)).toBe(expected);
-  });
-
-  it.each([
-    ['a straight apostrophe', "'"],
-    ['a right single quotation mark', '\u2019'],
-  ])('reads thousands grouped with %s', (_name, groupSeparator) => {
-    // Locale data writes Swiss numbers with one or the other, depending on
-    // its version
-    const formatToParts = vi
-      .spyOn(Intl.NumberFormat.prototype, 'formatToParts')
-      .mockReturnValue([
-        { type: 'integer', value: '1' },
-        { type: 'group', value: groupSeparator },
-        { type: 'integer', value: '234' },
-        { type: 'group', value: groupSeparator },
-        { type: 'integer', value: '567' },
-        { type: 'decimal', value: '.' },
-        { type: 'fraction', value: '89' },
-      ]);
-    try {
-      expect(detectNumberFormat('de-CH')).toBe('apostrophe-dot');
-    } finally {
-      formatToParts.mockRestore();
-    }
-  });
-
-  it('reads Swiss French numbers, which mark decimals with a comma', () => {
-    // Plain numbers are written 1'234'567,89 there, and money 1'234'567.89
-    const formatToParts = vi
-      .spyOn(Intl.NumberFormat.prototype, 'formatToParts')
-      .mockReturnValue([
-        { type: 'integer', value: '1' },
-        { type: 'group', value: "'" },
-        { type: 'integer', value: '234' },
-        { type: 'group', value: "'" },
-        { type: 'integer', value: '567' },
-        { type: 'decimal', value: ',' },
-        { type: 'fraction', value: '89' },
-      ]);
-    try {
-      expect(detectNumberFormat('fr-CH')).toBe('apostrophe-dot');
-    } finally {
-      formatToParts.mockRestore();
-    }
-  });
-
-  it('falls back to the default for a locale it cannot read', () => {
-    expect(detectNumberFormat('not a locale')).toBe(
-      defaultBudgetFormats.numberFormat,
     );
   });
 });
