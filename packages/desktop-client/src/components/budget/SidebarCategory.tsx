@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useRef } from 'react';
 import type { CSSProperties, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +28,7 @@ type SidebarCategoryProps = {
   style?: CSSProperties;
   borderColor?: string;
   isLast?: boolean;
-  onEditName: (id: CategoryEntity['id']) => void;
+  onEditName: (id: CategoryEntity['id'] | null) => void;
   onSave: (category: CategoryEntity) => void;
   onHideNewCategory?: () => void;
 } & (
@@ -48,7 +47,7 @@ export function SidebarCategory({
   category,
   categoryGroup,
   dragPreview,
-  dragging,
+  dragging = false,
   editing,
   goalsShown = false,
   style,
@@ -80,7 +79,7 @@ export function SidebarCategory({
       {
         name: 'delete',
         text: t('Delete'),
-        onClick: () => onDelete(category.id),
+        onClick: () => onDelete?.(category.id),
       },
     ],
   });
@@ -162,7 +161,7 @@ export function SidebarCategory({
         onUpdate={value => {
           if (temporary) {
             if (value === '') {
-              onHideNewCategory();
+              onHideNewCategory?.();
             } else if (value !== '') {
               onSave({ ...category, name: value });
             }

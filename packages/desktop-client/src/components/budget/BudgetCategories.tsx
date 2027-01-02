@@ -45,7 +45,7 @@ type BudgetCategoriesProps = {
   editingCell: { id: string; cell: string } | null;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month?: string) => void;
-  onEditName: (id: CategoryEntity['id']) => void;
+  onEditName: (id: CategoryEntity['id'] | null) => void;
   onEditMonth: (id: CategoryEntity['id'] | null, month?: string) => void;
   onSaveCategory: (category: CategoryEntity) => void;
   onSaveGroup: (group: CategoryGroupEntity) => void;
