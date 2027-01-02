@@ -218,6 +218,8 @@ async function linkGoCardlessAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -298,6 +300,8 @@ async function linkSimpleFinAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   let syncRes;
   try {
     syncRes = await bankSync.syncAccount(
@@ -385,6 +389,8 @@ async function linkPluggyAiAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -460,6 +466,8 @@ async function linkAkahuAccount({
     });
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
@@ -545,6 +553,8 @@ async function linkEnableBankingAccount({
     throw new Error('id was not assigned in linkEnableBankingAccount');
   }
 
+  // Linking backfills the account's history, which isn't new to the user
+  await bankSync.markHistoryBackfillPending(id);
   const syncRes = await bankSync.syncAccount(
     undefined,
     undefined,
