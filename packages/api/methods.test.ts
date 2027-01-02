@@ -541,6 +541,28 @@ describe('API CRUD operations', () => {
       ]),
     );
 
+    await api.internal?.send('budget/set-snoozed', {
+      month,
+      category: categoryId,
+      flag: true,
+    });
+    await api.setBudgetAmount(month, categoryId, 100);
+    await api.applyCategoryTemplate(month, categoryId);
+    expect(
+      await api.aqlQuery(
+        api
+          .q('zero_budgets')
+          .filter({ category: categoryId })
+          .select(['amount']),
+      ),
+    ).toMatchObject({ data: [{ amount: 100 }] });
+    await api.internal?.send('budget/set-snoozed', {
+      month,
+      category: categoryId,
+      flag: false,
+    });
+    await api.applyCategoryTemplate(month, categoryId);
+
     await expect(
       api.applyCategoryTemplate(month, noTemplateId),
     ).rejects.toThrow('has no template');

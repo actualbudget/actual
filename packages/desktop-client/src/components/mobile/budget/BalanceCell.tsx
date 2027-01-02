@@ -16,6 +16,7 @@ import {
   getGoalRingLabel,
   GoalProgressRing,
 } from '#components/budget/GoalProgressRing';
+import { SnoozedIndicator } from '#components/budget/SnoozedIndicator';
 import { PrivacyFilter } from '#components/PrivacyFilter';
 import { useFormat } from '#hooks/useFormat';
 import { usePrivacyMode } from '#hooks/usePrivacyMode';
@@ -25,8 +26,8 @@ import { envelopeBudget, trackingBudget } from '#spreadsheet/bindings';
 
 import { getColumnWidth, PILL_STYLE } from './BudgetTable';
 
-// Room for the goal progress ring, its gap and the pill padding
-const RING_RESERVE = 28;
+// Room for the ring or snoozed mark, its gap, and the pill padding
+const INDICATOR_RESERVE = 28;
 
 type BalanceCellProps = {
   binding: Binding<
@@ -62,6 +63,11 @@ export function BalanceCell({
       ? trackingBudget.catLongGoal(category.id)
       : envelopeBudget.catLongGoal(category.id);
 
+  const snoozed =
+    budgetType === 'tracking'
+      ? trackingBudget.catSnoozed(category.id)
+      : envelopeBudget.catSnoozed(category.id);
+
   const budgeted =
     budgetType === 'tracking'
       ? trackingBudget.catBudgeted(category.id)
@@ -86,11 +92,17 @@ export function BalanceCell({
       goal={goal}
       budgeted={budgeted}
       longGoal={longGoal}
+      snoozed={snoozed}
       isIncome={category.is_income}
       CarryoverIndicator={MobileCarryoverIndicator}
     >
-      {({ type, value, className: defaultClassName }, ringProgress) => {
+      {(
+        { type, value, className: defaultClassName },
+        ringProgress,
+        isSnoozed,
+      ) => {
         const hasRing = ringProgress != null;
+        const hasIndicator = hasRing || isSnoozed;
         let buttonLabel = ariaLabel;
         if (ariaLabel && !privacyMode) {
           const labelValues = { amount: format(value, type), label: ariaLabel };
@@ -114,7 +126,7 @@ export function BalanceCell({
                   textAlign: 'right',
                   fontSize: 12,
                   // AutoTextSize rounds widths, so a fraction of a pixel can overflow
-                  ...(hasRing && { textOverflow: 'clip' }),
+                  ...(hasIndicator && { textOverflow: 'clip' }),
                 }),
               )}
             >
@@ -128,30 +140,36 @@ export function BalanceCell({
             style={{
               ...PILL_STYLE,
               // AutoTextSize leaves alignItems on the button, so set it back
-              ...(hasRing && { gap: 4, alignItems: 'center' }),
+              ...(hasIndicator && { gap: 4, alignItems: 'center' }),
               maxWidth: columnWidth,
             }}
             onPress={onPress}
             aria-label={
-              hasRing && buttonLabel
+              hasIndicator && buttonLabel
                 ? t('{{label}}, {{status}}', {
                     label: buttonLabel,
-                    status: getGoalRingLabel(ringProgress, t),
+                    status: hasRing
+                      ? getGoalRingLabel(ringProgress, t)
+                      : t('Snoozed for this month'),
                   })
                 : buttonLabel
             }
           >
-            {hasRing ? (
+            {hasIndicator ? (
               <>
-                <GoalProgressRing
-                  progress={ringProgress}
-                  style={{ alignSelf: 'center' }}
-                />
-                {/* AutoTextSize sizes against its parent, so keep the ring out of it */}
+                {hasRing ? (
+                  <GoalProgressRing
+                    progress={ringProgress}
+                    style={{ alignSelf: 'center' }}
+                  />
+                ) : (
+                  <SnoozedIndicator style={{ alignSelf: 'center' }} />
+                )}
+                {/* AutoTextSize sizes against its parent, so keep the mark out of it */}
                 <span
                   style={{
                     minWidth: 0,
-                    maxWidth: `calc(${columnWidth} - ${RING_RESERVE}px)`,
+                    maxWidth: `calc(${columnWidth} - ${INDICATOR_RESERVE}px)`,
                   }}
                 >
                   {amount}

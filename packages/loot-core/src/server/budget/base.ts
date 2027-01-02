@@ -274,6 +274,9 @@ function handleBudgetChange(budget) {
     sheet
       .get()
       .set(`${sheetName}!long-goal-${budget.category}`, budget.long_goal);
+    sheet
+      .get()
+      .set(`${sheetName}!snoozed-${budget.category}`, budget.snoozed === 1);
   }
 }
 

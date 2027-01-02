@@ -372,6 +372,10 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
 
   const showScheduleIndicator = schedule && scheduleStatus;
 
+  const isSnoozed = Boolean(
+    useEnvelopeSheetValue(envelopeBudget.catSnoozed(category.id)),
+  );
+
   return (
     <View
       style={{
@@ -466,6 +470,7 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
                 {...budgetPosition}
               >
                 <BudgetMenu
+                  isSnoozed={isSnoozed}
                   onCopyLastMonthAverage={() => {
                     onMenuAction(month, 'copy-single-last', {
                       category: category.id,
@@ -499,6 +504,17 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
                     });
                     showUndoNotification({
                       message: t(`Budget template applied.`),
+                    });
+                  }}
+                  onSetSnoozed={flag => {
+                    onMenuAction(month, 'set-snoozed', {
+                      category: category.id,
+                      flag,
+                    });
+                    showUndoNotification({
+                      message: flag
+                        ? t('Automations snoozed for this month.')
+                        : t('Automations resumed for this month.'),
                     });
                   }}
                 />
@@ -637,6 +653,7 @@ export const ExpenseCategoryMonth = memo(function ExpenseCategoryMonth({
             goal={envelopeBudget.catGoal(category.id)}
             budgeted={envelopeBudget.catBudgeted(category.id)}
             longGoal={envelopeBudget.catLongGoal(category.id)}
+            snoozed={envelopeBudget.catSnoozed(category.id)}
           />
         </Button>
 
@@ -770,6 +787,7 @@ export function IncomeCategoryMonth({
               goal={envelopeBudget.catGoal(category.id)}
               budgeted={envelopeBudget.catBudgeted(category.id)}
               longGoal={envelopeBudget.catLongGoal(category.id)}
+              snoozed={envelopeBudget.catSnoozed(category.id)}
             />
           </Button>
           <Popover

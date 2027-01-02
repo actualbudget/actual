@@ -194,26 +194,33 @@ export function setBuffer(month: string, amount: unknown): Promise<void> {
   return db.insert('zero_budget_months', { id: month, buffered: amount });
 }
 
-function setCarryover(
-  table: string,
-  category: string,
-  month: string,
-  flag: boolean,
-): Promise<void> {
+function setBudgetFlag({
+  category,
+  column,
+  flag,
+  month,
+}: {
+  category: string;
+  column: 'carryover' | 'snoozed';
+  flag: boolean;
+  month: string;
+}): Promise<void> {
+  const table = getBudgetTable();
+  const budgetMonth = dbMonth(month).toString();
   const existing = db.firstSync<
     Pick<db.DbZeroBudget | db.DbReflectBudget, 'id'>
   >(`SELECT id FROM ${table} WHERE month = ? AND category = ?`, [
-    month,
+    budgetMonth,
     category,
   ]);
   if (existing) {
-    return db.update(table, { id: existing.id, carryover: flag ? 1 : 0 });
+    return db.update(table, { id: existing.id, [column]: flag ? 1 : 0 });
   }
   return db.insert(table, {
-    id: `${month}-${category}`,
-    month,
+    id: `${budgetMonth}-${category}`,
+    month: budgetMonth,
     category,
-    carryover: flag ? 1 : 0,
+    [column]: flag ? 1 : 0,
   });
 }
 
@@ -835,14 +842,25 @@ export async function setCategoryCarryover({
   category: string;
   flag: boolean;
 }): Promise<void> {
-  const table = getBudgetTable();
   const months = getAllMonths(startMonth);
 
   await batchMessages(async () => {
     for (const month of months) {
-      void setCarryover(table, category, dbMonth(month).toString(), flag);
+      void setBudgetFlag({ category, column: 'carryover', flag, month });
     }
   });
+}
+
+export function setCategorySnoozed({
+  month,
+  category,
+  flag,
+}: {
+  month: string;
+  category: CategoryEntity['id'];
+  flag: boolean;
+}): Promise<void> {
+  return setBudgetFlag({ category, column: 'snoozed', flag, month });
 }
 
 function addNewLine(notes?: string) {
@@ -907,14 +925,18 @@ export async function resetIncomeCarryover({
 }: {
   month: string;
 }): Promise<void> {
-  const table = getBudgetTable();
   const categories = await db.all<db.DbViewCategory>(
     'SELECT * FROM v_categories WHERE is_income = 1 AND tombstone = 0',
   );
 
   await batchMessages(async () => {
     for (const category of categories) {
-      await setCarryover(table, category.id, dbMonth(month).toString(), false);
+      await setBudgetFlag({
+        category: category.id,
+        column: 'carryover',
+        flag: false,
+        month,
+      });
     }
   });
 }

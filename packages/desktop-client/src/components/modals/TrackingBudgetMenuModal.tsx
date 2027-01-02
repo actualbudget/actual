@@ -18,15 +18,21 @@ export function TrackingBudgetMenuModal({
   onApplyBudgetTemplate,
   onCopyUntilYearEnd,
   onEditNotes,
+  onSetSnoozed,
 }: TrackingBudgetMenuModalProps) {
   const budgeted = useTrackingSheetValue(
     trackingBudget.catBudgeted(categoryId),
   );
+  const isSnoozed = Boolean(
+    useTrackingSheetValue(trackingBudget.catSnoozed(categoryId)),
+  );
   const { items, onMenuSelect } = useBudgetMenu({
+    isSnoozed,
     onCopyLastMonthAverage,
     onSetMonthsAverage,
     onApplyBudgetTemplate,
     onCopyUntilYearEnd,
+    onSetSnoozed,
   });
 
   return (

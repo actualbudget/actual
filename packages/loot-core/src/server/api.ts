@@ -51,6 +51,7 @@ import type { AmountOPType, APIScheduleEntity } from './api-models';
 import { aqlQuery } from './aql';
 import { isTrackingBudget } from './budget/actions';
 import { CategoryTemplateContext } from './budget/category-template-context';
+import { isSnoozed } from './budget/snooze';
 import { getNoteTemplates } from './budget/text-templates';
 import * as cloudStorage from './cloud-storage';
 import type { RemoteFile } from './cloud-storage';
@@ -623,6 +624,9 @@ handlers['api/budget-apply-category-template'] = withMutation(async function ({
   checkFileOpen();
   await validateMonth(month);
   await validateExpenseCategory('budget-apply-category-template', categoryId);
+  if (await isSnoozed(month, categoryId)) {
+    return;
+  }
   await getCategoryTemplates('budget-apply-category-template', categoryId);
   const result = await handlers['budget/apply-single-template']({
     month,

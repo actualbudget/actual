@@ -729,6 +729,14 @@ type ApplyBudgetActionPayload =
       };
     }
   | {
+      type: 'set-snoozed';
+      month: string;
+      args: {
+        category: CategoryEntity['id'];
+        flag: boolean;
+      };
+    }
+  | {
       type: 'reset-income-carryover';
       month: string;
       args?: never;
@@ -915,6 +923,13 @@ export function useBudgetActions() {
           });
           return null;
         }
+        case 'set-snoozed':
+          await send('budget/set-snoozed', {
+            month,
+            category: args.category,
+            flag: args.flag,
+          });
+          return null;
         case 'reset-income-carryover':
           await send('budget/reset-income-carryover', { month });
           return null;

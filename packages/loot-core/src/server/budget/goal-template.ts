@@ -12,6 +12,7 @@ import type { Template } from '#types/models/templates';
 import { getSheetValue, isTrackingBudget, setBudget, setGoal } from './actions';
 import { CategoryTemplateContext } from './category-template-context';
 import { tombstoneOrphanCleanupGroups } from './cleanup-groups';
+import { withoutSnoozed } from './snooze';
 import type { TemplateNotification } from './template-notification';
 
 export function distributeRemainder(
@@ -264,14 +265,11 @@ async function computeTemplates(
   month: string,
   force: boolean,
   categoryTemplates: Record<CategoryEntity['id'], Template[]>,
-  categories: CategoryEntity[] = [],
+  categories: CategoryEntity[],
   skipAvailableClamp: boolean = false,
 ): Promise<ComputedTemplates> {
   // setup categories
   const isTracking = isTrackingBudget();
-  if (!categories.length) {
-    categories = await getCategories();
-  }
   categories = categories.filter(c => acceptsTemplates(c, isTracking));
 
   // setup categories to process
@@ -373,7 +371,10 @@ async function processTemplate(
     month,
     force,
     categoryTemplates,
-    categories,
+    await withoutSnoozed(
+      month,
+      categories.length > 0 ? categories : await getCategories(),
+    ),
   );
   const notice: Pick<TemplateNotification, 'type' | 'sticky' | 'pre'> =
     warnings.length > 0

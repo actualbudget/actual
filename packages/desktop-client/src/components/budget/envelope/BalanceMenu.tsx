@@ -41,12 +41,16 @@ export function useBalanceMenu({
   const longGoal = useEnvelopeSheetValue(
     envelopeBudget.catLongGoal(categoryId),
   );
+  const isSnoozed = Boolean(
+    useEnvelopeSheetValue(envelopeBudget.catSnoozed(categoryId)),
+  );
   const budgeted =
     useEnvelopeSheetValue(envelopeBudget.catBudgeted(categoryId)) ?? 0;
   const toBudget = useEnvelopeSheetValue(envelopeBudget.toBudget) ?? 0;
 
   const fundAmount =
     isGoalTemplatesEnabled &&
+    !isSnoozed &&
     onFundGoal &&
     goal != null &&
     longGoal !== 1 &&

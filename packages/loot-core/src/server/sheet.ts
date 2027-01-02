@@ -250,6 +250,10 @@ export async function loadUserBudgets(db: typeof DbModule): Promise<void> {
           `${sheetName}!long-goal-${budget.category}`,
           budget.long_goal,
         );
+        sheet.set(
+          `${sheetName}!snoozed-${budget.category}`,
+          budget.snoozed === 1,
+        );
       }
     }
 

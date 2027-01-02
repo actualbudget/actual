@@ -8,15 +8,20 @@ import type { MenuItemObject } from '@actual-app/components/menu';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 
 export type BudgetMenuActions = {
+  isSnoozed?: boolean;
   onCopyLastMonthAverage: () => void;
   onSetMonthsAverage: (numberOfMonths: number) => void;
   onApplyBudgetTemplate: () => void;
+  /** Left out for a category group, which can't be snoozed */
+  onSetSnoozed?: (isSnoozed: boolean) => void;
 };
 
 export function useBudgetMenu({
+  isSnoozed,
   onCopyLastMonthAverage,
   onSetMonthsAverage,
   onApplyBudgetTemplate,
+  onSetSnoozed,
 }: BudgetMenuActions) {
   const { t } = useTranslation();
   const isGoalTemplatesEnabled = useFeatureFlag('goalTemplatesEnabled');
@@ -37,6 +42,9 @@ export function useBudgetMenu({
         break;
       case 'apply-single-category-template':
         onApplyBudgetTemplate?.();
+        break;
+      case 'snooze':
+        onSetSnoozed?.(!isSnoozed);
         break;
       default:
         throw new Error(`Unrecognized menu item: ${name}`);
@@ -60,11 +68,21 @@ export function useBudgetMenu({
       name: 'set-single-12-avg',
       text: t('Set to yearly average'),
     },
-    ...(isGoalTemplatesEnabled
+    ...(isGoalTemplatesEnabled && !isSnoozed
       ? [
           {
             name: 'apply-single-category-template',
             text: t('Overwrite with template'),
+          },
+        ]
+      : []),
+    ...(isGoalTemplatesEnabled && onSetSnoozed
+      ? [
+          {
+            name: 'snooze',
+            text: isSnoozed
+              ? t('Resume automations')
+              : t('Snooze for this month'),
           },
         ]
       : []),
@@ -80,16 +98,28 @@ type BudgetMenuProps = Omit<
   BudgetMenuActions;
 
 export function BudgetMenu({
+  isSnoozed,
   onCopyLastMonthAverage,
   onSetMonthsAverage,
   onApplyBudgetTemplate,
+  onSetSnoozed,
   ...props
 }: BudgetMenuProps) {
   const { items, onMenuSelect } = useBudgetMenu({
+    isSnoozed,
     onCopyLastMonthAverage,
     onSetMonthsAverage,
     onApplyBudgetTemplate,
+    onSetSnoozed,
   });
 
-  return <Menu {...props} onMenuSelect={onMenuSelect} items={items} />;
+  return (
+    <Menu
+      // Menu tracks the keyboard selection by index, which shifts with the items
+      key={String(isSnoozed)}
+      {...props}
+      onMenuSelect={onMenuSelect}
+      items={items}
+    />
+  );
 }

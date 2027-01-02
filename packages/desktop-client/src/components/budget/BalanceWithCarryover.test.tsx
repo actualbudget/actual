@@ -25,7 +25,7 @@ vi.mock('@actual-app/components/hooks/useResponsive', () => ({
   useResponsive: () => ({ isNarrowWidth: false }),
 }));
 
-let sheetValues: Record<string, number | null> = {};
+let sheetValues: Record<string, boolean | number | null> = {};
 
 vi.mock('#hooks/useSheetValue', () => ({
   useSheetValue: (binding: string | { name: string }) => {
@@ -53,17 +53,20 @@ function setSheetValues({
   budget = 40000,
   leftover = 40000,
   longGoal = null,
+  snoozed = false,
 }: {
   goal?: number | null;
   budget?: number;
   leftover?: number;
   longGoal?: number | null;
+  snoozed?: boolean;
 } = {}) {
   sheetValues = {
     'goal-groceries': goal,
     'budget-groceries': budget,
     'leftover-groceries': leftover,
     'long-goal-groceries': longGoal,
+    'snoozed-groceries': snoozed,
   };
 }
 
@@ -123,6 +126,7 @@ function renderBalance({
     goal: budget.catGoal(shownCategory.id),
     budgeted: budget.catBudgeted(shownCategory.id),
     longGoal: budget.catLongGoal(shownCategory.id),
+    snoozed: budget.catSnoozed(shownCategory.id),
     isIncome,
   };
   const { container } = render(
@@ -286,6 +290,38 @@ describe('MobileSheetBalanceHeader goal colour', () => {
     expect(screen.getByTestId('budget202401!leftover-groceries')).toHaveStyle({
       color: theme.templateNumberFunded,
     });
+  });
+});
+
+describe('Snoozed categories', () => {
+  it('swap the underfunded colour and ring for a snoozed mark', () => {
+    setSheetValues({ snoozed: true });
+    renderBalance();
+    expect(
+      screen.getByRole('img', { name: 'Snoozed for this month' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /Underfunded/ })).toBeNull();
+    expect(screen.getByTestId('budget202401!leftover-groceries')).toHaveStyle({
+      color: theme.budgetNumberPositive,
+    });
+  });
+
+  it('say so in the mobile button label', () => {
+    setSheetValues({ snoozed: true });
+    renderBalance({ isMobile: true });
+    expect(
+      screen.getByRole('button', {
+        name: 'Balance 400.00, Open balance menu for Groceries category, Snoozed for this month',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('replace the goal status in the balance menu', () => {
+    setSheetValues({ snoozed: true });
+    renderBalance({ isSheetHeader: true });
+    expect(screen.getByText('Snoozed for this month')).toBeInTheDocument();
+    expect(screen.queryByText(/Underfunded/)).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 });
 

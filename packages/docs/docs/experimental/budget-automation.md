@@ -381,6 +381,25 @@ In the budget header menu you will see the following options:
 
 - **Fund a single goal from To Budget** (envelope budgeting only): If a category is underfunded and you have money left in To Budget, click the category balance and choose "Fund goal from To Budget". This adds the missing amount to the category's budget, but never more than what is left in To Budget for that month. Unlike "Overwrite with template", it never lowers the budgeted amount. It is not offered for long-term goals. This normally also reduces To Budget in the following months. If the category is overspent and does not use rollover, the added budget can offset the overspending carry-forward, so the following month's To Budget can remain unchanged for that amount.
 
+### Snoozing Automations for a Month {#snooze-automations}
+
+Snooze a category when you want to use its money elsewhere for a month without the category showing as underfunded.
+
+1. In the month you want to change, open the category's budget field drop-down menu. On mobile, tap the budgeted amount.
+2. Select **Snooze for this month**.
+
+<img width="724" alt="The budget cell menu with Snooze for this month highlighted" src="/img/experimental/budget-automation-snooze-menu@2x.webp" />
+
+While a category is snoozed:
+
+- A small "Zz" appears beside its balance, and the balance no longer uses the green and yellow [indicator colors](#budget-indicator). An overspent balance is still red.
+- Applying or overwriting with budget templates skips it, so its budgeted amount stays as it is. "Overwrite with template" and "Fund goal from To Budget" are hidden for that category.
+- [End of month cleanup](#month-end-cleanup) skips it. Cleanup does not take its leftover funds, give it funds, or cover its overspending. A [named pool](#named-pools) runs as if the category were not part of it, so if every category that receives from the pool is snoozed, funds left in the pool can go to **To Budget**.
+
+<img width="724" alt="A snoozed category with a Zz beside its balance, between an underfunded category and a fully funded one" src="/img/experimental/budget-automation-snoozed@2x.webp" />
+
+You can still change the budgeted amount yourself. The automations are kept, and they apply again from the next month. To resume them sooner, open the same menu and select **Resume automations**.
+
 ---
 
 ## End of Month Cleanup {#month-end-cleanup}

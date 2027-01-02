@@ -34,6 +34,7 @@ export function TrackingBalanceMenuModal({
         goal={trackingBudget.catGoal(categoryId)}
         budgeted={trackingBudget.catBudgeted(categoryId)}
         longGoal={trackingBudget.catLongGoal(categoryId)}
+        snoozed={trackingBudget.catSnoozed(categoryId)}
       />
       <MobileSheetSection>
         <MobileSheetMenuRows items={items} onSelect={onMenuSelect} />
