@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import type { CSSProperties } from 'react';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -36,7 +35,7 @@ export const MonthPicker = ({
 }: MonthPickerProps) => {
   const locale = useLocale();
   const { t } = useTranslation();
-  const [hoverId, setHoverId] = useState(null);
+  const [hoverId, setHoverId] = useState<number | null>(null);
   const [targetMonthCount, setTargetMonthCount] = useState(12);
 
   const currentMonth = monthUtils.currentMonth();
@@ -73,7 +72,8 @@ export const MonthPicker = ({
     { measureOnAttach: true },
   );
 
-  const yearHeadersShown = [];
+  const yearHeadersShown: string[] = [];
+  const lastHoverId = hoverId === null ? null : hoverId + numDisplayed - 1;
 
   return (
     <View
@@ -134,9 +134,11 @@ export const MonthPicker = ({
           const selected =
             idx >= firstSelectedIndex && idx <= lastSelectedIndex;
 
-          const lastHoverId = hoverId + numDisplayed - 1;
           const hovered =
-            hoverId === null ? false : idx >= hoverId && idx <= lastHoverId;
+            hoverId !== null &&
+            lastHoverId !== null &&
+            idx >= hoverId &&
+            idx <= lastHoverId;
 
           const current = currentMonth === month;
           const year = monthUtils.getYear(month);
