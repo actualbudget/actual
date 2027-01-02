@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isBlockingAutomationError,
   validateAutomation,
+  validateEarlySpending,
   validatePercentageAllocation,
   validateSchedulePriorities,
 } from './validateAutomation';
@@ -346,5 +347,45 @@ describe('validateAutomation past targets', () => {
   it('still blocks save for other errors', () => {
     expect(isBlockingAutomationError({ kind: 'by-no-month' })).toBe(true);
     expect(isBlockingAutomationError(null)).toBe(false);
+  });
+});
+
+describe('validateEarlySpending', () => {
+  const today = new Date(2026, 11, 15);
+
+  function spend(month: string): Template {
+    return {
+      type: 'spend',
+      amount: 100,
+      month,
+      from: '2026-01',
+      directive: 'template',
+      priority: 1,
+    };
+  }
+  const saveByDate: Template = {
+    type: 'by',
+    amount: 100,
+    month: '2027-06',
+    directive: 'template',
+    priority: 1,
+  };
+
+  it('allows one early-spending automation next to other automations', () => {
+    expect(
+      validateEarlySpending([spend('2027-03'), saveByDate, saveByDate], today),
+    ).toBeNull();
+  });
+
+  it('flags a second early-spending automation', () => {
+    expect(
+      validateEarlySpending([spend('2027-03'), spend('2027-06')], today),
+    ).toEqual({ kind: 'multiple-early-spending' });
+  });
+
+  it('ignores early-spending automations whose target has passed', () => {
+    expect(
+      validateEarlySpending([spend('2026-11'), spend('2027-06')], today),
+    ).toBeNull();
   });
 });

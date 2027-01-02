@@ -43,7 +43,8 @@ export function isBlockingAutomationError(
 export type GlobalConflictKind =
   | { kind: 'over-income'; total: number; income: number }
   | { kind: 'percent-over-100'; total: number }
-  | { kind: 'schedule-priority-mismatch' };
+  | { kind: 'schedule-priority-mismatch' }
+  | { kind: 'multiple-early-spending' };
 
 export function validateAutomation(
   template: Template,
@@ -181,4 +182,19 @@ export function validateSchedulePriorities(
     }
   }
   return priorities.size > 1 ? { kind: 'schedule-priority-mismatch' } : null;
+}
+
+// The engine (CategoryTemplateContext.checkSpend) budgets nothing for a
+// category with more than one of these. It skips expired ones first.
+export function validateEarlySpending(
+  templates: readonly Template[],
+  today: Date,
+): GlobalConflictKind | null {
+  const month = monthUtils.monthFromDate(today);
+  const activeSpendTemplates = templates.filter(
+    t => t.type === 'spend' && !isTemplateExpired(t, month),
+  );
+  return activeSpendTemplates.length > 1
+    ? { kind: 'multiple-early-spending' }
+    : null;
 }

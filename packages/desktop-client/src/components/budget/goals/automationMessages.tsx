@@ -199,6 +199,13 @@ export function GlobalConflictTitle({
           the same priority
         </Trans>
       );
+    case 'multiple-early-spending':
+      return (
+        <Trans>
+          Only one <i>save by date</i> automation per category can allow early
+          spending
+        </Trans>
+      );
     default:
       conflict satisfies never;
       return null;
@@ -230,6 +237,13 @@ export function GlobalConflictDetail({
       );
     case 'schedule-priority-mismatch':
       return null;
+    case 'multiple-early-spending':
+      return (
+        <Trans>
+          Turn off early spending for the others, or move them to their own
+          categories.
+        </Trans>
+      );
     default:
       conflict satisfies never;
       return null;
