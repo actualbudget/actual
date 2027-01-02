@@ -43,6 +43,8 @@ through the list of available commands. You can also quickly move to any of the 
 - <Key k="0" /> (zero) View the current month.
 - <Key arrow="left" /> View the previous month.
 - <Key arrow="right" /> View the next month.
+- <Key mod="shift" arrow="left" /> View the previous set of months.
+- <Key mod="shift" arrow="right" /> View the next set of months.
 
 ### Account page shortcuts
 

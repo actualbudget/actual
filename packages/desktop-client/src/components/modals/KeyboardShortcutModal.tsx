@@ -237,6 +237,18 @@ export function KeyboardShortcutModal() {
             shortcut: '→',
             description: t('View next month'),
           },
+          {
+            id: 'view-previous-months',
+            shortcut: '←',
+            shift: true,
+            description: t('View previous set of months'),
+          },
+          {
+            id: 'view-next-months',
+            shortcut: '→',
+            shift: true,
+            description: t('View next set of months'),
+          },
           ...(isGoalTemplatesEnabled
             ? [
                 {
