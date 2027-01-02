@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { useHotkeys } from 'react-hotkeys-hook';
 import { useTranslation } from 'react-i18next';
 
 import { Menu } from '@actual-app/components/menu';
@@ -14,6 +13,7 @@ import { validForTransfer } from '@actual-app/core/shared/transfer';
 import type { TransactionEntity } from '@actual-app/core/types/models';
 
 import { SelectedItemsButton } from '#components/table';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 import { useSchedules } from '#hooks/useSchedules';
 import { useSelectedItems } from '#hooks/useSelected';
 import { pushModal } from '#modals/modalsSlice';
@@ -229,43 +229,43 @@ export function SelectedTransactionsButton({
     enabled: types.trans,
     scopes: ['app'],
   };
-  useHotkeys('f', () => onShow(selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('f', () => onShow(selectedIds), hotKeyOptions, [
     onShow,
     selectedIds,
   ]);
-  useHotkeys('u', () => onDuplicate(selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('u', () => onDuplicate(selectedIds), hotKeyOptions, [
     onDuplicate,
     selectedIds,
   ]);
-  useHotkeys('d', () => onDelete(selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('d', () => onDelete(selectedIds), hotKeyOptions, [
     onDelete,
     selectedIds,
   ]);
-  useHotkeys('e', () => onEdit('date', selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('e', () => onEdit('date', selectedIds), hotKeyOptions, [
     onEdit,
     selectedIds,
   ]);
-  useHotkeys('a', () => onEdit('account', selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('a', () => onEdit('account', selectedIds), hotKeyOptions, [
     onEdit,
     selectedIds,
   ]);
-  useHotkeys('p', () => onEdit('payee', selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('p', () => onEdit('payee', selectedIds), hotKeyOptions, [
     onEdit,
     selectedIds,
   ]);
-  useHotkeys('n', () => onEdit('notes', selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('n', () => onEdit('notes', selectedIds), hotKeyOptions, [
     onEdit,
     selectedIds,
   ]);
-  useHotkeys('c', () => onEdit('category', selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('c', () => onEdit('category', selectedIds), hotKeyOptions, [
     onEdit,
     selectedIds,
   ]);
-  useHotkeys('l', () => onEdit('cleared', selectedIds), hotKeyOptions, [
+  useLayoutHotkeys('l', () => onEdit('cleared', selectedIds), hotKeyOptions, [
     onEdit,
     selectedIds,
   ]);
-  useHotkeys(
+  useLayoutHotkeys(
     's',
     () =>
       !types.trans || linked ? onViewSchedule() : onLinkSchedule(selectedIds),
@@ -275,21 +275,21 @@ export function SelectedTransactionsButton({
     [onLinkSchedule, onViewSchedule, linked, selectedIds],
   );
   // edit amount (only if we're not in a merge context)
-  useHotkeys(
+  useLayoutHotkeys(
     'm',
     () => !canMerge && onEdit('amount', selectedIds),
     hotKeyOptions,
     [onEdit, selectedIds],
   );
   // merge
-  useHotkeys(
+  useLayoutHotkeys(
     'g',
     () => canMerge && onMergeTransactions(selectedIds),
     hotKeyOptions,
     [onMergeTransactions, selectedIds],
   );
   // make transfer
-  useHotkeys(
+  useLayoutHotkeys(
     'r',
     () => showMakeTransfer && canBeTransfer && onSetTransfer(selectedIds),
     hotKeyOptions,

@@ -10,6 +10,7 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { FeatureErrorFallback } from '#components/FeatureErrorFallback';
 import { useFeatureFlag } from '#hooks/useFeatureFlag';
 import { useGlobalPref } from '#hooks/useGlobalPref';
+import { useLayoutHotkeys } from '#hooks/useLayoutHotkeys';
 
 import { useBudgetMonthCount } from './BudgetMonthCountContext';
 import { BudgetPageHeader } from './BudgetPageHeader';
@@ -142,7 +143,7 @@ const DynamicBudgetTable = ({
     },
     [_onMonthSelect, startMonth, numMonths],
   );
-  useHotkeys(
+  useLayoutHotkeys(
     'shift+t',
     () => {
       onBudgetAction(startMonth, 'overwrite-goal-template', null);
