@@ -129,20 +129,12 @@ export const saveGlobalPrefs = createAppAsyncThunk(
   },
 );
 
-type ResetGlobalPrefsPayload = {
-  prefs: ResettableGlobalPref[];
-};
-
-export const resetGlobalPrefs = createAppAsyncThunk(
-  `${sliceName}/resetGlobalPrefs`,
-  async ({ prefs }: ResetGlobalPrefsPayload, { dispatch }) => {
-    await send('reset-global-prefs', prefs);
+export const resetGlobalPref = createAppAsyncThunk(
+  `${sliceName}/resetGlobalPref`,
+  async (pref: ResettableGlobalPref, { dispatch }) => {
+    await send('reset-global-prefs', [pref]);
     globalPrefsSaveCount++;
-    dispatch(
-      mergeGlobalPrefs(
-        Object.fromEntries(prefs.map(pref => [pref, undefined])),
-      ),
-    );
+    dispatch(mergeGlobalPrefs({ [pref]: undefined }));
   },
 );
 
@@ -250,7 +242,7 @@ export const actions = {
   savePrefs,
   loadGlobalPrefs,
   saveGlobalPrefs,
-  resetGlobalPrefs,
+  resetGlobalPref,
   saveSyncedPrefs,
   saveServerPrefs,
 };

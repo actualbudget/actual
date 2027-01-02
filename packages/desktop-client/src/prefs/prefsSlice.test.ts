@@ -11,7 +11,7 @@ async function setup() {
     await import('@actual-app/core/platform/client/connection');
   const { configureTestAppStore, createTestQueryClient } =
     await import('#mocks');
-  const { loadGlobalPrefs, loadPrefs, resetGlobalPrefs, saveGlobalPrefs } =
+  const { loadGlobalPrefs, loadPrefs, resetGlobalPref, saveGlobalPrefs } =
     await import('./prefsSlice');
 
   let storedGlobalPrefs: GlobalPrefs = {};
@@ -49,7 +49,7 @@ async function setup() {
     store: configureTestAppStore({ queryClient: createTestQueryClient() }),
     loadGlobalPrefs,
     loadPrefs,
-    resetGlobalPrefs,
+    resetGlobalPref,
     saveGlobalPrefs,
     getStoredGlobalPrefs: () => storedGlobalPrefs,
     waitForFirstLoad: () => vi.waitFor(() => expect(globalLoads).toBe(1)),
@@ -84,13 +84,13 @@ describe('prefsSlice', () => {
   });
 
   it('clears a reset global pref from the store and the server', async () => {
-    const { store, resetGlobalPrefs, saveGlobalPrefs, ...server } =
+    const { store, resetGlobalPref, saveGlobalPrefs, ...server } =
       await setup();
     await store.dispatch(
       saveGlobalPrefs({ prefs: { syncServerConfig: { port: 5007 } } }),
     );
 
-    await store.dispatch(resetGlobalPrefs({ prefs: ['syncServerConfig'] }));
+    await store.dispatch(resetGlobalPref('syncServerConfig'));
 
     expect(store.getState().prefs.global.syncServerConfig).toBeUndefined();
     expect(server.getStoredGlobalPrefs()).not.toHaveProperty(
@@ -102,7 +102,7 @@ describe('prefsSlice', () => {
     const {
       store,
       loadGlobalPrefs,
-      resetGlobalPrefs,
+      resetGlobalPref,
       saveGlobalPrefs,
       ...server
     } = await setup();
@@ -112,7 +112,7 @@ describe('prefsSlice', () => {
 
     const loading = store.dispatch(loadGlobalPrefs());
     await server.waitForFirstLoad();
-    await store.dispatch(resetGlobalPrefs({ prefs: ['syncServerConfig'] }));
+    await store.dispatch(resetGlobalPref('syncServerConfig'));
     server.releaseFirstLoad();
     await loading;
 
