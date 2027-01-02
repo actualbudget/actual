@@ -158,7 +158,7 @@ export type GlobalPrefs = Partial<{
     // Electron only
     autoStart?: boolean;
     port?: number;
-  } | null;
+  };
   notifyWhenUpdateIsAvailable: boolean;
   lastSeenNewsDate: string; // YYYY-MM-DD of the newest news entry the user has seen on this device
   showNewsFeed: boolean; // Whether in-app notifications (bell, Notifications page, release toast) are shown.

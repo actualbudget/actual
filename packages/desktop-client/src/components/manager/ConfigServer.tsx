@@ -121,7 +121,7 @@ export function ElectronServerConfig({
   }, []);
 
   async function dontUseSyncServer() {
-    setSyncServerConfig(null);
+    setSyncServerConfig(undefined);
 
     if (electronSyncServerRunning) {
       await window.globalThis.Actual.stopSyncServer();
