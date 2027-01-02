@@ -39,6 +39,8 @@ type AbstractWidget<
   tombstone: boolean;
 };
 
+export type NetWorthGraphMode = 'trend' | 'stacked' | 'bars';
+
 export type NetWorthWidget = AbstractWidget<
   'net-worth-card',
   {
@@ -47,7 +49,7 @@ export type NetWorthWidget = AbstractWidget<
     conditionsOp?: 'and' | 'or';
     timeFrame?: TimeFrame;
     interval?: 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
-    mode?: 'trend' | 'stacked';
+    mode?: NetWorthGraphMode;
   } | null
 >;
 

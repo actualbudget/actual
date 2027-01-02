@@ -202,6 +202,38 @@ test.describe('Reports', () => {
     await expect(page).toMatchThemeScreenshots();
   });
 
+  test('shows net worth as bars and saves it to the dashboard', async () => {
+    await reportsPage.goToNetWorthPage();
+    await page.getByRole('button', { name: 'Change mode' }).click();
+    await page.getByRole('button', { name: 'Bars', exact: true }).click();
+
+    // One bar for each month
+    const bars = page.locator('.recharts-bar-rectangle path');
+    const months = page.locator(
+      '.recharts-xAxis .recharts-cartesian-axis-tick',
+    );
+    await expect(bars.first()).toBeVisible();
+    await expect(page.locator('.recharts-area')).toHaveCount(0);
+    expect(await bars.count()).toBeGreaterThanOrEqual(await months.count());
+
+    await bars.last().hover();
+    await expect(page.getByText('Assets:')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Save widget' }).click();
+    await expect(
+      page.getByText('Dashboard widget successfully saved.'),
+    ).toBeVisible();
+
+    reportsPage = await navigation.goToReportsPage();
+    await reportsPage.waitToLoad();
+    await expect(
+      reportsPage.pageContent
+        .getByRole('button', { name: /^Net/ })
+        .locator('.recharts-bar-rectangle path')
+        .first(),
+    ).toBeVisible();
+  });
+
   test('loads cash flow graph and checks visuals', async () => {
     await reportsPage.goToCashFlowPage();
     await expect(page).toMatchThemeScreenshots();

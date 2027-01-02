@@ -5,12 +5,17 @@ import { AlignedText } from '@actual-app/components/aligned-text';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
+import type { NetWorthGraphMode } from '@actual-app/core/types/models';
 import { css } from '@emotion/css';
 import { getDay, parse } from 'date-fns';
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
+  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
@@ -33,6 +38,7 @@ import { usePrivacyMode } from '#hooks/usePrivacyMode';
 import { computePadding } from './util/computePadding';
 
 const PARSE_REFERENCE_DATE = new Date(0);
+const MAX_BAR_SIZE = 50;
 
 type NetWorthDataPoint = {
   x: string;
@@ -240,7 +246,7 @@ type NetWorthGraphProps = {
   compact?: boolean;
   showTooltip?: boolean;
   interval?: string;
-  mode?: 'trend' | 'stacked';
+  mode?: NetWorthGraphMode;
 };
 
 export function NetWorthGraph({
@@ -259,6 +265,8 @@ export function NetWorthGraph({
   const animationProps = useRechartsAnimation({ animationDuration: 1000 });
   const [isTooltipActive, setIsTooltipActive] = useState(false);
   const [hoveredAccountId, setHoveredAccountId] = useState<string | null>(null);
+
+  const Chart = mode === 'bars' ? BarChart : AreaChart;
 
   const { isNarrowWidth } = useResponsive();
   const effectiveShowTooltip = showTooltip && !isNarrowWidth;
@@ -363,7 +371,7 @@ export function NetWorthGraph({
               setHoveredAccountId(null);
             }}
           >
-            <AreaChart
+            <Chart
               responsive
               width={width}
               height={height}
@@ -396,15 +404,16 @@ export function NetWorthGraph({
                 ticks={weeklyTicks}
               />
               <YAxis
-                dataKey={mode === 'trend' ? 'y' : undefined}
+                dataKey={mode === 'stacked' ? undefined : 'y'}
                 domain={mode === 'trend' ? ['auto', 'auto'] : undefined}
                 hide={compact}
                 tickFormatter={tickFormatter}
                 tick={{ fill: theme.pageText }}
                 tickLine={{ stroke: theme.pageText }}
               />
-              {effectiveShowTooltip && mode === 'trend' && (
+              {effectiveShowTooltip && mode !== 'stacked' && (
                 <Tooltip
+                  cursor={mode === 'bars' ? { fill: 'transparent' } : undefined}
                   content={props => <TrendTooltip {...props} style={style} />}
                   formatter={numberFormatterTooltip}
                   isAnimationActive={false}
@@ -441,7 +450,10 @@ export function NetWorthGraph({
                 </linearGradient>
               </defs>
 
-              {mode === 'trend' ? (
+              {mode === 'bars' && graphData.hasNegative && (
+                <ReferenceLine y={0} stroke={theme.pageTextLight} />
+              )}
+              {mode === 'trend' && (
                 <Area
                   type={interpolationType}
                   dot={false}
@@ -454,7 +466,22 @@ export function NetWorthGraph({
                   fillOpacity={1}
                   connectNulls
                 />
-              ) : (
+              )}
+              {mode === 'bars' && (
+                <Bar dataKey="y" maxBarSize={MAX_BAR_SIZE} {...animationProps}>
+                  {graphData.data.map(point => (
+                    <Cell
+                      key={point.x}
+                      fill={
+                        point.y < 0
+                          ? theme.reportsNumberNegative
+                          : theme.reportsChartFill
+                      }
+                    />
+                  ))}
+                </Bar>
+              )}
+              {mode === 'stacked' &&
                 sortedAccounts.map(account => (
                   <Area
                     key={account.id}
@@ -470,9 +497,8 @@ export function NetWorthGraph({
                     onMouseEnter={() => setHoveredAccountId(account.id)}
                     onMouseLeave={() => setHoveredAccountId(null)}
                   />
-                ))
-              )}
-            </AreaChart>
+                ))}
+            </Chart>
           </div>
         )
       }
