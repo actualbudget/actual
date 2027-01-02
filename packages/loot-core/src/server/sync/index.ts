@@ -635,7 +635,7 @@ async function _applyMessages(messages: Message[], isReceived = false) {
     // to be up-to-date because we are done mutating any other data
     sheet.get().endCacheBarrier();
 
-    await createBudgetsForSyncedCarryover(newData);
+    await createBudgetsForSyncedCarryover(oldData, newData);
   }
 
   _syncListeners.forEach(func => func(oldData, newData));

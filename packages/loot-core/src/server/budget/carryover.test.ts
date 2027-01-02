@@ -187,3 +187,107 @@ it('preserves a peer flag regardless of delivery order or batching', async () =>
     }
   }
 });
+
+it.each(['envelope', 'tracking'] as const)(
+  'reloads saved budget inputs and extends the range when sync restores a category (%s)',
+  async budgetType => {
+    global.currentMonth = '2026-05';
+    await setup(budgetType);
+    const table =
+      budgetType === 'envelope' ? 'zero_budgets' : 'reflect_budgets';
+    // Saved persistent rollover in 2025-12 (before the initial range 2026-01..2027-05)
+    // and a saved budget amount inside it, before the category is deleted.
+    db.runQuery(
+      `INSERT INTO ${table} (id, month, category, carryover) VALUES ('202512-card', 202512, 'card', 2)`,
+    );
+    await setBudget({ category: 'card', month: '2026-04', amount: 500 });
+    await db.insertTransaction({
+      date: '2026-04-15',
+      amount: -2000,
+      account: 'account',
+      category: 'card',
+    });
+    db.runQuery("UPDATE categories SET tombstone = 1 WHERE id = 'card'");
+
+    // Rebuild the spreadsheet while the category is deleted, then sync in a
+    // peer's undo of the deletion.
+    await sheet.loadSpreadsheet(db);
+    sheet.get().meta().budgetType = budgetType;
+    expect((await createAllBudgets()).start).toBe('2026-01');
+
+    setSyncingMode('enabled');
+    await receiveMessages([
+      {
+        dataset: 'categories',
+        row: 'card',
+        column: 'tombstone',
+        value: 0,
+        timestamp: new Timestamp(Date.now() - 60000, 0, '000000000000000a'),
+      },
+    ]);
+    await sheet.waitOnSpreadsheet();
+
+    expect({
+      decemberRollover: await getSheetBoolean('budget202512', 'carryover-card'),
+      mayRollover: await getSheetBoolean('budget202605', 'carryover-card'),
+      aprilBudget: await getSheetValue('budget202604', 'budget-card'),
+      mayBalance: await getSheetValue('budget202605', 'leftover-card'),
+    }).toEqual({
+      decemberRollover: true,
+      mayRollover: true,
+      aprilBudget: 500,
+      mayBalance: -1500,
+    });
+  },
+);
+
+it('updates saved flags beyond a shrunken budget range when toggling rollover', async () => {
+  global.currentMonth = '2026-01';
+  await setup('envelope');
+  await createAllBudgets();
+
+  // Extend the range to 2027-09 and enable rollover across it.
+  await setBudget({ category: 'card', month: '2027-06', amount: 200 });
+  await createAllBudgets();
+  await setCategoryCarryover({
+    startMonth: '2026-01',
+    category: 'card',
+    flag: true,
+  });
+
+  // Clear the far allocation and reload so the range shrinks back to 2027-01.
+  await setBudget({ category: 'card', month: '2027-06', amount: 0 });
+  await sheet.loadSpreadsheet(db);
+  sheet.get().meta().budgetType = 'envelope';
+  expect((await createAllBudgets()).end).toBe('2027-01');
+
+  // Disable rollover while the range is shrunk, then grow the range again.
+  await setCategoryCarryover({
+    startMonth: '2026-06',
+    category: 'card',
+    flag: false,
+  });
+  await setBudget({ category: 'card', month: '2027-06', amount: 200 });
+  await createAllBudgets();
+  await sheet.waitOnSpreadsheet();
+  expect(await getSheetBoolean('budget202702', 'carryover-card')).toBe(false);
+  expect(await getSheetBoolean('budget202709', 'carryover-card')).toBe(false);
+
+  // Shrink again, re-enable rollover, and verify the old 0 rows don't turn it
+  // back off when the range grows again.
+  await setBudget({ category: 'card', month: '2027-06', amount: 0 });
+  await sheet.loadSpreadsheet(db);
+  sheet.get().meta().budgetType = 'envelope';
+  expect((await createAllBudgets()).end).toBe('2027-01');
+
+  await setCategoryCarryover({
+    startMonth: '2026-06',
+    category: 'card',
+    flag: true,
+  });
+  await setBudget({ category: 'card', month: '2027-06', amount: 200 });
+  await createAllBudgets();
+  await sheet.waitOnSpreadsheet();
+  expect(await getSheetBoolean('budget202702', 'carryover-card')).toBe(true);
+  expect(await getSheetBoolean('budget202709', 'carryover-card')).toBe(true);
+});

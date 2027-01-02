@@ -842,10 +842,28 @@ export async function setCategoryCarryover({
 }): Promise<void> {
   const table = getBudgetTable();
   const months = getAllMonths(startMonth);
+  const dbMonths = months.map(month => dbMonth(month).toString());
+
+  // The budget range shrinks on reload when far-future amounts are cleared,
+  // which can leave saved flags beyond the latest created month. Update those
+  // too so they don't flip rollover back when the range grows again.
+  const afterMonth =
+    months.length > 0
+      ? dbMonth(months[months.length - 1])
+      : dbMonth(startMonth) - 1;
+  const staleFlag = flag ? 'carryover = 0' : 'carryover != 0';
+  const extraRows = await db.all<{ month: number }>(
+    `SELECT DISTINCT month FROM ${table}
+     WHERE category = ? AND month > ? AND ${staleFlag}`,
+    [category, afterMonth],
+  );
+  for (const row of extraRows) {
+    dbMonths.push(row.month.toString());
+  }
 
   await batchMessages(async () => {
-    for (const month of months) {
-      void setCarryover(table, category, dbMonth(month).toString(), flag);
+    for (const month of dbMonths) {
+      await setCarryover(table, category, month, flag);
     }
   });
 }

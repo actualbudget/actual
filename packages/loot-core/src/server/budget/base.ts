@@ -308,7 +308,7 @@ function handleBudgetMonthChange(budget) {
 }
 
 function handleBudgetChange(budget) {
-  if (budget.category) {
+  if (budget.month && budget.category) {
     const sheetName = monthUtils.sheetForMonth(budget.month.toString());
     sheet
       .get()
@@ -372,6 +372,17 @@ export function triggerBudgetChanges(oldValues, newValues) {
               oldValue,
               newValue,
             );
+          }
+          if (
+            newValue.tombstone === 0 &&
+            (!oldValue || oldValue.tombstone === 1)
+          ) {
+            const rows = db.runQuery<db.DbZeroBudget | db.DbReflectBudget>(
+              `SELECT * FROM ${budgetTable} WHERE category = ?`,
+              [newValue.id],
+              true,
+            );
+            rows.forEach(handleBudgetChange);
           }
         } else if (table === 'category_groups') {
           if (budgetType === 'envelope') {
@@ -584,19 +595,46 @@ export async function createAllBudgets() {
   return { start, end: lastMonth };
 }
 
-// Sync can switch on persistent rollover before the first created month,
-// which later months only inherit once the range reaches back to it.
-export async function createBudgetsForSyncedCarryover(newValues: DataMap) {
-  const rows = newValues.get(budgetActions.getBudgetTable());
+// Sync can switch on persistent rollover, or restore a category that already
+// has it, before the first created month. Later months only inherit it once
+// the range reaches back to that month.
+export async function createBudgetsForSyncedCarryover(
+  oldValues: DataMap,
+  newValues: DataMap,
+) {
   const { createdMonths } = sheet.get().meta();
-  if (!rows || !createdMonths?.size) {
+  if (!createdMonths?.size) {
     return;
   }
   const firstMonth = [...createdMonths].sort()[0];
-  const isBeforeRange = [...rows.values()].some(
-    row => row.carryover === 2 && fromDbMonth(row.month as number) < firstMonth,
-  );
-  if (isBeforeRange) {
+
+  const rows = newValues.get(budgetActions.getBudgetTable());
+  let needsExtend = rows
+    ? [...rows.values()].some(row => {
+        if (row.carryover !== 2) {
+          return false;
+        }
+        const month = fromDbMonth(row.month as number);
+        return month != null && month < firstMonth;
+      })
+    : false;
+
+  if (!needsExtend) {
+    const categories = newValues.get('categories');
+    const oldCategories = oldValues.get('categories');
+    const hasRestoredCategory = categories
+      ? [...categories.values()].some(cat => {
+          const prev = oldCategories?.get(cat.id);
+          return cat.tombstone === 0 && (!prev || prev.tombstone === 1);
+        })
+      : false;
+    if (hasRestoredCategory) {
+      const persistentMonth = await getEarliestPersistentCarryoverMonth();
+      needsExtend = persistentMonth != null && persistentMonth < firstMonth;
+    }
+  }
+
+  if (needsExtend) {
     await createAllBudgets();
   }
 }
