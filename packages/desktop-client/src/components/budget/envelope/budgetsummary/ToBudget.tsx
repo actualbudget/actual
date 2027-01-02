@@ -133,6 +133,7 @@ export function ToBudget({
           )}
           {menuStep === 'cover' && (
             <CoverMenu
+              month={month}
               showToBeBudgeted={false}
               initialAmount={availableValue}
               onClose={closeMenu}

@@ -96,6 +96,7 @@ export function BalanceMovementMenu({
 
       {menu === 'cover' && (
         <CoverMenu
+          month={month}
           categoryId={categoryId}
           initialAmount={catBalance}
           onClose={onClose}

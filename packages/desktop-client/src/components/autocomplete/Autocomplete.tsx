@@ -312,12 +312,15 @@ function SingleAutocomplete<T extends AutocompleteItem>({
   // Sometimes (khem, khem.. on mobile) we want to force update
   // the "value" field (which is also used as a search term) if
   // the initial value changes.
+  // Other changes to the suggestions must not replace what is being typed.
+  const initialItemName = getItemName(
+    findItem(strict, suggestions, initialValue),
+  );
   useEffect(() => {
     if (updateOnValueChange) {
-      const item = findItem(strict, suggestions, initialValue);
-      setValue(item ? getItemName(item) : '');
+      setValue(initialItemName);
     }
-  }, [strict, suggestions, initialValue, updateOnValueChange]);
+  }, [initialItemName, updateOnValueChange]);
 
   function resetState(newValue?: string) {
     const val = newValue === undefined ? initialValue : newValue;
