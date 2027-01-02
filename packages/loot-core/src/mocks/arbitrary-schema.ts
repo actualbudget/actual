@@ -1,12 +1,23 @@
-// @ts-strict-ignore
 import fc from 'fast-check';
 import type { Arbitrary } from 'fast-check';
 
 import { schema } from '#server/aql';
 import { addDays } from '#shared/months';
+import { sortByKey } from '#shared/util';
 
-export function typeArbitrary(typeDesc, name?) {
-  let arb;
+type FieldDescription = {
+  type: string;
+  required?: boolean;
+  default?: unknown;
+};
+
+type Row = Record<string, unknown>;
+
+export function typeArbitrary(
+  typeDesc: FieldDescription,
+  name?: string,
+): Arbitrary<unknown> {
+  let arb: Arbitrary<unknown>;
   switch (typeDesc.type) {
     case 'id':
       arb = fc.uuid();
@@ -52,9 +63,11 @@ export function typeArbitrary(typeDesc, name?) {
   return arb;
 }
 
-export function flattenSortTransactions(arr) {
-  const flattened = arr.reduce((list, trans) => {
-    const { subtransactions, ...fields } = trans;
+export function flattenSortTransactions(
+  arr: Array<Row & { subtransactions?: Row[] }>,
+) {
+  const flattened = arr.reduce<Row[]>((list, trans) => {
+    const { subtransactions = [], ...fields } = trans;
 
     if (subtransactions.length > 0) {
       list.push({
@@ -84,27 +97,17 @@ export function flattenSortTransactions(arr) {
     return list;
   }, []);
 
-  return flattened.sort((t1, t2) => {
-    if (t1.id < t2.id) {
-      return -1;
-    } else if (t1.id > t2.id) {
-      return 1;
-    }
-    return 0;
-  });
+  return sortByKey(flattened, 'id');
 }
 
-function tableArbitrary<
-  T extends Record<string, { type: string; required?: boolean }>,
-  E extends Record<string, Arbitrary<unknown>>,
->(
-  tableSchema: T,
-  extraArbs?: E,
-  requiredKeys: Array<Extract<keyof T | keyof E, string>> = [],
+function tableArbitrary(
+  tableSchema: Record<string, FieldDescription>,
+  extraArbs: Record<string, Arbitrary<unknown>> = {},
+  requiredKeys: string[] = [],
 ) {
-  const arb = fc.record(
+  const arb = fc.record<Row>(
     {
-      ...Object.fromEntries<T>(
+      ...Object.fromEntries(
         Object.entries(tableSchema).map(([name, field]) => {
           return [name, typeArbitrary(field, name)] as const;
         }),
@@ -129,9 +132,9 @@ export function makeTransaction({
   splitFreq = 1,
   payeeIds,
 }: { splitFreq?: number; payeeIds?: string[] } = {}) {
-  const payeeField = payeeIds
+  const payeeField: Record<string, Arbitrary<string>> = payeeIds
     ? { payee: fc.oneof(...payeeIds.map(id => fc.constant(id))) }
-    : null;
+    : {};
 
   const subtrans = tableArbitrary(schema.transactions, payeeField);
 
@@ -149,7 +152,12 @@ export function makeTransaction({
 }
 
 export const makeTransactionArray = (
-  options: { minLength?; maxLength?; splitFreq?; payeeIds? } = {},
+  options: {
+    minLength?: number;
+    maxLength?: number;
+    splitFreq?: number;
+    payeeIds?: string[];
+  } = {},
 ) => {
   const { minLength, maxLength, ...transOpts } = options;
   return fc
