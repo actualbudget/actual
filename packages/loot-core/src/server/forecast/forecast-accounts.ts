@@ -176,6 +176,7 @@ export function getAccountRestrictionMode(
 
 export async function getAccounts(
   accountIds?: string[],
+  balanceBefore?: string,
 ): Promise<AccountWithComputedBalance[]> {
   const accounts = await db.getAccounts();
   const selectedAccounts =
@@ -193,6 +194,13 @@ export async function getAccounts(
       .filter({
         'account.id': { $oneof: ids },
         tombstone: false,
+        // An account opened after the cutoff still needs its opening balance
+        ...(balanceBefore && {
+          $or: [
+            { date: { $lt: balanceBefore } },
+            { starting_balance_flag: true },
+          ],
+        }),
       })
       .groupBy('account')
       .select(['account', { balance_current: { $sum: '$amount' } }])
@@ -221,11 +229,13 @@ export async function resolveForecastAccounts({
   plainConditions,
   resolvedConditionsOp,
   canRestrictAccounts,
+  balanceBefore,
 }: {
   accountIds: string[] | undefined;
   plainConditions: RuleConditionEntity[];
   resolvedConditionsOp: 'and' | 'or';
   canRestrictAccounts: boolean;
+  balanceBefore?: string;
 }) {
   let resolvedAccountIds = accountIds;
 
@@ -242,5 +252,5 @@ export async function resolveForecastAccounts({
     }
   }
 
-  return getAccounts(resolvedAccountIds);
+  return getAccounts(resolvedAccountIds, balanceBefore);
 }

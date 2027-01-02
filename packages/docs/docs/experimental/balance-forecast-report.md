@@ -16,7 +16,7 @@ By default, Actual expands scheduled transactions into simulated occurrences up 
 
 For each forecast day, Actual updates the running balance with posted transactions on that day plus simulated scheduled transactions on that day. Monthly granularity shows the same running balance grouped by month.
 
-Tracking Budget files can also use **Tracking budget** as the forecast source. This mode starts from the current on-budget balance and projects each month by adding budgeted income and subtracting budgeted expenses. It does not use schedules, account filters, or report filters, and it always uses monthly granularity.
+Tracking Budget files can also use **Tracking budget** as the forecast source. This mode starts from the on-budget balance at the beginning of the first forecast month and projects each month by adding budgeted income and subtracting budgeted expenses. It does not use schedules, account filters, or report filters, and it always uses monthly granularity.
 
 ## Important information
 
