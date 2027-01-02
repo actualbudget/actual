@@ -21,12 +21,19 @@ const BASE_URL = 'https://api.enablebanking.com';
 
 // --- Type definitions ---
 
+type EnableBankingParty = {
+  name?: string | null;
+  organisation_id?: { identification?: string | null } | null;
+};
+
 export type EnableBankingTransaction = {
   entry_reference?: string;
   transaction_id?: string;
   transaction_amount: { currency: string; amount: string };
-  creditor?: { name?: string | null } | null;
-  debtor?: { name?: string | null } | null;
+  creditor?: EnableBankingParty | null;
+  debtor?: EnableBankingParty | null;
+  creditor_account?: { iban?: string | null } | null;
+  debtor_account?: { iban?: string | null } | null;
   credit_debit_indicator?: 'CRDT' | 'DBIT';
   status?: 'BOOK' | 'CNCL' | 'HOLD' | 'OTHR' | 'PDNG' | 'RJCT' | 'SCHD';
   booking_date?: string;
