@@ -35,6 +35,9 @@ export function useBankSyncAccountSettings(accountId: string) {
   const [savedUpdateDates = false, setSavedUpdateDates] = useSyncedPref(
     `sync-update-dates-${accountId}`,
   );
+  const [savedReverseAmounts = false, setSavedReverseAmounts] = useSyncedPref(
+    `sync-reverse-amounts-${accountId}`,
+  );
 
   const [transactionDirection, setTransactionDirection] =
     useState<TransactionDirection>('payment');
@@ -56,6 +59,11 @@ export function useBankSyncAccountSettings(accountId: string) {
   const [updateDates, setUpdateDates] = useState(
     String(savedUpdateDates) === 'true',
   );
+  // Unset until edited here, so that a value synced from another device while
+  // the settings are open is shown, and not overwritten on save.
+  const [editedReverseAmounts, setReverseAmounts] = useState<boolean>();
+  const isReverseAmountsSaved = String(savedReverseAmounts) === 'true';
+  const reverseAmounts = editedReverseAmounts ?? isReverseAmountsSaved;
 
   const transactionQuery = q('transactions')
     .filter({
@@ -92,6 +100,11 @@ export function useBankSyncAccountSettings(accountId: string) {
     setSavedReimportDeleted(String(reimportDeleted));
     setSavedImportTransactions(String(importTransactions));
     setSavedUpdateDates(String(updateDates));
+    // Only persist once changed, so the option stays unset for accounts where
+    // the experimental feature was never used.
+    if (reverseAmounts !== isReverseAmountsSaved) {
+      setSavedReverseAmounts(String(reverseAmounts));
+    }
   };
 
   const setMapping = (field: string, value: string) => {
@@ -120,6 +133,8 @@ export function useBankSyncAccountSettings(accountId: string) {
     setImportTransactions,
     updateDates,
     setUpdateDates,
+    reverseAmounts,
+    setReverseAmounts,
     mappings,
     setMapping,
     exampleTransaction,

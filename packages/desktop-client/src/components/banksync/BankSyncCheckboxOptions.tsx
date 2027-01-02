@@ -11,6 +11,7 @@ import { Tooltip } from '@actual-app/components/tooltip';
 
 import { LabeledCheckbox } from '#components/forms/LabeledCheckbox';
 import { ToggleField } from '#components/mobile/MobileForms';
+import { useFeatureFlag } from '#hooks/useFeatureFlag';
 
 type CheckboxOptionProps = {
   id: string;
@@ -68,6 +69,8 @@ type CheckboxOptionWithHelpProps = {
   disabled?: boolean;
   helpText: string;
   helpMode: 'desktop' | 'mobile';
+  // Names the mobile toggle, which has no text of its own.
+  toggleAriaLabel?: string;
   children: ReactNode;
 };
 
@@ -78,6 +81,7 @@ function CheckboxOptionWithHelp({
   disabled,
   helpText,
   helpMode,
+  toggleAriaLabel,
   children,
 }: CheckboxOptionWithHelpProps) {
   const { t } = useTranslation();
@@ -125,6 +129,7 @@ function CheckboxOptionWithHelp({
         </SpaceBetween>
         <ToggleField
           id={id}
+          aria-label={toggleAriaLabel}
           isOn={checked}
           onToggle={onChange}
           isDisabled={disabled}
@@ -155,6 +160,11 @@ type BankSyncCheckboxOptionsProps = {
   setImportTransactions: (value: boolean) => void;
   updateDates: boolean;
   setUpdateDates: (value: boolean) => void;
+  reverseAmounts: boolean;
+  setReverseAmounts: (value: boolean) => void;
+  // The option swaps the credit/debit indicator in the Enable Banking server,
+  // so it only applies to accounts synced through it.
+  isEnableBanking?: boolean;
   helpMode?: 'desktop' | 'mobile';
 };
 
@@ -169,9 +179,13 @@ export function BankSyncCheckboxOptions({
   setImportTransactions,
   updateDates,
   setUpdateDates,
+  reverseAmounts,
+  setReverseAmounts,
+  isEnableBanking = false,
   helpMode = 'desktop',
 }: BankSyncCheckboxOptionsProps) {
   const { t } = useTranslation();
+  const isReverseAmountsEnabled = useFeatureFlag('bankSyncReverseAmounts');
 
   return (
     <>
@@ -220,6 +234,21 @@ export function BankSyncCheckboxOptions({
       >
         <Trans>Update Dates</Trans>
       </CheckboxOptionWithHelp>
+
+      {isReverseAmountsEnabled && isEnableBanking && (
+        <CheckboxOptionWithHelp
+          id="form_reverse_amounts"
+          checked={reverseAmounts}
+          onChange={() => setReverseAmounts(!reverseAmounts)}
+          helpText={t(
+            'Use when the bank reports credit and debit the wrong way round (for example card purchases shown as credits): swaps them so imported amounts get the opposite sign.',
+          )}
+          helpMode={helpMode}
+          toggleAriaLabel={t('Reverse transaction amounts')}
+        >
+          <Trans>Reverse transaction amounts</Trans>
+        </CheckboxOptionWithHelp>
+      )}
 
       <CheckboxOptionWithHelp
         id="form_import_transactions"

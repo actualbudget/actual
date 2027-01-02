@@ -11,6 +11,7 @@ const DEFAULT_FEATURE_FLAG_STATE: Record<FeatureFlag, boolean> = {
   customThemes: false,
   budgetAnalysisReport: false,
   nativeAppFeatures: false,
+  bankSyncReverseAmounts: false,
 };
 
 export function useFeatureFlag(name: FeatureFlag): boolean {

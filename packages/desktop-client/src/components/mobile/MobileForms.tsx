@@ -290,6 +290,7 @@ export function ToggleField({
   style,
   className,
   isDisabled = false,
+  'aria-label': ariaLabel,
 }: ToggleFieldProps) {
   return (
     <Toggle
@@ -297,6 +298,7 @@ export function ToggleField({
       isOn={isOn}
       isDisabled={isDisabled}
       onToggle={onToggle}
+      aria-label={ariaLabel}
       style={style}
       className={String(
         css([
