@@ -291,18 +291,21 @@ If you want to create a transfer, use the transfer payee for the account you wis
 
 #### `addTransactions`
 
-<Method name="addTransactions" args={[{ name: 'accountId', type: 'id'}, { name: 'transactions', type: 'Transaction[]'}, { name: 'runTransfers = false', type: 'bool?'}, { name: 'learnCategories = false', type: 'bool?'}]} returns="Promise<id[]>" />
+<Method name="addTransactions" args={[{ name: 'accountId', type: 'id'}, { name: 'transactions', type: 'Transaction[]'}, { name: 'opts = {}', type: 'object?'}]} returns="Promise<'ok'>" />
 
-Adds multiple transactions at once. Does not reconcile (see `importTransactions`). Returns an array of ids of the newly created transactions.
+Adds raw transactions to the specified account without checking for duplicates. The promise resolves to `'ok'` on success. If you need reconciliation and the IDs of added or updated transactions, use [`importTransactions`](#importtransactions).
 
-This method does **not** avoid duplicates. Use `importTransactions` if you want the full reconcile behavior.
+The optional third argument is an object with two properties.
 
-This method has the following optional flags:
+- `runTransfers`: create transfers for transactions with a transfer payee (defaults to `false`)
+- `learnCategories`: update rules based on the categories assigned to the transactions (defaults to `false`)
 
-- `runTransfers`: create transfers for transactions where transfer payee is given (defaults to false)
-- `learnCategories`: update Rules based on the category field in the transactions (defaults to false)
-
-This method is mainly for custom importers that want to skip all the automatic stuff because it wants to create raw data. You probably want to use `importTransactions`.
+```js
+await api.addTransactions(accountId, transactions, {
+  runTransfers: true,
+  learnCategories: false,
+});
+```
 
 #### `importTransactions`
 
