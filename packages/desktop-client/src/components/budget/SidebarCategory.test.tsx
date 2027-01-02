@@ -91,7 +91,10 @@ describe('SidebarCategory context menu', () => {
     const input = screen.getByRole('textbox');
     await userEvent.clear(input);
     await userEvent.type(input, 'Food');
-    await userEvent.tab();
+    // jsdom reports the document as unfocused while a blur is dispatched
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    await userEvent.click(document.body);
+    hasFocus.mockRestore();
 
     expect(onEditName).toHaveBeenCalledWith(null);
     expect(onSave).toHaveBeenCalledWith(
