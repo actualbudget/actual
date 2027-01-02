@@ -162,7 +162,7 @@ export function ExperimentalFeatures() {
         flag="goalTemplatesEnabled"
         feedbackLink="https://github.com/actualbudget/actual/issues/7692"
       >
-        <Trans>Goal templates</Trans>
+        <Trans>Budget automations</Trans>
       </FeatureToggle>
       <FeatureToggle
         flag="actionTemplating"

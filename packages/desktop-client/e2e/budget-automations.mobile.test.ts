@@ -19,7 +19,7 @@ test.describe('Mobile budget automations', () => {
     await configurationPage.createTestFile();
 
     const settingsPage = await navigation.goToSettingsPage();
-    await settingsPage.enableExperimentalFeature('Goal templates');
+    await settingsPage.enableExperimentalFeature('Budget automations');
   });
 
   test.afterEach(async () => {
