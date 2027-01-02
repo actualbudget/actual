@@ -194,7 +194,14 @@ async function exportBudgetFiles({
     // Each as the web's filesystem keeps it: databases as bytes, the rest
     // as text, which does not read back as bytes there
     if (name.endsWith('.sqlite')) {
-      files.push({ name, data: await fs.readFile(filepath, 'binary') });
+      // The web's older storage only loads a database's contents once it
+      // has been opened
+      const db = await sqlite.openDatabase(filepath);
+      try {
+        files.push({ name, data: await fs.readFile(filepath, 'binary') });
+      } finally {
+        sqlite.closeDatabase(db);
+      }
     } else if (name.endsWith('.json')) {
       files.push({ name, data: await fs.readFile(filepath) });
     }
