@@ -15,7 +15,7 @@ it.each(['', 'actual:*', 'actual-sensitive:enable-banking'])(
       .spyOn(createDebug, 'log')
       .mockImplementation(() => undefined);
     const provider = vi.spyOn(enableBankingService, 'createSession');
-    const secret = 'private-callback-credential';
+    const secret = `private-callback-credential-${namespaces}`;
     try {
       provider.mockResolvedValueOnce({
         session_id: secret,
@@ -28,7 +28,7 @@ it.each(['', 'actual:*', 'actual-sensitive:enable-banking'])(
       provider.mockRejectedValueOnce(new Error(secret));
       await request(handlers)
         .get('/auth_callback')
-        .query({ code: secret, state: secret })
+        .query({ code: `${secret}-2`, state: secret })
         .expect(500);
       const output = log.mock.calls.map(args => format(...args)).join('\n');
       expect(output.includes(secret)).toBe(
