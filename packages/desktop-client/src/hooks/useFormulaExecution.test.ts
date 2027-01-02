@@ -7,15 +7,14 @@ import type {
   RuleConditionEntity,
   TimeFrame,
 } from '@actual-app/core/types/models';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { HyperFormula } from 'hyperformula';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { buildFilteredTransactionsQuery } from '#components/formula/formulaQueries';
 import { TestProviders } from '#mocks';
 
-import {
-  buildFilteredTransactionsQuery,
-  useFormulaExecution,
-} from './useFormulaExecution';
+import { useFormulaExecution } from './useFormulaExecution';
 
 vi.mock(
   '@actual-app/core/platform/client/connection',
@@ -145,6 +144,24 @@ describe('formula query timeframes', () => {
     await clearServer();
   });
 
+  it('does not refetch the value when only the colour changes', async () => {
+    const { result, rerender } = renderHook(
+      (color: string) => {
+        const value = useFormulaExecution('=QUERY("Income")', formulaQueries);
+        const colour = useFormulaExecution(color, formulaQueries, 0, {
+          RESULT: value.result ?? 0,
+        });
+        return { result: value.result, colorResult: colour.result };
+      },
+      { wrapper: TestProviders, initialProps: '=IF(RESULT=1,"green","red")' },
+    );
+    await waitFor(() => expect(result.current.colorResult).toBe('green'));
+    rerender('="blue"');
+    await waitFor(() => expect(result.current.colorResult).toBe('blue'));
+    expect(queryPayloads).toHaveLength(1);
+    expect(result.current.result).toBe(1);
+  });
+
   it('applies default bounds for partial static query timeframes', async () => {
     const query = await buildFilteredTransactionsQuery({
       timeFrame: {
@@ -226,8 +243,10 @@ describe('formula query timeframes', () => {
 
 describe('BALANCE_OF in query mode', () => {
   let queryPayloads: SerializedQuery[];
+  let pendingQuery: Promise<void> | undefined;
 
   beforeEach(() => {
+    pendingQuery = undefined;
     queryPayloads = [];
     initServer({
       'formula-load-user-preferences': async () => ({
@@ -242,6 +261,7 @@ describe('BALANCE_OF in query mode', () => {
       }),
       query: async payload => {
         queryPayloads.push(payload as unknown as SerializedQuery);
+        await pendingQuery;
         return { data: 12345, dependencies: [] };
       },
     });
@@ -249,6 +269,30 @@ describe('BALANCE_OF in query mode', () => {
 
   afterEach(async () => {
     await clearServer();
+  });
+
+  it('releases the engine once on unmount while a balance is pending', async () => {
+    let finishQuery: () => void;
+    pendingQuery = new Promise(resolve => {
+      finishQuery = resolve;
+    });
+    const destroy = vi.spyOn(HyperFormula.prototype, 'destroy');
+    try {
+      const { unmount } = renderHook(
+        () =>
+          useFormulaExecution('=BALANCE_OF("acc1")', {}, 0, undefined, [
+            { id: 'acc1', name: 'Checking' },
+          ]),
+        { wrapper: TestProviders },
+      );
+      await waitFor(() => expect(queryPayloads).toHaveLength(1));
+      unmount();
+      expect(destroy).toHaveBeenCalledTimes(1);
+      await act(async () => finishQuery());
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      destroy.mockRestore();
+    }
   });
 
   it('resolves an account by id and queries its balance', async () => {
@@ -327,6 +371,42 @@ describe('formula execution stability', () => {
 
   afterEach(async () => {
     await clearServer();
+  });
+
+  it('reuses one engine across all three passes and releases it', async () => {
+    const build = vi.spyOn(HyperFormula, 'buildEmpty');
+    const destroy = vi.spyOn(HyperFormula.prototype, 'destroy');
+    try {
+      const { result } = renderHook(() => useFormulaExecution('="ready"', {}), {
+        wrapper: TestProviders,
+      });
+      await waitFor(() => expect(result.current.result).toBe('ready'));
+      expect(executionCount).toBe(1);
+      expect(build).toHaveBeenCalledTimes(1);
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      build.mockRestore();
+      destroy.mockRestore();
+    }
+  });
+
+  it('keeps the value when a replacement colour formula fails', async () => {
+    const { result, rerender } = renderHook(
+      (color: string) => {
+        const value = useFormulaExecution('=2+3', {});
+        const colour = useFormulaExecution(color, {}, 0, {
+          RESULT: value.result ?? 0,
+        });
+        return { value, colour };
+      },
+      { wrapper: TestProviders, initialProps: '=IF(RESULT=5,"green","red")' },
+    );
+    await waitFor(() => expect(result.current.colour.result).toBe('green'));
+    rerender('=1/0');
+    await waitFor(() =>
+      expect(result.current.colour.error).toBe('Formula error: DIV_BY_ZERO'),
+    );
+    expect(result.current.value).toMatchObject({ result: 5, error: null });
   });
 
   it('does not re-execute when callers pass new objects each render', async () => {
