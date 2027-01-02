@@ -13,7 +13,7 @@ type FileDialogOptions = {
   }[];
 };
 
-type Actual = {
+export type Actual = {
   IS_DEV: boolean;
   ACTUAL_VERSION: string;
   openURLInBrowser: (url: string) => void;

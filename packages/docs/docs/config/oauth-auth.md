@@ -53,6 +53,7 @@ If your OpenID provider supports discovery, use the following variables:
 - `ACTUAL_OPENID_CLIENT_ID`: client_id given by the provider
 - `ACTUAL_OPENID_CLIENT_SECRET`: client_secret given by the provider
 - `ACTUAL_OPENID_SERVER_HOSTNAME`: Your Actual Server URL (so the provider redirects you to this)
+- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `ES256`. Only needed when the provider advertises several algorithms, or none, but signs with one that is not RS256
 
 If your OpenId provider does not supports discovery, use the following variables:
 
@@ -62,6 +63,7 @@ If your OpenId provider does not supports discovery, use the following variables
 - `ACTUAL_OPENID_CLIENT_ID`: client_id given by the provider
 - `ACTUAL_OPENID_CLIENT_SECRET`: client_secret given by the provider
 - `ACTUAL_OPENID_SERVER_HOSTNAME`: Your Actual Server URL (so the provider redirects you to this)
+- `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG` (optional): Algorithm your provider signs ID tokens with, for example `HS256`. Without discovery, only the shared-secret algorithms (`HS256`, `HS384`, `HS512`) can be verified, so set this to the one your provider uses. Asymmetric algorithms such as `RS256` or `ES256` need discovery, because the provider's public keys are found through it
 
 :::tip
 To keep the client secret out of your environment, set `ACTUAL_OPENID_CLIENT_SECRET_FILE` to the path of a file containing it instead. See [Configuring the Server](index.md).
@@ -146,6 +148,11 @@ The first user to log in with OpenID/OAuth2 will be granted admin permissions an
   **Example Value:** `https://<actual.myserver.com>`
 
   If you set up OpenID from the UI, the URL you used at the time is saved with the settings. This variable takes precedence over the saved URL, so you can use it to change the URL later, for example after moving from `http://localhost:5006` to your own domain. It must start with `https://` or `http://`.
+
+#### `ACTUAL_OPENID_ID_TOKEN_SIGNED_RESPONSE_ALG`
+
+- **Purpose:** Optional. The algorithm your provider signs ID tokens with. When neither this variable nor a saved value is set, Actual reads the algorithm from the provider's discovery document and keeps RS256 whenever the provider lists it. Set it when the provider lists several algorithms, or does not list any (Actual then assumes RS256), but signs with one that is not RS256. A provider configured without discovery also defaults to RS256, but only the shared-secret algorithms (`HS256`, `HS384`, `HS512`) can be verified there; asymmetric ones need discovery. The value is saved with the other settings when OpenID is enabled from a configuration that contains it. Set only as an environment variable, it applies while the server runs but is not saved when you enable OpenID from the UI. This variable takes precedence over the saved value, and a change to it applies after a restart. Without discovery there is no automatic selection, so keep a shared-secret algorithm set. With discovery, to return to automatic selection, remove this variable (and the `id_token_signed_response_alg` setting, if you use a configuration file) and restart the server with the complete provider configuration set there (discovery URL, client ID, client secret, server hostname, and the authentication method if you use `oauth2`, which otherwise is saved as `openid`): the settings are saved again without it. Check the server log for `OpenID configured!`: if setup fails, the saved value stays. A provider set up only from the UI needs those added first, because the server does not merge them with the saved settings. Do not disable OpenID to reset it, because that deletes users and their access to budgets.
+  **Example Value:** `ES256`
 
 #### `ACTUAL_OPENID_AUTHORIZATION_ENDPOINT`
 
