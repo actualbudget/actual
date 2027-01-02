@@ -101,9 +101,14 @@ export function FinancialInput({
     onMouseUp?.(e);
   };
 
+  // `onChangeValue` has already replaced the old amount with half-typed ones,
+  // so there is none to keep when a sum can't be read
+  const parseText = (stringValue: string) =>
+    format.fromEdit(stringValue, 0, onChangeValue ? 0 : integerValue) ?? 0;
+
   // Untouched text can be rounded (hidden decimals); keep the exact amount
   const parseEdit = (stringValue: string) =>
-    isEdited.current ? (format.fromEdit(stringValue, 0) ?? 0) : integerValue;
+    isEdited.current ? parseText(stringValue) : integerValue;
 
   const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
     setIsFocused(false);
@@ -130,8 +135,7 @@ export function FinancialInput({
     isEdited.current = true;
 
     if (onChangeValue) {
-      const newInteger = format.fromEdit(stringValue, 0) ?? 0;
-      onChangeValue(newInteger);
+      onChangeValue(parseText(stringValue));
     }
   };
 
