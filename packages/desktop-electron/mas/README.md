@@ -23,14 +23,18 @@ developer.apple.com/account/resources/profiles.
 ## Store listing
 
 The listing text in `fastlane/metadata` and the screenshots in
-`fastlane/screenshots` replace the ones on the Mac App Store each time a release
-is published. They run through the Mac App Store job in
+`fastlane/screenshots` replace the ones on the Mac App Store each time a stable
+release is published. They run through the Mac App Store job in
 `.github/workflows/publish-stores.yml`, before the build is submitted for review.
 
 Only the files that exist are uploaded, so anything else keeps its App Store
 Connect value. The app name, subtitle, privacy URL and categories are shared with
 the iOS app and deliberately left out. The copyright year is set in
 `fastlane/Deliverfile` from the date of the release.
+
+The upload removes any App Review attachment that was added in App Store Connect.
+To use one, commit the file and set `app_review_attachment_file` in the
+Deliverfile.
 
 Screenshots must be 1280x800, 1440x900, 2560x1600 or 2880x1800, and appear in
 file name order.
