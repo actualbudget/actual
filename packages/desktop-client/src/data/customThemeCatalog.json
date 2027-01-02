@@ -491,5 +491,31 @@
       "#1f2933"
     ],
     "mode": "light"
+  },
+  {
+    "name": "Cupertino Light",
+    "repo": "kxdrsrt/actual-cupertino-light",
+    "colors": [
+      "#f2f2f6",
+      "#ffffff",
+      "#1d1d1f",
+      "#6e6e73",
+      "#0071e3",
+      "#1b7a34"
+    ],
+    "mode": "light"
+  },
+  {
+    "name": "Cupertino Dark",
+    "repo": "kxdrsrt/actual-cupertino-dark",
+    "colors": [
+      "#121214",
+      "#222225",
+      "#f5f5f7",
+      "#a9a9af",
+      "#0071e3",
+      "#30d158"
+    ],
+    "mode": "dark"
   }
 ]
