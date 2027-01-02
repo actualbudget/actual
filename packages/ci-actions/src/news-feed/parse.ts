@@ -51,6 +51,10 @@ const LEADING_H1_PATTERN = /^\s*#[ \t]+[^\n]*\n/;
 // Release posts are generated with `slug: release-X.Y.Z`.
 const RELEASE_SLUG_PATTERN = /^release-(\d+\.\d+\.\d+)$/;
 
+// The docs site's video player. Attribute values are matched as whole quoted
+// strings because a title may contain `>`.
+const YOUTUBE_VIDEO_PATTERN = /<YouTubeVideo((?:\s+[A-Za-z]+="[^"]*")*)\s*\/>/g;
+
 const ignoreWarning: Warn = () => undefined;
 
 /**
@@ -161,6 +165,28 @@ function normalizeDate(value: unknown): string | undefined {
   return match ? match[1] : undefined;
 }
 
+/**
+ * Turns `<YouTubeVideo>` players into plain links. The app's content security
+ * policy blocks YouTube's player and thumbnails, and a markdown link also works
+ * in clients that are already deployed.
+ */
+function linkYouTubeVideos(markdown: string): string {
+  return markdown.replace(
+    YOUTUBE_VIDEO_PATTERN,
+    (match: string, attributes: string) => {
+      const id = attributes.match(/\sid="([\w-]+)"/)?.[1];
+      if (!id) {
+        return match;
+      }
+      const title = attributes.match(/\stitle="([^"]*)"/)?.[1].trim();
+      const label = title
+        ? `Watch the video: ${title.replace(/[\\[\]]/g, '\\$&')}`
+        : 'Watch the video';
+      return `[${label}](https://www.youtube.com/watch?v=${id})`;
+    },
+  );
+}
+
 function cleanPostBody(
   content: string,
   siteUrl: string,
@@ -175,9 +201,9 @@ function cleanPostBody(
       return `${prefix}${trimTrailingSlash(siteUrl)}${target}${hash})`;
     },
   );
-  // MDX `import` lines and capitalised JSX components (`<Tabs>`) are dropped;
+  // MDX `import` lines and other capitalised JSX components (`<Tabs>`) are dropped;
   // plain lowercase HTML is left alone and renders as text in the app.
-  return withResolvedPostLinks
+  return linkYouTubeVideos(withResolvedPostLinks)
     .replace(/^import\s.+$/gm, '')
     .replace(/<\/?[A-Z][A-Za-z]*[^>]*>/g, '');
 }

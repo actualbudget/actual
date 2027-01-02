@@ -125,6 +125,26 @@ describe('NotificationsPage', () => {
     expect(mockMarkAllSeen).toHaveBeenCalled();
   });
 
+  it('lets users open a video from an entry that has one', () => {
+    mockEntries = [
+      {
+        ...releaseEntry,
+        body: 'A release.\n\n[Watch the video: What is new](https://www.youtube.com/watch?v=WpD1o52tTSg)\n\n- A change',
+      },
+      postEntry,
+    ];
+    renderPage();
+
+    const videoLinks = screen.getAllByRole('link', { name: /Watch the video/ });
+    expect(videoLinks).toHaveLength(1);
+    expect(videoLinks[0]).toHaveTextContent('Watch the video: What is new');
+    expect(videoLinks[0]).toHaveAttribute(
+      'href',
+      'https://www.youtube.com/watch?v=WpD1o52tTSg',
+    );
+    expect(videoLinks[0]).toHaveAttribute('target', '_blank');
+  });
+
   it('shows a loading indicator while fetching', () => {
     mockIsLoading = true;
     renderPage();

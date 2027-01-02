@@ -131,6 +131,32 @@ This patch release delivers bugfixes.
       expect(entry?.details).toContain('#7707');
     });
 
+    it('keeps a video in the highlights as a link to YouTube', () => {
+      const entry = parsePost(
+        '2026-08-02-release-26-8-0.md',
+        releasePost.replace(
+          '- Age of Money',
+          `<YouTubeVideo
+  id="WpD1o52tTSg"
+  poster="/img/blog/poster.webp"
+  title="What is new in Actual 26.8"
+/>
+
+- Age of Money`,
+        ),
+        { siteUrl },
+      );
+
+      expect(entry?.body).toBe(
+        `This release promotes [Payee Locations](https://actualbudget.org/docs/transactions/payee-locations) to stable.
+
+[Watch the video: What is new in Actual 26.8](https://www.youtube.com/watch?v=WpD1o52tTSg)
+
+- Age of Money report released
+- Day-level date ranges in [reports](https://actualbudget.org/docs/reports)`,
+      );
+    });
+
     it('fails on release posts with an unexpected slug', () => {
       expect(() =>
         parsePost(
@@ -223,6 +249,37 @@ Start [here](./2023-12-15-automate.md#month-ahead).
       expect(entry?.body).toBe(
         'Start [here](https://actualbudget.org/blog/2023-12-15-automate-your-budget-with-goal-templates#month-ahead).',
       );
+    });
+
+    it.each([
+      [
+        'escapes brackets and allows > in a video title',
+        '<YouTubeVideo title="Budget > [beta]" id="a-b_c" poster="/p.webp" />',
+        '[Watch the video: Budget > \\[beta\\]](https://www.youtube.com/watch?v=a-b_c)',
+      ],
+      [
+        'links a video without a title',
+        '<YouTubeVideo id="abc" />',
+        '[Watch the video](https://www.youtube.com/watch?v=abc)',
+      ],
+      [
+        'still drops other components',
+        '<Tabs groupId="os">Text</Tabs>',
+        'Text',
+      ],
+    ])('%s', (_name, content, expected) => {
+      const entry = parsePost(
+        '2026-01-17-video.md',
+        `---
+title: Video
+in_app_notification: true
+---
+
+${content}
+`,
+        { siteUrl },
+      );
+      expect(entry?.body).toBe(expected);
     });
 
     it('drops a leading H1 that duplicates the title', () => {
