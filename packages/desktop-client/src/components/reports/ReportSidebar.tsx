@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { DateRangePicker } from '@actual-app/components/date-range-picker';
 import { Menu } from '@actual-app/components/menu';
 import { ModeButton } from '@actual-app/components/mode-button';
 import { Popover } from '@actual-app/components/popover';
@@ -27,8 +28,9 @@ import type {
 import type { SyncedPrefs } from '@actual-app/core/types/prefs';
 
 import { Information } from '#components/alerts';
+import { getFirstDayOfWeek } from '#components/select/getFirstDayOfWeek';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useLocale } from '#hooks/useLocale';
+import { useLanguage, useLocale } from '#hooks/useLocale';
 
 import { CategorySelector } from './CategorySelector';
 import { defaultsList, disabledList } from './disabledList';
@@ -120,6 +122,7 @@ export function ReportSidebar({
 }: ReportSidebarProps) {
   const { t } = useTranslation();
   const locale = useLocale();
+  const language = useLanguage();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -299,6 +302,26 @@ export function ReportSidebar({
     customReportItems.interval === 'Weekly'
       ? monthUtils.weekFromDate(customReportItems.endDate, firstDayOfWeekIdx)
       : customReportItems.endDate;
+
+  // The picker only handles months and days, so the other intervals keep the
+  // From and To lists.
+  const isMonthly = customReportItems.interval === 'Monthly';
+  const hasDateRangePicker =
+    isMonthly || customReportItems.interval === 'Daily';
+  const currentDay = monthUtils.currentDay();
+
+  const onChangeStaticRange = (start: string, end: string) => {
+    onChangeDates(
+      ...validateStart(
+        earliestTransaction,
+        latestTransaction,
+        start,
+        isMonthly ? monthUtils.getMonthEnd(end + '-01') : end,
+        customReportItems.interval,
+        firstDayOfWeekIdx,
+      ),
+    );
+  };
 
   const isIncludeCurrentDisabled =
     customReportItems.isDateStatic ||
@@ -680,6 +703,55 @@ export function ReportSidebar({
                   <Text style={{ marginLeft: 10 }}>+1</Text>
                 </Tooltip>
               )}
+          </View>
+        ) : hasDateRangePicker ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              padding: 5,
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ width: 50, textAlign: 'right', marginRight: 5 }}>
+              <Trans>Range:</Trans>
+            </Text>
+            <DateRangePicker
+              // Saved dates are always full days. Pass months for a monthly
+              // report so closing the picker unchanged is not an edit.
+              start={
+                isMonthly
+                  ? monthUtils.getMonth(customReportItems.startDate)
+                  : customReportItems.startDate
+              }
+              end={
+                isMonthly
+                  ? monthUtils.getMonth(customReportItems.endDate)
+                  : customReportItems.endDate
+              }
+              minDate={
+                earliestTransaction < currentDay
+                  ? earliestTransaction
+                  : currentDay
+              }
+              maxDate={currentDay}
+              granularities={isMonthly ? ['month'] : ['day']}
+              firstDayOfWeek={getFirstDayOfWeek(firstDayOfWeekIdx)}
+              locale={language}
+              formatDayLabel={date => monthUtils.format(date, dateFormat)}
+              labels={{
+                selectBy: t('Select by'),
+                quickSelect: t('Quick select'),
+                month: t('Month'),
+                day: t('Day'),
+                previous: t('Previous'),
+                next: t('Next'),
+                previousMonth: t('Previous month'),
+                nextMonth: t('Next month'),
+                year: t('Year'),
+                dateRange: t('Date range'),
+              }}
+              onChangeDates={onChangeStaticRange}
+            />
           </View>
         ) : (
           <>
