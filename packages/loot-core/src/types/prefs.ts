@@ -164,6 +164,12 @@ export type GlobalPrefs = Partial<{
   showNewsFeed: boolean; // Whether in-app notifications (bell, Notifications page, release toast) are shown.
 }>;
 
+// Global prefs that can be cleared from storage via 'reset-global-prefs'
+export type ResettableGlobalPref = Extract<
+  keyof GlobalPrefs,
+  'syncServerConfig'
+>;
+
 // GlobalPrefsJson represents what's saved in the global-store.json file
 export type GlobalPrefsJson = Partial<{
   'user-id'?: string;

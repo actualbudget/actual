@@ -15,7 +15,7 @@ import { Link } from '#components/common/Link';
 import { useServerURL, useSetServerURL } from '#components/ServerContext';
 import { useGlobalPref } from '#hooks/useGlobalPref';
 import { useNavigate } from '#hooks/useNavigate';
-import { saveGlobalPrefs } from '#prefs/prefsSlice';
+import { resetGlobalPrefs, saveGlobalPrefs } from '#prefs/prefsSlice';
 import { useDispatch, useSelector } from '#redux';
 import { loggedIn, signOut } from '#users/usersSlice';
 import {
@@ -47,8 +47,7 @@ export function ElectronServerConfig({
   const currentUrl = useServerURL();
   const dispatch = useDispatch();
 
-  const [syncServerConfig, setSyncServerConfig] =
-    useGlobalPref('syncServerConfig');
+  const [syncServerConfig] = useGlobalPref('syncServerConfig');
 
   const [electronServerPort, setElectronServerPort] = useState(
     syncServerConfig?.port || 5007,
@@ -121,7 +120,7 @@ export function ElectronServerConfig({
   }, []);
 
   async function dontUseSyncServer() {
-    setSyncServerConfig(undefined);
+    await dispatch(resetGlobalPrefs({ prefs: ['syncServerConfig'] })).unwrap();
 
     if (electronSyncServerRunning) {
       await window.globalThis.Actual.stopSyncServer();

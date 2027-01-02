@@ -14,12 +14,19 @@ import {
 import { getServer } from '#server/server-config';
 import { undoable } from '#server/undo';
 import { stringToInteger } from '#shared/util';
-import type { GlobalPrefs, MetadataPrefs, SyncedPrefs } from '#types/prefs';
+import type {
+  GlobalPrefs,
+  GlobalPrefsJson,
+  MetadataPrefs,
+  ResettableGlobalPref,
+  SyncedPrefs,
+} from '#types/prefs';
 
 export type PreferencesHandlers = {
   'preferences/save': typeof saveSyncedPrefs;
   'preferences/get': typeof getSyncedPrefs;
   'save-global-prefs': typeof saveGlobalPrefs;
+  'reset-global-prefs': typeof resetGlobalPrefs;
   'load-global-prefs': typeof loadGlobalPrefs;
   'save-prefs': typeof saveMetadataPrefs;
   'load-prefs': typeof loadMetadataPrefs;
@@ -39,6 +46,7 @@ const FORMULA_FORMAT_SYNCED_PREFS = new Set<keyof SyncedPrefs>([
 app.method('preferences/save', mutator(undoable(saveSyncedPrefs)));
 app.method('preferences/get', getSyncedPrefs);
 app.method('save-global-prefs', saveGlobalPrefs);
+app.method('reset-global-prefs', resetGlobalPrefs);
 app.method('load-global-prefs', loadGlobalPrefs);
 app.method('save-prefs', saveMetadataPrefs);
 app.method('load-prefs', loadMetadataPrefs);
@@ -273,4 +281,15 @@ async function saveServerPrefs({ prefs }: { prefs: Record<string, string> }) {
   }
 
   return {};
+}
+
+const RESETTABLE_GLOBAL_PREFS = {
+  syncServerConfig: 'syncServerConfig',
+} satisfies Record<ResettableGlobalPref, keyof GlobalPrefsJson>;
+
+async function resetGlobalPrefs(prefs: ResettableGlobalPref[]) {
+  await asyncStorage.multiRemove(
+    prefs.map(pref => RESETTABLE_GLOBAL_PREFS[pref]),
+  );
+  return 'ok';
 }

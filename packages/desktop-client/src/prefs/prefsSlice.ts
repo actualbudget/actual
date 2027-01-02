@@ -6,6 +6,7 @@ import {
 import type {
   GlobalPrefs,
   MetadataPrefs,
+  ResettableGlobalPref,
   ServerPrefs,
   SyncedPrefs,
 } from '@actual-app/core/types/prefs';
@@ -128,6 +129,23 @@ export const saveGlobalPrefs = createAppAsyncThunk(
   },
 );
 
+type ResetGlobalPrefsPayload = {
+  prefs: ResettableGlobalPref[];
+};
+
+export const resetGlobalPrefs = createAppAsyncThunk(
+  `${sliceName}/resetGlobalPrefs`,
+  async ({ prefs }: ResetGlobalPrefsPayload, { dispatch }) => {
+    await send('reset-global-prefs', prefs);
+    globalPrefsSaveCount++;
+    dispatch(
+      mergeGlobalPrefs(
+        Object.fromEntries(prefs.map(pref => [pref, undefined])),
+      ),
+    );
+  },
+);
+
 type SaveSyncedPrefsPayload = {
   prefs: SyncedPrefs;
 };
@@ -232,6 +250,7 @@ export const actions = {
   savePrefs,
   loadGlobalPrefs,
   saveGlobalPrefs,
+  resetGlobalPrefs,
   saveSyncedPrefs,
   saveServerPrefs,
 };
