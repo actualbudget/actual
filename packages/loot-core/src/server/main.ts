@@ -121,7 +121,7 @@ handlers['set-server-url'] = async function ({ url, validate = true }) {
 };
 
 handlers['app-focused'] = async function () {
-  if (prefs.getPrefs() && prefs.getPrefs().id) {
+  if (prefs.getPrefs().id) {
     // First we sync
     void fullSync();
   }

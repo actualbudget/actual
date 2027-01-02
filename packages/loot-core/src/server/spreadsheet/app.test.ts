@@ -19,7 +19,7 @@ describe('create-query', () => {
       sheetName: '__global',
       name: 'count',
       query,
-      budgetId: prefs.getPrefs()?.id,
+      budgetId: prefs.getPrefs().id,
     });
     expect(sheet.get().hasCell('__global!count')).toBe(true);
   });

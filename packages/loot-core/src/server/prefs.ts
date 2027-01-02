@@ -21,12 +21,15 @@ export type UpcomingScheduledTransactionLength =
 let prefs: MetadataPrefs | null = null;
 
 export async function loadPrefs(id?: string): Promise<MetadataPrefs> {
-  if (process.env.NODE_ENV === 'test' && !id) {
-    prefs = getDefaultPrefs('test', 'test_LocalPrefs');
-    return prefs;
+  if (!id) {
+    if (process.env.NODE_ENV === 'test') {
+      prefs = getDefaultPrefs('test', 'test_LocalPrefs');
+      return prefs;
+    }
+    throw new Error('loadPrefs called without a budget id');
   }
 
-  const fullpath = fs.join(fs.getBudgetDir(id ?? ''), 'metadata.json');
+  const fullpath = fs.join(fs.getBudgetDir(id), 'metadata.json');
 
   let loadedPrefs: MetadataPrefs;
   try {
@@ -75,7 +78,10 @@ export async function savePrefs(
   }
 
   if (process.env.NODE_ENV !== 'test') {
-    const prefsPath = fs.join(fs.getBudgetDir(prefs.id ?? ''), 'metadata.json');
+    if (!prefs.id) {
+      throw new Error('savePrefs called before prefs were loaded');
+    }
+    const prefsPath = fs.join(fs.getBudgetDir(prefs.id), 'metadata.json');
     await fs.writeFile(prefsPath, JSON.stringify(prefs));
   }
 }
@@ -84,8 +90,8 @@ export function unloadPrefs(): void {
   prefs = null;
 }
 
-export function getPrefs(): MetadataPrefs | null {
-  return prefs;
+export function getPrefs(): MetadataPrefs {
+  return prefs ?? {};
 }
 
 export function getDefaultPrefs(id: string, budgetName: string): MetadataPrefs {

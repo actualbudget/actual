@@ -34,7 +34,7 @@ app.method('key-needs-upgrade', keyNeedsUpgrade);
 // able to enable encryption. (Imagine if they are importing data from
 // another source, they should be able to encrypt first)
 async function keyMake({ password }: { password: string }) {
-  if (!prefs.getPrefs()) {
+  if (!prefs.getPrefs().id) {
     throw new Error('key-make must be called with file loaded');
   }
 
@@ -104,7 +104,7 @@ async function keyTest({
   password: string;
 }) {
   if (cloudFileId == null) {
-    cloudFileId = prefs.getPrefs()?.cloudFileId;
+    cloudFileId = prefs.getPrefs().cloudFileId;
   }
 
   let res: Awaited<ReturnType<typeof fetchKeyInfo>>;
@@ -152,7 +152,7 @@ async function keyTest({
   // Save the key id in prefs if the are loaded. If they aren't, we
   // are testing a key to download a file and when the file is
   // actually downloaded it will update the prefs with the latest key id
-  if (prefs.getPrefs()) {
+  if (prefs.getPrefs().id) {
     await prefs.savePrefs({ encryptKeyId: key.getId() });
   }
 

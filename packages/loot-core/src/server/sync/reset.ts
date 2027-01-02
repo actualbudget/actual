@@ -97,7 +97,7 @@ export async function resetSync(
 
   if (keyState) {
     const { key } = keyState;
-    const { cloudFileId } = prefs.getPrefs() ?? {};
+    const { cloudFileId } = prefs.getPrefs();
     if (!cloudFileId) {
       // Not reachable: resetting the file on the server above needs it
       throw new Error('Cannot save the new key of a file without a cloud id');

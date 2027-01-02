@@ -34,7 +34,7 @@ export async function encode(
   since: Timestamp | string,
   messages: Message[],
 ): Promise<Uint8Array> {
-  const { encryptKeyId } = prefs.getPrefs() ?? {};
+  const { encryptKeyId } = prefs.getPrefs();
   const requestPb = create(SyncRequestSchema, {
     groupId,
     fileId,
@@ -94,7 +94,7 @@ export async function encode(
 export async function decode(
   data: Uint8Array,
 ): Promise<{ messages: Message[]; merkle: { hash: number } }> {
-  const { encryptKeyId } = prefs.getPrefs() ?? {};
+  const { encryptKeyId } = prefs.getPrefs();
 
   const responsePb = fromBinary(SyncResponseSchema, data);
   const merkle = JSON.parse(responsePb.merkle);
