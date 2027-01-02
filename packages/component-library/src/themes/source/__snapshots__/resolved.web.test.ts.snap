@@ -369,7 +369,7 @@ exports[`resolved theme colors > light resolves every token 1`] = `
   "formInputText": "#272630",
   "formInputTextHighlight": "#8719e0",
   "formInputTextPlaceholder": "#9fb3c8",
-  "formInputTextPlaceholderSelected": "#bcccdc",
+  "formInputTextPlaceholderSelected": "#486581",
   "formInputTextReadOnlySelection": "#f7fafc",
   "formLabelBackground": "#ffffff",
   "formLabelText": "#8719e0",

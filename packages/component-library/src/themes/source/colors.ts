@@ -508,7 +508,7 @@ export const colors = {
   formInputText: { all: { ref: 'text' } },
   formInputTextPlaceholder: { all: { ref: 'textTertiary' } },
   formInputTextPlaceholderSelected: {
-    light: 'navy200',
+    light: 'navy600',
     dark: 'navy100',
     midnight: 'gray100',
   },

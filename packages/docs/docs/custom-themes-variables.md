@@ -219,7 +219,7 @@ The **Follows** column names the variable a color is taken from, or worked out f
 | `--color-formInputBorderSelected`           | `#8719e0`   | `#a45aff`   | `#a660ff`   | `--color-accentBorder`                                                                    |
 | `--color-formInputText`                     | `#272630`   | `#d9e2ec`   | `#e8ecf0`   | `--color-text`                                                                            |
 | `--color-formInputTextPlaceholder`          | `#9fb3c8`   | `#829ab1`   | `#98a1ae`   | `--color-textTertiary`                                                                    |
-| `--color-formInputTextPlaceholderSelected`  | `#bcccdc`   | `#e8ecf0`   | `#e8ecf0`   |                                                                                           |
+| `--color-formInputTextPlaceholderSelected`  | `#486581`   | `#e8ecf0`   | `#e8ecf0`   |                                                                                           |
 | `--color-formInputShadowSelected`           | `#8719e0`   | `#a45aff`   | `#a660ff`   | `--color-accentBorder`                                                                    |
 | `--color-formInputTextHighlight`            | `#8719e0`   | `#cbaeff`   | `#bb91ff`   | `--color-accentText`                                                                      |
 | `--color-checkboxText`                      | `#ffffff`   | `#ffffff`   | `#ffffff`   | `--color-accentContrast`                                                                  |
