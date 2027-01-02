@@ -2,6 +2,7 @@ import { aqlQuery } from '#server/aql';
 import * as db from '#server/db';
 import * as sheet from '#server/sheet';
 import { resolveName } from '#server/spreadsheet/util';
+import type { DataMap } from '#server/sync';
 // @ts-strict-ignore
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
@@ -581,6 +582,23 @@ export async function createAllBudgets() {
   }
 
   return { start, end: lastMonth };
+}
+
+// Sync can switch on persistent rollover before the first created month,
+// which later months only inherit once the range reaches back to it.
+export async function createBudgetsForSyncedCarryover(newValues: DataMap) {
+  const rows = newValues.get(budgetActions.getBudgetTable());
+  const { createdMonths } = sheet.get().meta();
+  if (!rows || !createdMonths?.size) {
+    return;
+  }
+  const firstMonth = [...createdMonths].sort()[0];
+  const isBeforeRange = [...rows.values()].some(
+    row => row.carryover === 2 && fromDbMonth(row.month as number) < firstMonth,
+  );
+  if (isBeforeRange) {
+    await createAllBudgets();
+  }
 }
 
 export async function setType(type) {

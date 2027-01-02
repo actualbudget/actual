@@ -12,6 +12,7 @@ import * as asyncStorage from '#platform/server/asyncStorage';
 import * as connection from '#platform/server/connection';
 import { logger } from '#platform/server/log';
 import {
+  createBudgetsForSyncedCarryover,
   setType as setBudgetType,
   triggerBudgetChanges,
 } from '#server/budget/base';
@@ -633,6 +634,8 @@ async function _applyMessages(messages: Message[], isReceived = false) {
     // Allow the cache to be used in the future. At this point it's guaranteed
     // to be up-to-date because we are done mutating any other data
     sheet.get().endCacheBarrier();
+
+    await createBudgetsForSyncedCarryover(newData);
   }
 
   _syncListeners.forEach(func => func(oldData, newData));

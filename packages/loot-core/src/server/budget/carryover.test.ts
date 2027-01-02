@@ -148,7 +148,6 @@ it('keeps a peer rollover starting in the former blank month', async () => {
       }),
     ),
   );
-  await createAllBudgets();
   await db.insertTransaction({
     date: '2026-01-15',
     amount: -2000,
