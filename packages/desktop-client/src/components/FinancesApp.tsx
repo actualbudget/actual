@@ -2,7 +2,7 @@ import React, { useEffect, useEffectEvent, useRef } from 'react';
 import type { ReactElement } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { useTranslation } from 'react-i18next';
-import { Route, Routes, useHref, useLocation } from 'react-router';
+import { matchPath, Route, Routes, useHref, useLocation } from 'react-router';
 
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
 import { theme } from '@actual-app/components/theme';
@@ -19,9 +19,11 @@ import { useMetaThemeColor } from '#hooks/useMetaThemeColor';
 import { useNavigate } from '#hooks/useNavigate';
 import { useNewsNotification } from '#hooks/useNewsNotification';
 import { ScrollProvider } from '#hooks/useScrollListener';
+import { useSideInset } from '#hooks/useSideInset';
 import { useTemplateMigration } from '#hooks/useTemplateMigration';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch, useSelector } from '#redux';
+import { pageBesideNavStyle } from '#util/safeArea';
 
 import { UserAccessPage } from './admin/UserAccess/UserAccessPage';
 import { UserDirectoryPage } from './admin/UserDirectory/UserDirectoryPage';
@@ -33,6 +35,7 @@ import { FeatureErrorFallback } from './FeatureErrorFallback';
 import { GlobalKeys } from './GlobalKeys';
 import { MobileBankSyncAccountEditPage } from './mobile/banksync/MobileBankSyncAccountEditPage';
 import { MobileNavTabs } from './mobile/MobileNavTabs';
+import { MobileSideNav } from './mobile/MobileSideNav';
 import { TransactionEdit } from './mobile/transactions/TransactionEdit';
 import { NotificationsPage } from './news/NotificationsPage';
 import { Notifications } from './Notifications';
@@ -55,6 +58,16 @@ import { Titlebar } from './Titlebar';
 import { Tour } from './tour/Tour';
 import { TourAutoOffer } from './tour/TourAutoOffer';
 import { TourProvider } from './tour/TourProvider';
+
+const MOBILE_NAV_PATHS = [
+  '/budget',
+  '/accounts',
+  '/settings/*',
+  '/notifications',
+  '/reports',
+  '/reports/:dashboardId',
+  '/schedules',
+];
 
 function NarrowNotSupported({
   redirectTo = '/budget',
@@ -107,6 +120,13 @@ export function FinancesApp() {
 
   const location = useLocation();
   const dispatch = useDispatch();
+  const hasMobileNav = MOBILE_NAV_PATHS.some(path =>
+    matchPath(path, location.pathname),
+  );
+  // Where the status area is beside the page (the iPhone Duo), the navigation
+  // shares that side of the screen with it.
+  const sideInset = useSideInset();
+  const sideNav = isNarrowWidth && hasMobileNav ? sideInset : null;
   const { t } = useTranslation();
 
   const versionInfo = useSelector(state => state.app.versionInfo);
@@ -247,6 +267,7 @@ export function FinancesApp() {
                   paddingLeft: 'env(safe-area-inset-left)',
                 }),
               }),
+              ...(sideNav && pageBesideNavStyle(sideNav)),
             }}
           >
             <ScrollProvider
@@ -594,19 +615,12 @@ export function FinancesApp() {
                   </Routes>
                 </View>
 
-                <Routes>
-                  <Route path="/budget" element={<MobileNavTabs />} />
-                  <Route path="/accounts" element={<MobileNavTabs />} />
-                  <Route path="/settings/*" element={<MobileNavTabs />} />
-                  <Route path="/notifications" element={<MobileNavTabs />} />
-                  <Route path="/reports" element={<MobileNavTabs />} />
-                  <Route
-                    path="/reports/:dashboardId"
-                    element={<MobileNavTabs />}
-                  />
-                  <Route path="/schedules" element={<MobileNavTabs />} />
-                  <Route path="*" element={null} />
-                </Routes>
+                {hasMobileNav &&
+                  (sideNav ? (
+                    <MobileSideNav {...sideNav} />
+                  ) : (
+                    <MobileNavTabs />
+                  ))}
               </MobilePageHeaderProvider>
             </ScrollProvider>
           </View>

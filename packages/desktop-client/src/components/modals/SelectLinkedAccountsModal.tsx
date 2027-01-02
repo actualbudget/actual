@@ -51,6 +51,7 @@ import { closeModal } from '#modals/modalsSlice';
 import { transactions } from '#queries';
 import { liveQuery } from '#queries/liveQuery';
 import { useDispatch } from '#redux';
+import { SAFE_AREA_WIDTH } from '#util/safeArea';
 
 function useAddBudgetAccountOptions() {
   const { t } = useTranslation();
@@ -551,8 +552,8 @@ export function SelectLinkedAccountsModal({
       containerProps={{
         style: isNarrowWidth
           ? {
-              width: '100vw',
-              maxWidth: '100vw',
+              width: `calc${SAFE_AREA_WIDTH}`,
+              maxWidth: `calc${SAFE_AREA_WIDTH}`,
               height: '100vh',
               margin: 0,
               display: 'flex',

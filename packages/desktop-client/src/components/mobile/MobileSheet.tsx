@@ -131,6 +131,8 @@ export function MobileSheet({
         style: {
           padding: 0,
           paddingBottom: 'env(safe-area-inset-bottom)',
+          paddingLeft: 'env(safe-area-inset-left)',
+          paddingRight: 'env(safe-area-inset-right)',
           maxHeight: SHEET_MAX_HEIGHT,
         },
       }}

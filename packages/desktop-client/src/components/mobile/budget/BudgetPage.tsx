@@ -69,6 +69,7 @@ import { collapseModals, pushModal } from '#modals/modalsSlice';
 import { uncategorizedTransactions } from '#queries';
 import { useDispatch } from '#redux';
 import { envelopeBudget } from '#spreadsheet/bindings';
+import { statusAreaStripStyle } from '#util/safeArea';
 
 import { BudgetTable, PILL_STYLE } from './BudgetTable';
 
@@ -537,6 +538,7 @@ export function BudgetPage() {
   return (
     <Page
       padding={0}
+      hasStatusAreaStrip
       header={
         <MobilePageHeader
           style={{
@@ -595,7 +597,9 @@ export function BudgetPage() {
         >
           {({ onRefresh }) => (
             <>
-              <Banners month={startMonth} onBudgetAction={onBudgetAction} />
+              <View style={statusAreaStripStyle}>
+                <Banners month={startMonth} onBudgetAction={onBudgetAction} />
+              </View>
               <BudgetTable
                 // This key forces the whole table rerender when the number
                 // format changes
@@ -621,10 +625,7 @@ function Banners({ month, onBudgetAction }) {
   const [budgetType = 'envelope'] = useSyncedPref('budgetType');
 
   return (
-    <GridList
-      aria-label={t('Banners')}
-      style={{ backgroundColor: theme.mobilePageBackground }}
-    >
+    <GridList aria-label={t('Banners')}>
       <UncategorizedTransactionsBanner />
       <OverspendingBanner
         month={month}

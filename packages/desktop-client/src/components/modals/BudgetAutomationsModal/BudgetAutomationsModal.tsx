@@ -100,8 +100,6 @@ export function BudgetAutomationsModal({
       containerProps={{
         style: isNarrowWidth
           ? {
-              width: '90vw',
-              maxWidth: '90vw',
               height: '90dvh',
               maxHeight: '90dvh',
               padding: 0,
