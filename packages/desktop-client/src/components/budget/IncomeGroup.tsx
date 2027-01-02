@@ -15,7 +15,7 @@ type IncomeGroupProps = {
   group: CategoryGroupEntity;
   editingCell: { id: CategoryGroupEntity['id']; cell: string } | null;
   collapsed: boolean;
-  onEditName: (id: CategoryGroupEntity['id']) => void;
+  onEditName: (id: CategoryGroupEntity['id'] | null) => void;
   onSave: (group: CategoryGroupEntity) => void;
   onSortCategories?: (
     groupId: CategoryGroupEntity['id'],

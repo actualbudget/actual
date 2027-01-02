@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import { styles } from '@actual-app/components/styles';
 import type { CSSProperties } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
@@ -64,7 +63,9 @@ export function separateGroups(categoryGroups: CategoryGroupEntity[]) {
   ] as const;
 }
 
-export function makeAmountGrey(value: number | string | null): CSSProperties {
+export function makeAmountGrey(
+  value: number | string | null,
+): CSSProperties | null {
   return value === 0 || value === '0' || value === '' || value == null
     ? { color: theme.budgetNumberZero }
     : null;
@@ -86,7 +87,7 @@ function normalizeIntegerValue(
     decimalPlaces < 2
       ? getNumberFormat({ decimalPlaces }).formatter
       : undefined;
-  return currencyToAmount(integerToCurrency(val, formatter));
+  return currencyToAmount(integerToCurrency(val, formatter)) ?? 0;
 }
 
 /**
