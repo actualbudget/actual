@@ -963,8 +963,11 @@ export class CategoryTemplateContext {
       const numMonths = savedInfo[i].numMonths;
       const period = savedInfo[i].period;
       let amount;
-      // back interpolate what is needed in the short window
-      if (numMonths > shortNumMonths && period) {
+      // back interpolate what is needed in the short window when already inside
+      // the current repeat cycle (numMonths < period); if the target is a full
+      // period or further out, spread evenly over (numMonths + 1) to avoid
+      // zero/negative contributions.
+      if (numMonths > shortNumMonths && period && numMonths < period) {
         amount = Math.round(
           (amountToInteger(template.amount) / period) *
             (period - numMonths + shortNumMonths),
