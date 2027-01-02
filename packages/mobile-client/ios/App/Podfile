@@ -21,9 +21,18 @@ end
 
 target 'App' do
   capacitor_pods
-  # Add your Pods here
+  # The backend's SQLite. Measurably faster than the one iOS ships.
+  pod 'sqlite3', '~> 3.52'
 end
 
 post_install do |installer|
   assertDeploymentTarget(installer)
+  # A debug build would otherwise compile SQLite unoptimised, and run every
+  # query several times slower than the app that ships
+  installer.pods_project.targets.each do |target|
+    next unless target.name == 'sqlite3'
+    target.build_configurations.each do |config|
+      config.build_settings['GCC_OPTIMIZATION_LEVEL'] = 's'
+    end
+  end
 end

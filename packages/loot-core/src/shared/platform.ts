@@ -27,6 +27,8 @@ export const isBrowser: boolean = true;
 // True inside the Capacitor (App Store / Play Store) builds. The native shell
 // injects window.Capacitor before any page script runs; on the plain web the
 // global may also exist once @capacitor/core is loaded, but reports false.
+// In these apps the backend runs natively, outside the web view, and the
+// page reaches it through the native shell instead of a worker.
 export const isNativeMobileApp: boolean =
   (
     globalThis as { Capacitor?: { isNativePlatform?: () => boolean } }

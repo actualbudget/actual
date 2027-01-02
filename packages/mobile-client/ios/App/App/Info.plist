@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- The background task that syncs the open budget; see BackgroundSync. -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.actualbudget.actual.sync</string>
+	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
@@ -57,10 +62,11 @@
 	<true/>
 	<!-- Without this, iOS refuses a server certificate the user chose to
 	     trust in the app (see ServerCertificatePlugin) whenever the server
-	     is reached by a domain name. It applies to the web view only. -->
+	     is reached by a domain name, and any server reached over plain http.
+	     It covers the web view and the backend's own requests. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
 	<!-- Opened files are copied into the app instead of being read where they
@@ -169,6 +175,10 @@
 			</array>
 		</dict>
 	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

@@ -58,23 +58,33 @@ const storageBackend = resolveStorageBackend();
 // (packages/loot-core/src/platform/client/browser-preload). We only hand it
 // the desktop-specific inputs: the worker asset URL, a SharedWorker factory,
 // and the init payload.
-const worker = startBrowserBackend({
-  backendWorkerUrl,
-  initPayload: {
-    version: ACTUAL_VERSION,
-    isDev: IS_DEV,
-    publicUrl: import.meta.env.BASE_URL.slice(0, -1),
-    hash: import.meta.env.REACT_APP_BACKEND_WORKER_HASH,
-    storageBackend,
-  },
-  createSharedWorker: () =>
-    new SharedBrowserServerWorker({ name: 'actual-backend' }),
-  forceDirectWorker:
-    Platform.isPlaywright ||
-    Platform.isIOS ||
-    Platform.isAndroid ||
-    isOpenIdCallback,
-});
+export function startWorkerBackend() {
+  return startBrowserBackend({
+    backendWorkerUrl,
+    initPayload: {
+      version: ACTUAL_VERSION,
+      isDev: IS_DEV,
+      publicUrl: import.meta.env.BASE_URL.slice(0, -1),
+      hash: import.meta.env.REACT_APP_BACKEND_WORKER_HASH,
+      storageBackend,
+    },
+    createSharedWorker: () =>
+      new SharedBrowserServerWorker({ name: 'actual-backend' }),
+    forceDirectWorker:
+      Platform.isPlaywright ||
+      Platform.isIOS ||
+      // An iPad does not say it is iOS
+      Platform.isNativeMobileApp ||
+      Platform.isAndroid ||
+      isOpenIdCallback,
+  });
+}
+
+// The iOS and Android apps run the backend natively, outside the web view,
+// and their own preload (browser-preload.mobile.ts) connects to that
+// instead; it starts this worker only to move over budgets an earlier
+// version left here.
+const worker = Platform.isNativeMobileApp ? null : startWorkerBackend();
 
 // Ask the browser to exclude this origin's storage (the local budget database
 // in IndexedDB) from automatic eviction under storage pressure. Without this,

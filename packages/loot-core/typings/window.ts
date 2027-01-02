@@ -1,9 +1,13 @@
 import type EventEmitter from 'events';
 
+import type { ServerSocket } from '#platform/client/connection/index-types';
+
 export type IpcClient = {
   on: EventEmitter['on'];
   emit: (name: string, data: unknown) => void;
 };
+
+export type { ServerSocket };
 
 type FileDialogOptions = {
   properties?: Array<'openFile' | 'openDirectory'>;
@@ -50,7 +54,7 @@ export type Actual = {
   trustServerCertificate?: (url: string, fingerprint: string) => Promise<void>;
   applyAppUpdate: () => Promise<void>;
   ipcConnect: (callback: (client: IpcClient) => void) => void;
-  getServerSocket: () => Promise<Worker | null>;
+  getServerSocket: () => Promise<Worker | ServerSocket | null>;
   setTheme: (theme: string) => void;
   logToTerminal: (...args: unknown[]) => void;
   onEventFromMain: (

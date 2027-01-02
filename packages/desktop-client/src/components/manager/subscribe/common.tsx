@@ -68,10 +68,11 @@ export function useBootstrapped(redirect = true) {
       }
       if (url == null && !bootstrapped) {
         // A server hasn't been specified yet
-        if (Platform.isElectron) {
-          // The desktop app is never served by a sync server, so there is
-          // no origin to ask. Asked anyway, `app://actual` cannot be
-          // reached, which reads as a server that is briefly down
+        if (Platform.isElectron || Platform.isNativeMobileApp) {
+          // The desktop and mobile apps are never served by a sync server,
+          // so there is no origin to ask. Asked anyway, `app://actual` or
+          // the mobile app's own `https://localhost` cannot be reached,
+          // which reads as a server that is briefly down
           await startOnThisDeviceOnly();
           return;
         }

@@ -15,6 +15,7 @@ import {
 } from './storage/locks';
 import type { SqlParam } from './types';
 import { unicodeLike } from './unicodeLike';
+import { verifyParamTypes } from './verifyParamTypes';
 
 export type { SqlParam } from './types';
 
@@ -89,14 +90,6 @@ export function _getModule() {
     throw new Error('_getModule: sql.js must be initialized first');
   }
   return SQL;
-}
-
-function verifyParamTypes(sql: string | Statement, arr: SqlParam[] = []) {
-  arr.forEach(val => {
-    if (typeof val !== 'string' && typeof val !== 'number' && val !== null) {
-      throw new Error('Invalid field type ' + val + ' for sql ' + sql);
-    }
-  });
 }
 
 export function prepare(db: Database, sql: string) {

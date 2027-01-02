@@ -69,7 +69,13 @@
       "ignore": ["docusaurus.netlify-config.js"],
     },
     "packages/loot-core": {
-      "entry": ["src/**/index-types.ts", "src/mocks/**"],
+      "entry": [
+        "src/**/index-types.ts",
+        "src/mocks/**",
+        // The mobile apps' backend bundle, built by the mobile web build
+        "vite.jsc.config.mts",
+        "src/platform/server/jsc/main.ts",
+      ],
       "ignoreDependencies": [
         "assert",
         "browserify-zlib",
@@ -87,6 +93,7 @@
       "ignoreBinaries": ["jarsigner"],
       "ignore": [
         "android/app/src/main/assets/**",
+        "android/app/src/androidTest/assets/**",
         "ios/App/App/public/**",
         "ios/DerivedData/**",
       ],

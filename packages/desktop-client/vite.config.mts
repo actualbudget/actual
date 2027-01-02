@@ -88,6 +88,7 @@ const injectShims = (): Plugin[] => {
 const lootCoreRoot = path.resolve(__dirname, '../loot-core');
 const lootCoreOutDir = path.resolve(lootCoreRoot, 'lib-dist/browser');
 const lootCoreConfig = path.resolve(lootCoreRoot, 'vite.config.mts');
+const lootCoreJscConfig = path.resolve(lootCoreRoot, 'vite.jsc.config.mts');
 const publicDir = path.resolve(__dirname, 'public');
 const publicDataDir = path.resolve(publicDir, 'data');
 const publicKcabDir = path.resolve(publicDir, 'kcab');
@@ -237,6 +238,19 @@ const lootCoreBackend = (): Plugin => ({
   },
 });
 
+// Puts the backend bundle the mobile apps run natively next to the web app, so
+// the native project takes everything it ships from this build. It is not
+// staged in `public/`, where a later browser build would pick it up too.
+const nativeBackendBundle = (): Plugin => ({
+  name: 'native-backend-bundle',
+  async closeBundle() {
+    await cp(
+      path.resolve(lootCoreRoot, 'lib-dist/jsc/backend.jsc.js'),
+      path.resolve(__dirname, 'build-mobile/backend.jsc.js'),
+    );
+  },
+});
+
 const pluginsServiceAssets = (): Plugin => ({
   name: 'plugins-service-assets',
   configureServer(server) {
@@ -300,6 +314,14 @@ export default defineConfig(async ({ mode, command }) => {
         stagePublicData(),
         stagePluginsService(),
         stageKcab,
+        // The mobile apps run the backend natively, from a bundle of their own;
+        // `nativeBackendBundle` adds it to the build
+        mode === 'mobile' &&
+          build({
+            configFile: lootCoreJscConfig,
+            mode: 'production',
+            root: lootCoreRoot,
+          }),
       ]);
       process.env.REACT_APP_BACKEND_WORKER_HASH = hash;
     } else {
@@ -440,6 +462,7 @@ export default defineConfig(async ({ mode, command }) => {
       addWatchers(),
       mode === 'desktop' || isVitest ? undefined : lootCoreBackend(),
       mode === 'desktop' ? undefined : pluginsServiceAssets(),
+      mode === 'mobile' && command === 'build' && nativeBackendBundle(),
       react(),
       babel({
         include: [reactCompilerInclude],

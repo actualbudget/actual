@@ -124,6 +124,7 @@ __metadata:
     better-sqlite3: "npm:^13.0.3"
     browserify-zlib: "npm:^0.2.0"
     buffer: "npm:^6.0.3"
+    core-js: "npm:^3.31.1"
     cross-env: "npm:^10.1.0"
     crypto-browserify: "npm:^3.12.1"
     csv-parse: "npm:^7.0.3"

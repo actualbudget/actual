@@ -11,9 +11,13 @@ import android.webkit.SslErrorHandler;
 import android.webkit.WebView;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.cert.Certificate;
 import java.security.cert.CertificateEncodingException;
+import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -21,6 +25,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLPeerUnverifiedException;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 // Lets the app reach a sync server over https when its certificate is
 // self-signed (or otherwise not trusted by the device). A browser offers to
@@ -46,11 +58,12 @@ public class ServerCertificates {
     private final WebView webView;
 
     // The fingerprint of the certificate last refused for each "host:port".
-    // Written on the main thread, read from plugin calls.
-    private final Map<String, String> rejected = new ConcurrentHashMap<>();
+    // Shared with the backend's own requests (see `accept`), which run
+    // outside the web view.
+    private static final Map<String, String> rejected = new ConcurrentHashMap<>();
 
     public ServerCertificates(Context context, Bridge bridge) {
-        trusted = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+        trusted = preferences(context);
         webView = bridge.getWebView();
         bridge.setWebViewClient(
             new BridgeWebViewClient(bridge) {
@@ -95,11 +108,16 @@ public class ServerCertificates {
     }
 
     private boolean isTrusted(SslError error) {
-        if (isLoopback(error.getUrl())) {
+        return isTrusted(trusted, error.getUrl(), encoded(error.getCertificate()));
+    }
+
+    // Whether the user accepted this certificate for the server at "url"
+    private static boolean isTrusted(SharedPreferences trusted, String url, byte[] certificate) {
+        if (isLoopback(url)) {
             return true;
         }
-        String server = serverKey(error.getUrl());
-        String fingerprint = fingerprint(error.getCertificate());
+        String server = serverKey(url);
+        String fingerprint = fingerprint(certificate);
         if (server == null || fingerprint == null) {
             return false;
         }
@@ -109,6 +127,84 @@ public class ServerCertificates {
         }
         rejected.put(server, fingerprint);
         return false;
+    }
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
+    }
+
+    // What the device itself trusts
+    private static final X509TrustManager deviceTrust = deviceTrust();
+
+    private static X509TrustManager deviceTrust() {
+        try {
+            TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            factory.init((KeyStore) null);
+            for (TrustManager manager : factory.getTrustManagers()) {
+                if (manager instanceof X509TrustManager) {
+                    return (X509TrustManager) manager;
+                }
+            }
+        } catch (GeneralSecurityException e) {
+            // Falls through
+        }
+        throw new IllegalStateException("The device has no certificate checker");
+    }
+
+    // One per server, so that its connections can be kept open and reused
+    private static final Map<String, SSLSocketFactory> socketFactories = new ConcurrentHashMap<>();
+
+    // Makes a request of the backend, which runs outside the web view (see
+    // BackendRuntime), answer a server's certificate the way the web view
+    // does: one the device does not trust is accepted only if the user
+    // accepted it for that server.
+    public static void accept(HttpsURLConnection connection, Context context) throws GeneralSecurityException {
+        String url = connection.getURL().toString();
+        String server = String.valueOf(serverKey(url));
+        SharedPreferences trusted = preferences(context.getApplicationContext());
+        SSLSocketFactory factory = socketFactories.get(server);
+        if (factory == null) {
+            X509TrustManager manager = new X509TrustManager() {
+                @Override
+                public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                    try {
+                        deviceTrust.checkServerTrusted(chain, authType);
+                    } catch (CertificateException refused) {
+                        if (chain.length == 0 || !isTrusted(trusted, url, chain[0].getEncoded())) {
+                            throw refused;
+                        }
+                    }
+                }
+
+                @Override
+                public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                    deviceTrust.checkClientTrusted(chain, authType);
+                }
+
+                @Override
+                public X509Certificate[] getAcceptedIssuers() {
+                    return deviceTrust.getAcceptedIssuers();
+                }
+            };
+            SSLContext tls = SSLContext.getInstance("TLS");
+            tls.init(null, new TrustManager[] { manager }, null);
+            factory = tls.getSocketFactory();
+            socketFactories.put(server, factory);
+        }
+        connection.setSSLSocketFactory(factory);
+        // A certificate the user accepted need not name the server
+        HostnameVerifier usual = HttpsURLConnection.getDefaultHostnameVerifier();
+        connection.setHostnameVerifier((host, session) -> {
+            if (usual.verify(host, session)) {
+                return true;
+            }
+            try {
+                Certificate[] chain = session.getPeerCertificates();
+                return chain.length > 0 && isTrusted(trusted, url, chain[0].getEncoded());
+            } catch (SSLPeerUnverifiedException | CertificateEncodingException e) {
+                return false;
+            }
+        });
     }
 
     private static boolean isLoopback(String url) {
@@ -131,8 +227,7 @@ public class ServerCertificates {
 
     // SHA-256 of the server's own (leaf) certificate, written the way
     // `openssl x509 -fingerprint -sha256` prints it.
-    private static String fingerprint(SslCertificate certificate) {
-        byte[] encoded = encoded(certificate);
+    private static String fingerprint(byte[] encoded) {
         if (encoded == null) {
             return null;
         }
