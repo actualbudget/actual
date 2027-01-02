@@ -27,9 +27,10 @@ The listing text in `fastlane/metadata` and the screenshots in
 is published. They run through the Mac App Store job in
 `.github/workflows/publish-stores.yml`, before the build is submitted for review.
 
-Only the files that exist are uploaded, so anything else (keywords, support URL,
-...) keeps its App Store Connect value. The app name, subtitle, privacy URL and
-categories are shared with the iOS app and deliberately left out.
+Only the files that exist are uploaded, so anything else keeps its App Store
+Connect value. The app name, subtitle, privacy URL and categories are shared with
+the iOS app and deliberately left out. The copyright year is set in
+`fastlane/Deliverfile` from the date of the release.
 
 Screenshots must be 1280x800, 1440x900, 2560x1600 or 2880x1800, and appear in
 file name order.

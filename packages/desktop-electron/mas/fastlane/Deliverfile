@@ -1,6 +1,8 @@
 app_identifier 'com.actualbudget.actual'
 platform 'osx'
 
+copyright "#{Time.now.year} Actual Budget"
+
 skip_binary_upload true
 submit_for_review false
 run_precheck_before_submit false
