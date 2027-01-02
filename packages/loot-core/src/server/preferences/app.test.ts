@@ -5,10 +5,10 @@ import { handlers } from '#server/main';
 
 describe('global prefs', () => {
   it('removes the stored sync server config on reset', async () => {
-    await handlers['reset-global-prefs'](['syncServerConfig']);
+    await handlers['reset-global-pref']('syncServerConfig');
 
-    expect(vi.mocked(asyncStorage.multiRemove)).toHaveBeenCalledWith([
+    expect(vi.mocked(asyncStorage.removeItem)).toHaveBeenCalledWith(
       'syncServerConfig',
-    ]);
+    );
   });
 });

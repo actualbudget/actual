@@ -25,12 +25,9 @@ async function setup() {
       storedGlobalPrefs = { ...storedGlobalPrefs, ...prefs };
       return 'ok';
     },
-    'reset-global-prefs': async prefs => {
-      storedGlobalPrefs = Object.fromEntries(
-        Object.entries(storedGlobalPrefs).filter(
-          ([key]) => !prefs.some(pref => pref === key),
-        ),
-      );
+    'reset-global-pref': async pref => {
+      const { [pref]: _removed, ...rest } = storedGlobalPrefs;
+      storedGlobalPrefs = rest;
       return 'ok';
     },
     'load-global-prefs': async () => {

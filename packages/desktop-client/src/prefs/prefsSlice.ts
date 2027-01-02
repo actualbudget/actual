@@ -132,7 +132,7 @@ export const saveGlobalPrefs = createAppAsyncThunk(
 export const resetGlobalPref = createAppAsyncThunk(
   `${sliceName}/resetGlobalPref`,
   async (pref: ResettableGlobalPref, { dispatch }) => {
-    await send('reset-global-prefs', [pref]);
+    await send('reset-global-pref', pref);
     globalPrefsSaveCount++;
     dispatch(mergeGlobalPrefs({ [pref]: undefined }));
   },
