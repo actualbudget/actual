@@ -42,8 +42,10 @@ const StorageMove = registerPlugin<{
   importFile(options: {
     budgetId?: string;
     name: string;
-    /** The file's bytes as base64 */
+    /** The bytes of this part of the file as base64 */
     data: string;
+    /** Adds to what earlier parts wrote, instead of starting the file. */
+    append: boolean;
   }): Promise<void>;
   /** Records that everything was moved; from here on the backend may run. */
   finish(): Promise<void>;
@@ -59,6 +61,7 @@ const BACKEND_START_TIMEOUT_MS = 60_000;
 const BACKEND_REPLY_TIMEOUT_MS = 30_000;
 // Reading a large budget's files out of the web view takes a while
 const BUDGET_EXPORT_TIMEOUT_MS = 2 * 60_000;
+const IMPORT_PART_BYTES = 3 * 1024 * 1024;
 
 /**
  * Moves what the web view stores to the native backend, if that has not
@@ -88,9 +91,9 @@ export async function moveStorageToNativeBackend(
       for (const key of LEFT_BEHIND_PREFS) {
         delete prefs[key];
       }
-      await StorageMove.importFile({
+      await importFile({
         name: 'global-store.json',
-        data: toBase64(JSON.stringify(prefs)),
+        data: JSON.stringify(prefs),
       });
     }
     await StorageMove.finish();
@@ -103,11 +106,30 @@ export async function moveStorageToNativeBackend(
   }
 }
 
-// Files cross to the native side as base64, text as its UTF-8 bytes
-function toBase64(data: string | Uint8Array): string {
-  return bytesToBase64(
-    typeof data === 'string' ? new TextEncoder().encode(data) : data,
-  );
+/**
+ * Hands a file to the native side as base64, text as its UTF-8 bytes. It goes
+ * over in parts: the bridge holds several copies of each message, and a whole
+ * budget at once takes more memory than Android gives an app.
+ */
+async function importFile({
+  data,
+  ...file
+}: {
+  budgetId?: string;
+  name: string;
+  data: string | Uint8Array;
+}) {
+  const bytes =
+    typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  let offset = 0;
+  do {
+    await StorageMove.importFile({
+      ...file,
+      data: bytesToBase64(bytes.subarray(offset, offset + IMPORT_PART_BYTES)),
+      append: offset > 0,
+    });
+    offset += IMPORT_PART_BYTES;
+  } while (offset < bytes.length);
 }
 
 function request<T>(request: IDBRequest<T>): Promise<T> {
@@ -154,11 +176,7 @@ async function moveBudgets(worker: Worker) {
       Array<{ name: string; data: string | Uint8Array }>
     >('storage-export-budget', { id }, BUDGET_EXPORT_TIMEOUT_MS);
     for (const { name, data } of files) {
-      await StorageMove.importFile({
-        budgetId: id,
-        name,
-        data: toBase64(data),
-      });
+      await importFile({ budgetId: id, name, data });
     }
   }
 }

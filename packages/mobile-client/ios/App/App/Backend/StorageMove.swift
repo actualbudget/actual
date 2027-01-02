@@ -70,8 +70,8 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // Writes one file of what the web view stored: a budget's, or the global
-    // preferences when no budget is named
+    // Writes one file of what the web view stored, or the next part of it:
+    // a budget's, or the global preferences when no budget is named
     @objc func importFile(_ call: CAPPluginCall) {
         guard let name = call.getString("name"), Self.isPlainName(name),
               let text = call.getString("data") else {
@@ -94,9 +94,18 @@ class StorageMovePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("\"data\" is not base64")
             return
         }
+        let isAppended = call.getBool("append", false)
         step(call) {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try contents.write(to: folder.appendingPathComponent(name), options: .atomic)
+            let file = folder.appendingPathComponent(name)
+            guard isAppended else {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try contents.write(to: file, options: .atomic)
+                return
+            }
+            let handle = try FileHandle(forWritingTo: file)
+            defer { try? handle.close() }
+            try handle.seekToEnd()
+            try handle.write(contentsOf: contents)
         }
     }
 

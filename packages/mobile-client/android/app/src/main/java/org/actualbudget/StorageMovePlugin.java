@@ -9,6 +9,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -73,8 +74,8 @@ public class StorageMovePlugin extends Plugin {
         step(call, () -> removeAll(BackendPlugin.documentDir(getContext())));
     }
 
-    // Writes one file of what the web view stored: a budget's, or the global
-    // preferences when no budget is named
+    // Writes one file of what the web view stored, or the next part of it:
+    // a budget's, or the global preferences when no budget is named
     @PluginMethod
     public void importFile(PluginCall call) {
         String name = call.getString("name");
@@ -88,6 +89,7 @@ public class StorageMovePlugin extends Plugin {
             call.reject("\"budgetId\" is not a budget's id");
             return;
         }
+        boolean isAppended = call.getBoolean("append", false);
         byte[] contents;
         try {
             contents = Base64.decode(text, Base64.DEFAULT);
@@ -104,7 +106,10 @@ public class StorageMovePlugin extends Plugin {
             if (!folder.isDirectory() && !folder.mkdirs()) {
                 throw new IOException("Could not create " + folder);
             }
-            BackendHost.replace(new File(folder, name).getPath(), out -> out.write(contents));
+            try (FileOutputStream out = new FileOutputStream(new File(folder, name), isAppended)) {
+                out.write(contents);
+                out.getFD().sync();
+            }
         });
     }
 
