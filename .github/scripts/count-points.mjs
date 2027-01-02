@@ -28,6 +28,9 @@ const CONFIG = {
     { minChanges: 200, points: 4 },
     { minChanges: 0, points: 2 },
   ],
+  // Reviews of PRs that have been open this long earn multiplied points
+  OLD_PR_AGE_MONTHS: 2,
+  OLD_PR_REVIEW_MULTIPLIER: 2,
   EXCLUDED_FILES: [
     'yarn.lock',
     '.yarn/**/*',
@@ -112,6 +115,24 @@ async function getPRCategoryAndPoints(
     category: 'Unknown',
     points: unknownTier.points,
   };
+}
+
+/**
+ * Get the points multiplier for a review, based on how old the PR was when reviewed.
+ * @param {string} prCreatedAt - ISO date the PR was opened.
+ * @param {string} reviewedAt - ISO date the review was submitted.
+ * @returns {number} The multiplier to apply to the review points.
+ */
+function getReviewMultiplier(prCreatedAt, reviewedAt) {
+  const oldFrom = new Date(prCreatedAt);
+  const day = oldFrom.getUTCDate();
+  oldFrom.setUTCMonth(oldFrom.getUTCMonth() + CONFIG.OLD_PR_AGE_MONTHS);
+  if (oldFrom.getUTCDate() !== day) {
+    // The target month is shorter (e.g. Dec 31 + 2 months), so the date
+    // overflowed into the next month: step back to the target month's last day
+    oldFrom.setUTCDate(0);
+  }
+  return new Date(reviewedAt) >= oldFrom ? CONFIG.OLD_PR_REVIEW_MULTIPLIER : 1;
 }
 
 /**
@@ -353,21 +374,25 @@ async function countContributorPoints() {
                 const reviewer = review.user.login;
                 uniqueReviewers.add(reviewer);
                 const userStats = stats.get(reviewer);
+                const multiplier = getReviewMultiplier(
+                  pr.created_at,
+                  review.submitted_at,
+                );
 
                 if (docsPoints > 0) {
                   userStats.docsReviews.push({
                     pr: ref(pr.number),
-                    points: docsPoints,
+                    points: docsPoints * multiplier,
                   });
-                  userStats.points += docsPoints;
+                  userStats.points += docsPoints * multiplier;
                 }
 
                 if (codePoints > 0) {
                   userStats.codeReviews.push({
                     pr: ref(pr.number),
-                    points: codePoints,
+                    points: codePoints * multiplier,
                   });
-                  userStats.points += codePoints;
+                  userStats.points += codePoints * multiplier;
                 }
               }
             });
