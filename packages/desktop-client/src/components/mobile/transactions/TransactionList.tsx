@@ -46,6 +46,7 @@ import {
 } from '#components/mobile/FloatingActionBar';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategoriesById } from '#hooks/useCategories';
+import { useListScrollRestoration } from '#hooks/useListScrollRestoration';
 import { useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { usePayees } from '#hooks/usePayees';
@@ -165,6 +166,16 @@ export function TransactionList({
     ),
   );
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const [layout] = useState(() => new ListLayout<object>());
+  useListScrollRestoration({
+    listRef,
+    layout,
+    // Rows that load later, like upcoming schedules, don't move the ones on
+    // screen, so there is no need to wait for `isLoading`.
+    isReady: transactions.length > 0,
+  });
+
   return (
     <View style={{ flex: 1 }}>
       {isLoading && (
@@ -175,13 +186,14 @@ export function TransactionList({
       )}
       <View style={{ flex: 1 }}>
         <Virtualizer
-          layout={ListLayout}
+          layout={layout}
           layoutOptions={{
             estimatedRowHeight: ROW_HEIGHT,
             padding: 0,
           }}
         >
           <ListBox
+            ref={listRef}
             aria-label={t('Transaction list')}
             selectionMode={
               selectedTransactions.size > 0 ? 'multiple' : 'single'
