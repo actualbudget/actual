@@ -6,10 +6,10 @@ import type {
   CategoryGroupEntity,
   RuleConditionEntity,
   SpendingAverageRange,
+  SpendingDataEntity,
   SpendingEntity,
   SpendingMonthEntity,
 } from '@actual-app/core/types/models';
-// @ts-strict-ignore
 import { keyBy } from 'es-toolkit';
 
 import { resolveSpendingAverageRange } from '#components/reports/spendingAverageRange';
@@ -30,6 +30,18 @@ type createSpendingSpreadsheetProps = {
   compareTo?: string;
   averageRange?: SpendingAverageRange;
   budgetType?: 'envelope' | 'tracking';
+};
+
+type SpendingQueryRow = {
+  date: string;
+  amount: number;
+  categoryIncome: boolean;
+  accountOffBudget: boolean;
+};
+
+type BudgetQueryRow = {
+  category: string;
+  amount: number;
 };
 
 export function getSpendingBudgetFilters({
@@ -118,51 +130,53 @@ export function createSpendingSpreadsheet({
 
     const conditionsOpKey = conditionsOp === 'or' ? '$or' : '$and';
 
-    const [assets, debts] = await Promise.all([
-      aqlQuery(
-        makeQuery(
-          'assets',
-          startDate,
-          endDate,
-          interval,
-          conditionsOpKey,
-          filters,
-        ),
-      ).then(({ data }) => data),
-      aqlQuery(
-        makeQuery(
-          'debts',
-          startDate,
-          endDate,
-          interval,
-          conditionsOpKey,
-          filters,
-        ),
-      ).then(({ data }) => data),
-    ]);
+    const [assets, debts]: [SpendingQueryRow[], SpendingQueryRow[]] =
+      await Promise.all([
+        aqlQuery(
+          makeQuery(
+            'assets',
+            startDate,
+            endDate,
+            interval,
+            conditionsOpKey,
+            filters,
+          ),
+        ).then(({ data }) => data),
+        aqlQuery(
+          makeQuery(
+            'debts',
+            startDate,
+            endDate,
+            interval,
+            conditionsOpKey,
+            filters,
+          ),
+        ).then(({ data }) => data),
+      ]);
 
-    const [assetsTo, debtsTo] = await Promise.all([
-      aqlQuery(
-        makeQuery(
-          'assets',
-          startDateTo,
-          endDateTo,
-          interval,
-          conditionsOpKey,
-          filters,
-        ),
-      ).then(({ data }) => data),
-      aqlQuery(
-        makeQuery(
-          'debts',
-          startDateTo,
-          endDateTo,
-          interval,
-          conditionsOpKey,
-          filters,
-        ),
-      ).then(({ data }) => data),
-    ]);
+    const [assetsTo, debtsTo]: [SpendingQueryRow[], SpendingQueryRow[]] =
+      await Promise.all([
+        aqlQuery(
+          makeQuery(
+            'assets',
+            startDateTo,
+            endDateTo,
+            interval,
+            conditionsOpKey,
+            filters,
+          ),
+        ).then(({ data }) => data),
+        aqlQuery(
+          makeQuery(
+            'debts',
+            startDateTo,
+            endDateTo,
+            interval,
+            conditionsOpKey,
+            filters,
+          ),
+        ).then(({ data }) => data),
+      ]);
 
     const overlapAssets =
       endDateTo < startDate || startDateTo > endDate ? assetsTo : [];
@@ -212,21 +226,22 @@ export function createSpendingSpreadsheet({
       conditions,
       conditionsOp,
     });
-    const { data: budgets } = await aqlQuery(
-      q(budgetTable)
-        .filter({
-          $and: [{ month: { $eq: budgetMonth } }, ...budgetFilters],
-        })
-        .groupBy([{ $id: '$category' }])
-        .select([
-          { category: { $id: '$category' } },
-          { amount: { $sum: '$amount' } },
-        ]),
-    );
+    const { data: budgets }: { data: BudgetQueryRow[] | undefined } =
+      await aqlQuery(
+        q(budgetTable)
+          .filter({
+            $and: [{ month: { $eq: budgetMonth } }, ...budgetFilters],
+          })
+          .groupBy([{ $id: '$category' }])
+          .select([
+            { category: { $id: '$category' } },
+            { amount: { $sum: '$amount' } },
+          ]),
+      );
 
-    const dailyBudget =
-      budgets &&
-      budgets.reduce((a, v) => a + v.amount, 0) / compareInterval.length;
+    const dailyBudget = budgets
+      ? budgets.reduce((a, v) => a + v.amount, 0) / compareInterval.length
+      : 0;
 
     const intervals = monthUtils.dayRangeInclusive(startDate, endDate);
     if (endDateTo < startDate || startDateTo > endDate) {
@@ -257,6 +272,7 @@ export function createSpendingSpreadsheet({
       let averageSum = 0;
       let monthCount = 0;
       const dayData = months.map(month => {
+        const initialData: SpendingDataEntity[] = [];
         const data = intervals.reduce((arr, intervalItem) => {
           const offsetDay =
             Number(intervalItem.substring(8, 10)) >= 28
@@ -316,7 +332,7 @@ export function createSpendingSpreadsheet({
           }
 
           return arr;
-        }, []);
+        }, initialData);
         const maxCumulative = data.reduce((a, b) =>
           b.cumulative === null ? a : b,
         ).cumulative;

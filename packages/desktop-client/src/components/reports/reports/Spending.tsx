@@ -214,10 +214,10 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
 
   const showCompareTo =
     compareTo === monthUtils.currentMonth() ||
-    Math.abs(data.intervalData[27].compareTo) > 0;
+    Math.abs(data.intervalData[27].compareTo ?? 0) > 0;
   const showCompare =
     compare === monthUtils.currentMonth() ||
-    Math.abs(data.intervalData[27].compare) > 0;
+    Math.abs(data.intervalData[27].compare ?? 0) > 0;
   const averageRangeLabel = getSpendingAverageRangeLabel(averageRange, t);
   const averageRangeOptions = getSpendingAverageRangeOptions(t);
   const comparisonValue =
@@ -576,7 +576,9 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
                           <Text style={{ fontWeight: 600 }}>
                             <PrivacyFilter>
                               {format(
-                                Math.abs(data.intervalData[todayDay].compare),
+                                Math.abs(
+                                  data.intervalData[todayDay].compare ?? 0,
+                                ),
                                 'financial',
                               )}
                             </PrivacyFilter>
@@ -610,7 +612,9 @@ function SpendingInternal({ widget }: SpendingInternalProps) {
                           <Text style={{ fontWeight: 600 }}>
                             <PrivacyFilter>
                               {format(
-                                Math.abs(data.intervalData[todayDay].compareTo),
+                                Math.abs(
+                                  data.intervalData[todayDay].compareTo ?? 0,
+                                ),
                                 'financial',
                               )}
                             </PrivacyFilter>
