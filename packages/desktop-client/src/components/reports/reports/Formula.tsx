@@ -15,6 +15,7 @@ import type { FormulaWidget } from '@actual-app/core/types/models';
 
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { QueryManager } from '#components/formula/QueryManager';
+import type { QueryUpdater } from '#components/formula/QueryManager';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { FormulaResult } from '#components/reports/FormulaResult';
@@ -145,13 +146,10 @@ function FormulaInner({ widget }: FormulaInnerProps) {
     simpleAccounts,
   );
 
-  const handleQueriesChange = useCallback(
-    (newQueries: typeof queriesRef.current) => {
-      queriesRef.current = newQueries;
-      setQueriesVersion(v => v + 1);
-    },
-    [],
-  );
+  const handleQueriesChange = useCallback((update: QueryUpdater) => {
+    queriesRef.current = update(queriesRef.current);
+    setQueriesVersion(v => v + 1);
+  }, []);
 
   const updateDashboardWidgetMutation = useUpdateDashboardWidgetMutation();
 

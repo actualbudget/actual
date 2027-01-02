@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { Dialog, DialogTrigger } from 'react-aria-components';
 import { Trans, useTranslation } from 'react-i18next';
 
@@ -15,6 +21,7 @@ import { spacing } from '@actual-app/components/tokens';
 import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as monthUtils from '@actual-app/core/shared/months';
+import { FIELD_TYPES, getValidOps } from '@actual-app/core/shared/rules';
 import type {
   RuleConditionEntity,
   TimeFrame,
@@ -45,6 +52,40 @@ type QueryConfig = {
   conditionsOp?: 'and' | 'or';
   timeFrame?: TimeFrame;
 };
+
+// Rule validation doesn't check all the values rendered by AppliedFilters.
+function hasValidFilterShape(condition: RuleConditionEntity | null) {
+  if (!condition || !getValidOps(condition.field).includes(condition.op)) {
+    return false;
+  }
+
+  const { field, op, value, customName } = condition;
+  if (customName != null && typeof customName !== 'string') {
+    return false;
+  }
+  // Value renders any pair of bounds as a range, even on a recurring date.
+  if (field === 'date' && value && typeof value === 'object') {
+    return op === 'isbetween' || !('num1' in value || 'num2' in value);
+  }
+  const isBudgetOp = op === 'onBudget' || op === 'offBudget';
+  if (
+    op === 'oneOf' ||
+    op === 'notOneOf' ||
+    (isBudgetOp && Array.isArray(value))
+  ) {
+    return (
+      Array.isArray(value) && value.every(item => typeof item === 'string')
+    );
+  }
+  if (FIELD_TYPES.get(field) === 'id') {
+    return (
+      typeof value === 'string' ||
+      (value === null && (op === 'is' || op === 'isNot')) ||
+      (value == null && isBudgetOp)
+    );
+  }
+  return true;
+}
 
 export function normalizeMonthRangeForPicker(start: string, end: string) {
   return [monthUtils.getMonth(start), monthUtils.getMonth(end)] satisfies [
@@ -152,9 +193,12 @@ function isPresetTimeRangeMode(
   return !['sliding-window', 'static'].includes(mode);
 }
 
+type Queries = Record<string, QueryConfig>;
+export type QueryUpdater = (queries: Queries) => Queries;
+
 type QueryManagerProps = {
-  queries: Record<string, QueryConfig>;
-  onQueriesChange: (queries: Record<string, QueryConfig>) => void;
+  queries: Queries;
+  onQueriesChange: (update: QueryUpdater) => void;
 };
 
 export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
@@ -178,8 +222,8 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
       return;
     }
 
-    onQueriesChange({
-      ...queries,
+    onQueriesChange(current => ({
+      ...current,
       [newQueryName]: {
         conditions: [],
         conditionsOp: 'and',
@@ -189,23 +233,26 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
           mode: 'sliding-window',
         },
       },
-    });
+    }));
 
     setNewQueryName('');
     setIsAddingQuery(false);
   }
 
   function handleRemoveQuery(queryName: string) {
-    const newQueries = { ...queries };
-    delete newQueries[queryName];
-    onQueriesChange(newQueries);
+    onQueriesChange(current => {
+      const next = { ...current };
+      delete next[queryName];
+      return next;
+    });
   }
 
   function handleUpdateQuery(queryName: string, config: QueryConfig) {
-    onQueriesChange({
-      ...queries,
-      [queryName]: config,
-    });
+    onQueriesChange(current =>
+      Object.hasOwn(current, queryName)
+        ? { ...current, [queryName]: config }
+        : current,
+    );
   }
 
   return (
@@ -316,7 +363,26 @@ function QueryItem({
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
   const [importJsonText, setImportJsonText] = useState('');
+  const [importState, setImportState] = useState<
+    'closed' | 'open' | 'validating'
+  >('closed');
+  const isImporting = importState === 'validating';
   const dispatch = useDispatch<AppDispatch>();
+  const pendingImport = useRef<{ config: QueryConfig } | null>(null);
+
+  const onImportOpenChange = useCallback((open: boolean) => {
+    pendingImport.current = null;
+    setImportState(open ? 'open' : 'closed');
+  }, []);
+
+  // An import belongs to this query only until it is replaced or removed.
+  useLayoutEffect(() => {
+    return () => {
+      if (pendingImport.current?.config === defaultConfig) {
+        onImportOpenChange(false);
+      }
+    };
+  }, [defaultConfig, onImportOpenChange]);
 
   // Time range state
   const [initialStartDate, initialEndDate] = resolveQueryTimeFrameDates(
@@ -339,24 +405,6 @@ function QueryItem({
   const timeRangeRef = useRef<string>(
     defaultConfig.timeFrame?.mode || 'sliding-window',
   );
-  const conditionsRef = useRef<RuleConditionEntity[]>(
-    defaultConfig.conditions || [],
-  );
-
-  // Accepting null here to detect changes and make rerender work properly:
-  const conditionsOpRef = useRef<'and' | 'or' | null>(
-    defaultConfig.conditionsOp || null,
-  );
-
-  useEffect(() => {
-    if (conditionsRef.current.length === 0) {
-      conditionsRef.current = defaultConfig.conditions || [];
-    }
-
-    if (conditionsOpRef.current === null) {
-      conditionsOpRef.current = defaultConfig.conditionsOp || 'and';
-    }
-  }, [defaultConfig]);
 
   // Fetch transaction bounds for per-query date picker limits and presets.
   useEffect(() => {
@@ -395,20 +443,14 @@ function QueryItem({
   }, []);
 
   const filters = useRuleConditionFilters(
-    conditionsRef.current,
-    conditionsOpRef.current ?? ('and' as 'and' | 'or'),
+    defaultConfig.conditions,
+    defaultConfig.conditionsOp,
   );
+  const [filterEdits, setFilterEdits] = useState(() => new AbortController());
 
-  const prevFiltersRef = useRef<{
-    conditions: RuleConditionEntity[];
-    conditionsOp: 'and' | 'or';
-    startDate: string;
-    endDate: string;
-  }>({
+  const prevFiltersRef = useRef({
     conditions: filters.conditions,
     conditionsOp: filters.conditionsOp,
-    startDate,
-    endDate,
   });
 
   const sendUpdate = useCallback(
@@ -420,6 +462,7 @@ function QueryItem({
       mode = timeRangeRef.current as TimeFrame['mode'],
     ) => {
       timeRangeRef.current = mode;
+      prevFiltersRef.current = { conditions, conditionsOp };
       onUpdate({
         conditions,
         conditionsOp,
@@ -441,27 +484,19 @@ function QueryItem({
   );
 
   useEffect(() => {
+    // A previous filter can finish validating behind the import dialog.
+    // Publish it only if the import fails or is cancelled.
+    if (isImporting) return;
+
     const prev = prevFiltersRef.current;
     const conditionsChanged =
       JSON.stringify(prev.conditions) !== JSON.stringify(filters.conditions);
     const conditionsOpChanged = prev.conditionsOp !== filters.conditionsOp;
 
     if (conditionsChanged || conditionsOpChanged) {
-      prevFiltersRef.current = {
-        conditions: filters.conditions,
-        conditionsOp: filters.conditionsOp,
-        startDate,
-        endDate,
-      };
       sendUpdate();
     }
-  }, [
-    filters.conditions,
-    filters.conditionsOp,
-    startDate,
-    endDate,
-    sendUpdate,
-  ]);
+  }, [filters.conditions, filters.conditionsOp, isImporting, sendUpdate]);
 
   async function handleExport() {
     const config = {
@@ -498,54 +533,63 @@ function QueryItem({
     }
   }
 
-  function handleImport() {
+  function showImportError() {
+    dispatch(
+      addNotification({
+        notification: {
+          type: 'error',
+          message: t('Invalid JSON. Please check your input.'),
+        },
+      }),
+    );
+  }
+
+  async function handleImport() {
+    const request = { config: defaultConfig };
+    pendingImport.current = request;
+    setImportState('validating');
     try {
-      const config = JSON.parse(importJsonText);
-      if (config.conditions && config.conditionsOp && config.timeFrame) {
-        // Update refs
-        conditionsRef.current = config.conditions;
-        conditionsOpRef.current = config.conditionsOp;
-        timeRangeRef.current = config.timeFrame.mode;
-
-        setStartDate(
-          config.timeFrame.start
-            ? normalizeQueryTimeFrameStart(config.timeFrame.start)
-            : monthUtils.dayFromDate(monthUtils.currentMonth()),
-        );
-        setEndDate(
-          config.timeFrame.end
-            ? normalizeQueryTimeFrameEnd(config.timeFrame.end)
-            : monthUtils.currentDay(),
-        );
-
-        // Update the query
-        sendUpdate(
-          config.conditions,
-          config.conditionsOp,
-          normalizeQueryTimeFrameStart(config.timeFrame.start),
-          normalizeQueryTimeFrameEnd(config.timeFrame.end),
-          config.timeFrame.mode,
-        );
-        setImportJsonText('');
-      } else {
-        dispatch(
-          addNotification({
-            notification: {
-              type: 'error',
-              message: t('Invalid JSON. Please check your input.'),
-            },
-          }),
-        );
+      const { conditions, conditionsOp, timeFrame } =
+        JSON.parse(importJsonText);
+      if (
+        !Array.isArray(conditions) ||
+        !conditions.every(hasValidFilterShape) ||
+        (conditionsOp !== 'and' && conditionsOp !== 'or') ||
+        typeof timeFrame?.mode !== 'string' ||
+        !Object.hasOwn(timeRangeLabels, timeFrame.mode)
+      ) {
+        return showImportError();
       }
+
+      const { error } = await send('rule-validate', {
+        conditions,
+        actions: [],
+      });
+      if (pendingImport.current !== request) {
+        return;
+      }
+      if (error) {
+        return showImportError();
+      }
+
+      const start = normalizeQueryTimeFrameStart(timeFrame.start);
+      const end = normalizeQueryTimeFrameEnd(timeFrame.end);
+      // Discard any outstanding additions to the filters being replaced.
+      filterEdits.abort();
+      setFilterEdits(new AbortController());
+      filters.onApply({ conditions, conditionsOp, id: null });
+      setStartDate(start);
+      setEndDate(end);
+      sendUpdate(conditions, conditionsOp, start, end, timeFrame.mode);
+      setImportJsonText('');
     } catch {
-      dispatch(
-        addNotification({
-          notification: {
-            type: 'error',
-            message: t('Invalid JSON. Please check your input.'),
-          },
-        }),
-      );
+      if (pendingImport.current === request) {
+        showImportError();
+      }
+    } finally {
+      if (pendingImport.current === request) {
+        onImportOpenChange(false);
+      }
     }
   }
 
@@ -664,15 +708,18 @@ function QueryItem({
             >
               <SvgCopy style={{ width: 13, height: 13 }} />
             </Button>
-            <DialogTrigger>
+            <DialogTrigger
+              isOpen={importState !== 'closed'}
+              onOpenChange={onImportOpenChange}
+            >
               <Button
                 variant="bare"
                 aria-label={t('Import query configuration')}
               >
                 <SvgDownloadThickBottom style={{ width: 13, height: 13 }} />
               </Button>
-              <Popover>
-                <Dialog>
+              <Popover shouldCloseOnInteractOutside={() => !isImporting}>
+                <Dialog aria-busy={isImporting}>
                   <View style={{ padding: 16, minWidth: 400 }}>
                     <Text
                       style={{
@@ -690,10 +737,15 @@ function QueryItem({
                         marginBottom: spacing.sm,
                       }}
                     >
-                      <Trans>Paste the JSON configuration below:</Trans>
+                      {isImporting ? (
+                        <Trans>Import is running...</Trans>
+                      ) : (
+                        <Trans>Paste the JSON configuration below:</Trans>
+                      )}
                     </Text>
                     <textarea
                       value={importJsonText}
+                      readOnly={isImporting}
                       onChange={e => setImportJsonText(e.target.value)}
                       placeholder={JSON.stringify(
                         {
@@ -737,7 +789,7 @@ function QueryItem({
                       <Button
                         variant="primary"
                         onPress={handleImport}
-                        slot="close"
+                        isPending={isImporting}
                       >
                         <Trans>Import</Trans>
                       </Button>
@@ -897,7 +949,11 @@ function QueryItem({
           )}
           <FilterButton
             compact={false}
-            onApply={filters.onApply}
+            onApply={condition => {
+              if (!filterEdits.signal.aborted) {
+                filters.onApply(condition);
+              }
+            }}
             hover={false}
           />
         </View>
