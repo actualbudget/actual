@@ -34,6 +34,8 @@ export const Toggle = ({
         disabled={isDisabled}
         onChange={e => onToggle?.(e.target.checked)}
         className={css({
+          position: 'absolute',
+          margin: 0,
           height: 0,
           width: 0,
           opacity: 0,

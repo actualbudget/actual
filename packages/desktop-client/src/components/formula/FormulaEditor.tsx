@@ -5,6 +5,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { MonthPickerPanel } from '@actual-app/components/month-picker';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
+import { Prec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import CodeMirror, { EditorState } from '@uiw/react-codemirror';
 import type { ReactCodeMirrorProps } from '@uiw/react-codemirror';
@@ -31,6 +32,8 @@ type FormulaEditorProps = {
   onChange: (value: string) => void;
   mode: FormulaMode;
   height?: string;
+  minHeight?: string;
+  maxHeight?: string;
   disabled?: boolean;
   queries?: Record<string, unknown>;
   variables?: Record<string, number | string>;
@@ -60,11 +63,27 @@ function getCurrentMonth() {
   return new Date().toISOString().slice(0, 7);
 }
 
+// Let the surrounding frame's background show through in every theme.
+const editorSurfaceTheme = Prec.highest(
+  EditorView.theme({
+    '&': { backgroundColor: 'transparent' },
+    '.cm-gutters': {
+      backgroundColor: 'transparent',
+      borderRight: `1px solid ${theme.tableBorder}`,
+      color: theme.pageTextSubdued,
+    },
+    '.cm-activeLine': { backgroundColor: theme.tableRowBackgroundHover },
+    '&:not(.cm-focused) .cm-activeLine': { backgroundColor: 'transparent' },
+  }),
+);
+
 export function FormulaEditor({
   value,
   onChange,
   mode,
   height = '100%',
+  minHeight,
+  maxHeight,
   disabled = false,
   queries,
   variables,
@@ -309,6 +328,7 @@ export function FormulaEditor({
       ),
       EditorView.lineWrapping,
       EditorView.editable.of(!disabled),
+      editorSurfaceTheme,
       // Must come late + highest precedence so Tab accepts completion when the popup is open
       autocompleteTabAcceptHighest,
     ],
@@ -333,6 +353,8 @@ export function FormulaEditor({
       <CodeMirror
         value={value}
         height={height}
+        minHeight={minHeight}
+        maxHeight={maxHeight}
         theme={codeMirrorTheme}
         extensions={extensions}
         onChange={onChange}
@@ -340,7 +362,7 @@ export function FormulaEditor({
         basicSetup={{
           lineNumbers: showLineNumbers,
           foldGutter: false,
-          highlightActiveLine: true,
+          highlightActiveLine: !singleLine,
           highlightActiveLineGutter: false,
         }}
         style={{

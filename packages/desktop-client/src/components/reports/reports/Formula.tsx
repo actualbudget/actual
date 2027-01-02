@@ -35,6 +35,19 @@ const FormulaEditor = lazy(() =>
   })),
 );
 
+const labelStyle = {
+  fontSize: 13,
+  color: theme.pageTextSubdued,
+  marginBottom: 5,
+};
+
+const editorFrameStyle = {
+  border: `1px solid ${theme.formInputBorder}`,
+  borderRadius: 4,
+  overflow: 'hidden',
+  backgroundColor: theme.tableBackground,
+};
+
 export function Formula() {
   const params = useParams();
   const { data: widget, isLoading } = useDashboardWidget<FormulaWidget>({
@@ -260,74 +273,57 @@ function FormulaInner({ widget }: FormulaInnerProps) {
       }
       padding={0}
     >
-      {widget && (
-        <View
-          style={{
-            padding: 20,
-            display: 'flex',
-            justifyContent: 'flex-end',
-            flexDirection: 'row',
-            background: theme.pageBackground,
-          }}
-        >
-          <Button
-            variant="primary"
-            onPress={onSaveWidget}
-            style={{ width: 100 }}
-          >
-            <Trans>Save widget</Trans>
-          </Button>
-        </View>
-      )}
       <View
         style={{
           width: '100%',
-          height: '100%',
+          minHeight: '100%',
           background: theme.pageBackground,
           display: 'flex',
           flexDirection: 'row',
+          alignItems: 'flex-start',
         }}
       >
         <View
           style={{
             flex: 1,
+            minWidth: 0,
+            padding: 20,
             display: 'flex',
             flexDirection: 'column',
+            gap: 20,
           }}
         >
-          <View style={{ padding: 20, paddingBottom: 0 }}>
-            <div
-              style={{
-                fontSize: 13,
-                color: theme.pageTextSubdued,
-                marginBottom: 5,
-              }}
-            >
-              <label htmlFor="formula-show-title">
-                <Trans>Show title:</Trans>
-              </label>
-            </div>
-            <Toggle
-              id="formula-show-title"
-              isOn={showTitle}
-              onToggle={setShowTitle}
-            />
-          </View>
           <View
             style={{
-              padding: 20,
-              flexDirection: 'column',
+              flexDirection: 'row',
+              alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 10,
-              minHeight: 120,
+              minHeight: 28,
             }}
           >
-            <div
-              style={{
-                fontSize: 14,
-                color: theme.pageTextSubdued,
-              }}
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
             >
+              <Toggle
+                id="formula-show-title"
+                isOn={showTitle}
+                onToggle={setShowTitle}
+              />
+              <label
+                htmlFor="formula-show-title"
+                style={{ fontSize: 13, color: theme.pageText }}
+              >
+                <Trans>Show title</Trans>
+              </label>
+            </View>
+            {widget && (
+              <Button variant="primary" onPress={onSaveWidget}>
+                <Trans>Save widget</Trans>
+              </Button>
+            )}
+          </View>
+          <View>
+            <div style={labelStyle}>
               <Trans>Result:</Trans>
             </div>
             <View
@@ -353,52 +349,38 @@ function FormulaInner({ widget }: FormulaInnerProps) {
               />
             </View>
           </View>
-          <View
-            style={{
-              flex: 1,
-              minHeight: 50,
-              margin: 20,
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 13,
-                color: theme.pageTextSubdued,
-                marginBottom: 5,
-              }}
-            >
+          <View>
+            <div style={labelStyle}>
               <Trans>Formula:</Trans>
             </div>
-            <Suspense fallback={<div style={{ padding: 10 }}>Loading...</div>}>
-              <FormulaEditor
-                value={formula}
-                onChange={setFormula}
-                mode="query"
-                queries={queriesRef.current}
-                categoryBadges={categoryBadges}
-                singleLine={false}
-                showLineNumbers
-              />
-            </Suspense>
+            <View style={editorFrameStyle}>
+              <Suspense
+                fallback={<div style={{ padding: 10 }}>Loading...</div>}
+              >
+                <FormulaEditor
+                  value={formula}
+                  onChange={setFormula}
+                  mode="query"
+                  queries={queriesRef.current}
+                  categoryBadges={categoryBadges}
+                  singleLine={false}
+                  showLineNumbers
+                  height="auto"
+                  minHeight="80px"
+                  maxHeight="60vh"
+                />
+              </Suspense>
+            </View>
           </View>
           <View
             style={{
-              padding: '0 20px 20px 20px',
-              display: 'flex',
               flexDirection: 'row',
               gap: 20,
               alignItems: 'flex-end',
             }}
           >
             <View>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: theme.pageTextSubdued,
-                  marginBottom: 5,
-                }}
-              >
+              <div style={labelStyle}>
                 <Trans>Font size:</Trans>
               </div>
               <Select
@@ -415,13 +397,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
 
             {fontSizeMode === 'static' && (
               <View>
-                <div
-                  style={{
-                    fontSize: 13,
-                    color: theme.pageTextSubdued,
-                    marginBottom: 5,
-                  }}
-                >
+                <div style={labelStyle}>
                   <Trans>Font size (px):</Trans>
                 </div>
                 <Input
@@ -434,29 +410,11 @@ function FormulaInner({ widget }: FormulaInnerProps) {
               </View>
             )}
           </View>
-          <View
-            style={{
-              padding: 20,
-              marginBottom: 20,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 13,
-                color: theme.pageTextSubdued,
-                marginBottom: 5,
-              }}
-            >
+          <View>
+            <div style={labelStyle}>
               <Trans>Conditional color (optional):</Trans>
             </div>
-            <View
-              style={{
-                border: `1px solid ${theme.formInputBorder}`,
-                borderRadius: 4,
-                overflow: 'hidden',
-                backgroundColor: theme.tableBackground,
-              }}
-            >
+            <View style={editorFrameStyle}>
               <Suspense fallback={<div style={{ height: 32 }} />}>
                 <FormulaEditor
                   value={colorFormula}
@@ -486,11 +444,7 @@ function FormulaInner({ widget }: FormulaInnerProps) {
           </View>
         </View>
 
-        <View
-          style={{
-            overflowY: 'auto',
-          }}
-        >
+        <View>
           <QueryManager
             queries={queriesRef.current}
             onQueriesChange={handleQueriesChange}

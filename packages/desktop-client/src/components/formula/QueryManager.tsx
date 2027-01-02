@@ -5,7 +5,12 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Button } from '@actual-app/components/button';
 import { DateRangePicker } from '@actual-app/components/date-range-picker';
 import type { DateRangePreset } from '@actual-app/components/date-range-picker';
-import { SvgCopy, SvgTrash } from '@actual-app/components/icons/v1';
+import {
+  SvgCheveronDown,
+  SvgCheveronRight,
+  SvgCopy,
+  SvgTrash,
+} from '@actual-app/components/icons/v1';
 import { SvgDownloadThickBottom } from '@actual-app/components/icons/v2';
 import { Input } from '@actual-app/components/input';
 import { Popover } from '@actual-app/components/popover';
@@ -29,7 +34,7 @@ import {
   calculateTimeRange,
 } from '#components/reports/reportRanges';
 import { useDateFormat } from '#hooks/useDateFormat';
-import { useLanguage } from '#hooks/useLocale';
+import { useLanguage, useLocale } from '#hooks/useLocale';
 import { useRuleConditionFilters } from '#hooks/useRuleConditionFilters';
 import { addNotification } from '#notifications/notificationsSlice';
 import { useDispatch } from '#redux';
@@ -141,17 +146,6 @@ export function calculateDateRangeBoundMonths(
   };
 }
 
-type PresetTimeRangeMode = Exclude<
-  TimeFrame['mode'],
-  'sliding-window' | 'static'
->;
-
-function isPresetTimeRangeMode(
-  mode: TimeFrame['mode'],
-): mode is PresetTimeRangeMode {
-  return !['sliding-window', 'static'].includes(mode);
-}
-
 type QueryManagerProps = {
   queries: Record<string, QueryConfig>;
   onQueriesChange: (queries: Record<string, QueryConfig>) => void;
@@ -161,6 +155,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
   const { t } = useTranslation();
   const [newQueryName, setNewQueryName] = useState('');
   const [isAddingQuery, setIsAddingQuery] = useState(false);
+  const [addedQueries, setAddedQueries] = useState<string[]>([]);
   const dispatch = useDispatch();
 
   function handleAddQuery() {
@@ -191,6 +186,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
       },
     });
 
+    setAddedQueries([...addedQueries, newQueryName]);
     setNewQueryName('');
     setIsAddingQuery(false);
   }
@@ -209,7 +205,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
   }
 
   return (
-    <View style={{ padding: 20, flex: 1, minWidth: 400 }}>
+    <View style={{ padding: 20, width: 400, flexShrink: 0 }}>
       <View
         style={{
           display: 'flex',
@@ -219,11 +215,11 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
           marginBottom: 16,
         }}
       >
-        <Text style={{ fontSize: 18, fontWeight: 600 }}>
+        <Text style={{ fontSize: 14, fontWeight: 600 }}>
           <Trans>Query Definitions</Trans>
         </Text>
         <Button
-          variant="primary"
+          variant="normal"
           onPress={() => setIsAddingQuery(!isAddingQuery)}
         >
           {isAddingQuery ? <Trans>Cancel</Trans> : <Trans>Add Query</Trans>}
@@ -240,9 +236,21 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
             backgroundColor: theme.tableBackground,
           }}
         >
+          <label
+            htmlFor="formula-new-query-name"
+            style={{
+              fontSize: 13,
+              color: theme.pageTextSubdued,
+              marginBottom: 5,
+            }}
+          >
+            <Trans>Query name</Trans>
+          </label>
           <View style={{ display: 'flex', flexDirection: 'row', gap: 8 }}>
             <Input
-              placeholder={t("Query name (e.g., 'expenses', 'income')")}
+              id="formula-new-query-name"
+              autoFocus
+              placeholder={t('e.g. expenses')}
               value={newQueryName}
               onChange={e => setNewQueryName(e.target.value)}
               onKeyDown={e => {
@@ -289,6 +297,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
               key={queryName}
               queryName={queryName}
               defaultConfig={config}
+              defaultOpen={addedQueries.includes(queryName)}
               onUpdate={newConfig => handleUpdateQuery(queryName, newConfig)}
               onRemove={() => handleRemoveQuery(queryName)}
             />
@@ -302,6 +311,7 @@ export function QueryManager({ queries, onQueriesChange }: QueryManagerProps) {
 type QueryItemProps = {
   queryName: string;
   defaultConfig: QueryConfig;
+  defaultOpen: boolean;
   onUpdate: (config: QueryConfig) => void;
   onRemove: () => void;
 };
@@ -309,10 +319,13 @@ type QueryItemProps = {
 function QueryItem({
   queryName,
   defaultConfig,
+  defaultOpen,
   onUpdate,
   onRemove,
 }: QueryItemProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const language = useLanguage();
+  const locale = useLocale();
   const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const { t } = useTranslation();
   const [importJsonText, setImportJsonText] = useState('');
@@ -501,7 +514,12 @@ function QueryItem({
   function handleImport() {
     try {
       const config = JSON.parse(importJsonText);
-      if (config.conditions && config.conditionsOp && config.timeFrame) {
+      if (
+        config.conditions &&
+        config.conditionsOp &&
+        config.timeFrame &&
+        Object.hasOwn(timeRangeLabels, config.timeFrame.mode)
+      ) {
         // Update refs
         conditionsRef.current = config.conditions;
         conditionsOpRef.current = config.conditionsOp;
@@ -550,7 +568,6 @@ function QueryItem({
   }
 
   const timeRangeMode = timeRangeRef.current as TimeFrame['mode'];
-  const isPresetTimeRange = isPresetTimeRangeMode(timeRangeMode);
   const timeRangeLabels = {
     'sliding-window': t('Live'),
     static: t('Static'),
@@ -563,18 +580,24 @@ function QueryItem({
     previousQuarter: t('Previous quarter'),
   } satisfies Record<TimeFrame['mode'], string>;
   const timeRangeLabel = timeRangeLabels[timeRangeMode];
-  const presetTimeRangeLabels = {
-    full: t('All time transactions'),
-    lastMonth: t('Last month transactions'),
-    lastYear: t('Last year transactions'),
-    yearToDate: t('Year to date transactions'),
-    priorYearToDate: t('Prior year to date transactions'),
-    currentQuarter: t('Current quarter transactions'),
-    previousQuarter: t('Previous quarter transactions'),
-  } satisfies Record<PresetTimeRangeMode, string>;
-  const presetTimeRangeLabel = isPresetTimeRange
-    ? presetTimeRangeLabels[timeRangeMode]
-    : null;
+
+  // The range the query runs with now, so a Live range doesn't show the month it was opened in.
+  const [summaryStart, summaryEnd] = resolveQueryTimeFrameDates({
+    start: startDate,
+    end: endDate,
+    mode: timeRangeMode,
+  });
+  const startMonthLabel = monthUtils.format(summaryStart, 'MMM yyyy', locale);
+  const endMonthLabel = monthUtils.format(summaryEnd, 'MMM yyyy', locale);
+  const summary = [
+    timeRangeLabel,
+    startMonthLabel === endMonthLabel
+      ? startMonthLabel
+      : `${startMonthLabel} – ${endMonthLabel}`,
+    filters.conditions.length === 0
+      ? t('No filters')
+      : t('{{count}} filters', { count: filters.conditions.length }),
+  ].join(' · ');
 
   function formatDayLabel(date: string) {
     return monthUtils.format(date, dateFormat);
@@ -617,8 +640,8 @@ function QueryItem({
   return (
     <View
       style={{
-        padding: 16,
-        marginBottom: 16,
+        padding: 12,
+        marginBottom: 12,
         border: `1px solid ${theme.tableBorder}`,
         borderRadius: 4,
         backgroundColor: theme.tableBackground,
@@ -632,21 +655,58 @@ function QueryItem({
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: 12,
+          gap: 8,
+          marginBottom: isOpen ? 12 : 0,
         }}
       >
-        <View
+        <Button
+          variant="bare"
+          aria-expanded={isOpen}
+          onPress={() => setIsOpen(!isOpen)}
           style={{
-            display: 'flex',
-            flexDirection: 'row',
-            gap: 8,
-            alignItems: 'center',
+            flex: 1,
+            minWidth: 0,
+            justifyContent: 'flex-start',
+            gap: 6,
           }}
         >
-          <Text style={{ fontWeight: 600, fontFamily: 'monospace' }}>
-            {`QUERY("${queryName}")`}
+          {isOpen ? (
+            <SvgCheveronDown style={{ width: 12, height: 12, flexShrink: 0 }} />
+          ) : (
+            <SvgCheveronRight
+              style={{ width: 12, height: 12, flexShrink: 0 }}
+            />
+          )}
+          <Text
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              minWidth: 0,
+              fontFamily: 'monospace',
+              color: theme.pageTextSubdued,
+            }}
+          >
+            QUERY(
+            <span
+              style={{
+                margin: '0 1px',
+                padding: '0 6px',
+                borderRadius: 999,
+                border: `1px solid ${theme.formInputBorder}`,
+                backgroundColor: theme.noticeBackground,
+                color: theme.pageText,
+                fontSize: 12,
+                lineHeight: '18px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {queryName}
+            </span>
+            )
           </Text>
-        </View>
+        </Button>
         <View
           style={{
             display: 'flex',
@@ -753,155 +813,166 @@ function QueryItem({
         </View>
       </View>
 
-      <View style={{ marginBottom: 12 }}>
-        <View
+      {!isOpen && (
+        <Text
           style={{
-            display: 'flex',
-            flexDirection: 'row',
-            justifyContent: 'flex-end',
-            gap: 8,
-            marginTop: 16,
-            alignItems: 'center',
+            display: 'block',
+            marginTop: 4,
+            paddingLeft: 23,
+            fontSize: 12,
+            color: theme.pageTextSubdued,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
           }}
         >
-          <Button
-            style={{ minWidth: 50 }}
-            variant={timeRangeMode === 'static' ? 'normal' : 'primary'}
-            onPress={() => {
-              const newMode =
-                timeRangeMode === 'static' ? 'sliding-window' : 'static';
-              const [newStart, newEnd] = calculateTimeRange(
-                asMonthSlidingTimeFrame({
-                  start: startDate,
-                  end: endDate,
-                  mode: newMode,
-                }),
-              );
-
-              setStartDate(newStart);
-              setEndDate(newEnd);
-              sendUpdate(
-                filters.conditions,
-                filters.conditionsOp,
-                newStart,
-                newEnd,
-                newMode,
-              );
-            }}
-          >
-            {timeRangeLabel}
-          </Button>
-          {isDateRangePickerReady ? (
-            <DateRangePicker
-              start={pickerStartDate}
-              end={pickerEndDate}
-              minDate={earliestMonth}
-              maxDate={latestMonth}
-              granularities={['month']}
-              locale={language}
-              formatDayLabel={formatDayLabel}
-              labels={{
-                selectBy: t('Select by'),
-                quickSelect: t('Quick select'),
-                month: t('Month'),
-                day: t('Day'),
-                previous: t('Previous'),
-                next: t('Next'),
-                previousMonth: t('Previous month'),
-                nextMonth: t('Next month'),
-                year: t('Year'),
-                dateRange: t('Date range'),
+          {summary}
+        </Text>
+      )}
+      {isOpen && (
+        <>
+          <View style={{ marginBottom: 12 }}>
+            <View
+              style={{
+                display: 'flex',
+                flexDirection: 'row',
+                gap: 8,
+                alignItems: 'center',
               }}
-              presets={presets}
-              onChangeDates={(newStart, newEnd) => {
-                if (
-                  shouldIgnoreMonthPickerNoop(
-                    startDate,
-                    endDate,
+            >
+              <Button
+                style={{ minWidth: 50 }}
+                variant={timeRangeMode === 'static' ? 'normal' : 'primary'}
+                onPress={() => {
+                  const newMode =
+                    timeRangeMode === 'static' ? 'sliding-window' : 'static';
+                  const [newStart, newEnd] = calculateTimeRange(
+                    asMonthSlidingTimeFrame({
+                      start: startDate,
+                      end: endDate,
+                      mode: newMode,
+                    }),
+                  );
+
+                  setStartDate(newStart);
+                  setEndDate(newEnd);
+                  sendUpdate(
+                    filters.conditions,
+                    filters.conditionsOp,
                     newStart,
                     newEnd,
-                  )
-                ) {
-                  return;
-                }
+                    newMode,
+                  );
+                }}
+              >
+                {timeRangeLabel}
+              </Button>
+              {isDateRangePickerReady ? (
+                <DateRangePicker
+                  start={pickerStartDate}
+                  end={pickerEndDate}
+                  minDate={earliestMonth}
+                  maxDate={latestMonth}
+                  granularities={['month']}
+                  locale={language}
+                  formatDayLabel={formatDayLabel}
+                  labels={{
+                    selectBy: t('Select by'),
+                    quickSelect: t('Quick select'),
+                    month: t('Month'),
+                    day: t('Day'),
+                    previous: t('Previous'),
+                    next: t('Next'),
+                    previousMonth: t('Previous month'),
+                    nextMonth: t('Next month'),
+                    year: t('Year'),
+                    dateRange: t('Date range'),
+                  }}
+                  presets={presets}
+                  onChangeDates={(newStart, newEnd) => {
+                    if (
+                      shouldIgnoreMonthPickerNoop(
+                        startDate,
+                        endDate,
+                        newStart,
+                        newEnd,
+                      )
+                    ) {
+                      return;
+                    }
 
-                const [normalizedStart, normalizedEnd] =
-                  normalizeMonthPickerSelectionForQuery(newStart, newEnd);
+                    const [normalizedStart, normalizedEnd] =
+                      normalizeMonthPickerSelectionForQuery(newStart, newEnd);
 
-                setStartDate(normalizedStart);
-                setEndDate(normalizedEnd);
-                sendUpdate(
-                  filters.conditions,
-                  filters.conditionsOp,
-                  normalizedStart,
-                  normalizedEnd,
-                  'static',
-                );
-              }}
-            />
-          ) : (
-            <Button
-              variant="normal"
-              isDisabled
-              aria-label={t('Loading date range...')}
-            >
-              {t('Loading date range...')}
-            </Button>
-          )}
-        </View>
+                    setStartDate(normalizedStart);
+                    setEndDate(normalizedEnd);
+                    sendUpdate(
+                      filters.conditions,
+                      filters.conditionsOp,
+                      normalizedStart,
+                      normalizedEnd,
+                      'static',
+                    );
+                  }}
+                />
+              ) : (
+                <Button
+                  variant="normal"
+                  isDisabled
+                  aria-label={t('Loading date range...')}
+                >
+                  {t('Loading date range...')}
+                </Button>
+              )}
+            </View>
+          </View>
 
-        {presetTimeRangeLabel ? (
-          <Input
-            value={presetTimeRangeLabel}
-            readOnly
-            disabled
+          <View
             style={{
-              width: '100%',
-              marginTop: 8,
-              textAlign: 'center',
+              flexDirection: 'row',
+              alignItems: 'flex-start',
+              gap: 8,
             }}
-          />
-        ) : null}
-      </View>
-
-      <View style={{ marginBottom: spacing.sm, flex: 1 }}>
-        <Text
-          size="small"
-          style={{
-            fontWeight: 500,
-            marginBottom: 6,
-            color: theme.pageTextSubdued,
-          }}
-        >
-          <Trans>Filters:</Trans>
-        </Text>
-        <View
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 8,
-            maxWidth: 400,
-            flex: 1,
-          }}
-        >
-          {filters.conditions.length > 0 && (
-            <AppliedFilters
-              conditions={filters.conditions}
-              onUpdate={filters.onUpdate}
-              onDelete={filters.onDelete}
-              conditionsOp={filters.conditionsOp}
-              onConditionsOpChange={filters.onConditionsOpChange}
-              style={{ maxWidth: '100%' }}
-            />
-          )}
-          <FilterButton
-            compact={false}
-            onApply={filters.onApply}
-            hover={false}
-          />
-        </View>
-      </View>
+          >
+            <Text
+              size="small"
+              style={{
+                fontWeight: 500,
+                lineHeight: '28px',
+                color: theme.pageTextSubdued,
+              }}
+            >
+              <Trans>Filters:</Trans>
+            </Text>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 8,
+                flex: 1,
+                minWidth: 0,
+              }}
+            >
+              {filters.conditions.length > 0 && (
+                <AppliedFilters
+                  conditions={filters.conditions}
+                  onUpdate={filters.onUpdate}
+                  onDelete={filters.onDelete}
+                  conditionsOp={filters.conditionsOp}
+                  onConditionsOpChange={filters.onConditionsOpChange}
+                  style={{ maxWidth: '100%' }}
+                />
+              )}
+              <FilterButton
+                compact={false}
+                onApply={filters.onApply}
+                hover={false}
+              />
+            </View>
+          </View>
+        </>
+      )}
     </View>
   );
 }
