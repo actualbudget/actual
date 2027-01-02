@@ -12,6 +12,8 @@ import { IncomeCategoryListItem } from './IncomeCategoryListItem';
 
 type IncomeCategoryListProps = {
   categories: CategoryEntity[];
+  /** Includes categories that are not listed, so a drop keeps its place among them. */
+  allCategories: CategoryEntity[];
   month: string;
   onEditCategory: (id: string) => void;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
@@ -19,6 +21,7 @@ type IncomeCategoryListProps = {
 
 export function IncomeCategoryList({
   categories,
+  allCategories,
   month,
   onEditCategory,
   onBudgetAction,
@@ -75,7 +78,7 @@ export function IncomeCategoryList({
           targetId: targetCategoryId,
         });
       } else if (e.target.dropPosition === 'after') {
-        const targetCategoryIndex = categories.findIndex(
+        const targetCategoryIndex = allCategories.findIndex(
           c => c.id === targetCategoryId,
         );
 
@@ -85,7 +88,7 @@ export function IncomeCategoryList({
           );
         }
 
-        const nextToTargetCategory = categories[targetCategoryIndex + 1];
+        const nextToTargetCategory = allCategories[targetCategoryIndex + 1];
 
         moveCategory.mutate({
           id: categoryToMove.id,

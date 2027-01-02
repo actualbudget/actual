@@ -37,6 +37,8 @@ type ExpenseGroupListItemProps = ComponentPropsWithoutRef<
 > & {
   month: string;
   showHiddenCategories: boolean;
+  /** Only these categories are listed; null lists every category. */
+  filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
   onEditCategoryGroup: (id: CategoryGroupEntity['id']) => void;
   onEditCategory: (id: string) => void;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
@@ -55,6 +57,7 @@ export function ExpenseGroupListItem({
   showBudgetedColumn,
   show3Columns,
   showHiddenCategories,
+  filteredCategoryIds,
   isCollapsed,
   onToggleCollapse,
   isHidden,
@@ -67,9 +70,11 @@ export function ExpenseGroupListItem({
       !categoryGroup || isCollapsed(categoryGroup.id)
         ? []
         : (categoryGroup.categories?.filter(
-            category => !category.hidden || showHiddenCategories,
+            category =>
+              (!category.hidden || showHiddenCategories) &&
+              (!filteredCategoryIds || filteredCategoryIds.has(category.id)),
           ) ?? []),
-    [categoryGroup, isCollapsed, showHiddenCategories],
+    [categoryGroup, filteredCategoryIds, isCollapsed, showHiddenCategories],
   );
 
   const shouldHideCategory = useCallback(

@@ -9,6 +9,11 @@ import { expect, test } from './fixtures';
 import { ConfigurationPage } from './page-models/configuration-page';
 import type { MobileBudgetPage } from './page-models/mobile-budget-page';
 import { MobileNavigation } from './page-models/mobile-navigation';
+import {
+  addReorderFixture,
+  dragToEdge,
+  getReorderFixture,
+} from './reorder-fixture';
 
 const copyLastMonthBudget = async (
   budgetPage: MobileBudgetPage,
@@ -418,6 +423,93 @@ budgetTypes.forEach(budgetType => {
 
       await expect(budgetMenuModal.heading).toHaveText(categoryName);
       await expect(page).toMatchThemeScreenshots();
+    });
+
+    test('filters categories to those with money available, and remembers it', async () => {
+      const budgetPage = await navigation.goToBudgetPage();
+      const allCategories = await budgetPage.getLoadedCategoryBalances();
+      // Worked out from the data, which differs between budget types
+      const withMoney = allCategories.filter(({ balance }) => balance > 0);
+
+      await budgetPage.setCategoryFilter('Available');
+
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(withMoney);
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        `Filter categories: Available, ${withMoney.length} shown`,
+      );
+      const shown = await budgetPage.getVisibleCategoryBalances();
+      await expect(
+        page.getByText('No categories match this filter.'),
+      ).toBeVisible({ visible: withMoney.length === 0 });
+
+      await page.reload();
+      await budgetPage.waitFor();
+      await budgetPage.waitForCategoryFilter();
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        `Filter categories: Available, ${shown.length} shown`,
+      );
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(shown);
+
+      await budgetPage.setCategoryFilter('All');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        'Filter categories',
+      );
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(allCategories);
+    });
+
+    test('reorders around the rows a filter leaves out', async () => {
+      await page.setViewportSize({ width: 400, height: 1600 });
+      const budgetPage = await navigation.goToBudgetPage();
+      const before = await addReorderFixture(page);
+      expect(before).toEqual(['One: a, b, c', 'Two: d', 'Three: e, f']);
+      await budgetPage.setCategoryFilter('Available');
+      const row = (name: string) =>
+        budgetPage.categoryRows.filter({
+          has: page.getByText(name, { exact: true }),
+        });
+      await expect(row('b')).toBeVisible();
+      await expect(row('c')).toBeHidden();
+
+      // Below b, the last one listed, but ahead of the unlisted c
+      await dragToEdge(row('a'), row('b'), 'bottom');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['One: b, a, c', 'Two: d', 'Three: e, f']);
+
+      const group = (name: string) =>
+        page.getByRole('row', { name, exact: true });
+      const groupName = (name: string) =>
+        group(name).getByText(name, { exact: true });
+      await dragToEdge(groupName('Three'), group('One'), 'top');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['Three: e, f', 'One: b, a, c', 'Two: d']);
+      // The order is saved before the screen shows it
+      await expect
+        .poll(async () => {
+          const three = await group('Three').boundingBox();
+          const one = await group('One').boundingBox();
+          return three && one && three.y < one.y;
+        })
+        .toBe(true);
+
+      // Below One, now the last one listed, but ahead of the unlisted Two.
+      // Collapsed, as an expanded group's categories take the drop instead
+      // Its name opens a menu, so press elsewhere on the header
+      await group('One')
+        .getByTestId('category-group-row')
+        .click({ position: { x: 150, y: 10 } });
+      await expect(row('b')).toBeHidden();
+      await dragToEdge(groupName('Three'), group('One'), 'bottom');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['One: b, a, c', 'Three: e, f', 'Two: d']);
     });
 
     test('updates the budgeted amount', async () => {

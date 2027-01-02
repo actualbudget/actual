@@ -56,8 +56,9 @@ export function ExpenseCategoryList({
     reorderCategory.mutate({
       id: categoryId,
       groupId: categoryGroup.id,
+      // Not only the listed ones, so a drop keeps its place among the others
       ...findSortDown(
-        categories,
+        categoryGroup.categories ?? [],
         dropPosition === 'before' ? 'top' : 'bottom',
         String(targetKey),
       ),

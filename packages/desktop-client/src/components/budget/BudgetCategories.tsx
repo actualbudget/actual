@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
+import { Trans } from 'react-i18next';
 
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
@@ -13,6 +14,7 @@ import type { DragState, OnDropCallback } from '#components/sort';
 import { Row } from '#components/table';
 import { useLocalPref } from '#hooks/useLocalPref';
 
+import { isGroupShown } from './categoryFilter';
 import { ExpenseCategory } from './ExpenseCategory';
 import { ExpenseGroup } from './ExpenseGroup';
 import { IncomeCategory } from './IncomeCategory';
@@ -25,7 +27,11 @@ import { separateGroups } from './util';
 type BudgetItem =
   | { type: 'new-group' }
   | { type: 'new-category' }
-  | { type: 'expense-group'; value: CategoryGroupEntity }
+  | {
+      type: 'expense-group';
+      value: CategoryGroupEntity;
+      shownCategoryCount: number;
+    }
   | {
       type: 'expense-category';
       value: CategoryEntity;
@@ -42,6 +48,12 @@ type LocalDragState =
 
 type BudgetCategoriesProps = {
   categoryGroups: CategoryGroupEntity[];
+  /** Only these categories are shown; null shows every category. */
+  filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
+  /** Groups to show even when the filter leaves them empty. */
+  addedGroupIds: ReadonlySet<CategoryGroupEntity['id']>;
+  /** The filter's values are still loading, so an empty result means nothing yet. */
+  isFilterLoading?: boolean;
   editingCell: { id: string; cell: string } | null;
   onBudgetAction: (month: string, action: string, arg: unknown) => void;
   onShowActivity: (id: CategoryEntity['id'], month?: string) => void;
@@ -63,6 +75,9 @@ type BudgetCategoriesProps = {
 export const BudgetCategories = memo<BudgetCategoriesProps>(
   ({
     categoryGroups,
+    filteredCategoryIds,
+    addedGroupIds,
+    isFilterLoading = false,
     editingCell,
     onBudgetAction,
     onShowActivity,
@@ -91,19 +106,35 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
     const items: BudgetItem[] = useMemo(() => {
       const [expenseGroups, incomeGroup] = separateGroups(categoryGroups);
 
+      function isShown(cat: CategoryEntity) {
+        return (
+          (showHiddenCategories || !cat.hidden) &&
+          (!filteredCategoryIds || filteredCategoryIds.has(cat.id))
+        );
+      }
+
       let items: BudgetItem[] = Array.prototype.concat.apply(
         [],
         expenseGroups.map(group => {
-          if (group.hidden && !showHiddenCategories) {
+          if (
+            newCategoryForGroup !== group.id &&
+            !isGroupShown(group, {
+              filteredCategoryIds,
+              addedGroupIds,
+              showHiddenCategories: !!showHiddenCategories,
+            })
+          ) {
             return [];
           }
 
-          const groupCategories = group.categories?.filter(
-            cat => showHiddenCategories || !cat.hidden,
-          );
+          const groupCategories = group.categories?.filter(isShown) ?? [];
 
           const items: BudgetItem[] = [
-            { type: 'expense-group', value: { ...group } },
+            {
+              type: 'expense-group',
+              value: { ...group },
+              shownCategoryCount: groupCategories.length,
+            },
           ];
 
           if (newCategoryForGroup === group.id) {
@@ -114,7 +145,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
             ...items,
             ...(collapsedGroupIds.includes(group.id)
               ? []
-              : groupCategories || []
+              : groupCategories
             ).map((cat): BudgetItem => ({
               type: 'expense-category',
               value: cat,
@@ -128,9 +159,21 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
         items.push({ type: 'new-group' });
       }
 
+      const incomeCategories = incomeGroup?.categories?.filter(isShown) ?? [];
+      const showIncome =
+        incomeGroup &&
+        (!filteredCategoryIds ||
+          incomeCategories.length > 0 ||
+          newCategoryForGroup === incomeGroup.id);
+
+      // The separator holds the only Add group button, so it stays even
+      // when the filter leaves no income category
       if (incomeGroup) {
+        items.push({ type: 'income-separator' });
+      }
+
+      if (incomeGroup && showIncome) {
         const incomeCategoryItems: BudgetItem[] = [
-          { type: 'income-separator' },
           { type: 'income-group', value: incomeGroup },
         ];
 
@@ -141,9 +184,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
         incomeCategoryItems.push(
           ...(collapsedGroupIds.includes(incomeGroup.id)
             ? []
-            : incomeGroup.categories?.filter(
-                cat => showHiddenCategories || !cat.hidden,
-              ) || []
+            : incomeCategories
           ).map((cat): BudgetItem => ({
             type: 'income-category',
             value: cat,
@@ -156,6 +197,8 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
       return items;
     }, [
       categoryGroups,
+      filteredCategoryIds,
+      addedGroupIds,
       collapsedGroupIds,
       newCategoryForGroup,
       isAddingGroup,
@@ -245,6 +288,21 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
           flex: 1,
         }}
       >
+        {filteredCategoryIds &&
+          !isFilterLoading &&
+          // The income separator stays for its Add group button, so it does
+          // not count as a match
+          items.every(item => item.type === 'income-separator') && (
+            <View
+              style={{
+                padding: 20,
+                alignItems: 'center',
+                color: theme.pageTextSubdued,
+              }}
+            >
+              <Trans>No categories match this filter.</Trans>
+            </View>
+          )}
         {items.map((item, idx) => {
           let content;
           switch (item.type) {
@@ -290,6 +348,7 @@ export const BudgetCategories = memo<BudgetCategoriesProps>(
               content = (
                 <ExpenseGroup
                   group={item.value}
+                  shownCategoryCount={item.shownCategoryCount}
                   editingCell={editingCell}
                   collapsed={collapsedGroupIds.includes(item.value.id)}
                   dragState={dragState}

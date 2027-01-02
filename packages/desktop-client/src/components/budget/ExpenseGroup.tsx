@@ -25,6 +25,8 @@ import type { CategoryGroupMonthProps } from '.';
 
 type ExpenseGroupProps = {
   group: ComponentProps<typeof SidebarGroup>['group'];
+  /** How many of its categories are on screen when expanded. */
+  shownCategoryCount: number;
   collapsed: boolean;
   editingCell: { id: string; cell: string } | null;
   dragState: DragState<CategoryEntity> | DragState<CategoryGroupEntity> | null;
@@ -47,6 +49,7 @@ type ExpenseGroupProps = {
 
 export function ExpenseGroup({
   group,
+  shownCategoryCount,
   collapsed,
   editingCell,
   dragState,
@@ -109,7 +112,7 @@ export function ExpenseGroup({
             right: 0,
             height: collapsed
               ? ROW_HEIGHT - 1
-              : (1 + (group.categories?.length ?? 0)) * (ROW_HEIGHT - 1) + 1,
+              : (1 + shownCategoryCount) * (ROW_HEIGHT - 1) + 1,
             zIndex: 10000,
           }}
         >

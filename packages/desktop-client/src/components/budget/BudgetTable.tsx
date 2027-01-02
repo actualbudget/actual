@@ -4,6 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { styles } from '@actual-app/components/styles';
 import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import * as monthUtils from '@actual-app/core/shared/months';
 import { q } from '@actual-app/core/shared/query';
 import type {
   CategoryEntity,
@@ -11,6 +12,7 @@ import type {
 } from '@actual-app/core/types/models';
 
 import type { DropPosition } from '#components/sort';
+import { useBudgetCategoryFilter } from '#hooks/useBudgetCategoryFilter';
 import { SchedulesProvider } from '#hooks/useCachedSchedules';
 import { useCategories } from '#hooks/useCategories';
 import { useGlobalPref } from '#hooks/useGlobalPref';
@@ -19,6 +21,7 @@ import { useLocalPref } from '#hooks/useLocalPref';
 import { BudgetCategories } from './BudgetCategories';
 import { BudgetSummaries } from './BudgetSummaries';
 import { BudgetTotals } from './BudgetTotals';
+import { isGroupShown } from './categoryFilter';
 import { MonthsProvider } from './MonthsContext';
 import type { MonthBounds } from './MonthsContext';
 import {
@@ -86,6 +89,24 @@ export function BudgetTable(props: BudgetTableProps) {
   );
   const [categoryExpandedStatePref] = useGlobalPref('categoryExpandedState');
   const categoryExpandedState = categoryExpandedStatePref ?? 0;
+  // Filter on the current month when it is on screen, else the first shown
+  const currentMonth = monthUtils.currentMonth();
+  const filterMonth =
+    !monthUtils.isBefore(currentMonth, startMonth) &&
+    monthUtils.isBefore(
+      currentMonth,
+      monthUtils.addMonths(startMonth, numMonths),
+    )
+      ? currentMonth
+      : startMonth;
+  const categoryFilter = useBudgetCategoryFilter({
+    type: type === 'tracking' ? 'tracking' : 'envelope',
+    month: filterMonth,
+    categoryGroups,
+    showHiddenCategories: !!showHiddenCategories,
+  });
+  const { filteredCategoryIds, isLoading: isFilterLoading } = categoryFilter;
+
   const [editing, setEditing] = useState<{ id: string; cell: string } | null>(
     null,
   );
@@ -93,6 +114,10 @@ export function BudgetTable(props: BudgetTableProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
+    // Without its rows the table is too short to scroll
+    if (isFilterLoading) {
+      return;
+    }
     const savedScrollPosition = sessionStorage.getItem(
       'budget-scroll-position',
     );
@@ -100,7 +125,7 @@ export function BudgetTable(props: BudgetTableProps) {
       scrollContainerRef.current.scrollTop = Number(savedScrollPosition);
       sessionStorage.removeItem('budget-scroll-position');
     }
-  }, []);
+  }, [isFilterLoading]);
 
   const onEditMonth = (id: string | null, month?: string) => {
     setEditing(id && month ? { id, cell: month } : null);
@@ -118,8 +143,18 @@ export function BudgetTable(props: BudgetTableProps) {
     const isGroup = !!categoryGroups.find(g => g.id === targetId);
 
     if (isGroup) {
+      // Dropping above a group means the end of the one seen above it
+      const groupsOnScreen = categoryGroups.filter(
+        group =>
+          group.id === targetId ||
+          isGroupShown(group, {
+            filteredCategoryIds,
+            addedGroupIds: categoryFilter.addedGroupIds,
+            showHiddenCategories: !!showHiddenCategories,
+          }),
+      );
       const { targetId: groupId } = findSortUp(
-        categoryGroups,
+        groupsOnScreen,
         dropPos,
         targetId,
       );
@@ -171,7 +206,10 @@ export function BudgetTable(props: BudgetTableProps) {
         }
         return all.concat([
           { id: group.id, isGroup: true },
-          ...(group?.categories || []),
+          ...(group?.categories || []).filter(
+            category =>
+              !filteredCategoryIds || filteredCategoryIds.has(category.id),
+          ),
         ]);
       },
       [] as Array<
@@ -291,6 +329,7 @@ export function BudgetTable(props: BudgetTableProps) {
         type={type}
       >
         <BudgetTotals
+          categoryFilter={categoryFilter}
           toggleHiddenCategories={toggleHiddenCategories}
           expandAllCategories={expandAllCategories}
           collapseAllCategories={collapseAllCategories}
@@ -315,6 +354,9 @@ export function BudgetTable(props: BudgetTableProps) {
             <SchedulesProvider query={schedulesQuery}>
               <BudgetCategories
                 categoryGroups={categoryGroups}
+                filteredCategoryIds={filteredCategoryIds}
+                addedGroupIds={categoryFilter.addedGroupIds}
+                isFilterLoading={isFilterLoading}
                 editingCell={editing}
                 onEditMonth={onEditMonth}
                 onEditName={onEditName}

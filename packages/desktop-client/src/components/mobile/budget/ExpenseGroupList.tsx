@@ -18,6 +18,8 @@ import {
 
 type ExpenseGroupListProps = {
   categoryGroups: CategoryGroupEntity[];
+  /** Includes groups that are not listed, so a drop keeps its place among them. */
+  allCategoryGroups: CategoryGroupEntity[];
   show3Columns: boolean;
   showBudgetedColumn: boolean;
   month: string;
@@ -25,12 +27,15 @@ type ExpenseGroupListProps = {
   onEditCategory: (id: CategoryEntity['id']) => void;
   onBudgetAction: (month: string, action: string, args: unknown) => void;
   showHiddenCategories: boolean;
+  /** Only these categories are listed; null lists every category. */
+  filteredCategoryIds: ReadonlySet<CategoryEntity['id']> | null;
   isCollapsed: (id: CategoryGroupEntity['id']) => boolean;
   onToggleCollapse: (id: CategoryGroupEntity['id']) => void;
 };
 
 export function ExpenseGroupList({
   categoryGroups,
+  allCategoryGroups,
   show3Columns,
   showBudgetedColumn,
   month,
@@ -38,6 +43,7 @@ export function ExpenseGroupList({
   onEditCategory,
   onBudgetAction,
   showHiddenCategories,
+  filteredCategoryIds,
   isCollapsed,
   onToggleCollapse,
 }: ExpenseGroupListProps) {
@@ -107,7 +113,8 @@ export function ExpenseGroupList({
           targetId: targetGroupId,
         });
       } else if (e.target.dropPosition === 'after') {
-        const targetGroupIndex = categoryGroups.findIndex(
+        const allExpenseGroups = allCategoryGroups.filter(g => !g.is_income);
+        const targetGroupIndex = allExpenseGroups.findIndex(
           c => c.id === targetGroupId,
         );
 
@@ -117,7 +124,7 @@ export function ExpenseGroupList({
           );
         }
 
-        const nextToTargetCategory = categoryGroups[targetGroupIndex + 1];
+        const nextToTargetCategory = allExpenseGroups[targetGroupIndex + 1];
 
         moveCategoryGroup.mutate({
           id: groupToMove.id,
@@ -144,6 +151,7 @@ export function ExpenseGroupList({
         show3Columns,
         showBudgetedColumn,
         showHiddenCategories,
+        filteredCategoryIds,
         isCollapsed,
         onToggleCollapse,
       ]}
@@ -160,6 +168,7 @@ export function ExpenseGroupList({
           showBudgetedColumn={showBudgetedColumn}
           show3Columns={show3Columns}
           showHiddenCategories={showHiddenCategories}
+          filteredCategoryIds={filteredCategoryIds}
           isCollapsed={isCollapsed}
           onToggleCollapse={onToggleCollapse}
           isHidden={!!categoryGroup.hidden}

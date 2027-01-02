@@ -4,6 +4,12 @@ import { expect, test } from './fixtures';
 import type { BudgetPage } from './page-models/budget-page';
 import { ConfigurationPage } from './page-models/configuration-page';
 import { Navigation } from './page-models/navigation';
+import {
+  addReorderFixture,
+  dragToEdge,
+  getExpenseGroupNames,
+  getReorderFixture,
+} from './reorder-fixture';
 
 test.describe('Budget', () => {
   let page: Page;
@@ -109,6 +115,215 @@ test.describe('Budget', () => {
       expect(await menu.boundingBox()).toEqual(initialBox);
     });
   }
+
+  test.describe('category filter', () => {
+    test('shows only categories with money available, and remembers it', async () => {
+      await budgetPage.setCategoryFilter('Available');
+
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        /^Filter categories: Available, \d+ shown$/,
+      );
+      const shown = await budgetPage.getLoadedCategoryBalances();
+      await budgetPage.categoryFilterButton.click();
+      await expect(
+        page
+          .getByRole('dialog')
+          .getByRole('button', { name: `Available (${shown.length})` }),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      for (const { name, balance } of shown) {
+        expect(balance, `${name} should have money available`).toBeGreaterThan(
+          0,
+        );
+      }
+
+      await page.reload();
+      await budgetPage.waitFor();
+      await budgetPage.waitForCategoryFilter();
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        `Filter categories: Available, ${shown.length} shown`,
+      );
+      await expect
+        .poll(() => budgetPage.getVisibleCategoryBalances())
+        .toEqual(shown);
+
+      await budgetPage.setCategoryFilter('All');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        'Filter categories',
+      );
+      await expect
+        .poll(
+          async () => (await budgetPage.getVisibleCategoryBalances()).length,
+        )
+        .toBeGreaterThan(shown.length);
+    });
+
+    test('keeps an edited category on screen until the filter changes', async () => {
+      await budgetPage.setCategoryFilter('Available');
+      const [first, ...rest] = await budgetPage.getLoadedCategoryBalances();
+      const row = budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: first.name })
+        .first();
+      const budgetedText = await row
+        .getByTestId('budget')
+        .first()
+        .textContent();
+      const budgeted = Math.round(
+        parseFloat((budgetedText ?? '').replace(/,/g, '')) * 100,
+      );
+
+      // Take away the whole balance, so it no longer has money available
+      await budgetPage.setBudgetedAmount(
+        first.name,
+        ((budgeted - first.balance) / 100).toFixed(2),
+      );
+
+      await expect(row.getByTestId('balance').first()).toHaveText('0.00');
+      // Still shown, but no longer counted
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        `Filter categories: Available, ${rest.length} shown`,
+      );
+      expect((await budgetPage.getLoadedCategoryBalances())[0].name).toBe(
+        first.name,
+      );
+
+      await budgetPage.setCategoryFilter('All');
+      await budgetPage.setCategoryFilter('Available');
+      await expect
+        .poll(async () =>
+          (await budgetPage.getVisibleCategoryBalances()).map(
+            ({ name }) => name,
+          ),
+        )
+        .not.toContain(first.name);
+    });
+
+    test('shows only overspent categories', async () => {
+      const [first] = await budgetPage.getLoadedCategoryBalances();
+      const row = budgetPage.budgetTable
+        .getByTestId('row')
+        .filter({ hasText: first.name })
+        .first();
+      const budgetedText = await row
+        .getByTestId('budget')
+        .first()
+        .textContent();
+      const budgeted = Math.round(
+        parseFloat((budgetedText ?? '').replace(/,/g, '')) * 100,
+      );
+
+      // Budget 10.00 less than the category has left, so it is overspent
+      await budgetPage.setBudgetedAmount(
+        first.name,
+        ((budgeted - first.balance - 1000) / 100).toFixed(2),
+      );
+      await expect(row.getByTestId('balance').first()).toHaveText('-10.00');
+
+      await budgetPage.setCategoryFilter('Overspent');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        /^Filter categories: Overspent, \d+ shown$/,
+      );
+      const shown = await budgetPage.getLoadedCategoryBalances();
+      expect(shown.map(({ name }) => name)).toContain(first.name);
+      for (const { name, balance } of shown) {
+        expect(balance, `${name} should be overspent`).toBeLessThan(0);
+      }
+    });
+
+    test('keeps a group and category added while filtering on screen', async () => {
+      await budgetPage.setCategoryFilter('Available');
+
+      await budgetPage.budgetTable
+        .getByRole('button', { name: 'Add group' })
+        .click();
+      await page.keyboard.type('Added group');
+      await page.keyboard.press('Enter');
+      const group = budgetPage.budgetTable.getByText('Added group', {
+        exact: true,
+      });
+      await expect(group).toBeVisible();
+
+      await budgetPage.rightClickCategoryGroup('Added group');
+      await page.getByRole('button', { name: 'Add category' }).click();
+      await page.keyboard.type('Added category');
+      await page.keyboard.press('Enter');
+      await expect(
+        budgetPage.budgetTable.getByText('Added category', { exact: true }),
+      ).toBeVisible();
+
+      await budgetPage.setCategoryFilter('Overspent');
+      await expect(group).toBeHidden();
+    });
+
+    test('reorders around the rows it leaves out', async () => {
+      // Keep every row on screen, so a drag does not scroll the table midway
+      await page.setViewportSize({ width: 1280, height: 1400 });
+      const before = await addReorderFixture(page);
+      expect(before).toEqual(['One: a, b, c', 'Two: d', 'Three: e, f']);
+      await budgetPage.setCategoryFilter('Available');
+      const row = (name: string) =>
+        budgetPage.budgetTable
+          .getByTestId('row')
+          .filter({ has: page.getByText(name, { exact: true }) });
+      const name = (text: string) =>
+        budgetPage.budgetTable.getByText(text, { exact: true });
+      // Only a, b, e are listed, so group Two is not
+      await expect(row('e')).toBeVisible();
+      await expect(row('Two')).toBeHidden();
+
+      // Onto the top edge of Three: the end of One, the group seen above it
+      await dragToEdge(name('e'), row('Three'), 'top');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['One: a, b, c, e', 'Two: d', 'Three: f']);
+
+      // Below b, ahead of the unlisted c
+      await dragToEdge(name('a'), row('b'), 'bottom');
+      await expect
+        .poll(() => getReorderFixture(page))
+        .toEqual(['One: b, a, c, e', 'Two: d', 'Three: f']);
+
+      // Three has nothing left to list; Bills goes below One, ahead of Two
+      await expect(row('Three')).toBeHidden();
+      await dragToEdge(name('Bills'), row('e'), 'bottom');
+      await expect
+        .poll(() => getExpenseGroupNames(page))
+        .toEqual(['Usual Expenses', 'One', 'Bills', 'Two', 'Three']);
+    });
+
+    test('offers goal-based filters only while goal templates are on', async () => {
+      expect(await budgetPage.getCategoryFilterOptions()).toEqual([
+        'All',
+        'Available',
+        'Overspent',
+      ]);
+
+      const settingsPage = await new Navigation(page).goToSettingsPage();
+      await settingsPage.enableExperimentalFeature('Goal templates');
+      await new Navigation(page).goToBudgetPage();
+
+      expect(await budgetPage.getCategoryFilterOptions()).toEqual([
+        'All',
+        'Underbudgeted',
+        'Overbudgeted',
+        'Available',
+        'Overspent',
+      ]);
+
+      // The demo budget has no goals, so nothing is underbudgeted
+      await budgetPage.setCategoryFilter('Underbudgeted');
+      await expect(budgetPage.categoryFilterButton).toHaveAccessibleName(
+        'Filter categories: Underbudgeted, 0 shown',
+      );
+      await expect(
+        page.getByText('No categories match this filter.'),
+      ).toBeVisible();
+      await expect(
+        budgetPage.budgetTable.getByRole('button', { name: 'Add group' }),
+      ).toBeVisible();
+    });
+  });
 });
 
 test.describe('Budget scroll position', () => {
@@ -169,5 +384,35 @@ test.describe('Budget scroll position', () => {
 
     const scrollTopAfterReturningFromSpent = await budgetPage.getScrollTop();
     expect(scrollTopAfterReturningFromSpent).toBe(scrollTopBeforeViewingSpent);
+  });
+
+  test('scroll position is restored when a category filter is on', async () => {
+    // Give the added categories money, so enough of them match to scroll
+    await page.evaluate(async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const $send = (window as any).$send;
+      const { list } = await $send('get-categories');
+      // The month the app takes for the current one under Playwright
+      const month = '2017-01';
+      for (const { id, name } of list) {
+        if (/^Category \d+$/.test(name)) {
+          await $send('budget/budget-amount', {
+            category: id,
+            month,
+            amount: 1000,
+          });
+        }
+      }
+    });
+    await budgetPage.setCategoryFilter('Available');
+    await budgetPage.scrollToBottom();
+    const scrollTop = await budgetPage.getScrollTop();
+    expect(scrollTop).toBeGreaterThan(0);
+
+    await budgetPage.clickOnSpentAmountForLastVisibleRow();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await budgetPage.waitFor();
+
+    await expect.poll(() => budgetPage.getScrollTop()).toBe(scrollTop);
   });
 });
