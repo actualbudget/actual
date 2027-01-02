@@ -34,6 +34,7 @@ import { css } from '@emotion/css';
 
 import { useMoveAccountMutation, useSyncAndDownloadMutation } from '#accounts';
 import { isAccountFailedSync } from '#accounts/syncStatus';
+import { makeAmountFullStyle } from '#components/budget/util';
 import { MOBILE_NAV_HEIGHT } from '#components/mobile/MobileNavTabs';
 import { PullToRefresh } from '#components/mobile/PullToRefresh';
 import { MobilePageHeader, Page } from '#components/Page';
@@ -62,6 +63,14 @@ const rowClassName = css({
   backgroundColor: theme.tableBackground,
   '&[data-pressed]': { backgroundColor: theme.tableRowBackgroundHover },
 });
+
+function balanceColorStyle(value: number) {
+  return makeAmountFullStyle(value, {
+    positiveColor: theme.numberPositive,
+    negativeColor: theme.numberNegative,
+    zeroColor: theme.numberNeutral,
+  });
+}
 
 const sectionRowClassName = css({
   backgroundColor: 'transparent',
@@ -152,7 +161,9 @@ function AccountHeader<SheetFieldName extends SheetFields<'account'>>({
               flexShrink: 0,
               fontSize: 16,
               fontWeight: 600,
-              color: theme.pageText,
+              ...balanceColorStyle(
+                typeof props.value === 'number' ? props.value : 0,
+              ),
             }}
           />
         )}
@@ -299,7 +310,7 @@ function AccountListItem({
                   flexShrink: 0,
                   fontSize: 16,
                   fontWeight: 400,
-                  color: theme.pageText,
+                  ...balanceColorStyle(props.value),
                 }}
                 data-testid="account-balance"
               />
