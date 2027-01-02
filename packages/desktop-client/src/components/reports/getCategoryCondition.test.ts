@@ -37,6 +37,24 @@ describe('getCategoryCondition', () => {
     ).toEqual(condition('notOneOf', ['bills', 'savings']));
   });
 
+  it('keeps excluding when the filter excludes a single category', () => {
+    const isNot = (value: string | null) =>
+      ({
+        field: 'category',
+        op: 'isNot',
+        value: value as string,
+        type: 'id',
+      }) satisfies RuleConditionEntity;
+
+    expect(getCategoryCondition(['food'], allIds, isNot('savings'))).toEqual(
+      condition('notOneOf', ['bills', 'savings']),
+    );
+    // "is not (nothing)" leaves uncategorized transactions out on purpose
+    expect(getCategoryCondition(['food'], allIds, isNot(null))).toEqual(
+      condition('oneOf', ['food']),
+    );
+  });
+
   it('selects nothing when every category is unticked', () => {
     expect(getCategoryCondition([], allIds)).toEqual(condition('oneOf', []));
     expect(

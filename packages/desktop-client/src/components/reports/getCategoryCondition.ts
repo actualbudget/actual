@@ -19,7 +19,9 @@ export function getCategoryCondition(
 
   const isExcluding =
     selectedIds.length > 0 &&
-    (!existingCondition || existingCondition.op === 'notOneOf');
+    (!existingCondition ||
+      existingCondition.op === 'notOneOf' ||
+      (existingCondition.op === 'isNot' && !!existingCondition.value));
 
   return isExcluding
     ? { field: 'category', op: 'notOneOf', value: unselectedIds, type: 'id' }
