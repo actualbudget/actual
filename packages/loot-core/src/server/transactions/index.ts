@@ -46,11 +46,14 @@ export async function batchUpdateTransactions({
   learnCategories = false,
   detectOrphanPayees = true,
   runTransfers = true,
+  stableTransferIds = false,
 }: Omit<Partial<Diff<TransactionEntity>>, 'updated'> & {
   updated?: TransactionUpdate[];
   learnCategories?: boolean;
   detectOrphanPayees?: boolean;
   runTransfers?: boolean;
+  /** Derive the ids of the transfers that added transactions create. */
+  stableTransferIds?: boolean;
 }) {
   // Track the ids of each type of transaction change (see below for why)
   let addedIds = [];
@@ -163,7 +166,9 @@ export async function batchUpdateTransactions({
 
   if (runTransfers) {
     await batchMessages(async () => {
-      await Promise.all(allAdded.map(t => transfer.onInsert(t)));
+      await Promise.all(
+        allAdded.map(t => transfer.onInsert(t, stableTransferIds)),
+      );
 
       // Return any updates from here
       transfersUpdated = (

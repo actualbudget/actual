@@ -1,6 +1,6 @@
 // @ts-strict-ignore
 import * as dateFns from 'date-fns';
-import { v4 as uuidv4 } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 
 import * as asyncStorage from '#platform/server/asyncStorage';
 import { logger } from '#platform/server/log';
@@ -14,6 +14,7 @@ import { getServer } from '#server/server-config';
 import { batchMessages } from '#server/sync';
 import { batchUpdateTransactions } from '#server/transactions';
 import { runRules } from '#server/transactions/transaction-rules';
+import { getTransferredAccount } from '#server/transactions/transfer';
 import {
   defaultMappings,
   mappingsFromString,
@@ -42,7 +43,7 @@ function BankSyncError(type: string, code: string, details?: object) {
   return { type: 'BankSyncError', category: type, code, details };
 }
 
-function makeSplitTransaction(trans, subtransactions) {
+function makeSplitTransaction(trans, subtransactions, stableIds = false) {
   // We need to calculate the final state of split transactions
   const { subtransactions: sub, ...parent } = recalculateSplit({
     ...trans,
@@ -50,6 +51,7 @@ function makeSplitTransaction(trans, subtransactions) {
     subtransactions: subtransactions.map((transaction, idx) =>
       makeChildTransaction(trans, {
         ...transaction,
+        ...(stableIds ? { id: uuidv5(`split:${idx}`, trans.id) } : {}),
         sort_order: 0 - idx,
       }),
     ),
@@ -697,6 +699,70 @@ async function getSplitParentsToClear(
   return parentsToClear;
 }
 
+/**
+ * Derives the id of a new bank transaction from its account and contents, so
+ * clients that import it at the same time create the same row instead of
+ * duplicates.
+ *
+ * The imported id alone is not enough: some banks reuse it, and rules can split
+ * a transaction or route a transfer differently on each client. Rows that differ
+ * get their own ids, so merging them never overwrites an amount or leaves one
+ * side of a transfer without the other. Transfers are compared by account,
+ * because clients can have different payee ids for the same payee.
+ *
+ * Ids that are already taken are skipped. The row could be deleted or moved to
+ * another account, and importing the transaction again must not write to it.
+ */
+async function getBankImportId(
+  acctId: string,
+  trans: {
+    imported_id: string;
+    date: string;
+    amount: number;
+    imported_payee?: string | null;
+    payee?: string | null;
+  },
+  subtransactions:
+    | Array<{ amount?: number; payee?: string | null }>
+    | null
+    | undefined,
+  usedIds: Set<string>,
+): Promise<string> {
+  const splits = [];
+  for (const sub of subtransactions ?? []) {
+    splits.push([
+      sub.amount ?? null,
+      // Children that don't set a payee inherit the one of the parent
+      await getTransferredAccount('payee' in sub ? sub : trans),
+    ]);
+  }
+  const transferAccount = await getTransferredAccount(trans);
+
+  for (let attempt = 0; ; attempt++) {
+    const id = uuidv5(
+      JSON.stringify([
+        'actual-bank-import',
+        acctId,
+        trans.imported_id,
+        trans.date,
+        trans.amount,
+        trans.imported_payee ?? null,
+        transferAccount,
+        splits,
+        attempt,
+      ]),
+      uuidv5.URL,
+    );
+    if (
+      !usedIds.has(id) &&
+      !(await db.first('SELECT id FROM transactions WHERE id = ?', [id]))
+    ) {
+      usedIds.add(id);
+      return id;
+    }
+  }
+}
+
 export async function reconcileTransactions(
   acctId,
   transactions,
@@ -718,6 +784,7 @@ export async function reconcileTransactions(
   const existingPayeeMap = new Map<string, string>();
   // Split parents whose children this import marks as cleared
   const parentsOfClearedChildren = new Set<string>();
+  const usedImportIds = new Set<string>();
 
   const {
     payeesToCreate,
@@ -831,15 +898,25 @@ export async function reconcileTransactions(
     } else {
       // Insert a new transaction
       const { forceAddTransaction: _forceAddTransaction, ...newTrans } = trans;
+      const stableId =
+        isBankSyncAccount && trans.imported_id && !trans.forceAddTransaction
+          ? await getBankImportId(acctId, trans, subtransactions, usedImportIds)
+          : null;
       const finalTransaction = {
         ...newTrans,
-        id: uuidv4(),
+        id: stableId ?? uuidv4(),
         category: trans.category || null,
         cleared: trans.cleared ?? defaultCleared,
       };
 
       if (subtransactions && subtransactions.length > 0) {
-        added.push(...makeSplitTransaction(finalTransaction, subtransactions));
+        added.push(
+          ...makeSplitTransaction(
+            finalTransaction,
+            subtransactions,
+            !!stableId,
+          ),
+        );
       } else {
         added.push(finalTransaction);
       }
@@ -864,7 +941,11 @@ export async function reconcileTransactions(
 
   if (!isPreview) {
     await createNewPayees(payeesToCreate, [...added, ...updated]);
-    await batchUpdateTransactions({ added, updated });
+    await batchUpdateTransactions({
+      added,
+      updated,
+      stableTransferIds: isBankSyncAccount,
+    });
   }
 
   logger.log('Debug data for the operations:', {

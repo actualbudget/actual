@@ -1,3 +1,5 @@
+import { v5 as uuidv5 } from 'uuid';
+
 import * as db from '#server/db';
 import type { AccountEntity, TransactionEntity } from '#types/models';
 
@@ -21,7 +23,9 @@ async function getPayee(acct: AccountEntity['id']) {
   ]);
 }
 
-async function getTransferredAccount(transaction: TransferTransaction) {
+export async function getTransferredAccount(transaction: {
+  payee?: string | null;
+}): Promise<string | null> {
   if (transaction.payee) {
     const result = await db.first<Pick<db.DbViewPayee, 'transfer_acct'>>(
       'SELECT transfer_acct FROM v_payees WHERE id = ?',
@@ -66,9 +70,35 @@ async function clearCategory(
   return false;
 }
 
+/**
+ * Derives the id of the other side of a transfer from the transaction it
+ * belongs to, so clients that import the same transaction at the same time also
+ * create the same transfer. Ids that are already taken are skipped.
+ */
+async function getStableTransferId(
+  transactionId: string,
+  transferredAccount: string,
+): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    const id = uuidv5(
+      JSON.stringify([
+        'actual-transfer',
+        transactionId,
+        transferredAccount,
+        attempt,
+      ]),
+      uuidv5.URL,
+    );
+    if (!(await db.first('SELECT id FROM transactions WHERE id = ?', [id]))) {
+      return id;
+    }
+  }
+}
+
 export async function addTransfer(
   transaction: TransferTransaction,
   transferredAccount: AccountEntity['id'],
+  useStableId = false,
 ) {
   if (transaction.is_parent) {
     // For split transactions, we should create transfers using child transactions.
@@ -101,6 +131,9 @@ export async function addTransfer(
   const matchedSchedule = schedule ?? transaction.schedule;
 
   const id = await db.insertTransaction({
+    ...(useStableId && transaction.id
+      ? { id: await getStableTransferId(transaction.id, transferredAccount) }
+      : {}),
     ...transferTransaction,
     notes,
     cleared,
@@ -174,11 +207,14 @@ export async function updateTransfer(
   }
 }
 
-export async function onInsert(transaction: TransferTransaction) {
+export async function onInsert(
+  transaction: TransferTransaction,
+  useStableId = false,
+) {
   const transferredAccount = await getTransferredAccount(transaction);
 
   if (transferredAccount) {
-    return addTransfer(transaction, transferredAccount);
+    return addTransfer(transaction, transferredAccount, useStableId);
   }
 }
 

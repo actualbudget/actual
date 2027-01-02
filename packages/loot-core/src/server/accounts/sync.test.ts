@@ -1,4 +1,7 @@
 // @ts-strict-ignore
+import { Timestamp } from '@actual-app/crdt';
+import { v4 as uuidv4 } from 'uuid';
+
 import * as asyncStorage from '#platform/server/asyncStorage';
 import * as db from '#server/db';
 import { loadMappings } from '#server/db/mappings';
@@ -6,8 +9,9 @@ import { post } from '#server/post';
 import * as requests from '#server/post';
 import { loadPrefs, savePrefs } from '#server/prefs';
 import { getServer } from '#server/server-config';
-import { setSyncingMode } from '#server/sync';
-import { handlers } from '#server/tests/mockSyncServer';
+import { applyMessages, getMessagesSince, setSyncingMode } from '#server/sync';
+import { deserializeValue } from '#server/sync/serialization';
+import { handlers, parseTimestamp } from '#server/tests/mockSyncServer';
 import { insertRule, loadRules } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import type { ImportTransactionsOpts } from '#types/api-handlers';
@@ -83,6 +87,268 @@ async function getAllPayees() {
 }
 
 describe('Account sync', () => {
+  // Imports into the same budget on two clients that haven't synced with each
+  // other yet, then merges the first client's messages into the second.
+  async function importOnTwoClients(
+    clients: Array<{ transactions: unknown[]; setup?: () => Promise<unknown> }>,
+  ) {
+    setSyncingMode('enabled');
+    try {
+      const results = [];
+      let messages = [];
+      for (const { transactions, setup } of clients) {
+        await global.emptyDatabase()();
+        await loadMappings();
+        await loadRules();
+        const { id } = await prepareDatabase();
+        await setup?.();
+        // Random ids are a counter in tests. Offset it, so that the clients
+        // don't generate the same ones.
+        for (let i = 0; i < results.length; i++) {
+          uuidv4();
+        }
+        results.push(
+          await reconcileTransactions(id, transactions, {
+            isBankSyncAccount: true,
+          }),
+        );
+        if (results.length === 1) {
+          messages = getMessagesSince('').map(message => {
+            const timestamp = parseTimestamp(String(message.timestamp));
+            return {
+              ...message,
+              timestamp: new Timestamp(
+                timestamp.millis(),
+                timestamp.counter(),
+                '0000000000000001',
+              ),
+              value: deserializeValue(String(message.value)),
+            };
+          });
+        }
+      }
+      expect(messages.length).toBeGreaterThan(0);
+      await applyMessages(messages, true);
+      return {
+        results,
+        merged: (await getAllTransactions()).filter(t => !t.tombstone),
+      };
+    } finally {
+      setSyncingMode('disabled');
+    }
+  }
+
+  // A new object each time, because importing modifies its input
+  const bankTransaction = (amount = '-2.99') => ({
+    transactionId: 'provider-transaction-1',
+    transactionAmount: { amount },
+    date: '2024-04-07',
+    payeeName: 'Merchant',
+    booked: true,
+  });
+
+  test('clients importing the same bank transaction create one row', async () => {
+    const { results, merged } = await importOnTwoClients([
+      { transactions: [bankTransaction()] },
+      { transactions: [bankTransaction()] },
+    ]);
+    expect(results[0].added).toHaveLength(1);
+    expect(results[1].added).toEqual(results[0].added);
+    expect(merged).toHaveLength(1);
+  });
+
+  test('clients importing different transactions that share an id keep both', async () => {
+    const { merged } = await importOnTwoClients([
+      { transactions: [bankTransaction('-2.99'), bankTransaction('-5.00')] },
+      { transactions: [bankTransaction('-5.00')] },
+    ]);
+    expect(merged.map(t => t.amount)).toEqual([-299, -500]);
+  });
+
+  test('clients importing the same transfer create one transfer', async () => {
+    const setup = async () => {
+      await db.insertAccount({ id: 'savings', name: 'Savings' });
+      await db.insertPayee({
+        id: 'transfer-savings',
+        name: '',
+        transfer_acct: 'savings',
+      });
+      await insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'Merchant' }],
+        actions: [{ op: 'set', field: 'payee', value: 'transfer-savings' }],
+      });
+    };
+    const { merged } = await importOnTwoClients([
+      { transactions: [bankTransaction()], setup },
+      { transactions: [bankTransaction()], setup },
+    ]);
+
+    expect(merged).toHaveLength(2);
+    const from = merged.find(t => t.account === 'one');
+    const to = merged.find(t => t.account === 'savings');
+    expect(from).toMatchObject({ amount: -299, transfer_id: to.id });
+    expect(to).toMatchObject({ amount: 299, transfer_id: from.id });
+  });
+
+  // Creates two accounts to transfer to and a rule for the bank transaction
+  const setupTransferRule =
+    (actions: Parameters<typeof insertRule>[0]['actions']) => async () => {
+      for (const account of ['savings', 'vacation']) {
+        await db.insertAccount({ id: account, name: account });
+        await db.insertPayee({
+          id: `transfer-${account}`,
+          name: '',
+          transfer_acct: account,
+        });
+      }
+      await insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'Merchant' }],
+        actions,
+      });
+    };
+  const transferTo = (account: string) =>
+    setupTransferRule([
+      { op: 'set', field: 'payee', value: `transfer-${account}` },
+    ]);
+  const splitTransferTo = (account: string) =>
+    setupTransferRule([
+      ...[-100, -199].map((value, index) => ({
+        op: 'set-split-amount' as const,
+        field: null,
+        value,
+        options: { splitIndex: index + 1, method: 'fixed-amount' as const },
+      })),
+      {
+        op: 'set' as const,
+        field: 'payee',
+        value: `transfer-${account}`,
+        options: { splitIndex: 1 },
+      },
+    ]);
+
+  test.each([
+    {
+      name: 'to different accounts',
+      setups: [transferTo('savings'), transferTo('vacation')],
+      transfers: 2,
+    },
+    {
+      name: 'on only one client',
+      setups: [transferTo('savings'), setupTransferRule([])],
+      transfers: 1,
+    },
+    {
+      name: 'from a split to different accounts',
+      setups: [splitTransferTo('savings'), splitTransferTo('vacation')],
+      transfers: 2,
+    },
+  ])(
+    'clients transferring $name keep balanced transfers',
+    async ({ setups, transfers }) => {
+      const { merged } = await importOnTwoClients(
+        setups.map(setup => ({ transactions: [bankTransaction()], setup })),
+      );
+
+      const counterparts = merged.filter(t => t.account !== 'one');
+      expect(counterparts).toHaveLength(transfers);
+      for (const to of counterparts) {
+        const from = merged.find(t => t.id === to.transfer_id);
+        expect(from).toMatchObject({
+          account: 'one',
+          amount: -to.amount,
+          transfer_id: to.id,
+          payee: `transfer-${to.account}`,
+        });
+      }
+      // Nothing else claims to be a transfer
+      expect(merged.filter(t => t.transfer_id)).toHaveLength(transfers * 2);
+    },
+  );
+
+  test('clients splitting a transaction differently keep consistent splits', async () => {
+    const splitInto = (amounts: number[]) => () =>
+      insertRule({
+        stage: null,
+        conditionsOp: 'and',
+        conditions: [{ op: 'is', field: 'imported_payee', value: 'Merchant' }],
+        actions: amounts.map((value, index) => ({
+          op: 'set-split-amount',
+          field: null,
+          value,
+          options: { splitIndex: index + 1, method: 'fixed-amount' },
+        })),
+      });
+    const { merged } = await importOnTwoClients([
+      {
+        transactions: [bankTransaction()],
+        setup: splitInto([-100, -99, -100]),
+      },
+      { transactions: [bankTransaction()], setup: splitInto([-150, -149]) },
+    ]);
+
+    const parents = merged.filter(t => t.is_parent);
+    expect(parents.length).toBeGreaterThan(0);
+    for (const parent of parents) {
+      const children = merged.filter(t => t.parent_id === parent.id);
+      expect(children.length).toBeGreaterThan(1);
+      expect(children.reduce((sum, t) => sum + t.amount, 0)).toBe(
+        parent.amount,
+      );
+    }
+  });
+
+  test('importing a taken bank transaction id again creates a new row', async () => {
+    const { id } = await prepareDatabase();
+    const otherAccount = await db.insertAccount({ id: 'other', name: 'Other' });
+    const importAgain = () =>
+      reconcileTransactions(id, [bankTransaction()], {
+        isBankSyncAccount: true,
+        reimportDeleted: true,
+      });
+
+    // A deleted transaction comes back as a new row
+    const first = await importAgain();
+    await db.deleteTransaction({ id: first.added[0] });
+    const second = await importAgain();
+    expect(second.added).toHaveLength(1);
+    expect(second.added).not.toEqual(first.added);
+    expect(
+      (await getAllTransactions()).filter(t => !t.tombstone).map(t => t.id),
+    ).toEqual(second.added);
+
+    // A transaction moved to another account is left alone
+    await db.updateTransaction({ id: second.added[0], account: otherAccount });
+    const third = await importAgain();
+    expect(third.added).toHaveLength(1);
+    expect(third.added).not.toEqual(second.added);
+    const accounts = Object.fromEntries(
+      (await getAllTransactions())
+        .filter(t => !t.tombstone)
+        .map(t => [t.id, t.account]),
+    );
+    expect(accounts).toEqual({
+      [second.added[0]]: otherAccount,
+      [third.added[0]]: id,
+    });
+  });
+
+  test('bank transactions sharing an id in one import are all kept', async () => {
+    const { id } = await prepareDatabase();
+    const result = await reconcileTransactions(
+      id,
+      [bankTransaction('-2.99'), bankTransaction('-5.00')],
+      { isBankSyncAccount: true },
+    );
+    expect(new Set(result.added).size).toBe(2);
+    expect((await getAllTransactions()).map(t => t.amount)).toEqual([
+      -299, -500,
+    ]);
+  });
+
   test('reconcile creates payees correctly', async () => {
     const { id } = await prepareDatabase();
 
