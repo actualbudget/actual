@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestAppStore, TestProviders } from '#mocks';
 
-import { MOBILE_NAV_HEIGHT, MobileNavTabs } from './MobileNavTabs';
+import { MobileNavTabs } from './MobileNavTabs';
 
 let mockIsNarrowWidth = true;
 let scrollCallback:
@@ -51,9 +51,10 @@ describe('MobileNavTabs', () => {
       </TestProviders>,
     );
 
-    expect(store.getState().notifications.inset?.bottom).toBeGreaterThan(
-      MOBILE_NAV_HEIGHT,
-    );
+    expect(store.getState().notifications.inset).toEqual({
+      bottom: 100,
+      aboveSafeArea: true,
+    });
 
     unmount();
 
@@ -87,7 +88,7 @@ describe('MobileNavTabs', () => {
     );
 
     const defaultBottom = store.getState().notifications.inset?.bottom;
-    expect(defaultBottom).toBeGreaterThan(MOBILE_NAV_HEIGHT);
+    expect(defaultBottom).toBeDefined();
 
     act(() => {
       scrollCallback?.({

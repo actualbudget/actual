@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
-import { animated, config, useSpring } from 'react-spring';
+import { config, useSpring } from 'react-spring';
 
 import { Button } from '@actual-app/components/button';
 import { useResponsive } from '@actual-app/components/hooks/useResponsive';
@@ -33,6 +33,7 @@ import { format as formatDate, parseISO } from 'date-fns';
 import { EditablePageHeaderTitle } from '#components/EditablePageHeaderTitle';
 import { FinancialText } from '#components/FinancialText';
 import { MobileBackButton } from '#components/mobile/MobileBackButton';
+import { MobileBottomDrawer } from '#components/mobile/MobileBottomDrawer';
 import { TransactionList as TransactionListMobile } from '#components/mobile/transactions/TransactionList';
 import { MobilePageHeader, Page, PageHeader } from '#components/Page';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -442,6 +443,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
 
   const openY = 0;
   const [mobileTransactionsOpen, setMobileTransactionsOpen] = useState(false);
+  const didDragRef = useRef(false);
 
   const [{ y }, api] = useSpring(
     () => ({
@@ -483,33 +485,47 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
   );
 
   const bind = useDrag(
-    ({ offset: [, oy], cancel }) => {
-      if (oy < 0) {
-        cancel();
-        void api.start({ to: { y: 0 }, immediate: true });
+    ({
+      last,
+      tap,
+      velocity: [, vy],
+      direction: [, dy],
+      offset: [, oy],
+      cancel,
+      canceled,
+    }) => {
+      if (tap || totalHeight <= 0) {
         return;
       }
 
-      if (oy > totalHeight * 0.05 && mobileTransactionsOpen) {
+      didDragRef.current = true;
+
+      if (oy < 0) {
         cancel();
-        close();
-        setMobileTransactionsOpen(false);
-      } else if (!mobileTransactionsOpen) {
-        if (oy / totalHeight > 0.05) {
-          cancel();
-          open({ canceled: true });
-          setMobileTransactionsOpen(true);
+      }
+
+      if (last) {
+        if (mobileTransactionsOpen) {
+          if (oy > totalHeight * 0.15 || (vy > 0.5 && dy > 0)) {
+            close(vy);
+          } else {
+            open({ canceled });
+          }
+        } else if (oy < totalHeight * 0.85 || (vy > 0.5 && dy < 0)) {
+          open({ canceled });
         } else {
-          void api.start({ to: { y: oy }, immediate: true });
+          close(vy);
         }
+      } else {
+        void api.start({ to: { y: Math.max(0, oy) }, immediate: true });
       }
     },
     {
       from: () => [0, y.get()],
       filterTaps: true,
       bounds: {
-        top: -totalHeight + CHEVRON_HEIGHT,
-        bottom: totalHeight - CHEVRON_HEIGHT,
+        top: 0,
+        bottom: totalHeight,
       },
       axis: 'y',
       rubberband: true,
@@ -542,6 +558,13 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
         )
       }
       padding={0}
+      style={
+        isNarrowWidth
+          ? {
+              paddingBottom: `calc(${CHEVRON_HEIGHT}px + env(safe-area-inset-bottom))`,
+            }
+          : undefined
+      }
     >
       <View style={{ minHeight: !isNarrowWidth ? '120px' : 'unset' }}>
         <Header
@@ -698,50 +721,65 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                   />
                 </SplitsExpandedProvider>
               ) : (
-                <animated.div
-                  {...bind()}
+                <MobileBottomDrawer
                   style={{
                     y,
-                    touchAction: 'pan-x',
-                    backgroundColor: theme.mobileNavBackground,
-                    borderTop: `1px solid ${theme.menuBorder}`,
-                    ...styles.shadow,
                     height: totalHeight + CHEVRON_HEIGHT,
-                    width: '100%',
-                    position: 'fixed',
-                    zIndex: 100,
-                    bottom: 0,
+                    boxSizing: 'content-box',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
+                    touchAction: 'auto',
                   }}
                 >
-                  <Button
-                    variant="bare"
-                    onPress={() =>
-                      !mobileTransactionsOpen
-                        ? open({ canceled: false })
-                        : close()
-                    }
-                    className={css({
-                      color: theme.pageTextSubdued,
-                      height: 42,
-                      '&[data-pressed]': { backgroundColor: 'transparent' },
-                    })}
+                  <div
+                    {...bind()}
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      justifyContent: 'center',
+                      touchAction: 'pan-x',
+                      flexShrink: 0,
+                    }}
                   >
-                    {!mobileTransactionsOpen && (
-                      <>
-                        <SvgCheveronUp width={16} height={16} />
-                        <Trans>Show transactions</Trans>
-                      </>
-                    )}
-                    {mobileTransactionsOpen && (
-                      <>
-                        <SvgCheveronDown width={16} height={16} />
-                        <Trans>Hide transactions</Trans>
-                      </>
-                    )}
-                  </Button>
+                    <Button
+                      variant="bare"
+                      onPressStart={e => {
+                        didDragRef.current = false;
+                        e.continuePropagation();
+                      }}
+                      onPress={() => {
+                        if (didDragRef.current) {
+                          didDragRef.current = false;
+                          return;
+                        }
+                        if (mobileTransactionsOpen) {
+                          close();
+                        } else {
+                          open({ canceled: false });
+                        }
+                      }}
+                      className={css({
+                        color: theme.pageTextSubdued,
+                        height: CHEVRON_HEIGHT,
+                        flexShrink: 0,
+                        '&[data-pressed]': { backgroundColor: 'transparent' },
+                      })}
+                    >
+                      {!mobileTransactionsOpen && (
+                        <>
+                          <SvgCheveronUp width={16} height={16} />
+                          <Trans>Show transactions</Trans>
+                        </>
+                      )}
+                      {mobileTransactionsOpen && (
+                        <>
+                          <SvgCheveronDown width={16} height={16} />
+                          <Trans>Hide transactions</Trans>
+                        </>
+                      )}
+                    </Button>
+                  </div>
                   <View
                     style={{
                       height: '100%',
@@ -759,7 +797,7 @@ function CalendarInner({ widget, parameters }: CalendarInnerProps) {
                       />
                     </DisplayPayeeProvider>
                   </View>
-                </animated.div>
+                </MobileBottomDrawer>
               )}
             </View>
           </SchedulesProvider>

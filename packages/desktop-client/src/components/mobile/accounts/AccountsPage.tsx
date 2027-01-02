@@ -315,7 +315,7 @@ function EmptyMessage({ onAddAccount }: { onAddAccount: () => void }) {
   return (
     <View
       style={{
-        minHeight: `calc(100vh - ${MOBILE_NAV_HEIGHT}px - 140px)`,
+        minHeight: `calc(100vh - ${MOBILE_NAV_HEIGHT} - 140px)`,
         alignItems: 'center',
         justifyContent: 'center',
         padding: 30,

@@ -31,6 +31,7 @@ type NotificationsState = {
   notifications: NotificationWithId[];
   inset?: {
     bottom?: number;
+    aboveSafeArea?: boolean;
     top?: number;
     right?: number;
     left?: number;
