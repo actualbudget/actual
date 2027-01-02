@@ -272,7 +272,7 @@ type AccountInternalProps = {
   onBatchDelete: ReturnType<typeof useTransactionBatchActions>['onBatchDelete'];
   categoryId?: string;
   location: ReturnType<typeof useLocation>;
-  dateFormat: ReturnType<typeof useDateFormat>;
+  dateFormat: string;
   currencySymbol: string;
   payees: PayeeEntity[];
   categoryGroups: CategoryGroupEntity[];

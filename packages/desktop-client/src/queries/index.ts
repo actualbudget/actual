@@ -12,8 +12,6 @@ import {
   currencyToAmount,
 } from '@actual-app/core/shared/util';
 import type { AccountEntity } from '@actual-app/core/types/models';
-import type { SyncedPrefs } from '@actual-app/core/types/prefs';
-// @ts-strict-ignore
 import { isValid as isDateValid, parse as parseDate } from 'date-fns';
 import { escapeRegExp } from 'es-toolkit';
 
@@ -84,7 +82,7 @@ export function transactions(
 export function transactionsSearch(
   currentQuery: Query,
   search: string,
-  dateFormat: SyncedPrefs['dateFormat'],
+  dateFormat: string,
   currencySymbol: string,
 ) {
   // currencyToAmount ignores letters, so "35mm" would match the amount 35.
