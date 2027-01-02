@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { Fragment, useMemo } from 'react';
 import type {
   ComponentProps,
@@ -162,7 +161,7 @@ type AccountAutocompleteProps = ComponentProps<
 };
 
 export function AccountAutocomplete({
-  embedded,
+  embedded = false,
   includeClosedAccounts = true,
   renderAccountItemGroupHeader,
   renderAccountItem,

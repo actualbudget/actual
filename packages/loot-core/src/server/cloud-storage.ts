@@ -400,7 +400,7 @@ export async function upload({
 
   if (res.status === 'ok') {
     // Only save it if we are still working on the same file
-    if (prefs.getPrefs() && prefs.getPrefs().id === id) {
+    if (prefs.getPrefs().id === id) {
       await prefs.savePrefs({
         lastUploaded: monthUtils.currentDay(),
         cloudFileId,

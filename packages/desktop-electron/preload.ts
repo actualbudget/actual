@@ -1,4 +1,4 @@
-// @ts-strict-ignore
+import type { Actual } from '@actual-app/core/typings/window';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { IpcRenderer } from 'electron';
 
@@ -120,4 +120,4 @@ contextBridge.exposeInMainWorld('Actual', {
   applyAppUpdate: async () => {
     throw new Error('applyAppUpdate not implemented in electron app');
   },
-} satisfies typeof global.Actual);
+} satisfies Actual);
