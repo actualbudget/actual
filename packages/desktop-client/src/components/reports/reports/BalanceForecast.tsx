@@ -64,7 +64,7 @@ import {
   getZeroCrossingGradientOffset,
 } from './balanceForecastChartData';
 import {
-  buildFromTodayForecastPresets,
+  buildForecastPresets,
   getForecastRangeMonths,
   resolveBalanceForecastRange,
 } from './balanceForecastRange';
@@ -362,7 +362,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
       setGranularity('Monthly');
       if (monthsFromToday !== undefined) {
         setStart(currentMonth);
-        setEnd(monthUtils.addMonths(currentMonth, monthsFromToday - 1));
+        setEnd(monthUtils.addMonths(currentMonth, monthsFromToday));
         setMode('static');
         setMonthsFromToday(undefined);
       }
@@ -373,11 +373,11 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
     if (monthsFromToday !== undefined) {
       onChangeDates(
         currentMonth,
-        monthUtils.addMonths(currentMonth, monthsFromToday - 1),
+        monthUtils.addMonths(currentMonth, monthsFromToday),
         'static',
       );
     } else {
-      setMonthsFromToday(getForecastRangeMonths(start, end));
+      setMonthsFromToday(getForecastRangeMonths(currentMonth, end));
     }
   }
 
@@ -447,9 +447,16 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
             locale,
           }),
         });
-  const dateRangePresets = startsToday
-    ? buildFromTodayForecastPresets(t, setMonthsFromToday)
-    : undefined;
+  // Tracking Budget forecasts only work in whole months, so they keep the
+  // default presets.
+  const dateRangePresets = isTrackingBudgetForecast
+    ? undefined
+    : buildForecastPresets({
+        t,
+        onSelectFromToday: setMonthsFromToday,
+        onSelectMonths: (newStart, newEnd) =>
+          onChangeDates(newStart, newEnd, 'static'),
+      });
   const headerInlineContent = (
     <>
       {!isTrackingBudgetForecast && (
@@ -559,11 +566,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           start={start}
           end={end}
           earliestTransaction={earliestTransaction}
-          latestTransaction={
-            forecastData?.forecastEndDate
-              ? monthUtils.monthFromDate(forecastData.forecastEndDate)
-              : (allMonths[0]?.name ?? monthUtils.addMonths(currentMonth, 24))
-          }
+          latestTransaction={monthUtils.addMonths(currentMonth, 24)}
           mode={mode}
           firstDayOfWeekIdx={firstDayOfWeekIdx}
           onChangeDates={onChangeDates}
@@ -583,11 +586,7 @@ function BalanceForecastInner({ widget }: BalanceForecastInnerProps) {
           start={start}
           end={end}
           earliestTransaction={earliestTransaction}
-          latestTransaction={
-            forecastData?.forecastEndDate
-              ? monthUtils.monthFromDate(forecastData.forecastEndDate)
-              : (allMonths[0]?.name ?? monthUtils.addMonths(currentMonth, 24))
-          }
+          latestTransaction={monthUtils.addMonths(currentMonth, 24)}
           granularities={['month', 'day']}
           dateRangePresets={dateRangePresets}
           mode={mode}

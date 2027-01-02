@@ -7,6 +7,7 @@ import {
   calculateTimeRange,
   getFullFutureRange,
   getLatestRange,
+  getNextYearRange,
   validateEnd,
   validateStart,
 } from './reportRanges';
@@ -197,6 +198,16 @@ describe('calculateSpendingReportTimeRange', () => {
 
     expect(compare).toBe('2017-01');
     expect(compareTo).toBe('2017-01');
+  });
+});
+
+describe('getNextYearRange', () => {
+  it.each([
+    ['2026-12', '2027-12'],
+    ['2027-01', '2028-12'],
+    ['2027-06', '2028-12'],
+  ])('runs from %s through December of the next year', (month, end) => {
+    expect(getNextYearRange(month)).toEqual([month, end, 'static']);
   });
 });
 

@@ -17,10 +17,13 @@ export type DateRangeGranularity = 'month' | 'day';
 export type DateRangePreset = {
   key: string;
   label: ReactNode;
-  /** The range shown in the still-open picker when the preset is clicked. */
-  getRange: () => [string, string];
+  /**
+   * The range shown in the still-open picker when the preset is clicked. Gets
+   * the picker's current granularity, for presets that support both.
+   */
+  getRange: (granularity?: DateRangeGranularity) => [string, string];
   /** Commits the preset; called on close if it is still the selection. */
-  onSelect: () => void;
+  onSelect: (granularity?: DateRangeGranularity) => void;
 };
 
 /** All user-facing strings, translated by the caller. */
