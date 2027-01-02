@@ -177,6 +177,333 @@ describe('API handlers', () => {
         'Bank sync error: connection-failed',
       );
     });
+
+    describe('accountIds and perAccount', () => {
+      const linked = (id: string, source: string, extra = {}) => ({
+        id,
+        account_sync_source: source,
+        closed: 0,
+        tombstone: 0,
+        account_id: `remote-${id}`,
+        bankId: 'bank',
+        ...extra,
+      });
+      const errorFor = (accountId: string, fields = {}) => ({
+        ...syncError,
+        accountId,
+        ...fields,
+      });
+      const byId = <T extends { accountId: string }>(accounts: T[]) =>
+        Object.fromEntries(accounts.map(a => [a.accountId, a]));
+
+      beforeEach(() => {
+        handlers['accounts-get'] = vi
+          .fn()
+          .mockResolvedValue([
+            linked('a', 'simpleFin'),
+            linked('b', 'simpleFin'),
+            linked('c', 'simpleFin'),
+            linked('g1', 'goCardless'),
+            linked('g2', 'goCardless'),
+          ]);
+        handlers['simplefin-batch-sync'] = vi.fn();
+        handlers['accounts-bank-sync'] = vi.fn();
+      });
+
+      it('returns a result for each SimpleFIN account instead of throwing', async () => {
+        handlers['simplefin-batch-sync'] = vi.fn().mockResolvedValue([
+          { accountId: 'a', res: syncResult({ newTransactions: ['t1'] }) },
+          { accountId: 'b', res: syncResult() },
+          { accountId: 'c', res: syncResult({ errors: [errorFor('c')] }) },
+        ]);
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a', 'b', 'c'],
+          perAccount: true,
+        });
+
+        expect(handlers['simplefin-batch-sync']).toHaveBeenCalledTimes(1);
+        expect(handlers['simplefin-batch-sync']).toHaveBeenCalledWith({
+          ids: ['a', 'b', 'c'],
+        });
+        const accounts = byId(res.accounts);
+        expect(Object.keys(accounts).sort()).toEqual(['a', 'b', 'c']);
+        expect(accounts.a.newTransactions).toEqual(['t1']);
+        expect(accounts.b.errors).toEqual([]);
+        expect(accounts.c.errors).toEqual([
+          {
+            accountId: 'c',
+            message: 'connection-failed',
+            category: 'ACCOUNT_NEEDS_ATTENTION',
+            code: 'ACCOUNT_NEEDS_ATTENTION',
+          },
+        ]);
+        expect(res.newTransactions).toEqual(['t1']);
+      });
+
+      it('still throws on the first error without perAccount', async () => {
+        handlers['simplefin-batch-sync'] = vi.fn().mockResolvedValue([
+          { accountId: 'a', res: syncResult({ newTransactions: ['t1'] }) },
+          { accountId: 'c', res: syncResult({ errors: [errorFor('c')] }) },
+        ]);
+
+        await expect(
+          handlers['api/bank-sync']({ accountIds: ['a', 'b', 'c'] }),
+        ).rejects.toMatchObject({ code: 'ACCOUNT_NEEDS_ATTENTION' });
+      });
+
+      it('syncs only the given accounts of a mixed budget', async () => {
+        handlers['simplefin-batch-sync'] = vi
+          .fn()
+          .mockResolvedValue([{ accountId: 'a', res: syncResult() }]);
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult());
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a', 'g1'],
+          perAccount: true,
+        });
+
+        expect(handlers['simplefin-batch-sync']).toHaveBeenCalledWith({
+          ids: ['a'],
+        });
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledTimes(1);
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledWith({
+          ids: ['g1'],
+        });
+        expect(Object.keys(byId(res.accounts)).sort()).toEqual(['a', 'g1']);
+      });
+
+      it('does not call accounts-bank-sync when only SimpleFIN accounts are given', async () => {
+        // An empty ids list would make accounts-bank-sync sync every account.
+        handlers['simplefin-batch-sync'] = vi
+          .fn()
+          .mockResolvedValue([{ accountId: 'a', res: syncResult() }]);
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a'],
+          perAccount: true,
+        });
+
+        expect(handlers['accounts-bank-sync']).not.toHaveBeenCalled();
+        expect(res.accounts.map(a => a.accountId)).toEqual(['a']);
+      });
+
+      it('syncs nothing for an empty accountIds list', async () => {
+        const res = await handlers['api/bank-sync']({
+          accountIds: [],
+          perAccount: true,
+        });
+
+        expect(handlers['simplefin-batch-sync']).not.toHaveBeenCalled();
+        expect(handlers['accounts-bank-sync']).not.toHaveBeenCalled();
+        expect(res).toEqual({
+          newTransactions: [],
+          matchedTransactions: [],
+          updatedAccounts: [],
+          accounts: [],
+        });
+      });
+
+      it('skips closed, deleted and unlinked accounts', async () => {
+        handlers['accounts-get'] = vi
+          .fn()
+          .mockResolvedValue([
+            linked('closed', 'goCardless', { closed: 1 }),
+            linked('deleted', 'simpleFin', { tombstone: 1 }),
+            linked('unlinked', 'goCardless', { account_id: null }),
+            linked('nobank', 'simpleFin', { bankId: null }),
+            linked('g1', 'goCardless'),
+          ]);
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult());
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['closed', 'deleted', 'unlinked', 'nobank', 'g1', 'gone'],
+          perAccount: true,
+        });
+
+        expect(handlers['simplefin-batch-sync']).not.toHaveBeenCalled();
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledTimes(1);
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledWith({
+          ids: ['g1'],
+        });
+        expect(res.accounts.map(a => a.accountId)).toEqual(['g1']);
+      });
+
+      it('syncs a repeated id once', async () => {
+        handlers['simplefin-batch-sync'] = vi
+          .fn()
+          .mockResolvedValue([{ accountId: 'a', res: syncResult() }]);
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a', 'a'],
+          perAccount: true,
+        });
+
+        expect(handlers['simplefin-batch-sync']).toHaveBeenCalledWith({
+          ids: ['a'],
+        });
+        expect(res.accounts).toHaveLength(1);
+      });
+
+      it('rejects accountId together with accountIds', async () => {
+        await expect(
+          handlers['api/bank-sync']({ accountId: 'a', accountIds: ['a'] }),
+        ).rejects.toThrow('Pass accountId or accountIds, not both');
+        expect(handlers['accounts-bank-sync']).not.toHaveBeenCalled();
+      });
+
+      it('attributes results of other providers to their own account', async () => {
+        handlers['accounts-bank-sync'] = vi.fn(async ({ ids: [id] }) =>
+          id === 'g1'
+            ? syncResult({
+                errors: [
+                  errorFor('g1', {
+                    category: 'ITEM_ERROR',
+                    code: 'ITEM_LOGIN_REQUIRED',
+                  }),
+                ],
+              })
+            : syncResult({ newTransactions: ['g2-t'] }),
+        );
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['g1', 'g2'],
+          perAccount: true,
+        });
+
+        const accounts = byId(res.accounts);
+        expect(accounts.g1.errors).toMatchObject([
+          { category: 'ITEM_ERROR', code: 'ITEM_LOGIN_REQUIRED' },
+        ]);
+        expect(accounts.g1.newTransactions).toEqual([]);
+        expect(accounts.g2.newTransactions).toEqual(['g2-t']);
+        expect(accounts.g2.errors).toEqual([]);
+      });
+
+      it('returns internal errors without their stack', async () => {
+        const internalError = {
+          accountId: 'a',
+          message:
+            'There was an internal error. Please get in touch https://actualbudget.org/contact for support.',
+          internal: 'Error: boom\n    at simpleFinBatchSync',
+        };
+        handlers['simplefin-batch-sync'] = vi.fn().mockResolvedValue([
+          { accountId: 'a', res: syncResult({ errors: [internalError] }) },
+          {
+            accountId: 'b',
+            res: syncResult({ errors: [{ ...internalError, accountId: 'b' }] }),
+          },
+        ]);
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a', 'b'],
+          perAccount: true,
+        });
+
+        for (const account of res.accounts) {
+          expect(account.errors).toEqual([
+            { accountId: account.accountId, message: internalError.message },
+          ]);
+        }
+      });
+
+      it('merges two SimpleFIN entries for one account', async () => {
+        handlers['simplefin-batch-sync'] = vi.fn().mockResolvedValue([
+          { accountId: 'a', res: syncResult({ newTransactions: ['t1'] }) },
+          { accountId: 'a', res: syncResult({ errors: [errorFor('a')] }) },
+        ]);
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a'],
+          perAccount: true,
+        });
+
+        expect(res.accounts).toHaveLength(1);
+        expect(res.accounts[0].newTransactions).toEqual(['t1']);
+        expect(res.accounts[0].errors).toHaveLength(1);
+      });
+
+      it('perAccount with accountId returns one entry for a linked account', async () => {
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult({ newTransactions: ['t1'] }));
+
+        const res = await handlers['api/bank-sync']({
+          accountId: 'a',
+          perAccount: true,
+        });
+
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledWith({
+          ids: ['a'],
+        });
+        expect(handlers['simplefin-batch-sync']).not.toHaveBeenCalled();
+        expect(res.accounts).toMatchObject([
+          { accountId: 'a', errors: [], newTransactions: ['t1'] },
+        ]);
+      });
+
+      it('perAccount with an unlinked accountId syncs nothing', async () => {
+        const res = await handlers['api/bank-sync']({
+          accountId: 'gone',
+          perAccount: true,
+        });
+
+        expect(handlers['accounts-bank-sync']).not.toHaveBeenCalled();
+        expect(res.accounts).toEqual([]);
+      });
+
+      it('syncs other providers in one call without perAccount', async () => {
+        handlers['simplefin-batch-sync'] = vi
+          .fn()
+          .mockResolvedValue([
+            { accountId: 'a', res: syncResult({ newTransactions: ['sf-t'] }) },
+          ]);
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult({ newTransactions: ['g-t'] }));
+
+        const res = await handlers['api/bank-sync']({
+          accountIds: ['a', 'g1', 'g2'],
+        });
+
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledTimes(1);
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledWith({
+          ids: ['g1', 'g2'],
+        });
+        expect(res).toEqual({
+          newTransactions: ['sf-t', 'g-t'],
+          matchedTransactions: [],
+          updatedAccounts: [],
+        });
+      });
+
+      it('perAccount without accountIds covers every linked account', async () => {
+        handlers['simplefin-batch-sync'] = vi.fn().mockResolvedValue(
+          ['a', 'b', 'c'].map(accountId => ({
+            accountId,
+            res: syncResult(),
+          })),
+        );
+        handlers['accounts-bank-sync'] = vi
+          .fn()
+          .mockResolvedValue(syncResult());
+
+        const res = await handlers['api/bank-sync']({ perAccount: true });
+
+        expect(handlers['accounts-bank-sync']).toHaveBeenCalledTimes(2);
+        expect(Object.keys(byId(res.accounts)).sort()).toEqual([
+          'a',
+          'b',
+          'c',
+          'g1',
+          'g2',
+        ]);
+      });
+    });
   });
 
   describe('api/account-groups', () => {

@@ -1,4 +1,5 @@
 import { send } from '@actual-app/core/platform/client/connection';
+import type { SyncResponse } from '@actual-app/core/server/accounts/app';
 import type {
   APIAutomation,
   APICategoryCleanup,
@@ -16,7 +17,11 @@ import type {
 } from '@actual-app/core/server/api-models';
 import type { ImportableBudgetType } from '@actual-app/core/server/importers/index';
 import type { Query } from '@actual-app/core/shared/query';
-import type { ImportTransactionsOpts } from '@actual-app/core/types/api-handlers';
+import type {
+  BankSyncArgs,
+  BankSyncPerAccountResponse,
+  ImportTransactionsOpts,
+} from '@actual-app/core/types/api-handlers';
 import type {
   DashboardPageEntity,
   DashboardWidgetEntity,
@@ -119,14 +124,21 @@ export async function sync() {
 }
 
 /**
- * Run bank sync for one account, or for every linked account when no
- * `accountId` is given. Resolves with the ids of the transactions the sync
- * reconciled, so callers can tell an idle sync from one that imported
- * something without querying the transaction table themselves.
+ * Run bank sync for one account (`accountId`), for a chosen set of linked
+ * accounts (`accountIds`), or for every linked account when neither is given.
+ * Resolves with the ids of the transactions the sync reconciled, so callers
+ * can tell an idle sync from one that imported something without querying the
+ * transaction table themselves.
+ *
+ * By default the first account error rejects the call. With
+ * `perAccount: true` it never rejects on an account error: it resolves with
+ * an `accounts` list holding each synced account's own result and errors.
  */
-export async function runBankSync(args?: {
-  accountId: APIAccountEntity['id'];
-}) {
+export async function runBankSync(
+  args: BankSyncArgs & { perAccount: true },
+): Promise<BankSyncPerAccountResponse>;
+export async function runBankSync(args?: BankSyncArgs): Promise<SyncResponse>;
+export async function runBankSync(args?: BankSyncArgs) {
   return send('api/bank-sync', args);
 }
 
