@@ -1,12 +1,15 @@
 import React from 'react';
+import { Tooltip, TooltipTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { SvgRemove } from '@actual-app/components/icons/v2';
+import { styles } from '@actual-app/components/styles';
 import { View } from '@actual-app/components/view';
 import { css } from '@emotion/css';
 
 import { useTagCSS, useTagPillStyle } from '#hooks/useTagCSS';
+import { useTags } from '#hooks/useTags';
 
 type DesktopTaggedNotesProps = {
   content: string;
@@ -30,8 +33,10 @@ export function DesktopTaggedNotes({
   const { t } = useTranslation();
   const getTagCSS = useTagCSS();
   const getTagPillStyle = useTagPillStyle();
+  const { data: tags = [] } = useTags();
+  const description = tags.find(item => item.tag === tag)?.description;
 
-  const tagButton = (
+  const button = (
     <Button
       variant="bare"
       className={getTagCSS(tag)}
@@ -41,6 +46,19 @@ export function DesktopTaggedNotes({
     >
       {content}
     </Button>
+  );
+
+  // React Aria's trigger is used directly because it adds no wrapper element,
+  // which would break the inline flow of the notes text.
+  const tagButton = description ? (
+    <TooltipTrigger delay={300}>
+      {button}
+      <Tooltip placement="bottom" style={styles.tooltip}>
+        {description}
+      </Tooltip>
+    </TooltipTrigger>
+  ) : (
+    button
   );
 
   if (!onRemove) {

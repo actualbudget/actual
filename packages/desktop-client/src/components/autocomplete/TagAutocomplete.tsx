@@ -252,7 +252,29 @@ export function TagAutocomplete({
                   <span className={getTagCSS('')}>{item.name}</span>
                 </div>
               ) : (
-                <div className={getTagCSS(item.tag)}>{item.name}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div
+                    className={getTagCSS(item.tag)}
+                    style={{ flexShrink: 0 }}
+                  >
+                    {item.name}
+                  </div>
+                  {'description' in item && item.description && (
+                    <div
+                      style={{
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        fontSize: 11,
+                        fontWeight: 400,
+                        opacity: 0.8,
+                      }}
+                    >
+                      {item.description}
+                    </div>
+                  )}
+                </div>
               )}
             </ListBoxItem>
           )}
