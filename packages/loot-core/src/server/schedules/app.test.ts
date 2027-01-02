@@ -14,7 +14,7 @@ import {
 } from '#server/transactions/transaction-rules';
 import * as monthUtils from '#shared/months';
 import { q } from '#shared/query';
-import { getNextDate } from '#shared/schedules';
+import { getHasTransactionsQuery, getNextDate } from '#shared/schedules';
 import type { RecurConfig } from '#types/models';
 import type { ServerEvents } from '#types/server-events';
 
@@ -1673,6 +1673,42 @@ describe('schedule app', () => {
         MockDate.reset();
         await schedulesApp.stopServices();
       }
+    });
+  });
+
+  describe('getHasTransactionsQuery', () => {
+    it('finds paid schedules in a budget with a very large number of them', async () => {
+      const schedules = Array.from({ length: 2000 }, (_, i) => ({
+        id: `schedule-${i}`,
+        next_date: '2020-12-20',
+        posts_transaction: true,
+      }));
+
+      await db.insertAccount({ id: 'account', name: 'Account' });
+      const transactions = [
+        { schedule: 'schedule-0', date: '2020-12-20' },
+        { schedule: 'schedule-1000', date: '2020-12-19' },
+        { schedule: 'schedule-1999', date: '2020-12-21' },
+        { schedule: 'schedule-2000', date: '2020-12-20' },
+      ];
+      for (const transaction of transactions) {
+        await db.insertWithSchema('schedules', {
+          id: transaction.schedule,
+          rule: 'rule',
+        });
+        await db.insertTransaction({
+          ...transaction,
+          account: 'account',
+          amount: -100,
+        });
+      }
+
+      const { data } = await aqlQuery(getHasTransactionsQuery(schedules));
+
+      expect(data.map(row => row.schedule)).toEqual([
+        'schedule-1999',
+        'schedule-0',
+      ]);
     });
   });
 
