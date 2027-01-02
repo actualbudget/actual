@@ -11,6 +11,13 @@ import { Navigation } from './page-models/navigation';
 const CHROME_USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
+// These tests run the app as users do: with its service worker, and (by the
+// user agent, see serve-build.mjs) with the database that ships unmigrated
+const CONTEXT_OPTIONS = {
+  userAgent: CHROME_USER_AGENT,
+  serviceWorkers: 'allow',
+} as const;
+
 async function addTransactionAndCheck(page: Page, notes: string) {
   const accountPage = await new Navigation(page).goToAccountPage(
     'Ally Savings',
@@ -103,7 +110,7 @@ test.describe('Multiple tabs on one budget', () => {
   let follower: Page;
 
   test.beforeEach(async ({ browser }) => {
-    context = await browser.newContext({ userAgent: CHROME_USER_AGENT });
+    context = await browser.newContext(CONTEXT_OPTIONS);
     await addE2EInitScripts(context);
     leader = await context.newPage();
     await leader.goto('/');
@@ -175,7 +182,7 @@ test.describe('Refreshing a tab', () => {
   test('a tab opened before the budget was created can refresh afterwards', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ userAgent: CHROME_USER_AGENT });
+    const context = await browser.newContext(CONTEXT_OPTIONS);
     await addE2EInitScripts(context);
     const creator = await context.newPage();
     await creator.goto('/');
@@ -210,7 +217,7 @@ test.describe('Refreshing a tab', () => {
   test('a tab that closed the budget can refresh while another tab has it open', async ({
     browser,
   }) => {
-    const context = await browser.newContext({ userAgent: CHROME_USER_AGENT });
+    const context = await browser.newContext(CONTEXT_OPTIONS);
     await addE2EInitScripts(context);
     // The first tab creates the budget and goes back to the file list
     const closer = await context.newPage();

@@ -69,12 +69,19 @@ export class MobileTagsPage {
     }
     await this.saveButton.click();
     await this.heading.waitFor();
-    await this.getToast(`Tag "#${name}" created`).waitFor();
+    await this.dismissToast(`Tag "#${name}" created`);
     await this.getTag(name).waitFor();
   }
 
   getToast(message: string) {
     return this.page.getByRole('alert').filter({ hasText: message });
+  }
+
+  // An open toast covers the edit page's Save button until it times out.
+  async dismissToast(message: string) {
+    const toast = this.getToast(message);
+    await toast.getByRole('button', { name: 'Close' }).click();
+    await toast.waitFor({ state: 'hidden' });
   }
 
   async undoFromToast(message: string) {

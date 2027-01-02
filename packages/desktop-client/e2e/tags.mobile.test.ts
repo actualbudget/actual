@@ -227,6 +227,7 @@ test.describe('Mobile Tags', () => {
       .getByRole('button', { name: 'Delete' })
       .click();
     await expect(tagsPage.getTag('clothing')).toHaveCount(0);
+    await tagsPage.dismissToast('Tag "#clothing" deleted');
 
     await tagsPage.getTag('dining-out').click();
     await expect(page.getByRole('heading', { name: 'Edit tag' })).toBeVisible();

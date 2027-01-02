@@ -16,6 +16,9 @@ module.exports = {
     },
     test: {
       type: 'npmScript',
+      // Playwright tests run outside lage, so editing one leaves unit test
+      // results valid.
+      inputs: ['**/*', '!e2e/**'],
       outputs: ['coverage/**', '**/test-results/**', '**/playwright-report/**'],
     },
     build: {

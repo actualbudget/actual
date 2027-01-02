@@ -12,6 +12,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', 'build');
 const INDEX_PATH = path.join(ROOT, 'index.html');
+const DEFAULT_DB_PATH = path.join(ROOT, 'data', 'default-db.sqlite');
+// Written by e2e/global-setup.ts
+const MIGRATED_DB_PATH = path.join(ROOT, 'data', 'e2e-migrated-db.sqlite');
 const PORT = Number(process.env.PORT) || 3001;
 
 const MIME = {
@@ -80,6 +83,16 @@ const server = http.createServer((req, res) => {
       return;
     }
     filePath = INDEX_PATH;
+  }
+
+  // Most tests start from a migrated database, to not run every migration
+  // again. Tests with a real browser's user agent get the one that ships.
+  if (
+    filePath === DEFAULT_DB_PATH &&
+    req.headers['user-agent']?.includes('playwright') &&
+    fs.existsSync(MIGRATED_DB_PATH)
+  ) {
+    filePath = MIGRATED_DB_PATH;
   }
 
   const ext = path.extname(filePath).toLowerCase();

@@ -10,6 +10,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: Number(process.env.E2E_WORKERS) || (process.env.CI ? 4 : undefined),
   testDir: 'e2e/',
+  globalSetup: './e2e/global-setup.ts',
   reporter: process.env.CI
     ? [['blob'], ['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]
     : [['html', { open: 'never' }]],
@@ -20,6 +21,9 @@ export default defineConfig({
     baseURL: process.env.E2E_START_URL ?? `http://localhost:${e2ePort}`,
     trace: 'on-first-retry',
     ignoreHTTPSErrors: true,
+    // Every test starts with an empty browser, where the service worker would
+    // download the whole app again to cache it.
+    serviceWorkers: 'block',
   },
   expect: {
     // Default expect timeout (5s) is too tight for initial render of the

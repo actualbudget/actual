@@ -94,8 +94,8 @@ jobs:
         uses: ./.github/actions/setup
         with:
           download-translations: 'false'
-      - name: Build Web
-        run: yarn build:server
+      - name: Build server
+        run: yarn workspace @actual-app/sync-server build
       - name: Check that the built CLI works
         run: node packages/sync-server/build/bin/actual-server.js --version
   test:
