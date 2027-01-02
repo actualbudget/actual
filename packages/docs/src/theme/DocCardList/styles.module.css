@@ -1,0 +1,68 @@
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--site-border);
+  border-radius: var(--ifm-global-radius);
+}
+
+.entry {
+  position: relative;
+  padding: 0.875rem 3.25rem 0.875rem 1.25rem;
+}
+
+.entry + .entry {
+  border-top: 1px solid var(--site-border-subtle);
+}
+
+.entry:hover {
+  background: var(--site-surface);
+}
+
+.entry::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--site-muted);
+  mask: var(--site-chevron) center / 1.5rem 1.5rem no-repeat;
+  transform: translateY(-50%) rotate(90deg);
+}
+
+.entryTitle {
+  color: var(--site-heading);
+  font-size: 1.0625rem;
+  font-weight: var(--ifm-font-weight-semibold);
+}
+
+.entryTitle:hover {
+  color: var(--site-link);
+  text-decoration: none;
+}
+
+/* The link covers its row, so the whole row is one target. */
+.entryTitle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* The focus ring goes around the row, where the link's target is. */
+.entryTitle:focus-visible {
+  outline: none;
+}
+
+.entry:has(.entryTitle:focus-visible) {
+  outline: 2px solid var(--site-link);
+  outline-offset: -2px;
+}
+
+.entryPages {
+  margin: 0.125rem 0 0;
+  color: var(--site-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
