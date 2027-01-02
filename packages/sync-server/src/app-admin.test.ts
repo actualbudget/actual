@@ -1,6 +1,5 @@
 import request from 'supertest';
 import { v4 as uuidv4 } from 'uuid';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getAccountDb } from './account-db';
 import { handlers as app } from './app-admin';

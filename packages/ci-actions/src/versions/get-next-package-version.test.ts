@@ -1,5 +1,3 @@
-import { describe, expect, it } from 'vitest';
-
 import { getNextVersion } from './get-next-package-version';
 
 describe('getNextVersion (lib)', () => {

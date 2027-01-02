@@ -3,7 +3,6 @@ import { format } from 'node:util';
 import createDebug from 'debug';
 import request from 'supertest';
 import * as undici from 'undici';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { validateSession } from '#util/validate-user';
 

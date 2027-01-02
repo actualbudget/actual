@@ -1,5 +1,3 @@
-import { describe, expect, it, vi } from 'vitest';
-
 import { loadMigrationModules } from './migrations';
 
 const migrationModule = {

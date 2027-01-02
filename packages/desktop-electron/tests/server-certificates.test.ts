@@ -8,7 +8,6 @@ import path from 'node:path';
 import tls from 'node:tls';
 
 import { generate } from 'selfsigned';
-import { afterAll, beforeAll, beforeEach, test, vi } from 'vitest';
 
 import {
   acceptTrustedServerCertificates,

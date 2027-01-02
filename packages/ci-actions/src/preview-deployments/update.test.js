@@ -1,5 +1,3 @@
-import { describe, expect, it, vi } from 'vitest';
-
 import { createPreviewDeployment, getReadyPreview } from './update.mjs';
 
 const SHA = '9b0ebee76d614863c1818b7cccba0cb2e718a4ab';

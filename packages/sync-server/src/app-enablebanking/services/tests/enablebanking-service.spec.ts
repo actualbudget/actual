@@ -1,13 +1,3 @@
-import {
-  afterAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
-
 import { enableBankingService } from '#app-enablebanking/services/enablebanking-service';
 import { EnableBankingError } from '#app-enablebanking/utils/errors';
 import { secretsService } from '#services/secrets-service';

@@ -243,7 +243,8 @@ yarn workspace @actual-app/web e2e
 - Cover a bug fix with a test that fails without the fix
 - Prefer unit or integration tests over e2e tests for small UI quirks
 - Use descriptive test names
-- Vitest globals are available: `describe`, `it`, `expect`, `beforeEach`, etc.
+- Vitest globals are available, so don't import `describe`, `it`, `expect`,
+  `beforeEach`, etc.
 - For sync-server tests, globals are explicitly defined in config
 
 ### 3. Type Checking
@@ -349,7 +350,6 @@ export function MyComponent({ prop1, prop2 }: MyComponentProps) {
 ### Test File
 
 ```typescript
-import { describe, it, expect, beforeEach } from 'vitest';
 // ... imports
 
 describe('ComponentName', () => {

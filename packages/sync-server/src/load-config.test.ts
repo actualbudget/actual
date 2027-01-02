@@ -1,5 +1,4 @@
 import convict from 'convict';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // Import the custom format
 import './load-config';

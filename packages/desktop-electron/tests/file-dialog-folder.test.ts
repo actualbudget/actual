@@ -3,8 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, test } from 'vitest';
-
 import {
   getLastFileDialogFolder,
   rememberFileDialogSelection,

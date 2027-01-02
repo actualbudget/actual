@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 
-import { test } from 'vitest';
-
 import { isInternalUrl } from '../trusted-url';
 
 test('rejects misleading URLs in production and development', () => {

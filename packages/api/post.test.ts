@@ -5,7 +5,6 @@ import type { AddressInfo } from 'node:net';
 import { Worker } from 'node:worker_threads';
 
 import { post, postBinary } from '@actual-app/core/server/post';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 it('closes the Node API sync socket before it can go stale between batches', async () => {
   const closed = vi.fn();

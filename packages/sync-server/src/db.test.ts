@@ -1,5 +1,3 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
 import { openDatabase } from './db';
 import type { WrappedDatabase } from './db';
 

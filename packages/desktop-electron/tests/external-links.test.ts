@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolve, win32 } from 'node:path';
 
-import { test } from 'vitest';
-
 import { openExternalUrl, revealLocalFile } from '../external-links';
 
 test('does not invoke OS handlers for unsupported links', async () => {
