@@ -27,6 +27,7 @@ import {
 import {
   buildSankeyData,
   createBaseGraphSpreadsheet,
+  getSpentNetting,
   isGraphLayer,
 } from '#components/reports/spreadsheets/sankey-spreadsheet';
 import type {
@@ -122,6 +123,7 @@ export function SankeyCard({
   }
 
   const groupAccounts = meta?.groupAccounts ?? false;
+  const spentNetting = mode === 'spent' ? getSpentNetting(layerFrom) : 'none';
 
   const baseGraphParams = useMemo(() => {
     if (!datesInitialized) {
@@ -144,6 +146,7 @@ export function SankeyCard({
       mode,
       groupAccounts,
       meta?.showTransfers ?? false,
+      spentNetting,
     );
   }, [
     datesInitialized,
@@ -157,6 +160,7 @@ export function SankeyCard({
     mode,
     groupAccounts,
     meta?.showTransfers,
+    spentNetting,
   ]);
 
   const baseGraph = useReport('sankey', baseGraphParams ?? defaultGetBaseGraph);
