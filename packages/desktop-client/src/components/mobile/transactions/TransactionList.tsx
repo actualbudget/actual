@@ -46,6 +46,7 @@ import {
 } from '#components/mobile/FloatingActionBar';
 import { useAccounts } from '#hooks/useAccounts';
 import { useCategoriesById } from '#hooks/useCategories';
+import { useDateFormat } from '#hooks/useDateFormat';
 import { useLocale } from '#hooks/useLocale';
 import { useNavigate } from '#hooks/useNavigate';
 import { usePayees } from '#hooks/usePayees';
@@ -110,6 +111,7 @@ export function TransactionList({
   isReconciling = false,
   onToggleTransactionCleared,
 }: TransactionListProps) {
+  const dateFormat = useDateFormat() || 'MM/dd/yyyy';
   const locale = useLocale();
   const { t } = useTranslation();
   const sections = useMemo(() => {
@@ -196,6 +198,7 @@ export function TransactionList({
             selectedKeys={selectedTransactions}
             dependencies={[
               selectedTransactions,
+              dateFormat,
               locale,
               onTransactionPress,
               runningBalances,
@@ -238,7 +241,7 @@ export function TransactionList({
                     zIndex: 10,
                   }}
                 >
-                  {monthUtils.format(section.date, 'MMMM dd, yyyy', locale)}
+                  {monthUtils.format(section.date, dateFormat, locale)}
                 </Header>
                 <Collection
                   items={section.transactions.filter(
