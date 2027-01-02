@@ -1,0 +1,1 @@
+budgeting,envelope,money,expense,spending,tracker,bills,savings,debt,private,self-hosted,sync,cash

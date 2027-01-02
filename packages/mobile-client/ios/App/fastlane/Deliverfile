@@ -3,8 +3,8 @@
 # .github/workflows/publish-stores.yml on a release; the binary is uploaded
 # and submitted separately.
 #
-# Only files that exist are uploaded, so anything not in ./metadata (keywords,
-# support URL, ...) keeps its App Store Connect value. The app name, subtitle,
+# Only files that exist are uploaded, so anything not in ./metadata keeps its
+# App Store Connect value. The app name, subtitle,
 # privacy URL and categories are shared with the Mac app and deliberately left
 # out: they can only be changed while that shared record is editable.
 #
@@ -14,6 +14,8 @@
 
 app_identifier 'com.actualbudget.actual'
 platform 'ios'
+
+copyright "#{Time.now.year} Actual Budget"
 
 skip_binary_upload true
 submit_for_review false

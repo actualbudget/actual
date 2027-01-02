@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -13,10 +12,7 @@ import { View } from '@actual-app/components/view';
 import { send } from '@actual-app/core/platform/client/connection';
 import * as undo from '@actual-app/core/platform/client/undo';
 import type { Handlers } from '@actual-app/core/types/handlers';
-import type {
-  UserAccessEntity,
-  UserAvailable,
-} from '@actual-app/core/types/models';
+import type { UserAvailable } from '@actual-app/core/types/models';
 
 import { InfiniteScrollWrapper } from '#components/common/InfiniteScrollWrapper';
 import { Link } from '#components/common/Link';
@@ -36,7 +32,7 @@ type ManageUserAccessContentProps = {
 function UserAccessContent({ isModal }: ManageUserAccessContentProps) {
   const { t } = useTranslation();
   const dispatch = useDispatch();
-  const [allAccess, setAllAccess] = useState([]);
+  const [allAccess, setAllAccess] = useState<UserAvailable[]>([]);
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState('');
   const [cloudFileId] = useMetadataPref('cloudFileId');
@@ -48,13 +44,15 @@ function UserAccessContent({ isModal }: ManageUserAccessContentProps) {
         : allAccess.filter(
             access =>
               access?.displayName
-                .toLowerCase()
+                ?.toLowerCase()
                 .includes(filter.toLowerCase()) ?? false,
           )
       ).slice(0, 100 + page * 50),
     [allAccess, filter, page],
   );
-  const [hoveredUserAccess, setHoveredUserAccess] = useState(null);
+  const [hoveredUserAccess, setHoveredUserAccess] = useState<string | null>(
+    null,
+  );
 
   const onSearchChange = useCallback(
     (value: string) => {
@@ -121,7 +119,7 @@ function UserAccessContent({ isModal }: ManageUserAccessContentProps) {
     setPage(page => page + 1);
   }
 
-  const onHover = useCallback(id => {
+  const onHover = useCallback((id: string | null) => {
     setHoveredUserAccess(id);
   }, []);
 
@@ -202,8 +200,8 @@ export function UserAccess({ isModal }: ManageUsersProps) {
 }
 
 type UsersAccessListProps = {
-  accesses: UserAccessEntity[];
-  hoveredAccess?: string;
+  accesses: UserAvailable[];
+  hoveredAccess?: string | null;
   onHover?: (id: string | null) => void;
 };
 

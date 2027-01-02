@@ -225,7 +225,7 @@ async function uploadBudget({ id }: { id?: Budget['id'] } = {}): Promise<{
   error?: { reason: string };
 }> {
   if (id) {
-    if (prefs.getPrefs()) {
+    if (prefs.getPrefs().id) {
       throw new Error('upload-budget: id given but prefs already loaded');
     }
 
@@ -357,7 +357,7 @@ async function loadBudget({ id }: { id: Budget['id'] }) {
 async function loadBudgetOnce(id: Budget['id']) {
   const currentPrefs = prefs.getPrefs();
 
-  if (currentPrefs) {
+  if (currentPrefs.id) {
     if (currentPrefs.id === id) {
       // If it's already loaded, do nothing
       return {};

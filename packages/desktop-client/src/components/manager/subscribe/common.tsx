@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 
@@ -38,7 +37,7 @@ export function useBootstrapped(redirect = true) {
     let isCancelled = false;
 
     async function run() {
-      const ensure = url => {
+      const ensure = (url: string) => {
         if (location.pathname !== url) {
           if (redirect) {
             void navigate(url);
@@ -107,8 +106,8 @@ export function useBootstrapped(redirect = true) {
           return;
         }
 
-        setMultiuserEnabled(result.multiuser);
-        setLoginMethods(result.availableLoginMethods);
+        setMultiuserEnabled(Boolean(result.multiuser));
+        setLoginMethods(result.availableLoginMethods ?? []);
 
         if (result.bootstrapped) {
           ensure(`/login`);
@@ -129,8 +128,8 @@ export function useBootstrapped(redirect = true) {
           ensure(`/login`);
 
           if ('hasServer' in result && result.hasServer) {
-            setMultiuserEnabled(result.multiuser);
-            setLoginMethods(result.availableLoginMethods);
+            setMultiuserEnabled(Boolean(result.multiuser));
+            setLoginMethods(result.availableLoginMethods ?? []);
           }
         } else {
           ensure('/bootstrap');

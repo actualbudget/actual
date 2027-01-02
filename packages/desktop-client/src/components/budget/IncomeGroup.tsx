@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 
 import { theme } from '@actual-app/components/theme';
@@ -50,11 +49,11 @@ export function IncomeGroup({
       <SidebarGroup
         group={group}
         collapsed={collapsed}
-        editing={
+        editing={Boolean(
           editingCell &&
           editingCell.cell === 'name' &&
-          editingCell.id === group.id
-        }
+          editingCell.id === group.id,
+        )}
         onEdit={onEditName}
         onSave={onSave}
         onSortCategories={onSortCategories}
