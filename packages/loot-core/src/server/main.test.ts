@@ -279,7 +279,7 @@ describe('Budgets', () => {
     // There should be an error and the budget should be unloaded
     expect(error).toBe('out-of-sync-migrations');
     expect(db.getDatabase()).toBe(null);
-    expect(prefs.getPrefs()).toBe(null);
+    expect(prefs.getPrefs()).toEqual({});
 
     spy.mockRestore();
   });
@@ -616,7 +616,7 @@ describe('Budgets', () => {
         expect(uploadSpy).toHaveBeenCalledTimes(1);
         expect(result).toEqual({ error: 'upload-failed' });
         // Closed, and gone from the device: its name is free again
-        expect(prefs.getPrefs()).toBeNull();
+        expect(prefs.getPrefs()).toEqual({});
         const budgets = await runHandler(handlers['get-budgets']);
         expect(
           budgets.some(budget => budget.name === 'Encrypted household'),

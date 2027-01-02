@@ -1083,7 +1083,7 @@ async function _fullSync(
 
     // Abort if the file is either no longer loaded, the group id has
     // changed because of a sync reset
-    if (!prefs.getPrefs() || prefs.getPrefs().groupId !== groupId) {
+    if (prefs.getPrefs().groupId !== groupId) {
       return [];
     }
 
