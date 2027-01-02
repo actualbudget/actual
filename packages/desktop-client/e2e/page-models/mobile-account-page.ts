@@ -138,8 +138,10 @@ export class MobileAccountPage {
     const amountInput = reconcileModal.getByTestId('amount-input');
     await amountInput.waitFor();
     if (amount != null) {
+      await amountInput.click();
       await amountInput.fill(amount);
     }
+    await amountInput.press('Enter');
     await reconcileModal.getByRole('button', { name: 'Reconcile' }).click();
     await this.reconcilingBanner.waitFor();
   }
