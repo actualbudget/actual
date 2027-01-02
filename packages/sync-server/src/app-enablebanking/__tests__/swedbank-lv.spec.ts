@@ -286,4 +286,87 @@ describe('Swedbank Latvia adapter (swedbank-lv)', () => {
       expect(withAdapter.transactionId).toBe(withoutAdapter.transactionId);
     });
   });
+
+  describe('transfer payees', () => {
+    function transfer(
+      overrides: Partial<EnableBankingTransaction> = {},
+    ): EnableBankingTransaction {
+      return {
+        entry_reference: '2026120100000001-1',
+        transaction_amount: { currency: 'EUR', amount: '12.50' },
+        credit_debit_indicator: 'DBIT',
+        status: 'BOOK',
+        booking_date: '2026-12-01',
+        creditor: { name: 'JĀNIS BĒRZIŅŠ', organisation_id: null },
+        creditor_account: { iban: 'LV00HABA0000000001234' },
+        debtor: { name: 'ANNA OZOLA' },
+        debtor_account: { iban: 'LV00HABA0000000009876' },
+        remittance_information: ['Lunch'],
+        ...overrides,
+      };
+    }
+
+    it('adds the masked recipient IBAN to outgoing transfers', () => {
+      const result = normalizeTransaction(transfer(), aspsp);
+
+      expect(result.payeeName).toBe('Jānis Bērziņš (LV00 XXX 1234)');
+      expect(result.notes).toBe('Lunch');
+      expect(result.date).toBe('2026-12-01');
+    });
+
+    it('adds the masked sender IBAN to incoming transfers', () => {
+      const result = normalizeTransaction(
+        transfer({ credit_debit_indicator: 'CRDT' }),
+        aspsp,
+      );
+
+      expect(result.payeeName).toBe('Anna Ozola (LV00 XXX 9876)');
+    });
+
+    it('adds the IBAN to transfers between own accounts', () => {
+      const result = normalizeTransaction(
+        transfer({ debtor: { name: 'JĀNIS BĒRZIŅŠ' } }),
+        aspsp,
+      );
+
+      expect(result.payeeName).toBe('Jānis Bērziņš (LV00 XXX 1234)');
+    });
+
+    it('keeps the name as sent for identified organisations', () => {
+      const result = normalizeTransaction(
+        transfer({
+          creditor: {
+            name: 'SIA EXAMPLE',
+            organisation_id: { identification: '40000000000' },
+          },
+        }),
+        aspsp,
+      );
+
+      expect(result.payeeName).toBe('SIA EXAMPLE');
+    });
+
+    it('keeps the name as sent without a counterparty IBAN', () => {
+      const result = normalizeTransaction(
+        transfer({ creditor_account: null }),
+        aspsp,
+      );
+
+      expect(result.payeeName).toBe('JĀNIS BĒRZIŅŠ');
+    });
+
+    it('only changes Latvian accounts when the country is missing', () => {
+      const bank = { name: 'Swedbank' };
+      const estonian = transfer({
+        debtor_account: { iban: 'EE000000000000009876' },
+      });
+
+      expect(normalizeTransaction(transfer(), bank).payeeName).toBe(
+        'Jānis Bērziņš (LV00 XXX 1234)',
+      );
+      expect(normalizeTransaction(estonian, bank).payeeName).toBe(
+        'JĀNIS BĒRZIŅŠ',
+      );
+    });
+  });
 });

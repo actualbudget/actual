@@ -2,6 +2,8 @@ import type {
   BankSyncTransaction,
   EnableBankingTransaction,
 } from '#app-enablebanking/services/enablebanking-service';
+import { formatPayeeIban } from '#util/payee-name';
+import { title } from '#util/title/index';
 
 import type { IEnableBankingBank } from './bank.interface';
 import IntegrationBank, { usableDate } from './integration-bank';
@@ -47,13 +49,34 @@ function hasCounterpartyName(tx: EnableBankingTransaction): boolean {
   return Boolean(tx.creditor?.name || tx.debtor?.name);
 }
 
+function getTransferPayee(tx: EnableBankingTransaction): string | null {
+  const isIncoming = tx.credit_debit_indicator === 'CRDT';
+  const party = isIncoming ? tx.debtor : tx.creditor;
+  const partyAccount = isIncoming ? tx.debtor_account : tx.creditor_account;
+  const ownAccount = isIncoming ? tx.creditor_account : tx.debtor_account;
+
+  // `matches` also accepts Swedbank without a country, so the account holder's
+  // IBAN has to confirm that this is a Latvian account.
+  if (
+    !tx.credit_debit_indicator ||
+    !party?.name ||
+    party.organisation_id ||
+    !partyAccount?.iban ||
+    !ownAccount?.iban?.startsWith('LV')
+  ) {
+    return null;
+  }
+
+  return `${title(party.name)} ${formatPayeeIban(partyAccount.iban)}`;
+}
+
 const SwedbankLatvia: IEnableBankingBank = {
   ...IntegrationBank,
 
   matches(aspsp) {
     // Sync may send only the bank name after the session cache expires. The
-    // name is shared by all Swedbank countries, but the parser only acts on
-    // Latvian card purchase text.
+    // name is shared by all Swedbank countries, but the changes below only act
+    // on Latvian card purchase text and Latvian accounts.
     return (
       aspsp?.name?.trim().toUpperCase() === 'SWEDBANK' &&
       (!aspsp.country || aspsp.country.toUpperCase() === 'LV')
@@ -71,6 +94,12 @@ const SwedbankLatvia: IEnableBankingBank = {
       tx,
       editedTransaction,
     );
+
+    const transferPayee = getTransferPayee(effectiveTx);
+    if (transferPayee) {
+      normalized.payeeName = transferPayee;
+      return normalized;
+    }
 
     if (hasCounterpartyName(effectiveTx) || !normalized.notes) {
       return normalized;
