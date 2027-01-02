@@ -50,7 +50,7 @@ export type sortByOpType = 'asc' | 'desc' | 'name' | 'budget';
 export type SpendingMonthEntity = Record<
   string | number,
   {
-    cumulative: number;
+    cumulative: number | null;
     daily: number;
     date: string;
     month: string;
@@ -62,7 +62,7 @@ export type SpendingDataEntity = {
   totalAssets: number;
   totalDebts: number;
   totalTotals: number;
-  cumulative: number;
+  cumulative: number | null;
 };
 
 export type SpendingEntity = {
@@ -70,8 +70,8 @@ export type SpendingEntity = {
     months: SpendingMonthEntity;
     day: string;
     average: number;
-    compare: number;
-    compareTo: number;
+    compare: number | null;
+    compareTo: number | null;
     budget: number;
   }[];
   averageRange?: {

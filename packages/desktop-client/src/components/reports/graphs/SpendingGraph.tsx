@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React from 'react';
 import type { ComponentProps, CSSProperties } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -26,28 +25,18 @@ import { usePrivacyMode } from '#hooks/usePrivacyMode';
 
 import { computePadding } from './util/computePadding';
 
+type SpendingInterval = SpendingEntity['intervalData'][number];
+
 type PayloadItem = {
   value: number;
-  payload: {
-    totalAssets: number | string;
-    totalDebts: number | string;
-    totalTotals: number | string;
-    day: string;
-    months: Record<
-      string,
-      {
-        date: string;
-        cumulative: number;
-      }
-    >;
-  };
+  payload: SpendingInterval;
 };
 
 type CustomTooltipProps = {
   active?: boolean;
   payload?: PayloadItem[];
   balanceTypeOp: 'cumulative';
-  selection: string | 'budget' | 'average';
+  selection: string;
   compare: string;
   format: (value: unknown, type?: FormatType) => string;
 };
@@ -63,9 +52,12 @@ const CustomTooltip = ({
   const { t } = useTranslation();
 
   if (active && payload && payload.length) {
-    const comparison = ['average', 'budget'].includes(selection)
-      ? payload[0].payload[selection] * -1
-      : (payload[0].payload.months[selection]?.cumulative ?? 0) * -1;
+    const item = payload[0].payload;
+    const compareCumulative = item.months[compare]?.cumulative;
+    const comparison =
+      selection === 'average' || selection === 'budget'
+        ? item[selection] * -1
+        : (item.months[selection]?.cumulative ?? 0) * -1;
     return (
       <div
         className={css({
@@ -85,24 +77,18 @@ const CustomTooltip = ({
               <Trans>
                 Day:{' '}
                 {{
-                  dayOfMonth:
-                    Number(payload[0].payload.day) >= 28
-                      ? t('28+')
-                      : payload[0].payload.day,
+                  dayOfMonth: Number(item.day) >= 28 ? t('28+') : item.day,
                 }}
               </Trans>
             </strong>
           </div>
           <div style={{ lineHeight: 1.5 }}>
-            {payload[0].payload.months[compare]?.cumulative ? (
+            {compareCumulative ? (
               <AlignedText
                 left={t('Compare:')}
                 right={
                   <FinancialText>
-                    {format(
-                      payload[0].payload.months[compare]?.cumulative * -1,
-                      'financial',
-                    )}
+                    {format(compareCumulative * -1, 'financial')}
                   </FinancialText>
                 }
               />
@@ -123,16 +109,13 @@ const CustomTooltip = ({
                 }
               />
             )}
-            {payload[0].payload.months[compare]?.cumulative ? (
+            {compareCumulative ? (
               <AlignedText
                 left={t('Difference:')}
                 right={
                   <FinancialText>
                     {format(
-                      Math.round(
-                        payload[0].payload.months[compare]?.cumulative * -1 -
-                          comparison,
-                      ),
+                      Math.round(compareCumulative * -1 - comparison),
                       'financial',
                     )}
                   </FinancialText>
@@ -170,25 +153,25 @@ export function SpendingGraph({
 
   const selection = mode === 'single-month' ? compareTo : mode;
 
-  const thisMonthMax = data.intervalData.reduce((a, b) =>
-    a.months[compare]?.[balanceTypeOp] < b.months[compare]?.[balanceTypeOp]
-      ? a
-      : b,
-  ).months[compare]?.[balanceTypeOp];
-  const selectionMax = ['average', 'budget'].includes(selection)
-    ? data.intervalData[27][selection]
-    : data.intervalData.reduce((a, b) =>
-        a.months[selection]?.[balanceTypeOp] <
-        b.months[selection]?.[balanceTypeOp]
-          ? a
-          : b,
-      ).months[selection]?.[balanceTypeOp];
+  const getMinCumulative = (month: string) =>
+    data.intervalData.reduce((a, b) =>
+      (a.months[month]?.[balanceTypeOp] ?? 0) <
+      (b.months[month]?.[balanceTypeOp] ?? 0)
+        ? a
+        : b,
+    ).months[month]?.[balanceTypeOp] ?? 0;
+
+  const thisMonthMax = getMinCumulative(compare);
+  const selectionMax =
+    selection === 'average' || selection === 'budget'
+      ? data.intervalData[27][selection]
+      : getMinCumulative(selection);
   const maxYAxis = selectionMax > thisMonthMax;
   const dataMax = Math.max(
-    ...data.intervalData.map(i => i.months[compare]?.cumulative),
+    ...data.intervalData.map(i => i.months[compare]?.cumulative ?? 0),
   );
   const dataMin = Math.min(
-    ...data.intervalData.map(i => i.months[compare]?.cumulative),
+    ...data.intervalData.map(i => i.months[compare]?.cumulative ?? 0),
   );
 
   const tickFormatter: ComponentProps<typeof YAxis>['tickFormatter'] = tick => {
@@ -207,18 +190,16 @@ export function SpendingGraph({
     return dataMax / (dataMax - dataMin);
   };
 
-  const getVal = (obj, month) => {
-    if (['average', 'budget'].includes(month)) {
+  const getVal = (obj: SpendingInterval, month: string) => {
+    if (month === 'average' || month === 'budget') {
       return obj[month] && -1 * obj[month];
     } else {
-      return (
-        obj.months[month]?.[balanceTypeOp] &&
-        -1 * obj.months[month][balanceTypeOp]
-      );
+      const value = obj.months[month]?.[balanceTypeOp];
+      return value && -1 * value;
     }
   };
 
-  const getDate = obj => {
+  const getDate = (obj: SpendingInterval) => {
     return Number(obj.day) >= 28 ? '28+' : obj.day;
   };
 
@@ -244,7 +225,7 @@ export function SpendingGraph({
                 left: computePadding(
                   data.intervalData
                     .map(item => getVal(item, maxYAxis ? compare : selection))
-                    .filter(value => value !== undefined),
+                    .filter(value => value !== null && value !== undefined),
                   (value: number) => format(value, 'financial-no-decimals'),
                 ),
                 bottom: 0,

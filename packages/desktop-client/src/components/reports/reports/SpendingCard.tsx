@@ -83,8 +83,8 @@ export function SpendingCard({
   const difference =
     data &&
     Math.round(
-      data.intervalData[todayDay][selection] -
-        data.intervalData[todayDay].compare,
+      (data.intervalData[todayDay][selection] ?? 0) -
+        (data.intervalData[todayDay].compare ?? 0),
     );
 
   return (
