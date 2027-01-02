@@ -693,7 +693,11 @@ function HeaderCell({
         ) : (
           <Text style={style}>
             {valueIcon ? (
-              <View aria-label={value} style={{ alignItems: 'center' }}>
+              <View
+                role="img"
+                aria-label={value}
+                style={{ alignItems: 'center' }}
+              >
                 {valueIcon}
               </View>
             ) : (
