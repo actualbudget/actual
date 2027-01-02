@@ -11,7 +11,11 @@ import { useSelector } from '#redux';
 
 import { AnimatedRefresh } from './AnimatedRefresh';
 
-export function BankSyncStatus() {
+type BankSyncStatusProps = {
+  inline?: boolean;
+};
+
+export function BankSyncStatus({ inline = false }: BankSyncStatusProps) {
   const accountsSyncing = useSelector(state => state.account.accountsSyncing);
   const accountsSyncingCount = accountsSyncing.length;
   const count = accountsSyncingCount;
@@ -27,23 +31,43 @@ export function BankSyncStatus() {
 
   return (
     <View
-      style={{
-        position: 'absolute',
-        // Keep the pill below the status bar / notch (non-zero only in the
-        // native mobile app, where the web view covers the whole screen).
-        top: 'env(safe-area-inset-top)',
-        left: 0,
-        right: 0,
-        marginTop: 5,
-        alignItems: 'center',
-        zIndex: 1001,
-        pointerEvents: 'none',
-      }}
+      style={
+        inline
+          ? {
+              alignItems: 'center',
+              maxWidth: '100%',
+              pointerEvents: 'none',
+            }
+          : {
+              position: 'absolute',
+              // Keep the pill below the status bar / notch (non-zero only in the
+              // native mobile app, where the web view covers the whole screen).
+              top: 'env(safe-area-inset-top)',
+              left: 0,
+              right: 0,
+              marginTop: 5,
+              alignItems: 'center',
+              zIndex: 1001,
+              pointerEvents: 'none',
+            }
+      }
     >
       {transitions(
         (style, item) =>
           item && (
-            <animated.div key={item} style={style}>
+            <animated.div
+              key={item}
+              style={
+                inline
+                  ? {
+                      ...style,
+                      maxWidth: '100%',
+                      padding: '0 10px',
+                      boxSizing: 'border-box',
+                    }
+                  : style
+              }
+            >
               <View
                 style={{
                   borderRadius: 4,
@@ -52,14 +76,25 @@ export function BankSyncStatus() {
                   padding: '5px 13px',
                   flexDirection: 'row',
                   alignItems: 'center',
+                  maxWidth: '100%',
                   ...styles.shadow,
                 }}
               >
-                <AnimatedRefresh
-                  animating
-                  iconStyle={{ color: theme.infoText }}
-                />
-                <Text style={{ marginLeft: 5 }}>
+                <View style={{ flexShrink: 0 }}>
+                  <AnimatedRefresh
+                    animating
+                    iconStyle={{ color: theme.infoText }}
+                  />
+                </View>
+                <Text
+                  style={{
+                    marginLeft: 5,
+                    minWidth: 0,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
                   <Trans count={accountsSyncingCount}>
                     Syncing... {{ count }} accounts remaining
                   </Trans>

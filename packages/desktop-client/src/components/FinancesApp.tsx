@@ -273,7 +273,7 @@ export function FinancesApp() {
                     }}
                   />
                   <Notifications />
-                  <BankSyncStatus />
+                  {isNarrowWidth && <BankSyncStatus />}
                   {isNarrowWidth && <MobilePageHeaderSlot />}
 
                   <Routes>
