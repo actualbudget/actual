@@ -49,14 +49,7 @@ export function summarySpreadsheet(
         new Date(),
       );
 
-      endDay = d.parse(
-        monthUtils.getMonth(end) ===
-          monthUtils.getMonth(monthUtils.currentDay())
-          ? monthUtils.currentDay()
-          : monthUtils.lastDayOfMonth(end),
-        'yyyy-MM-dd',
-        new Date(),
-      );
+      endDay = d.parse(getEndDay(end), 'yyyy-MM-dd', new Date());
     } catch (error) {
       console.error('Error parsing dates:', error);
       throw new Error('Invalid date format provided', { cause: error });
@@ -182,6 +175,18 @@ export function summarySpreadsheet(
         throw new Error(`Unsupported summary type`);
     }
   };
+}
+
+function getEndDay(end: string) {
+  if (
+    monthUtils.getMonth(end) === monthUtils.getMonth(monthUtils.currentDay())
+  ) {
+    return monthUtils.currentDay();
+  }
+  // "Prior year to date" ends on a day, not on a whole month
+  return monthUtils.isValidYearMonthDay(end)
+    ? end
+    : monthUtils.lastDayOfMonth(end);
 }
 
 function calculatePerMonth(

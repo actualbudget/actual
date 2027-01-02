@@ -272,8 +272,13 @@ function SummaryInner({ widget }: SummaryInnerProps) {
   };
 
   function onChangeDates(start: string, end: string, mode: TimeFrame['mode']) {
-    setStart(start);
-    setEnd(end);
+    // The presets only carry months, but this one ends on a day
+    const [newStart, newEnd] =
+      mode === 'priorYearToDate'
+        ? calculateTimeRange({ start, end, mode })
+        : [start, end];
+    setStart(newStart);
+    setEnd(newEnd);
     setMode(mode);
   }
 
