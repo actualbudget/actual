@@ -165,6 +165,7 @@ export function Schedules() {
       >
         {isCalendar ? (
           <SchedulesCalendar
+            isLoading={isSchedulesLoading}
             schedules={schedules}
             statuses={statuses}
             filter={filter}

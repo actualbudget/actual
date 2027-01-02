@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
+import { AnimatedLoading } from '@actual-app/components/icons/AnimatedLoading';
 import {
   SvgCheveronLeft,
   SvgCheveronRight,
@@ -17,7 +18,6 @@ import * as monthUtils from '@actual-app/core/shared/months';
 import { getScheduledAmount } from '@actual-app/core/shared/schedules';
 import type { ScheduleStatuses } from '@actual-app/core/shared/schedules';
 import type { ScheduleEntity } from '@actual-app/core/types/models';
-import { css } from '@emotion/css';
 
 import { FinancialText } from '#components/FinancialText';
 import { PrivacyFilter } from '#components/PrivacyFilter';
@@ -38,6 +38,7 @@ import { useFilteredSchedules } from './useFilteredSchedules';
 const MAX_ENTRIES_PER_DAY = 2;
 
 type SchedulesCalendarProps = {
+  isLoading: boolean;
   schedules: readonly ScheduleEntity[];
   statuses: ScheduleStatuses;
   filter: string;
@@ -45,6 +46,7 @@ type SchedulesCalendarProps = {
 };
 
 export function SchedulesCalendar({
+  isLoading,
   schedules,
   statuses,
   filter,
@@ -131,26 +133,34 @@ export function SchedulesCalendar({
             </Text>
           ))}
         </View>
-        <View
-          style={{
-            flex: '1 0 auto',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-            gridAutoRows: 'minmax(112px, 1fr)',
-            gap: 1,
-            backgroundColor: theme.tableBorder,
-          }}
-        >
-          {weeks.flat().map(day => (
-            <CalendarDay
-              key={day}
-              day={day}
-              isOutsideMonth={monthUtils.monthFromDate(day) !== month}
-              entries={entriesByDay.get(day) ?? []}
-              onSelect={onSelect}
-            />
-          ))}
-        </View>
+        {isLoading ? (
+          <View
+            style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}
+          >
+            <AnimatedLoading width={25} color={theme.tableText} />
+          </View>
+        ) : (
+          <View
+            style={{
+              flex: '1 0 auto',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+              gridAutoRows: 'minmax(112px, 1fr)',
+              gap: 1,
+              backgroundColor: theme.tableBorder,
+            }}
+          >
+            {weeks.flat().map(day => (
+              <CalendarDay
+                key={day}
+                day={day}
+                isOutsideMonth={monthUtils.monthFromDate(day) !== month}
+                entries={entriesByDay.get(day) ?? []}
+                onSelect={onSelect}
+              />
+            ))}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -285,7 +295,6 @@ function CalendarEntry({
       })}
       style={{
         ...styles.smallText,
-        containerType: 'inline-size',
         color,
         backgroundColor,
         padding: '2px 5px',
@@ -303,15 +312,22 @@ function CalendarEntry({
           {name}
         </TextOneLine>
       </View>
-      <FinancialText
-        className={css({
-          textAlign: 'right',
-          // A clipped amount reads as a different amount, so hide it instead.
-          '@container (max-width: 75px)': { display: 'none' },
-        })}
+      {/* A clipped amount reads as a different amount, so one that doesn't fit
+      wraps below the 1px spacer, out of sight. */}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          justifyContent: 'flex-end',
+          height: '1lh',
+          overflow: 'hidden',
+        }}
       >
-        <PrivacyFilter>{amountText}</PrivacyFilter>
-      </FinancialText>
+        <View style={{ width: 1, height: '1lh' }} />
+        <FinancialText style={{ whiteSpace: 'nowrap' }}>
+          <PrivacyFilter>{amountText}</PrivacyFilter>
+        </FinancialText>
+      </View>
     </Button>
   );
 }
