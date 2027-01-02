@@ -81,6 +81,24 @@ test.describe('Budget', () => {
     await expect(menu.getByRole('button', { name: 'Rename' })).toBeVisible();
   });
 
+  test('Enter skips hidden categories when moving to the next budget cell', async () => {
+    const row = (name: string) =>
+      budgetPage.budgetTable.getByTestId('row').filter({
+        has: page.getByTestId('category-name').getByText(name, { exact: true }),
+      });
+
+    await row('Clothing')
+      .getByTestId('category-name')
+      .click({ button: 'right' });
+    await page.getByRole('menu').getByRole('button', { name: 'Hide' }).click();
+    await expect(row('Clothing')).toHaveCount(0);
+
+    await row('Entertainment').getByTestId('budget').click();
+    await page.keyboard.press('Enter');
+
+    await expect(row('General').getByRole('textbox')).toBeFocused();
+  });
+
   for (const budgetType of ['Tracking', 'Envelope'] as const) {
     test(`group budget menu supports keyboard focus and stays in place on right-click (${budgetType})`, async () => {
       const navigation = new Navigation(page);
