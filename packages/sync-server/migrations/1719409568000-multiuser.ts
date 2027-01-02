@@ -52,7 +52,7 @@ export const up = async function () {
 };
 
 export const down = async function () {
-  await getAccountDb().exec(
+  getAccountDb().exec(
     `
       BEGIN TRANSACTION;
 

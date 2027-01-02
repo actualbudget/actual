@@ -19,7 +19,7 @@
   "type": "module",
   "imports": {
     "#db": "./src/db.ts",
-    "#account-db": "./src/account-db.js",
+    "#account-db": "./src/account-db.ts",
     "#load-config": "./src/load-config.ts",
     "#migrations": "./src/migrations.ts",
     "#accounts/*": "./src/accounts/*.ts",

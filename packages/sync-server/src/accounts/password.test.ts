@@ -259,7 +259,7 @@ describe('password session revocation', () => {
     for (const token of [first.token, second.token]) {
       expect(
         getAccountDb().first('SELECT token FROM sessions WHERE token = ?', [
-          token,
+          token!,
         ]),
       ).toBeNull();
     }
@@ -284,7 +284,7 @@ describe('password session revocation', () => {
       );
       expect(await checkPassword('old password')).toBe(true);
       expect(
-        db.first('SELECT token FROM sessions WHERE token = ?', [token]),
+        db.first('SELECT token FROM sessions WHERE token = ?', [token!]),
       ).not.toBeNull();
     } finally {
       db.exec('DROP TRIGGER fail_password_revocation');

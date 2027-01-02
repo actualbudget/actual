@@ -142,7 +142,7 @@ app.use('/', async (req, res) => {
   }
 
   // Validate session/token
-  const session = await validateSession(req, res);
+  const session = validateSession(req, res);
   if (!session) {
     return; // validateSession already sent the response
   }
