@@ -702,7 +702,9 @@ type SheetCellValueProps<
 > = {
   binding: Binding<SheetName, FieldName>;
   type: FormatType;
-  getValueStyle?: (value: Spreadsheets[SheetName][FieldName]) => CSSProperties;
+  getValueStyle?: (
+    value: Spreadsheets[SheetName][FieldName],
+  ) => CSSProperties | null;
   formatExpr?: (value: Spreadsheets[SheetName][FieldName]) => string;
   unformatExpr?: (value: string) => unknown;
   privacyFilter?: ComponentProps<

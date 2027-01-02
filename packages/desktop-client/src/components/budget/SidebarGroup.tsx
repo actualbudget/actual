@@ -1,4 +1,3 @@
-// @ts-strict-ignore
 import React, { useRef } from 'react';
 import type { CSSProperties, RefCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,7 +29,7 @@ type SidebarGroupProps = {
   dragPreview?: boolean;
   innerRef?: RefCallback<HTMLDivElement>;
   style?: CSSProperties;
-  onEdit?: (id: CategoryGroupEntity['id']) => void;
+  onEdit?: (id: CategoryGroupEntity['id'] | null) => void;
   onSave?: (group: CategoryGroupEntity) => void;
   onDelete?: (id: CategoryGroupEntity['id']) => void;
   onApplyBudgetTemplatesInGroup?: (
@@ -106,7 +105,7 @@ export function SidebarGroup({
           text: t('Overwrite with templates'),
           onClick: () =>
             onApplyBudgetTemplatesInGroup(
-              group.categories.filter(c => !c.hidden).map(c => c.id),
+              (group.categories ?? []).filter(c => !c.hidden).map(c => c.id),
             ),
         },
     ],
@@ -123,7 +122,7 @@ export function SidebarGroup({
       }}
       ref={triggerRef}
       onClick={() => {
-        onToggleCollapse(group.id);
+        onToggleCollapse?.(group.id);
       }}
     >
       {!dragPreview && (
@@ -220,7 +219,7 @@ export function SidebarGroup({
       }}
       onKeyDown={e => {
         if (e.key === 'Enter') {
-          onEdit(null);
+          onEdit?.(null);
           e.stopPropagation();
         }
       }}
@@ -233,15 +232,15 @@ export function SidebarGroup({
         onUpdate={value => {
           if (temporary) {
             if (value === '') {
-              onHideNewGroup();
+              onHideNewGroup?.();
             } else if (value !== '') {
-              onSave({ id: group.id, name: value });
+              onSave?.({ id: group.id, name: value });
             }
           } else {
-            onSave({ id: group.id, name: value });
+            onSave?.({ id: group.id, name: value });
           }
         }}
-        onBlur={() => onEdit(null)}
+        onBlur={() => onEdit?.(null)}
         style={{ fontWeight: 600 }}
         inputProps={{
           style: { marginLeft: 20 },
