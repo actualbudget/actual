@@ -255,6 +255,31 @@ describe('ReconcileMenu arithmetic evaluation', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  test('does not reconcile with a sum that is unreadable', async () => {
+    vi.mocked(useSheetValue).mockReturnValue(123456);
+    const onReconcile = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <TestProviders>
+        <ReconcileMenu
+          account={baseAccount}
+          onReconcile={onReconcile}
+          onClose={onClose}
+        />
+      </TestProviders>,
+    );
+
+    const input = screen.getByRole('textbox');
+    await userEvent.clear(input);
+    await userEvent.type(input, '(10+5');
+    await userEvent.click(screen.getByRole('button', { name: 'Reconcile' }));
+
+    expect(onReconcile).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(input).toHaveValue('(10+5');
+  });
+
   test('clicking "Use last synced total" fills and submits that amount', async () => {
     // clearedBalance present so input renders
     vi.mocked(useSheetValue).mockReturnValue(1000);

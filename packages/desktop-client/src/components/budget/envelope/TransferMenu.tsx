@@ -72,7 +72,7 @@ export function TransferMenu({
         </View>
         <View>
           <InitialFocus>
-            <FinancialInput value={amount} onUpdate={setAmount} />
+            <FinancialInput value={amount} onChangeValue={setAmount} />
           </InitialFocus>
         </View>
         <View style={{ margin: '10px 0 5px 0' }}>

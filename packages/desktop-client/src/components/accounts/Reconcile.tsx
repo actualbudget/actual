@@ -173,7 +173,13 @@ export function ReconcileMenu({
     const amount =
       inputValue == null
         ? clearedBalance
-        : (exactAmount.current ?? format.fromEdit(inputValue, clearedBalance));
+        : (exactAmount.current ??
+          format.fromEdit(inputValue, clearedBalance, null));
+
+    // A sum that can't be read stays in the field to be corrected
+    if (inputValue != null && amount == null) {
+      return;
+    }
 
     onReconcile(amount);
     onClose();

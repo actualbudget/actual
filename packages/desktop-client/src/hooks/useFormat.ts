@@ -27,9 +27,14 @@ export type FormatType =
 export type UseFormatResult = {
   (value: unknown, type?: FormatType): string;
   forEdit: (value: IntegerAmount) => string;
+  /**
+   * Reads typed text as an amount. Returns `unreadableSumValue` for a sum that
+   * can't be worked out, and `defaultValue` for text without an amount.
+   */
   fromEdit: (
     value: string,
     defaultValue?: number | null,
+    unreadableSumValue?: number | null,
   ) => IntegerAmount | null;
   currency: Currency;
 };
@@ -100,6 +105,10 @@ function format(
     default:
       throw new Error('Unknown format type: ' + type);
   }
+}
+
+function hasNumbersAround(text: string, operator: string | RegExp) {
+  return text.split(operator).filter(part => /\d/.test(part)).length > 1;
 }
 
 export function useFormat(): UseFormatResult {
@@ -235,6 +244,7 @@ export function useFormat(): UseFormatResult {
     (
       value: string,
       defaultValue: number | null = null,
+      unreadableSumValue: number | null = defaultValue,
     ): IntegerAmount | null => {
       if (value == null) {
         return defaultValue;
@@ -245,13 +255,22 @@ export function useFormat(): UseFormatResult {
         return defaultValue;
       }
 
-      // strip directional formatting characters and letters
-      const normalized = trimmed
+      // strip directional formatting characters and letters, except a lone "x"
+      const withTimes = trimmed
         .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
-        .replace(/\p{L}+/gu, '');
+        .replace(/\p{L}+/gu, word => (/^x$/i.test(word) ? 'x' : ''));
+      if (hasNumbersAround(withTimes, 'x')) {
+        return unreadableSumValue;
+      }
+
+      const normalized = withTimes.replaceAll('x', '');
       let numericValue: number | null = evalArithmetic(normalized, null);
 
       if (numericValue === null || isNaN(numericValue)) {
+        // currencyToAmount drops operators, which would join a sum's digits
+        if (hasNumbersAround(normalized, /[-+*/^\u2212\u00D7\u00F7]/)) {
+          return unreadableSumValue;
+        }
         numericValue = currencyToAmount(normalized);
       }
 

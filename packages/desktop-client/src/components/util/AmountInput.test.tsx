@@ -82,4 +82,27 @@ describe('AmountInput', () => {
       expect(onUpdate.mock.calls).toEqual([[5000]]);
     },
   );
+
+  it.each([
+    { value: -4200, sign: undefined, expected: -4200 },
+    { value: 4200, sign: undefined, expected: 4200 },
+    { value: -4200, sign: '+' as const, expected: 4200 },
+    { value: 4200, sign: '-' as const, expected: -4200 },
+  ])(
+    'keeps $value with fixed sign $sign when a sum is unreadable',
+    ({ value, sign, expected }) => {
+      const onUpdate = vi.fn();
+      render(<AmountInput value={value} sign={sign} onUpdate={onUpdate} />);
+      const input = screen.getByRole('textbox');
+
+      for (const typed of ['(10+5', '-(10+5', '3x15']) {
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: typed } });
+        fireEvent.blur(input);
+      }
+
+      expect(onUpdate.mock.calls).toEqual([[expected], [expected], [expected]]);
+      expect(input).toHaveValue('\u202A¥\u202C42');
+    },
+  );
 });

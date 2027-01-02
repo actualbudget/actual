@@ -36,7 +36,7 @@ import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
 
 import { useFormat } from '#hooks/useFormat';
-import type { FormatType } from '#hooks/useFormat';
+import type { FormatType, UseFormatResult } from '#hooks/useFormat';
 import { useMergedRefs } from '#hooks/useMergedRefs';
 import { useModalState } from '#hooks/useModalState';
 import {
@@ -706,7 +706,7 @@ type SheetCellValueProps<
     value: Spreadsheets[SheetName][FieldName],
   ) => CSSProperties | null;
   formatExpr?: (value: Spreadsheets[SheetName][FieldName]) => string;
-  unformatExpr?: (value: string) => unknown;
+  unformatExpr?: UseFormatResult['fromEdit'];
   privacyFilter?: ComponentProps<
     typeof ConditionalPrivacyFilter
   >['privacyFilter'];
@@ -785,8 +785,12 @@ export function SheetCell<
                 onSave(value);
               } else {
                 // Untouched text can be rounded (hidden decimals); keep the
-                // exact value
-                onSave(isEdited ? unformatExpr(value) : sheetValue);
+                // exact value, as does a sum that can't be read
+                const oldAmount =
+                  typeof sheetValue === 'number' ? sheetValue : null;
+                onSave(
+                  isEdited ? unformatExpr(value, null, oldAmount) : sheetValue,
+                );
               }
             }}
             {...inputProps}
