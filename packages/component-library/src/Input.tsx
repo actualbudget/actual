@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type {
   ChangeEvent,
   ComponentPropsWithRef,
@@ -127,6 +127,8 @@ export function Input({
   const baseClassName = size
     ? inputSizeClassNames[size]
     : defaultInputClassName;
+  // Whether the last key pressed belonged to an IME composition
+  const isImeKey = useRef(false);
 
   return (
     <ReactAriaInput
@@ -137,7 +139,23 @@ export function Input({
           : cx(baseClassName, className)
       }
       {...props}
+      onKeyDown={e => {
+        // Leave keys that confirm or cancel an IME composition to the IME
+        // (Safari reports them with keyCode 229 instead of isComposing)
+        isImeKey.current =
+          e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229;
+        if (isImeKey.current) {
+          e.stopPropagation();
+          return;
+        }
+        props.onKeyDown?.(e);
+      }}
       onKeyUp={e => {
+        // The composition has already ended by the time its key is released
+        if (isImeKey.current) {
+          e.stopPropagation();
+          return;
+        }
         props.onKeyUp?.(e);
 
         if (e.key === 'Enter' && onEnter) {
