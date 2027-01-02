@@ -78,7 +78,7 @@ function PrivacyButton({ style }: PrivacyButtonProps) {
   const privacyIconStyle = { width: 15, height: 15 };
 
   useHotkeys(
-    'shift+ctrl+p, shift+cmd+p, shift+meta+p',
+    'shift+ctrl+x, shift+cmd+x, shift+meta+x',
     () => {
       setPrivacyEnabledPref(String(!isPrivacyEnabled));
     },
