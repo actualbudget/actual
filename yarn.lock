@@ -129,7 +129,7 @@ __metadata:
     csv-parse: "npm:^7.0.3"
     csv-stringify: "npm:^6.9.0"
     date-fns: "npm:^4.4.0"
-    es-toolkit: "npm:^1.52.0"
+    es-toolkit: "npm:^1.53.1"
     fake-indexeddb: "npm:^6.2.5"
     fast-check: "npm:^4.10.2"
     fflate: "npm:^0.8.3"
@@ -273,7 +273,7 @@ __metadata:
     csv-stringify: "npm:^6.9.0"
     date-fns: "npm:^4.4.0"
     downshift: "npm:9.4.0"
-    es-toolkit: "npm:^1.52.0"
+    es-toolkit: "npm:^1.53.1"
     extensionless: "npm:^2.0.6"
     fzf: "npm:^0.5.2"
     hyperformula: "npm:^3.5.0"
@@ -14574,7 +14574,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"es-toolkit@npm:^1.39.3, es-toolkit@npm:^1.45.1, es-toolkit@npm:^1.52.0":
+"es-toolkit@npm:^1.39.3, es-toolkit@npm:^1.45.1":
   version: 1.52.0
   resolution: "es-toolkit@npm:1.52.0"
   dependenciesMeta:
@@ -14585,6 +14585,20 @@ __metadata:
     vitepress-plugin-sandpack@1.1.4:
       unplugged: true
   checksum: 10/d36768a16c17cedc3255c108176a8472d56b3b7e51d909c22905fb9ba163296d058ad17a82d6e65883d5aa65aedf8c268c1b31d7979353968e030c9d104b15c0
+  languageName: node
+  linkType: hard
+
+"es-toolkit@npm:^1.53.1":
+  version: 1.53.1
+  resolution: "es-toolkit@npm:1.53.1"
+  dependenciesMeta:
+    "@trivago/prettier-plugin-sort-imports@4.3.0":
+      unplugged: true
+    prettier-plugin-sort-re-exports@0.0.1:
+      unplugged: true
+    vitepress-plugin-sandpack@1.1.4:
+      unplugged: true
+  checksum: 10/0e95c3acba17b62b47b3557247ca8b957206be81bff5cd284f5e57157426f42516543cdbdc4945d9dcd0769eddc405ff6065449ce884c3831435eafbbe14b32e
   languageName: node
   linkType: hard
 
