@@ -1787,8 +1787,6 @@ const Transaction = memo(function Transaction({
           <NotesCell
             key={columnId}
             note={notes ?? ''}
-            // Labelled so that it isn't mistaken for a note, which posting
-            // would keep
             scheduleNote={
               isPreview && schedule?.name
                 ? t('Schedule: {{name}}', { name: schedule.name })

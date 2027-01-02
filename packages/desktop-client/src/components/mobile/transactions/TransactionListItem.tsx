@@ -138,7 +138,6 @@ export function TransactionListItem({
   const schedule = scheduleId
     ? schedules.find(s => s.id === scheduleId)
     : undefined;
-  // Labelled so that it isn't mistaken for a note, which posting would keep
   const scheduleNote =
     isPreview && schedule?.name
       ? t('Schedule: {{name}}', { name: schedule.name })
