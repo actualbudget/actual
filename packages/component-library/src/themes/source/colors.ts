@@ -210,18 +210,22 @@ export const colors = {
   toBudgetZero: { all: { ref: 'numberPositive' } },
   toBudgetNegative: { all: { ref: 'budgetNumberNegative' } },
 
-  sidebarBackground: { light: 'navy900', dark: 'navy900', midnight: 'gray900' },
+  sidebarBackground: { light: 'white', dark: 'navy900', midnight: 'gray900' },
   sidebarItemBackgroundPending: { all: 'orange200' },
   sidebarItemBackgroundPositive: {
     light: 'green500',
     dark: 'green500',
     midnight: 'green400',
   },
-  sidebarItemBackgroundFailed: { all: 'red300' },
+  sidebarItemBackgroundFailed: {
+    light: 'red500',
+    dark: 'red300',
+    midnight: 'red300',
+  },
   sidebarItemBackgroundHover: {
-    light: 'navy800',
-    dark: 'navy700',
-    midnight: 'gray700',
+    all: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 14%, var(--color-sidebarBackground))',
+    },
   },
   sidebarItemAccentSelected: {
     all: { accentTextOn: 'sidebarBackground', contrast: 7 },
@@ -231,15 +235,21 @@ export const colors = {
       raw: 'color-mix(in srgb, var(--color-sidebarItemAccentSelected) 22%, transparent)',
     },
   },
-  sidebarItemText: { light: 'navy150', dark: 'navy150', midnight: 'gray100' },
+  sidebarItemText: { light: 'navy800', dark: 'navy150', midnight: 'gray100' },
   sidebarItemTextSubdued: {
-    all: {
+    light: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 80%, var(--color-sidebarBackground))',
+    },
+    dark: {
+      raw: 'color-mix(in srgb, var(--color-sidebarItemText) 88%, var(--color-sidebarBackground))',
+    },
+    midnight: {
       raw: 'color-mix(in srgb, var(--color-sidebarItemText) 88%, var(--color-sidebarBackground))',
     },
   },
   sidebarItemTextUpdated: { all: { ref: 'sidebarItemText' } },
   sidebarItemTextSelected: { all: { ref: 'sidebarItemAccentSelected' } },
-  sidebarBudgetName: { light: 'navy150', dark: 'navy300', midnight: 'gray300' },
+  sidebarBudgetName: { all: { ref: 'sidebarTextSubdued' } },
   sidebarTextSubdued: {
     all: {
       raw: 'color-mix(in srgb, var(--color-sidebarItemText) 80%, var(--color-sidebarBackground))',
