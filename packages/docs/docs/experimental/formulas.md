@@ -413,6 +413,7 @@ These functions return their result in the same units you pass in, so write the 
 When a rule runs, Actual converts the formula result to the field type:
 
 - **number fields**: must produce a number (or a string that parses as a number)
-- **date fields**: must produce a valid date
+- **date fields**: must produce a valid date, either as a date value such as `date + 7` or `EOMONTH(date, 0)`, or as text in
+  `YYYY-MM-DD` format
 - **boolean fields**: `TRUE`/`FALSE` (or a string that equals `"true"`/`"false"`)
 - **string fields**: converted with `String(...)`
